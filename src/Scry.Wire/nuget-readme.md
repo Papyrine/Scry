@@ -1,6 +1,6 @@
 # Scry.Wire
 
-The serializable query AST shared by the [Scry](https://github.com/Papyrine/Scry) client and server. It is a restricted, closed node vocabulary — not arbitrary expression-tree serialization — so every query is exhaustively validatable and free of arbitrary method calls.
+The serializable query AST shared by the [Scry](https://github.com/Papyrine/Scry) client and server. It is a restricted, closed set of nodes, not a serialization of arbitrary expression trees, so every query can be validated exhaustively and contains no arbitrary method calls.
 
 <!-- snippet: wireOperators -->
 <a id='snippet-wireOperators'></a>
@@ -55,6 +55,6 @@ public closed record Node;
 <sup><a href='/src/Scry.Wire/Expressions/Node.cs#L7-L23' title='Snippet source file'>snippet source</a> | <a href='#snippet-wireExpressions' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Referenced by `Scry.Client` and `Scry.Server`; it is rarely used directly.
+`Scry.Client` and `Scry.Server` reference this package, and it is rarely used directly.
 
 Docs: [Wire format](https://github.com/Papyrine/Scry/blob/main/docs/wire-format.md)

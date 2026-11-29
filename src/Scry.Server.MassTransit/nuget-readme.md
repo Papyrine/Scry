@@ -1,6 +1,6 @@
 # Scry.Server.MassTransit
 
-Carries [Scry](https://github.com/Papyrine/Scry) [commands](https://github.com/Papyrine/Scry/blob/main/docs/commands.md) over [MassTransit](https://masstransit.io/): a command a client sends is published to the consumer that handles it, and its outcome comes back to the client when the consumer is done.
+Dispatches [Scry](https://github.com/Papyrine/Scry) [commands](https://github.com/Papyrine/Scry/blob/main/docs/commands.md) through [MassTransit](https://masstransit.io/). A command from a client is published to the consumer that handles it, and the outcome comes back to the client when the consumer finishes.
 
 On the Scry server:
 
@@ -36,10 +36,10 @@ builder.Services.AddMassTransit(
     });
 ```
 
-The server validates, authorizes and binds the command as it would for an in-process handler, then publishes it with the command's id and caller as headers. The consumer is an ordinary `IConsumer<T>`. Once it is done, the worker publishes the outcome. Through the consume context on success, so with an outbox it leaves only if the consumer's work was kept. A failure is the fault MassTransit publishes once it has given up on the message — after `UseMessageRetry` and any redelivery, or at once where there are none — so a retry that recovers from a failed attempt completes the command. The server's `AddScryCommandCompletions` consumes those faults; a worker that turns fault publishing off leaves a failed command to the server's `CommandRetention`. A consumer of a command with a result answers with `context.SetScryResult(result)`.
+The server validates, authorizes and binds the command as it would for an in-process handler, then publishes it with the command's id and caller as headers. The consumer is an ordinary `IConsumer<T>`. When it finishes, the worker publishes the outcome. On success the outcome is published through the consume context, so with an outbox it is sent only if the consumer's work was kept. A failure is reported by the fault MassTransit publishes once it gives up on the message: after `UseMessageRetry` and any redelivery, or immediately if there are none. So a retry that recovers from a failed attempt still completes the command. The server's `AddScryCommandCompletions` consumes those faults. If a worker turns fault publishing off, a failed command is left to the server's `CommandRetention`. A consumer of a command that has a result returns it with `context.SetScryResult(result)`.
 
-It claims nothing until told: a MassTransit message is any class. Everything it does not claim stays with its in-process handler. Completions are consumed on a temporary endpoint per node, so the node that dispatched a command hears how it ended.
+It claims no command until told to, since a MassTransit message can be any class. Every command it does not claim stays with its in-process handler. Each node consumes completions on a temporary endpoint of its own, so the node that dispatched a command learns how it ended.
 
-This package carries no change backplane. A consumer's writes reach live queries through the notification the server raises on completion for a targeted command, a change probe, or the poll.
+This package has no change backplane. A consumer's writes reach live queries in one of three ways: the notification the server raises when a targeted command completes, a change probe, or the poll.
 
 Docs: [Commands](https://github.com/Papyrine/Scry/blob/main/docs/commands.md)

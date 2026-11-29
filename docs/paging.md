@@ -1,8 +1,8 @@
 # Paging
 
-Scry's paging model is **keyset-native**: the primary, blessed way to page a large result set is an opaque server-issued **cursor** that resumes a stable ordering. Offset paging (`Skip`/`Take`) remains available for small ad-hoc jumps, but cursors are what the docs push and what scales.
+Scry's paging model is **keyset-native**. The recommended way to page through a large result set is an opaque, server-issued **cursor** that resumes a stable ordering. Offset paging (`Skip`/`Take`) is still available for small ad-hoc jumps, but cursors are what the docs recommend and what scales.
 
-This mirrors the mature systems — it is OData's `$orderby` + `$top` + `$skiptoken` and Relay's `first` + cursor + `pageInfo`, unified into Scry's captured-LINQ grammar. The difference is that the server does the parts a hostile client cannot be trusted with: guaranteeing a **total order** and turning the cursor back into an allow-listed seek predicate.
+This follows established systems. It is OData's `$orderby` + `$top` + `$skiptoken` and Relay's `first` + cursor + `pageInfo`, combined in Scry's captured-LINQ grammar. The difference is that the server does the parts a hostile client cannot be trusted with: it guarantees a **total order**, and it turns the cursor back into an allow-listed seek predicate.
 
 
 ## Why keyset, not offset
@@ -12,12 +12,12 @@ Offset paging (`OrderBy(...).Skip(n).Take(m)`) already works, and it is fine for
 - **It is unstable under concurrent writes.** A row inserted or deleted before the current offset shifts every later row, so page *n+1* silently duplicates or skips rows relative to page *n*.
 - **It degrades.** `Skip(100_000)` makes the database walk and discard 100 000 rows on every page.
 
-Keyset paging seeks directly to the resume point (`WHERE key > lastKey ORDER BY key`), which is O(1) in the page offset and stable across writes — Markus Winand's [use-the-index-luke.com/no-offset](https://use-the-index-luke.com/no-offset) is the canonical write-up. [Relay](https://relay.dev/graphql/connections.htm) made cursors idiomatic for exactly this reason; [OData](https://learn.microsoft.com/en-us/odata/webapi/skiptoken-for-server-side-paging) added `$skiptoken` on top of `$skip` for the same reason. Scry follows suit.
+Keyset paging seeks directly to the resume point (`WHERE key > lastKey ORDER BY key`), which is O(1) in the page offset and stable across writes. Markus Winand's [use-the-index-luke.com/no-offset](https://use-the-index-luke.com/no-offset) is the canonical write-up. [Relay](https://relay.dev/graphql/connections.htm) made cursors idiomatic for exactly this reason, and [OData](https://learn.microsoft.com/en-us/odata/webapi/skiptoken-for-server-side-paging) added `$skiptoken` on top of `$skip` for the same reason. Scry does the same.
 
 
 ## The grammar
 
-Paging is expressed through a single client terminal, `ToPageAsync`; everything else reuses the operators the client already writes: an `OrderBy` for the sort, a page size, and a cursor handed back from the previous page.
+Paging uses a single client terminal, `ToPageAsync`. Everything else is what the client already writes: an `OrderBy` for the sort, a page size, and the cursor returned with the previous page.
 
 <!-- snippet: pagingGrammar -->
 <a id='snippet-pagingGrammar'></a>
@@ -47,26 +47,26 @@ if (page.HasMore)
 <sup><a href='/samples/Sample.WebClient/Pages/PagingGrammar.cs#L10-L32' title='Snippet source file'>snippet source</a> | <a href='#snippet-pagingGrammar' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Roles of the pieces:
+What each piece does:
 
 | Piece | Role |
 | --- | --- |
-| `ToPageAsync(n[, cursor])` | The paging terminal. `n` is the **page size** (a parameter, not a trailing `Take`, so it is unambiguous next to any `Skip`). Capped by `MaxPageSize`, defaulted by `DefaultPageSize` when omitted. `cursor` resumes a previous page. Returns `ScryPage<T>` of `Items` + `HasMore` + `Cursor`. |
-| `OrderBy` / `ThenBy` | The **sort**. Required for a cursor — with no order there is no stable resume point. |
-| `Skip(n)` | Offset paging, an alternative to the cursor for small ad-hoc jumps. A `Skip` present makes the page offset-mode (no cursor emitted). |
+| `ToPageAsync(n[, cursor])` | The paging terminal. `n` is the **page size** (a parameter, not a trailing `Take`, so it is unambiguous next to any `Skip`). It is capped by `MaxPageSize`, and `DefaultPageSize` applies when it is omitted. `cursor` resumes from a previous page. Returns a `ScryPage<T>` with `Items`, `HasMore` and `Cursor`. |
+| `OrderBy` / `ThenBy` | The **sort**. Required for a cursor, since without an order there is no stable resume point. |
+| `Skip(n)` | Offset paging, an alternative to the cursor for small ad-hoc jumps. Any `Skip` puts the page in offset mode, and no cursor is issued. |
 | `Cursor` | Opaque resume token from the previous page; null on the last page and for a non-[seek-safe](#the-seek-safe-rule) query. |
 
 
 ## What the server guarantees
 
-The client's ordering is not enough on its own — `OrderBy(_ => _.Created)` is not unique, so two rows with the same `Created` have no defined relative order and a cursor could straddle them. The server closes this:
+The client's ordering is not enough on its own. `OrderBy(_ => _.Created)` is not unique, so two rows with the same `Created` have no defined order relative to each other, and a cursor could fall between them. The server closes this gap:
 
-1. **Total order.** The server appends the source's **primary key** (which it knows from EF metadata) as a final ascending tiebreaker to the client's ordering, unless the ordering already ends in it. This is invisible to the projection — the key is used for ordering and the cursor only, never surfaced in the result unless the client projected it.
+1. **Total order.** The server appends the source's **primary key** (which it knows from EF metadata) to the client's ordering as a final ascending tiebreaker, unless the ordering already ends with it. The projection does not change: the key is used only for ordering and the cursor, and appears in the result only if the client projected it.
 2. **`HasMore` without a count.** The server fetches `n + 1` rows, returns `n`, and sets `HasMore` from whether the extra row existed. No `COUNT(*)` is issued.
 3. **The cursor.** The server encodes the ordering-key tuple (including the appended primary key) of the last returned row into an opaque, sealed token (see [Cursor format](#cursor-format)).
 4. **Resume.** On the next call the server decodes the cursor and adds a **lexicographic seek predicate** over the ordering keys, then re-runs the identical pipeline.
 
-For an ascending `a`, descending `b`, tiebreak `pk`, the seek predicate is:
+For an ascending `a`, a descending `b` and the tiebreaker `pk`, the seek predicate is:
 
 ```
 WHERE  a > a0
@@ -74,23 +74,23 @@ WHERE  a > a0
    OR (a = a0 AND b = b0 AND pk > pk0)
 ```
 
-This is ordinary SQL that EF Core translates; it introduces no new execution concept, only additional `WhereOp`-equivalent comparisons built server-side.
+This is ordinary SQL that EF Core translates. It adds no new execution concept, only extra comparisons, equivalent to a `WhereOp`, that the server builds.
 
 
 ## The seek-safe rule
 
-A correct keyset seek needs a **total order over non-null, comparable keys**. The server emits (and accepts) a cursor only when the query is **seek-safe**:
+A correct keyset seek needs a **total order over non-null, comparable keys**. The server issues (and accepts) a cursor only when the query is **seek-safe**:
 
-1. the source has a **key** to break ties with: an entity's primary key, or — for a [`[QueryablePoco]`](annotations.md) — the key derived as an attachment's is, a `[Key]` member or one named `Id` or `{Type}Id`, which has to be unique among the rows the host supplies (a view has none),
-2. the client supplied **≥ 1 `OrderBy`** and it is the **trailing** restricting op — no `Where`, `Skip`, or `Take` after it (a `Skip`/`Take` anywhere means offset intent), and
-3. every client ordering key is a **single-segment scalar member** that is **non-nullable**: as EF reports it for an entity, and as its CLR declaration says for a POCO — a value type that is not `Nullable<T>`, or a reference type the nullable annotations declare not null.
+1. The source has a **key** to break ties with. For an entity, that is its primary key. For a [`[QueryablePoco]`](annotations.md), it is the key derived the same way as for an attachment: a `[Key]` member, or one named `Id` or `{Type}Id`, which has to be unique among the rows the host supplies. A view has no key.
+2. The client supplied **≥ 1 `OrderBy`**, and it is the **trailing** restricting operator: no `Where`, `Skip`, or `Take` comes after it. (A `Skip` or `Take` anywhere means the client intends offset paging.)
+3. Every client ordering key is a **single-segment scalar member** that is **non-nullable**. For an entity, nullability is what EF reports. For a POCO, it is what the CLR declaration says: a value type that is not `Nullable<T>`, or a reference type that the nullable annotations declare not null.
 
-When a query is not seek-safe the response falls back to offset paging: `Cursor` is null and the caller advances with `Skip`. Passing a cursor to a non-seek-safe query is rejected with a `400`. This deliberately sidesteps NULL-ordering and nav-path seek correctness (where a naive `>`/`<` seek would skip or duplicate rows) while covering the common case — filter, then sort by stable columns.
+When a query is not seek-safe, the response falls back to offset paging: `Cursor` is null and the caller moves forward with `Skip`. A cursor passed to a query that is not seek-safe is rejected with a `400`. This deliberately avoids the correctness problems of seeking over NULL ordering and navigation paths, where a naive `>`/`<` seek would skip or duplicate rows, while still covering the common case: filter, then sort by stable columns.
 
 
 ## Total count is separate
 
-Neither the page nor the cursor carries a total row count. A count is a second, potentially expensive query, so — as with OData's opt-in `$count` and Relay's separate `totalCount` — it stays out of the page. Scry already exposes it as its own terminal; ask for it explicitly when needed:
+Neither the page nor the cursor includes a total row count. A count is a second, potentially expensive query, so it stays out of the page, as with OData's opt-in `$count` and Relay's separate `totalCount`. Scry already has a terminal for it; request it explicitly when needed:
 
 ```cs
 var total = await Query.Employee.Where(_ => _.Active).CountAsync();
@@ -103,23 +103,23 @@ Paging is governed by these `ScryOptions` settings:
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `MaxPageSize` | 1000 | Hard ceiling on the page size. A `Take`, or a `ToPageAsync` size, above it is rejected at validation. |
-| `DefaultPageSize` | 100 | Page size applied to a `ToPageAsync()` that omits a size. |
-| `CursorKey` | *(ephemeral)* | Key the cursors are sealed under. When unset, a random per-process key is used — cursors then do not survive a restart or work across instances. Set a stable key for a scaled-out or restart-tolerant deployment. The [ETags](caching.md#what-identifies-a-response) are signed with it too. |
+| `MaxPageSize` | 1000 | Hard ceiling on the page size. Validation rejects a `Take`, or a `ToPageAsync` size, above it. |
+| `DefaultPageSize` | 100 | The page size used by a `ToPageAsync()` that omits one. |
+| `CursorKey` | *(ephemeral)* | The key cursors are sealed with. When unset, a random per-process key is used, so cursors do not survive a restart or work across instances. Set a stable key for a deployment that is scaled out or has to survive restarts. The [ETags](caching.md#what-identifies-a-response) are signed with it too. |
 
-`DefaultPageSize` closes the paging hole where an unbounded page would otherwise bypass `MaxPageSize`: a paged result is always a bounded page, and `HasMore` tells the caller whether more exists. Truncation is never silent. (`ToListAsync` is unchanged — it still returns the full authorized set, bounded only by an explicit `Take` and by row policies; "give me everything" stays an explicit choice.)
+`DefaultPageSize` closes a gap where an unbounded page would otherwise get around `MaxPageSize`. A paged result is always a bounded page, and `HasMore` tells the caller whether there is more. Truncation is never silent. (`ToListAsync` is unchanged. It still returns the full authorized set, bounded only by an explicit `Take` and by row policies, so fetching everything stays an explicit choice.)
 
-> **Note.** `MaxPageSize` bounds the *shape* of one page, not the total cost of walking a large table across many pages. It is not a rate limiter. Cost control still belongs to [row policies](policies.md), ASP.NET Core rate limiting, and a command timeout — see [security.md](security.md#what-scry-does-not-do).
+> **Note.** `MaxPageSize` bounds the *shape* of one page, not the total cost of walking a large table across many pages. It is not a rate limiter. Cost control is still the job of [row policies](policies.md), ASP.NET Core rate limiting, and a command timeout — see [security.md](security.md#what-scry-does-not-do).
 
 
 ## Wire format
 
-Paging is **additive** on the wire — the wire version is unchanged, and older clients and the existing terminals are unaffected. It defines one terminal operator and one result kind on top of [wire-format.md](wire-format.md):
+Paging is **additive** on the wire. The wire version is unchanged, and older clients and the existing terminals are unaffected. Paging adds one terminal operator and one result kind to [wire-format.md](wire-format.md):
 
 
 ### Request — a `page` terminal
 
-The `page` terminal carries the requested page `size` (omitted for the server default) and an optional opaque `cursor` — the resume token from a previous page's response, which a client must treat as a bytestring and never parse or synthesize.
+The `page` terminal carries the requested page `size` (omitted for the server default) and an optional opaque `cursor`. The cursor is the resume token from a previous page's response. A client must treat it as a bytestring, and never parse or construct one.
 
 ```json
 {
@@ -157,69 +157,69 @@ A `page` terminal returns the `Page` result kind, whose payload is a `ScryPage` 
 
 ### Cursor format
 
-The cursor's shape is internal to the server and **not** part of the wire contract — clients must not depend on it. The encoding (`CursorCodec`) is `base64url(nonce || ciphertext || tag)`: AES-GCM over a JSON document, under a key derived from `CursorKey`. The document is the tagged ordering-key values of the last row plus a stamp of the ordering they were read in:
+The cursor's shape is internal to the server and **not** part of the wire contract, so clients must not depend on it. The encoding (`CursorCodec`) is `base64url(nonce || ciphertext || tag)`: AES-GCM over a JSON document, under a key derived from `CursorKey`. The document contains the tagged ordering-key values of the last row, and a stamp of the ordering they were read in:
 
 ```
 { "keys": [ { "value": "Alice", "tag": "String" }, { "value": "42", "tag": "Int32" } ], "order": "k3nQ8yF2pXsA9vLm" }
 ```
 
-Values use the same invariant-culture string + `ClrTypeTag` form the wire uses for constants, so decoding a cursor produces exactly the `ConstNode`s the seek predicate rebinds against each key's real type. An enum key is the one exception: a constant spells one by name, a cursor by its underlying number, since a column can hold a value the enum does not declare, and the seek side reads either spelling back from a cursor. `order` is a truncated SHA-256 over the source name and every ordering key's path and direction — see [Cursor invalidation](#cursor-invalidation). The authentication tag is checked on decode; a token that does not decrypt, or is malformed, is a `400`. A fresh nonce per cursor means two cursors for one row never share bytes.
+Values use the same invariant-culture string + `ClrTypeTag` form that the wire uses for constants. So decoding a cursor produces exactly the `ConstNode`s that the seek predicate rebinds against each key's real type. An enum key is the one exception. A constant writes an enum value by name, but a cursor writes it as its underlying number, since a column can hold a value the enum does not declare. The seek side accepts either form from a cursor. `order` is a truncated SHA-256 over the source name and every ordering key's path and direction — see [Cursor invalidation](#cursor-invalidation). The authentication tag is checked on decode, and a token that does not decrypt, or is malformed, gets a `400`. Each cursor gets a fresh nonce, so two cursors for the same row never share bytes.
 
 
 ## Security
 
-A cursor introduces **no new attack surface**. When decoded it becomes `Where`-style comparisons over **allow-listed** ordering members, which flow through the same `QueryValidator` and `IReturnablePolicy<T>` as any other predicate. The worst a tampered cursor can do is seek to an arbitrary point *within an already-authorized, already-policy-filtered set* — it cannot widen the set, reach an unlisted member, or bypass a row policy.
+A cursor introduces **no new attack surface**. When decoded, it becomes `Where`-style comparisons over **allow-listed** ordering members, which go through the same `QueryValidator` and `IReturnablePolicy<T>` as any other predicate. The worst a tampered cursor can do is seek to an arbitrary point *within a set that is already authorized and already filtered by policy*. It cannot widen the set, reach an unlisted member, or bypass a row policy.
 
-The cursor is nonetheless **sealed** — authenticated encryption under `CursorKey`, or a per-process ephemeral key. That is not an authorization control: it enforces the "opaque, do not parse" contract and rejects malformed tokens early with a clear `400` rather than letting them fall through to a seek over garbage. It is a confidentiality control in one narrow sense: the ordering key's value can be a [`[Sensitive]`](annotations.md#sensitive) member's, and a cursor travels in the URL of the next page, so the values inside it are never in the clear. The key is server-only and never leaves the server.
+The cursor is still **sealed**, with authenticated encryption under `CursorKey` or a per-process ephemeral key. That is not an authorization control. It enforces the "opaque, do not parse" contract, and rejects malformed tokens early with a clear `400` instead of letting them through to a seek over garbage. It is a confidentiality control in one narrow sense. The ordering key's value can belong to a [`[Sensitive]`](annotations.md#sensitive) member, and a cursor is sent in the URL of the next page, so the seal keeps the values inside it out of the clear. The key exists only on the server and never leaves it.
 
 
 ### Is signing necessary? (belt-and-suspenders, by design)
 
-Opaque cursors are universal ([Relay/GraphQL connections](https://relay.dev/graphql/connections.htm), [OData `$skiptoken`](https://learn.microsoft.com/en-us/odata/webapi/skiptoken-for-server-side-paging), [Stripe](https://docs.stripe.com/api/pagination), GitHub, AWS `NextToken`, DynamoDB `LastEvaluatedKey`). **Signing** them is not: API designs split into two camps.
+Opaque cursors are universal ([Relay/GraphQL connections](https://relay.dev/graphql/connections.htm), [OData `$skiptoken`](https://learn.microsoft.com/en-us/odata/webapi/skiptoken-for-server-side-paging), [Stripe](https://docs.stripe.com/api/pagination), GitHub, AWS `NextToken`, DynamoDB `LastEvaluatedKey`). **Signing** them is not, and API designs fall into two camps.
 
 - **Unsigned, re-validated** — [Stripe](https://docs.stripe.com/api/pagination) (`starting_after` is an object ID) and most [Relay](https://relay.dev/graphql/connections.htm) implementations (cursors are plain `base64(...)`). Tampering is harmless because the value is re-scoped and re-authorized server-side on every request.
-- **Signed or encrypted** — much of [AWS](https://github.com/amazon-archives/realworld-serverless-application/wiki/List-API-Pagination) and JWT-style stateless tokens, so the server can reject anything it did not mint and treat the payload as trusted.
+- **Signed or encrypted** — much of [AWS](https://github.com/amazon-archives/realworld-serverless-application/wiki/List-API-Pagination), and JWT-style stateless tokens. This lets the server reject anything it did not issue, and treat the payload as trusted.
 
-Scry belongs to the **first** camp: a decoded cursor is re-validated and policy-filtered like any predicate (see above), so tampering is already safe. The HMAC is therefore **optional hardening**, not load-bearing — it only buys fail-fast rejection and the opaque contract. Dropping it and shipping a plain `base64` payload would be a defensible, Relay-style choice.
+Scry belongs to the **first** camp. A decoded cursor is re-validated and policy-filtered like any predicate (see above), so tampering is already safe. The HMAC is therefore **optional hardening**, not load-bearing: all it adds is early rejection and the opaque contract. Dropping it and shipping a plain `base64` payload would be a defensible, Relay-style choice.
 
 Two caveats if it is kept:
 
-- **HMAC signs, it does not hide.** The payload is readable — anyone can base64-decode the cursor and see the ordering-key values (`Name = "Alice"`, `Id = 1`). For Scry that is low-sensitivity: the client ordered by those columns and already saw those rows. But if a cursor could ever carry something a client should not read, use authenticated **encryption** (e.g. AES-GCM), not bare HMAC — which is why [AWS recommends encrypting](https://github.com/amazon-archives/realworld-serverless-application/wiki/List-API-Pagination) its pagination tokens.
-- **A signed self-contained token is stateful about its key.** With the ephemeral default key a cursor dies on restart or across instances; set a stable `CursorKey` for a scaled-out or restart-tolerant deployment (see [Limits](#limits)).
+- **HMAC signs, it does not hide.** The payload is readable: anyone can base64-decode the cursor and see the ordering-key values (`Name = "Alice"`, `Id = 1`). For Scry that is low-sensitivity, since the client ordered by those columns and already saw those rows. But if a cursor could ever carry something a client should not read, use authenticated **encryption** (for example AES-GCM), not bare HMAC. That is why [AWS recommends encrypting](https://github.com/amazon-archives/realworld-serverless-application/wiki/List-API-Pagination) its pagination tokens.
+- **A signed, self-contained token depends on its key.** With the ephemeral default key, a cursor stops working after a restart or on another instance. Set a stable `CursorKey` for a deployment that is scaled out or has to survive restarts (see [Limits](#limits)).
 
 
 ### Handling a rejected cursor
 
-An `Invalid paging cursor.` `400` is not always the client's fault. Beyond a genuinely malformed token, it is what a **valid** cursor produces once the key that signed it is gone — a restart or a different instance under the ephemeral default. Treat it as *resume point lost*, and re-request the first page rather than surfacing an error: the rows are all still there.
+An `Invalid paging cursor.` `400` is not always the client's fault. Besides a genuinely malformed token, a **valid** cursor also gets this response once the key that signed it is gone: after a restart, or on a different instance, under the ephemeral default key. Treat it as *resume point lost*, and request the first page again instead of showing an error. The rows are all still there.
 
-If the same redeploy also changed the model, the rejection additionally carries the [stale-client marker](schema-versioning.md#when-the-break-arrives) and reaches the client as `ScryStaleClientException`, so an app already handling that gets the reload prompt instead — no paging-specific work needed. The plain-`400` case is the one worth a retry-from-the-start path.
+If the same redeploy also changed the model, the rejection also carries the [stale-client marker](schema-versioning.md#when-the-break-arrives) and reaches the client as `ScryStaleClientException`. An app that already handles that exception shows its reload prompt instead, with no paging-specific work. The plain `400` is the case that needs a path to retry from the first page.
 
-The one rejection that *is* the client's own doing reads differently — `does not match the query's ordering` means the sort changed between pages ([above](#cursor-invalidation)). Re-requesting the first page is still the fix, but the cause is in the caller rather than the deployment. A cursor minted before ordering stamps existed reports as `Invalid paging cursor.` and is handled by the same retry.
+The one rejection that *is* the client's own fault has a different message. `does not match the query's ordering` means the sort changed between pages (see [Cursor invalidation](#cursor-invalidation)). Requesting the first page again still fixes it, but the cause is in the caller rather than the deployment. A cursor issued before ordering stamps existed is reported as `Invalid paging cursor.`, and the same retry handles it.
 
 
 ## Scope
 
-The `page` terminal targets a **non-grouped** query. Out of scope:
+The `page` terminal is for a **non-grouped** query. These are out of scope:
 
-- **Grouped / aggregated results.** A `page` over a `GroupBy` → `Select` pipeline is **rejected** at validation (`Paging is not supported over a grouped query`), and so are `Skip` and `Take` after a `GroupBy`: groups have no order to slice. Written before the `GroupBy`, they narrow the rows that are grouped.
+- **Grouped / aggregated results.** Validation **rejects** a `page` over a `GroupBy` → `Select` pipeline (`Paging is not supported over a grouped query`), and also `Skip` and `Take` after a `GroupBy`, because groups have no order to slice. A `Skip` or `Take` written before the `GroupBy` narrows the rows that are grouped.
 - **`Single` / `First` terminals.** These already bound their result and take no page.
-- **Nullable / nav-path / unordered keys.** Not seek-safe — served by offset with no cursor (see [the seek-safe rule](#the-seek-safe-rule)). True keyset over nullable columns (NULL-ordering aware) is the remaining hard corner and is not currently supported.
+- **Nullable / nav-path / unordered keys.** These are not seek-safe, so they are paged by offset with no cursor (see [the seek-safe rule](#the-seek-safe-rule)). True keyset paging over nullable columns, aware of NULL ordering, is the remaining hard case and is not currently supported.
 
 
 ## Cursor invalidation
 
-A cursor encodes a specific ordering, so changing the sort between pages makes the seek meaningless. A cursor therefore **carries a stamp of the ordering it was issued for** — the source name, and every ordering key's path and direction, including the primary key appended as the tiebreaker — and resuming with an ordering that stamps differently is a `400`.
+A cursor encodes a specific ordering, so changing the sort between pages makes the seek meaningless. A cursor therefore **carries a stamp of the ordering it was issued for**: the source name, and every ordering key's path and direction, including the primary key appended as the tiebreaker. Resuming with an ordering whose stamp differs gets a `400`.
 
-The stamp exists because the failure it prevents is silent. Comparing key *counts* only catches gross mismatches; the dangerous cases have the same shape:
+The stamp exists because the failure it prevents is silent. Comparing key *counts* catches only gross mismatches, and the dangerous cases have the same shape:
 
 | Page 1 | Page 2 | Without the stamp |
 | --- | --- | --- |
 | `OrderBy(_ => _.Name)` | `OrderByDescending(_ => _.Name)` | Same key count, same types. The seek takes its direction from the new request, so it returns the rows *before* the cursor, labelled as the page after it. |
 | `Employee.OrderBy(_ => _.Name)` | `Order.OrderBy(_ => _.Region)` | Both seek `(string, int)` once the key is appended. The cursor's values are applied to a different source's columns. |
-| `OrderBy(_ => _.Created)` | `OrderBy(_ => _.Modified)` | Two columns of one type. The seek runs against values describing a different sequence. |
+| `OrderBy(_ => _.Created)` | `OrderBy(_ => _.Modified)` | Two columns of the same type. The seek compares against values from a different sequence. |
 
-None of these is an error without the stamp — each produces a plausible page with rows arbitrarily skipped or repeated.
+Without the stamp, none of these is an error. Each produces a plausible page with rows arbitrarily skipped or repeated.
 
-**The ordering, not the whole pipeline.** Every way a cursor can produce a wrong page is a change to the order it resumes. A changed *filter* is not one of those: seeking to "the rows of this set ordered after this key" stays well defined when the set narrows, so a client may filter further between pages and keep paging. Hashing the entire pipeline would have caught the same corruption while also refusing that, which is why the stamp covers only the source and the ordering.
+**The ordering, not the whole pipeline.** A cursor can produce a wrong page only if the order it resumes has changed. A changed *filter* does not change the order: seeking to "the rows of this set ordered after this key" stays well defined when the set narrows, so a client can filter further between pages and keep paging. Hashing the entire pipeline would have caught the same corruption, but would also have rejected that case. That is why the stamp covers only the source and the ordering.
 
-The stamp is a fingerprint rather than a security control. It is stored inside the HMAC-signed payload and is only ever compared against another stamp from the same server, so it exists to catch a client changing its own sort — not to withstand one forging a cursor, which the signature already handles.
+The stamp is a fingerprint, not a security control. It is stored inside the HMAC-signed payload and only ever compared with another stamp from the same server. Its purpose is to catch a client that changes its own sort, not to resist one that forges a cursor; the signature already handles that.

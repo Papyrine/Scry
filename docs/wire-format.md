@@ -1,8 +1,8 @@
 # Wire format
 
-`Scry.Wire` defines the serializable query AST shared by client and server. It is a **restricted, closed node vocabulary** — not general expression-tree serialization — which is what makes every query exhaustively validatable.
+`Scry.Wire` defines the serializable query AST that the client and the server share. It is a **restricted, closed node vocabulary**, not general expression-tree serialization. Because the vocabulary is closed, the server can validate every query exhaustively.
 
-These types are rarely constructed by hand; the client translator emits them and the server consumes them. This page is the reference for anyone writing another client, debugging a request, or reviewing the surface.
+Code rarely constructs these types by hand: the client translator emits them and the server consumes them. This page is the reference for anyone writing another client, debugging a request, or reviewing the surface.
 
 
 ## Serialization
@@ -12,37 +12,37 @@ All (de)serialization goes through `ScryJson`, whose options are part of the con
 - Property names are **camelCase**.
 - Dictionary keys (result rows) are **camelCase**.
 - Enums are written as **names**, never numbers, with no naming policy applied.
-- Null-valued **properties** are omitted — so optional AST members such as `predicate` or a null constant's `value` do not appear. Result rows are dictionaries, not properties, so an explicit `null` column is still written.
+- Null-valued **properties** are omitted, so optional AST members such as `predicate`, or a null constant's `value`, do not appear. Result rows are dictionaries, not properties, so an explicit `null` column is still written.
 - Polymorphic types use a `$type` discriminator.
-- Deserialization is **fail-closed**: unknown discriminators and malformed JSON throw `ScryWireException`, they are not skipped. So does a member the vocabulary requires being absent or null — a `where` with no `predicate`, a request whose `root` is `null` — rather than reading as its default.
+- Deserialization is **fail-closed**: unknown discriminators and malformed JSON throw `ScryWireException` instead of being skipped. So does a required member that is absent or null, such as a `where` with no `predicate` or a request whose `root` is `null`. It is not read as its default value.
 
 
 ### The vocabulary is source-generated
 
-Because the vocabulary is closed, all of it can be emitted at compile time. `WireJsonContext` is a `System.Text.Json` `JsonSerializerContext` over the wire roots; the generator follows properties and `[JsonDerivedType]` from there, so every operator, node, and envelope is covered without being listed twice. Nothing on the wire is reflected over at run time — which matters most in a trimmed or ahead-of-time-compiled client, a Blazor WASM app most of all, that would otherwise pay to build that metadata on first query.
+Because the vocabulary is closed, its serialization metadata can all be generated at compile time. `WireJsonContext` is a `System.Text.Json` `JsonSerializerContext` over the wire roots. The generator follows properties and `[JsonDerivedType]` from there, so it covers every operator, node, and envelope without any of them being listed twice. No wire type is read through reflection at run time. This matters most in a trimmed or ahead-of-time-compiled client, especially a Blazor WASM app, which would otherwise pay to build that metadata on its first query.
 
-One thing cannot be generated here: the **payload**. Its type is the consumer's — a generated query model, an anonymous projection, a DTO of theirs — and this assembly has never seen it. So a reflection resolver sits *behind* the generated set in the chain and only ever answers what the wire does not name. A consumer wanting the payload generated too supplies their own types; nothing about the AST reaches reflection either way.
+The one thing that cannot be generated here is the **payload**. Its type belongs to the consumer (a generated query model, an anonymous projection, or the consumer's own DTO), and this assembly has never seen it. So a reflection resolver sits *behind* the generated set in the resolver chain, and only handles types the wire does not name. A consumer that wants the payload generated too supplies its own types. Either way, no part of the AST goes through reflection.
 
-This is invisible on the wire. Reflection reads the same attributes and produces the same bytes, so a wire type that fell out of the generated set would keep working, silently — `WireMetadataTests` is what makes that drift loud.
+None of this is visible on the wire. Reflection reads the same attributes and produces the same bytes, so a wire type that dropped out of the generated set would keep working, with no sign of the problem. `WireMetadataTests` catches that drift.
 
 
 ### Why the options aren't configurable
 
 There is no API for supplying custom `JsonSerializerOptions`, and that is deliberate.
 
-**There is nothing to configure them *from*.** Unlike a normal ASP.NET application there is no single deployment holding both ends: the client is built separately, against a model DLL by path, and shipped somewhere else — a browser, a desktop app on someone's machine, another service, a third party's codebase. Any option would have to be set identically on both sides, out of band, with nothing verifying that it was. `version` catches a mismatched wire *format*; it cannot catch a client whose naming policy differs from the server's, which fails as an unexplained parse error or, worse, as a request the server reads as empty.
+**There is no single place to configure them.** Unlike a normal ASP.NET application, there is no single deployment that holds both ends. The client is built separately, against a model DLL by path, and shipped somewhere else: a browser, a desktop app on someone's machine, another service, or a third party's codebase. Any option would have to be set identically on both sides, out of band, with nothing to check that it was. `version` catches a mismatched wire *format*, but it cannot catch a client whose naming policy differs from the server's. That mismatch fails as an unexplained parse error or, worse, as a request the server reads as empty.
 
-**Several of the options are the security model, not a preference.** Fail-closed deserialization is what keeps the node vocabulary *closed*, and closed is what makes every request exhaustively validatable — see the [security model](security.md). Options handed in from outside can carry `UnmappedMemberHandling.Skip`, a custom `TypeInfoResolver`, a `ReferenceHandler`, or a converter that resurrects a type the AST does not name. Each of those reopens the vocabulary, and a setting that is able to disable an invariant is one that gets disabled by whoever is debugging a `400`.
+**Several of the options are part of the security model, not a preference.** Fail-closed deserialization keeps the node vocabulary *closed*, and a closed vocabulary is what lets the server validate every request exhaustively (see the [security model](security.md)). Options supplied from outside could carry `UnmappedMemberHandling.Skip`, a custom `TypeInfoResolver`, a `ReferenceHandler`, or a converter that brings back a type the AST does not name. Each of those reopens the vocabulary. And if a setting can disable an invariant, sooner or later someone debugging a `400` will disable it.
 
-**There is nothing for a converter to attach to.** The usual reason to want one is a model type `System.Text.Json` cannot write. The exposed [scalar set](annotations.md#scalars) is closed, and a type outside it is not exposed at all — a strongly-typed ID or value object is invisible to clients unless it is `[QueryableComplex]`, whose own members are that same closed set again.
+**There is nothing for a converter to attach to.** The usual reason to want a converter is a model type that `System.Text.Json` cannot write. But the exposed [scalar set](annotations.md#scalars) is closed, and a type outside it is not exposed at all. A strongly-typed ID or value object is invisible to clients unless it is `[QueryableComplex]`, and the members of a `[QueryableComplex]` type come from the same closed set.
 
-**A fixed format is what makes another client possible.** This page is only writable because the encoding is one thing rather than per-deployment. The same applies in-tree: the [explorer](explorer.md) reuses `ToScryRequest` and `ScryJson` specifically so the request it shows is the one production sends.
+**A fixed format makes other clients possible.** This page can only be written because there is one encoding, not one per deployment. The same applies inside this repository: the [explorer](explorer.md) reuses `ToScryRequest` and `ScryJson` so that the request it shows is the one production sends.
 
-What is usually wanted instead already exists, in a narrower place:
+What people usually want from custom options already exists, in narrower places:
 
 | Want | Reach for |
 | --- | --- |
-| Bound what a query may ask for | [`ScryOptions` limits](server.md#options) — pipeline length, expression and navigation depth, page size, `IN` values, streamed rows |
+| Limit what a query can request | [`ScryOptions` limits](server.md#options) — pipeline length, expression and navigation depth, page size, `IN` values, streamed rows |
 | Change a name on the wire | [`Name`](annotations.md#naming-a-source) and [`[PreviousNames]`](annotations.md#renaming) — a versioned rename with a migration window, rather than a global reshaping |
 | Compression, body size limits, headers | Ordinary ASP.NET Core middleware — these sit outside the wire |
 | Readable JSON while debugging | Re-serialize locally with `WriteIndented`; the payload is already a `JsonElement` |
@@ -100,11 +100,19 @@ Because `root` is part of the contract, prefer setting `Name` over relying on th
 
 ### One spelling per request
 
-A request is read strictly, so that one query has one byte-string — the ETag, the URL form, and the audit fingerprint are all taken over the bytes, and two spellings of one request would be two of each. Enum names are matched **case-sensitively** (`"op":"Equal"`, never `"equal"`); a property named twice in one object is refused rather than last-wins; a member the vocabulary does not name is refused rather than skipped; `version` must be at least 1; and a projection or join result may not carry one name twice, nor a name starting with `$`, which the wire keeps for its own markers. Each of these is a `400` naming the rule.
+The server reads a request strictly, so that each query has exactly one byte string. The ETag, the URL form, and the audit fingerprint are all computed over the bytes, so two spellings of one request would produce two of each. The rules are:
+
+- Enum names are matched **case-sensitively** (`"op":"Equal"`, never `"equal"`).
+- A property named twice in one object is refused, rather than the last one winning.
+- A member the vocabulary does not name is refused rather than skipped.
+- `version` must be at least 1.
+- A projection or join result cannot use one name twice, or a name starting with `$`, which the wire reserves for its own markers.
+
+Breaking any of these rules is a `400` that names the rule.
 
 ### The URL form
 
-The same request travels one of two ways, and the JSON above is identical in both. As a body:
+A request can be sent in one of two ways, and the JSON above is identical in both. As a body:
 
 ```
 POST {pattern}
@@ -113,7 +121,7 @@ Content-Type: application/json
 {"version":1,"root":"Employee","pipeline":[...]}
 ```
 
-Or, when it is short enough, as a URL — the serialized request base64url-encoded into a single `q` parameter:
+Or, when it is short enough, as a URL, with the serialized request base64url-encoded into a single `q` parameter:
 
 ```
 GET {pattern}?q=eyJ2ZXJzaW9uIjoxLCJyb290IjoiRW1wbG95ZWUi...
@@ -126,17 +134,17 @@ GET {pattern}?q=eyJ2ZXJzaW9uIjoxLCJyb290IjoiRW1wbG95ZWUi...
 | Limit | `QueryUrl.MaxLength` — 4096 encoded characters |
 | Over the limit | sent as a body instead; both endpoints stay mapped |
 
-`MapScry` maps `GET` and `POST` on the same pattern to the same handler, so the two forms differ in transport only: same validation, same allow-list, same policies, same response. Which one a client uses is not a property of the query — a client may send either, and a server answers both.
+`MapScry` maps `GET` and `POST` on the same pattern to the same handler, so the two forms differ only in transport: same validation, same allow-list, same policies, same response. The form is not a property of the query. A client can send either, and the server accepts both.
 
-The form exists because a cache decides what it may store from the method and the URL, before it looks at anything else. A `POST` is uncacheable to every cache between the client and the server, and its body is part of no cache key; a `GET` carrying the query in its URL is an ordinary cacheable request, which is what makes [conditional requests](caching.md) work without both ends hand-implementing them.
+The URL form exists because a cache decides what it can store from the method and the URL, before it looks at anything else. No cache between the client and the server stores a `POST`, and a request body is never part of a cache key. A `GET` with the query in its URL is an ordinary cacheable request, so [conditional requests](caching.md) work without either end implementing them by hand.
 
-The request travels in the URL rather than in content on the `GET` for two reasons, both of which are about what survives the trip. A browser will not send content on a `GET` at all — the Fetch standard forbids it, which rules a body out for a WASM client and for the explorer. A desktop or console client is not held to that rule, but the second reason applies everywhere, so the URL form is used uniformly rather than per host. An intermediary is permitted to drop the content of a `GET`, after which the request still looks well-formed — same method, same URL — but carries nothing to execute, so the server answers 400 and the client cannot distinguish that from a rejection it caused itself. A URL survives every hop by construction.
+On a `GET`, the request goes in the URL rather than in a body, for two reasons. Both are about what survives the trip. First, a browser will not send a body on a `GET` at all: the Fetch standard forbids it, which rules a body out for a WASM client and for the explorer. A desktop or console client is not bound by that rule, but the second reason applies everywhere, so every host uses the URL form. Second, an intermediary is allowed to drop the body of a `GET`. The request still looks well-formed (same method, same URL) but has nothing to execute, so the server returns 400, and the client cannot tell that apart from a rejection it caused itself. A URL always survives every hop.
 
-base64url rather than the JSON percent-encoded: length is the binding constraint, and percent-encoding inflates JSON by about 1.84× where base64url costs 1.33×. It also has no reserved characters, so what the client writes is what the server reads.
+The JSON is base64url-encoded rather than percent-encoded because length is the binding constraint: percent-encoding inflates JSON by about 1.84×, while base64url costs 1.33×. base64url also has no reserved characters, so the server reads exactly what the client wrote.
 
-A URL is logged, though, by every hop it passes and in the `Referer` of whatever the page does next — constants included. A query whose constants are sensitive on their own belongs on `POST` whatever its length.
+A URL, however, is logged by every hop it passes through, and appears in the `Referer` of the page's next request, constants included. A query whose constants are sensitive in themselves should be sent as a `POST`, whatever its length.
 
-Decoding fails closed like the rest of the wire: a `q` that is absent, not base64url, or not a request the server can parse is a 400, never a partial query.
+Decoding fails closed, like the rest of the wire: a `q` that is missing, is not base64url, or does not parse as a request is a 400, never a partial query.
 
 
 ## Operators
@@ -185,11 +193,11 @@ public closed record QueryOp;
 | `any` | `predicate: Node?` | Terminal, scalar. |
 | `first` | `orDefault: bool`, `predicate: Node?` | Terminal, single. |
 | `single` | `orDefault: bool`, `predicate: Node?` | Terminal, single. |
-| `page` | `size: int?`, `cursor: string?` | Terminal, page. Bounded page of rows; `size` null uses `DefaultPageSize`, capped by `MaxPageSize`. `cursor` resumes a previous page (keyset). See [Paging](paging.md). |
+| `page` | `size: int?`, `cursor: string?` | Terminal, page. A bounded page of rows. A null `size` uses `DefaultPageSize`, and `size` is capped by `MaxPageSize`. `cursor` resumes after a previous page (keyset). See [Paging](paging.md). |
 
-At most one terminal, and nothing may follow it.
+A pipeline has at most one terminal, and nothing can follow it.
 
-The legal operator orderings form a small state machine — every absent edge is an illegal ordering:<!-- include: pipeline-order. path: /docs/includes/pipeline-order.include.md -->
+The legal operator orderings form a small state machine. Any transition not drawn is illegal:<!-- include: pipeline-order. path: /docs/includes/pipeline-order.include.md -->
 
 ```mermaid
 stateDiagram-v2
@@ -221,25 +229,25 @@ stateDiagram-v2
     Deduplicated --> [*]: terminal
 ```
 
-Nothing orders, skips, or takes after `GroupBy`; a `GroupBy` cannot reach a terminal without a
-`Select` in between; and there is no second `GroupBy` or `Select`. A `Where` after `GroupBy` is the
-one exception — it filters the groups rather than the rows, and reads only the key and aggregates.
-`ThenBy` and `Reverse` without a preceding `OrderBy` are rejected, and nothing may follow a terminal.
+No ordering, `Skip` or `Take` can follow `GroupBy`, a `GroupBy` needs a `Select` before any
+terminal, and a query can have only one `GroupBy` and one `Select`. A `Where` after `GroupBy` is the
+one exception: it filters the groups rather than the rows, and reads only the key and aggregates.
+`ThenBy` and `Reverse` without a preceding `OrderBy` are rejected, and nothing can follow a terminal.
 
-A set operation combines the projected rows with a second source, so like a join only a terminal may
-follow: the combined rows come from two sources and have no single root left to read.
+A set operation combines the projected rows with a second source, so, as with a join, only a terminal
+can follow it. The combined rows come from two sources, so there is no single root left to read.
 
-`OfType` narrows to a derived type, leaving the query restricting but against that type — so the
-members it declares become nameable and the base's stay so.
+`OfType` narrows to a derived type. The query stays in the restricting state, but now reads that
+type, so the members the derived type declares can be named, and the base's members still can.
 
-`SelectMany` flattens a collection into its elements, so it leaves the query restricting — but against
-a different row. Everything after it is written against the element, at most one is allowed, and an
-ordering written before it does not carry across.
+`SelectMany` flattens a collection into its elements. The query stays in the restricting state, but
+against a different row: everything after it is written against the element. A query can have only
+one `SelectMany`, and an ordering written before it does not carry across.
 
-`Distinct` deduplicates the projected rows, so what may follow it is the `Select` it deduplicates, a
-terminal, and — over a flat projection of up to eight members — an `OrderBy` naming one of them, plus
-`Skip` and `Take` over the resulting order. Filtering after it would be describing the rows that fed it, and
-paging without an ordering would be slicing an order the deduplication never defined.<!-- endInclude -->
+`Distinct` deduplicates the projected rows, so the only operators that can follow it are the `Select`
+it deduplicates, a terminal, and, over a flat projection of up to eight members, an `OrderBy` naming
+one of them, with `Skip` and `Take` over the resulting order. A filter after it would describe the rows
+that went into it, and paging without an ordering would slice an order the deduplication never defined.<!-- endInclude -->
 
 
 ## Expressions
@@ -274,9 +282,9 @@ public closed record Node;
 { "$type": "member", "path": ["Manager", "Name"] }
 ```
 
-A navigation path of allow-listed property names. Each segment is validated against the allow-list of the type reached so far; every non-final segment must be a reference navigation.
+A navigation path of allow-listed property names. Each segment is validated against the allow-list of the type reached so far, and every segment except the last must be a reference navigation.
 
-A path naming a single member is written as a bare string, and one naming any other number as an array. The two spellings are alternatives rather than synonyms — `["Name"]` is **rejected**, so a path has exactly one encoding and two requests meaning the same thing cannot differ in bytes. Every `path` on the wire follows this rule, not only this node's: `selectMany`, `subquery`, `nested`, and a join's projected members read the same way.
+A path naming a single member is written as a bare string, and a path naming any other number of members as an array. The two spellings are not interchangeable: `["Name"]` is **rejected**. So a path has exactly one encoding, and two requests that mean the same thing cannot differ in bytes. Every `path` on the wire follows this rule, not only this node's: `selectMany`, `subquery`, `nested`, and a join's projected members work the same way.
 
 
 ### `element`
@@ -285,9 +293,9 @@ A path naming a single member is written as a bare string, and one naming any ot
 { "$type": "element" }
 ```
 
-The element of the collection a `subquery` is reading — the counterpart of `member` for a [collection of **values**](querying.md#collection-subqueries) rather than of rows, whose elements have no member to name. `Tags.Any(_ => _ == "urgent")` is a `binary` over this and a `const`; `Scores.Sum()` is a `subquery` whose `selector` is this.
+The element of the collection a `subquery` is reading. It is the counterpart of `member` for a [collection of **values**](querying.md#collection-subqueries) rather than of rows: the elements of such a collection have no member to name. `Tags.Any(_ => _ == "urgent")` is a `binary` of an `element` and a `const`; `Scores.Sum()` is a `subquery` whose `selector` is an `element`.
 
-Carries no payload, and is valid **only** where the row being read is a value. Anywhere else the server rejects it: it would otherwise name a whole row, which is not something a query may compare, order by, or project.
+It has no payload, and is valid **only** where the row being read is a value. The server rejects it anywhere else, because there it would name a whole row, and a query cannot compare, order by, or project a whole row.
 
 
 ### `const`
@@ -296,7 +304,7 @@ Carries no payload, and is valid **only** where the row being read is a value. A
 { "$type": "const", "value": "FullTime", "tag": "Enum" }
 ```
 
-`value` is the invariant-culture string form, omitted entirely for a null constant. `tag` describes the shape the client had:
+`value` is the constant's invariant-culture string form, and is omitted for a null constant. `tag` records the constant's CLR type on the client:
 
 <!-- snippet: wireTypeTags -->
 <a id='snippet-wireTypeTags'></a>
@@ -322,11 +330,11 @@ public enum ClrTypeTag
 <sup><a href='/src/Scry.Wire/ClrTypeTag.cs#L3-L21' title='Snippet source file'>snippet source</a> | <a href='#snippet-wireTypeTags' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The tag is a hint, not an instruction. The server parses the value into the **member's** type at the comparison site, so `tag` never dictates what CLR type is constructed. Types with no dedicated tag (`TimeOnly`, `TimeSpan`, `DateTimeOffset`, `char`) travel as `String` and are reconciled the same way. A `Bytes` value carries a `byte[]` as a base64 string.
+The tag is a hint, not an instruction. The server parses the value into the **member's** type at the comparison site, so `tag` never decides which CLR type is constructed. Types with no tag of their own (`TimeOnly`, `TimeSpan`, `DateTimeOffset`, `char`) are sent as `String` and reconciled the same way. A `Bytes` value is a `byte[]` written as a base64 string.
 
 #### Temporal spellings
 
-Every temporal value travels in a **round-trip** form, so the text carries the whole value rather than whatever a default `ToString` would print:
+Every temporal value is sent in its **round-trip** form, so the text contains the whole value rather than whatever a default `ToString` would print:
 
 | CLR type | `tag` | wire text |
 | --- | --- | --- |
@@ -340,9 +348,9 @@ Every temporal value travels in a **round-trip** form, so the text carries the w
 
 A `DateTimeOffset` keeps its own offset: the offset is part of the value, and the server parses it back whole.
 
-A `DateTime` does **not** carry one. A `Local` kind is flattened to the wall clock it names, and the `Local`/`Unspecified` distinction is not on the wire. An offset would otherwise be read back against the *server's* zone — `DateTime.Parse(…, RoundtripKind)` resolves an offset-bearing text into local time — and the provider binds the resulting wall clock, so one request would name a different moment on two deployments. That is the same environment dependency [`DayOfWeek`](querying.md#functions) is composed by hand to avoid and the `LocalDateTime` reading of an offset is not carried for, and a constant may not smuggle it in. Flattened, what the client wrote as its wall clock reaches SQL as that wall clock, identically wherever the server runs.
+A `DateTime` does **not** carry an offset. A `Local` value is flattened to the wall-clock time it represents, and the wire does not distinguish `Local` from `Unspecified`. If the text carried an offset, the server would read it back in the *server's* time zone (`DateTime.Parse(…, RoundtripKind)` converts text with an offset into local time), and the provider would bind the resulting wall-clock time. One request would then mean a different moment on two deployments. The same dependency on the environment is why [`DayOfWeek`](querying.md#functions) is composed by hand, and why the wire has no `LocalDateTime` reading of an offset. A constant must not bring it back in. Because the value is flattened, the wall-clock time the client wrote reaches SQL unchanged, wherever the server runs.
 
-The same spellings encode a [paging cursor's](paging.md) ordering-key values, for the same reason: a key that travelled differently from the constant the same value becomes is a key the seek predicate compares against something else. An enum key is the exception: a cursor spells it by its number, since a column can hold a value the enum does not declare — see [cursor format](paging.md#cursor-format).
+A [paging cursor](paging.md) encodes its ordering-key values in the same forms, for the same reason: if a key were encoded differently from a constant of the same value, the seek predicate would compare it against something else. Enum keys are the exception. A cursor writes an enum key as its number, since a column can hold a value the enum does not declare (see [cursor format](paging.md#cursor-format)).
 
 
 ### `binary` and `unary`
@@ -663,9 +671,9 @@ public enum AggregateFn
 { "$type": "groupKey", "index": 0 }
 ```
 
-The key a query grouped by, read in the `select` or `where` that follows the `groupBy`, and rejected anywhere else. `index` selects the part of a composite key and is zero for a single one.
+The key the query grouped by. It can be read in the `select` or `where` that follows the `groupBy`, and is rejected anywhere else. `index` selects the part of a composite key, and is zero for a single key.
 
-A key that is a plain member is named instead by its own `member` node, whose path the server matches back to the position it grouped at — so an existing client's grouped requests are unchanged by this node's existence. It is for the keys with no path to name: one computed from an expression, where the only thing left to say is which of the query's keys is meant.
+A key that is a plain member is referred to by its own `member` node instead, and the server matches that path back to the key's position. So existing clients' grouped requests did not change when this node was added. `groupKey` is for keys that have no path, such as a key computed from an expression. For those, the only way to refer to the key is by its position among the query's keys.
 
 
 ## Projections
@@ -681,11 +689,11 @@ A key that is a plain member is named instead by its own `member` node, whose pa
 }
 ```
 
-A member has two spellings, and — as with a [member path](#member) — each case has exactly one of them.
+A projection member has two spellings. As with a [member path](#member), each case has exactly one correct spelling.
 
-A member reading the member it is named for travels as a **bare string**: the name and the single-segment path of the node it wraps are the same token, and spelling it twice says nothing. This is what every member of a [default projection](querying.md#without-a-select) is, so it is most of what a query writing no `Select` sends.
+A member that reads the member of the same name is sent as a **bare string**. Its name and the single-segment path it reads are the same token, and writing that token twice adds nothing. Every member of a [default projection](querying.md#without-a-select) is of this kind, so this form makes up most of what a query without a `Select` sends.
 
-Everything else travels as an **object** with `name` and `value`: a member renamed away from what it reads, one reaching through a navigation, and one whose value is not a member read at all. A member qualifying for the string but arriving as an object is refused, so two requests meaning the same thing are the same bytes — which is what the `ETag` and anything else keying off a request already assume.
+Every other member is sent as an **object** with `name` and `value`: a member whose name differs from what it reads, one that reads through a navigation, and one whose value is not a member read at all. A member that qualifies for the string form but arrives as an object is refused. So two requests that mean the same thing have the same bytes, which the `ETag` and everything else keyed off a request already assume.
 
 <!-- snippet: wireProjectionValues -->
 <a id='snippet-wireProjectionValues'></a>
@@ -719,7 +727,7 @@ public sealed record NestedValue(
 | `nested` | `path: string` or `string[]`, `projection: Projection` | A nested JSON object built from a navigation. |
 | `collection` | `path: string` or `string[]`, optional `predicate: Node`, and one of `selector: Node` or `projection: Projection` | A JSON array built from a `[QueryableCollection]`: one value per element under `selector`, or one flat object per element under `projection`. |
 
-A projection must have at least one member. Nested projections are not allowed in a grouped select, and nesting depth is capped by `MaxNavigationDepth`. A `collection` is a top-level member only; its `predicate`, `selector` and `projection` read the collection's element, and none of them may hold a `subquery`, an `inSource`, a `nested` or another `collection`.
+A projection must have at least one member. Nested projections are not allowed in a grouped select, and nesting depth is capped by `MaxNavigationDepth`. A `collection` can only be a top-level member. Its `predicate`, `selector` and `projection` read the collection's element, and none of them can contain a `subquery`, an `inSource`, a `nested` or another `collection`.
 
 
 ## Response
@@ -783,9 +791,9 @@ public sealed partial record QueryResponse(
 
 The client checks that `kind` matches the terminal it sent and throws `ScryWireException` if it does not.
 
-`stamp` is the server's [schema stamp](#schema-stamp), carried on **every** successful response — this is what a client compares against its own to notice a drifted model. Over HTTP the same value is also sent as the `Scry-Schema-Stamp` header, which additionally covers *error* responses, where there is no body to read it from. Every other transport (SignalR, gRPC, in-process) uses the body, so [drift detection](schema-versioning.md#detecting-a-stale-client) is not HTTP-specific.
+`stamp` is the server's [schema stamp](#schema-stamp), included in **every** successful response. A client compares it with its own stamp to notice that the model has drifted. Over HTTP the same value is also sent as the `Scry-Schema-Stamp` header, which covers *error* responses too, where there is no body to read it from. Every other transport (SignalR, gRPC, in-process) uses the body, so [drift detection](schema-versioning.md#detecting-a-stale-client) does not depend on HTTP.
 
-`enumAliases` is optional and **additive**: it appears only when the request's schema stamp differs from the server's and the model declares enum value renames via `[PreviousNames]` ([Annotations](annotations.md#renaming)). Each entry maps the name the payload serializes a value under to the previous names it was exposed as:
+`enumAliases` is optional and **additive**. It appears only when the request's schema stamp differs from the server's and the model declares enum value renames with `[PreviousNames]` ([Annotations](annotations.md#renaming)). Each entry maps the name a value is serialized under in the payload to the names the value was previously exposed under:
 
 ```json
 {
@@ -796,16 +804,16 @@ The client checks that `kind` matches the terminal it sent and throws `ScryWireE
 }
 ```
 
-The payload itself always carries the **current** name — the aliases are a translation table for a reader generated before the rename, never a second serialization. A reader that does not understand the field ignores it.
+The payload itself always uses the **current** name. The aliases are a translation table for a reader generated before the rename, never a second serialization. A reader that does not understand the field ignores it.
 
-**A response declares its length when it has one.** The envelope is written into a buffer, and a result whose whole envelope fits under the server's [`ResponseSpillThreshold`](server.md#response-size) — 64 KB by default — is sent as one body with a `Content-Length`. A result that outgrows it is sent as it is written instead, which gives up the length: the response is chunked, and its status was committed before the last row was read.
+**A response declares its length when it can.** The server writes the envelope into a buffer. If the whole envelope fits under the server's [`ResponseSpillThreshold`](server.md#response-size) (64 KB by default), it is sent as one body with a `Content-Length`. A larger result is sent as it is written instead, without a length: the response is chunked, and its status was committed before the last row was read.
 
-That is the same trade the closing marker below exists for, arrived at through the transport rather than through the format. Past the threshold a failure has no way to become a `400` or a `500`, so the answer is truncated instead — but a truncated one is never mistakable for a complete one. The envelope's closing `stamp` is written only after the last row, and the host does not synthesize a valid ending: HTTP/1.1 closes the connection with no terminating chunk, HTTP/2 resets the stream. A reader must treat a body that ends early as a failure, exactly as it must treat a stream that ends without its marker. A response carrying [binary parts](#binary-transfer) is never sent early whatever the threshold says, because its parts have to precede the JSON that references them.
+This is the same trade-off that the closing marker described below exists for, but here it comes from the transport rather than from the format. Past the threshold, a failure can no longer become a `400` or a `500`, so the response is truncated instead. A truncated response can never be mistaken for a complete one, though. The envelope's closing `stamp` is written only after the last row, and the host does not write a valid ending for it: HTTP/1.1 closes the connection with no terminating chunk, and HTTP/2 resets the stream. A reader must treat a body that ends early as a failure, exactly as it must treat a stream that ends without its marker. A response with [binary parts](#binary-transfer) is never sent early, whatever the threshold, because its parts have to come before the JSON that references them.
 
 
 ### Error responses
 
-A request that was not answered with a result comes back as a `ScryError` instead, under the status [the endpoint chose](server.md#error-handling):
+A request that does not produce a result gets a `ScryError` instead, with the status [the endpoint chose](server.md#error-handling):
 
 ```json
 { "error": "Property 'Salary' is not allow-listed on 'Employee'.", "code": "Validation" }
@@ -813,18 +821,18 @@ A request that was not answered with a result comes back as a `ScryError` instea
 
 | Field | Meaning |
 | --- | --- |
-| `error` | What was rejected, or the fixed execution-failure message for a `500`. Written for a person to read; bounded at 1024 characters, since a rejection often names the client's own text back to it. |
-| `code` | Which of the endpoint's answers this is — one of `WireFormat`, `Validation`, `StaleClient`, `Forbidden`, `UnsupportedMedia`, `ExecutionFailed`, `SubscriptionLimit`, and for [commands](#commands) `NotFound`, `PayloadTooLarge` and `CommandLimit`. This is the field a client branches on. Omitted when absent, which is how a body from a proxy rather than from the endpoint reads. |
-| `requiresBody` | Optional, `true` only when the query was refused for arriving as a URL while comparing a `[Sensitive]` member against a constant. A separate axis from `code`: it says what to do next — re-send the same request in a body — and can accompany any rejection code. Omitted when false. |
+| `error` | What was rejected, or the fixed execution-failure message for a `500`. Written for a person to read. Capped at 1024 characters, since a rejection often quotes the client's own text back to it. |
+| `code` | The category of the endpoint's response: one of `WireFormat`, `Validation`, `StaleClient`, `Forbidden`, `UnsupportedMedia`, `ExecutionFailed`, `SubscriptionLimit`, and for [commands](#commands) `NotFound`, `PayloadTooLarge` and `CommandLimit`. A client branches on this field. The endpoint always writes it, so a body without one came from somewhere else, such as a proxy. |
+| `requiresBody` | Optional. `true` only when the query was refused because it arrived as a URL and compares a `[Sensitive]` member with a constant. It is separate from `code`: it tells the client what to do next (resend the same request in a body), and can come with any rejection code. Omitted when false. |
 
-The codes are deliberately coarse. One says which of the endpoint's own answers this is, never which member or which rule was involved, so a code reveals nothing the status and the fixed message did not already — which is what lets the fixed `500` body carry one at all.
+The codes are deliberately coarse. A code names the category of the response, never which member or which rule was involved. So a code reveals nothing that the status and the fixed message do not already reveal, which is why the fixed `500` body can include one.
 
 There is no error envelope for a failure found *after* the response has started: the status is committed by then, and a [stream](#streamed-results) reports it in its closing marker instead.
 
 
 ### Streamed results
 
-A request sent to the [`…/stream` endpoint](server.md#mapping-the-endpoint) comes back as newline-delimited JSON (`application/x-ndjson`) instead: one JSON value per line, a marker line opening and closing the rows.
+A request sent to the [`…/stream` endpoint](server.md#mapping-the-endpoint) gets a newline-delimited JSON response (`application/x-ndjson`) instead: one JSON value per line, with a marker line before and after the rows.
 
 ```
 {"$scry":"begin","version":1,"stamp":"WsQ9hxzDNvqFuufg"}
@@ -833,22 +841,22 @@ A request sent to the [`…/stream` endpoint](server.md#mapping-the-endpoint) co
 {"$scry":"end"}
 ```
 
-The rows between the markers are exactly the objects a `list` payload holds, so a reader materializes them the same way. The opening marker carries what a single response carries on the envelope — the version, the schema stamp, and any enum aliases, sent under the same rule as [above](#response).
+The rows between the markers are exactly the objects in a `list` payload, so a reader materializes them the same way. The opening marker carries what the envelope of a single response carries: the version, the schema stamp, and any enum aliases, under the same rule as [above](#response).
 
-`$scry` is what tells a marker from a row, and it is always the marker's **first** property, so a reader decides on the first property name alone and never tokenises a row to learn it is one. The server refuses a projected member name that starts with `$`, so no row can collide with it. A C# client could not write one anyway, but a client in a language whose identifiers may start with `$`, or an agent writing the wire by hand, could.
+The `$scry` property distinguishes a marker from a row. It is always the marker's **first** property, so a reader can decide from the first property name alone, without tokenising a whole row to find out that it is one. The server refuses a projected member name that starts with `$`, so no row can collide with a marker. A C# client could not write such a name anyway, but a client in a language whose identifiers can start with `$`, or an agent writing the wire by hand, could.
 
-**The closing marker is load-bearing.** A stream commits to a success status before its first row is written, so a failure past that point cannot become a `400` or a `500`. Without an explicit end, a truncated response — a dropped connection, a faulting provider, a killed server — would be indistinguishable from a complete one, and a reader would silently return a short answer. A reader must therefore require the marker and fail without it. A failure the server does notice closes the stream instead with:
+**The closing marker is load-bearing.** A stream commits to a success status before it writes its first row, so a failure after that point cannot become a `400` or a `500`. Without an explicit end, a truncated response (from a dropped connection, a faulting provider, or a killed server) would look exactly like a complete one, and a reader would silently return a short answer. So a reader must require the marker, and fail if it is missing. When the server does notice a failure, it closes the stream with an error marker instead:
 
 ```
 {"$scry":"error","error":"The query returned more than the maximum of 1000 streamed rows.","code":"Validation"}
 ```
 
-carrying a validation message, which is the client's own doing, or a generic one — the same rule a non-streamed `500` follows, so nothing internal leaks either way — and the `code` the status would have carried had the failure come before the first row: `Validation` here, `ExecutionFailed` for a provider fault, `StaleClient` where the request's stamp says the client is behind. A reader surfaces the marker as the same failure that status does, so what catches a rejection or a stale client before the first row catches it after the tenth.
+The marker carries either a validation message, for a failure the client caused, or a generic message. This is the same rule a non-streamed `500` follows, so nothing internal leaks either way. The marker also carries the `code` the status would have had if the failure had come before the first row: `Validation` here, `ExecutionFailed` for a provider fault, and `StaleClient` when the request's stamp shows that the client is out of date. A reader reports the marker as the same failure as that status, so code that handles a rejection or a stale client before the first row also handles one after the tenth.
 
 
 ## Live queries
 
-A request sent to the [`…/subscribe` endpoint](server.md#mapping-the-endpoint) is an ordinary `QueryRequest`, and introduces no query vocabulary: a [live query](live-queries.md) is a query answered more than once. What comes back is `text/event-stream`, each event one of five:
+A request sent to the [`…/subscribe` endpoint](server.md#mapping-the-endpoint) is an ordinary `QueryRequest`, and adds no query vocabulary: a [live query](live-queries.md) is a query that is answered more than once. The response is `text/event-stream`, and each event is one of five kinds:
 
 ```
 event: result
@@ -864,35 +872,35 @@ data: {"reconnect":true,"reason":"lifetime"}
 
 | Event | `id` | `data` |
 | --- | --- | --- |
-| `result` | A fingerprint of the answer. Opaque: a client sends it back and never reads it. | A [`QueryResponse`](#response), byte for byte what the query endpoint would have answered. |
-| `unchanged` | | Empty. The first answer is the one the request named in `Last-Event-ID`, so it is not sent again. |
+| `result` | A fingerprint of the answer. Opaque: a client sends it back and never reads it. | A [`QueryResponse`](#response), byte for byte the same as the query endpoint would have returned. |
+| `unchanged` | | Empty. The first answer matches the `id` the request sent in `Last-Event-ID`, so it is not sent again. |
 | `ping` | | Empty. Keeps an idle connection open. |
 | `error` | | A [`ScryError`](#error-responses). Closes the stream after a failure. |
-| `end` | | `reconnect`, and an optional `reason` — `lifetime`, `expired` or `shutdown` — that is for a log and not for a branch. Closes a stream that had not failed. |
+| `end` | | `reconnect`, and an optional `reason` (`lifetime`, `expired` or `shutdown`) that is meant for logging, not for branching on. Closes a stream that did not fail. |
 
-**Every event carries a `data:` line**, the two with nothing to say included. A reader built on a platform's own parser is never shown an event without one, so a heartbeat written as a bare `event:` line would keep no connection open.
+**Every event has a `data:` line**, including the two events with no content. A reader built on a platform's own event-stream parser never sees an event without one, so a heartbeat written as a bare `event:` line would not keep the connection open.
 
-**Exactly one of `error` and `end` closes a stream the server chose to close.** One that stops with neither was cut, and a reader must treat it as it treats a [stream without its closing marker](#streamed-results): as a failure of the transport, to be asked for again. `Last-Event-ID` on that request carries the `id` of the last `result` received.
+**When the server closes a stream, it sends exactly one of `error` and `end`.** A stream that stops with neither was cut off. A reader must treat it like a [stream without its closing marker](#streamed-results): as a transport failure, and send the request again. The new request's `Last-Event-ID` carries the `id` of the last `result` received.
 
-The first answer is made before the response is committed, so whatever a request can be refused for is still [an ordinary status with an ordinary body](#error-responses). One code is this endpoint's own: `SubscriptionLimit`, under a `503` where the server holds as many live queries as it allows and a `429` where the caller does.
+The server runs the query for the first answer before it commits the response, so every reason to refuse a request still produces [an ordinary status with an ordinary body](#error-responses). One code belongs to this endpoint alone: `SubscriptionLimit`, with a `503` when the server already has as many live queries as it allows, and a `429` when the caller does.
 
 
 ### Over a hub
 
-A transport with no status line — [a SignalR hub](live-queries.md#over-signalr-instead-of-http) is the one shipped — has the same four operations under the names in `ScryHubProtocol`: `Query`, `Batch`, `Stream` and `Subscribe`. Each takes the request as the JSON the matching endpoint takes and answers with the JSON it answers with, **as a string**, so that what reads and writes it is [this format's serializer](#serialization) and never the hub's own.
+A transport with no status line offers the same four operations, under the names in `ScryHubProtocol`: `Query`, `Batch`, `Stream` and `Subscribe`. The one that ships is [a SignalR hub](live-queries.md#over-signalr-instead-of-http). Each operation takes the same request JSON as the matching endpoint and returns the same response JSON, **as a string**, so that [this format's serializer](#serialization) reads and writes it, never the hub's own.
 
-A failure is answered as the [`error` marker](#streamed-results) a stream closes with, which for this purpose carries the `code` a status line would have implied:
+A failure is returned as the [`error` marker](#streamed-results) that a failed stream closes with. Here the marker carries the `code` a status line would have implied:
 
 ```
 {"$scry":"error","error":"Property 'Salary' is not allow-listed on 'Employee'.","code":"Validation"}
 ```
 
-It is the whole answer to a `Query` or a `Batch`, and the last item of a `Stream` or a `Subscribe`. It is the same marker, `code` included, that the `…/stream` endpoint closes with on a failure after its first row — the one failure left there that the status could no longer say — so a reader has one marker to read whichever transport carried it.
+For a `Query` or a `Batch`, the marker is the whole response. For a `Stream` or a `Subscribe`, it is the last item. It is the same marker, `code` included, that the `…/stream` endpoint closes with when a failure happens after the first row, the one case where the status can no longer report the failure. So a reader handles one marker, whichever transport delivered it.
 
 
 ## Commands
 
-A [command](commands.md) is `POST`ed to `…/command` as a `CommandRequest`, versioned apart from the query wire, which it does not touch:
+A client sends a [command](commands.md) by `POST`ing a `CommandRequest` to `…/command`. The request has its own version, separate from the query wire, which it does not affect:
 
 <!-- snippet: wireCommandRequest -->
 <a id='snippet-wireCommandRequest'></a>
@@ -924,9 +932,9 @@ public sealed record CommandRequest(int Version, string Command, Guid Id, JsonEl
 {"version":1,"command":"RenameEmployee","id":"8c5b3f0e-6a0c-4b8e-9f4e-2d7f1c0b9a31","payload":{"id":3,"name":"Aaron Renamed"},"stamp":"WsQ9hxzDNvqFuufg"}
 ```
 
-`id` is minted by the client and is what the command is known by from then on: its receipts carry it, a client asks for it again by it, and the audit trail records it. `payload` is the command's properties, camel-cased, bound on the server into the server's own class. A duplicate `id` is refused.
+The client generates `id`, and the command is identified by it from then on: its receipts carry it, a client uses it to request the command again, and the audit trail records it. `payload` contains the command's properties, camel-cased, and the server binds it into the server's own class. A duplicate `id` is refused.
 
-What comes back is a `CommandReceipt`:
+The response is a `CommandReceipt`:
 
 <!-- snippet: wireCommandReceipt -->
 <a id='snippet-wireCommandReceipt'></a>
@@ -956,34 +964,34 @@ public sealed record CommandReceipt(int Version, Guid Id, CommandStatus Status)
 | `status` | Means |
 | --- | --- |
 | `Pending` | Accepted and still being handled. The outcome follows. |
-| `Completed` | Handled. `result` holds what the handler answered with, for a command that has one. |
-| `Failed` | Accepted and then not done. `error` holds the handler's own message where it chose one, and otherwise a fixed text. |
+| `Completed` | Handled. For a command that has a result, `result` contains what the handler returned. |
+| `Failed` | Accepted, then not completed. `error` contains the handler's own message if it provided one, and otherwise a fixed text. |
 
-A command decided within the server's sync window is answered with its final receipt as `application/json`. One that is not is answered `200 text/event-stream`, framed as a [live query's](#live-queries) answers are: a `result` event whose data is the `Pending` receipt, at once; a `result` whose data is the final receipt, when it lands; then the end of the stream. `ping` and `end` are as they are there. There is no event `id` and no `Last-Event-ID`: asking again answers the current receipt, which is already idempotent. A stream that closes before the final receipt with neither `error` nor `end` was cut.
+If a command completes or fails within the server's sync window, the response is its final receipt, as `application/json`. Otherwise the response is `200 text/event-stream`, framed like a [live query's](#live-queries) events: a `result` event whose data is the `Pending` receipt, sent at once; a `result` whose data is the final receipt, sent when the command finishes; then the end of the stream. `ping` and `end` work as they do for a live query. There is no event `id` and no `Last-Event-ID`: requesting the command again returns the current receipt, which is already idempotent. A stream that closes before the final receipt, with neither `error` nor `end`, was cut off.
 
-**Asking again.** `GET …/command/{id}` answers exactly as the command's own response would have — the final receipt, or the stream while the command is in flight — for the caller that sent it. For anyone else, and for an id this node does not hold, it is a `404` with the body an unknown id gets.
+**Requesting a command again.** For the caller that sent the command, `GET …/command/{id}` returns exactly what the command's own response would have: the final receipt, or the stream while the command is still running. For any other caller, and for an id this node does not have, it returns a `404` with the same body as for an unknown id.
 
-**Capabilities.** `GET …/capabilities` answers `CommandCapabilities`: `version`, `commands` — the names this caller's policies allow — and `stamp`. It is advisory, and sent `no-store`.
+**Capabilities.** `GET …/capabilities` returns `CommandCapabilities`: `version`, `commands` (the names of the commands this caller's policies allow), and `stamp`. It is advisory, and sent as `no-store`.
 
-Everything a command can be refused for is decided before the response is committed, so each is an [ordinary status](#error-responses):
+Every reason to refuse a command is checked before the response is committed, so each refusal is an [ordinary status](#error-responses):
 
 | Status | `code` | For |
 | --- | --- | --- |
-| `400` | `WireFormat`, `Validation`, `StaleClient` | A body that does not read, an unknown command, a payload that does not bind |
+| `400` | `WireFormat`, `Validation`, `StaleClient` | A body that cannot be read, an unknown command, a payload that does not bind |
 | `403` | `Forbidden` | A caller the command's policy refuses outright |
 | `404` | `NotFound` | A target that is absent, hidden, or refused by the command's row policy — one answer for all three |
 | `413` | `PayloadTooLarge` | A body past `MaxCommandBytes` |
 | `415` | `UnsupportedMedia` | A body that is not `application/json` |
-| `503` / `429` | `CommandLimit` | As many commands in flight as the server allows, or as the caller does; both carry `Retry-After` |
+| `503` / `429` | `CommandLimit` | The server, or the caller, already has as many commands in flight as allowed. Both carry `Retry-After` |
 
-Over a hub, `ScryHubProtocol` adds `Command` (the request, answering with receipts as strings), `Receipt` (an id, the same) and `Capabilities` (nothing, answering the capabilities document), with a refusal as the coded `error` marker.
+Over a hub, `ScryHubProtocol` adds three operations. `Command` takes the request and returns receipts as strings. `Receipt` takes an id and returns the same. `Capabilities` takes nothing and returns the capabilities document. A refusal comes back as the `error` marker with its code.
 
 A command's name, payload and result are part of the [schema stamp](#schema-stamp), so a client generated before a command changed is told it is stale.
 
 
 ## Batched queries
 
-A request sent to the [`…/batch` endpoint](server.md#mapping-the-endpoint) carries several queries at once. It introduces no query vocabulary: an entry is an ordinary `QueryRequest`, unchanged and complete, so a batch is only an envelope around requests the format already defines.
+A request sent to the [`…/batch` endpoint](server.md#mapping-the-endpoint) contains several queries. It adds no query vocabulary: each entry is an ordinary, complete `QueryRequest`, unchanged, so a batch is only an envelope around requests the format already defines.
 
 ```json
 {
@@ -995,7 +1003,7 @@ A request sent to the [`…/batch` endpoint](server.md#mapping-the-endpoint) car
 }
 ```
 
-The response answers each entry positionally, and is likewise an envelope around ordinary `QueryResponse` values:
+The response has one result per entry, in the same order as the entries, and is likewise an envelope around ordinary `QueryResponse` values:
 
 ```json
 {
@@ -1010,17 +1018,17 @@ The response answers each entry positionally, and is likewise an envelope around
 
 | Field | Meaning |
 | --- | --- |
-| `response` | The entry's result, when it succeeded — exactly what it would have been sent alone. |
-| `error` | Why the entry was rejected or failed; the specific message for a validation failure, and the same fixed text a `500` carries for anything else. |
-| `status` | What the entry would have returned on its own: `400` rejected, `500` failed. Entries are returned inside a successful envelope and so have no status to inherit, which is why it is carried. |
-| `code` | As on a [single error](#error-responses) — which of the endpoint's answers this entry is. `requiresBody` has no counterpart: it refuses a query for arriving in a URL, and a batch entry only ever arrives in a body. |
+| `response` | The entry's result, when it succeeded: exactly what the entry would have returned if sent alone. |
+| `error` | Why the entry was rejected or failed: the specific message for a validation failure, and the same fixed text as a `500` for anything else. |
+| `status` | The status the entry would have returned on its own: `400` if rejected, `500` if it failed. Entries are returned inside a successful envelope, so they have no status of their own to inherit; this field supplies one. |
+| `code` | As on a [single error](#error-responses): the category of this entry's response. There is no `requiresBody` here, because that flag refuses a query for arriving in a URL, and a batch entry always arrives in a body. |
 
-**Entries are independent.** Each is validated, policy-filtered, and executed separately, so one being rejected leaves the rest answered — the envelope only fails for a fault of its own: an unreadable body, an unsupported version, or more entries than [`MaxBatchSize`](server.md#options). It is not a transaction, and the entries run sequentially. The schema stamp is carried once on the envelope, since one server answered all of them.
+**Entries are independent.** Each is validated, filtered by policies, and executed separately, so a rejected entry does not stop the others from being answered. The envelope fails only for a fault of its own: an unreadable body, an unsupported version, or more entries than [`MaxBatchSize`](server.md#options). A batch is not a transaction, and the entries run one after another. The schema stamp appears once, on the envelope, since one server answered all the entries.
 
 
 ## Binary transfer
 
-A `byte[]` value normally travels as a base64 string — +33% size and an encode/decode on both ends. A member marked `[BinaryTransfer]` ([Annotations](annotations.md)) opts out: over HTTP its values leave the JSON payload entirely and travel as **raw multipart parts** beside it. This is a transfer encoding, not a shape change — the member's generated code, validation surface, introspection, and schema stamp are exactly what they would be without the attribute, and every non-HTTP transport (`ScryProcessor` hosted directly) keeps inline base64.
+A `byte[]` value is normally sent as a base64 string, which adds 33% to its size and an encode and a decode at each end. A member marked `[BinaryTransfer]` ([Annotations](annotations.md)) opts out of this: over HTTP, its values are taken out of the JSON payload entirely and sent as **raw multipart parts** alongside it. This is a transfer encoding, not a change of shape. The member's generated code, validation surface, introspection, and schema stamp are exactly what they would be without the attribute, and every non-HTTP transport (`ScryProcessor` hosted directly) still uses inline base64.
 
 <!-- snippet: wireBinary -->
 <a id='snippet-wireBinary'></a>
@@ -1049,30 +1057,30 @@ public static class ScryBinary
 <sup><a href='/src/Scry.Wire/ScryBinary.cs#L17-L38' title='Snippet source file'>snippet source</a> | <a href='#snippet-wireBinary' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The server decides per response: a result that projects at least one non-null decorated value is served as `multipart/mixed; boundary=scry<32 hex>`; anything else is plain JSON, byte for byte as before. The boundary is random per response and part content is never scanned — an accidental delimiter sequence inside a part is cryptographically negligible, the same bet the BCL's own multipart writers make.
+The server decides for each response. A result that projects at least one non-null value of a `[BinaryTransfer]` member is served as `multipart/mixed; boundary=scry<32 hex>`. Anything else is plain JSON, byte for byte the same as without the attribute. The boundary is random per response, and part content is never scanned for it: the chance of a part containing the delimiter by accident is cryptographically negligible, the same bet the BCL's own multipart writers make.
 
-Where a diverted value would have been, the JSON carries a **placeholder**:
+In place of each diverted value, the JSON contains a **placeholder**:
 
 ```json
 { "name": "alpha", "avatar": { "$bin": 0 } }
 ```
 
-`$bin` follows the same collision argument as `$type` and `$scry`: the server refuses a projected member name that starts with `$`, at any depth of nesting. A `null` value stays inline as JSON `null` and produces no part — a placeholder never exists without its part. Only a projection leaf that is a direct member path resolves to a decorated member; a computed value (a conditional, a coalesce) has no owning member and stays base64, which a reader must continue to accept.
+`$bin` cannot collide with a row's member for the same reason as `$type` and `$scry`: the server refuses a projected member name that starts with `$`, at any depth of nesting. A `null` value stays inline as JSON `null` and produces no part, so a placeholder never exists without its part. Only a projection leaf that is a direct member path resolves to a `[BinaryTransfer]` member. A computed value (a conditional, a coalesce) has no owning member, so it stays base64, and a reader must still accept base64.
 
-**Every part precedes the JSON document that references it**, and `n` indexes that document's parts, 0-based in emission order. A reader resolving placeholders while parsing JSON therefore always has the parts in hand. Concretely, per endpoint:
+**Every part comes before the JSON document that references it**, and `n` indexes that document's parts, from 0, in the order they were written. So a reader that resolves placeholders while parsing the JSON already has the parts it needs. For each endpoint:
 
-* **Single** — sections are the binary parts in encounter order, then one `application/json` section holding the ordinary response envelope. Indices span the whole response. Whether the response *may* be sent before it is whole is the projection plan's decision, taken before the first row is read: a plan carrying a binary slot is always held whole. The framing itself stays the data's, so a plan that could divert but produced no part comes back as plain JSON — where a stream, deciding both questions from the plan, would still wrap.
-* **Batch** — one flat multipart for the whole batch: parts numbered globally across entries in encounter order, then the batch envelope last. No nested multipart. A batch commits to that framing before its first entry runs, while only entry *n*'s own plan says whether entry *n* diverts — so a batch on a model carrying any `[BinaryTransfer]` member anywhere is held whole. One on a model carrying none may be sent between entries, but never within one: an entry that fails part-way through its rows is still reported as that entry's own result, which nothing already sent could be replaced by.
-* **Stream** — the referencing document is each row line, and indices reset after every one. Sections of `application/x-ndjson` lines (markers and rows, exactly the [streamed format](#streamed-results)) alternate with each row's parts, every part arriving in the section run immediately before its row's line — so a reader holds at most one row's parts at a time. Whether the stream wraps at all is decided by the projection plan before the first byte, so an all-null result still arrives as multipart.
+* **Single**: the sections are the binary parts in the order they were encountered, then one `application/json` section with the ordinary response envelope. Indices span the whole response. The projection plan decides, before the first row is read, whether the response *can* be sent before it is complete: a plan with a binary slot is always held until the response is complete. The framing itself still depends on the data, so a plan that could divert values but produced no part comes back as plain JSON. A stream decides both from the plan, so it would still be wrapped in multipart.
+* **Batch**: one flat multipart for the whole batch, with the parts numbered across all entries in the order they were encountered, and the batch envelope last. There is no nested multipart. A batch commits to its framing before its first entry runs, but only entry *n*'s own plan shows whether entry *n* diverts values. So a batch on a model with any `[BinaryTransfer]` member anywhere is held until it is complete. A batch on a model with none can be sent between entries, but never in the middle of one: an entry that fails partway through its rows is still reported as that entry's own result, and that result could not replace rows already sent.
+* **Stream**: each row line is the document that references parts, and indices restart after every row. Sections of `application/x-ndjson` lines (markers and rows, exactly the [streamed format](#streamed-results)) alternate with each row's parts, and every part arrives in the run of sections immediately before its row's line. So a reader holds at most one row's parts at a time. The projection plan decides before the first byte whether the stream is wrapped in multipart at all, so a result whose binary values are all null still arrives as multipart.
 
-Binary parts carry `Content-Type: application/octet-stream` and an advisory `Content-Length` (readers may preallocate from it but must not trust it); part identity is positional, so there is no `Content-Disposition`. A placeholder a reader cannot resolve — an index with no part, or a placeholder in a response that carried none — must fail the read rather than yield a guess.
+Binary parts have `Content-Type: application/octet-stream` and an advisory `Content-Length`, which a reader can use to preallocate but must not trust. Parts are identified by position, so there is no `Content-Disposition`. If a reader cannot resolve a placeholder (an index with no part, or a placeholder in a response that had no parts), the read must fail rather than guess.
 
 
 ## Attachment retrieval
 
-A `byte[]` marked `[Attachment]` ([Annotations](annotations.md#attachment)) is never carried by a query at all — not inline, not as a part. It is fetched afterwards, by row key, from an endpoint of its own: `POST {pattern}/attachment`, mapped inside `MapScry` alongside the query, stream, and batch endpoints so one authorization convention covers all four.
+A query never returns a `byte[]` marked `[Attachment]` ([Annotations](annotations.md#attachment)), either inline or as a part. The client fetches it afterwards, by row key, from a separate endpoint: `POST {pattern}/attachment`. `MapScry` maps it alongside the query, stream, and batch endpoints, so one authorization convention covers all four.
 
-This adds nothing to the query vocabulary. No operator, node, or function changed, and the wire version did not move: an attachment member is absent from every response, and a request naming one is rejected. The request below is a shape of its own, versioned separately.
+This adds nothing to the query vocabulary. No operator, node, or function changed, and the wire version stayed the same: an attachment member is absent from every response, and a request that names one is rejected. The request below is a separate shape with its own version.
 
 <!-- snippet: wireAttachmentRequest -->
 <a id='snippet-wireAttachmentRequest'></a>
@@ -1127,15 +1135,15 @@ public sealed record AttachmentRequest(int Version, string Root, string Member, 
 
 | Field | Meaning |
 | --- | --- |
-| `version` | Attachment request version, checked as a query's is. Versioned apart, since this shape is not the query wire. |
-| `root` | The source name, resolved through the same allow-list a query's root is. |
+| `version` | Attachment request version, checked the same way as a query's. It is versioned separately because this shape is not part of the query wire. |
+| `root` | The source name, resolved through the same allow-list as a query's root. |
 | `member` | The attachment member. Honours [`[PreviousNames]`](annotations.md#renaming) exactly as a query member does. |
-| `keys` | The row's primary key, ordered **by member name** — see below. |
-| `stamp` | Optional, and read for the same reason a query's is: to attribute a rejection to a stale client, never as an authorization input. |
+| `keys` | The row's primary key, ordered **by member name** (see below). |
+| `stamp` | Optional. Read for the same reason as a query's stamp: to attribute a rejection to a stale client, never as an authorization input. |
 
-Each key value mirrors a `const` node: the invariant-culture string plus the shape the client had. The tag is a hint — the value is parsed into the **key member's** own type, resolved from the schema, and bound as a parameter exactly as a query constant is.
+Each key value mirrors a `const` node: the invariant-culture string, plus the CLR type the client had. The tag is only a hint. The server parses the value into the **key member's** own type, taken from the schema, and binds it as a parameter exactly as it does a query constant.
 
-**Key order is ordinal by member name**, on both sides. The values are positional and carry no names, so the two ends have to derive the same order independently; a composite key's declared order is not visible in the metadata a client is generated from, so it cannot be the one. The server verifies its derived key against the real EF key at startup — see [How the key is derived](attachments.md#how-the-key-is-derived).
+**Keys are ordered ordinally by member name**, on both sides. The values are positional and carry no names, so both ends must work out the same order independently. A composite key's declared order is not visible in the metadata a client is generated from, so it cannot be used. The server checks its derived key against the real EF key at startup (see [How the key is derived](attachments.md#how-the-key-is-derived)).
 
 The response is not a `QueryResponse`:
 
@@ -1143,11 +1151,11 @@ The response is not a `QueryResponse`:
 | --- | --- |
 | `200` | The raw bytes, with an advisory `Content-Length`. The media type is what the member declared, or `application/octet-stream` where it declared nothing — see [Content type](attachments.md#content-type). |
 | `204` | Empty — the row was readable and the value is null. |
-| `404` | Empty — refused, absent, or hidden by a row policy, deliberately indistinguishable. |
+| `404` | Empty. The request was refused, the row is absent, or a row policy hides it; the three are deliberately indistinguishable. |
 | `400` | A `ScryError`, as elsewhere: a malformed request, an unknown source or member, a wrong key count, or a value that does not parse. |
 | `500` | A `ScryError` carrying the fixed `Attachment fetch failed.` |
 
-Every one of them carries the `Scry-Schema-Stamp` header, including the `404` — a client whose fetch stopped working is exactly the one that wants to know its model drifted. A `200` also carries `X-Content-Type-Options: nosniff`: the declared type is a statement about a column, and the bytes stored under it are whatever was written there.
+Every one of these responses has the `Scry-Schema-Stamp` header, including the `404`: a client whose fetch stopped working is exactly the client that needs to know its model has drifted. A `200` also has `X-Content-Type-Options: nosniff`, because the declared type describes the column, but the bytes stored in it are whatever was written there.
 
 
 ## Versioning
@@ -1181,22 +1189,22 @@ public static class WireFormat
 <sup><a href='/src/Scry.Wire/WireFormat.cs#L3-L26' title='Snippet source file'>snippet source</a> | <a href='#snippet-wireVersion' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`QueryRequest.Create` and `QueryResponse.Create` stamp the current version. The server rejects a request whose `version` is **greater** than its own — a newer client against an older server fails closed rather than being partially understood. Older requests continue to be accepted.
+`QueryRequest.Create` and `QueryResponse.Create` stamp the current version. The server rejects a request whose `version` is **greater** than its own, so a newer client talking to an older server fails closed instead of being partly understood. Older requests are still accepted.
 
 The `ScryJson` options, the `$type` discriminator strings, and the enum member names are all part of the contract. Changing any of them is a wire break.
 
-**Adding** to the vocabulary — a new operator, node type, or function — does not bump the version. A request that uses only the older vocabulary stays byte-identical, so it keeps working against an older server; bumping the version would break those requests for no reason. A request that does use a new operator reaches an older server as an unknown `$type`, which fails deserialization closed rather than being partially understood — the same guarantee the version check gives, arrived at from the other direction. Removing or renaming any of them remains a break, and would bump the version.
+**Adding** to the vocabulary (a new operator, node type, or function) does not bump the version. A request that uses only the older vocabulary stays byte-identical, so it keeps working against an older server; bumping the version would break those requests for no reason. A request that does use a new operator reaches an older server as an unknown `$type`, and deserialization fails closed instead of partly understanding it. That is the same guarantee the version check gives, reached from the other direction. Removing or renaming any of them is still a break, and would bump the version.
 
 
 ## Schema stamp
 
 `version` covers the *format*. The **schema stamp** covers the *model* — the allow-listed surface a client was generated against.
 
-The stamp is a SHA-256 over a canonical description of the queryable surface — sources with their kinds, query-model types with their members and type displays, re-emitted enums with their values, and commands with their payloads, keys and results, each list sorted ordinal — truncated to 96 bits and base64url-encoded, giving a 16-character string. The generator computes it from the model DLL's metadata and bakes it into the generated `ScryQuery` as `SchemaStamp`; the server computes it from the real model by reflection. Both sides compile the same source, so equal surfaces produce equal stamps.
+The stamp is a SHA-256 hash of a canonical description of the queryable surface, truncated to 96 bits and base64url-encoded into a 16-character string. The description lists sources with their kinds, query-model types with their members and type displays, re-emitted enums with their values, and commands with their payloads, keys and results, with each list sorted ordinally. The generator computes the stamp from the model DLL's metadata and bakes it into the generated `ScryQuery` as `SchemaStamp`. The server computes it from the real model by reflection. Both sides compile the same source code, so equal surfaces produce equal stamps.
 
-Truncation is safe because the stamp is a **fingerprint, not a security boundary**. Nothing trusts it — every request is re-validated against the real schema whatever stamp arrives, so a forged one buys an attacker nothing but the suppression of their own reload prompt. And it is only ever compared pairwise, one client's against one server's, so the birthday bound does not apply: the chance two genuinely different surfaces collide is 2⁻⁹⁶, and the cost if they did is a missed reload prompt.
+Truncation is safe because the stamp is a **fingerprint, not a security boundary**. Nothing trusts it: every request is validated again against the real schema, whatever stamp it carries, so a forged stamp gains an attacker nothing except suppressing their own reload prompt. Stamps are also only ever compared in pairs, one client's against one server's, so the birthday bound does not apply. The chance that two genuinely different surfaces collide is 2⁻⁹⁶, and the cost if they did would be a missed reload prompt.
 
-The stamp travels in three places:
+The stamp is carried in three places:
 
 | Direction | Carrier |
 | --- | --- |
@@ -1204,11 +1212,11 @@ The stamp travels in three places:
 | Server → client | The `Scry-Schema-Stamp` response header, set on **every** response including rejections. `ScryClient` records it as `ServerSchemaStamp`, and `SchemaStale` is true once it differs from the client's own. |
 | Server → tooling | `schemaStamp` on [introspection](explorer.md). |
 
-The response header is what makes drift detectable *early*: a long-lived client — a cached WASM app, or an installed desktop app that has not been updated in months — sees the mismatch while its queries are still succeeding, so it can prompt a reload before a breaking change reaches it, rather than discovering the problem as a failed query. See [Detecting a stale client](schema-versioning.md#detecting-a-stale-client) for the client-side API.
+The response header lets a client detect drift *early*. A long-lived client, such as a cached WASM app or an installed desktop app that has not been updated in months, sees the mismatch while its queries are still succeeding. It can then prompt a reload before a breaking change reaches it, instead of discovering the problem through a failed query. See [Detecting a stale client](schema-versioning.md#detecting-a-stale-client) for the client-side API.
 
-A mismatch is **not** rejected on its own — an additive model change leaves older clients working, and the stamp on a request is client-supplied so it is never a security input. On the server it is used only to explain a rejection: when validation fails *and* the request's stamp differs from the server's, the 400 adds that the client was generated against a different model surface and should be regenerated, instead of leaving a bare "not allow-listed" that reads identically to a hostile request.
+A mismatch alone is **not** a reason to reject a request. An additive model change leaves older clients working, and the client supplies the stamp on a request, so the stamp is never a security input. The server uses it only to explain a rejection: when validation fails *and* the request's stamp differs from the server's, the 400 adds that the client was generated against a different model surface and should be regenerated. Without that, the client would get a bare "not allow-listed", which looks exactly like the response to a hostile request.
 
-A request with no stamp (a hand-built request, or another client implementation) is treated exactly as before.
+A request with no stamp (a hand-built request, or one from another client implementation) is treated exactly as it was before stamps existed.
 
 
 ## Worked example
@@ -1335,7 +1343,7 @@ translates to:
 <sup><a href='/src/Scry.Tests/ClientRoundTripTests.ToScryRequestTranslatesWithoutExecuting.verified.txt#L1-L92' title='Snippet source file'>snippet source</a> | <a href='#snippet-ClientRoundTripTests.ToScryRequestTranslatesWithoutExecuting.verified.txt' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Note that `wanted`, `prefix`, and `take` were closure-captured locals; they are evaluated on the client and emitted as constants.
+`wanted`, `prefix`, and `take` are locals captured by the closure. The client evaluates them and emits their values as constants.
 
 Over HTTP, request and response look like this:
 

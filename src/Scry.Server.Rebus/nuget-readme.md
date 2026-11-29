@@ -1,6 +1,6 @@
 # Scry.Server.Rebus
 
-Carries [Scry](https://github.com/Papyrine/Scry) [commands](https://github.com/Papyrine/Scry/blob/main/docs/commands.md) over [Rebus](https://github.com/rebus-org/Rebus): a command a client sends is sent to the handler that handles it, and its outcome comes back to the client when the handler replies.
+Dispatches [Scry](https://github.com/Papyrine/Scry) [commands](https://github.com/Papyrine/Scry/blob/main/docs/commands.md) through [Rebus](https://github.com/rebus-org/Rebus). A command from a client is sent to its handler, and the outcome comes back to the client when the handler replies.
 
 On the Scry server:
 
@@ -28,10 +28,10 @@ builder.Services.AddRebus(
         .Options(_ => _.EnableScryCompletion()));
 ```
 
-The server validates, authorizes and binds the command as it would for an in-process handler, then sends it with the command's id and caller as headers, routed by the bus's own routing. The handler is an ordinary `IHandleMessages<T>`. Once the handlers have returned, the worker replies inside the message's own transaction, so the reply leaves only if the handler's work was kept, and once for a message that was retried. A message that exhausts its delivery attempts is answered as failed as it goes to the error queue. A handler of a command with a result answers with `MessageContext.Current.SetScryResult(result)`.
+The server validates, authorizes and binds the command as it would for an in-process handler, then sends it with the command's id and caller as headers, using the bus's own routing. The handler is an ordinary `IHandleMessages<T>`. Once the handlers have returned, the worker replies inside the message's own transaction, so the reply is sent only if the handler's work was kept, and only once for a message that was retried. When a message exhausts its delivery attempts and moves to the error queue, the command is reported as failed. A handler of a command that has a result returns it with `MessageContext.Current.SetScryResult(result)`.
 
-It claims nothing until told: a Rebus message is any class. Everything it does not claim stays with its in-process handler. The reply comes back to the input queue the command was sent from, so each node needs an input queue of its own.
+It claims no command until told to, since a Rebus message can be any class. Every command it does not claim stays with its in-process handler. The reply comes back to the input queue the command was sent from, so each node needs its own input queue.
 
-This package carries no change backplane. A handler's writes reach live queries through the notification the server raises on completion for a targeted command, a change probe, or the poll.
+This package has no change backplane. A handler's writes reach live queries in one of three ways: the notification the server raises when a targeted command completes, a change probe, or the poll.
 
 Docs: [Commands](https://github.com/Papyrine/Scry/blob/main/docs/commands.md)

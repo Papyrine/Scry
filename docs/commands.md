@@ -1,17 +1,17 @@
 # Commands
 
-A command is a write, in the service-bus sense: a message class the client sends, which the server validates, authorizes and hands to whatever handles it. Scry queries are read-only by design, and commands are how an application built on them writes.
+A command is a write, in the service-bus sense: a message class that the client sends and the server validates, authorizes and passes on to whatever handles it. Scry queries are read-only by design, so an application built on them writes through commands.
 
 <img src="../samples/Sample.Tests/CommandUiTests.SampleCommands.verified.png" border="1" alt="The sample's commands page: a live table of employees, each row with Deactivate, Rename and Delete buttons, only the inactive row's Delete enabled, and a form to hire">
 
-A command the server decides within a short window answers at once. One that takes longer answers `Pending` and streams its outcome on the same response, so a screen behaves synchronously while the server is idle and hands the work to a pending-work panel when it is not. What a command wrote reaches every screen — the sender's and everyone else's — through the [live queries](live-queries.md) that read it. Nothing about a command is pushed to them: they are asked again because the rows they read changed.
+If the server finishes a command within a short window, it returns the outcome at once. If the command takes longer, the server returns `Pending` and later streams the outcome on the same response. So a screen behaves synchronously while the server is idle, and hands the work to a pending-work panel when it is busy. What a command wrote reaches every screen, the sender's and everyone else's, through the [live queries](live-queries.md) that read it. Nothing about the command is pushed to those screens: their live queries run again because the rows they read changed.
 
-The hostile-client model holds as it does for queries. Every command is bound on the server into the server's own class, through the properties the server allows, and decided again by the server's policies however the client got there.
+The hostile-client model applies to commands as it does to queries. The server binds every command into its own class, through only the properties it allows, and checks it against its own policies, however the client produced it.
 
 
 ## Declaring a command
 
-A command is a class in the model assembly carrying `[Command]`. Its public read-write properties are its payload.
+A command is a class in the model assembly marked with `[Command]`. Its public read-write properties are its payload.
 
 <!-- snippet: commandMessages -->
 <a id='snippet-commandMessages'></a>
@@ -60,17 +60,17 @@ public class EmployeeCreated
 <sup><a href='/samples/Sample.Model/Commands/EmployeeCommands.cs#L3-L44' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandMessages' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-- `[Command(typeof(Employee))]` targets a row: the command acts on one `Employee`, whose key it carries as a property named like the key member (`Id`) or `{Target}{Key}` (`EmployeeId`). The target is also what the command's policy decides row by row, and what the server reports changed when the command completes.
+- `[Command(typeof(Employee))]` targets a row: the command acts on one `Employee`, and carries its key in a property named after the key member (`Id`) or as `{Target}{Key}` (`EmployeeId`). The command's policy decides row by row against the target, and the server reports the target as changed when the command completes.
 - `[Command]` alone is untargeted: `CreateEmployee` acts on no existing row.
-- `Result` names the class the command answers with. The client reads it typed.
-- `Name` renames the command on the wire, as `[Queryable(Name = ...)]` renames a source.
-- `[CommandIgnore]` keeps a property out of the payload, for the server to fill.
-- A payload property is a scalar, an enum declared in the model or one of the [BCL enums](annotations.md#scalars) every client has, `byte[]`, a nullable of those, or a list of those. DataAnnotations on a property are checked before anything runs.
-- A property inherited from a base in the model assembly, generic or not, is part of the payload as one the class declares. One inherited from a base in another assembly is refused at startup, as a source's would be ([Inheritance](annotations.md#inheritance)).
+- `Result` names the class the command returns. The client reads it as that type.
+- `Name` sets the command's name on the wire, the same way `[Queryable(Name = ...)]` renames a source.
+- `[CommandIgnore]` excludes a property from the payload, so the server can fill it.
+- A payload property can be a scalar, an enum declared in the model, one of the [BCL enums](annotations.md#scalars) every client has, `byte[]`, a nullable of any of these, or a list of any of these. DataAnnotations on a property are checked before anything runs.
+- A property inherited from a base class in the model assembly, generic or not, is part of the payload in the same way as one the class declares itself. A property inherited from a base class in another assembly is rejected at startup, as it would be for a source ([Inheritance](annotations.md#inheritance)).
 
-A class that was a message before it was a command becomes one by annotating it. The sample's `RepriceOrder` is a message two NServiceBus endpoints already shared, and `[Command(typeof(Order))]` is all it took; the model still references nothing but `Scry.Annotations`.
+An existing message class becomes a command when it is annotated. The sample's `RepriceOrder` was already a message shared by two NServiceBus endpoints, and adding `[Command(typeof(Order))]` was the only change it needed. The model still references nothing but `Scry.Annotations`.
 
-The generator reads `[Command]` from the model DLL as it reads `[Queryable]`, and emits one class per command, one per result, and a `ScryCommands` facade on the generated `ScryQuery` as `Query.Commands`. A command class a client can construct is emitted with `init` properties, each as nullable as the model declares it — a `string?` or `List<string>?` on the server is one on the client, left unset rather than written as `value!`, while a `string` is required and initialized `null!`; the server's own class is never referenced by the client. The annotation is a note to the caller and moves nothing the server reads, so it leaves the schema stamp as it was.
+The generator reads `[Command]` from the model DLL the same way it reads `[Queryable]`. It emits one class per command, one per result, and a `ScryCommands` facade, exposed on the generated `ScryQuery` as `Query.Commands`. A command class that a client can construct is emitted with `init` properties, each with the nullability the model declares. A `string?` or `List<string>?` on the server is nullable on the client too, and can be left unset instead of being written as `value!`. A `string` is required and initialized to `null!`. The client never references the server's own class. The nullable annotation only tells the caller what may be left unset, and it is not part of the schema stamp, so changing it leaves the stamp as it was.
 
 
 ## Sending one
@@ -111,7 +111,7 @@ public async Task<ScryCommandOutcome<TResult>> SendCommandAsync<TCommand, TResul
 <sup><a href='/src/Scry.Client/ScryClient.Commands.cs#L198-L228' title='Snippet source file'>snippet source</a> | <a href='#snippet-sendCommandApi' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Through the generated facade, a command is a method call:
+With the generated facade, sending a command is a method call:
 
 <!-- snippet: commandsPageSend -->
 <a id='snippet-commandsPageSend'></a>
@@ -172,27 +172,27 @@ async Task Send(Func<Task<ScryCommandOutcome>> send, string? done)
 <sup><a href='/samples/Sample.WebClient/Pages/Commands.razor.cs#L95-L148' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandsPageSend' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-What comes back is a `ScryCommandOutcome`:
+Sending a command returns a `ScryCommandOutcome`:
 
 | Status | Means |
 | --- | --- |
-| `Completed` | Handled. `Result` holds what the handler answered with, typed on `ScryCommandOutcome<TResult>.Value`. |
-| `Failed` | Accepted and then not done — the handler refused or failed, or the target was gone by the time the command arrived — with the reason on `Error`. |
-| `Pending` | Still being handled when the client stopped waiting. `Completion` finishes with the outcome, and meanwhile the command is listed in `PendingWork`. |
-| `Unknown` | The connection the command was answered on ended, and the server no longer holds its outcome — or would not answer for it when asked again, say under a token that had expired. It may have run. |
+| `Completed` | Handled. `Result` holds the handler's result, typed on `ScryCommandOutcome<TResult>.Value`. |
+| `Failed` | Accepted but not done: the handler refused or failed, or the target was gone by the time the command arrived. The reason is on `Error`. |
+| `Pending` | Still being handled when the client stopped waiting. `Completion` completes with the outcome, and until then the command is listed in `PendingWork`. |
+| `Unknown` | The connection carrying the command's response ended, and the server either no longer has the outcome or refused to return it when the client asked again (for example, under an expired token). The command may have run. |
 
-A refusal is not an outcome. A command the server would not accept — malformed, denied outright, one too many — never ran, so sending it throws, as a query the server refuses does: `ScryRequestException` with a code, `ScryPermissionException`, or `ScryStaleClientException`. Where the refusal was about the moment (`CommandLimit`), sending it again is safe.
+A refusal is not an outcome. A command the server does not accept (malformed, denied outright, or one too many) never ran, so sending it throws, as a refused query does: `ScryRequestException` with a code, `ScryPermissionException`, or `ScryStaleClientException`. If the refusal was only about the current moment (`CommandLimit`), it is safe to send the command again.
 
-`EnsureCompleted()` turns anything but `Completed` into an exception, for code that has nothing to do with a failure but report it.
+`EnsureCompleted()` throws for any status other than `Completed`. It suits code whose only response to a failure is to report it.
 
 
 ## What a caller may do
 
-Two things say whether a button should be enabled, and both are advisory: the server decides again on every command.
+Two values tell a screen whether to enable a button. Both are advisory: the server checks again on every command.
 
-`Query.Commands.CanCreateEmployee` is the command-wide answer: whether the command's policy allows this caller at all. It is `false` until the server has answered — the first read starts it, `Client.Ready` completes when it is in, and `CapabilitiesChanged` says when it moves. A denial refreshes it.
+`Query.Commands.CanCreateEmployee` applies to the whole command: whether the command's policy allows this caller at all. It is `false` until the server has responded. The first read starts the request, `Client.Ready` completes when the response has arrived, and `CapabilitiesChanged` is raised when the value changes. A denial refreshes it.
 
-`EmployeeQueryModel.CanDeleteEmployee` is the per-row answer. Every targeted command adds a `bool` member to its target's query model, computed on the server, in the database, from the command's policy. It is a member like any other: the default projection carries it, a query filters, orders and groups by it, and inside a live query it is decided again on every run — so deactivating a row enables that row's Delete as the next answer arrives.
+`EmployeeQueryModel.CanDeleteEmployee` applies per row. Every targeted command adds a `bool` member to its target's query model, which the server computes in the database from the command's policy. It behaves like any other member: the default projection includes it, a query can filter, order and group by it, and inside a live query it is computed again on every run. So deactivating a row enables that row's Delete button when the next answer arrives.
 
 <!-- snippet: commandsPageMarkup -->
 <a id='snippet-commandsPageMarkup'></a>
@@ -232,7 +232,7 @@ Two things say whether a button should be enabled, and both are advisory: the se
 
 ## Handling one
 
-A handler is an ordinary class in the container:
+A handler is an ordinary class registered in the container:
 
 <!-- snippet: commandHandlerInterface -->
 <a id='snippet-commandHandlerInterface'></a>
@@ -278,12 +278,12 @@ public sealed class RenameEmployeeHandler(SampleContext data, IOptions<SampleCom
 <sup><a href='/samples/Sample.CommandHandlers/EmployeeHandlers.cs#L22-L43' title='Snippet source file'>snippet source</a> | <a href='#snippet-slowCommandHandler' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-- The handler runs on a scope and a `DbContext` of its own, after the request that sent the command may have finished.
-- The pipeline saves the context once the handler returns, where anything changed; set `ScryCommandContext.SaveChanges` to `false` to save differently. A handler that must save to learn a new row's key — as a create answering with an id does — saves itself.
-- `ScryCommandException` carries a message the client is shown. Anything else thrown fails the command with the fixed "Command execution failed.", and the real exception goes to the [audit trail](observability.md).
-- The context is the host's own `AddDbContext` registration, so where the host added `ScryChangeInterceptor` the save re-asks the live queries that read what it wrote.
+- The handler runs in its own scope with its own `DbContext`, possibly after the request that sent the command has finished.
+- When the handler returns, the pipeline saves the context if anything changed. Set `ScryCommandContext.SaveChanges` to `false` to save differently. A handler that has to save to learn a new row's key, such as a create that returns an id, saves the context itself.
+- `ScryCommandException` carries a message that is shown to the client. Any other exception fails the command with the fixed message "Command execution failed.", and the real exception goes to the [audit trail](observability.md).
+- The context comes from the host's own `AddDbContext` registration. So if the host added `ScryChangeInterceptor`, the save makes the live queries that read the written data run again.
 
-The sample registers its handlers and turns commands on in two calls, one for each side of a host:
+The sample registers its handlers and turns commands on with two calls, one on the service collection and one on the Scry options:
 
 <!-- snippet: commandRegistration -->
 <a id='snippet-commandRegistration'></a>
@@ -352,7 +352,7 @@ public interface ICommandPolicy<TCommand, TEntity> :
 <sup><a href='/src/Scry.Server/ICommandPolicy.cs#L15-L35' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandPolicyInterface' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`Allow` decides the whole command for the caller: a refusal is a `403`, and the facade's `Can*` reads `false`. `Rows` decides it row by row, as an expression the server composes into SQL: a row it refuses is answered exactly as a row that is not there — one `404`, whether the row is absent, hidden by the source's row policies, or refused by the command's — so a caller probing keys learns nothing about rows it may not see. It is also what the row's `Can*` member reads.
+`Allow` decides the whole command for the caller. A refusal returns `403`, and the facade's `Can*` property reads `false`. `Rows` decides row by row, as an expression the server composes into SQL. A row it refuses gets exactly the same response as a row that does not exist: the same `404`, whether the row is absent, hidden by the source's row policies, or refused by the command's policy. So a caller probing keys learns nothing about rows it may not see. The row's `Can*` member is computed from `Rows` too.
 
 <!-- snippet: commandPolicy -->
 <a id='snippet-commandPolicy'></a>
@@ -374,7 +374,7 @@ public sealed class DeleteEmployeePolicy :
 <sup><a href='/samples/Sample.CommandHandlers/EmployeePolicies.cs#L3-L17' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A policy is registered with `[Command(Policy = ...)]` or `options.AddCommandPolicy<TCommand, TPolicy>()`, which wins. A policy with constructor dependencies is resolved from the container. A command with no policy is allowed.
+Register a policy with `[Command(Policy = ...)]` or `options.AddCommandPolicy<TCommand, TPolicy>()`. If both are set, `AddCommandPolicy` wins. A policy with constructor dependencies is resolved from the container. A command with no policy is allowed.
 
 
 ## Turning commands on
@@ -423,20 +423,20 @@ public int MaxCommandBytes { get; set; } = 64 * 1024;
 <sup><a href='/src/Scry.Server/ScryOptions.cs#L251-L289' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsCommands' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Commands are off until a server says how many it will have in flight at once. Off is absent rather than guarded, as it is for live queries: `MaxPendingCommands` at zero maps no command route, every `Can*` reads `false`, and a host with commands off needs no handlers. A host that turns them on has to route every command the model declares — to an in-process handler or a dispatcher that claims it — or it refuses to start.
+Commands are off until the server sets how many it will have in flight at once. As with live queries, off means the routes are absent, not guarded: with `MaxPendingCommands` at zero no command route is mapped, every `Can*` reads `false`, and the host needs no handlers. A host that turns commands on must route every command the model declares, to an in-process handler or to a dispatcher that claims it, or it refuses to start.
 
-`MapScry` maps three routes beside the query endpoints, under whatever authorization the endpoint carries:
+`MapScry` maps three routes alongside the query endpoints, under the same authorization as the endpoint:
 
-| Route | Answers |
+| Route | Returns |
 | --- | --- |
-| `POST {pattern}/command` | The command's receipt as JSON where it was decided within `CommandSyncWindow`, and otherwise a stream of receipts |
-| `GET {pattern}/command/{id}` | The same answer again, for the caller that sent it — what a client re-attaches with |
+| `POST {pattern}/command` | The command's receipt as JSON if the command finished within `CommandSyncWindow`, otherwise a stream of receipts |
+| `GET {pattern}/command/{id}` | The same response again, for the caller that sent the command. A client re-attaches with it. |
 | `GET {pattern}/capabilities` | The commands this caller may send |
 
 
 ## Seeing what a command wrote
 
-The screen that sent a command reads what it wrote the way every other screen does: through a live query.
+The screen that sent a command sees what it wrote the same way every other screen does: through a live query.
 
 <!-- snippet: commandsPageQuery -->
 <a id='snippet-commandsPageQuery'></a>
@@ -474,18 +474,18 @@ protected override async Task OnInitializedAsync()
 <sup><a href='/samples/Sample.WebClient/Pages/Commands.razor.cs#L60-L90' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandsPageQuery' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A handler's save is reported by the interceptor on the context it saved through, a bulk write by the handler calling `ScryChanges.Notify`, and whatever else by the change probe or the poll. A targeted command that completes also reports its target changed, which covers a handler that writes with `ExecuteUpdate` and a worker that reports nothing; where the interceptor reported too, the two are one run.
+The interceptor on the handler's context reports the handler's save. For a bulk write, the handler calls `ScryChanges.Notify`. The change probe or the poll catches anything else. A targeted command also reports its target as changed when it completes. That covers a handler that writes with `ExecuteUpdate` and a worker that reports nothing. If the interceptor reported the change as well, the two reports cause only one run.
 
-The outcome and the live answer arrive in no set order. Over HTTP the outcome usually lands first and the table within `SubscriptionThrottle`; over a bus either can lead. So a screen takes its status from the outcome and its rows from the live query, and one that must show its own write the moment `Completed` arrives asks once more.
+The outcome and the live answer can arrive in either order. Over HTTP the outcome usually arrives first, and the table updates within `SubscriptionThrottle`. Over a bus, either can come first. So a screen should take its status from the outcome and its rows from the live query. A screen that must show its own write as soon as `Completed` arrives should run the query once more.
 
 
 ## A command that takes longer
 
-The server waits `CommandSyncWindow` for a command's outcome. One decided within it is answered as JSON, in one response. One that is not is answered `200 text/event-stream`: a `result` event carrying the `Pending` receipt at once, then one carrying the outcome when it lands, then the end of the stream — the framing a live query's answers use, heartbeats and a lifetime included.
+The server waits up to `CommandSyncWindow` for a command's outcome. If the command finishes within that window, the server returns the outcome as JSON in one response. Otherwise it returns `200 text/event-stream`: a `result` event carrying the `Pending` receipt at once, then another carrying the outcome when it is ready, then the end of the stream. This is the same framing a live query uses, including heartbeats and a lifetime.
 
-The client waits `CommandWait` — three seconds unless set — before answering `Pending` and listing the command in `ScryClient.PendingWork`, whose `Completion` the same stream then finishes. A stream that is cut, or ended by the server to bound its life, is asked for again by the command's id, under `ScryClient.Reconnect`. Asked for again and not found — pruned after `CommandRetention`, or asked of a node that never held it — it ends `Unknown`. So does one refused when asked for again, by a gateway's `401` or a denial: the command was accepted before, so the refusal is of the asking, and only a receipt can say the handler did not do the work.
+The client waits `CommandWait` (three seconds by default) before returning `Pending` and listing the command in `ScryClient.PendingWork`. The same stream later completes the outcome's `Completion`. If the stream is cut, or the server ends it to limit its lifetime, the client requests it again by the command's id, under the `ScryClient.Reconnect` policy. If that request does not find the command (it was pruned after `CommandRetention`, or the request went to a node that never had it), the outcome ends as `Unknown`. The same happens if the new request is refused, by a gateway's `401` or by a denial. The command was already accepted, so the refusal applies to the new request, not to the command, and only a receipt can say that the handler did not do the work.
 
-A Blazor app renders the pending-work panel once, beside the router:
+A Blazor app renders the pending-work panel once, next to the router:
 
 <!-- snippet: pendingWorkMarkup -->
 <a id='snippet-pendingWorkMarkup'></a>
@@ -497,23 +497,23 @@ A Blazor app renders the pending-work panel once, beside the router:
 
 <img src="../samples/Sample.Tests/CommandUiTests.SamplePendingWork.verified.png" border="1" alt="The pending-work panel: one rename, pending for 3.2 seconds, with Clear finished and Close">
 
-It opens as a command goes pending, shows each to its end, and drops a completed one after `CompletedLinger`. A failed or unknown one stays until it is cleared, since it is saying something somebody should read. The store raises `Changed` on the synchronization context the command was sent from, so a WPF or Windows Forms list bound to it redraws with no marshalling.
+The panel opens when a command goes pending and shows each command until it ends. It removes a completed command after `CompletedLinger`. A failed or unknown command stays until it is cleared, because it reports something somebody should read. The store raises `Changed` on the synchronization context the command was sent from, so a WPF or Windows Forms list bound to it redraws without marshalling.
 
-Each pending command holds one response open. HTTP/1.1 allows six to an origin, which live queries share; HTTP/2 multiplexes them over one connection, and the hub carries them all on one socket.
+Each pending command holds one response open. HTTP/1.1 allows six per origin, shared with live queries. HTTP/2 multiplexes them over one connection, and the hub carries them all on one socket.
 
 
 ## Over SignalR
 
-A client made with `ScrySignalRClient.Create` sends commands over the hub, re-attaches over it when the connection comes back, and reads capabilities from it. The hub method is the same processor, so the limits, policies and audit are the same, and the caller is decided as the HTTP endpoint decides it. A refusal surfaces as the exception it is over HTTP.
+A client created with `ScrySignalRClient.Create` sends commands over the hub, re-attaches over it when the connection comes back, and reads capabilities from it. The hub method calls the same processor, so the limits, policies and audit are the same, and the caller is identified the same way as by the HTTP endpoint. A refusal throws the same exception as over HTTP.
 
-A write over a hub is not guarded the way one over HTTP is — see [Security](#security).
+A write over a hub is not protected the way one over HTTP is. See [Security](#security).
 
 
 ## Over a message bus
 
-A command need not be handled where the server is. A dispatcher claims it, carries it to a worker, and finishes it when the worker says how it ended; the client sees the same outcome, usually past the sync window and so through the streamed receipt.
+A command does not have to be handled on the server. A dispatcher can claim it, carry it to a worker, and complete it when the worker reports how it ended. The client sees the same outcome, usually after the sync window has passed, and so through the streamed receipt.
 
-With NServiceBus, the package that carries changes between servers carries commands too:
+With NServiceBus, the package that carries changes between servers also carries commands:
 
 <!-- snippet: sampleNServiceBusCommands -->
 <a id='snippet-sampleNServiceBusCommands'></a>
@@ -599,9 +599,9 @@ public static void SetScryResult(this IMessageHandlerContext context, object res
 <sup><a href='/src/Scry.Server.NServiceBus/ScryNServiceBusExtensions.cs#L56-L123' title='Snippet source file'>snippet source</a> | <a href='#snippet-useNServiceBusCommands' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The worker's handler is an ordinary `IHandleMessages<T>`. The reply leaves through the message's own context, beside the `ScryChanged` publish — so it leaves only if the handler's work was kept, with the outbox after its transaction commits, and once for a retried message. A message that exhausts recoverability is answered as failed as it goes to the error queue.
+The worker's handler is an ordinary `IHandleMessages<T>`. The reply is sent through the message's own context, alongside the `ScryChanged` event. So it is sent only if the handler's work was kept (with the outbox, after the transaction commits), and only once for a retried message. When a message exhausts recoverability, its command is reported as failed as the message goes to the error queue.
 
-MassTransit, Rebus and Wolverine each have a package of their own. They claim nothing until told, carry no change backplane, and follow the same shape: the server's option, a completion handler on the server's bus, and a worker-side hook.
+MassTransit, Rebus and Wolverine each have their own package. Each claims no commands until configured to, carries no change backplane, and follows the same pattern: an option on the server, a completion handler on the server's bus, and a hook on the worker.
 
 <!-- snippet: useMassTransitCommands -->
 <a id='snippet-useMassTransitCommands'></a>
@@ -822,33 +822,33 @@ public static void SetScryResult(this IMessageContext context, object result, pa
 <sup><a href='/src/Scry.Server.Wolverine/ScryWolverineExtensions.cs#L6-L70' title='Snippet source file'>snippet source</a> | <a href='#snippet-useWolverineCommands' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A worker on one of these reaches live queries through the target notification on completion, a change probe, or the poll.
+With one of these packages, a worker's writes reach live queries through the target notification on completion, a change probe, or the poll.
 
 
 ## Hosting without HTTP
 
-`ScryProcessor.SendCommand` is the programmatic form of the command endpoint, for a transport of a host's own: it enforces every bound — validation, policies, the target check, the limits — and yields the receipts, throwing for each refusal before anything is dispatched. `Receipt` is the re-attach, and `Capabilities` the capabilities read. On the client, the `ScryClient` constructor takes `commandTransport`, `receiptTransport` and `capabilitiesTransport` beside the query delegates; without them commands are refused with a directed `NotSupportedException` and `Can` answers `false`.
+`ScryProcessor.SendCommand` is the programmatic form of the command endpoint, for a host's own transport. It enforces every bound (validation, policies, the target check, the limits) and yields the receipts. It throws for each refusal before anything is dispatched. `Receipt` is the programmatic re-attach, and `Capabilities` reads the capabilities. On the client, the `ScryClient` constructor takes `commandTransport`, `receiptTransport` and `capabilitiesTransport` alongside the query delegates. Without them, sending a command throws a `NotSupportedException` that says which transport to supply, and `Can` returns `false`.
 
 
 ## Security
 
-- The payload is bound into the server's own class, through the properties the server allows, with unknown members refused, enums by name only, and nested depth bounded. The name the client sends is looked up among the server's commands; the client's class is never trusted.
-- A target the caller may not act on is answered exactly as one that is not there.
-- Where the [disclosure audit](disclosure-audit.md) is on, each receipt handed to a caller is recorded with the row the command was sent against, and so is the list of what a caller may send. A handler whose result holds something of other rows names them, with `context.Discloses` in process or `SetScryResult(result, rows)` on a bus, and the receipt carrying the result is recorded as carrying them. See [What host code sends](disclosure-audit.md#what-host-code-sends).
-- A command's outcome is given again only to the caller that sent it. Anyone else asking by its id is answered as if it were unknown.
+- The payload is bound into the server's own class, through only the properties the server allows. Unknown members are rejected, enums are accepted by name only, and nesting depth is limited. The command name the client sends is looked up among the server's commands, and the client's class is never trusted.
+- A target the caller may not act on gets exactly the same response as one that does not exist.
+- When the [disclosure audit](disclosure-audit.md) is on, each receipt sent to a caller is recorded with the row the command was sent against, and so is the list of commands a caller may send. A handler whose result contains data from other rows names those rows, with `context.Discloses` in process or `SetScryResult(result, rows)` on a bus. The receipt carrying the result is then recorded as carrying them. See [What host code sends](disclosure-audit.md#what-host-code-sends).
+- A command's outcome is returned again only to the caller that sent it. Anyone else who requests it by its id gets the same response as for an unknown command.
 - Capabilities are advisory. They decide what a screen enables, never what the server accepts.
-- Commands are off by default, and off maps no route.
-- A write over a SignalR hub has no JSON content type for a cross-site form to be unable to declare, and a WebSocket handshake is not subject to CORS. A hub that authenticates by cookie keeps that cookie at `SameSite=Lax` or `Strict`, or checks the handshake's `Origin`.
-- A hub call has no request of its own, so a policy that reads the caller reads it from a scoped service a hub filter fills, not from `IHttpContextAccessor`.
+- Commands are off by default, and when they are off no route is mapped.
+- Over HTTP, a command needs a JSON content type, which a cross-site form cannot declare. A write over a SignalR hub has no such content type, and a WebSocket handshake is not subject to CORS. So a hub that authenticates by cookie must keep that cookie at `SameSite=Lax` or `Strict`, or check the handshake's `Origin`.
+- A hub call has no HTTP request of its own. So a policy that needs the caller reads it from a scoped service that a hub filter fills, not from `IHttpContextAccessor`.
 
-See [Security](security.md#commands) for the full layer.
+See [Security](security.md#commands) for the full security model.
 
 
 ## What it does not do
 
 - No transaction spans two commands, and nothing orders commands carried over a bus.
-- The client neither retries a refused command nor queues one offline: a refusal is the caller's to act on.
-- Re-attaching is node-local. A command's outcome is held by the node that accepted it, so a client asking a different node is told the command is unknown — pin a client to its node, or accept `Unknown` across a deployment.
+- The client neither retries a refused command nor queues one while offline. The caller decides what to do about a refusal.
+- Re-attaching works only on the same node. The node that accepted a command keeps its outcome, so a client that asks a different node is told the command is unknown. Pin a client to its node, or accept `Unknown` outcomes across a deployment.
 
 
 ## From F#

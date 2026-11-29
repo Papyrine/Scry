@@ -1,12 +1,12 @@
 # Debug sidecar
 
-`Scry.Client` ships an opt-in debug sidecar for Blazor apps. It is the one part of the client that is tied to a
-host: the sidecar is a Razor component, so a WPF, Windows Forms, or console client has no equivalent — everything
-else in `Scry.Client` works the same everywhere, as [Client hosts](clients.md) sets out. The panel opens on the right of the running page and lists every Scry exchange the app has made — the wire request decoded and pretty-printed (including GET URLs, whose `q=` parameter is otherwise an opaque base64url blob), the response pretty-printed, and the request and response headers. A [live query](live-queries.md) is listed as the session it is, with its connections under it and every event that came back.
+`Scry.Client` ships an opt-in debug sidecar for Blazor apps. It is the only part of the client that is tied to a
+host: the sidecar is a Razor component, so a WPF, Windows Forms or console client has no equivalent. Everything
+else in `Scry.Client` works the same in every host, as [Client hosts](clients.md) explains. The panel opens on the right of the running page and lists every Scry exchange the app has made. For each one it shows the wire request, decoded and pretty-printed (including GET URLs, whose `q=` parameter is otherwise an opaque base64url blob), the response, pretty-printed, and the request and response headers. A [live query](live-queries.md) is listed as a session, with its connections under it and every event that came back.
 
 <img src="../samples/Sample.Tests/UiScreenshotTests.SampleSidecar.verified.png" border="1" alt="The sidecar open over the sample app: the captured exchanges, queries and attachment fetches alike, and one query's decoded request, response, and headers">
 
-Toggle it with <kbd>Alt</kbd>+<kbd>Q</kbd> (configurable), or with the small floating **Scry** button in the page's corner. While closed it renders nothing beyond that button — and with the button turned off, nothing at all.
+Open and close it with <kbd>Alt</kbd>+<kbd>Q</kbd> (configurable), or with the small floating **Scry** button in the page's corner. While closed, it renders only that button, or nothing at all if the button is turned off.
 
 
 ## Enabling it
@@ -34,7 +34,7 @@ Then render the panel once, above the router:
 <sup><a href='/samples/Sample.WebClient/App.razor#L2-L4' title='Snippet source file'>snippet source</a> | <a href='#snippet-sidecarMarkup' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The handler is attached explicitly rather than automatically so the sidecar observes exactly the client the app points it at, not every `HttpClient` in the container. If the app also uses the [caching handler](caching.md), register the sidecar's handler after it — what it records is then the real wire exchange, the `If-None-Match` request and the raw 304, rather than the cache's replay.
+The handler is attached explicitly, not automatically, so the sidecar watches only the client the app attaches it to, not every `HttpClient` in the container. If the app also uses the [caching handler](caching.md), register the sidecar's handler after it. The sidecar then records the real wire exchange (the `If-None-Match` request and the raw 304) rather than the cache's replay.
 
 
 ## Options
@@ -110,17 +110,17 @@ public Func<IServiceProvider, HttpClient>? DownloadClient { get; set; }
 <sup><a href='/src/Scry.Client/Sidecar/ScrySidecarOptions.cs#L10-L75' title='Snippet source file'>snippet source</a> | <a href='#snippet-sidecarOptions' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Capture is on by default once wired. `Enabled = false` makes the sidecar fully inert: nothing is captured, no key listener is registered, nothing renders — wire it behind an environment check for builds where a query log is unwanted.
+Once the sidecar is wired up, capture is on by default. `Enabled = false` turns the sidecar off completely: nothing is captured, no key listener is registered, and nothing renders. Set it from an environment check for builds that should not have a query log.
 
-The shortcut is worth overriding where <kbd>Alt</kbd>+<kbd>Q</kbd> collides with a browser, keyboard-layout, or assistive-technology binding.
+Override the shortcut where <kbd>Alt</kbd>+<kbd>Q</kbd> clashes with a browser, keyboard-layout or assistive-technology binding.
 
-`ToggleButton` decides whether the floating button is shown while the panel is closed. Shown to everyone by default — the discoverable way in, and the only way on a touch device; the panel's own **Close** button hides an open panel either way. `ScrySidecarOptions.Never` removes it, leaving the shortcut as the only way in:
+`ToggleButton` decides whether the floating button is shown while the panel is closed. By default everyone sees it: it is the visible way to open the panel, and the only way on a touch device. Either way, the panel's own **Close** button hides an open panel. `ScrySidecarOptions.Never` removes the floating button, so the shortcut becomes the only way to open the panel:
 
 ```cs
 builder.Services.AddScrySidecar(_ => _.ToggleButton = ScrySidecarOptions.Never);
 ```
 
-Because it is a predicate over the app's services, the answer can come from the current context — for example, showing the button only to a signed-in developer:
+`ToggleButton` is a predicate over the app's services, so its result can depend on the current context. For example, to show the button only to a signed-in developer:
 
 ```cs
 builder.Services.AddScrySidecar(
@@ -132,58 +132,58 @@ builder.Services.AddScrySidecar(
     });
 ```
 
-The predicate is evaluated once, when the panel first loads. An answer that should change mid-session — a user signing in after the app booted — belongs on the markup instead: render `<ScrySidecar />` inside the condition (an `<AuthorizeView>`, say), and the component is created and torn down with it, re-asking everything as it comes and goes.
+The predicate is evaluated once, when the panel first loads. If the result should change during a session, for example when a user signs in after the app has started, put the condition in the markup instead. Render `<ScrySidecar />` inside the condition (an `<AuthorizeView>`, for example). The component is then created and removed along with the condition, and evaluates everything again each time it is created.
 
 
 ## What is captured — and what deliberately is not
 
 - **Queries and batches** are recorded whole: the decoded request, the pretty-printed response, and both header sets. Their bodies are safe to buffer because the client buffers them itself.
-- **Streams** are recorded as status and headers only. A streamed result is meant to be read a row at a time; buffering it to display it would stall the read.
-- **Live queries** are recorded as one entry each, however many connections it took to hold one open, with every event that came back. A [live query](live-queries.md)'s response has no end to buffer up to, so it is watched as it flows instead — see [Live queries](#live-queries) below.
-- **Commands** are recorded as one entry each, named by the command: the request, and the receipt where the command was answered at once. One answered as a stream of receipts is recorded to its headers, since the client reads the stream above the handler, and asking for it again by its id folds into the same row. Its state — sent, pending, completed, failed, unknown — is what the client reported, where the store observes the client. The capabilities read is listed as a command exchange about no one command.
-- **Attachments** are recorded as status, headers, and the *request* body. The bytes themselves are never cached — the **Download** action re-sends the captured request and hands the fresh bytes to the browser, so the server's policies answer every download anew. Supply `DownloadClient` when that re-send needs the app's handler pipeline (an auth header, say).
-- **Sensitive constants are shown.** A query comparing a `[Sensitive]` member against a constant travels as a POST body, and the panel shows bodies — the sidecar is a devtools-grade view of the app's own traffic, so wire it only in builds where opening the network tab would be equally acceptable.
+- **Streams** are recorded as status and headers only. A streamed result is meant to be read a row at a time, and buffering it for display would stall the read.
+- **Live queries** are recorded as one entry each, with every event that came back, however many connections it took to keep the live query open. A [live query](live-queries.md)'s response has no end to buffer up to, so the sidecar reads it as it arrives instead; see [Live queries](#live-queries) below.
+- **Commands** are recorded as one entry each, named after the command: the request, and the receipt if the server answered at once. For a command answered with a stream of receipts, only the headers are recorded, since the client reads the stream above the handler. Asking about the command again by its id adds to the same row. Where the store observes the client, the row shows the state the client reported: sent, pending, completed, failed or unknown. The capabilities request is listed as a command exchange that is not about any one command.
+- **Attachments** are recorded as status, headers and the *request* body. The content itself is never cached. The **Download** action re-sends the captured request and hands the fresh bytes to the browser, so the server's policies check every download again. Supply `DownloadClient` when that request needs the app's handler pipeline (for an auth header, for example).
+- **Sensitive constants are shown.** A query that compares a `[Sensitive]` member with a constant is sent as a POST body, and the panel shows bodies. The sidecar shows the app's own traffic in as much detail as browser devtools, so add it only to builds where opening the network tab would be equally acceptable.
 
-One logical query is not always one entry: a GET the server refuses as URL-borne is retried as a POST, so it appears twice; a batch collapses several queries into one entry. A live query goes the other way — one entry however many times it had to reconnect.
+One logical query is not always one entry. A GET that the server refuses to take in a URL is retried as a POST, so it appears twice. A batch combines several queries into one entry. A live query is always one entry, however many times it had to reconnect.
 
 
 ## Live queries
 
-A [live query](live-queries.md) is not an exchange but a session, and its row says so. In place of a status and a latency — which after the first moment describe a handshake rather than the thing — it shows what state the live query is in, how many answers have arrived, and how long since anything last did. That last number is the one that distinguishes a live query that is idle from one that is hung: the server pings an idle connection, so a row whose last event is seconds old is healthy however long it has been since it last had something to say.
+A [live query](live-queries.md) is a session, not a single exchange, and its row shows it that way. A status and a latency would describe only the handshake after the first moment. Instead, the row shows the live query's state, how many answers have arrived, and how long ago anything last arrived. That last number tells an idle live query from a hung one. The server pings an idle connection, so a row whose last event is only seconds old is healthy, however long ago its last new answer was.
 
 <img src="../samples/Sample.Tests/UiScreenshotTests.SampleSidecarLive.verified.png" border="1" alt="The sidecar over the live sample: two live queries as sessions, one expanded to the connection holding it open, and that connection's event timeline">
 
 
 
-Expand the row and its connections are listed under it, newest first, each with what it resumed from and how it finished — `end` with the server's own reason, `closed` where the app ended it, or `cut` where it stopped without saying anything. Select one and its event timeline is shown: every `result` with the identifier the next connection will send back and its size, every `ping` and `unchanged` heartbeat, and the closing event. Select a `result` and the answer itself is shown, for the recent ones still kept.
+Expanding the row lists its connections under it, newest first. Each connection shows what it resumed from and how it finished: `end` with the server's reason, `closed` if the app ended it, or `cut` if it stopped without any closing event. Selecting a connection shows its event timeline: every `result` with its size and the identifier the next connection will send back, every `ping` and `unchanged` heartbeat, and the closing event. Selecting a `result` shows the answer itself, if it is recent enough to still be kept.
 
-Reading the body cannot be allowed to hold the consumer up, so nothing is buffered: each read is handed straight back and a copy is framed on the way past. What the consumer has not asked for is not read, so the panel shows what the app saw rather than what the socket held.
+Reading the body must not hold up the code consuming it, so nothing is buffered: each read is passed straight through, and the sidecar frames a copy as it goes past. Nothing is read until the consumer asks for it, so the panel shows what the app saw rather than what had arrived on the socket.
 
-What is kept is bounded, because a live query can be open for days: `MaxSubscriptionEvents` per connection, `MaxRetainedAnswers` answers kept with their bodies, and `MaxRetainedAnswerBytes` each — a longer answer is listed with its size instead. A connection superseded by a newer one keeps only its last answer. An open live query is never the entry evicted to stay within `MaxEntries`.
+A live query can stay open for days, so what the sidecar keeps is bounded: `MaxSubscriptionEvents` events per connection, `MaxRetainedAnswers` answers kept with their bodies, and at most `MaxRetainedAnswerBytes` per answer. A longer answer is listed with its size instead. A connection replaced by a newer one keeps only its last answer. An open live query is never the entry evicted to stay within `MaxEntries`.
 
 A live query the server refuses is not a stream at all, so it is recorded like any other failure, with the server's reason.
 
 
 ### Live queries the sidecar cannot see
 
-The sidecar observes the `HttpClient` it is attached to. A client built over `ScrySignalRClient` carries its live queries on a hub connection instead, so none of that reaches the handler. Hand the store the client and they are listed anyway:
+The sidecar watches the `HttpClient` it is attached to. A client built over `ScrySignalRClient` sends its live queries over a hub connection instead, so none of that traffic reaches the handler. Pass the client to the store and its live queries are listed anyway:
 
 ```cs
 var store = services.GetRequiredService<ScrySidecarStore>();
 store.Observe(client);
 ```
 
-`Observe` mirrors what the client itself knows about its live queries: the states, the answers, and which attempt it is on. For a live query carried on a hub that is the whole account — there are no connections, no event identifiers and no sizes, and the row says so. For one over HTTP it is the authoritative half of an account the wire already fills in: without it a live query is still listed, still folds its reconnects into one row and still shows every event, but the gap between two connections reads as `retry` without the client having confirmed it is really going to ask again.
+`Observe` shows what the client itself knows about its live queries: their states, their answers, and which attempt each is on. For a live query over a hub, that is all the sidecar has: there are no connections, event identifiers or sizes, and the row says so. For a live query over HTTP, the wire already provides most of the picture, and `Observe` adds the client's authoritative view. Without it, a live query is still listed, its reconnects are still folded into one row, and every event is still shown. But the gap between two connections reads as `retry` without the client having confirmed that it will reconnect.
 
-`Observe` lists the client's [commands](commands.md) the same way, from `CommandActivity`: a command sent over a hub never reaches the handler, and one sent over HTTP gets the client's own account of its outcome on the row the exchange added. The two are one row, keyed by the command's id.
+`Observe` lists the client's [commands](commands.md) the same way, from `CommandActivity`. A command sent over a hub never reaches the handler. For a command sent over HTTP, the client's own report of its outcome is added to the row the exchange created. Both appear as one row, keyed by the command's id.
 
-It is separate from `AddScrySidecar` because the app builds its own `ScryClient` — registration has nothing to attach it to.
+`Observe` is separate from `AddScrySidecar` because the app builds its own `ScryClient`, so at registration there is no client to attach to.
 
 
 ## Open in explorer
 
-Every captured query whose request can be rendered back into C# gets an **Open in explorer** action: a new tab at the [query explorer](explorer.md) with the editor pre-populated, via the explorer's own share-link format — the snippet travels in the URL fragment, which never reaches a server.
+Every captured query whose request can be turned back into C# gets an **Open in explorer** action. It opens the [query explorer](explorer.md) in a new tab with the query already in the editor, using the explorer's own share-link format. The snippet goes in the URL fragment, which is never sent to a server.
 
-The action is hidden when the request cannot be faithfully re-spelled as a snippet the explorer accepts, and always for queries carrying a `[Sensitive]` constant — the constant is the secret, and a link is a shareable artifact.
+The action is hidden when the request cannot be written back exactly as a snippet the explorer accepts. It is always hidden for a query with a `[Sensitive]` constant, because the constant is the secret and a link is made to be shared.
 
 Point `ExplorerRoute` at wherever `MapScryExplorer` is mapped, or set it null to hide the action.

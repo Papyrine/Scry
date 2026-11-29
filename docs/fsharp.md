@@ -1,13 +1,13 @@
 # F#
 
-Scry's client is C#-shaped in exactly one place: the [source generator](source-generator.md), which is a Roslyn generator and so runs only in a C# project. Everything after it is language-neutral. The capture provider, the translator, the terminals, and the wire read expression trees, and an F# lambda handed to a LINQ extension method is converted into the same expression tree a C# lambda is. So an F# client needs one C# project between it and the model, and nothing else changes.
+Only one part of Scry's client is tied to C#: the [source generator](source-generator.md). It is a Roslyn generator, so it runs only in a C# project. Everything after it is language-neutral. The capture provider, the translator, the terminals and the wire all work on expression trees, and an F# lambda passed to a LINQ extension method is converted into the same expression tree as a C# lambda. So an F# client needs one C# project between it and the model, and nothing else changes.
 
-The sample carries a working one: `Sample.QueryModels` hosts the generator's output, `Sample.FSharp` writes queries against it, and `Sample.FSharp.Tests` runs them through the real server.
+The sample includes a working example. `Sample.QueryModels` contains the generator's output, `Sample.FSharp` writes queries against it, and `Sample.FSharp.Tests` runs them through the real server.
 
 
 ## The query models project
 
-A C# class library with no source of its own. It points at the model DLL by path and references `Scry.Client`, which brings the generator with it:
+This is a C# class library with no source files of its own. It points at the model DLL by path and references `Scry.Client`, which includes the generator:
 
 <!-- snippet: queryModelsProject -->
 <a id='snippet-queryModelsProject'></a>
@@ -28,14 +28,14 @@ A C# class library with no source of its own. It points at the model DLL by path
 <sup><a href='/samples/Sample.QueryModels/Sample.QueryModels.csproj#L7-L20' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryModelsProject' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Everything the generator emits — the query model per source, the re-emitted enums, and the `ScryQuery` entry point — is this project's whole public surface. The generator wiring is the same as any C# client's: automatic with the NuGet package, written out in the sample because it uses project references ([Source generator](source-generator.md#wiring)).
+The project's whole public surface is what the generator emits: a query model per source, the re-emitted enums, and the `ScryQuery` entry point. The generator wiring is the same as for any C# client. It is automatic with the NuGet package, and written out in the sample because the sample uses project references ([Source generator](source-generator.md#wiring)).
 
-The generated types always land in the `Scry.Generated` namespace, so one consumer can see one such project. The sample's Blazor client generates its own copy, which is why the F# tests host the server themselves rather than referencing `Sample.WebServer`: it carries the Blazor client, and two copies of `Scry.Generated.ScryQuery` among one assembly's references is an ambiguity the compiler refuses.
+The generated types always go into the `Scry.Generated` namespace, so a consumer can reference only one such project. The sample's Blazor client generates its own copy. That is why the F# tests host the server themselves rather than referencing `Sample.WebServer`: `Sample.WebServer` includes the Blazor client, and the compiler rejects two copies of `Scry.Generated.ScryQuery` among one assembly's references as ambiguous.
 
 
 ## The F# project
 
-References the query models project, and through it `Scry.Client`. The model is not referenced:
+The F# project references the query models project, and through it `Scry.Client`. It does not reference the model:
 
 <!-- snippet: fsharpProjectReference -->
 <a id='snippet-fsharpProjectReference'></a>
@@ -48,12 +48,12 @@ References the query models project, and through it `Scry.Client`. The model is 
 <sup><a href='/samples/Sample.FSharp/Sample.FSharp.fsproj#L19-L24' title='Snippet source file'>snippet source</a> | <a href='#snippet-fsharpProjectReference' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-One F#-specific note: under central package management the F# SDK turns its implicit `FSharp.Core` reference off, so a project in such a tree references it by hand. Without it the assembly builds — the compiler falls back to the SDK's own copy — and then fails to load every type at runtime.
+One F#-specific note: under central package management, the F# SDK turns off its implicit `FSharp.Core` reference, so a project in such a tree has to reference it explicitly. Without that reference the assembly still builds, because the compiler falls back to the SDK's own copy, but every type then fails to load at runtime.
 
 
 ## Writing queries
 
-Queries are the LINQ extension methods with F# lambdas. Where the body is a member chain, the `_.Member` shorthand is the whole lambda; a body that constructs a record or applies an operator names its parameter. A projection is a record, named or anonymous, whose fields name the members the response comes back keyed by:
+Queries use the LINQ extension methods with F# lambdas. Where the body is a member chain, the `_.Member` shorthand can be the whole lambda. A body that constructs a record or applies an operator needs a named parameter. A projection is a record, named or anonymous, and its field names are the keys the response comes back with:
 
 <!-- snippet: fsharpProjectionType -->
 <a id='snippet-fsharpProjectionType'></a>
@@ -88,9 +88,9 @@ let activeEmployees (query: ScryQuery) =
 <sup><a href='/samples/Sample.FSharp/Queries.fs#L21-L34' title='Snippet source file'>snippet source</a> | <a href='#snippet-fsharpQuery' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-An F# record compiles to a constructor taking every field, and the translator reads member names from constructor parameters, capitalized — the rule a C# record follows ([Projections](querying.md#projections)).
+An F# record compiles to a constructor that takes every field. The translator reads member names from the constructor's parameters, capitalized, which is the same rule a C# record follows ([Projections](querying.md#projections)).
 
-An anonymous record declares nothing:
+An anonymous record needs no declaration:
 
 <!-- snippet: fsharpAnonymousRecord -->
 <a id='snippet-fsharpAnonymousRecord'></a>
@@ -105,7 +105,7 @@ let headcount (query: ScryQuery) =
 <sup><a href='/samples/Sample.FSharp/Queries.fs#L36-L43' title='Snippet source file'>snippet source</a> | <a href='#snippet-fsharpAnonymousRecord' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The compiler sorts an anonymous record's fields by name. Written in another order, it binds each field to a variable first — a `let` per field, in the order written — and constructs the record from the variables, so that the fields still evaluate in the order written. The translator inlines those bindings: a query reads the row and computes nothing else, so reading the bound expression where the variable was read is the same query. The same inlining covers a `let` written by hand:
+The compiler sorts an anonymous record's fields by name. When the fields are written in a different order, the compiler first binds each field to a variable, with one `let` per field in the order written, and then constructs the record from the variables. That way the fields are still evaluated in the order written. The translator inlines those bindings. A query only reads the row and computes nothing else, so replacing each read of a variable with the expression bound to it gives the same query. The same inlining covers a `let` written by hand:
 
 <!-- snippet: fsharpLet -->
 <a id='snippet-fsharpLet'></a>
@@ -123,7 +123,7 @@ let namedLike (query: ScryQuery) (fragment: string) =
 <sup><a href='/samples/Sample.FSharp/Queries.fs#L57-L67' title='Snippet source file'>snippet source</a> | <a href='#snippet-fsharpLet' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Values captured from the enclosing scope are evaluated on the client and sent as constants, as C# closures are. The generated models spell an optional column as `Nullable<int>` rather than `int option`, so it compares through the nullable operators:
+Values captured from the enclosing scope are evaluated on the client and sent as constants, as with C# closures. The generated models declare an optional column as `Nullable<int>` rather than `int option`, so comparisons on it use the nullable operators:
 
 <!-- snippet: fsharpClosure -->
 <a id='snippet-fsharpClosure'></a>
@@ -141,7 +141,7 @@ let reportsTo (query: ScryQuery) (managerId: int) (top: int) =
 <sup><a href='/samples/Sample.FSharp/Queries.fs#L45-L55' title='Snippet source file'>snippet source</a> | <a href='#snippet-fsharpClosure' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The terminals are the client's own, so a query runs inside a `task` like any other awaitable, and a terminal taking a predicate of its own translates it the same way:
+The terminals are the client's own, so a query runs inside a `task` like any other awaitable. A terminal that takes a predicate translates it the same way:
 
 <!-- snippet: fsharpTerminals -->
 <a id='snippet-fsharpTerminals'></a>
@@ -160,7 +160,7 @@ let activeCountAsync (query: ScryQuery) =
 <sup><a href='/samples/Sample.FSharp/Queries.fs#L69-L80' title='Snippet source file'>snippet source</a> | <a href='#snippet-fsharpTerminals' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A [live query](live-queries.md) hands over the `IObservable<T>` that ships with .NET, which is the one FSharp.Core's `Observable` module is written against. So F# composes one with no reactive package at all:
+A [live query](live-queries.md) can be read as the `IObservable<T>` that ships with .NET, which is the interface FSharp.Core's `Observable` module works with. So F# can compose a live query without any reactive package:
 
 <!-- snippet: fsharpLiveObservable -->
 <a id='snippet-fsharpLiveObservable'></a>
@@ -175,7 +175,7 @@ let activeNames (query: ScryQuery) : IObservable<string list> =
 <sup><a href='/samples/Sample.FSharp/Live.fs#L11-L18' title='Snippet source file'>snippet source</a> | <a href='#snippet-fsharpLiveObservable' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Read as a stream it is an `IAsyncEnumerable<T>`, which F# has no `for` over inside a `task`, so the enumerator is pulled by hand:
+Read as a stream, a live query is an `IAsyncEnumerable<T>`. F# has no `for` loop over one inside a `task`, so the code advances the enumerator by hand:
 
 <!-- snippet: fsharpLiveStream -->
 <a id='snippet-fsharpLiveStream'></a>
@@ -203,7 +203,7 @@ let watch (query: ScryQuery) (onAnswer: EmployeeRow list -> unit) (cancel: Cance
 
 ## Sending commands
 
-A [command](commands.md) is sent from F# as from C#: the generated class, its properties set in the constructor call, and the facade method awaited like any `Task`. A command with a result is read through the typed outcome.
+F# sends a [command](commands.md) the same way C# does: create the generated class, set its properties in the constructor call, and await the facade method like any `Task`. For a command with a result, read the result through the typed outcome.
 
 <!-- snippet: fsharpCommand -->
 <a id='snippet-fsharpCommand'></a>
@@ -227,16 +227,16 @@ let hire (query: ScryQuery) (name: string) (departmentId: int) =
 <sup><a href='/samples/Sample.FSharp/Commands.fs#L8-L24' title='Snippet source file'>snippet source</a> | <a href='#snippet-fsharpCommand' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`Sample.FSharp.Tests/CommandTests.fs` sends both against the sample's own handlers, and watches a live query hear the rename.
+`Sample.FSharp.Tests/CommandTests.fs` sends both to the sample's own handlers, and checks that a live query receives the rename.
 
 
 ## What to avoid
 
-**`query { }`.** F#'s query builder rewrites a `select` of a record or a tuple into two `Select`s — one onto an intermediate object of its own and one back — and the server accepts one `Select` per query, so the request is rejected. A `query { }` that only filters and orders translates; a projection needs the extension methods.
+**`query { }`.** F#'s query builder rewrites a `select` of a record or a tuple into two `Select`s: one into an intermediate object of its own, and one back. The server accepts only one `Select` per query, so it rejects the request. A `query { }` that only filters and orders translates; a projection needs the extension methods.
 
-**Nullness checking.** The sample leaves F#'s nullness checking off. With it on, reading a navigation inside a query lambda warns that the navigation may be null — which is true of the model and not a problem for the query: a null navigation is null in SQL too, and the translated query reads through it as the C# spelling's `_.Manager!.Name` does.
+**Nullness checking.** The sample leaves F#'s nullness checking off. With it on, reading a navigation inside a query lambda produces a warning that the navigation may be null. That is true of the model, but not a problem for the query: a null navigation is null in SQL too, and the translated query reads through it the same way the C# `_.Manager!.Name` does.
 
-**Bare values.** A projection must construct an object; `Select(fun e -> e.Name)` is refused, as it is from C# ([Projections](querying.md#projections)).
+**Bare values.** A projection must construct an object. `Select(fun e -> e.Name)` is rejected, as it is in C# ([Projections](querying.md#projections)).
 
 
 ## Testing from F#
@@ -317,4 +317,4 @@ type ScryServer private (app: WebApplication, database: SqlDatabase<SampleContex
 <sup><a href='/samples/Sample.FSharp.Tests/ScryServer.fs#L25-L93' title='Snippet source file'>snippet source</a> | <a href='#snippet-fsharpServer' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Each query is snapshotted twice: the request as it would travel, and the rows the server returns for it.
+Each query has two snapshots: the request as it would be sent, and the rows the server returns for it.

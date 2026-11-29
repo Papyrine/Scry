@@ -1,8 +1,8 @@
 # Annotations
 
-`Scry.Annotations` (namespace `Scry`, targeting `net11.0`) holds the attributes that define the allow-list. They are applied to the **server** model. Both the source generator and the server runtime read the same attributes and derive the same surface from them.
+`Scry.Annotations` (namespace `Scry`, targeting `net11.0`) contains the attributes that define the allow-list. They are applied to the **server** model. Both the source generator and the server runtime read the same attributes and derive the same surface from them.
 
-The model is **default-deny**: a type that carries none of the opt-in attributes is invisible to clients, and a request naming it is rejected as an unknown source. A type opts in as exactly one of them: carrying two is refused by the generator (`SCRY008`) and at server startup, since the two sides would otherwise classify the type differently.
+The model is **default-deny**: a type without any of the opt-in attributes is invisible to clients, and a request that names it is rejected as an unknown source. A type opts in with exactly one of them. A type with two is rejected by the generator (`SCRY008`) and at server startup, since otherwise the two sides would classify it differently.
 
 | Attribute | Target | Effect |
 | --- | --- | --- |
@@ -12,11 +12,11 @@ The model is **default-deny**: a type that carries none of the opt-in attributes
 | `[QueryableComplex]` | class, struct | Opts an EF complex type (e.g. a JSON-mapped value object) in as a traversable member type, not a root source. |
 | `[QueryableCollection]` | property | Opts a collection in for aggregation and flattening — never for projection into a result. |
 | `[QueryIgnore]` | property, field | Excludes a member from an opted-in type. |
-| `[PreviousNames("...")]` | class, struct, property, field | Keeps accepting the names a source, member, or enum value used to be exposed under. |
-| `[ReturnableWith(typeof(TPolicy))]` | class, struct | Attaches a server-side row policy, and optionally says [what a row it denies produces](policies.md#what-a-denied-row-produces). |
+| `[PreviousNames("...")]` | class, struct, property, field | Keeps accepting the names a source, member, or enum value was previously exposed under. |
+| `[ReturnableWith(typeof(TPolicy))]` | class, struct | Attaches a server-side row policy, and optionally sets [what a denied row produces](policies.md#what-a-denied-row-produces). |
 | `[BinaryTransfer]` | property, field | Sends a `byte[]` as a raw multipart part instead of base64. |
-| `[Attachment]` | property, field | Makes a `byte[]` a claim check: never carried by a query, fetched on demand by row key. Optional `ContentType` says what the bytes are. |
-| `[AttachmentWith(typeof(TPolicy))]` | class, struct | Attaches the check authorizing this type's attachments. Required where one is exposed. |
+| `[Attachment]` | property, field | Makes a `byte[]` a claim check: never returned by a query, fetched on demand by row key. The optional `ContentType` sets the media type of the bytes. |
+| `[AttachmentWith(typeof(TPolicy))]` | class, struct | Attaches the check that authorizes this type's attachments. Required when the type exposes an attachment. |
 
 
 ## `[Queryable]`
@@ -63,14 +63,14 @@ public class Employee
 <sup><a href='/samples/Sample.Model/Entities/Employee.cs#L3-L39' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableEntity' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The source name exposed to clients defaults to the **type name** — `Employee`. That is what appears as the `root` of a wire request, as the property name on the generated `ScryQuery`, and in the introspection output.
+The source name exposed to clients defaults to the **type name**, here `Employee`. This name appears as the `root` of a wire request, as the property name on the generated `ScryQuery`, and in the introspection output.
 
-If the type also carries EF Core's `[Keyless]`, Scry classifies it as a view rather than an entity — inherited from a base too, as EF reads it, though only from a base in the model assembly: one only a base elsewhere carries is refused at startup until the type repeats it. The two are resolved identically (`DbContext.Set<T>()`); the distinction is reported through introspection so tooling can label it.
+If the type also has EF Core's `[Keyless]`, Scry classifies it as a view rather than an entity. As in EF, `[Keyless]` on a base type counts too, but only on a base in the model assembly. If only a base in another assembly carries it, the server refuses to start until the type repeats the attribute. Views and entities are resolved the same way (`DbContext.Set<T>()`); introspection reports the difference so tooling can label it.
 
 
 ### Inheritance
 
-**`[Queryable]` is never inherited.** It is a statement about the type it is written on, so a derived type has to opt in on its own:
+**`[Queryable]` is never inherited.** It applies only to the type it is written on, so a derived type must opt in itself:
 
 <!-- snippet: queryableHierarchy -->
 <a id='snippet-queryableHierarchy'></a>
@@ -97,24 +97,26 @@ public class Building : Asset
 <sup><a href='/src/Scry.Tests/TestModel.cs#L231-L250' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableHierarchy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-That is default-deny applied to the hierarchy: adding a subclass to the model exposes nothing until it is annotated. A type left out is unreachable — it has no wire name, its members are not readable, and no query can narrow to it — while its own descendants stay reachable if they opted in, since the base link skips over types that did not.
+This is default-deny applied to the hierarchy: adding a subclass to the model exposes nothing until the subclass is annotated. A type that is not opted in is unreachable: it has no wire name, its members cannot be read, and no query can narrow to it. Its own descendants stay reachable if they opted in, because the link to a base type skips over types that did not opt in.
 
-The members of a base that did not opt in are another matter. When the base is in the model assembly, every opted-in type deriving from it exposes them as its own, as if they were declared there: reflection reads inherited members, and the generator reads the base's metadata the same way. That holds for a generic base too, read with the arguments the deriving type supplies: `Order : Entity<int>` exposes `Entity`'s `Id` as an `int`, and a base passing its own parameter on passes on the argument it was given. A base in another assembly, generic or not, is the one the generator cannot read, so a member inherited from one is refused at startup rather than exposed to a client that could never see it.
+The members of a base that did not opt in are handled differently. When the base is in the model assembly, every opted-in type that derives from it exposes the base's members as its own, as if it declared them: reflection reads inherited members, and the generator reads the base's metadata the same way. This also works for a generic base, read with the type arguments the derived type supplies. `Order : Entity<int>` exposes `Entity`'s `Id` as an `int`, and a base that passes its own type parameter on to its base passes on the argument it was given. The generator cannot read a base in another assembly, generic or not, so a member inherited from one is refused at startup rather than exposed to a client that could never see it.
 
-An override is one member, described where it is nearest, and carrying the attributes of every declaration it overrides, as reflection's inherit walk reads them — an opted-in base's declaration included, so a member hidden on the base stays hidden on every type deriving from it. A member hiding another with `new`, virtual or not, overrides nothing: it starts again, and carries none of what it hides. Below an *opted-in* base, though, the derived model inherits the base's member rather than declaring its own, so hiding one under a different type — `new string Code` over the base's `int Code` — is refused at startup: a client would read the base's type where the server answers with the derived one's. The generator can merge only the declarations in the model assembly, so an override of a member declared in another assembly repeats any `[QueryIgnore]`, `[Sensitive]`, `[Attachment]`, `[QueryableCollection]`, `[Key]` or `[CommandIgnore]` that declaration carries; one left to the other assembly is refused at startup, naming the attribute to repeat. Refusing rather than ignoring it is deliberate: each of them restricts, and ignoring one would expose what its author hid. Hiding such a member, by overriding it with `[QueryIgnore]`, is the other way out, and what the other assembly's declaration carries is then not read at all.
+An override counts as one member, described by its most derived declaration. It carries the attributes of every declaration it overrides, as reflection's inherited-attribute lookup reads them. That includes the declaration on an opted-in base, so a member hidden on the base stays hidden on every type that derives from it. A member that hides another with `new`, virtual or not, overrides nothing. It is a new member and carries none of the attributes of the member it hides. Below an *opted-in* base, however, the derived query model inherits the base's member instead of declaring its own. So hiding a member with one of a different type, such as `new string Code` over the base's `int Code`, is refused at startup: the client would read the base's type while the server returns the derived type's.
 
-A generic type itself cannot opt in — it has no members a client could name until its parameters are filled in — so the generator refuses one (`SCRY018`), and so does the server. The types deriving from it opt in instead.
+The generator can merge only the declarations in the model assembly. So an override of a member declared in another assembly must repeat any `[QueryIgnore]`, `[Sensitive]`, `[Attachment]`, `[QueryableCollection]`, `[Key]` or `[CommandIgnore]` on that declaration. If it does not, the server refuses to start, with an error naming the attribute to repeat. This is refused rather than ignored on purpose: each of these attributes restricts something, and ignoring one would expose what its author meant to hide. The alternative is to hide the member by overriding it with `[QueryIgnore]`; the attributes on the other assembly's declaration are then not read at all.
 
-An opted-in derived type is itself a source (`Query.Vehicle`), *and* something a query rooted at the base can narrow to with [`OfType`](querying.md#narrowing-to-a-derived-type). The generated model inherits the base's, declaring only the members the CLR type declares, so the base's members are readable before and after the narrowing and the derived ones only after.
+A generic type cannot opt in itself, because a client cannot name its members until its type parameters are filled in. The generator rejects one (`SCRY018`), and so does the server. The types that derive from it opt in instead.
 
-A [`[ReturnableWith]`](#returnablewith) policy *is* inherited, deliberately: a subclass cannot shed the policy its base carries. When both carry one, both apply, base-most first. A policy registered in code with `AddPolicy` inherits the same way — being a source itself is what makes that matter, since a derived source is reachable without naming the base at all.
+An opted-in derived type is a source of its own (`Query.Vehicle`), *and* a type that a query rooted at the base can narrow to with [`OfType`](querying.md#narrowing-to-a-derived-type). Its generated model inherits the base's model and declares only the members the CLR type declares. So the base's members can be read before and after the narrowing, and the derived type's members only after.
+
+A [`[ReturnableWith]`](#returnablewith) policy *is* inherited, on purpose: a subclass cannot drop the policy its base carries. When both carry one, both apply, starting from the top of the hierarchy. A policy registered in code with `AddPolicy` is inherited the same way. This matters because a derived type is a source itself, and a client can query it without naming the base at all.
 
 
 ## Naming a source
 
-The source name is part of the **wire contract**. Renaming the CLR type would otherwise change the `root` of every request and break already-deployed clients, so all three opt-in attributes take a `Name` that decouples the two:
+The source name is part of the **wire contract**. Without a fixed name, renaming the CLR type would change the `root` of every request and break clients that are already deployed. So all three opt-in attributes take a `Name` that separates the two:
 
-`Name` pins the wire name against CLR renames. It does not help when the **wire name itself** has to change — see [Renaming](#renaming) for that.
+`Name` keeps the wire name fixed when the CLR type is renamed. It does not help when the **wire name itself** has to change; for that, see [Renaming](#renaming).
 
 <!-- snippet: namedSource -->
 <a id='snippet-namedSource'></a>
@@ -135,7 +137,7 @@ public class SalesRegion
 <sup><a href='/src/Scry.Tests/TestModel.cs#L494-L507' title='Snippet source file'>snippet source</a> | <a href='#snippet-namedSource' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The generated entry point exposes the configured name, while the **model class name stays derived from the CLR type**:
+The generated entry point uses the configured name, while the **model class name is still derived from the CLR type**:
 
 <!-- snippet: GeneratorTests.NamedSources#ScryQuery.g.verified.cs -->
 <a id='snippet-GeneratorTests.NamedSources#ScryQuery.g.verified.cs'></a>
@@ -180,9 +182,9 @@ public sealed class ScryQuery
 <sup><a href='/src/Scry.SourceGenerator.Tests/GeneratorTests.NamedSources%23ScryQuery.g.verified.cs#L1-L36' title='Snippet source file'>snippet source</a> | <a href='#snippet-GeneratorTests.NamedSources#ScryQuery.g.verified.cs' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-That split is deliberate. `Name` governs the public vocabulary; `{Type}QueryModel` stays tied to the type so the server's introspection output and the generator's emission keep matching exactly — which is what lets the [explorer](explorer.md) synthesize an identical model.
+This split is deliberate. `Name` controls the public names; `{Type}QueryModel` stays tied to the type so that the server's introspection output and the generator's output match exactly. That is what lets the [explorer](explorer.md) synthesize an identical model.
 
-The server derives the same name, so its introspection stays in step with generated client code:
+The server derives the same name, so its introspection matches the generated client code:
 
 <!-- snippet: namedSourceTest -->
 <a id='snippet-namedSourceTest'></a>
@@ -207,19 +209,19 @@ public async Task NameOverridesSourceNameButNotModelName()
 Details:
 
 - A blank or whitespace-only `Name` is treated as unset and falls back to the type name.
-- Names are compared with ordinal case sensitivity.
-- Two sources resolving to the same name is an error on both sides: the generator reports `SCRY002` and emits nothing, and the server throws `Duplicate queryable source name '...'` at startup. Two same-named types in different namespaces collide without `Name` too, on the source name and on the type name alike, so the next point applies to them as well.
-- Two opted-in types sharing a *type* name are refused even under distinct source names — `[Queryable(Name = "SalesOrder")] Sales.Order` beside `[Queryable(Name = "PurchaseOrder")] Purchasing.Order`, or two `[QueryableComplex] Address` types. A query model is named `{Type}QueryModel` after the CLR type, so the client would declare `OrderQueryModel` twice; the server throws at startup naming both types, and the fix is renaming one.
-- **A name has to be writable as a C# property name.** It is not only a wire name — it is the property on the generated `ScryQuery`, and on the model the explorer synthesizes from introspection — so anything C# cannot express there is refused rather than emitted. That rules out spaces, punctuation, a leading digit, and the reserved keywords (`class`, `string`, `int`, …). Contextual keywords are fine: `record`, `var`, and `where` are all legal property names, so they are legal source names. Unicode letters are fine too, on the same rule the language uses. A member or enum value is different: one named with a reserved keyword is emitted with a verbatim `@` prefix, and its wire name stays the bare one.
+- Names are compared ordinally and case-sensitively.
+- Two sources with the same name are an error on both sides: the generator reports `SCRY002` and emits nothing, and the server throws `Duplicate queryable source name '...'` at startup. Two types with the same name in different namespaces also collide when neither sets `Name`, on both the source name and the type name, so the next point applies to them as well.
+- Two opted-in types with the same *type* name are refused even when their source names differ, for example `[Queryable(Name = "SalesOrder")] Sales.Order` next to `[Queryable(Name = "PurchaseOrder")] Purchasing.Order`, or two `[QueryableComplex] Address` types. A query model is named `{Type}QueryModel` after the CLR type, so the client would declare `OrderQueryModel` twice. The server throws at startup, naming both types; the fix is to rename one.
+- **A name has to be writable as a C# property name.** It is more than a wire name: it is also the property name on the generated `ScryQuery` and on the model the explorer synthesizes from introspection. So a name that C# cannot express there is refused rather than emitted. That rules out spaces, punctuation, a leading digit, and the reserved keywords (`class`, `string`, `int`, …). Contextual keywords are allowed: `record`, `var`, and `where` are all legal property names, so they are legal source names. Unicode letters are allowed too, by the same rule the language uses. Members and enum values are different: one named with a reserved keyword is emitted with a verbatim `@` prefix, and its wire name stays without the prefix.
 
-  Refused on both sides, as with a duplicate: the generator reports `SCRY003` and emits nothing, and the server throws at startup — so the mistake surfaces in the same place whichever side is built first. A verbatim `@` prefix is not a way around it: the wire name would then carry an `@` that is not part of the name.
+  As with a duplicate, both sides refuse such a name: the generator reports `SCRY003` and emits nothing, and the server throws at startup. So the mistake is caught whichever side is built first. A verbatim `@` prefix does not get around the rule: the wire name would then contain an `@` that is not part of the name.
 
-  This applies only to the *current* name. A [`[PreviousNames]`](#renaming) entry is a wire name and nothing else — the generator never emits one — so it is under no such constraint.
+  This rule applies only to the *current* name. A [`[PreviousNames]`](#renaming) entry is only a wire name (the generator never emits one), so the rule does not apply to it.
 
 
 ## Renaming
 
-Three things are named on the wire, and renaming any of them breaks a client that has not been regenerated:
+Three kinds of name appear on the wire, and renaming any of them breaks a client that has not been regenerated:
 
 | Wire name | Appears as | Renamed by |
 | --- | --- | --- |
@@ -227,9 +229,9 @@ Three things are named on the wire, and renaming any of them breaks a client tha
 | Member | segments of a member path, and projection keys | renaming the property |
 | Enum value | an enum constant's value | renaming the enum member |
 
-`[PreviousNames]` gives each of them a migration window: the server keeps resolving the old name, so already-deployed clients keep working while they pick up a regenerated one.
+`[PreviousNames]` gives each of them a migration window. The server keeps accepting the old name, so deployed clients keep working until they are replaced by regenerated ones.
 
-On a source it sits alongside `Name` — the [example above](#naming-a-source) had been exposed as `SalesRegion` before it adopted `Name = "Region"`, so it carries the old name. It is the source's own: an opted-in type deriving from it has a wire name of its own and inherits none of the base's previous ones, so the old name goes on resolving to the base alone.
+On a source, it is used alongside `Name`. The [example above](#naming-a-source) was exposed as `SalesRegion` before it adopted `Name = "Region"`, so it lists the old name. Previous names belong only to the source they are written on. An opted-in type that derives from it has its own wire name and inherits none of the base's previous names, so the old name still resolves only to the base.
 
 On a member:
 
@@ -262,30 +264,30 @@ public enum Status
 <sup><a href='/src/Scry.Tests/TestModel.cs#L3-L14' title='Snippet source file'>snippet source</a> | <a href='#snippet-previousNamesEnumValue' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-It is deliberately **server-side only**. Generated clients never emit a previous name, and previous names are excluded from introspection and from the [schema stamp](wire-format.md#schema-stamp) — so a rename still changes the stamp and still registers as drift. That is the point: the stale client is detected and prompted to reload ([Schema versioning](schema-versioning.md#detecting-a-stale-client)) while its in-flight queries keep succeeding, instead of failing first and being diagnosed second.
+`[PreviousNames]` is deliberately **server-side only**. Generated clients never send a previous name, and previous names are excluded from introspection and from the [schema stamp](wire-format.md#schema-stamp). So a rename still changes the stamp and is still reported as drift. That is the intent: the stale client is detected and prompted to reload ([Schema versioning](schema-versioning.md#detecting-a-stale-client)) while its in-flight queries keep succeeding, rather than failing first and being diagnosed afterwards.
 
 
 ### The response side
 
-Accepting an old name is not enough on its own — the response has to come back in keys the old client can read. Response keys always come from the **request's** projection, and a generated client always sends one: the entry point passes its scalar member names to `Source` (visible in the [generated entry point above](#naming-a-source)), so a query that writes no `Select` still projects them explicitly.
+Accepting an old name is not enough on its own: the response must also use keys the old client can read. Response keys always come from the **request's** projection, and a generated client always sends one. The entry point passes its scalar member names to `Source` (visible in the [generated entry point above](#naming-a-source)), so a query with no `Select` still projects them explicitly.
 
-The client therefore names its own columns on every request, and the server echoes those names back verbatim — it never substitutes its own. A member rename round-trips without the server having to work out which version of the client sent the request.
+So the client names its own columns on every request, and the server returns those names exactly as sent; it never substitutes its own. A member rename therefore works in both directions without the server having to work out which version of the client sent the request.
 
-The server's own default projection remains for a request that names no members — a hand-built one, or any non-generated caller. Those have no fixed model to satisfy, so they get the current names.
+The server's own default projection is still used for a request that names no members, such as one built by hand or sent by any caller that is not generated. Those callers have no fixed model to match, so they get the current names.
 
-**Enum values travel differently.** A renamed value in a *result* is serialized under its current name — unlike a key, a value cannot be written under two names. Instead the translation is carried out of band: when the request's stamp differs from the server's, the response carries [`enumAliases`](wire-format.md#response) (current name → previous names, straight from `[PreviousNames]`), and the client's enum reader resolves a name it does not know to a previous name it does. The payload stays canonical, and nothing is sent when the stamps agree.
+**Enum values are handled differently.** A renamed value in a *result* is serialized under its current name, because unlike a key, a value cannot be written under two names. Instead, the mapping is sent separately. When the request's stamp differs from the server's, the response includes [`enumAliases`](wire-format.md#response) (current name → previous names, taken directly from `[PreviousNames]`). The client's enum reader then maps a name it does not know to a previous name it does know. The payload stays canonical, and no aliases are sent when the stamps match.
 
-If a name still cannot be resolved — the value was renamed without a `[PreviousNames]` entry, or removed — the client throws `ScryStaleClientException` rather than a bare `JsonException`, so the failure names its cause: regenerate the client, or reload the deployed app.
+If a name still cannot be resolved, because the value was renamed without a `[PreviousNames]` entry or was removed, the client throws `ScryStaleClientException` rather than a bare `JsonException`, so the failure names its cause. The fix is to regenerate the client, or reload the deployed app.
 
-Entries are meant to be **pruned** once deployed clients have refreshed. Keeping them indefinitely accumulates exactly the compatibility debt the one-surface-at-a-time design avoids.
+Entries are meant to be **pruned** once deployed clients have been updated. Keeping them forever builds up exactly the compatibility debt that the one-surface-at-a-time design avoids.
 
-Once pruned, treat a retired name as **retired for good** — do not reuse it for something else. Every other mistake here surfaces as an error: an unknown name is a rejected query or a `ScryStaleClientException`. Reuse is the one that produces *no error at all*. A client old enough to still send the retired name gets whatever now answers to it, and a retired enum value name resolves an ancient client's row to the wrong member with no error anywhere. The startup checks cannot catch this, because by then nothing records that the name ever meant something else.
+Once pruned, treat a retired name as **retired for good**, and do not reuse it for something else. Every other mistake here shows up as an error: an unknown name causes a rejected query or a `ScryStaleClientException`. Reuse is the one mistake that produces *no error at all*. A client old enough to still send the retired name gets whatever now has that name, and a reused enum value name maps an old client's row to the wrong member, with no error anywhere. The startup checks cannot catch this, because by then nothing records that the name ever meant something else.
 
 Details:
 
 - Previous names are the previous *wire* names, not previous CLR names. A CLR type renamed behind a fixed `Name` never changed its wire name and needs no entry.
-- Compared with ordinal case sensitivity, like every other name on the wire.
-- The server throws at startup for a previous name that is blank, that collides with a live source/member/enum value, that duplicates another previous name in the same scope, or that is applied to something with no wire name of its own — a `[QueryableComplex]` type, a `[QueryIgnore]`d property, or a type with no opt-in attribute.
+- They are compared ordinally and case-sensitively, like every other name on the wire.
+- The server throws at startup if a previous name is blank, collides with a current source, member or enum value, duplicates another previous name in the same scope, or is applied to something with no wire name of its own: a `[QueryableComplex]` type, a `[QueryIgnore]`d property, or a type with no opt-in attribute.
 - A renamed enum value with no matching entry is rejected as an invalid query (`'X' is not a value of enum 'Y'`), not reported as a server fault.
 
 
@@ -333,7 +335,7 @@ protected override void OnModelCreating(ModelBuilder builder)
 <sup><a href='/samples/Sample.Model/SampleContext.cs#L6-L24' title='Snippet source file'>snippet source</a> | <a href='#snippet-dbContext' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`[QueryableView]` is equivalent to putting `[Queryable]` on a type that EF has marked `[Keyless]`; use it when the keyless configuration lives in `OnModelCreating` rather than on the type.
+`[QueryableView]` is equivalent to putting `[Queryable]` on a type that EF has marked `[Keyless]`. Use it when the keyless configuration is in `OnModelCreating` rather than on the type.
 
 
 ## `[QueryablePoco]`
@@ -436,10 +438,10 @@ services
 <!-- endSnippet -->
 
 The registered sequence is wrapped with `AsQueryable()`, so the pipeline runs in memory over LINQ to<!-- include: poco-in-memory. path: /docs/includes/poco-in-memory.include.md -->
-Objects with the same validation, shaping, and limits as a database source. The string functions run
-ordinally there — a prefix, a suffix, a search, a casing, a three-way comparison, and text ordered, sought
-past by a cursor, or folded by `Min`, `Max` or a join — so an answer does not
-follow the request's culture, as a database source's answer does not.<!-- endInclude -->
+Objects, with the same validation, shaping, and limits as a database source. Text operations run
+ordinally there: prefix and suffix tests, searches, case conversion, three-way comparison, and text
+that is ordered, sought past by a cursor, or aggregated by `Min`, `Max` or a string join. So, as with a
+database source, the answer does not depend on the request's culture.<!-- endInclude -->
 
 Registration is **mandatory**. `AddScry` throws at startup if a `[QueryablePoco]` type has no registered source:
 
@@ -452,7 +454,7 @@ See [Server](server.md#poco-sources) for the per-request factory overload.
 
 ## `[QueryableComplex]`
 
-For an EF Core **complex type** — a value object with no key of its own, typically mapped into a JSON column:
+For an EF Core **complex type**, a value object with no key of its own, typically mapped to a JSON column:
 
 <!-- snippet: queryableComplex -->
 <a id='snippet-queryableComplex'></a>
@@ -483,11 +485,11 @@ builder.Entity<Employee>()
 <sup><a href='/src/Scry.Tests/TestModel.cs#L880-L884' title='Snippet source file'>snippet source</a> | <a href='#snippet-complexToJson' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A complex type is **not a root source**: it produces no property on the generated `ScryQuery` and no server resolver. It is reachable only by traversing into it from an opted-in entity/view/POCO — for example `Employee.Address.City`. Its members follow the same exposure rules as any other type (`[QueryIgnore]` still hides `Zip`), and the traversal is bounded by `MaxNavigationDepth` like any navigation. How EF stores the type — a JSON column or separate columns — is transparent to Scry; the server rebinds the member path onto EF, which translates it either way.
+A complex type is **not a root source**: it produces no property on the generated `ScryQuery` and no server resolver. It can be reached only by navigating into it from an opted-in entity, view or POCO, for example `Employee.Address.City`. Its members follow the same exposure rules as any other type's (`[QueryIgnore]` still hides `Zip`), and the path depth is limited by `MaxNavigationDepth`, as for any navigation. Scry does not depend on how EF stores the type, whether as a JSON column or as separate columns: the server rebinds the member path onto EF, which translates it either way.
 
 Because it is a member type rather than a source, `[QueryableComplex]` takes no `Name`.
 
-A complex type can also be held as a **collection** — a JSON array of value objects. It is exposed the same way any other collection is, by opting the member in with [`[QueryableCollection]`](#collections):
+A complex type can also be used as a **collection**, a JSON array of value objects. It is exposed like any other collection, by opting the member in with [`[QueryableCollection]`](#collections):
 
 <!-- snippet: queryableComplexCollection -->
 <a id='snippet-queryableComplexCollection'></a>
@@ -511,13 +513,13 @@ builder.Entity<Employee>()
 <sup><a href='/src/Scry.Tests/TestModel.cs#L886-L890' title='Snippet source file'>snippet source</a> | <a href='#snippet-complexCollectionToJson' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The element type being a complex type rather than a source changes nothing a client can see: the array is aggregable and flattenable exactly like a collection of entities, and the wire request is indistinguishable from one over a collection navigation. Because a complex type is never a source, it can carry no [row policy](policies.md) — attaching one is refused at startup rather than silently ignored, since a policy that cannot run reads as protection it is not providing:
+To a client, a collection of a complex type looks the same as a collection of a source: the array can be aggregated and flattened exactly like a collection of entities, and the wire request is identical to one over a collection navigation. Because a complex type is never a source, it cannot have a [row policy](policies.md). Attaching one is refused at startup rather than silently ignored, since a policy that cannot run would look like protection it does not give:
 
 ```
 'Address' is [QueryableComplex] and carries a row policy, which cannot apply: a policy filters a source, and a complex type is a member type with no source of its own. Filter on the type that owns it instead.
 ```
 
-The generator and the server both read this attribute, but neither can see EF's `OnModelCreating`, so they cannot *infer* which types are complex — the attribute is the signal. To catch a mistake early, `MapScry` cross-checks the annotations against the live EF model at startup and throws if a `[Queryable]` type is really a complex type, or a `[QueryableComplex]` type is really a mapped entity:
+The generator and the server both read this attribute, but neither can see EF's `OnModelCreating`, so neither can *infer* which types are complex; the attribute tells them. To catch a mistake early, `MapScry` checks the annotations against the live EF model at startup. It throws if a `[Queryable]` type is actually a complex type, or a `[QueryableComplex]` type is actually a mapped entity:
 
 ```
 'Address' is marked [Queryable]/[QueryableView] but is an EF complex type in SampleContext. Use [QueryableComplex].
@@ -531,14 +533,14 @@ The generator and the server both read this attribute, but neither can see EF's 
 public decimal Salary { get; set; }
 ```
 
-An ignored member is excluded twice over:
+An ignored member is excluded in two places:
 
 - The source generator never emits it, so client code cannot name it and there is no IntelliSense entry for it.
 - The server's schema never registers it, so a hand-crafted request naming it is rejected with `Property 'Salary' is not allow-listed on 'Employee'.`
 
-It is also absent from the default projection — a query with no `Select` returns every allow-listed scalar, and `Salary` is not one.
+It is also left out of the default projection: a query with no `Select` returns every allow-listed scalar, and `Salary` is not one of them.
 
-To warn clients before taking a member away, deprecate it first with [`[Obsolete]`](#obsolete).
+To warn clients before removing a member, deprecate it first with [`[Obsolete]`](#obsolete).
 
 
 ## `[Sensitive]`
@@ -548,30 +550,30 @@ To warn clients before taking a member away, deprecate it first with [`[Obsolete
 public string Password { get; set; } = "";
 ```
 
-A member that stays queryable, but whose values must not be written into a log or kept by a cache. Where [`[QueryIgnore]`](#queryignore) hides a member outright, this one leaves it askable and refuses the two ways its value escapes.
+Marks a member that stays queryable, but whose values must not be written to a log or stored in a cache. [`[QueryIgnore]`](#queryignore) hides a member completely; `[Sensitive]` keeps it queryable and blocks the two ways its values could leak.
 
 | | Rule | Why |
 | --- | --- | --- |
-| A constant compared against it | the query travels as a `POST` body | a URL is written to the access log of every hop it passes, and to the `Referer` of whatever the page does next |
-| It appears in the result | the response is sent `Cache-Control: no-store`, with no `ETag` | a storable response is written to the caller's disk, where it outlives the session that asked |
+| A constant compared against it | the query is sent as a `POST` body | a URL is written to the access log of every hop it passes through, and to the `Referer` header of the page's next request |
+| It appears in the result | the response is sent with `Cache-Control: no-store` and no `ETag` | a storable response is written to the caller's disk, where it outlives the session that requested it |
 
-Naming the member without either — ordering by it, comparing it against another column — changes nothing: no value travels in the URL and none comes back.
+Using the member in other ways, such as ordering by it or comparing it with another column, changes nothing: no value is sent in the URL and none comes back.
 
-What counts as appearing in the result is what carries one of its values. A `Min`, a `Max` or a `string.Join` of the member returns values the rows held, so the response is `no-store`; a `Count`, a `Sum` or an `Average` folds them to a figure none of the rows held, and does not. A query with no `Select` returns every member of the row it ends on — the derived type after an `OfType`, the collection's element after a `SelectMany` — so a marked member there is in the result whether the query named it or not.
+The member appears in the result when the result contains one of its values. A `Min`, a `Max` or a `string.Join` of the member returns values from the rows, so the response is `no-store`. A `Count`, a `Sum` or an `Average` reduces them to a figure that no row contained, so the response is not `no-store`. A query with no `Select` returns every member of the row type it ends on (the derived type after an `OfType`, the collection's element after a `SelectMany`), so a marked member of that type is in the result whether or not the query named it.
 
-The [audit trail](observability.md#the-audit-hook) is the one place the constant is written on purpose. An `IScryAuditor` receives the request as sent, flagged `Sensitive`, since the auditor is the host's own and reading the query is its point; one that forwards entries elsewhere redacts on the flag.
+The [audit trail](observability.md#the-audit-hook) is the one place where the constant is written on purpose. An `IScryAuditor` receives the request as sent, flagged `Sensitive`, because the auditor belongs to the host and its purpose is to read the query. An auditor that forwards entries elsewhere should use the flag to redact them.
 
-The client picks the transport and the server holds it to that choice. A client generated before the marking reads its own model, sees nothing sensitive, and asks in a URL; the server refuses with a flag the client acts on, re-sending the same request in a body. One extra round trip, and no code change.
+The client chooses whether to send a query as a URL or as a body, and the server enforces the rule. A client generated before the member was marked reads its own model, finds nothing sensitive, and sends the query as a URL. The server refuses it with a flag, and the client responds by sending the same request again as a body. This costs one extra round trip and needs no code change.
 
-Refusing cannot unsay the first leak — the URL was logged by every hop before it arrived — so what it buys is that the answer is never cached under that URL, and that a client getting it wrong says so. The second rule is the one that needs no cooperation at all.
+The refusal cannot undo the first leak, since every hop logged the URL before the request reached the server. What it does ensure is that the answer is never cached under that URL, and that a client that gets it wrong is told so. The second rule needs no cooperation from the client at all.
 
-On a type it covers every member read off that type, including one reached by navigating into it from somewhere else, which is how a [`[QueryableComplex]`](#queryablecomplex) shape is marked.
+On a type, `[Sensitive]` covers every member read from that type, including members reached by navigating into it from another type. That is how a [`[QueryableComplex]`](#queryablecomplex) type is marked.
 
-Marking a member **moves the [schema stamp](schema-versioning.md)**, unlike [`[Obsolete]`](#obsolete) and for the reason `[Obsolete]` does not: it changes what an already-deployed client is allowed to do, and moving the stamp is what makes that client report itself stale.
+Marking a member **changes the [schema stamp](schema-versioning.md)**, unlike [`[Obsolete]`](#obsolete), and for the opposite reason: it changes what an already-deployed client is allowed to do, and changing the stamp is what makes that client report itself stale.
 
-Fields are not a target. Nothing in Scry reads one — the generator and the server both walk properties — so the attribute would read as protection while doing nothing.
+Fields are not a valid target. Nothing in Scry reads fields (the generator and the server both read properties), so the attribute on a field would look like protection while doing nothing.
 
-The message a refusal carries says only what to do, never which member is sensitive: naming it would answer "which of these columns is the sensitive one?" for anyone who asked. See [Caching](caching.md#the-sharp-edges).
+A refusal message says only what to do, never which member is sensitive. Naming the member would answer "which of these columns is the sensitive one?" for anyone who sent the query. See [Caching](caching.md#the-sharp-edges).
 
 
 ## `[BinaryTransfer]`
@@ -588,15 +590,15 @@ public byte[] Avatar { get; set; } = [];
 <sup><a href='/src/Scry.Tests/TestModel.cs#L59-L65' title='Snippet source file'>snippet source</a> | <a href='#snippet-binaryTransferMember' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A `byte[]` member's values normally travel as base64 strings inside the JSON payload — +33% size and an encode/decode on both ends. `[BinaryTransfer]` opts a member out: over HTTP its values travel as raw `multipart/mixed` parts beside the JSON, on all three endpoints. See [Binary transfer](wire-format.md#binary-transfer) for the format.
+A `byte[]` member's values are normally sent as base64 strings inside the JSON payload, which adds 33% to their size and an encode and decode on each end. `[BinaryTransfer]` opts a member out of that: over HTTP, its values are sent as raw `multipart/mixed` parts next to the JSON, on all three endpoints. See [Binary transfer](wire-format.md#binary-transfer) for the format.
 
 It is a transfer encoding, not a shape change:
 
-- The generated client, validation surface, introspection, and [schema stamp](schema-versioning.md) are exactly what they would be without the attribute — adopting or dropping it is never a client-visible schema change, and the member stays filterable, orderable, and projectable as an ordinary scalar.
+- The generated client, validation surface, introspection, and [schema stamp](schema-versioning.md) are exactly the same as without the attribute. Adding or removing it is never a schema change that a client can see, and the member can still be filtered, ordered by and projected like any other scalar.
 - Every non-HTTP transport (`ScryProcessor` hosted directly) keeps inline base64.
-- The client reads both forms regardless, so the server model can adopt the attribute freely.
+- The client reads both forms, so the server model can add the attribute at any time.
 
-Only a `byte[]` member exposed to clients can carry it — anything else fails at server startup, the same way a misplaced `[PreviousNames]` does.
+Only a `byte[]` member exposed to clients can carry it. On anything else, it fails server startup, as a misplaced `[PreviousNames]` does.
 
 
 ## `[Attachment]`
@@ -620,30 +622,30 @@ public class Contract
 <sup><a href='/src/Scry.Tests/TestModel.cs#L610-L623' title='Snippet source file'>snippet source</a> | <a href='#snippet-attachmentMember' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The other way to expose a `byte[]`, and the opposite trade from `[BinaryTransfer]`: the query never reads the value at all. What the client gets instead is a handle carrying the row's key, exchanged for the bytes by a second request whenever — or if ever — they are wanted. See [Attachments](attachments.md).
+`[Attachment]` is the other way to expose a `byte[]`, with the opposite trade-off from `[BinaryTransfer]`: the query never reads the value at all. Instead, the client gets a handle containing the row's key, and exchanges it for the bytes with a second request if and when it needs them. See [Attachments](attachments.md).
 
-It **is** a shape change, which is the whole difference between the two:
+It **is** a shape change, and that is the whole difference between the two:
 
 | | `[BinaryTransfer]` | `[Attachment]` |
 | --- | --- | --- |
 | Client member type | `byte[]`, unchanged | `ScryAttachment` |
 | Read by the query | Yes | Never |
 | Transferred | With every row that projects it | Only when the handle is opened |
-| Schema stamp | Unmoved | Moves — the surface really did change |
+| Schema stamp | Unchanged | Changes, because the surface really did change |
 | Filterable, orderable, projectable as a value | Yes | No |
 | Authorization | The source's row policy | That, **and** a mandatory `IAttachmentPolicy<T>` |
 
-Reach for `[BinaryTransfer]` when the bytes are wanted with the row and only the encoding is worth improving — a thumbnail on every row of a list. Reach for `[Attachment]` when they usually are not: a document, a full-size image, anything large enough that fetching it per row is the cost worth avoiding.
+Use `[BinaryTransfer]` when the bytes are needed with the row and only the encoding is worth improving, such as a thumbnail on every row of a list. Use `[Attachment]` when they usually are not needed: a document, a full-size image, or anything large enough that fetching it for every row is a cost worth avoiding.
 
-The constraints are checked twice, at the build that writes the model and again at server startup:
+The constraints are checked twice, by the generator when it builds the client's query models and again at server startup:
 
 - Only a `byte[]` member (`SCRY004`).
-- Only on a `[Queryable]` entity — a view or a POCO has no primary key to fetch by (`SCRY005`).
-- Never alongside `[BinaryTransfer]`, which asks for the value to be both fetched and not fetched (`SCRY006`).
-- The row's key must be derivable: `[Key]` where written, else a member named `Id`, else `{TypeName}Id` (`SCRY007`).
+- Only on a `[Queryable]` entity, since a view or a POCO has no primary key to fetch by (`SCRY005`).
+- Never together with `[BinaryTransfer]`, since the combination asks for the value to be both fetched and not fetched (`SCRY006`).
+- The row's key must be derivable: from `[Key]` where present, otherwise a member named `Id`, otherwise `{TypeName}Id` (`SCRY007`).
 - The type must have an [attachment policy](policies.md#attachment-policies), or the server refuses to start.
 
-`ContentType` is optional and says what the bytes are — the media type the fetch is served as, and what tooling names a download from. Leaving it unset serves `application/octet-stream`, which says only that they are bytes. A value that is not a `type/subtype` fails at server startup. An override of an attachment serves the type the declaration it overrides gave, unless it carries an `[Attachment]` of its own. See [Content type](attachments.md#content-type).
+`ContentType` is optional and sets the media type of the bytes. The fetch is served with that type, and tooling uses it to name a download. Without it, the bytes are served as `application/octet-stream`, which identifies them only as bytes. A value that is not of the form `type/subtype` fails server startup. An override of an attachment member is served with the content type of the declaration it overrides, unless the override has its own `[Attachment]`. See [Content type](attachments.md#content-type).
 
 
 ## `[AttachmentWith]`
@@ -653,9 +655,9 @@ The constraints are checked twice, at the build that writes the model and again 
 public class Employee { ... }
 ```
 
-Names the `IAttachmentPolicy<T>` authorizing this type's `[Attachment]` members. Server-only, like `[ReturnableWith]`, and inherited the same way — a subclass cannot shed the check its base carries. `ScryOptions.AddAttachmentPolicy<TEntity, TPolicy>()` is the programmatic equivalent and takes precedence on the same type.
+Names the `IAttachmentPolicy<T>` that authorizes this type's `[Attachment]` members. Like `[ReturnableWith]`, it is server-only and inherited: a subclass cannot drop the check its base carries. `ScryOptions.AddAttachmentPolicy<TEntity, TPolicy>()` does the same in code, and takes precedence over the attribute on the same type.
 
-Unlike a row policy there is exactly one: the check is a yes/no decision rather than a filter, so the nearest declaration answers and composing several would only raise the question of what a disagreement means. Row policies still apply on top — see [Attachments](attachments.md#security).
+Unlike row policies, a type has exactly one attachment check. The check is a yes/no decision rather than a filter, so the nearest declaration decides; combining several would only raise the question of what a disagreement means. Row policies still apply as well; see [Attachments](attachments.md#security).
 
 
 ## `[Obsolete]`
@@ -673,24 +675,24 @@ public int Headcount { get; set; }
 <sup><a href='/src/Scry.Tests/TestModel.cs#L518-L523' title='Snippet source file'>snippet source</a> | <a href='#snippet-obsoleteMember' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The client never references the model assembly, so a deprecation would otherwise stop at the boundary. It is replicated instead: onto the generated query model, onto the member, and onto the `ScryQuery` entry point, so a query written against a deprecated source or member warns where it is written.
+The client never references the model assembly, so on its own a deprecation would not reach the client. Instead, the generator copies it onto the generated query model, the member, and the `ScryQuery` entry point, so a query that uses a deprecated source or member gets a warning where it is written.
 
-A member overriding a deprecated one is deprecated too, as C# treats it — a use of an override binds to the declaration it overrides — so the nearest deprecation along the override chain is the one replicated. A type's deprecation is its own: a type deriving from a deprecated one is not deprecated unless it says so.
+A member that overrides a deprecated member is deprecated too, as in C#, where a use of an override binds to the declaration it overrides. The nearest deprecation along the override chain is the one copied. A type's deprecation applies only to that type: a type that derives from a deprecated type is not deprecated unless it is marked itself.
 
-This is the deprecation window that `[QueryIgnore]` has no room for. The two are a sequence:
+This gives the deprecation window that `[QueryIgnore]` has no room for. Use the two in sequence:
 
 | | Server behaviour | Client behaviour |
 | --- | --- | --- |
 | `[Obsolete]` | Unchanged — still allow-listed, still validated, still executed | Compiles, with a warning |
 | `[QueryIgnore]` | Removed from the schema; a request naming it is rejected | Not emitted at all; cannot be named |
 
-Three things follow from it being advisory:
+Because it is advisory, three things follow:
 
-- **The `error: true` flag is deliberately dropped.** `[Obsolete("...", error: true)]` on the model still reaches the client as a plain warning. Making it a client build break would misrepresent the server: the server executes the query either way, and the client author could not unblock themselves except by suppressing it. `[QueryIgnore]` is the hard stop, and it is enforced server-side.
-- **It stays out of the [schema stamp](schema-versioning.md).** Deprecating something leaves the queryable surface exactly as it was, so the stamp does not move and no deployed client is reported as stale. Clients learn about it at their next rebuild, which is what a deprecation window is.
-- **Generated files suppress `CS0612`/`CS0618` internally.** A deprecated model type is still named by every navigation to it and by its own entry point, and that is generated code the consumer cannot edit — without the suppression, `TreatWarningsAsErrors` would fail on it. Uses in the consumer's own query code are outside those files and still warn.
+- **The `error: true` flag is deliberately dropped.** `[Obsolete("...", error: true)]` on the model still reaches the client as a plain warning. Making it break the client build would misrepresent the server, which executes the query either way, and the client author's only way to unblock themselves would be to suppress it. `[QueryIgnore]` is the hard stop, and the server enforces it.
+- **It stays out of the [schema stamp](schema-versioning.md).** Deprecating something leaves the queryable surface exactly as it was, so the stamp does not change and no deployed client is reported as stale. Clients learn about it at their next rebuild, which is the point of a deprecation window.
+- **Generated files suppress `CS0612`/`CS0618` internally.** A deprecated model type is still referenced by every navigation to it and by its own entry point. That is generated code the consumer cannot edit, so without the suppression `TreatWarningsAsErrors` would fail the build. Uses in the consumer's own query code are outside those files and still warn.
 
-The [explorer](explorer.md) shows the same deprecation: it re-derives the models from introspection, which carries the message alongside each source, type, and member.
+The [explorer](explorer.md) shows the same deprecations: it rebuilds the models from introspection, which includes the message for each source, type, and member.
 
 
 ## `[ReturnableWith]`
@@ -712,24 +714,24 @@ A policy registered in code via `ScryOptions.AddPolicy<TEntity, TPolicy>()` take
 public class DeleteEmployee { public int Id { get; set; } }
 ```
 
-Declares a [command](commands.md): a write, sent by the client through the generated `Query.Commands` and bound on the server into this class. Its public read-write properties are its payload — scalars, enums, `byte[]`, nullables of those, and lists of those — including those it inherits from a base in the model assembly, generic or not, as a source's members are ([Inheritance](#inheritance)).
+Declares a [command](commands.md): a write that the client sends through the generated `Query.Commands` and that the server binds into this class. Its public read-write properties are its payload: scalars, enums, `byte[]`, nullable versions of those, and lists of those. The payload includes properties inherited from a base in the model assembly, generic or not, in the same way as a source's members ([Inheritance](#inheritance)).
 
-- The type, where given, is the source the command acts on. The command carries that source's key as a property named like the key member or `{Target}{Key}`, and the target's query model gains a `bool` capability member, `Can{Command}`, computed from the command's policy.
+- The type, if given, is the source the command acts on. The command carries that source's key in a property named like the key member or `{Target}{Key}`. The target's query model gets a `bool` capability member, `Can{Command}`, computed from the command's policy.
 - `Name` renames the command on the wire.
-- `Result` names the class the command answers with. It is declared in the model assembly and is not generic, open or closed — the generator refuses one (`SCRY015`), as the server does — though it may derive from a generic base.
-- `Policy` names an `ICommandPolicy<TCommand>` or `ICommandPolicy<TCommand, TEntity>`. Server-only, like `[ReturnableWith]`: the generator ignores it. `ScryOptions.AddCommandPolicy` takes precedence.
+- `Result` names the class the command returns. It must be declared in the model assembly and must not be generic, open or closed; the generator rejects a generic one (`SCRY015`), and so does the server. It may derive from a generic base.
+- `Policy` names an `ICommandPolicy<TCommand>` or `ICommandPolicy<TCommand, TEntity>`. Like `[ReturnableWith]`, it is server-only: the generator ignores it. `ScryOptions.AddCommandPolicy` takes precedence over it.
 
-A command class is not a source: it opts nothing into the query surface, and a type may not carry both.
+A command class is not a source: it adds nothing to the query surface, and a type cannot be both a command and a source.
 
 
 ## `[CommandIgnore]`
 
-Keeps a command property out of the payload, for the server to fill: a client cannot send it, and the generated command class does not have it. A property carrying `[QueryIgnore]` instead is refused, since that attribute hides a member of a *source*. An override of a property declared in another assembly repeats the attribute, as the source attributes are repeated ([Inheritance](#inheritance)).
+Keeps a command property out of the payload so that the server can fill it: a client cannot send it, and the generated command class does not include it. A command property with `[QueryIgnore]` instead is refused, since that attribute hides a member of a *source*. An override of a property declared in another assembly must repeat the attribute, as with the source attributes ([Inheritance](#inheritance)).
 
 
 ## Which members are exposed
 
-A member of an opted-in type is exposed when **all** of the following hold:
+A member of an opted-in type is exposed when **all** of the following are true:
 
 - It is a property (fields are never exposed).
 - It has a **public instance getter**.
@@ -737,7 +739,7 @@ A member of an opted-in type is exposed when **all** of the following hold:
 - It does not carry `[QueryIgnore]`.
 - Its type is either a **scalar**, a **reference navigation to another opted-in type**, a **`[QueryableComplex]` type** (optionally `Nullable<>`), or a **collection carrying `[QueryableCollection]`** whose element is an opted-in type or a scalar.
 
-Everything else is silently excluded — no error, it does not appear.
+Everything else is silently excluded: there is no error, and the member does not appear.
 
 ```mermaid
 flowchart TD
@@ -755,30 +757,30 @@ flowchart TD
 
 ### Scalars
 
-`bool`, `char`, `sbyte`, `byte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `float`, `double`, `decimal`, `string`, `DateTime`, `DateOnly`, `TimeOnly`, `DateTimeOffset`, `TimeSpan`, `Guid`, `byte[]`, any `enum` declared in the model assembly, and the BCL enums `DayOfWeek`, `DateTimeKind`, and `HttpStatusCode` — plus the `Nullable<>` form of each value type. `nint` and `nuint` are not on the list: a value as wide as the machine's word has no one spelling a client could be generated with, so a member typed as one is left out on both sides.
+`bool`, `char`, `sbyte`, `byte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `float`, `double`, `decimal`, `string`, `DateTime`, `DateOnly`, `TimeOnly`, `DateTimeOffset`, `TimeSpan`, `Guid`, `byte[]`, any `enum` declared in the model assembly, and the BCL enums `DayOfWeek`, `DateTimeKind`, and `HttpStatusCode` — plus the `Nullable<>` form of each value type. `nint` and `nuint` are not on the list: their width depends on the machine, so there is no single type a client could be generated with. A member of either type is left out on both sides.
 
-An `enum` from the model used by an exposed member is re-emitted into the generated client code (as `ScryEnums.g.cs`), so the client can compare against it without referencing the model. The members' values, the underlying type, and `[Flags]` are carried across, so a member means the same on both sides — including a combined flag, which travels by name and resolves through those values.
+An `enum` from the model that an exposed member uses is re-emitted into the generated client code (as `ScryEnums.g.cs`), so the client can compare against it without referencing the model. The enum members' values, the underlying type, and `[Flags]` are copied across, so each enum member means the same on both sides. That includes a combined flag, which is sent by name and resolved through those values.
 
-`DayOfWeek`, `DateTimeKind`, and `System.Net.HttpStatusCode` are not re-emitted: every client already has them, so a member typed as one is generated as the BCL type itself (`global::System.DayOfWeek`, `global::System.Net.HttpStatusCode`) and introspection lists no enum for it. The server parses a constant for such a member against the real enum — by name or by number, refusing anything the enum does not define — and answers by name. The set is closed: the generator sees only a type reference to a name it cannot look inside, so it accepts exactly the names it was told about, and the server refuses every other enum declared outside the model, BCL or not.
+`DayOfWeek`, `DateTimeKind`, and `System.Net.HttpStatusCode` are not re-emitted. Every client already has them, so a member of one of these types is generated with the BCL type itself (`global::System.DayOfWeek`, `global::System.Net.HttpStatusCode`), and introspection lists no enum for it. The server parses a constant for such a member against the real enum, by name or by number, and refuses any value the enum does not define. It returns values by name. The set is closed: the generator sees only a reference to a type it cannot look inside, so it accepts exactly the names it was given, and the server refuses every other enum declared outside the model, whether in the BCL or not.
 
-`HttpStatusCode` has two properties the other two do not:
+`HttpStatusCode` has two traits the other two do not:
 
-- **Some values have two names.** `Redirect` and `Found` are both 302, as are `Ambiguous` and `MultipleChoices` (300), `Moved` and `MovedPermanently` (301), `RedirectMethod` and `SeeOther` (303), and `RedirectKeepVerb` and `TemporaryRedirect` (307). A query may use either name and reaches the same rows, but a result carries whichever name the runtime gives the value, not necessarily the one a row was written with.
-- **It grows.** New runtimes add codes (.NET 5 added `EarlyHints` and `MisdirectedRequest`, among others). A value is answered by name, so a client running on a runtime that lacks a code the server returns cannot read that row. A client and server released together, as Scry assumes, run the same runtime; a client pinned to an older one is the case to watch.
+- **Some values have two names.** `Redirect` and `Found` are both 302, as are `Ambiguous` and `MultipleChoices` (300), `Moved` and `MovedPermanently` (301), `RedirectMethod` and `SeeOther` (303), and `RedirectKeepVerb` and `TemporaryRedirect` (307). A query can use either name and gets the same rows, but a result contains whichever name the runtime gives the value, which is not necessarily the one the row was written with.
+- **It grows.** New runtimes add codes (.NET 5 added `EarlyHints` and `MisdirectedRequest`, among others). Values are returned by name, so a client on a runtime that lacks a code the server returns cannot read that row. A client and server released together, as Scry assumes, run on the same runtime. The case to watch is a client pinned to an older runtime.
 
 Scalars can be used in predicates, ordering keys, group keys, aggregate selectors, and projection leaves.
 
 
 ### Navigations
 
-A property whose type is another opted-in type is a **reference navigation**. It can be traversed in a member path (`e.Manager.Name`) and projected into, up to `MaxNavigationDepth` segments (default 4). A `[QueryableComplex]` member behaves the same way for traversal (`e.Address.City`); the only difference is at the type level — a complex type is never a root source.
+A property whose type is another opted-in type is a **reference navigation**. It can be traversed in a member path (`e.Manager.Name`) and projected into, up to `MaxNavigationDepth` segments (default 4). A `[QueryableComplex]` member behaves the same way for traversal (`e.Address.City`); the only difference is at the type level: a complex type is never a root source.
 
-A navigation cannot itself be a value — it cannot be compared, ordered by, grouped by, or used as a projection leaf. `Projection member must reference a scalar value.` is the rejection returned.
+A navigation cannot itself be used as a value: it cannot be compared, ordered by, grouped by, or used as a projection leaf. A projection that names one is rejected with `Projection member must reference a scalar value.`
 
 
 ### Collections
 
-A property whose type is a collection of another opted-in type is a **collection navigation**. Unlike every other member it stays invisible even on an exposed type until it opts in:
+A property whose type is a collection of another opted-in type is a **collection navigation**. Unlike every other member, it stays invisible, even on an exposed type, until it is opted in:
 
 <!-- snippet: queryableCollection -->
 <a id='snippet-queryableCollection'></a>
@@ -791,18 +793,18 @@ public List<OrderLine> Lines { get; set; } = [];
 <sup><a href='/src/Scry.Tests/TestModel.cs#L427-L432' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableCollection' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-An exposed collection is **aggregable, and projectable one level deep**. A client can ask a question about it — `Any`, `All`, `Count`, `Sum`, `Average`, `Min`, `Max`, which the database answers as a correlated subquery and which can appear anywhere a value can — or return its elements as a list inside the row, each element one value or one flat object of values. It can never be traversed in a member path, ordered by, or nested any deeper than that one list. See [subqueries](querying.md#collection-subqueries) and [projected collections](querying.md#projected-collections).
+An exposed collection is **aggregable, and projectable one level deep**. A client can query it with `Any`, `All`, `Count`, `Sum`, `Average`, `Min` or `Max`, which the database runs as a correlated subquery and which can appear anywhere a value can. The client can also return its elements as a list inside the row, each element either one value or one flat object of values. A collection can never be traversed in a member path, ordered by, or nested any deeper than that one list. See [subqueries](querying.md#collection-subqueries) and [projected collections](querying.md#projected-collections).
 
-The element type must itself be opted in. If it carries a [row policy](policies.md) the collection is read through that policy, so an aggregate counts, and a projected collection returns, what a direct query of the element source would have reached. A policy whose [`CollectionNavigation`](policies.md#collections) is set to `Refuse` makes the server refuse to start instead, naming the member and the fix.
+The element type must be opted in itself. If it has a [row policy](policies.md), the collection is read through that policy, so an aggregate counts, and a projected collection returns, only the rows a direct query of the element source would have returned. If the policy's [`CollectionNavigation`](policies.md#collections) is set to `Refuse`, the server refuses to start instead, and names the member and the fix.
 
-The element may be a source type or a [`[QueryableComplex]`](#queryablecomplex) type. The latter is a **JSON array of value objects**, and behaves identically — how it is stored is EF's concern, and nothing about it reaches the wire.
+The element can be a source type or a [`[QueryableComplex]`](#queryablecomplex) type. A collection of a complex type is a **JSON array of value objects**, and behaves identically: how it is stored is up to EF, and none of that reaches the wire.
 
-The declaration itself is one of a closed set the generator reads by name: a one-dimensional array, `List<T>`, `HashSet<T>`, `Collection<T>`, `ObservableCollection<T>`, or one of the `ICollection<T>`, `IEnumerable<T>`, `IList<T>`, `IReadOnlyCollection<T>`, `IReadOnlyList<T>`, and `ISet<T>` interfaces. Any other collection shape under `[QueryableCollection]` is refused at startup, naming the member, since a client could never see it.
+The collection must be declared as one of a closed set of types that the generator recognizes by name: a one-dimensional array, `List<T>`, `HashSet<T>`, `Collection<T>`, `ObservableCollection<T>`, or one of the `ICollection<T>`, `IEnumerable<T>`, `IList<T>`, `IReadOnlyCollection<T>`, `IReadOnlyList<T>`, and `ISet<T>` interfaces. Any other collection type with `[QueryableCollection]` is refused at startup, with an error naming the member, since a client could never see it.
 
 
 ### Collections of values
 
-The element may also be a [**scalar**](#scalars) — an EF **primitive collection**, which the provider stores as a JSON column:
+The element can also be a [**scalar**](#scalars). This is an EF **primitive collection**, which the provider stores as a JSON column:
 
 <!-- snippet: queryablePrimitiveCollection -->
 <a id='snippet-queryablePrimitiveCollection'></a>
@@ -819,23 +821,23 @@ public List<int> Scores { get; set; } = [];
 <sup><a href='/src/Scry.Tests/TestModel.cs#L434-L443' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryablePrimitiveCollection' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-It opts in the same way and answers the same questions. The one difference is that its elements are values with no members, so a question reads the element *itself* — `_.Tags.Contains("urgent")`, `_.Tags.Any(tag => tag.StartsWith("ex"))`, `_.Scores.Sum()`. See [collections of values](querying.md#collections-of-values).
+It is opted in the same way and supports the same operations. The one difference is that its elements are values with no members, so a query reads the element *itself*: `_.Tags.Contains("urgent")`, `_.Tags.Any(tag => tag.StartsWith("ex"))`, `_.Scores.Sum()`. See [collections of values](querying.md#collections-of-values).
 
-Two things it cannot do, both because a bare value is not a row:
+There are two things it cannot do, both because a bare value is not a row:
 
-- **It cannot be flattened.** `SelectMany` over it is rejected — the rows it would produce have no members for the projection, ordering or grouping that follow to name.
+- **It cannot be flattened.** `SelectMany` over it is rejected, because the rows it would produce have no members for a following projection, ordering or grouping to name.
 - **It cannot be projected**, exactly as no collection can.
 
-An `enum` element is re-emitted to clients like any other exposed enum, even when the collection is the only thing that reaches it.
+An `enum` element type is re-emitted to clients like any other exposed enum, even when the collection is the only member that uses it.
 
 
 ### Not exposed
 
 - **Collections without `[QueryableCollection]`**, whatever their element type.
-- **Collections whose element is neither an opted-in type nor a scalar** — a `List<T>` of a plain POCO stays invisible even with `[QueryableCollection]`.
+- **Collections whose element is neither an opted-in type nor a scalar.** A `List<T>` of a plain POCO stays invisible even with `[QueryableCollection]`.
 - **Complex types that are not themselves opted in.** Adding `[QueryableComplex]` to the target type makes it traversable.
 - **Write-only or non-public properties, indexers, and fields.**
-- **What the generator could not read** — a member inherited from a base in another assembly (generic or not), an enum declared in another assembly (other than the [BCL enums](#scalars) every client already has), an attribute only another assembly's declaration of an overridden member carries, or a collection shape outside the set above. Each is refused at startup, naming the member, rather than exposed to a client that would then report itself stale.
+- **What the generator could not read**: a member inherited from a base in another assembly (generic or not), an enum declared in another assembly (other than the [BCL enums](#scalars) every client already has), an attribute that only another assembly's declaration of an overridden member carries, or a collection type outside the set above. Each is refused at startup, with an error naming the member, rather than exposed to a client that would then report itself stale.
 
 
 ## Keeping the two readers aligned
@@ -845,8 +847,8 @@ Two independent components read the same attributes:
 - `MetadataModelReader` in the generator, over `System.Reflection.Metadata`, at build time.
 - `Schema` in the server, over `System.Reflection`, at startup.
 
-They deliberately agree on classification, on which base type each model derives from, and on the C# type spelling each member gets — the server's introspection output reproduces the generator's emission exactly, which is what lets the [query explorer](explorer.md) synthesize an identical model in the browser. The server's copy is the one that matters for security: it is rebuilt at runtime from the real assembly and validates every request regardless of what the client was generated against.
+They are designed to agree on classification, on which base type each model derives from, and on the C# type name each member gets. The server's introspection output reproduces the generator's output exactly, which is what lets the [query explorer](explorer.md) synthesize an identical model in the browser. The server's copy is the one that matters for security: it is rebuilt at runtime from the real assembly and validates every request, whatever the client was generated against.
 
-Where agreement has to be exact rather than merely parallel, the two compile one shared source file instead of two implementations: the [schema stamp](schema-versioning.md), the rule for [which source names are expressible](#naming-a-source), the [collection shapes](#collections) a member may be declared as, and the [BCL enums](#scalars) a member may be typed as.
+Where the two must agree exactly, rather than only follow the same rules, they compile one shared source file instead of two implementations. This covers the [schema stamp](schema-versioning.md), the rule for [which source names are allowed](#naming-a-source), the [collection types](#collections) a member can be declared as, and the [BCL enums](#scalars) a member can be typed as.
 
-`LockstepTests` in `Scry.Tests` is what holds them together: it runs the generator's reader over the test model — which carries every shape the two have ever described differently — and compares the stamp and every member with the server's own description. `CompiledLockstepTests` does the same over models compiled per case, for the shapes kept out of the test model: generic bases, overrides through opted-in bases and members hidden with `new`, and overrides of members another assembly declares.
+`LockstepTests` in `Scry.Tests` keeps them aligned. It runs the generator's reader over the test model, which contains every shape the two have ever described differently, and compares the stamp and every member with the server's own description. `CompiledLockstepTests` does the same over models compiled for each case, covering the shapes kept out of the test model: generic bases, overrides through opted-in bases, members hidden with `new`, and overrides of members declared in another assembly.

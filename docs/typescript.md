@@ -1,10 +1,12 @@
 # TypeScript
 
-Scry's C# client is generated from the model DLL, which only a C# project can read. The TypeScript client is generated from what the server already says about itself instead: the [introspection](explorer.md) description the query explorer reads, fetched from a running server or from a saved file. Nothing else stands between a TypeScript app and the server, and the model assembly is never referenced, as it is not from C#.
+The C# client is generated from the model DLL, which only a .NET project can read. The TypeScript client is generated from the server's [introspection](explorer.md) description instead, the same document the query explorer uses. The generator reads it from a running server or from a saved file. Like the C# client, it never references the model assembly.
 
-What it writes is the C# client's request for the same query, byte for byte, since the cache, the URL form and the audit all key off a request's bytes. Every query the `WireShapeTests` corpus records is written by both and the bytes compared, which match for all but three C# spellings the client's tests list with why, and every answer the corpus records is read back. The answers arrive as the types the query said, a `long` as a `bigint` and a `decimal` as its exact text, so nothing passes through a JavaScript number that cannot hold it.
+For any query, the TypeScript client sends the same request bytes as the C# client. This matters because the cache, the URL form and the audit all key off those bytes. The tests write every query in the `WireShapeTests` corpus with both clients and compare the bytes. All of them match except three queries that C# writes in a way TypeScript cannot; `test/corpus-cases.ts` lists them and explains why. Every answer in the corpus is read back as well.
 
-It is published to npm as `scry-client`, with the NuGet packages and at their version. It reads queries, streams, batches, live queries, commands, binary parts and attachments over HTTP. The SignalR transport, the Blazor components and the [debug sidecar](sidecar.md) have no counterpart.
+Answers come back typed as the query asked for them. A `long` arrives as a `bigint` and a `decimal` as its exact text, so no value passes through a JavaScript number that is too small to hold it.
+
+The client is published to npm as `scry-client`, at the same version as the NuGet packages. Over HTTP it supports queries, streams, batches, live queries, commands, binary parts and attachments. There is no TypeScript equivalent of the SignalR transport, the Blazor components or the [debug sidecar](sidecar.md).
 
 
 ## Installing
@@ -13,24 +15,24 @@ It is published to npm as `scry-client`, with the NuGet packages and at their ve
 npm install scry-client
 ```
 
-The package is the client compiled to JavaScript, with its type declarations, and has no dependencies. It runs on Node 22 or later and in the browsers a bundler builds for. Its declarations use the fetch API's types (`Headers`, `Response`, `AbortSignal`, `ReadableStream`, `Blob`, `URL`), which the DOM library or Node's types supply, and nothing else of Node's, so a browser app's settings take them as they are. It holds three things:
+The package holds the client compiled to JavaScript, with type declarations, and has no dependencies. It runs on Node 22 or later, and in any browser a bundler targets. The declarations use only the fetch API's types (`Headers`, `Response`, `AbortSignal`, `ReadableStream`, `Blob`, `URL`), which either the DOM library or Node's types provide, so a browser app needs no extra type packages. The package has three entry points:
 
-| | What it is |
+| Entry point | What it is |
 | --- | --- |
-| `import ... from "scry-client"` | The client: `createScry`, `httpTransport`, batches, live queries, commands, and the operators and functions a query is written with. |
-| `import { scry } from "scry-client/vite"` | The [Vite plugin](#with-vite), which generates the model as a build starts. `vite` is an optional peer dependency: an app that does not import the plugin does not need it. |
+| `import ... from "scry-client"` | The client: `createScry`, `httpTransport`, batches, live queries, commands, and the operators and functions used to write queries. |
+| `import { scry } from "scry-client/vite"` | The [Vite plugin](#with-vite), which generates the model when a build starts. `vite` is an optional peer dependency, needed only by apps that import the plugin. |
 | `npx scry-codegen` | The [generator](#running-the-generator), as a command. |
 
-The model is TypeScript the generator writes from the server's description, imported as any other module of the app: so the app compiles it with the rest of its code, with `tsc`, a bundler, or Node 23.6 or later, which runs TypeScript as it is. The package is published with the NuGet packages at their version, so the client of a release speaks the wire its server does.
+The generated model is a TypeScript file in the app, imported like any other module. It is compiled with the rest of the app's code, by `tsc`, a bundler, or Node 23.6 or later, which runs TypeScript directly. Because the package shares the NuGet packages' version, the client from a release always matches the wire format of the server from that release.
 
 
 ## The samples
 
-Two TypeScript clients of `Sample.WebServer`: one on Node, and one in a browser, built with Vite. Each depends on the client by path (`file:../../clients/typescript`) rather than on the published package, so it runs against the source it sits beside. Building the server writes its description into both samples' folders, from the model DLL, so each client is generated before the server has ever started; running the server is for the queries.
+There are two TypeScript samples, both clients of `Sample.WebServer`. One runs on Node, and the other runs in a browser and is built with Vite. Both reference the client by path (`file:../../clients/typescript`) instead of installing the published package, so they always run against the source next to them. Building the server writes its description into both sample folders, from the model DLL, so both clients can be generated before the server has ever started. The server only has to be running for the queries themselves.
 
 ### On Node
 
-`samples/Sample.TypeScriptClient` is a console client, writing the queries `Sample.ConsoleClient` writes in C#:
+`samples/Sample.TypeScriptClient` is a console app that runs the same queries as `Sample.ConsoleClient` does in C#. Build the server and generate the client:
 
 ```bash
 dotnet build samples/Sample.WebServer
@@ -39,9 +41,13 @@ npm install
 npm run generate
 ```
 
+Start the server:
+
 ```bash
 dotnet run --project samples/Sample.WebServer
 ```
+
+Then run the client:
 
 ```bash
 cd samples/Sample.TypeScriptClient
@@ -50,30 +56,32 @@ npm start
 
 | Command | Does |
 | --- | --- |
-| `npm start` | Prints the active employees, the order totals per region, and how many employees are active. |
+| `npm start` | Prints the active employees, the order totals per region, and the number of active employees. |
 | `npm start -- --live` | Watches the orders until Ctrl+C, printing the whole table each time it changes. |
-| `npm start -- --live --loop` | The same, read with `for await` rather than handed to a callback. |
-| `npm start -- --pages` | Every employee two at a time: by offset, then by cursor. |
-| `npm start -- --reprice <id>` | Sends the `RepriceOrder` command and prints its outcome: the write to make in one terminal while another runs `--live`. |
-| `npm start -- --photos` | Opens each employee's photo, an attachment no query carried. |
-| `npm start -- --server <url>` | Points at a server other than `Sample.WebServer`. |
+| `npm start -- --live --loop` | The same, but reads the answers with `for await` instead of a callback. |
+| `npm start -- --pages` | Lists every employee two at a time, first by offset, then by cursor. |
+| `npm start -- --reprice <id>` | Sends the `RepriceOrder` command and prints the outcome. Run it in one terminal while another runs `--live` to see the change arrive. |
+| `npm start -- --photos` | Fetches each employee's photo. Photos are attachments, so they are fetched separately rather than returned by the query. |
+| `npm start -- --server <url>` | Uses a server other than `Sample.WebServer`. |
 
-`npm run generate` writes `src/scry.generated.ts` from that description, as an app's build would; neither file is committed. CI writes the model from the sample model's committed description instead (`npm run generate:snapshot`) and type-checks the sample against it, which compiles every example on this page. It also runs `integration.ps1`, beside the sample, against a real server: one client generated from the description the build writes, from the one the server writes as it starts, and from its introspection endpoint, which have to be the same, then the samples and the client's server tests run against that server.
+`npm run generate` writes `src/scry.generated.ts` from the description, the way an app's build would. Neither file is committed. CI generates the model from the sample model's committed description instead (`npm run generate:snapshot`) and type-checks the sample against it, which compiles every example on this page.
+
+CI also runs `integration.ps1`, next to the sample, against a real server. The script generates the client three times: from the description the build writes, from the one the server writes on startup, and from the server's introspection endpoint. All three must be identical. It then runs the samples and the client's server tests against that server.
 
 ### In a browser
 
-`samples/Sample.TypeScriptWeb` is the Blazor sample's pages written in TypeScript, one HTML page each:
+`samples/Sample.TypeScriptWeb` has the Blazor sample's pages written in TypeScript, one HTML page each:
 
 | Page | Shows |
 | --- | --- |
-| Queries | The active employees, a filter on values the page holds, a projection that nests, the order totals per region, and each employee's photo drawn from the attachment handle its row came back with. |
-| Paging | `page()` after `skip()`, with Previous and Next. |
-| Keyset | `page(size, cursor)`, resuming past the last row, and starting over. |
-| Cached policy | A row policy the server decides once per row and remembers: the counter of decisions stays on a repeated query, goes up by one for a revised order, and by every row when a grant moves. |
-| Live | One live query of the orders, handed to `subscribe` or read with `for await`, with a Reprice command on each row and a bulk reprice that is no command. |
-| Commands | Hire, rename, deactivate and delete against a live table of employees, each button enabled by what the server says this caller may send, and a slow rename waiting in pending work until it lands. |
+| Queries | The active employees, a filter on values held by the page, a nested projection, the order totals per region, and each employee's photo, loaded through the attachment handle that came back with its row. |
+| Paging | `page()` after `skip()`, with Previous and Next buttons. |
+| Keyset | `page(size, cursor)`, resuming after the last row, and starting over. |
+| Cached policy | A row policy whose decisions the server caches per row. The count of decisions stays the same when a query is repeated, rises by one when an order is revised, and rises by one per row when a grant changes. |
+| Live | A live query of the orders, read either with `subscribe` or with `for await`. Each row has a Reprice command, and a bulk reprice updates every order through an ordinary endpoint rather than a command. |
+| Commands | Hire, rename, deactivate and delete, against a live table of employees. Each button is enabled only if the server says the caller may send that command, and a slow rename stays in the pending-work panel until it completes. |
 
-Every page offers a reload where a response shows the server is on another model than the one the page was built from. With the server running:
+If a response shows that the server is running a different model from the one the page was built against, every page offers to reload. With the server running:
 
 ```bash
 cd samples/Sample.TypeScriptWeb
@@ -81,7 +89,7 @@ npm install
 npm run dev
 ```
 
-The model is generated by the [Vite plugin](#with-vite), from the description the server's build wrote, and again whenever a build writes a new one. The page asks its own origin for `/api`, which Vite's dev server forwards to the server, so the page and the API share an origin and the server needs no cross-origin policy; live queries and pending commands stream through the forward:
+The [Vite plugin](#with-vite) generates the model from the description the server's build wrote, and generates it again whenever a build writes a new one. The page sends its requests to `/api` on its own origin, and Vite's dev server forwards them to the server. Since the page and the API share an origin, the server needs no cross-origin policy. Live queries and pending commands stream through the forward too:
 
 <!-- snippet: typescriptWebViteConfig -->
 <a id='snippet-typescriptWebViteConfig'></a>
@@ -106,7 +114,7 @@ export default defineConfig({
 <sup><a href='/samples/Sample.TypeScriptWeb/vite.config.ts#L12-L29' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptWebViteConfig' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`SCRY_SERVER` points the forward at a server other than the one `Sample.WebServer`'s launch profile starts. The pages share one client, created with a path rather than a URL, and told when the server's model has moved on:
+`SCRY_SERVER` points the forward at a different server from the one `Sample.WebServer`'s launch profile starts. All the pages share one client, created with a path rather than a full URL, and with an `onSchemaStale` callback for when the server's model has changed:
 
 <!-- snippet: typescriptWebSetup -->
 <a id='snippet-typescriptWebSetup'></a>
@@ -120,7 +128,7 @@ export const commands = createCommands<Commands>(scry);
 <sup><a href='/samples/Sample.TypeScriptWeb/src/client.ts#L10-L16' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptWebSetup' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The queries still answer when it has, so the page offers a reload rather than taking one:
+Queries keep working after the model changes, so the page offers a reload rather than forcing one:
 
 <!-- snippet: typescriptWebStale -->
 <a id='snippet-typescriptWebStale'></a>
@@ -141,7 +149,7 @@ function offerReload(): void {
 <sup><a href='/samples/Sample.TypeScriptWeb/src/client.ts#L21-L34' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptWebStale' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-An attachment's content is read as a blob, which is what an image shows:
+An attachment's content can be read as a blob, which an image element can display:
 
 <!-- snippet: typescriptWebPhotos -->
 <a id='snippet-typescriptWebPhotos'></a>
@@ -178,7 +186,7 @@ async function showPhotos(): Promise<void> {
 <sup><a href='/samples/Sample.TypeScriptWeb/src/index.ts#L50-L79' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptWebPhotos' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The cached-policy page asks its orders with a header of their own, so that the server decides afresh rather than answering 304 from what the browser holds ([Headers](#headers)):
+The cached-policy page sends its orders query with a `Cache-Control: no-cache` header, so the server runs the query again rather than answering 304 for the copy the browser already has ([Headers](#headers)):
 
 <!-- snippet: typescriptWebNoCache -->
 <a id='snippet-typescriptWebNoCache'></a>
@@ -198,12 +206,12 @@ async function showOrders(): Promise<void> {
 <sup><a href='/samples/Sample.TypeScriptWeb/src/permissions.ts#L19-L31' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptWebNoCache' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Its test serves the pages with Vite's dev server and drives each in Edge or Chrome, as installed, through `playwright-core`, which downloads no browser, as the Blazor sample's tests drive its pages; a console error fails the page it came from. It leaves the data as it found it. It runs in `integration.ps1`, against the server the script starts, after Vite's production build; CI's TypeScript job builds the sample from the committed description and type-checks it.
+The sample's test serves the pages with Vite's dev server and drives each one with `playwright-core`, in Edge or Chrome, whichever is installed (`playwright-core` downloads no browser of its own). This mirrors how the Blazor sample's tests drive its pages. A console error fails the test for the page that logged it, and the tests leave the data as they found it. The test runs in `integration.ps1`, against the server that script starts, after Vite's production build. CI's TypeScript job builds the sample from the committed description and type-checks it.
 
 
 ## Generating the model
 
-The model is generated from a description of the server's surface: the [introspection](explorer.md#introspection) document the explorer reads. That surface is the model's alone, read from its attributes as the C# generator reads them, so the description can be written from the model DLL as part of a build, with no server started. A server can also write it as it starts, and a running server serves it. A copy of a description, saved or committed beside the app, serves as well as the one it was copied from. The generator needs one, from any one of these:
+The generator works from a description of the server's surface: the [introspection](explorer.md#introspection) document the explorer reads. That surface depends only on the model, read from its attributes the same way the C# generator reads them. So the description can be written from the model DLL during a build, without starting a server. A server can also write it on startup, and a running server serves it at a URL. A saved or committed copy works as well as the original. The generator needs one description, from any of these sources:
 
 ```mermaid
 flowchart LR
@@ -219,20 +227,20 @@ flowchart LR
     subgraph url ["From a URL: the server running"]
         running["a running server"] --> introspect["its introspect endpoint"]
     end
-    describe --> description{{"one description,<br/>from any one of these"}}
+    describe --> description{{"one description,<br/>from any of these"}}
     write --> description
     copy --> description
     introspect --> description
     description --> generator["scry-codegen,<br/>or the Vite plugin"] --> generated["scry.generated.ts"]
 ```
 
-| Written by | When | Needs a server | Its limits |
+| Written by | When | Needs a server | Limits |
 | --- | --- | --- | --- |
-| `Scry.Describe`, from the model DLL | As the server's build finishes, or any build step after the model compiles | No | As given to it, else the server's defaults |
-| `app.WriteScryDescription(path)` | As the host starts, in Development | To start once | The ones the host configured |
-| The explorer's `{route}/introspect` | Whenever it is asked | Running, while generating | The ones the host configured |
+| `Scry.Describe`, from the model DLL | After the server's build, or in any build step after the model compiles | No | The ones passed as options, otherwise the server's defaults |
+| `app.WriteScryDescription(path)` | When the host starts, in Development | Started once | The host's configuration |
+| The explorer's `{route}/introspect` | On every request | Running, during generation | The host's configuration |
 
-The limits are the two values a description carries that are the server's configuration rather than the model's: the largest page it serves (`maxPageSize`) and the longest query it takes as a URL (`queryUrlLimit`). The client reads the URL limit only until the first response tells it the server's, and does not read the page size.
+The limits are the two values in a description that come from the server's configuration rather than from the model: the largest page the server returns (`maxPageSize`) and the longest query it accepts as a URL (`queryUrlLimit`). The client uses the URL limit only until the first response reports the server's own limit, and ignores the page size.
 
 ### At build time
 
@@ -257,16 +265,16 @@ The limits are the two values a description carries that are the server's config
 <sup><a href='/samples/Sample.WebServer/Sample.WebServer.csproj#L28-L43' title='Snippet source file'>snippet source</a> | <a href='#snippet-describeAtBuildTime' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`Scry.Describe` reads the model DLL with the source generator's own reader, never loading it, and stamps it with the generator's own stamp, so what it writes is the description the server gives of the same model: `ModelDescriptionTests` compares the two byte for byte. It writes only where the description changed, whole and then moved into place, so whatever watches the file runs when the surface moved and never reads half of one. A model that is not there, that declares nothing a client could use, or that the generator would refuse, fails the step with what is wrong.
+`Scry.Describe` reads the model DLL with the source generator's reader, without loading it, and stamps it the way the generator does. The result is the same description the server gives of the same model, which `ModelDescriptionTests` checks byte for byte. It writes the file only when the description has changed, to a temporary file that is then moved into place, so a file watcher fires only on a real change and never sees a half-written file. The step fails with an explanation if the model is missing, exposes nothing a client could use, or would be rejected by the generator.
 
 | Option | |
 | --- | --- |
-| `--model` | The model assembly the `[Queryable]` types are declared in. |
+| `--model` | The model assembly that declares the `[Queryable]` types. |
 | `--output` | Where to write the description. |
-| `--max-page-size` | `ScryOptions.MaxPageSize`, where the server sets it. |
-| `--query-url-limit` | `ScryOptions.QueryUrlLimit`, where the server sets it. |
+| `--max-page-size` | The server's `ScryOptions.MaxPageSize`, if it sets one. |
+| `--query-url-limit` | The server's `ScryOptions.QueryUrlLimit`, if it sets one. |
 
-It is a project in `src` (`src/Scry.Describe`) and not yet a package, so outside this repository a description is written at startup, kept as a saved copy, or read from a URL.
+`Scry.Describe` is a project in this repository (`src/Scry.Describe`) and is not yet published as a package. Outside this repository, write the description at startup, keep a saved copy, or read it from a URL.
 
 ### At startup
 
@@ -275,7 +283,7 @@ app.MapScry("/api/query");
 app.WriteScryDescription("../client/scry.description.json");
 ```
 
-`WriteScryDescription` writes the document `{explorer route}/introspect` serves, less what only the explorer sets (whether it offers SQL), to a path resolved against the content root. It carries the limits the host configured, which a description written at build time is told. It writes in Development unless `always: true` is passed, since the description is the whole allow-listed surface, and as the build step does, only where the contents changed.
+`WriteScryDescription` writes the document that `{explorer route}/introspect` serves, minus the settings only the explorer uses (whether it offers SQL), to a path relative to the content root. It includes the limits the host configured, whereas a description written at build time has to be given them as options. The description exposes the whole allow-listed surface, so it is written only in Development unless `always: true` is passed. Like the build step, it writes only when the contents have changed.
 
 ### Running the generator
 
@@ -285,15 +293,15 @@ npx scry-codegen --input ../Server/scry.description.json --output src/scry.gener
 
 | Option | |
 | --- | --- |
-| `--input` | The description: a file written by either of the above, or a saved copy of one, or the URL the explorer reads it from (`{explorer route}/introspect`, mapped in Development by default). |
-| `--output` | Where to write the generated TypeScript. It is left alone where it already holds what the description generates. |
-| `--runtime` | The module generated code imports the client's types from. Defaults to `scry-client`. |
+| `--input` | The description: a file written by either method above, a saved copy of one, or the explorer's introspection URL (`{explorer route}/introspect`, mapped in Development by default). |
+| `--output` | Where to write the generated TypeScript. The file is left untouched if it already matches. |
+| `--runtime` | The module the generated code imports the client's types from. Defaults to `scry-client`. |
 
-A description from another introspection version is refused, as is a type display the generator does not know: generating against a newer server fails loudly rather than guessing. The generated file carries the description's schema stamp, which every request sends and every response is compared with, so a client generated against one model and talking to another is told so, once, through `onSchemaStale`.
+The generator rejects a description from a different introspection version, and any type display it does not recognize, so generating against a newer server fails loudly instead of guessing. The generated file records the description's schema stamp. Every request sends the stamp and every response is checked against it, so a client generated for one model and talking to a server on another is told, once, through `onSchemaStale`.
 
 ### With Vite
 
-An app built with Vite can have its build generate the model, as a C# client's build regenerates from the model on every compile. The plugin is imported from `scry-client/vite`:
+In a Vite app the build can generate the model, the way a C# client's build regenerates its model on every compile. Import the plugin from `scry-client/vite`:
 
 <!-- snippet: typescriptVitePlugin -->
 <a id='snippet-typescriptVitePlugin'></a>
@@ -307,7 +315,7 @@ export default defineConfig({
 <sup><a href='/clients/typescript/test/vite/vite.config.ts#L8-L14' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptVitePlugin' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-It generates the model as a build or the dev server starts, and in the dev server again whenever the description changes, which is whenever the server's build, or its startup, writes a surface that moved. So a change to the model reaches a running dev server's types with nothing restarted:
+The plugin generates the model when a build or the dev server starts. In the dev server it generates the model again whenever the description changes, which happens when the server's build or startup writes a changed surface. So a change to the model reaches a running dev server's types without restarting anything:
 
 ```mermaid
 sequenceDiagram
@@ -317,23 +325,25 @@ sequenceDiagram
     participant Vite as Vite dev server
     participant Generated as scry.generated.ts
 
-    Build->>Describe: the model compiled
-    Describe->>File: written, where the surface moved
-    File-->>Vite: its watcher sees the change
-    Vite->>Generated: generated again, where it differs
-    Generated-->>Vite: what imports it is reloaded
+    Build->>Describe: model compiled
+    Describe->>File: written, if the surface changed
+    File-->>Vite: watcher sees the change
+    Vite->>Generated: generated again, if different
+    Generated-->>Vite: importing modules reload
 ```
 
-It writes a real file rather than a virtual module, since the type-checker and the editor read files. A description not there yet, on a machine where the server has not been built, keeps the generated file as it is with a warning, and fails the build only where there is no generated file either. `input` may also be a running server's introspection URL, read once as the build starts. Paths are relative to Vite's root.
+The plugin writes a real file rather than a virtual module, because the type checker and the editor read files. If the description does not exist yet, on a machine where the server has not been built, the plugin keeps the existing generated file and logs a warning. The build fails only if there is no generated file either. `input` can also be a running server's introspection URL, read once when the build starts. Paths are relative to Vite's root.
 
-The plugin is optional: `vite` is an optional peer dependency, and the client's own entry point imports nothing of it, so an app without Vite runs `scry-codegen` as before.
+The plugin is optional. `vite` is an optional peer dependency, and the client's main entry point does not import it, so an app without Vite runs `scry-codegen` instead.
 
-Per model, two interfaces:
+### What is generated
 
-- `{Type}Query`, what a query reads. Every member is an `Expr` of the value it holds, a navigation is `Optional` (every value read through it may be null), and a collection is a `Collection` asked about through a subquery. An attachment is an `AttachmentMember`, which a query may only return.
-- `{Type}Row`, the row a query projecting nothing returns: the model's scalar members, a base's first, and an `Attachment` handle for each attachment.
+Each model type gets two interfaces:
 
-Beside them: every enum the model names (a `[Flags]` one as `Flags`), a payload interface per command and the class its result is, `Sources` and `Commands` mapping each to its types, and `schema`, which says at run time what the types cannot: the name each member travels under, what each value is, and what a query projecting nothing projects.
+- `{Type}Query` describes what a query can read. Each member is an `Expr` of its value's type. A navigation is `Optional`, since any value read through it may be null. A collection is a `Collection`, queried through a subquery. An attachment is an `AttachmentMember`, which a query can return but not filter or sort on.
+- `{Type}Row` is the row returned by a query with no projection. It holds the model's scalar members, with a base type's members first, and an `Attachment` handle for each attachment.
+
+The file also contains every enum the model uses (a `[Flags]` enum as `Flags`), a payload interface for each command and the class of its result, and `Sources` and `Commands`, which map each name to its types. Finally, `schema` holds what the types cannot express at run time: the name each member is sent under, the type of each value, and what a query with no projection returns.
 
 | Server type | TypeScript |
 | --- | --- |
@@ -341,15 +351,15 @@ Beside them: every enum the model names (a `[Flags]` one as `Flags`), a payload 
 | `string`, `char` | `string` |
 | `int` and the smaller integers, `uint`, `float`, `double` | `number` |
 | `long`, `ulong` | `bigint` |
-| `decimal` | `Decimal`, its invariant text |
-| `Guid` | `Guid`, its text |
-| `DateTime`, `DateOnly`, `TimeOnly`, `TimeSpan`, `DateTimeOffset` | Each as its round-trip text. A `DateTime` is a wall clock, so it is not a JavaScript `Date`. |
+| `decimal` | `Decimal`, as invariant text |
+| `Guid` | `Guid`, as text |
+| `DateTime`, `DateOnly`, `TimeOnly`, `TimeSpan`, `DateTimeOffset` | Each as its round-trip text. A `DateTime` is a wall-clock time rather than an instant, so it is not a JavaScript `Date`. |
 | `byte[]` | `Uint8Array` |
 | `[Attachment] byte[]` | `AttachmentMember` in a query, `Attachment` in a row |
 | An enum | A union of its names |
 | `T?` | `T \| null` |
 
-Introspection does not say whether a `string` or `byte[]` member may be null, so neither is typed as nullable, as the C# client's generated models do not mark them either. A command payload's nullable value may be left out.
+Introspection does not say whether a `string` or `byte[]` member can be null, so neither is typed as nullable. The C# client's generated models do not mark them either. A nullable value in a command payload can be omitted.
 
 
 ## Connecting
@@ -367,7 +377,7 @@ const commands = createCommands<Commands>(scry);
 <sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L21-L28' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptClientSetup' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`httpTransport` sends to the endpoint `MapScry` was given, over `fetch`, and to the routes beside it for streams, batches, live queries, commands and attachments. Headers every request carries, such as an authorization, are given as an object or a function asked each time:
+`httpTransport` sends requests over `fetch` to the endpoint passed to `MapScry`, and to the routes next to it for streams, batches, live queries, commands and attachments. Headers for every request, such as an authorization header, can be given as an object, or as a function that is called for each request:
 
 <!-- snippet: typescriptTransport -->
 <a id='snippet-typescriptTransport'></a>
@@ -382,9 +392,13 @@ const scry = createScry<Sources>(schema, {
 <sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L11-L18' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptTransport' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A request travels as a URL when it fits the server's budget and reads nothing sensitive, which lets a cache between the client and the server keep the answer, and as a body otherwise. The budget is learned from every response (`Scry-Url-Limit`). A URL refused before it reached the server (a 400, 404, 414 or 431 without that header) is asked again as a body, and nothing as long is asked as a URL again; a 405 turns the URL form off; a refusal saying the request must travel as a body is asked again as one. This is the C# client's behaviour.
+A request is sent as a URL when it fits within the server's URL budget and reads nothing sensitive, so that a cache between the client and the server can keep the answer. Otherwise it is sent as a body. The client learns the budget from every response (`Scry-Url-Limit`). If a URL is rejected before it reaches the server (a 400, 404, 414 or 431 without that header), the client resends the request as a body, and never again sends one that long as a URL. A 405 turns URLs off altogether. If the server says a request must be sent as a body, the client resends it as one. The C# client behaves the same way.
 
-`createScry` takes three more options. `defaultProjection: "server"` stops a query projecting nothing from naming the model's members, as a C# source built by hand does; `stamp: false` leaves the schema stamp off each request; and `retry` decides when a live query asks again ([Live queries](#live-queries)).
+`createScry` takes three more options:
+
+- `defaultProjection: "server"` leaves the projection of a query with no `select` to the server, instead of listing the model's members, as a C# source written by hand does.
+- `stamp: false` leaves the schema stamp off every request.
+- `retry` decides when a live query reconnects ([Live queries](#live-queries)).
 
 
 ## Writing queries
@@ -413,7 +427,7 @@ async function showActiveEmployees(): Promise<void> {
 <sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L82-L100' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptQuery' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A member is read as a path, so `_.manager.name` is the `Manager.Name` the server reads, and a value read through a navigation may be null. Comparison, logic and arithmetic are functions (`eq`, `gt`, `and`, `not`, `add`, `coalesce`, `cond`, `concat`, `isIn` and the rest), as is every function the wire carries (`startsWith`, `year`, `addDays`, `round`, `toDouble` and the others):
+Members are read as paths, so `_.manager.name` is the server's `Manager.Name`, and any value read through a navigation can be null. Comparison, logic and arithmetic are written as functions (`eq`, `gt`, `and`, `not`, `add`, `coalesce`, `cond`, `concat`, `isIn` and others), as is every function the wire supports (`startsWith`, `year`, `addDays`, `round`, `toDouble` and others):
 
 <!-- snippet: typescriptWhere -->
 <a id='snippet-typescriptWhere'></a>
@@ -435,7 +449,7 @@ const rows = await scry.employee
 <sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L21-L35' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptWhere' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A collection is asked about through its own methods: `_.lines.any(l => gt(l.quantity, 1))`, `_.tags.contains("urgent")`. Grouping, joins and set operations follow LINQ's shape:
+Collections are queried through their own methods, such as `_.lines.any(l => gt(l.quantity, 1))` and `_.tags.contains("urgent")`. Grouping, joins and set operations work as they do in LINQ:
 
 <!-- snippet: typescriptGroupBy -->
 <a id='snippet-typescriptGroupBy'></a>
@@ -459,7 +473,7 @@ async function showRegions(): Promise<void> {
 <sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L104-L120' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptGroupBy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A terminal with a condition of its own takes it as LINQ's does:
+Terminals that take a condition take it as they do in LINQ:
 
 <!-- snippet: typescriptCount -->
 <a id='snippet-typescriptCount'></a>
@@ -473,15 +487,15 @@ async function showActiveCount(): Promise<void> {
 <sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L123-L129' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptCount' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The types follow the server's pipeline grammar, so an ordering the server would refuse does not compile: `thenBy` follows an ordering, a grouped query projects, nothing filters after a projection, and a terminal's own condition comes before any projection. A row's type is inferred from the projection.
+The types follow the server's rules for a pipeline, so a query the server would reject does not compile: `thenBy` must follow an ordering, a grouped query must project, nothing can filter after a projection, and a terminal's condition must come before any projection. A row's type is inferred from the projection.
 
-A constant is typed by what stands beside it, as C# would type it, so a query sends the bytes the same C# query sends: `gt(_.amount, 90)` sends `90` as a `Decimal` because `Amount` is one. A projected key travels with its first letter capitalized, as a C# member is named, and rows read back under the key as written.
+A constant takes its type from what it is compared with, as it would in C#, so the client sends the same bytes as the equivalent C# query. In `gt(_.amount, 90)`, `90` is sent as a `Decimal` because `Amount` is one. A projected key is sent with its first letter capitalized, like a C# member name, and rows come back under the key as written.
 
-JavaScript's own operators ask nothing of the server, since a member is an expression rather than a value. `>`, `+` and a template literal on one throw. `&&`, `||`, `!` and `? :` cannot be caught at run time: `where(_ => a && b)` would send `b` alone. Turn on `@typescript-eslint/strict-boolean-expressions` for code that writes queries.
+JavaScript's own operators do not work in a query, because a member is an expression rather than a value. Using `>`, `+` or a template literal on a member throws. `&&`, `||`, `!` and `? :` cannot be detected at run time, so `where(_ => a && b)` would send only `b`. Turn on `@typescript-eslint/strict-boolean-expressions` for code that writes queries.
 
 ### Paging
 
-`page(size)` answers with one page of an ordered query: its `items`, `hasMore`, and a `cursor` where there is more. After `skip()` it pages by offset:
+`page(size)` returns one page of an ordered query: its `items`, `hasMore`, and a `cursor` if there are more rows. After `skip()` it pages by offset:
 
 <!-- snippet: typescriptPaging -->
 <a id='snippet-typescriptPaging'></a>
@@ -508,7 +522,7 @@ async function showPagesByOffset(): Promise<void> {
 <sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L193-L212' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptPaging' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Handed back, the cursor resumes past the last row, so the server seeks rather than counting the rows before it, and a row added or removed earlier on does not shift the pages after it ([Paging](paging.md)):
+Passing the cursor back resumes after the last row. The server seeks to it instead of counting the rows before it, and a row added or removed earlier on does not shift the pages after it ([Paging](paging.md)):
 
 <!-- snippet: typescriptKeyset -->
 <a id='snippet-typescriptKeyset'></a>
@@ -536,11 +550,11 @@ async function showPagesByCursor(): Promise<void> {
 <sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L216-L236' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptKeyset' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`page()` with no size asks for the server's own.
+`page()` with no size uses the server's default page size.
 
 ### Headers
 
-`withHeader`, `withHeaders` and `onResponseHeaders` are the C# client's `WithHeader`, `WithHeaders` and `OnResponseHeaders`: a header sent with one query's request beside the transport's own, and the headers of the response that answered it:
+`withHeader`, `withHeaders` and `onResponseHeaders` match the C# client's `WithHeader`, `WithHeaders` and `OnResponseHeaders`. They add headers to a single query's request, on top of the transport's, and read the headers of its response:
 
 <!-- snippet: typescriptHeaders -->
 <a id='snippet-typescriptHeaders'></a>
@@ -555,22 +569,22 @@ const rows = await scry.order
 <sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L69-L76' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptHeaders' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-They are the transport's, not the query's: nothing of them enters the request, so a query is the same bytes with them or without, and where in the chain they are written makes no difference. `withHeaders` runs once per request, so a query sent again as a body carries the headers the first attempt was given; a live query writes them for each connection. `onResponseHeaders` reads a refusal's headers too, before the refusal is thrown, and a stream's before its first row. A query in a batch cannot carry headers of its own, since the batch is one request, and is refused when added. A query's header is written over the transport's of the same name.
+Headers belong to the transport, not the query. They are not part of the request the query writes, so a query's bytes are the same with or without them, and it makes no difference where in the chain they are added. `withHeaders` runs once per query, so if the query is resent as a body, the body carries the same headers as the first attempt. A live query runs it again for each connection. `onResponseHeaders` also sees the headers of a rejected response, before the error is thrown, and a stream's headers before its first row. A query in a batch cannot have headers of its own, because the batch is a single request, so adding one to a batch throws. A query's header replaces a transport header with the same name.
 
 > [!WARNING]
-> Whatever a client sends is the client's word by the time the server reads it. Treat these as hints, a correlation id or a client build, and never as an authorization input.
+> The server cannot trust anything a client sends. Use these headers for hints, such as a correlation id or a client build number, never as input to authorization.
 
 
 ## Reading answers
 
-Each answer is read by a plan the query builds alongside its projection, so every value arrives as its type says:
+Each query builds a reader alongside its projection, so every value comes back as the type it declares:
 
-- a `long` as a `bigint` and a `decimal` as its exact text, read from the number's own text rather than a JavaScript number;
-- bytes as a `Uint8Array`, from base64 or, for a `[BinaryTransfer]` member, from the raw multipart part its placeholder names;
-- an enum checked against the model, a value renamed since the client was generated mapped back through the aliases the response carries, and one with no name in the model failing as a stale client;
-- each row keyed by the names the query wrote.
+- a `long` as a `bigint` and a `decimal` as its exact text, read from the number's text rather than through a JavaScript number;
+- bytes as a `Uint8Array`, decoded from base64 or, for a `[BinaryTransfer]` member, read from the raw multipart part its placeholder names;
+- an enum checked against the model: a value renamed since the client was generated is mapped back through the aliases the response carries, and a value the model does not have fails as a stale client;
+- each row keyed by the names the query used.
 
-A refusal throws `ScryRequestError` with the server's status, `code` and message, and `ScryPermissionError` and `ScryStaleClientError` are told apart. A body cut off part way, an answer of another kind than the terminal asked for, or a placeholder naming a part the response did not carry throws `ScryWireError` rather than returning a short answer. `schemaStatus(scry)` says which stamps the client and the server are on.
+A rejected request throws `ScryRequestError` with the server's status, `code` and message. A denial throws its subclass `ScryPermissionError`, and a stale client throws `ScryStaleClientError`. A body cut off partway, an answer of a different kind than the terminal expected, or a placeholder naming a part the response does not contain throws `ScryWireError`, instead of returning a partial answer. `schemaStatus(scry)` reports which stamps the client and the server are on.
 
 
 ## Streams and batches
@@ -590,7 +604,7 @@ for await (const order of stream) {
 <sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L40-L49' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptStream' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`stream()` reads the rows a line at a time as the server writes them. A failure after the first row throws the error its status would have been, and a stream cut off before the server's closing marker throws `ScryWireError`, so a short read is never taken for the whole answer. Leaving the loop early closes the connection. A projection of `[BinaryTransfer]` members streams as multipart, each row's parts arriving immediately before it, and reads as any other stream does.
+`stream()` reads rows a line at a time as the server writes them. A failure after the first row throws the same error its status code would have, and a stream that ends before the server's closing marker throws `ScryWireError`, so a truncated stream is never mistaken for a complete answer. Leaving the loop early closes the connection. A projection with `[BinaryTransfer]` members streams as multipart, with each row's parts arriving immediately before the row, and is read like any other stream.
 
 <!-- snippet: typescriptBatch -->
 <a id='snippet-typescriptBatch'></a>
@@ -609,12 +623,12 @@ show(`${await count} employees, the first ${(await names)[0]?.name}`);
 <sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L53-L64' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptBatch' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A batch sends its queries as one request ([Batching](batching.md)). Each entry is answered as it would have been alone, so one refused entry rejects its own promise and the others resolve. A batch is sent once, and each entry is one query ended by its terminal.
+A batch sends all its queries in one request ([Batching](batching.md)). Each entry is answered as it would have been on its own, so if one entry is rejected, its promise rejects and the others still resolve. A batch can be sent only once, and each entry is a single query ending in a terminal.
 
 
 ## Cancelling
 
-Every terminal that answers once, `stream()`, and every live terminal takes `{ signal }` last, as each C# terminal takes a `CancellationToken`:
+Every terminal that returns a single answer, `stream()`, and every live terminal take `{ signal }` as their last argument, as each C# terminal takes a `CancellationToken`:
 
 <!-- snippet: typescriptCancel -->
 <a id='snippet-typescriptCancel'></a>
@@ -634,12 +648,20 @@ const first =
 <sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L82-L94' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptCancel' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-An aborted signal abandons the request: the fetch stops, the server sees its connection close, and the terminal rejects with the signal's reason (a `TimeoutError` for `AbortSignal.timeout`). A signal already aborted sends nothing. The options come after the condition where a terminal has one, and take its place where it is left out, so `count({ signal })` counts every row; `page` takes them in place of the size or the cursor, as `page({ signal })`, `page(20, { signal })` or `page(20, cursor, { signal })`. A query sent with a signal is the same request, byte for byte, as without one.
+Aborting the signal abandons the request: the fetch stops, the server sees the connection close, and the terminal rejects with the signal's reason (a `TimeoutError` for `AbortSignal.timeout`). If the signal has already been aborted, nothing is sent. On a terminal that takes a condition, the options go after it, or in its place when there is no condition, so `count({ signal })` counts every row. `page` takes them in place of the size or the cursor: `page({ signal })`, `page(20, { signal })` or `page(20, cursor, { signal })`. A signal never changes the request: the query sends the same bytes with or without one.
 
-A stream whose signal aborts ends with the reason, whether it was waiting for a row or holding one, rather than as a stream the server cut off. A query in a batch goes with the batch: the signal handed to `send` abandons it, and every entry rejects with the reason, while a signal handed to an entry's own terminal is not read. A live query's signal ends it for good, every connection it holds closed: a loop over it ends with the reason, whether it was waiting for an answer or to ask again, and a subscription stops as the function `subscribe` returned would stop it, telling `onError` nothing. Leaving the loop, or calling that function, ends it as well. A command's sender takes `{ signal }` too, as `send.repriceOrder(payload, { signal })`: it stops waiting, but once the server has answered it never stops the command, which goes on being followed as pending work ([Commands](#commands)). An attachment's `open({ signal })` abandons its fetch.
+When a stream's signal aborts, the stream ends with the signal's reason, whether it was waiting for a row or the loop was handling one. It does not look like a stream the server cut off.
+
+A query in a batch is sent with the batch, so the signal passed to `send` is the one that counts: aborting it rejects every entry with the reason. A signal passed to an entry's own terminal is ignored.
+
+A live query's signal ends it for good and closes every connection it holds. A loop over it ends with the reason, whether it was waiting for an answer or for a reconnect. A subscription stops as if its stop function had been called, without calling `onError`. Leaving the loop, or calling the stop function, also ends a live query.
+
+A command's send function takes `{ signal }` too, as in `send.repriceOrder(payload, { signal })`. Aborting it stops the client waiting, but once the server has answered, it does not stop the command: the command carries on and is tracked as pending work ([Commands](#commands)). An attachment's `open({ signal })` abandons the fetch.
 
 
 ## Live queries
+
+A [live query](live-queries.md) is a single request that the server answers again whenever the answer changes. `live()` returns rows, and `liveCount`, `liveLongCount`, `liveAny`, `liveFirstOrDefault` and `liveSingleOrDefault` return a single value. `subscribe` calls back with each new answer:
 
 <!-- snippet: typescriptLive -->
 <a id='snippet-typescriptLive'></a>
@@ -674,7 +696,7 @@ async function watchOrders(): Promise<void> {
 <sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L134-L161' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptLive' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Read in a loop, the next answer waits until the loop comes back for it, so a slow reader is never handed a queue of them. Leaving the loop ends the subscription, and so does a signal handed to `live`, which ends the loop with its reason wherever it was waiting ([Cancelling](#cancelling)):
+A live query can also be read with `for await`. The next answer is not read until the loop asks for it, so a slow reader never builds up a queue of answers. Leaving the loop ends the live query, and so does aborting a signal passed to `live`, which ends the loop with the signal's reason wherever it is waiting ([Cancelling](#cancelling)):
 
 <!-- snippet: typescriptLiveLoop -->
 <a id='snippet-typescriptLiveLoop'></a>
@@ -706,7 +728,7 @@ async function readOrders(): Promise<void> {
 <sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L166-L190' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptLiveLoop' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A [live query](live-queries.md) is one request answered whenever its answer changes. `live()` answers with the rows, and `liveCount`, `liveLongCount`, `liveAny`, `liveFirstOrDefault` and `liveSingleOrDefault` with the scalar:
+The terminals that return a single value work the same way:
 
 <!-- snippet: typescriptLiveCount -->
 <a id='snippet-typescriptLiveCount'></a>
@@ -720,9 +742,9 @@ const stop = scry.employee
 <sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L99-L105' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptLiveCount' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A live query is an `AsyncIterable` that runs until the loop leaves it or its signal aborts, and `subscribe` calls back until the function it returns is called or the signal aborts. A connection that ends is asked for again naming the last answer held, so an answer that has not moved is not sent again, and the consumer sees a pause rather than an end. The server failing for the moment, a server-side limit on open subscriptions, a 5xx, 408 or 429 from something in between, and a failed connection are all asked again. A rejection, a denial, or a client the server calls stale ends the live query with its error, since asking again would not change the answer. The C# client follows the same rules.
+A live query is an `AsyncIterable` that runs until the loop leaves or its signal aborts, and `subscribe` keeps calling back until the function it returns is called or the signal aborts. When a connection ends, the client reconnects and names the last answer it has, so an unchanged answer is not sent again, and the code reading it sees a pause rather than an end. The client reconnects after a temporary server failure, a server-side limit on open subscriptions, a 5xx, 408 or 429 from anything in between, or a failed connection. A rejection, a denial, or the server saying the client is stale ends the live query with that error, because reconnecting would not change the answer. The C# client follows the same rules.
 
-The `retry` option of `createScry` decides how long to wait before asking again. It is told how many attempts have failed since the last answer, how long that has been, and why the last one failed, and it returns milliseconds, or `undefined` to stop. The default, `backoff`, asks at once, then after a second, doubling to thirty, with a fifth either way at random so that clients cut off together do not return together.
+The `retry` option of `createScry` decides how long to wait before reconnecting. It is given the number of failed attempts since the last answer, how long ago that answer was, and why the last attempt failed. It returns a delay in milliseconds, or `undefined` to give up. The default, `backoff`, reconnects immediately, then after one second, doubling each time up to thirty seconds. Each delay is varied at random by up to a fifth, so that clients cut off at the same moment do not all reconnect at the same moment.
 
 
 ## Commands
@@ -753,16 +775,16 @@ async function repriceOrder(id: number): Promise<number> {
 <sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L242-L262' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptCommand' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`createCommands` takes the sources `createScry` made, and `send` holds one function per [command](commands.md) the model declares, typed by its payload and its result. A payload is written as a query's constant is, so a date may be a `Date` or its text, and a `[Flags]` value its names. It travels camel-cased, each value in the JSON type the server binds it from: a `long` and a `decimal` as numbers, every enum by its name. A member the command does not have, or a null it cannot hold, is refused before anything is sent.
+`createCommands` takes the object `createScry` returned. Its `send` has one function for each [command](commands.md) in the model, typed by the command's payload and result. Payload values are written the same way as query constants, so a date can be a `Date` or its text, and a `[Flags]` value can be its names. The payload is sent with camel-cased names, and each value in the JSON type the server expects: `long` and `decimal` as numbers, and enums by name. A member the command does not have, or a null for a member that cannot hold one, is rejected before anything is sent.
 
 | `status` | Means |
 | --- | --- |
-| `Completed` | Handled. `result` holds what the handler answered with, read as the model describes it. |
-| `Failed` | Accepted and then not done: the handler refused or failed, or the target was gone by the time the command arrived. `error` is the reason the server showed. |
-| `Pending` | Still being handled when the client stopped waiting. `completion` settles with the outcome, and meanwhile the command is listed in `commands.pending`. |
-| `Unknown` | The connection it was answered on ended, and the server no longer holds its outcome or would not answer for it when asked again. It may have run. |
+| `Completed` | The command was handled. `result` holds the handler's result, read according to the model. |
+| `Failed` | The command was accepted but not carried out: the handler refused or failed, or the target was gone by the time the command arrived. `error` is the reason the server gave. |
+| `Pending` | The command was still being handled when the client stopped waiting. `completion` settles with the final outcome, and until then the command is listed in `commands.pending`. |
+| `Unknown` | The connection carrying the answer ended, and the server no longer has the outcome or would not report it when asked again. The command may have run. |
 
-A refusal is not an outcome. A command the server would not accept (malformed, denied, one too many) never ran, so sending it throws, as a refused query does. Every outcome has a `completion`, which is the outcome itself where it is final and never rejects, and `resultOf` answers the result of a completed one, throwing `ScryCommandFailedError` otherwise:
+A rejection is not an outcome. A command the server refuses to accept (malformed, denied, or over a limit) never ran, so sending it throws, as a rejected query does. Every outcome has a `completion`, which never rejects; for an outcome that is already final it is the outcome itself. `resultOf` returns the result of a completed command and throws `ScryCommandFailedError` for any other outcome:
 
 <!-- snippet: typescriptCommandResult -->
 <a id='snippet-typescriptCommandResult'></a>
@@ -787,16 +809,18 @@ const deletable =
 <sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L110-L127' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptCommandResult' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The server answers at once where it decides a command within its sync window, and otherwise answers pending and streams the outcome on the same response. The client waits `wait` milliseconds (three seconds unless set; `Infinity` waits for the outcome) before answering `Pending`. A pending command's connection that ends first is asked for again by the command's id, under the `retry` policy live queries use. `commands.pending` lists each command from going pending until its outcome has been seen: a completed one leaves after `completedLinger` milliseconds (eight seconds unless set), and a failed or unknown one stays until `clearFinished()`, since it says something somebody should read. `onPendingChanged` says when the list moves. `close()` stops following, and each command still followed ends `Unknown`; the server finishes what it accepted either way.
+If the server finishes a command within its sync window, it answers straight away. Otherwise it answers that the command is pending, and streams the outcome on the same response. The client waits `wait` milliseconds (three seconds by default; `Infinity` waits for the outcome) before returning `Pending`. If a pending command's connection ends before the outcome arrives, the client reconnects using the command's id, with the same `retry` policy as live queries.
 
-`commands.can("createEmployee")` says whether this caller may send the command at all. It is `false` until the server has answered, which the first call starts; `ready` settles once it has, and `onCapabilitiesChanged` says when the answer moves. A denial asks again. Each targeted command also adds a `can{Command}` member to its target, decided on the server from the command's policy, which a query reads as it reads any member, as `deletable` above does. Both are advisory: the server decides again on every command.
+`commands.pending` lists each command from the moment it goes pending until its outcome has been seen. A completed command leaves the list after `completedLinger` milliseconds (eight seconds by default). A failed or unknown command stays until `clearFinished()` is called, since someone should see it. `onPendingChanged` fires when the list changes. `close()` stops tracking, and any command still tracked ends as `Unknown`; the server still finishes every command it accepted.
+
+`commands.can("createEmployee")` says whether this caller may send the command at all. It is `false` until the server has answered; the first call sends the request, `ready` settles when the answer arrives, and `onCapabilitiesChanged` fires when it changes. A denied command makes the client ask again. Each targeted command also adds a `can{Command}` member to its target type, which the server evaluates from the command's policy and a query reads like any other member, as `deletable` does above. Both are advisory: the server checks again on every command.
 
 
 ## Binary members and attachments
 
-A `[BinaryTransfer]` member's values travel as raw multipart parts beside the JSON, and read back as the `Uint8Array` a base64 one does, whether the answer was a list, a batch or a stream. Nothing about the query changes.
+A `[BinaryTransfer]` member's values are sent as raw multipart parts alongside the JSON, and read back as the same `Uint8Array` a base64 value gives, whether the answer is a list, a batch or a stream. The query itself does not change.
 
-An [attachment](attachments.md) never travels with a query at all:
+An [attachment](attachments.md)'s content is never part of a query's answer. It is fetched separately:
 
 <!-- snippet: typescriptAttachment -->
 <a id='snippet-typescriptAttachment'></a>
@@ -825,14 +849,14 @@ async function showPhotos(): Promise<void> {
 <sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L266-L287' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptAttachment' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Each row comes back with a handle made from its key, and `open()` fetches the bytes from the attachment endpoint as a request of its own, which the server authorizes afresh. It answers `null` where the stored value is null, and throws `ScryRequestError` with status 404 where the server will not hand the bytes over: an absent row, one a policy hides and one the check refuses are answered alike. What it opens has the type the member declares, an advisory `length`, the `body` as it arrives, and `bytes()` and `blob()`, any one of which reads it.
+Each row comes back with a handle built from its key. `open()` fetches the content from the attachment endpoint in a request of its own, which the server authorizes again. It returns `null` when the stored value is null, and throws `ScryRequestError` with status 404 when the server will not return the content: a missing row, a row hidden by a policy, and a row the check refuses all get the same answer. The opened content has the content type the member declares, an advisory `length`, the `body` as a stream, and `bytes()` and `blob()`. The content can be read only once, through any one of these.
 
-A projection returns an attachment beside its row's key, as the one above does, or one navigation down, as `{ id: _.department.id, handbook: _.department.handbook }` does. The key is how the handle finds its row, so leaving it out throws when the query is written, as does filtering, ordering or grouping by an attachment, or carrying one through `distinct()`, a set operation or `selectMany()`. A handle holds only the source, the member and the key, so it outlives the response it came from.
+A projection can return an attachment alongside its row's key, as in the example above, or one navigation away, as in `{ id: _.department.id, handbook: _.department.handbook }`. The handle uses the key to find its row, so leaving the key out throws when the query is written. So does filtering, ordering or grouping by an attachment, or passing one through `distinct()`, a set operation or `selectMany()`. A handle holds only the source, the member and the key, so it stays usable after the response it came from is gone.
 
 
 ## Developing the client
 
-In this repository the client is TypeScript, which Node 23.6 or later runs as it is, so the tests and the samples need no build.
+In this repository the client is TypeScript source, which Node 23.6 or later runs directly, so the tests and the samples need no build step.
 
 ```bash
 cd clients/typescript
@@ -840,23 +864,23 @@ npm ci
 npm run check
 ```
 
-`check` type-checks, which also holds the assertions in `test/types.ts`, and runs the tests. None of it needs a server: the tests read fixtures the .NET side keeps as Verify snapshots in `src/Scry.Tests/TypeScript` (the wire vocabulary, the test model's description, the request corpus, and the HTTP exchanges each endpoint answers with), so a change there reaches the client as a failing test. A changed snapshot is accepted as any other is, and then the client made to agree.
+`check` type-checks the code, including the type-level assertions in `test/types.ts`, and runs the tests. None of them need a server. They read fixtures that the .NET side keeps as Verify snapshots in `src/Scry.Tests/TypeScript`: the wire vocabulary, the test model's description, the request corpus, and each endpoint's HTTP exchanges. So a change on the .NET side shows up as a failing client test. Accept a changed snapshot as with any other, then update the client to match.
 
-`test/server.test.ts` is the one exception, on purpose: an end-to-end run against a live `Sample.WebServer`. It generates the model from that server's introspection URL, to check it against what the server serves, and then sends real queries, streams, batches, live queries, commands and attachment fetches through it. It needs the server for that round trip, not for generating, and is skipped unless `SCRY_SERVER` names the server:
+`test/server.test.ts` is the one deliberate exception: an end-to-end test against a running `Sample.WebServer`. It generates the model from the server's introspection URL, which checks the generator against what a real server serves, then sends real queries, streams, batches, live queries, commands and attachment fetches through it. It is skipped unless `SCRY_SERVER` points at the server:
 
 ```bash
 SCRY_SERVER=http://localhost:5249 node --test test/server.test.ts
 ```
 
-It writes to the sample's database, commands and a bulk reprice among them, so whatever reads the seeded rows after it reads them changed. `Sample.WebServer` builds its database afresh each time it starts.
+It writes to the sample's database, including commands and a bulk reprice, so anything that reads the seeded rows afterwards finds them changed. `Sample.WebServer` creates a fresh database each time it starts.
 
-`samples/Sample.TypeScriptClient/integration.ps1` runs the whole of it end to end, as CI's Windows job does after the suites. It builds `Sample.WebServer`, whose build writes the description, and starts it. It generates one client from the build's description, one from the description the server writes as it starts, and one from its introspection endpoint, and fails unless all three are the same. It then runs the console sample, drives the browser sample headless in Edge or Chrome, and runs the server tests, all against that server. It needs LocalDB, as the .NET suites do.
+`samples/Sample.TypeScriptClient/integration.ps1` runs everything end to end, as CI's Windows job does after the test suites. It builds `Sample.WebServer`, whose build writes the description, and starts it. It then generates the client three times: from the build's description, from the description the server writes on startup, and from the introspection endpoint. It fails unless all three match. Finally it runs the console sample, drives the browser sample headless in Edge or Chrome, and runs the server tests, all against that server. Like the .NET suites, it needs LocalDB.
 
 ```powershell
 ./samples/Sample.TypeScriptClient/integration.ps1
 ```
 
-What is generated for the two fixture descriptions is committed under `clients/typescript/test/generated`. After a change to the generator, or after the .NET side accepts a new description, write it again and review the difference as the generator change it is:
+The models generated from the two fixture descriptions are committed under `clients/typescript/test/generated`. After changing the generator, or after the .NET side accepts a new description, generate them again and review the diff as part of the generator change:
 
 ```bash
 npm run fixtures
@@ -864,13 +888,13 @@ npm run fixtures
 
 ### The published package
 
-What npm publishes is built, not the source: Node strips types from no file under `node_modules`, so a package of TypeScript would not run from an install, nor would its Vite plugin, which Vite's config loading leaves to Node. `npm run build` compiles the client into `dist/` with its declarations, copies in the two modules it imports from `src/Scry.Tests/TypeScript` (the wire vocabulary and the base class library's enums), and writes the package's own `package.json` and readme. It takes the version `src/Directory.Build.props` gives the NuGet packages, or `--version`. The folder's own `package.json` is private, so the source is never published by mistake.
+npm gets a compiled build, not the source. Node does not strip types from files under `node_modules`, so a TypeScript package would not run once installed. Neither would its Vite plugin, since Vite leaves a config's imports from `node_modules` for Node to load. `npm run build` compiles the client and its declarations into `dist/`. It also copies in the two modules the client imports from `src/Scry.Tests/TypeScript` (the wire vocabulary and the .NET base class library's enums), and writes the package's own `package.json` and readme. The version is the one `src/Directory.Build.props` sets for the NuGet packages, unless `--version` is passed. The source folder's `package.json` is marked private, so the source cannot be published by mistake.
 
 ```bash
 npm run build
 npm run verify-package
 ```
 
-`verify-package` packs `dist/` and installs the tarball into a project of its own in a temporary folder, where nothing resolves to this repository, then requires that the installed `scry-codegen` write the model the source tree's generator writes, that code written against the package type-check with no Node types, that Node run it and send the request the C# client sends, and that a Vite build generate a model through the installed plugin. It installs Vite from the registry, so it is not part of `check`.
+`verify-package` packs `dist/` and installs the tarball into a new project in a temporary folder, where nothing can resolve to this repository. It then checks four things: the installed `scry-codegen` writes the same model as the source generator; code written against the package type-checks without Node's types; Node runs that code, and it sends the same request as the C# client; and a Vite build generates a model through the installed plugin. It installs Vite from the registry, so it is not part of `check`.
 
-CI's TypeScript job builds, packs and verifies the package on every run and keeps the tarball. On a version tag, once the .NET suites, the end-to-end run and that job have passed, the `publish-npm` job publishes that tarball, at the tag's version, as the NuGet packages are published: through npm's trusted publishing, which checks GitHub's token against the publisher configured for the package, so no token is stored, and the package carries provenance. A version already published is left alone, and a prerelease is published under the `next` tag. Trusted publishing is configured on npmjs.com, for this repository, `build.yml` and the `npm` environment.
+CI's TypeScript job builds, packs and verifies the package on every run, and keeps the tarball. On a version tag, once the .NET suites, the end-to-end run and that job have passed, the `publish-npm` job publishes the tarball at the tag's version. Like the NuGet job, it uses trusted publishing: npm checks GitHub's token against the publisher configured for the package, so no token is stored, and the package carries provenance. A version that is already published is skipped, and a prerelease is published under the `next` tag. The trusted publisher is set up on npmjs.com, for this repository, the `build.yml` workflow and the `npm` environment.

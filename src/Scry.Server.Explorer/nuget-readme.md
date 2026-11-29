@@ -9,7 +9,7 @@ app.MapScry("/api/query");
 app.MapScryExplorer("/scry");
 ```
 
-Then browse to `/scry`. Configure via the options overload — for example to expose it outside Development behind a custom authorization check:
+Then browse to `/scry`. Use the options overload to configure it, for example to expose it outside Development behind a custom authorization check:
 
 ```csharp
 app.MapScryExplorer(options =>
