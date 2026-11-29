@@ -179,7 +179,14 @@ public static class ModelSynthesizer
             return written;
         }
 
-        return $"{written}, Keys = new[] {{{string.Join(", ", (type.Keys ?? []).Select(Literal))}}}, Attachments = new[] {{{string.Join(", ", attachments.Select(Literal))}}}";
+        var attached = string.Join(", ", attachments.Select(Literal));
+        if (type.Keys is null)
+        {
+            return $"{written}, Attachments = new[] {{{attached}}}";
+        }
+
+        var keys = string.Join(", ", type.Keys.Select(Literal));
+        return $"{written}, Keys = new[] {{{keys}}}, Attachments = new[] {{{attached}}}";
     }
 
     // Declared plus inherited, like ScalarMembers — an attachment declared on a base is the derived

@@ -134,7 +134,7 @@ export function corpusCases(scry: Scry<Sources>): Record<string, () => Promise<u
     () => scry.order.groupBy(_ => _.region).select(g => ({ key: g.key, big: g.count(_ => gt(_.amount, 90)), graded: g.count(_ => eq(_.grade, "A")) })).toList(),
   [`_ => _.Source<Order>("Order").GroupBy(_ => _.Region).Select(_ => new {_.Key, Grades = _.Select(_ => _.Grade).Distinct().Count()}).ToListAsync()`]:
     () => scry.order.groupBy(_ => _.region).select(g => ({ key: g.key, grades: g.values(_ => _.grade).distinct().count() })).toList(),
-  [`_ => _.Source<Order>("Order").GroupBy(_ => _.Region).Select(_ => new {_.Key, Codes = string.Join(",", _.Select(_ => _.Code))}).ToListAsync()`]:
+  [`_ => _.Source<Order>("Order").GroupBy(_ => _.Region).Select(_ => new {_.Key, Codes = string.Join(',', _.Select(_ => _.Code))}).ToListAsync()`]:
     () => scry.order.groupBy(_ => _.region).select(g => ({ key: g.key, codes: g.values(_ => _.code).join(",") })).toList(),
 
   // Joins.

@@ -28,7 +28,8 @@ public static partial class QueryBuilder
                 CodeFilter code => code.Code,
                 _ => throw new InvalidOperationException($"No filter of kind {_.GetType().Name}.")
             });
-            builder.Append($".Where({parameter} => {string.Join(" && ", conditions)})");
+            builder.Append($".Where({parameter} => ");
+            builder.AppendJoin(" && ", conditions).Append(')');
         }
 
         for (var position = 0; position < query.Orders.Count; position++)

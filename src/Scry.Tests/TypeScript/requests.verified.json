@@ -325,7 +325,7 @@
   },
   {
     "group": "Grouping",
-    "csharp": "_ => _.Source<Order>(\"Order\").GroupBy(_ => _.Region).Select(_ => new {_.Key, Codes = string.Join(\",\", _.Select(_ => _.Code))}).ToListAsync()",
+    "csharp": "_ => _.Source<Order>(\"Order\").GroupBy(_ => _.Region).Select(_ => new {_.Key, Codes = string.Join(',', _.Select(_ => _.Code))}).ToListAsync()",
     "request": "{\"version\":1,\"root\":\"Order\",\"pipeline\":[{\"$type\":\"groupBy\",\"keys\":[{\"$type\":\"member\",\"path\":\"Region\"}]},{\"$type\":\"select\",\"projection\":{\"members\":[{\"name\":\"Key\",\"value\":{\"$type\":\"node\",\"node\":{\"$type\":\"member\",\"path\":\"Region\"}}},{\"name\":\"Codes\",\"value\":{\"$type\":\"node\",\"node\":{\"$type\":\"aggregate\",\"function\":\"Join\",\"selector\":{\"$type\":\"member\",\"path\":\"Code\"},\"separator\":\",\"}}}]}}]}",
     "response": "{\"version\":2,\"kind\":\"List\",\"payload\":[{\"key\":\"North\",\"codes\":\"40,8\"},{\"key\":\"South\",\"codes\":\"17\"}]}"
   },
