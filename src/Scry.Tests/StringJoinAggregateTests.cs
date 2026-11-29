@@ -18,7 +18,7 @@ public class StringJoinAggregateTests
             .Select(_ => new
             {
                 Region = _.Key,
-                Codes = string.Join(",", _.Select(_ => _.Code))
+                Codes = string.Join(',', _.Select(_ => _.Code))
             })
             .ToListAsync();
 
@@ -126,7 +126,7 @@ public class StringJoinAggregateTests
                 (region, orders) => new
                 {
                     Region = region,
-                    Codes = string.Join("|", orders.Select(_ => _.Code))
+                    Codes = string.Join('|', orders.Select(_ => _.Code))
                 })
             .ToListAsync();
 

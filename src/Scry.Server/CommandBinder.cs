@@ -203,7 +203,7 @@ sealed class CommandBinder
             return;
         }
 
-        var message = $"The payload of command '{meta.Name}' is not valid: {string.Join(" ", results.Select(_ => _.ErrorMessage))}";
+        var message = $"The payload of command '{meta.Name}' is not valid: {string.Join(' ', results.Select(_ => _.ErrorMessage))}";
         if (message.Length > 1024)
         {
             message = $"{message[..1024]}…";

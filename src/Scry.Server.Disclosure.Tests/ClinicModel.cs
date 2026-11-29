@@ -208,7 +208,7 @@ static class Clinic
     /// <summary>What a query's rows were made of, made by hand.</summary>
     public static ScryDisclosureShape Shape(params ScryDisclosureField[] fields)
     {
-        var said = string.Join("|", fields.Select(_ => $"{_.Source}.{_.Member}.{_.Use}.{_.Sensitive}"));
+        var said = string.Join('|', fields.Select(_ => $"{_.Source}.{_.Member}.{_.Use}.{_.Sensitive}"));
         return new(Content(ScryDisclosureContentKind.Shape, said).Address, fields);
     }
 

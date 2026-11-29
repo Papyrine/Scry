@@ -61,7 +61,7 @@ static class ModelStamp
             .ToList();
         if (command.Keys.Length > 0)
         {
-            members.Add(("~keys", string.Join(" ", command.Keys)));
+            members.Add(("~keys", string.Join(' ', command.Keys)));
         }
 
         if (command.ResultName is { } result)

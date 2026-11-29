@@ -30,7 +30,7 @@ public class FunctionMatrixTests
             }
         }
 
-        await Assert.That(faults).IsEmpty().Because(string.Join("\n", faults));
+        await Assert.That(faults).IsEmpty().Because(string.Join('\n', faults));
     }
 
     [Test]
@@ -62,7 +62,7 @@ public class FunctionMatrixTests
             }
         }
 
-        await Assert.That(faults).IsEmpty().Because(string.Join("\n", faults));
+        await Assert.That(faults).IsEmpty().Because(string.Join('\n', faults));
     }
 
     static void Probe(TestContext context, string root, QueryOp op, List<string> faults, string label)

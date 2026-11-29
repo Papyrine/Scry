@@ -139,7 +139,7 @@ public partial class WireShapeTests
         await Wire(_ => _.Source<Order>("Order").GroupBy(_ => _.Region).Where(_ => _.Sum(o => o.Amount) > 100m && _.Key != "South").Select(_ => new {_.Key, Total = _.Sum(_ => _.Amount)}).ToListAsync()),
         await Wire(_ => _.Source<Order>("Order").GroupBy(_ => _.Region).Select(_ => new {_.Key, Big = _.Count(_ => _.Amount > 90m), Graded = _.Count(_ => _.Grade == 'A')}).ToListAsync()),
         await Wire(_ => _.Source<Order>("Order").GroupBy(_ => _.Region).Select(_ => new {_.Key, Grades = _.Select(_ => _.Grade).Distinct().Count()}).ToListAsync()),
-        await Wire(_ => _.Source<Order>("Order").GroupBy(_ => _.Region).Select(_ => new {_.Key, Codes = string.Join(",", _.Select(_ => _.Code))}).ToListAsync())
+        await Wire(_ => _.Source<Order>("Order").GroupBy(_ => _.Region).Select(_ => new {_.Key, Codes = string.Join(',', _.Select(_ => _.Code))}).ToListAsync())
     ];
 
     [Test]
@@ -361,7 +361,8 @@ public partial class WireShapeTests
             .Where(_ => !used.Contains(_))
             .ToList();
 
-        await Assert.That(missing).IsEmpty().Because($"The wire declares constructs no shape here carries, so what a client sends for them is unpinned: {string.Join(", ", missing)}");
+        await Assert.That(missing).IsEmpty()
+            .Because($"The wire declares constructs no shape here carries, so what a client sends for them is unpinned: {string.Join(", ", missing)}");
     }
 
     /// <summary>
@@ -378,7 +379,8 @@ public partial class WireShapeTests
             .Where(_ => !used.Contains(_))
             .ToList();
 
-        await Assert.That(missing).IsEmpty().Because($"KnownFunction has values no shape here carries, so what a client sends to call them is unpinned: {string.Join(", ", missing)}");
+        await Assert.That(missing).IsEmpty()
+            .Because($"KnownFunction has values no shape here carries, so what a client sends to call them is unpinned: {string.Join(", ", missing)}");
     }
 
     // Read back off the serialized corpus rather than off the request graph: what a snapshot pins is
