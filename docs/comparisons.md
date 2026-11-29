@@ -1,6 +1,6 @@
 # Comparisons
 
-Scry is built for a narrow case: a **single first-party client**, written in **C#**, that needs to shape its own **read** queries against a **server-owned EF Core model**, without the server having to hand-write an endpoint per screen.
+Scry is built for a narrow case: a **single first-party client**, written in **C#** (or in [TypeScript](typescript.md)), that needs to shape its own **read** queries against a **server-owned EF Core model**, without the server having to hand-write an endpoint per screen.
 
 Most alternatives are broader than that, because they solve a harder problem: many consumers, many languages, writes, and a contract that has to outlive the team that ships it. The price of that breadth is a second query language, a second type system, or a resolver layer. Where the breadth is needed, they are the right answer and Scry is not. This page helps tell the two situations apart.
 
@@ -55,7 +55,7 @@ Two more approaches are not in the table:
 | New query shape for a new screen | client-only | free if the fields exist, else a new field + resolver | free if the option is enabled | new endpoint + DTO + test + deploy | new method + messages |
 | Exposure default | deny — opt in per type and member | the schema is the allow-list, by construction | the convention model builder exposes every property of a registered entity set | whatever the DTO carries | whatever the message carries |
 | Reads / writes | queries, once or [live](live-queries.md); writes as [commands](commands.md) | queries, mutations, subscriptions | full CRUD | anything | anything |
-| Non-.NET clients | no | yes | yes | yes | yes |
+| Non-.NET clients | TypeScript only ([TypeScript](typescript.md)) | yes | yes | yes | yes |
 | Suits a public, multi-consumer contract | no | yes | yes | yes | yes |
 | Per-field resolution | none — one translated EF query | resolver per field; needs DataLoader to avoid N+1 | none — one translated query | none | none |
 | Cost control | fixed shape limits (page size, depth, pipeline length, `IN` values) | depth + complexity analysis, persisted queries | `[EnableQuery]` / `ODataQuerySettings` limits | inherent — the shape is fixed | inherent |
@@ -130,7 +130,7 @@ Where they differ:
 - **Commands, not mutations; one model.** A GraphQL mutation is a field that writes and then returns a selection. A Scry write is a [command](commands.md): a class the model declares, validated and authorized on the server, which returns an outcome and no selection. What it wrote reaches the screen through the queries that read it. GraphQL has federation and stitching across back ends, and Scry does not. A GraphQL subscription is an event stream the server defines, and Scry has no counterpart to it. What Scry has instead is a [live query](live-queries.md): any query the client can write, answered again when its answer changes.
 - **Evolution.** GraphQL is built to be a long-lived contract for consumers that the publishing team does not deploy: deprecate, never break. Scry assumes client and server ship together. Instead, it sends a [schema stamp](schema-versioning.md) so that a *stale* client is detected rather than tolerated.
 
-**Choose GraphQL when** there is more than one consumer, any consumer is not .NET, the same graph also needs writes, or services need to federate.
+**Choose GraphQL when** there is more than one consumer, any consumer is neither .NET nor TypeScript, the same graph also needs writes, or services need to federate.
 
 
 ## OData
@@ -209,7 +209,7 @@ tRPC, from the TypeScript world, is the closest relative. It has one language on
 ## When Scry is the wrong choice
 
 - **The API is a public contract**, or serves consumers on a release cycle the team does not control. A generated client is bound to the surface it was generated against. That coupling is deliberate, not an oversight.
-- **Any client is not .NET.** There is no non-.NET client story, and writing wire requests by hand does not count as one.
+- **A client is neither .NET nor TypeScript.** Those are the two generated clients. Writing wire requests by hand in another language does not count as a third.
 - **Writes need more than a message.** Scry's writes are [commands](commands.md): a payload of scalars, one handler, an outcome. Writes that need uploads, nested documents, or a transaction across several writes belong in ordinary endpoints. Use those alongside Scry.
 - **The read model is not EF Core.** Non-EF data can be exposed as a [`[QueryablePoco]` source](server.md#poco-sources), but the pipeline then runs in memory over the supplied sequence. That is fine for lookup tables, but not for a primary data path.
 - **The query shapes are few and stable.** Four endpoints that rarely change are not a problem worth a query engine.
@@ -219,6 +219,6 @@ tRPC, from the TypeScript world, is the closest relative. It has one language on
 
 ## Summary
 
-Scry is not a smaller GraphQL or a typed OData. It is a narrower design and a deliberate trade. It gives up cross-language reach, writes and public-contract stability. In return, the query language, the client types and the server model collapse into a single C# type system, with a default-deny allow-list enforced at runtime.
+Scry is not a smaller GraphQL or a typed OData. It is a narrower design and a deliberate trade. It gives up reach beyond .NET and TypeScript, writes other than [commands](commands.md), and public-contract stability. In return, for a C# client the query language, the client types and the server model collapse into a single C# type system, and a TypeScript client gets types generated from the same model. Either way, a default-deny allow-list is enforced at runtime.
 
-The trade pays off for a .NET client talking to its own back end, built by one team and deployed together: a Blazor WASM front end, a WPF or Windows Forms app, a console tool, or another service. Outside that case, one of the alternatives above is the better tool.
+The trade pays off for a .NET or TypeScript client talking to its own back end, built by one team and deployed together: a Blazor WASM front end, a WPF or Windows Forms app, a console tool, or another service. Outside that case, one of the alternatives above is the better tool.

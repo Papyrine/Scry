@@ -264,7 +264,7 @@ Only a query that **returns rows** can stream. A folded terminal (`CountAsync`, 
 
 `MaxStreamRows` limits the rows in a stream, and is unset by default. `ToListAsync` has never had a limit either: `MaxPageSize` caps an explicit `Take`, but does not page a query that has none. On the server, streaming is no longer safer than a list: a list larger than [`ResponseSpillThreshold`](server.md#response-size) is written out as it is read, so neither keeps all its rows in memory. The reason to limit a stream anyway is the one thing both do hold: a connection, open for as long as the client reads. A stream that reaches the limit ends with an error marker rather than a short result.
 
-Each terminal takes an optional `CancellationToken`. There are no predicate overloads on the client, so filter with `Where` first:
+Each terminal takes an optional `CancellationToken`. The terminals that take a predicate in LINQ take one here too, so a filter can be written either way:
 
 ```cs
 var count = await Query.Employee
@@ -363,7 +363,7 @@ A member path starts at the lambda parameter and can pass through reference navi
 .Where(_ => _.Manager!.Department!.Name == "Engineering")
 ```
 
-becomes the member path `["Manager", "Department", "Name"]`. `MaxNavigationDepth` (default 4) caps the length of a path. Collection navigations are not exposed at all, so a path cannot pass through one.
+becomes the member path `["Manager", "Department", "Name"]`. `MaxNavigationDepth` (default 4) caps the length of a path. A path cannot pass through a collection: a [`[QueryableCollection]`](#collection-subqueries) is read through its own methods, never as a step in a member path.
 
 A `[QueryableComplex]` member (an EF complex type, such as one mapped to a JSON column) is traversed the same way: `.Where(_ => _.Address.City == "London")` becomes `["Address", "City"]`. The server rebinds it onto EF, which translates the access into a read of the JSON column. The wire shows nothing about how the value is stored.
 
@@ -477,7 +477,7 @@ Format the value after the query returns, where .NET's own culture rules apply a
 
 `string.Concat` and an **interpolated string** both mean the same `+`, including their non-string parts. Inside an expression tree, an interpolated string compiles to `string.Format`, which no provider translates, so an interpolation with plain holes is rewritten into the equivalent concatenation. A hole with an alignment or a format specifier (`$"{_.Amount:N2}"`) is still rejected, as is `ToString("N2")`; see [reading a value as text](#reading-a-value-as-text).
 
-The C# compiler inserts `Convert` / `ConvertChecked` nodes freely around enums, nullables and numeric widening. The translator unwraps them rather than encoding them.
+The C# compiler inserts `Convert` / `ConvertChecked` nodes freely around enums, nullables and numeric widening. In a comparison the translator removes the ones around an enum, a `char`, a lift to a nullable or a box, so the member and its constant are compared as they were written. Elsewhere it removes a lift to a nullable or a conversion to a reference type, sends a numeric widening as a [parsing function](#functions), and rejects a narrowing, or reading an enum or a `char` as a number.
 
 
 ### Functions
@@ -791,7 +791,7 @@ The string functions accept a `char` argument as well as a string one, as in `Co
 
 The parsing functions convert **text** to a value, the inverse of `ToString`. Written as a cast, they also **widen a number**: `(double)_.Quantity` is sent as the same function over the member, and the provider turns it into a `CAST`. A widening cast is kept because dropping it would change the result: `(double)a / b` over two integer members would otherwise divide as integers. A narrowing cast is refused. SQL's numeric-to-numeric conversions truncate where the CLR's round, so the same cast would give different results on different sources. Compute over the wider type, or round first. A cast that reads an enum or a `char` as a number is refused too, because an enum is sent by name and a `char` as itself. The conversions that C# writes into a *comparison* of either are dropped, though (`_.Status == Status.Active` compares the underlying numbers), since the wire compares the values as written. Text that does not parse makes the query fail at execution, as it would in memory. `Convert.ToSingle` is the one form not supported: the provider translates `float.Parse`, but has no `ToSingle` conversion.
 
-`Math.Sqrt` and every function after it are defined over `double` only, so an integer or decimal member is widened to `double` to use them, and the provider computes them in `double` too. `Math.Log` with one argument is the natural logarithm, and with a second argument it is the logarithm to that base. The angle conversions are static methods on the floating-point types rather than on `Math` (the `float` versions are the same functions), and translate to SQL's `RADIANS` / `DEGREES`.
+`Math.Sqrt` and the functions after it, up to `Math.Atan2`, and the angle conversions are defined over `double` only, so an integer or decimal member is widened to `double` to use them, and the provider computes them in `double` too. `Math.Log` with one argument is the natural logarithm, and with a second argument it is the logarithm to that base. The angle conversions are static methods on the floating-point types rather than on `Math` (the `float` versions are the same functions), and translate to SQL's `RADIANS` / `DEGREES`.
 
 An arithmetic expression promotes its operands to the widest of their types, as C# does, so `(double)_.Quantity / 2d` over an integer member is computed in floating point rather than as integer division. A comparison instead converts its constant to the member's type, which is why `_.Amount > 80` compares decimals.
 
@@ -1097,7 +1097,7 @@ var lines = await client.Source<Order>("Order")
 
 Everything before the flatten is written against the row, and everything after it against the element. So a `Where` on either side reads what that side's allow-list exposes, and the projection, ordering, grouping and terminals all apply to the elements.
 
-This is safe for the same reason the aggregates are. The element type is allow-listed in its own right, and a `[QueryableCollection]` of a type with a [row policy](policies.md) is [refused at startup](annotations.md#collections), so there is no policy for the flatten to bypass.
+This is safe for the same reason the aggregates are. The element type is allow-listed in its own right, and a `[QueryableCollection]` of a type with a [row policy](policies.md) is [read through that policy](policies.md#collections), so the flatten returns only the rows a direct query of the element's source would. A policy can instead refuse the collection at startup (`CollectionNavigation = DeniedCollectionMode.Refuse`).
 
 Three restrictions apply:
 

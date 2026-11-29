@@ -95,7 +95,7 @@ public sealed record QueryRequest(int Version, string Root, IReadOnlyList<QueryO
 
 Because `root` is part of the contract, prefer setting `Name` over relying on the type name if the CLR type is likely to be renamed.
 
-`QueryRequest.Create(root, pipeline)` fills in the current wire version, and takes an optional schema stamp.
+`QueryRequest.Create(root, pipeline)` fills in the lowest wire version that can carry the pipeline (`WireFormat.RequiredVersion`), and takes an optional schema stamp.
 
 
 ### One spelling per request
@@ -1189,11 +1189,11 @@ public static class WireFormat
 <sup><a href='/src/Scry.Wire/WireFormat.cs#L3-L26' title='Snippet source file'>snippet source</a> | <a href='#snippet-wireVersion' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`QueryRequest.Create` and `QueryResponse.Create` stamp the current version. The server rejects a request whose `version` is **greater** than its own, so a newer client talking to an older server fails closed instead of being partly understood. Older requests are still accepted.
+`QueryResponse.Create` stamps the current version. `QueryRequest.Create` stamps the lowest version that can carry the request's pipeline, so a query that uses nothing newer keeps working against an older server. The server rejects a request whose `version` is **greater** than its own, so a newer client talking to an older server fails closed instead of being partly understood. Older requests are still accepted.
 
 The `ScryJson` options, the `$type` discriminator strings, and the enum member names are all part of the contract. Changing any of them is a wire break.
 
-**Adding** to the vocabulary (a new operator, node type, or function) does not bump the version. A request that uses only the older vocabulary stays byte-identical, so it keeps working against an older server; bumping the version would break those requests for no reason. A request that does use a new operator reaches an older server as an unknown `$type`, and deserialization fails closed instead of partly understanding it. That is the same guarantee the version check gives, reached from the other direction. Removing or renaming any of them is still a break, and would bump the version.
+**Adding** to the vocabulary (a new operator, node type, or function) does not bump the version. A request that uses only the older vocabulary stays byte-identical, so it keeps working against an older server; bumping the version would break those requests for no reason. A request that does use a new operator reaches an older server as an unknown `$type`, and deserialization fails closed instead of partly understanding it. That is the same guarantee the version check gives, reached from the other direction. Removing or renaming any of them is still a break, and would bump the version. A new member on an existing operator or node is different: an older server would ignore it and answer another query, so a request that uses one is stamped with the version that introduced it. That is what version 2 is: a side pipeline on a join or set operation, and an aggregate's filter or `Distinct`.
 
 
 ## Schema stamp

@@ -26,7 +26,7 @@ This has three consequences:
 
 ## Which transport a query gets
 
-The client chooses, per query, before it sends anything. None of this is configurable. Each branch below depends on a fact about the query or about what the server reported, and the two escapes to `POST` are the two things a URL cannot carry safely.
+The client chooses, per query, before it sends anything. None of this is configurable. Each branch below depends on a fact about the query or about what the server reported. Apart from the kinds of request that have no URL form at all, a query goes to `POST` for one of the two things a URL cannot carry safely: a comparison against a `[Sensitive]` member, whose value would otherwise reach access logs, and a query longer than the server's budget.
 
 ```mermaid
 flowchart TD

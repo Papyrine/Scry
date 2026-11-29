@@ -833,7 +833,7 @@ A live query holds a connection open and runs a query whenever other callers wri
 | Option | Limits |
 | --- | --- |
 | `MaxSubscriptions` | how many the server holds open; one more is refused with a `503` |
-| `MaxSubscriptionsPerCaller` | how many one caller holds, identified by `SubscriptionCaller`; one more is refused with a `429` |
+| `MaxSubscriptionsPerCaller` | how many one caller holds, identified by `ScryOptions.Caller`; one more is refused with a `429` |
 | `MaxSubscriptionBytes` | the largest answer one can hold, since an answer is written in full before it is compared |
 | `MaxConcurrentSubscriptionRuns` | how many run against the database at once |
 | `SubscriptionThrottle` | how often one runs |

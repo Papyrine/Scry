@@ -549,7 +549,7 @@ Three limits come from the host rather than from Scry, and a deployment should k
 
 [`ResponseSpillThreshold`](server.md#response-size) is deliberately not one of these limits. It decides when a response stops being held in memory, not how large a response can be. Crossing it rejects nothing, and a request that would produce a gigabyte still produces a gigabyte; the threshold only changes where those bytes are kept while they are produced. [`MaxResponseBytes`](server.md#response-size) limits how large a response can be. It is unset by default, and it is the only limit that sees the size of a value rather than the number of rows and members a query asked for.
 
-Tightening one of these limits is guesswork until it is known how close accepted traffic comes to it, because a limit that only rejects leaves no trace of the queries that stayed inside it. [`LimitWatchFraction`](observability.md#watching-the-limits) answers that question. It reports to the audit trail any query that came within a given fraction of a limit, rejects nothing, and covers the four limits counted for a request as a whole.
+Tightening one of these limits is guesswork until it is known how close accepted traffic comes to it, because a limit that only rejects leaves no trace of the queries that stayed inside it. [`LimitWatchFraction`](observability.md#watching-the-limits) answers that question. It reports to the audit trail any query that came within a given fraction of a limit, rejects nothing, and covers seven of the nine limits ([which seven](observability.md#watching-the-limits)).
 
 
 ### 7. Contained errors

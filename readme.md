@@ -15,7 +15,7 @@ To add or extend a query, write LINQ in the client. No new endpoint or contract 
 
 ## Intended use
 
-Scry is designed for a **.NET client that runs outside the server's process** — a Blazor WebAssembly front end, a WPF or Windows Forms desktop app, a console tool, or another service — that talks to its own back end. The client has no EF dependency, so it stays small in a trimmed WebAssembly publish and light in an installed desktop app, while still being strongly typed against the server's EF Core model. [Client hosts](docs/clients.md) covers what each host needs.
+Scry is designed for a **.NET client that runs outside the server's process** — a Blazor WebAssembly front end, a WPF or Windows Forms desktop app, a console tool, or another service — that talks to its own back end. A [TypeScript client](docs/typescript.md) covers a browser or Node front end in the same position. The client has no EF dependency, so it stays small in a trimmed WebAssembly publish and light in an installed desktop app, while still being strongly typed against the server's EF Core model. [Client hosts](docs/clients.md) covers what each host needs.
 
 It also assumes the client and the back end are built by the **same team** and deployed together. A generated client is bound to the model surface it was generated against, and the two are expected to change in lockstep. Scry is deliberately *not* a general-purpose web API: it is not intended as a stable public contract for multiple external consumers, third-party apps, or clients on release cycles the team does not control. See [docs/schema-versioning.md](docs/schema-versioning.md) for how drift between the two is detected and mitigated.
 

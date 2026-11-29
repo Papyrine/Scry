@@ -78,7 +78,7 @@ A terminal (a count, an aggregate, a `First`) costs the same whatever the source
 
 Read the third row before the second. A list of one row goes through the same writer and shows the same gap. So the second row does not show a cost of terminals. It shows the fixed cost the writer pays for any result, which it spreads over the rows in that result. With one row there is nothing to spread it over, whatever shape the result has. The same effect explains the single-row entries in the tables above.
 
-What a terminal gains from going through the writer is the rest of the table: the writer is one path for every result kind. So a terminal is written by the same code that the golden tests already check against the general path byte for byte, instead of being the one shape with code of its own.
+So going through the writer saves a terminal nothing here. What it gains is that the writer is one path for every result kind: a terminal is written by the same code that the golden tests already check against the general path byte for byte, instead of being the one shape with code of its own.
 
 
 ## Preparing a request
@@ -189,7 +189,7 @@ What a caller received in a span is quicker with segments than without, because 
 
 **Nor does it slow the questions about a row, read a page at a time.** For a row in ten thousand answers, one page takes a few milliseconds and all fifty pages a quarter of a second, for the reason the next section gives. Over twenty-four segments the row's questions cost two to three times what they cost over one, since a page of receipts is read through a view of all of them. The member question grows the most with the number of segments, as it does at the smaller size.
 
-**Writing another record at the same time adds a tenth to a fifth.** The database also had four writers and a mover to serve, and every question took a little longer because of them. In proportion, the questions that take about a millisecond slowed the most. None changed in kind.
+**Writing another record at the same time makes every question slower.** The database also had four writers and a mover to serve. The idle / writing pairs show the cost: the questions that take several milliseconds slowed by about a sixth to a quarter, those of a millisecond or two by a sixth to two fifths, and those under a millisecond by about half or more, up to double. None changed in kind.
 
 The record's answers repeat every hundred thousand, so in one segment each list is stored once for every ten answers. With more segments it is stored once per segment, since segments share nothing, and that accounts for most of how the record grows with the number of segments. Accepting the answers that fill the record and moving them on took 13 to 19 minutes. LocalDB limits a database to ten gigabytes, so the next size up needs a full SQL Server.
 

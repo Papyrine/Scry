@@ -76,7 +76,7 @@ The analyzer is not a security boundary and cannot become one. The client is ass
 
 A collection opted in with [`[QueryableCollection]`](annotations.md#collections) is **aggregable**. `Any`, `All`, `Count`, `Sum`, `Average`, `Min` and `Max` over it run as a correlated subquery, anywhere a value can appear. See [collection subqueries](querying.md#collection-subqueries). It is also **projectable one level deep**, but only as a top-level projection member. `Lines = _.Lines.Where(…).Select(l => l.Sku).ToList()` returns a list of values, and a `Select` that constructs an object returns a list of flat objects of values. Nothing inside the list can be an object, a subquery or another collection. See [projected collections](querying.md#projected-collections).
 
-A collection of **values** (an EF primitive collection, or a JSON array of `[QueryableComplex]` value objects) supports the same set. For a collection of values the element has no members, so the predicate and selector read the element itself, and `Contains` is available as shorthand for `Any(_ => _ == value)`. See [collections of values](querying.md#collections-of-values).
+A JSON array of `[QueryableComplex]` value objects supports the same set, and its elements' members are read as a row's are. A collection of **values** (an EF primitive collection) supports it too, but its elements have no members, so the predicate and selector read the element itself, and `Contains` is available as shorthand for `Any(_ => _ == value)`. See [collections of values](querying.md#collections-of-values).
 
 ### Terminals
 

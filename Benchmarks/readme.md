@@ -47,7 +47,7 @@ These arms include no transport and no execution, so their absolute figures are 
 
 `DisclosureBenchmarks` measures what the [disclosure audit](../docs/disclosure-audit.md) adds to an answer. All three arms are the HTTP endpoint returning the same wide list, so they share the transport constant and can be compared with each other directly, which the pair at the top cannot.
 
-`DisclosureReadBenchmarks` runs the questions the record exists to answer against the SQL Server store, over three records that it fills first. It is the one benchmark here that needs a database: LocalDB's default instance, in databases named `ScryDisclosureBench_*`, which it creates once and reuses on later runs. The size of each record, table by table, is written to `scry_bench_disclosure_*.txt` in the temporary directory.
+`DisclosureReadBenchmarks` runs the questions the record exists to answer against the SQL Server store, over three records that it fills first. Like `DisclosureScaleBenchmarks` below, it needs a database: LocalDB's default instance, in databases named `ScryDisclosureBench_*`, which it creates once and reuses on later runs. The size of each record, table by table, is written to `scry_bench_disclosure_*.txt` in the temporary directory.
 
 `DisclosureScaleBenchmarks` runs the same questions against a million answers, kept in one segment, in six and in twenty-four, both idle and while another record is being written in the same database. Filling the three takes about forty minutes and 8 GB, once, in databases named `ScryDisclosureScale_*`. Set `SCRY_BENCH_ANSWERS` to fill a smaller record for a trial run. The size of each record is written to `scry_bench_scale_*.txt`.
 

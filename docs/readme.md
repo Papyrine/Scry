@@ -16,7 +16,7 @@ Type-safe, serializable LINQ from a client to a server-side EF Core model.
 | [The model as a package](model-package.md) | A model shipped as a NuGet package: the client's package reference, one version on both sides, `ModelAssembly`, and what the package must contain. |
 | [Writing queries](querying.md) | The supported LINQ surface: operators, expressions, functions, projections, grouping, terminals. |
 | [LINQ coverage](linq-coverage.md) | Scry vs the EF Core–translatable surface: what is supported, and why the rest is not. |
-| [Paging](paging.md) | The `ToPageAsync` page envelope and limits (offset paging); the keyset-cursor design (slices 2–3, pending). |
+| [Paging](paging.md) | The `ToPageAsync` page envelope and its limits, offset paging, and keyset paging with sealed cursors. |
 | [Batching](batching.md) | Sending several queries as one request, and what stays per-entry. |
 | [Live queries](live-queries.md) | A query whose result is sent again whenever it changes, read as a stream, a callback or an observable. Also what signals a change, backplanes, SignalR, and the limits. |
 | [Commands](commands.md) | Writes: `[Command]` classes sent through `Query.Commands`, handlers and policies, the per-row `Can*` member, commands that take longer to finish, and carrying commands over a message bus. |

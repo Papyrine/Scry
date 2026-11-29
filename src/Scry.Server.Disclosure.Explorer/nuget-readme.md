@@ -25,6 +25,6 @@ The host does not have to serve queries. An admin application, separate from the
 builder.Services.AddSqlServerDisclosureRecord(connectionString);
 ```
 
-`AddScryDisclosureRecord` does the same for any other store. A host like this records the questions it is asked, and leaves the serving nodes to move what it accepted into the record.
+`AddScryDisclosureRecord` does the same for any other store. A host like this records the questions it is asked, but does not move the record on, except while erasing: the serving nodes move what it accepted out of the outbox, and they alone start and retire segments.
 
 Docs: [Disclosure audit](https://github.com/Papyrine/Scry/blob/main/docs/disclosure-audit.md)

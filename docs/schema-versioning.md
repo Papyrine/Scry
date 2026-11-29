@@ -254,7 +254,7 @@ Treat a representation change as needing a coordinated deploy, or rename the mem
 
 **Both directions:** the query silently gets whatever now has that name. A reused source or member sends a filter to the wrong place, and a reused enum value materializes a row with the wrong member.
 
-Every other mistake here fails loudly. This one cannot: once an entry is pruned, nothing records that the name ever meant something else, so no startup check can catch it. See [pruning](annotations.md#renaming).
+Every other mistake here fails loudly, apart from a changed representation, which fails for some values and not others. This one cannot: once an entry is pruned, nothing records that the name ever meant something else, so no startup check can catch it. See [pruning](annotations.md#renaming).
 
 
 ### Removing a source, member, or enum value
@@ -270,4 +270,4 @@ Most of these have the same shape: the *meaning* changed while the *name* stayed
 
 This also suggests a workaround where a coordinated deploy is not possible: if the meaning has to change, change the name with it. Retyping `Age` from `int` to `string` **and** renaming it, with no `PreviousNames` entry because the old name no longer means what it did, turns an unbridged change into a bridged one. The member the deployed client filters on no longer exists, so the query is rejected. The rejection is attributed to the stamp, and the client gets a `ScryStaleClientException` that points to the reload prompt, instead of silently comparing numbers as text. This does not keep the old client working. It makes the client fail where it would otherwise have been quietly wrong, at the cost of a rename the model might not otherwise want.
 
-For anything on this list, the [stamp](#the-two-version-axes) still changes, so `SchemaStaleDetected` still fires and the reload prompt still appears. The difference is that queries break before the user acts on the prompt, rather than continuing to work while they decide.
+For anything on this list except a tightened limit, which is left out of the stamp, the [stamp](#the-two-version-axes) still changes, so `SchemaStaleDetected` still fires and the reload prompt still appears. The difference is that queries break before the user acts on the prompt, rather than continuing to work while they decide.

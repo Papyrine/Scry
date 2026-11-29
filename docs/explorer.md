@@ -42,8 +42,8 @@ body](wire-format.md), depending on the limit the server publishes. Nothing else
 two a given query used.
 
 Every divider between panes can be dragged, and double-clicking a divider restores its default
-position. Dragging the schema pane almost shut closes it, instead of leaving a sliver too narrow to
-read or to grab.
+position. Dragging the side pane (schema, history or builder) or the wire strip almost shut closes it,
+instead of leaving a sliver too narrow to read or to grab.
 
 
 ## Schema pane
@@ -2055,7 +2055,7 @@ sequenceDiagram
 
 A trailing terminal (`.ToListAsync()`, `.FirstAsync()`, `.CountAsync()`, `.ToPageAsync()`, or a plain `.ToList()`) is recognised and becomes the wire request's terminal operator. A terminal that the client expands into other operators is expanded the same way: `.MaxByAsync(…)` becomes the ordering and a `First`, `.ElementAtAsync(…)` a `Skip` and a `First`, and `.ToAsyncEnumerable()` the same request as a list. A snippet that does not parse is refused, rather than running the part of it that did parse.
 
-Only validated requests reach the server. The explorer is a convenience over the same endpoint, not a way around it: it cannot query anything a normal client could not.
+The server validates every request the explorer sends, as it does any other client's. The explorer is a convenience over the same endpoint, not a way around it: it cannot query anything a normal client could not.
 
 
 ## Deployment notes
@@ -2071,7 +2071,7 @@ The explorer reveals the complete queryable schema, so leaving it mapped in prod
 
 ## The screenshots
 
-The two images above are not files kept beside the docs. They are **Verify baselines**, and the markdown's `<img>` tags point straight at them. `ExplorerIntelliSense` and `ExplorerRun` in `samples/Sample.Tests/UiScreenshotTests.cs` drive the live explorer with Playwright and capture them, so a change to the UI fails a test instead of leaving a stale picture in the docs:
+The screenshots on this page are not files kept beside the docs. They are **Verify baselines**, and the markdown's `<img>` tags point straight at them. `ExplorerRun`, `ExplorerQueryBuilder` and `ExplorerIntelliSense` in `samples/Sample.Tests/UiScreenshotTests.cs` drive the live explorer with Playwright and capture them, so a change to the UI fails a test instead of leaving a stale picture in the docs:
 
 ```bash
 dotnet test --solution samples/Scry.Samples.slnx --treenode-filter "/*/*/UiScreenshotTests/*"

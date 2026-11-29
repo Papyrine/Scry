@@ -10,7 +10,7 @@ The model is **default-deny**: a type without any of the opt-in attributes is in
 | `[QueryableView]` | class, struct | Opts a keyless EF Core entity (a database view) into client querying. |
 | `[QueryablePoco]` | class, struct | Opts a non-persisted POCO into client querying; the server supplies the data. |
 | `[QueryableComplex]` | class, struct | Opts an EF complex type (e.g. a JSON-mapped value object) in as a traversable member type, not a root source. |
-| `[QueryableCollection]` | property | Opts a collection in for aggregation and flattening — never for projection into a result. |
+| `[QueryableCollection]` | property | Opts a collection in for aggregation, flattening, and projection as a list one level deep. |
 | `[QueryIgnore]` | property, field | Excludes a member from an opted-in type. |
 | `[PreviousNames("...")]` | class, struct, property, field | Keeps accepting the names a source, member, or enum value was previously exposed under. |
 | `[ReturnableWith(typeof(TPolicy))]` | class, struct | Attaches a server-side row policy, and optionally sets [what a denied row produces](policies.md#what-a-denied-row-produces). |
@@ -823,10 +823,11 @@ public List<int> Scores { get; set; } = [];
 
 It is opted in the same way and supports the same operations. The one difference is that its elements are values with no members, so a query reads the element *itself*: `_.Tags.Contains("urgent")`, `_.Tags.Any(tag => tag.StartsWith("ex"))`, `_.Scores.Sum()`. See [collections of values](querying.md#collections-of-values).
 
-There are two things it cannot do, both because a bare value is not a row:
+There is one thing it cannot do, because a bare value is not a row:
 
 - **It cannot be flattened.** `SelectMany` over it is rejected, because the rows it would produce have no members for a following projection, ordering or grouping to name.
-- **It cannot be projected**, exactly as no collection can.
+
+It can still be [projected as a list](querying.md#projected-collections): `_.Tags.ToList()` returns the values as they are.
 
 An `enum` element type is re-emitted to clients like any other exposed enum, even when the collection is the only member that uses it.
 

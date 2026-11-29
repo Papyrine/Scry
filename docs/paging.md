@@ -180,17 +180,17 @@ Opaque cursors are universal ([Relay/GraphQL connections](https://relay.dev/grap
 - **Unsigned, re-validated** — [Stripe](https://docs.stripe.com/api/pagination) (`starting_after` is an object ID) and most [Relay](https://relay.dev/graphql/connections.htm) implementations (cursors are plain `base64(...)`). Tampering is harmless because the value is re-scoped and re-authorized server-side on every request.
 - **Signed or encrypted** — much of [AWS](https://github.com/amazon-archives/realworld-serverless-application/wiki/List-API-Pagination), and JWT-style stateless tokens. This lets the server reject anything it did not issue, and treat the payload as trusted.
 
-Scry belongs to the **first** camp. A decoded cursor is re-validated and policy-filtered like any predicate (see above), so tampering is already safe. The HMAC is therefore **optional hardening**, not load-bearing: all it adds is early rejection and the opaque contract. Dropping it and shipping a plain `base64` payload would be a defensible, Relay-style choice.
+Scry belongs to the **first** camp. A decoded cursor is re-validated and policy-filtered like any predicate (see above), so tampering is already safe. The seal is therefore **hardening**, not what authorization rests on: it adds early rejection, the opaque contract, and the confidentiality described above. Without that last point, a plain `base64` payload would be a defensible, Relay-style choice.
 
-Two caveats if it is kept:
+Two consequences of sealing it:
 
-- **HMAC signs, it does not hide.** The payload is readable: anyone can base64-decode the cursor and see the ordering-key values (`Name = "Alice"`, `Id = 1`). For Scry that is low-sensitivity, since the client ordered by those columns and already saw those rows. But if a cursor could ever carry something a client should not read, use authenticated **encryption** (for example AES-GCM), not bare HMAC. That is why [AWS recommends encrypting](https://github.com/amazon-archives/realworld-serverless-application/wiki/List-API-Pagination) its pagination tokens.
-- **A signed, self-contained token depends on its key.** With the ephemeral default key, a cursor stops working after a restart or on another instance. Set a stable `CursorKey` for a deployment that is scaled out or has to survive restarts (see [Limits](#limits)).
+- **The seal hides the payload, which signing alone would not.** An HMAC signs without hiding: anyone could base64-decode the cursor and read the ordering-key values (`Name = "Alice"`, `Id = 1`). The client ordered by those columns and has already seen those rows, but an ordering key can be a [`[Sensitive]`](annotations.md#sensitive) member, and a cursor is sent in a URL. So the cursor uses authenticated **encryption** (AES-GCM) rather than a bare HMAC, as [AWS recommends](https://github.com/amazon-archives/realworld-serverless-application/wiki/List-API-Pagination) for its own pagination tokens.
+- **A sealed, self-contained token depends on its key.** With the ephemeral default key, a cursor stops working after a restart or on another instance. Set a stable `CursorKey` for a deployment that is scaled out or has to survive restarts (see [Limits](#limits)).
 
 
 ### Handling a rejected cursor
 
-An `Invalid paging cursor.` `400` is not always the client's fault. Besides a genuinely malformed token, a **valid** cursor also gets this response once the key that signed it is gone: after a restart, or on a different instance, under the ephemeral default key. Treat it as *resume point lost*, and request the first page again instead of showing an error. The rows are all still there.
+An `Invalid paging cursor.` `400` is not always the client's fault. Besides a genuinely malformed token, a **valid** cursor also gets this response once the key that sealed it is gone: after a restart, or on a different instance, under the ephemeral default key. Treat it as *resume point lost*, and request the first page again instead of showing an error. The rows are all still there.
 
 If the same redeploy also changed the model, the rejection also carries the [stale-client marker](schema-versioning.md#when-the-break-arrives) and reaches the client as `ScryStaleClientException`. An app that already handles that exception shows its reload prompt instead, with no paging-specific work. The plain `400` is the case that needs a path to retry from the first page.
 
@@ -222,4 +222,4 @@ Without the stamp, none of these is an error. Each produces a plausible page wit
 
 **The ordering, not the whole pipeline.** A cursor can produce a wrong page only if the order it resumes has changed. A changed *filter* does not change the order: seeking to "the rows of this set ordered after this key" stays well defined when the set narrows, so a client can filter further between pages and keep paging. Hashing the entire pipeline would have caught the same corruption, but would also have rejected that case. That is why the stamp covers only the source and the ordering.
 
-The stamp is a fingerprint, not a security control. It is stored inside the HMAC-signed payload and only ever compared with another stamp from the same server. Its purpose is to catch a client that changes its own sort, not to resist one that forges a cursor; the signature already handles that.
+The stamp is a fingerprint, not a security control. It is stored inside the sealed payload and only ever compared with another stamp from the same server. Its purpose is to catch a client that changes its own sort, not to resist one that forges a cursor; the seal already handles that.
