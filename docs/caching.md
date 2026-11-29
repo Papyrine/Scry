@@ -47,7 +47,7 @@ flowchart TD
     R -- Anything else --> D[Answered]
 ```
 
-The 405 and the `RequiresBody` flag only reach a *stale* client: one built before the budget dropped to `0`, or before a member was marked. Neither needs a redeploy to recover. Each response tells the client what to do instead, and the query still returns, one round trip later. A client that matches its server takes neither branch.
+The 405 reaches a client that has not yet learned that the budget is `0` (on its first queries, or after the budget is lowered while it is running), or one behind a gateway that blocks `GET`. The `RequiresBody` flag reaches only a *stale* client: one generated before a member was marked. Neither needs a redeploy to recover. Each response tells the client what to do instead, and the query still returns, one round trip later.
 
 The third branch is for a server configured wrongly for the hops in front of it: it advertises a budget that some proxy, load balancer or IIS's request filtering does not honour. Every response Scry writes carries `Scry-Url-Limit`, including its own rejections, so a refusal without that header never reached the server. The statuses a hop returns for a URL that is too long for it identify the refusal for what it is. The client resends that query as a body, and from then on keeps its budget below the refused length, where the server's advertised budget can no longer raise it. Shorter queries keep the URL form and their caching. A 401 or 403 carries no header either, but a body would be refused in the same way, so the client does not retry it. Raise the hop's limit or lower [`QueryUrlLimit`](server.md#options) to save each client that first round trip.
 

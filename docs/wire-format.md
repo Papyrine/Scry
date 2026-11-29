@@ -21,7 +21,7 @@ All (de)serialization goes through `ScryJson`, whose options are part of the con
 
 Because the vocabulary is closed, its serialization metadata can all be generated at compile time. `WireJsonContext` is a `System.Text.Json` `JsonSerializerContext` over the wire roots. The generator follows properties and `[JsonDerivedType]` from there, so it covers every operator, node, and envelope without any of them being listed twice. No wire type is read through reflection at run time. This matters most in a trimmed or ahead-of-time-compiled client, especially a Blazor WASM app, which would otherwise pay to build that metadata on its first query.
 
-The one thing that cannot be generated here is the **payload**. Its type belongs to the consumer (a generated query model, an anonymous projection, or the consumer's own DTO), and this assembly has never seen it. So a reflection resolver sits *behind* the generated set in the resolver chain, and only handles types the wire does not name. A consumer that wants the payload generated too supplies its own types. Either way, no part of the AST goes through reflection.
+The one thing that cannot be generated here is the **payload**. Its type belongs to the consumer (a generated query model, an anonymous projection, or the consumer's own DTO), and this assembly has never seen it. So a reflection resolver sits *behind* the generated set in the resolver chain, and only handles types the wire does not name. No part of the AST goes through reflection.
 
 None of this is visible on the wire. Reflection reads the same attributes and produces the same bytes, so a wire type that dropped out of the generated set would keep working, with no sign of the problem. `WireMetadataTests` catches that drift.
 
@@ -245,9 +245,10 @@ against a different row: everything after it is written against the element. A q
 one `SelectMany`, and an ordering written before it does not carry across.
 
 `Distinct` deduplicates the projected rows, so the only operators that can follow it are the `Select`
-it deduplicates, a terminal, and, over a flat projection of up to eight members, an `OrderBy` naming
-one of them, with `Skip` and `Take` over the resulting order. A filter after it would describe the rows
-that went into it, and paging without an ordering would slice an order the deduplication never defined.<!-- endInclude -->
+whose rows it deduplicates (if not already written), a terminal (but not `All`, an aggregate or a
+page), and, over a flat projection of up to eight members, an `OrderBy` naming one of them, with `Skip`
+and `Take` over the resulting order. A filter after it would describe the rows that went into it, and
+paging without an ordering would slice an order the deduplication never defined.<!-- endInclude -->
 
 
 ## Expressions

@@ -1557,9 +1557,10 @@ against a different row: everything after it is written against the element. A q
 one `SelectMany`, and an ordering written before it does not carry across.
 
 `Distinct` deduplicates the projected rows, so the only operators that can follow it are the `Select`
-it deduplicates, a terminal, and, over a flat projection of up to eight members, an `OrderBy` naming
-one of them, with `Skip` and `Take` over the resulting order. A filter after it would describe the rows
-that went into it, and paging without an ordering would slice an order the deduplication never defined.<!-- endInclude -->
+whose rows it deduplicates (if not already written), a terminal (but not `All`, an aggregate or a
+page), and, over a flat projection of up to eight members, an `OrderBy` naming one of them, with `Skip`
+and `Take` over the resulting order. A filter after it would describe the rows that went into it, and
+paging without an ordering would slice an order the deduplication never defined.<!-- endInclude -->
 
 
 ## Errors

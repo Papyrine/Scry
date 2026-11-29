@@ -561,7 +561,7 @@ Using the member in other ways, such as ordering by it or comparing it with anot
 
 The member appears in the result when the result contains one of its values. A `Min`, a `Max` or a `string.Join` of the member returns values from the rows, so the response is `no-store`. A `Count`, a `Sum` or an `Average` reduces them to a figure that no row contained, so the response is not `no-store`. A query with no `Select` returns every member of the row type it ends on (the derived type after an `OfType`, the collection's element after a `SelectMany`), so a marked member of that type is in the result whether or not the query named it.
 
-The [audit trail](observability.md#the-audit-hook) is the one place where the constant is written on purpose. An `IScryAuditor` receives the request as sent, flagged `Sensitive`, because the auditor belongs to the host and its purpose is to read the query. An auditor that forwards entries elsewhere should use the flag to redact them.
+The [audit trail](observability.md#the-audit-hook) is the one place where the constant is written on purpose. An `IScryAuditor` receives the request as sent, flagged `Sensitive`, because the auditor belongs to the host and its purpose is to read the query. An auditor that forwards entries somewhere such a value must not go can use the flag to redact or drop them.
 
 The client chooses whether to send a query as a URL or as a body, and the server enforces the rule. A client generated before the member was marked reads its own model, finds nothing sensitive, and sends the query as a URL. The server refuses it with a flag, and the client responds by sending the same request again as a body. This costs one extra round trip and needs no code change.
 

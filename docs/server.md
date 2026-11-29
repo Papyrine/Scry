@@ -110,7 +110,7 @@ The one call maps up to seven routes:
 
 The query pattern handles both methods with the same handler. A `GET` carries the request base64url-encoded in a `q` parameter instead of in a body, and everything after that (validation, the allow-list, policies, shaping) is identical. Clients use `GET` by default, because a response identified by a URL can be cached and revalidated by existing infrastructure, which a `POST` response never can; see [Caching](caching.md).
 
-Setting [`QueryUrlLimit`](#options) to `0` maps no `GET` route at all, and routing then rejects a `GET` with a `405` naming `POST`. Clients notice this and stop sending URLs, so the `405` is a backstop for a stale client rather than the everyday path.
+Setting [`QueryUrlLimit`](#options) to `0` maps no `GET` route at all, and routing then rejects a `GET` with a `405` naming `POST`. A client learns the limit from every response and stops sending URLs once it is `0`. So it can get the `405` only before then: on its first queries, or after the limit is lowered while it is running.
 
 The routes are mapped together deliberately. Streaming reads the same query surface a row at a time, and batching sends several of its queries at once. Neither widens what can be queried, so turning them on separately would only invite deployments where one route is protected and the others are not. `MapScry` returns an `IEndpointConventionBuilder` covering **every** route it mapped, so the usual conventions are applied once:
 
