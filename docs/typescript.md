@@ -4,12 +4,29 @@ Scry's C# client is generated from the model DLL, which only a C# project can re
 
 What it writes is the C# client's request for the same query, byte for byte, since the cache, the URL form and the audit all key off a request's bytes. Every query the `WireShapeTests` corpus records is written by both and the bytes compared, which match for all but three C# spellings the client's tests list with why, and every answer the corpus records is read back. The answers arrive as the types the query said, a `long` as a `bigint` and a `decimal` as its exact text, so nothing passes through a JavaScript number that cannot hold it.
 
-It lives in `clients/typescript`, has no dependencies, and ships as TypeScript source: Node 23.6 or later runs it as it is, and a runtime that does not run TypeScript needs a step that compiles it. The package is private and unpublished, so an app depends on it by path, as the sample does. It reads queries, streams, batches, live queries, commands, binary parts and attachments over HTTP. The SignalR transport, the Blazor components and the [debug sidecar](sidecar.md) have no counterpart.
+It is published to npm as `scry-client`, with the NuGet packages and at their version. It reads queries, streams, batches, live queries, commands, binary parts and attachments over HTTP. The SignalR transport, the Blazor components and the [debug sidecar](sidecar.md) have no counterpart.
+
+
+## Installing
+
+```bash
+npm install scry-client
+```
+
+The package is the client compiled to JavaScript, with its type declarations, and has no dependencies. It runs on Node 22 or later and in the browsers a bundler builds for. Its declarations use the fetch API's types (`Headers`, `Response`, `AbortSignal`, `ReadableStream`, `Blob`, `URL`), which the DOM library or Node's types supply, and nothing else of Node's, so a browser app's settings take them as they are. It holds three things:
+
+| | What it is |
+| --- | --- |
+| `import ... from "scry-client"` | The client: `createScry`, `httpTransport`, batches, live queries, commands, and the operators and functions a query is written with. |
+| `import { scry } from "scry-client/vite"` | The [Vite plugin](#with-vite), which generates the model as a build starts. `vite` is an optional peer dependency: an app that does not import the plugin does not need it. |
+| `npx scry-codegen` | The [generator](#running-the-generator), as a command. |
+
+The model is TypeScript the generator writes from the server's description, imported as any other module of the app: so the app compiles it with the rest of its code, with `tsc`, a bundler, or Node 23.6 or later, which runs TypeScript as it is. The package is published with the NuGet packages at their version, so the client of a release speaks the wire its server does.
 
 
 ## The samples
 
-Two TypeScript clients of `Sample.WebServer`: one on Node, and one in a browser, built with Vite. Building the server writes its description into both samples' folders, from the model DLL, so each client is generated before the server has ever started; running the server is for the queries.
+Two TypeScript clients of `Sample.WebServer`: one on Node, and one in a browser, built with Vite. Each depends on the client by path (`file:../../clients/typescript`) rather than on the published package, so it runs against the source it sits beside. Building the server writes its description into both samples' folders, from the model DLL, so each client is generated before the server has ever started; running the server is for the queries.
 
 ### On Node
 
@@ -249,7 +266,7 @@ The limits are the two values a description carries that are the server's config
 | `--max-page-size` | `ScryOptions.MaxPageSize`, where the server sets it. |
 | `--query-url-limit` | `ScryOptions.QueryUrlLimit`, where the server sets it. |
 
-It is a project in `src` (`src/Scry.Describe`) and not yet a package, as the TypeScript client is not.
+It is a project in `src` (`src/Scry.Describe`) and not yet a package, so outside this repository a description is written at startup, kept as a saved copy, or read from a URL.
 
 ### At startup
 
@@ -815,7 +832,7 @@ A projection returns an attachment beside its row's key, as the one above does, 
 
 ## Developing the client
 
-The client has no build step: Node 23.6 or later runs its TypeScript as it is.
+In this repository the client is TypeScript, which Node 23.6 or later runs as it is, so the tests and the samples need no build.
 
 ```bash
 cd clients/typescript
@@ -844,3 +861,16 @@ What is generated for the two fixture descriptions is committed under `clients/t
 ```bash
 npm run fixtures
 ```
+
+### The published package
+
+What npm publishes is built, not the source: Node strips types from no file under `node_modules`, so a package of TypeScript would not run from an install, nor would its Vite plugin, which Vite's config loading leaves to Node. `npm run build` compiles the client into `dist/` with its declarations, copies in the two modules it imports from `src/Scry.Tests/TypeScript` (the wire vocabulary and the base class library's enums), and writes the package's own `package.json` and readme. It takes the version `src/Directory.Build.props` gives the NuGet packages, or `--version`. The folder's own `package.json` is private, so the source is never published by mistake.
+
+```bash
+npm run build
+npm run verify-package
+```
+
+`verify-package` packs `dist/` and installs the tarball into a project of its own in a temporary folder, where nothing resolves to this repository, then requires that the installed `scry-codegen` write the model the source tree's generator writes, that code written against the package type-check with no Node types, that Node run it and send the request the C# client sends, and that a Vite build generate a model through the installed plugin. It installs Vite from the registry, so it is not part of `check`.
+
+CI's TypeScript job builds, packs and verifies the package on every run and keeps the tarball. On a version tag, once the .NET suites, the end-to-end run and that job have passed, the `publish-npm` job publishes that tarball, at the tag's version, as the NuGet packages are published: through npm's trusted publishing, which checks GitHub's token against the publisher configured for the package, so no token is stored, and the package carries provenance. A version already published is left alone, and a prerelease is published under the `next` tag. Trusted publishing is configured on npmjs.com, for this repository, `build.yml` and the `npm` environment.

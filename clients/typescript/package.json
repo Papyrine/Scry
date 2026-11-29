@@ -18,7 +18,9 @@
     "typecheck": "tsc -p .",
     "test": "node --test \"test/**/*.test.ts\"",
     "check": "npm run typecheck && npm test",
-    "fixtures": "node scripts/fixtures.ts"
+    "fixtures": "node scripts/fixtures.ts",
+    "build": "node scripts/build.ts",
+    "verify-package": "node scripts/verify-package.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

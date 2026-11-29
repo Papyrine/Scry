@@ -238,6 +238,34 @@ jobs:
         working-directory: samples/Sample.TypeScriptWeb
         run: npm run typecheck
 
+      # The package npm publishes: compiled, with the fixtures it imports copied in. The tag is the
+      # version, as for the NuGet packages; other builds take the Version src/Directory.Build.props
+      # names, which the build script reads.
+      - name: Resolve the version from the tag
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: echo "VERSION_ARGUMENT=--version ${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - name: Build the package
+        run: npm run build -- ${{ env.VERSION_ARGUMENT }}
+
+      - name: Pack the package
+        run: npm pack ./dist --pack-destination ../../npm
+
+      # Installed from the tarball into a project of its own, where nothing resolves to this tree:
+      # its command generates a model, its types check code written against it, its runtime sends
+      # that code's request, and its Vite plugin generates a model as a Vite build starts.
+      - name: Verify the package
+        shell: bash
+        run: npm run verify-package -- ../../npm/scry-client-*.tgz
+
+      - name: Upload the package
+        uses: actions/upload-artifact@v7
+        with:
+          name: npm-package
+          path: npm/*.tgz
+          if-no-files-found: error
+
   # Trusted publishing: no stored API key. nuget.org validates GitHub's OIDC token against the
   # policy naming this repository and this workflow file, and returns a key good for an hour.
   publish:
@@ -268,3 +296,47 @@ jobs:
           --api-key ${{ steps.login.outputs.NUGET_API_KEY }}
           --source https://api.nuget.org/v3/index.json
           --skip-duplicate
+
+  # Trusted publishing for npm too: npm checks GitHub's OIDC token against the trusted publisher the
+  # package names (this repository, this workflow file, the npm environment), so no token is stored,
+  # and the package carries provenance. What it publishes is the tarball the typescript job built and
+  # verified, after the .NET suites and the end-to-end run have passed for the same commit.
+  publish-npm:
+    needs: [build, typescript]
+    environment: npm
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Download the package
+        uses: actions/download-artifact@v8
+        with:
+          name: npm-package
+          path: npm
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          registry-url: https://registry.npmjs.org
+
+      # A version already published is left as it is, as NuGet's --skip-duplicate leaves one, so a
+      # tag's workflow can run again. A prerelease goes out under the next tag rather than latest,
+      # which npm will not move to one.
+      - name: Publish to npm
+        shell: bash
+        run: |
+          tarball=$(ls npm/scry-client-*.tgz)
+          version=$(tar -xOzf "$tarball" package/package.json | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version")
+          if npm view "scry-client@$version" version > /dev/null 2>&1; then
+            echo "scry-client $version is already published."
+            exit 0
+          fi
+          tag=latest
+          if [[ "$version" == *-* ]]; then
+            tag=next
+          fi
+          npm publish "$tarball" --access public --tag "$tag"
