@@ -95,8 +95,8 @@ public class UrlLimitTests
         await app.StopAsync();
     }
 
-    // A client that has heard zero stops offering URLs of its own accord, so the 405 above is the
-    // backstop for a stale one rather than the everyday path.
+    // A client that has heard zero stops offering URLs of its own accord, so it can get the 405 above
+    // only before then: on its first queries, or after the limit is lowered while it is running.
     [Test]
     public async Task ZeroMakesTheClientAskWithABody()
     {

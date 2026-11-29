@@ -143,7 +143,7 @@ public ScryBatch Batch()
 | `SelectMany(collection)` | `selectMany` | Flattens a `[QueryableCollection]` — see [below](#flattening-a-collection). One per query; later operators read the element. |
 | `GroupBy(key)` | `groupBy` | One key, or up to eight members grouped at once. At most one `GroupBy`, and it must be followed by a `Select`. |
 | `Select(projection)` | `select` | At most one, and it must construct an object. |
-| `Distinct()` | `distinct` | Deduplicates the **projected** rows. A deduplicated query can also be ordered, paged and counted — see [below](#deduplicating). |
+| `Distinct()` | `distinct` | Deduplicates the **projected** rows. A deduplicated query can also be ordered, sliced with `Skip` and `Take`, and counted, but not paged with `ToPageAsync`. See [below](#deduplicating). |
 | `Reverse()` | `reverse` | Inverts the ordering. Requires a preceding `OrderBy`. |
 | `Join(inner, …)` / `LeftJoin(inner, …)` / `RightJoin(inner, …)` / `GroupJoin(inner, …)` | `join` | Joins a second source — see [below](#joins). Has its own projection; only a terminal may follow. |
 | `Union` / `Concat` / `Intersect` / `Except` | `set` | Combines the rows with a second source — see [below](#set-operations). Both sides must project the same shape. |

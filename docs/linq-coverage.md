@@ -61,7 +61,7 @@ The analyzer is not a security boundary and cannot become one. The client is ass
 | `OfType<T>()` | Narrows to a derived type that is allow-listed in its own right. Later operators read the derived type. |
 | `SelectMany(collection)` | Flattens a `[QueryableCollection]` of rows. One per query, and later operators read the element. A collection of values cannot be flattened. |
 | `GroupBy(key)` | One key, or up to eight members at once, each a member or an expression computed from the row. Must be followed by a `Select`. A result selector, as in `GroupBy(key, (key, group) => …)`, unfolds into that `GroupBy` + `Select` and counts as the query's one `Select`. |
-| `Distinct()` | Removes duplicate projected rows. Over a flat projection of up to eight members, the result can also be ordered, paged and counted. |
+| `Distinct()` | Removes duplicate projected rows. Over a flat projection of up to eight members, the result can also be ordered, sliced with `Skip` and `Take`, and counted. `ToPageAsync` is rejected. |
 | `Reverse()` | Reverses the ordering. Requires a preceding `OrderBy`, as in EF. |
 | `Where(predicate)` after `GroupBy` | SQL `HAVING`. Reads the group key and aggregates. |
 | `Join(…)` / `LeftJoin(…)` / `RightJoin(…)` | Row policies filter each side independently first. The join carries its own projection. Keys can be composite: `new {_.A, _.B}` on both sides, compared part by part. The inner side can filter, and can order when bounded by `Skip`/`Take`. A right join cannot narrow its outer side. |
