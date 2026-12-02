@@ -835,15 +835,15 @@ var rows = await client.Source<Order>("Order")
 <sup><a href='/src/Scry.Tests/ExpandedOperatorTests.cs#L297-L304' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientDistinctPaging' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-To order, page or count a deduplicated query, the server materializes it as a row with one property per projected member, because a shaped row is an array of values with no equality or ordering of its own. Three rules follow:
+To order, slice (`Skip` and `Take`) or count a deduplicated query, the server materializes it as a row with one property per projected member, because a shaped row is an array of values with no equality or ordering of its own. Three rules follow:
 
 - The ordering must name one of the **projected** members. The deduplication has folded away every other column.
-- Paging requires an ordering written **after** the `Distinct`. Without one, paging would slice an order the deduplication never defined. An ordering written before the `Distinct` applies to the rows going into it, and EF drops it under `DISTINCT`, so it does not count.
+- `Skip` and `Take` require an ordering written **after** the `Distinct`. Without one, they would slice an order the deduplication never defined. An ordering written before the `Distinct` applies to the rows going into it, and EF drops it under `DISTINCT`, so it does not count.
 - The projection must be a flat list of at most eight members. A nested object puts several leaves under one name, so an ordering has nothing to name.
 
 Plain enumeration has none of these limits: `Select(…).Distinct().ToListAsync()` works over any projection, including nested members.
 
-Filtering after a `Distinct` is always rejected, because a `Where` there would refer to the rows that went into it. Filter before deduplicating.
+Filtering after a `Distinct` is always rejected, because a `Where` there would refer to the rows that went into it. Filter before deduplicating. `ToPageAsync` is rejected over a deduplicated query too, so slice one with `Skip` and `Take` instead.
 
 
 ### Set operations
