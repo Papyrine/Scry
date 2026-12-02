@@ -114,7 +114,7 @@ export default defineConfig({
 <sup><a href='/samples/Sample.TypeScriptWeb/vite.config.ts#L12-L29' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptWebViteConfig' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`SCRY_SERVER` points the forward at a different server from the one `Sample.WebServer`'s launch profile starts. All the pages share one client, created with a path rather than a full URL, and with an `onSchemaStale` callback for when the server's model has changed:
+`SCRY_SERVER` points the forward at a different server from the one `Sample.WebServer`'s launch profile starts. A deployed build has no forward: [Hosting a browser app](#hosting-a-browser-app) covers what takes its place. All the pages share one client, created with a path rather than a full URL, and with an `onSchemaStale` callback for when the server's model has changed:
 
 <!-- snippet: typescriptWebSetup -->
 <a id='snippet-typescriptWebSetup'></a>
@@ -401,6 +401,55 @@ A request is sent as a URL when it fits within the server's URL budget and reads
 - `retry` decides when a live query reconnects ([Live queries](#live-queries)).
 
 
+## Hosting a browser app
+
+`vite build` writes the app as static files into its `dist/` folder. The `/api` forward in `vite.config.ts` belongs to Vite's dev server (and to `vite preview`, which serves a build locally), so nothing forwards anything once the files are deployed. The page sends every request to the endpoint given to `httpTransport`, and there are three ways to host it.
+
+**On the same host as the API.** Copy the build into the server's `wwwroot`, or point Vite's `build.outDir` there, and serve it beside `MapScry`. The page and the API share an origin, the endpoint stays a path such as `/api/query`, and the server needs no cross-origin policy:
+
+```cs
+app.UseStaticFiles();
+app.MapScry("/api/query");
+app.MapFallbackToFile("index.html");
+```
+
+`MapFallbackToFile` serves a single-page app's `index.html` for any other path. A build of several pages, such as the browser sample, serves each page under its own name and needs no fallback.
+
+**Behind a reverse proxy.** A proxy that serves the files and forwards `/api` to the server also keeps one origin. Live queries and pending commands are event streams written as they happen, so the proxy must pass them through without buffering them. The server marks its event streams `X-Accel-Buffering: no` and `Cache-Control: no-store` and sends them uncompressed, which nginx honours; for other proxies, turn off response buffering for the API routes, and `stream()` needs the same for its rows to arrive as they are written. An idle live query is sent a ping every `SubscriptionHeartbeat` (15 seconds by default), so the proxy's idle timeout must be longer than that. A live query's connection ends after `SubscriptionLifetime` (30 minutes by default), and the client then reconnects, as it does after any break ([Live queries](#live-queries)).
+
+**On another origin.** When the page and the API are on different origins, the endpoint is an absolute URL, and the server needs a CORS policy on the Scry endpoints. Besides the page's origin, the policy has to allow `GET` and `POST`, the `Content-Type` header (requests are `application/json`), `Last-Event-ID` (sent when a live query reconnects), and any header the app adds, such as an `Authorization` or one from `withHeader`. It also has to expose the two response headers the client reads:
+
+```cs
+builder.Services.AddCors(_ => _.AddPolicy("client", policy => policy
+    .WithOrigins("https://app.example.test")
+    .WithMethods("GET", "POST")
+    .WithHeaders("Content-Type", "Authorization", "Last-Event-ID")
+    .WithExposedHeaders("Scry-Url-Limit", "Scry-Schema-Stamp")));
+
+app.UseCors();
+app.MapScry("/api/query").RequireCors("client");
+```
+
+A browser hides every response header a policy does not expose. Without `Scry-Url-Limit` the client cannot learn the URL budget, and it takes every `400` a URL query gets for a refusal by something in front of the server: it sends the query again as a body, and never sends one that long as a URL again. Without `Scry-Schema-Stamp` it cannot tell from a refusal which model the server is on, because an error response carries the stamp in that header alone. `onResponseHeaders` sees only the exposed headers too.
+
+A cookie crosses origins only when the request asks for it and the policy allows it. Add `AllowCredentials()` to the policy, which then has to name its origins rather than allow any, and give `httpTransport` a `fetch` that sends credentials:
+
+<!-- snippet: typescriptCrossOrigin -->
+<a id='snippet-typescriptCrossOrigin'></a>
+```ts
+const scry = createScry<Sources>(schema, {
+  transport: httpTransport({
+    endpoint: "https://api.example.test/api/query",
+    fetch: (input, init) => fetch(input, { ...init, credentials: "include" })
+  })
+});
+```
+<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L23-L30' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptCrossOrigin' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Wherever the page is hosted, its model is generated when it is built, from the description the build reads. A page built against one model keeps working after the server moves to another, and is told so through `onSchemaStale`, as the browser sample's reload banner shows. If the app is served from a path below the site's root, set Vite's `base` to that path, so the built pages find their scripts.
+
+
 ## Writing queries
 
 <!-- snippet: typescriptQuery -->
@@ -446,7 +495,7 @@ const rows = await scry.employee
     .toList();
 // { name: string; manager: string | null; department: { name: string | null } }[]
 ```
-<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L21-L35' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptWhere' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L34-L48' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptWhere' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Collections are queried through their own methods, such as `_.lines.any(l => gt(l.quantity, 1))` and `_.tags.contains("urgent")`. Grouping, joins and set operations work as they do in LINQ:
@@ -566,7 +615,7 @@ const rows = await scry.order
   .select(_ => ({ id: _.id, amount: _.amount }))
   .toList();
 ```
-<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L69-L76' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptHeaders' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L82-L89' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptHeaders' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Headers belong to the transport, not the query. They are not part of the request the query writes, so a query's bytes are the same with or without them, and it makes no difference where in the chain they are added. `withHeaders` runs once per query, so if the query is resent as a body, the body carries the same headers as the first attempt. A live query runs it again for each connection. `onResponseHeaders` also sees the headers of a rejected response, before the error is thrown, and a stream's headers before its first row. A query in a batch cannot have headers of its own, because the batch is a single request, so adding one to a batch throws. A query's header replaces a transport header with the same name.
@@ -601,7 +650,7 @@ for await (const order of stream) {
   show(`${order.id}: ${order.amount}`);
 }
 ```
-<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L40-L49' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptStream' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L53-L62' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptStream' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `stream()` reads rows a line at a time as the server writes them. A failure after the first row throws the same error its status code would have, and a stream that ends before the server's closing marker throws `ScryWireError`, so a truncated stream is never mistaken for a complete answer. Leaving the loop early closes the connection. A projection with `[BinaryTransfer]` members streams as multipart, with each row's parts arriving immediately before the row, and is read like any other stream.
@@ -620,7 +669,7 @@ await batch.send();
 
 show(`${await count} employees, the first ${(await names)[0]?.name}`);
 ```
-<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L53-L64' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptBatch' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L66-L77' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptBatch' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A batch sends all its queries in one request ([Batching](batching.md)). Each entry is answered as it would have been on its own, so if one entry is rejected, its promise rejects and the others still resolve. A batch can be sent only once, and each entry is a single query ending in a terminal.
@@ -645,7 +694,7 @@ const first =
         .select(_ => ({ name: _.name }))
         .page(20, { signal });
 ```
-<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L82-L94' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptCancel' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L95-L107' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptCancel' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Aborting the signal abandons the request: the fetch stops, the server sees the connection close, and the terminal rejects with the signal's reason (a `TimeoutError` for `AbortSignal.timeout`). If the signal has already been aborted, nothing is sent. On a terminal that takes a condition, the options go after it, or in its place when there is no condition, so `count({ signal })` counts every row. `page` takes them in place of the size or the cursor: `page({ signal })`, `page(20, { signal })` or `page(20, cursor, { signal })`. A signal never changes the request: the query sends the same bytes with or without one.
@@ -739,7 +788,7 @@ const stop = scry.employee
     active => show(`${active} active`),
     error => show(`The live query ended: ${(error as Error).message}`));
 ```
-<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L99-L105' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptLiveCount' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L112-L118' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptLiveCount' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A live query is an `AsyncIterable` that runs until the loop leaves or its signal aborts, and `subscribe` keeps calling back until the function it returns is called or the signal aborts. When a connection ends, the client reconnects and names the last answer it has, so an unchanged answer is not sent again, and the code reading it sees a pause rather than an end. The client reconnects after a temporary server failure, a server-side limit on open subscriptions, a 5xx, 408 or 429 from anything in between, or a failed connection. A rejection, a denial, or the server saying the client is stale ends the live query with that error, because reconnecting would not change the answer. The C# client follows the same rules.
@@ -806,7 +855,7 @@ const deletable =
         .select(_ => ({name: _.name, deletable: _.canDeleteEmployee}))
         .single();
 ```
-<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L110-L127' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptCommandResult' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L123-L140' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptCommandResult' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 If the server finishes a command within its sync window, it answers straight away. Otherwise it answers that the command is pending, and streams the outcome on the same response. The client waits `wait` milliseconds (three seconds by default; `Infinity` waits for the outcome) before returning `Pending`. If a pending command's connection ends before the outcome arrives, the client reconnects using the command's id, with the same `retry` policy as live queries.

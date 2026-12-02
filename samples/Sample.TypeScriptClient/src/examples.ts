@@ -17,6 +17,19 @@ const scry = createScry<Sources>(schema, {
 });
 // end-snippet
 
+// A page on another origin than its API, signed in by a cookie, which a browser sends across origins only
+// when the request asks it to.
+export function crossOrigin(): void {
+  // begin-snippet: typescriptCrossOrigin
+  const scry = createScry<Sources>(schema, {
+    transport: httpTransport({
+      endpoint: "https://api.example.test/api/query",
+      fetch: (input, init) => fetch(input, { ...init, credentials: "include" })
+    })
+  });
+  // end-snippet
+}
+
 export async function where(): Promise<void> {
   // begin-snippet: typescriptWhere
   const rows = await scry.employee
