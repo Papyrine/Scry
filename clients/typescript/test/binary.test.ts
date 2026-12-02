@@ -150,6 +150,48 @@ test("a row returned whole carries a handle for each attachment, which fetches t
   }
 });
 
+// Fetch cancels the body of a response collected unread, and nothing keeps the response once open()
+// returns, so content read later failed as disturbed. No test can bring a collection about, so this
+// asserts what fetch decides by: a body already locked to a pipe is one it leaves alone.
+test("an opened attachment's body is piped away from its response at once, and cancelling it releases the response's", { timeout: 10_000 }, async () => {
+  const responses: Response[] = [];
+  let released: () => void = () => {};
+  const cancelled = new Promise<void>(resolve => released = resolve);
+  const { scry } = client((_, index) => {
+    if (index === 0) {
+      return new Response(contracts, { headers: { "Content-Type": "application/json" } });
+    }
+
+    const bytes = bytesOf("An attachment");
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes);
+        // The second is left open, as a body still arriving is, so cancelling it has something to stop.
+        if (index === 1) {
+          controller.close();
+        }
+      },
+      cancel() {
+        released();
+      }
+    });
+    const response = new Response(body, { status: 200, headers: exchange("An attachment").headers });
+    responses.push(response);
+    return response;
+  });
+
+  const [lease] = await scry.contract.toList();
+  const read = await lease!.document.open();
+  const abandoned = await lease!.document.open();
+
+  assert.equal(responses[0]!.body!.locked, true);
+  assert.notEqual(read!.body, responses[0]!.body);
+  assert.deepEqual(await read!.bytes(), new Uint8Array([0x11, 0x22, 0x33]));
+
+  await abandoned!.body.cancel();
+  await cancelled;
+});
+
 test("an attachment holding nothing opens as null, and one the server will not hand over throws", async () => {
   const answers = ["An attachment holding nothing", "An attachment the check refuses", "An attachment asked for with no key"];
   const { scry } = client((_, index) => {

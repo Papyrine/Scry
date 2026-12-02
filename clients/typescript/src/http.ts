@@ -299,7 +299,11 @@ export function httpTransport(options: HttpOptions): Transport {
         content: {
           contentType: response.headers.get("Content-Type") ?? ScryBinary.PartContentType,
           length: length === null ? undefined : Number(length),
-          body: response.body ?? new ReadableStream({ start: _ => _.close() })
+          // Piped at once: fetch cancels the body of a Response collected unread, and nothing keeps this
+          // Response once the content is handed over. A body locked to a pipe is one it leaves alone.
+          body: response.body === null
+            ? new ReadableStream({ start: _ => _.close() })
+            : response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>())
         }
       };
     },
