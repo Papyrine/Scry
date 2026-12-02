@@ -123,6 +123,25 @@ jobs:
         if: ${{ !cancelled() && steps.pack-model.outcome == 'success' }}
         run: dotnet build samples/Sample.ModelPackageClient -c Release -p:GeneratePackageOnBuild=false
 
+      # The description tool as nuget.org would carry it: installed from the package the src build
+      # wrote, run on the sample model, and held to the description the samples build wrote by running
+      # the project itself. Gated as the steps above are.
+      - name: Check the description tool
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $package = Get-ChildItem nugets/Scry.Describe.*.nupkg | Select-Object -First 1
+          $version = $package.BaseName.Substring('Scry.Describe.'.Length)
+          $tools = Join-Path $env:RUNNER_TEMP scry-describe
+          dotnet tool install Scry.Describe --version $version --tool-path $tools --add-source nugets
+          if ($LASTEXITCODE -ne 0) { throw "Scry.Describe $version did not install." }
+          $written = Join-Path $env:RUNNER_TEMP scry.description.json
+          & (Join-Path $tools scry-describe.exe) --model samples/Sample.WebServer/bin/Release/net11.0/Sample.Model.dll --max-page-size 200 --output $written
+          if ($LASTEXITCODE -ne 0) { throw "scry-describe failed." }
+          if ((Get-FileHash $written).Hash -ne (Get-FileHash samples/Sample.TypeScriptClient/scry.description.json).Hash) {
+            throw "The packed tool wrote another description than the one the samples build wrote."
+          }
+
       # The TypeScript client against a real Sample.WebServer, which needs this job's LocalDB: one client
       # generated from the description the server's build writes, from the one it writes as it starts,
       # and from its introspection endpoint, the three compared; then the sample run and the client's

@@ -398,7 +398,7 @@ This is the only way to pass headers, because they are not part of the [wire req
 
 A transport that carries requests across a process boundary passes the bytes it received to `ScryJson.DeserializeRequest`, rather than binding a `QueryRequest` with its own serializer. The settings that make the wire format fail closed (refusing an unknown member, a duplicated property, or a null array element) are in `ScryJson.Options`, not on the types. Such a transport also calls `processor.EnsureReady(services)` once at startup, which runs every check that `MapScry` runs. [Scry.Server.SignalR](live-queries.md#over-signalr-instead-of-http) is a transport built this way.
 
-`processor.Describe()` returns the [introspection](explorer.md#introspection) contract. `app.WriteScryDescription(path)` writes it to a file when the host starts, in Development. `Scry.Describe` writes the same description from the model DLL as a build step, without starting a host, so a client can be generated at build time rather than from a running server; see [TypeScript](typescript.md#generating-the-model).
+`processor.Describe()` returns the [introspection](explorer.md#introspection) contract. `app.WriteScryDescription(path)` writes it to a file when the host starts, in Development. The `Scry.Describe` tool writes the same description from the model DLL as a build step, without starting a host, so a client can be generated at build time rather than from a running server; see [TypeScript](typescript.md#generating-the-model).
 
 Because `ScryClient` takes any transport delegate, the same processor also supports an in-process client: the whole pipeline, from LINQ to rows, with no web host:
 

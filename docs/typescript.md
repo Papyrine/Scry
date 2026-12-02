@@ -244,6 +244,23 @@ The limits are the two values in a description that come from the server's confi
 
 ### At build time
 
+`Scry.Describe` is a .NET tool, published to NuGet with the other Scry packages and at their version. Install it in the server's repository as a local tool:
+
+```bash
+dotnet new tool-manifest
+dotnet tool install Scry.Describe
+```
+
+Then run it after the model compiles, from a target in the server's project:
+
+```xml
+<Target Name="WriteScryDescription" AfterTargets="Build">
+  <Exec Command="dotnet scry-describe --model &quot;$(TargetDir)Model.dll&quot; --output &quot;$(MSBuildProjectDirectory)\..\client\scry.description.json&quot;" />
+</Target>
+```
+
+A fresh clone, or a CI job, runs `dotnet tool restore` before it builds. `Sample.WebServer`, in this repository, builds and runs the tool's project instead of an installed tool, and writes both samples' descriptions:
+
 <!-- snippet: describeAtBuildTime -->
 <a id='snippet-describeAtBuildTime'></a>
 ```csproj
@@ -274,7 +291,7 @@ The limits are the two values in a description that come from the server's confi
 | `--max-page-size` | The server's `ScryOptions.MaxPageSize`, if it sets one. |
 | `--query-url-limit` | The server's `ScryOptions.QueryUrlLimit`, if it sets one. |
 
-`Scry.Describe` is a project in this repository (`src/Scry.Describe`) and is not yet published as a package. Outside this repository, write the description at startup, keep a saved copy, or read it from a URL.
+The tool's version has to match the server's Scry packages, because the description carries the schema stamp the server compares every request with.
 
 ### At startup
 

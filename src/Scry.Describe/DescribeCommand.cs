@@ -1,5 +1,5 @@
 /// <summary>
-/// <c>Scry.Describe --model &lt;dll&gt; --output &lt;file&gt;</c>: writes the description of a model
+/// <c>scry-describe --model &lt;dll&gt; --output &lt;file&gt;</c>: writes the description of a model
 /// to a file, from its DLL, for a client generated at build time.
 /// </summary>
 static class DescribeCommand
@@ -11,7 +11,7 @@ static class DescribeCommand
 
     const string usage =
         """
-        Usage: Scry.Describe --model <dll> --output <file> [--max-page-size <n>] [--query-url-limit <n>]
+        Usage: scry-describe --model <dll> --output <file> [--max-page-size <n>] [--query-url-limit <n>]
 
           --model            The model assembly the server's [Queryable] types are declared in.
           --output           Where to write the description.
