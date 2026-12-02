@@ -184,9 +184,9 @@ public sealed class ScryDisclosureOptions
     /// <summary>
     /// Leaves members of a source out of the record, by the same rule as a source: an answer that
     /// reads nothing but excluded members and excluded sources is not recorded, is not marked
-    /// <c>no-store</c> for the audit's sake, and needs no caller. For a member whose values are
-    /// nobody's to ask after while the rest of the row is — the name a list of rows is picked from,
-    /// beside what the row holds.
+    /// <c>no-store</c> for the audit's sake, and needs no caller. For a member whose values
+    /// nobody has a reason to trace while the rest of the row matters: a product's name and code, say,
+    /// which a list shows so that a row can be picked.
     /// </summary>
     /// <param name="members">
     /// The members left out, each a property of the source, as <c>_ =&gt; _.Name</c>.

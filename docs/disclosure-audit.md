@@ -896,7 +896,7 @@ Members of a source can be left out the same way, under the same rule:
 audit.Exclude<Product>(_ => _.Name, _ => _.Code);
 ```
 
-This is for a member whose values nobody has a reason to trace, while the rest of the row still matters: for example, the name used to pick a row from a list, as opposed to what the row holds. An answer that reads only excluded members and excluded sources is not recorded, and is sent as it would be with the audit off. An attachment that is an excluded member is fetched without being recorded.
+This is for a member whose values nobody has a reason to trace, while the rest of the row still matters: for example, a product's name and code, which a list shows so that a row can be picked, as opposed to the rest of the row. An answer that reads only excluded members and excluded sources is not recorded, and is sent as it would be with the audit off. An attachment that is an excluded member is fetched without being recorded.
 
 | The answer reads | Recorded |
 | --- | --- |

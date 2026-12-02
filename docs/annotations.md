@@ -565,7 +565,7 @@ The [audit trail](observability.md#the-audit-hook) is the one place where the co
 
 The client chooses whether to send a query as a URL or as a body, and the server enforces the rule. A client generated before the member was marked reads its own model, finds nothing sensitive, and sends the query as a URL. The server refuses it with a flag, and the client responds by sending the same request again as a body. This costs one extra round trip and needs no code change.
 
-The refusal cannot undo the first leak, since every hop logged the URL before the request reached the server. What it does ensure is that the answer is never cached under that URL, and that a client that gets it wrong is told so. The second rule needs no cooperation from the client at all.
+The refusal cannot undo the first leak, since every hop logged the URL before the request reached the server. What it does ensure is that the answer is never cached under that URL, and that a client that gets it wrong finds out: it is refused, sends the request again as a body, and reports itself stale, because marking a member changes the schema stamp. The second rule needs no cooperation from the client at all.
 
 On a type, `[Sensitive]` covers every member read from that type, including members reached by navigating into it from another type. That is how a [`[QueryableComplex]`](#queryablecomplex) type is marked.
 
