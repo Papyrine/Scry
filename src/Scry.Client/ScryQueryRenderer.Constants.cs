@@ -486,16 +486,7 @@ partial class QueryRenderer
         if (call.Arguments.Count > 0)
         {
             builder.Append(" { ");
-            for (var i = 0; i < call.Arguments.Count; i++)
-            {
-                if (i > 0)
-                {
-                    builder.Append(", ");
-                }
-
-                builder.Append(RenderConst((ConstNode) call.Arguments[i], elementType));
-            }
-
+            builder.AppendJoin(", ", call.Arguments.Select(_ => RenderConst((ConstNode) _, elementType)));
             builder.Append(" }");
         }
 

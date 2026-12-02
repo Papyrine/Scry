@@ -1,6 +1,6 @@
 # Scry.Server.Wolverine
 
-Carries [Scry](https://github.com/Papyrine/Scry) [commands](https://github.com/Papyrine/Scry/blob/main/docs/commands.md) over [Wolverine](https://wolverinefx.net/): a command a client sends is sent to the handler that handles it, and its outcome comes back to the client when the handler is done.
+Dispatches [Scry](https://github.com/Papyrine/Scry) [commands](https://github.com/Papyrine/Scry/blob/main/docs/commands.md) through [Wolverine](https://wolverinefx.net/). A command from a client is sent to its handler, and the outcome comes back to the client when the handler finishes.
 
 On the Scry server:
 
@@ -33,10 +33,10 @@ builder.Host.UseWolverine(
     });
 ```
 
-The server validates, authorizes and binds the command as it would for an in-process handler, then sends it with the command's id and caller as headers, routed by the application's own routing. The handler is an ordinary Wolverine handler. Once it has returned, middleware responds to the node that sent the command. A message that ends in the error queue is answered as failed by `AndScryFailure`, added to the error policy that sends it there. A handler of a command with a result answers with `context.SetScryResult(result)`: its return value cascades as messages, so the result travels apart from it.
+The server validates, authorizes and binds the command as it would for an in-process handler, then sends it with the command's id and caller as headers, using the application's own routing. The handler is an ordinary Wolverine handler. Once it has returned, middleware replies to the node that sent the command. When a message ends up in the error queue, `AndScryFailure` reports the command as failed; add it to the error policy that moves the message there. A handler of a command that has a result returns it with `context.SetScryResult(result)`. Wolverine cascades a handler's return value as messages, so the result is sent separately from it.
 
-It claims nothing until told: a Wolverine message is any class. Everything it does not claim stays with its in-process handler.
+It claims no command until told to, since a Wolverine message can be any class. Every command it does not claim stays with its in-process handler.
 
-This package carries no change backplane. A handler's writes reach live queries through the notification the server raises on completion for a targeted command, a change probe, or the poll.
+This package has no change backplane. A handler's writes reach live queries in one of three ways: the notification the server raises when a targeted command completes, a change probe, or the poll.
 
 Docs: [Commands](https://github.com/Papyrine/Scry/blob/main/docs/commands.md)

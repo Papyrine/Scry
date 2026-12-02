@@ -69,18 +69,18 @@ services
 
 `AddScry<TContext>`:
 
-- Scans the model assembly for types carrying `[Queryable]`, `[QueryableView]`, or `[QueryablePoco]`: `typeof(TContext).Assembly`, unless `options.ModelAssembly` names another — as a host does whose model ships as a package and whose context it declares itself ([The model as a package](model-package.md#the-server)).
+- Scans the model assembly for types carrying `[Queryable]`, `[QueryableView]`, or `[QueryablePoco]`. The model assembly is `typeof(TContext).Assembly`, unless `options.ModelAssembly` names another. A host sets that option when its model ships as a package and it declares the context itself ([The model as a package](model-package.md#the-server)).
 - Builds the allow-list schema **once**, at registration time.
 - Registers the `ScryOptions` and a `ScryProcessor` as singletons.
 
 The `DbContext` itself is resolved per request from DI, so the usual `AddDbContext` scoping applies.
 
-Failures surface at startup, not at first request:
+These failures are reported at startup, not on the first request:
 
-- A model assembly with nothing opted in — read from the wrong assembly, a model would otherwise be served with no sources at all.
+- A model assembly with nothing opted in. Without this check, a server reading the wrong assembly would serve no sources at all.
 - A `[QueryablePoco]` type with no registered data.
 - Two sources resolving to the same name.
-- An opted-in entity or view type the context does not map (`MapScry` checks every source against the model, since introspection would advertise a source every query of which fails). One model assembly serving several contexts sets `options.AllowUnmappedSources`, and a query naming a source this context lacks is then rejected as unknown rather than faulted.
+- An opted-in entity or view type that the context does not map. `MapScry` checks every source against the model, because otherwise introspection would advertise a source on which every query fails. Where one model assembly serves several contexts, set `options.AllowUnmappedSources`. A query naming a source this context lacks is then rejected as unknown rather than failing.
 - A row, attachment, or cached policy that neither DI nor a parameterless constructor can build.
 
 
@@ -94,7 +94,7 @@ app.MapScry("/api/query");
 <sup><a href='/samples/Sample.WebServer/Program.cs#L138-L140' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScry' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Up to seven routes, from the one call:
+The one call maps up to seven routes:
 
 | Route | Method | Request | Response |
 | --- | --- | --- | --- |
@@ -102,17 +102,17 @@ Up to seven routes, from the one call:
 | `…/stream` | `POST` | the same `QueryRequest` | [newline-delimited rows](wire-format.md#streamed-results), for [`ToAsyncEnumerable`](querying.md#streaming-rows) |
 | `…/batch` | `POST` | [`QueryBatchRequest`](wire-format.md#batched-queries) | one result per entry, for [batching](batching.md) |
 | `…/subscribe` | `POST` | the same `QueryRequest` | [server-sent events](wire-format.md#live-queries), each a whole `QueryResponse`, for [live queries](live-queries.md) — mapped only where `MaxSubscriptions` is set |
-| `…/command` | `POST` | [`CommandRequest`](wire-format.md#commands) | the command's receipt, or a stream of them for one that takes longer, for [commands](commands.md) — mapped only where `MaxPendingCommands` is set |
-| `…/command/{id}` | `GET` | the command's id | the same answer again, for the caller that sent it |
+| `…/command` | `POST` | [`CommandRequest`](wire-format.md#commands) | the command's receipt, or a stream of receipts for a command that takes longer, for [commands](commands.md) — mapped only where `MaxPendingCommands` is set |
+| `…/command/{id}` | `GET` | the command's id | the same response again, for the caller that sent the command |
 | `…/capabilities` | `GET` | nothing | the commands this caller may send |
 
-(Plus `…/attachment`, which [attachments](attachments.md) covers — mapped here so one authorization convention reaches it too.)
+(Plus `…/attachment`, which [attachments](attachments.md) covers. It is mapped here so that the same authorization convention applies to it.)
 
-The query pattern answers both methods with the same handler: a `GET` carries the request base64url-encoded in a `q` parameter instead of in a body, and everything after that — validation, the allow-list, policies, shaping — is identical. `GET` is what a client uses by default, because a response identified by a URL can be cached and revalidated by machinery that already exists where a `POST` can never be; see [Caching](caching.md).
+The query pattern handles both methods with the same handler. A `GET` carries the request base64url-encoded in a `q` parameter instead of in a body, and everything after that (validation, the allow-list, policies, shaping) is identical. Clients use `GET` by default, because a response identified by a URL can be cached and revalidated by existing infrastructure, which a `POST` response never can; see [Caching](caching.md).
 
-Setting [`QueryUrlLimit`](#options) to `0` maps no `GET` route at all, and routing then answers one with a `405` naming `POST`. Clients notice and stop offering URLs, so the status is a backstop for a stale one rather than the everyday path.
+Setting [`QueryUrlLimit`](#options) to `0` maps no `GET` route at all, and routing then rejects a `GET` with a `405` naming `POST`. A client learns the limit from every response and stops sending URLs once it is `0`. So it can get the `405` only before then: on its first queries, or after the limit is lowered while it is running.
 
-The routes are mapped together deliberately. Streaming reads the same query surface a row at a time and batching carries several of its queries at once; neither widens what can be asked, so opting into them separately would only invite deployments where one is protected and the others are not. `MapScry` returns an `IEndpointConventionBuilder` covering **every** route it mapped, so the usual conventions apply once:
+The routes are mapped together deliberately. Streaming reads the same query surface a row at a time, and batching sends several of its queries at once. Neither widens what can be queried, so turning them on separately would only invite deployments where one route is protected and the others are not. `MapScry` returns an `IEndpointConventionBuilder` covering **every** route it mapped, so the usual conventions are applied once:
 
 ```cs
 app.MapScry("/api/query")
@@ -125,7 +125,7 @@ Authentication and authorization are **not** Scry's job — put them on the endp
 
 ## Options
 
-[Commands](commands.md#turning-commands-on) have options of their own — `MaxPendingCommands`, which turns them on, and the per-caller limit, the sync window, retention and the body limit beside it.
+[Commands](commands.md#turning-commands-on) have their own options: `MaxPendingCommands`, which turns them on, and next to it the per-caller limit, the sync window, retention and the body limit.
 
 <!-- snippet: scryOptionsLimits -->
 <a id='snippet-scryOptionsLimits'></a>
@@ -285,41 +285,41 @@ Every limit is enforced during validation, before any expression is rebound or e
 | `MaxExpressionDepth` | 32 | Predicate/expression trees nested deeper than the limit. |
 | `MaxProjectionMembers` | 256 | A `Select` naming more members than the limit, nested members counted, and a join projecting more. A query writing no `Select` is unaffected. |
 | `MaxInValues` | 1000 | `Contains` over a client-supplied set larger than the limit. Bounds the SQL `IN` list a single request can build. |
-| `MaxBatchSize` | 20 | A [batch](batching.md) carrying more queries than the limit — rejected whole, before any entry runs. Every other limit is per query, so this is what stops one request from costing an arbitrary number of them. |
-| `MaxStreamRows` | unset | Nothing by default. Set it to cap a [streamed](querying.md#streaming-rows) result; the stream then ends with an error marker rather than a short one. Like `MaxPageSize`, it does not implicitly bound an unbounded query — it bounds one that asked to stream. |
+| `MaxBatchSize` | 20 | A [batch](batching.md) carrying more queries than the limit. The batch is rejected whole, before any entry runs. Every other limit is per query, so this is what stops one request from costing an arbitrary number of queries. |
+| `MaxStreamRows` | unset | Nothing by default. Set it to cap a [streamed](querying.md#streaming-rows) result; a stream that reaches it ends with an error marker rather than a short result. Like `MaxPageSize`, it does not implicitly bound an unbounded query; it bounds only a query that is streamed. |
 
-`MaxCachedPolicyKeys` sits beside them but rejects nothing a client asked for. It bounds how many rows one caller may be allowed by a [cached row policy](policies.md#when-the-decision-is-too-expensive-for-sql) before a query is refused rather than run: every allowed key travels to the database with each query, so an allow-list that quietly grew unbounded surfaces as a message rather than as a slow query. Unset by default.
+`MaxCachedPolicyKeys` is a related option, but it does not limit anything in the client's request. It bounds how many rows a [cached row policy](policies.md#when-the-decision-is-too-expensive-for-sql) may allow one caller before a query is refused rather than run. Every allowed key is sent to the database with each query, so with this set, an allow-list that has quietly grown without bound produces an error message rather than a slow query. Unset by default.
 
-`CaseSensitiveCollation` and `CaseInsensitiveCollation` are not limits but capabilities: both default to null, which rejects a request asking for that case sensitivity. Set them to collations the database has (`Latin1_General_CS_AS`, `Latin1_General_CI_AS` on SQL Server) to enable [case-sensitive matching](querying.md#operators-1). They are server settings because a collation is emitted into the SQL text rather than parameterized, so accepting one from a request would be the only place an attacker-supplied string reached SQL as anything but a parameter.
+`CaseSensitiveCollation` and `CaseInsensitiveCollation` are capabilities, not limits. Both default to null, which rejects any request for that case sensitivity. Set them to collations the database has (`Latin1_General_CS_AS`, `Latin1_General_CI_AS` on SQL Server) to enable [case-sensitive matching](querying.md#operators-1). They are server settings because a collation is written into the SQL text rather than passed as a parameter. Accepting one from a request would be the only place an attacker-supplied string reached SQL as anything but a parameter.
 
-Treat them like a connection string: **trusted configuration, never a value taken from a request** or from anywhere a caller can influence. A request cannot carry a collation — the wire names a case sensitivity and the string is looked up here — so the only remaining path is a deployment wiring the option up from somewhere it does not control. Both are checked at startup and must be plain names (letters, digits, underscores); a provider does quote the name as well, but that is provider-overridable behaviour rather than a guarantee.
+Treat them like a connection string: **trusted configuration, never a value taken from a request** or from anywhere a caller can influence. A request cannot carry a collation: the wire names a case sensitivity, and the server looks up the collation string here. So the only remaining risk is a deployment that sets the option from a source it does not control. Both are checked at startup and must be plain names (letters, digits, underscores). A provider does quote the name as well, but a provider can override that behaviour, so it is not a guarantee.
 
-Applying a collation also costs an index. `WHERE col COLLATE X = @p` is not SARGable, so an index built under the column's own collation cannot be seeked and the query degrades to a scan. Where a whole column should be matched one way, setting the **column's** collation is both faster and simpler than asking per query.
+Applying a collation also stops an index from being used. `WHERE col COLLATE X = @p` is not SARGable, so an index built under the column's own collation cannot be seeked, and the query falls back to a scan. Where a whole column should always be matched one way, setting the **column's** collation is faster and simpler than requesting it per query.
 
 
 ### Response size
 
-`ResponseSpillThreshold` is not one of the limits above: crossing it rejects nothing and bounds nothing a client may ask for. It is the size in bytes past which a response stops being held whole. `MaxResponseBytes` is the limit beside it: the most a response may carry at all.
+`ResponseSpillThreshold` is not one of the limits above: crossing it rejects nothing and limits nothing a client may request. It is the size in bytes above which a response is no longer held in memory whole. `MaxResponseBytes` is the related limit: the most a response may carry at all.
 
 | Option | Default | Does |
 | --- | --- | --- |
-| `ResponseSpillThreshold` | 65536 (64 KB) | Under it, a response is sent as one body declaring a `Content-Length`. Over it, the response is sent as it is written, so what is resident is bounded by the threshold rather than by the result. Zero holds every response whole, as every response once was. |
-| `MaxResponseBytes` | unset | Nothing by default. Set it to cap what one response carries — its JSON and its [binary transfer](wire-format.md#binary-transfer) parts together, counted as they are written. |
+| `ResponseSpillThreshold` | 65536 (64 KB) | Under it, a response is sent as one body with a `Content-Length`. Over it, the response is sent as it is written, so memory use is bounded by the threshold rather than by the size of the result. Zero holds every response whole, which is how every response was sent before this option existed. |
+| `MaxResponseBytes` | unset | Nothing by default. Set it to cap the size of one response: its JSON and its [binary transfer](wire-format.md#binary-transfer) parts together, counted as they are written. |
 
-`MaxPageSize` and `MaxProjectionMembers` bound how many rows and members a query asks for, never how large each value is, so a thousand rows of `varbinary(max)` pass both. `MaxResponseBytes` bounds what they add up to. How a response that reaches it ends depends on what has already gone out:
+`MaxPageSize` and `MaxProjectionMembers` limit how many rows and members a query requests, not how large each value is, so a thousand rows of `varbinary(max)` pass both. `MaxResponseBytes` limits their total size. What happens when a response reaches it depends on what has already been sent:
 
-- **Held whole** — under the threshold, or carrying binary parts, which is always held whole: refused as a `400` saying so. A result carrying parts is the one that costs the server most to hold, and it is also the one that can always be refused cleanly.
-- **Past the threshold:** the status is already sent, so the response is truncated, exactly as any failure part-way through one is.
-- **A stream** ends with an error marker, as one reaching `MaxStreamRows` does.
-- **A batch** counts what its entries carry, not the envelope around them, and refuses the entry that would cross the limit as that entry's own result. The entries before it are still answered, and the budget it would have used is still there for the entries after it.
+- **Held whole** (under the threshold, or carrying binary parts, which are always held whole): the response is refused with a `400` that says why. A result with binary parts costs the server the most to hold, and it is also the one that can always be refused cleanly.
+- **Past the threshold:** the status has already been sent, so the response is truncated, as with any failure partway through a response.
+- **A stream** ends with an error marker, as it does when it reaches `MaxStreamRows`.
+- **A batch** counts the size of its entries, not the envelope around them. The entry that would cross the limit is refused, as that entry's own result. The entries before it are still answered, and the budget it would have used remains available to the entries after it.
 
-It bounds what accumulates rather than the size of one value: the database hands a column over whole, so a single value is in memory before it can be measured. It applies to the HTTP endpoints, the SignalR hub and MCP. A live query's answer has [`MaxSubscriptionBytes`](live-queries.md) instead, and the `ScryProcessor` overloads that return a result as objects leave serializing it to their caller.
+It limits the total that accumulates, not the size of a single value: the database returns a column whole, so a single value is already in memory before it can be measured. It applies to the HTTP endpoints, the SignalR hub and MCP. A live query's answer is limited by [`MaxSubscriptionBytes`](live-queries.md) instead. The `ScryProcessor` overloads that return a result as objects leave serializing it to their caller.
 
-A result that fits behaves exactly as every result did before the threshold existed — nothing reaches the wire until the whole envelope exists, so a failure part-way through reading the rows is still answered as a `400` or a `500` with a body. Past it the status is long since committed and a failure can only truncate the response, which a reader can always tell from a complete one; see [Wire format](wire-format.md#response) for why.
+A result under the threshold behaves exactly as every result did before the threshold existed. Nothing is sent until the whole envelope is complete, so a failure partway through reading the rows still returns a `400` or a `500` with a body. Past the threshold, the status has already been sent, so a failure can only truncate the response. A reader can always tell a truncated response from a complete one; see [Wire format](wire-format.md#response) for why.
 
-A result carrying [binary transfer](wire-format.md#binary-transfer) values is held whole whatever this says, since its raw parts have to precede the JSON that references them. For a single query that is the projection plan's decision, taken before the first row is read. A batch commits to one framing before its first entry runs, so it asks the coarser question instead: any `[BinaryTransfer]` member anywhere in the model holds every batch whole.
+A result carrying [binary transfer](wire-format.md#binary-transfer) values is always held whole, whatever the threshold, because its raw parts have to come before the JSON that references them. For a single query, the projection plan decides this before the first row is read. A batch commits to one framing before its first entry runs, so it uses a coarser rule: if the model has any `[BinaryTransfer]` member anywhere, every batch is held whole.
 
-What the threshold buys is that an unbounded `ToListAsync` is no longer resident twice over, as rows and as bytes. What it costs is that past it a response holds a connection and its database read open for as long as the client reads — which is the exposure `…/stream` has always had, and the reason `MaxStreamRows` exists.
+The threshold means an unbounded `ToListAsync` is no longer held in memory twice, as rows and as bytes. The cost is that past the threshold, a response keeps a connection and its database read open for as long as the client takes to read it. `…/stream` has always had that exposure, and it is the reason `MaxStreamRows` exists.
 
 
 ## POCO sources
@@ -339,15 +339,15 @@ options.AddPocoSource<Holiday>(services =>
     services.GetRequiredService<IHolidayFeed>().Current());
 ```
 
-A POCO hierarchy is one collection of rows. A `[QueryablePoco]` derived from a registered one needs no registration of its own: it reads its nearest registered base's rows narrowed by type, which is also exactly what narrowing from the base with `OfType` reads, so a row policy on the base reaches the derived source either way. Only a hierarchy with no registered type in it refuses to start.
+A POCO hierarchy is one collection of rows. A `[QueryablePoco]` derived from a registered one needs no registration of its own. It reads the rows of its nearest registered base, narrowed by type, which is exactly what `OfType` on the base reads. So a row policy on the base reaches the derived source either way. The server refuses to start only for a hierarchy with no registered type in it.
 
-A factory is given the request's services and may answer by who asked, so a source registered this way counts as one whose rows depend on the caller: with [`QueryFreshness`](caching.md) set, `MapScry` refuses to start until `CacheScope` says what a cached response belongs to. Data that is the same for every caller is registered as the collection itself, which asks nothing of the caller.
+A factory is given the request's services and may return different rows for different callers, so a source registered this way counts as one whose rows depend on the caller. With [`QueryFreshness`](caching.md) set, `MapScry` refuses to start until `CacheScope` defines who a cached response belongs to. Register data that is the same for every caller as the collection itself, which does not depend on the caller.
 
 The registered sequence is wrapped with `AsQueryable()`, so the pipeline runs in memory over LINQ to<!-- include: poco-in-memory. path: /docs/includes/poco-in-memory.include.md -->
-Objects with the same validation, shaping, and limits as a database source. The string functions run
-ordinally there — a prefix, a suffix, a search, a casing, a three-way comparison, and text ordered, sought
-past by a cursor, or folded by `Min`, `Max` or a join — so an answer does not
-follow the request's culture, as a database source's answer does not.<!-- endInclude -->
+Objects, with the same validation, shaping, and limits as a database source. Text operations run
+ordinally there: prefix and suffix tests, searches, case conversion, three-way comparison, and text
+that is ordered, sought past by a cursor, or aggregated by `Min`, `Max` or a string join. So, as with a
+database source, the answer does not depend on the request's culture.<!-- endInclude -->
 
 
 ## Row policies
@@ -381,26 +381,26 @@ Execute a request against any `DbContext` instance:
 var response = processor.Execute(request, dbContext);
 ```
 
-There are three `Execute` overloads: one taking an `IServiceProvider` (used to resolve policies), one without — which falls back to activating policies via their parameterless constructor — and one that additionally takes a request and a response `IHeaderDictionary`:
+There are three `Execute` overloads: one that takes an `IServiceProvider` (used to resolve policies); one without it, which creates policies through their parameterless constructor; and one that also takes a request and a response `IHeaderDictionary`:
 
 ```cs
 var responseHeaders = new HeaderDictionary();
 var response = processor.Execute(request, dbContext, services, requestHeaders, responseHeaders);
 ```
 
-Those reach [row policies](policies.md#reading-and-writing-headers) as `ScryPolicyContext.RequestHeaders` and `ResponseHeaders`. `MapScry` passes the live `HttpContext` dictionaries; a transport of its own supplies whatever it has, or nothing — the shorter overloads pass empty dictionaries, so a policy that reads a header off the HTTP endpoint gets nothing rather than faulting. `Stream` mirrors the same pair.
+[Row policies](policies.md#reading-and-writing-headers) see these as `ScryPolicyContext.RequestHeaders` and `ResponseHeaders`. `MapScry` passes the live `HttpContext` dictionaries. A custom transport passes whatever headers it has, or none: the shorter overloads pass empty dictionaries, so a policy that reads a header outside the HTTP endpoint gets nothing rather than failing. `Stream` takes the same pair.
 
-Note this is the only channel for headers: they are not part of the [wire request](wire-format.md), so the [per-query header operators](querying.md#headers) on the client work over HTTP alone and refuse a query sent through a custom transport delegate rather than dropping what they were asked to send.
+This is the only way to pass headers, because they are not part of the [wire request](wire-format.md). So the client's [per-query header operators](querying.md#headers) work only over HTTP. A query that uses them and is sent through a custom transport delegate is refused, rather than having its headers dropped.
 
-`processor.Subscribe(request, dbContext, services, …)` is the [live query](live-queries.md) form: an `IAsyncEnumerable<QueryResponse>` that a server-streaming call can return as it is. The limits on how many may be open are enforced there, so every transport has them.
+`processor.Subscribe(request, dbContext, services, …)` is the [live query](live-queries.md) form. It returns an `IAsyncEnumerable<QueryResponse>` that a server-streaming call can return as it is. The limits on how many live queries may be open are enforced there, so every transport gets them.
 
-`processor.SendCommand(request, dbContext, services, requestHeaders, caller)` is the [command](commands.md) form: it validates, authorizes, checks the target and the limits, dispatches, and yields the receipts — the final one alone, or a pending one and then the final one — throwing for each refusal before anything is dispatched. `Receipt(id, services, caller)` asks for one again, and `Capabilities(...)` answers what a caller may send. `CompleteCommand` and `FailCommand` are what a dispatcher calls when the other end says how a command ended.
+`processor.SendCommand(request, dbContext, services, requestHeaders, caller)` is the [command](commands.md) form. It validates, authorizes, checks the target and the limits, dispatches, and yields the receipts: either the final one alone, or a pending one followed by the final one. Each refusal throws before anything is dispatched. `Receipt(id, services, caller)` fetches a receipt again, and `Capabilities(...)` returns the commands a caller may send. A dispatcher calls `CompleteCommand` or `FailCommand` when the other end reports how a command ended.
 
-A transport that carries requests across a process boundary hands `ScryJson.DeserializeRequest` the bytes it received rather than binding a `QueryRequest` with a serializer of its own. What makes the wire format fail closed — an unknown member refused, a duplicated property refused, a null array element refused — is in `ScryJson.Options`, not on the types. It also calls `processor.EnsureReady(services)` once at startup, which is every check `MapScry` runs. [Scry.Server.SignalR](live-queries.md#over-signalr-instead-of-http) is a transport built this way.
+A transport that carries requests across a process boundary passes the bytes it received to `ScryJson.DeserializeRequest`, rather than binding a `QueryRequest` with its own serializer. The settings that make the wire format fail closed (refusing an unknown member, a duplicated property, or a null array element) are in `ScryJson.Options`, not on the types. Such a transport also calls `processor.EnsureReady(services)` once at startup, which runs every check that `MapScry` runs. [Scry.Server.SignalR](live-queries.md#over-signalr-instead-of-http) is a transport built this way.
 
-`processor.Describe()` returns the [introspection](explorer.md#introspection) contract.
+`processor.Describe()` returns the [introspection](explorer.md#introspection) contract. `app.WriteScryDescription(path)` writes it to a file when the host starts, in Development. The `Scry.Describe` tool writes the same description from the model DLL as a build step, without starting a host, so a client can be generated at build time rather than from a running server; see [TypeScript](typescript.md#generating-the-model).
 
-Because `ScryClient` takes an arbitrary transport delegate, the same processor also supports an in-process client — the whole pipeline, LINQ to rows, with no web host:
+Because `ScryClient` takes any transport delegate, the same processor also supports an in-process client: the whole pipeline, from LINQ to rows, with no web host:
 
 <!-- snippet: inProcessClient -->
 <a id='snippet-inProcessClient'></a>
@@ -425,7 +425,7 @@ For each request the server, in order:
 
 Because the projection is applied inside the query, only the requested columns are read from the database.
 
-Where the [disclosure audit](disclosure-audit.md) is on there is a step more, before anything is sent: the record of what the response carries is handed to the audit's sink, and the response waits for it to be accepted. The key of each row is read alongside the requested columns for that record, and is never sent.
+When the [disclosure audit](disclosure-audit.md) is on, there is one more step before anything is sent: the record of what the response contains is passed to the audit's sink, and the response waits until the sink accepts it. For that record, the key of each row is read alongside the requested columns. The key is never sent.
 
 Terminal handling:
 
@@ -436,7 +436,7 @@ Terminal handling:
 
 ## Error handling
 
-The endpoint maps failures deliberately:
+The endpoint maps each failure to a specific response:
 
 | Cause | Status | `code` | Body |
 | --- | --- | --- | --- |
@@ -450,18 +450,18 @@ The endpoint maps failures deliberately:
 | More commands in flight than the server (`503`) or this caller's share of it (`429`) allows | `503` / `429` | `CommandLimit` | `{"error":"...","code":"CommandLimit"}` |
 | Anything else | `500` | `ExecutionFailed` | `{"error":"Query execution failed.","code":"ExecutionFailed"}` — `Command dispatch failed.` on the command route |
 
-The `code` is what a client branches on; the message is for a person. It is deliberately coarser than the message behind it — which of the endpoint's own answers this is, never which member or which rule was involved — so it says nothing a caller could not already read off the status, and rides on the fixed `500` body as safely as on a rejection. The status alone will not do the job: a malformed query and an over-long `In` list are both `400`, and only one of them is worth a second look.
+Clients branch on the `code`; the message is for a person. The code is deliberately coarser than the message. It identifies which of the endpoint's own responses this is, never which member or rule was involved. So it reveals nothing a caller could not already tell from the status, and it is as safe on the fixed `500` body as on a rejection. The status alone is not enough: a malformed query and an over-long `In` list are both `400`, and only one of them is worth a second look.
 
-When the request's [schema stamp](schema-versioning.md#the-two-version-axes) differs from the server's, the `400` and `500` bodies carry `"code":"StaleClient"` **in place of** `Validation` or `ExecutionFailed` — the failure is attributed to a client generated against an older model surface rather than to the query itself, and what the client does about it is the same either way. A malformed request (`ScryWireException`) is never attributed: it carries no usable stamp.
+When the request's [schema stamp](schema-versioning.md#the-two-version-axes) differs from the server's, the `400` and `500` bodies carry `"code":"StaleClient"` **instead of** `Validation` or `ExecutionFailed`. The failure is attributed to a client generated against an older model surface rather than to the query itself, and the client's remedy is the same either way. A malformed request (`ScryWireException`) is never attributed to a stale client, because it carries no usable stamp.
 
-A body refused for comparing a `[Sensitive]` member against a constant [while travelling as a URL](security.md#sensitive-members) additionally carries `"requiresBody": true`. That is a separate axis from the code — it says what to do next, not what went wrong — and it rides on a `StaleClient` rejection as readily as on a `Validation` one, because a client generated before the member was marked is exactly the client that hits it. Re-sending in a body is still the answer, whatever it does about regenerating.
+When a request sent [as a URL](security.md#sensitive-members) is refused for comparing a `[Sensitive]` member against a constant, the response body also carries `"requiresBody": true`. This is independent of the code: it says what to do next, not what went wrong. It can appear on a `StaleClient` rejection as well as on a `Validation` one, because a client generated before the member was marked is exactly the client that runs into it. Resending the request in a body is the fix either way, whether or not the client is also regenerated.
 
 The `500` message is fixed — `Query execution failed.` — and stack traces, SQL, and EF Core<!-- include: error-500-body. path: /docs/includes/error-500-body.include.md -->
 messages are never returned to the client. The only variable part is the `code`.<!-- endInclude -->
 
 Log them with the application's normal exception logging.
 
-On the client, the code decides the exception:
+On the client, the code determines the exception:
 
 | `code` | Exception |
 | --- | --- |
@@ -469,7 +469,7 @@ On the client, the code decides the exception:
 | `Forbidden` | `ScryPermissionException` — retrying will not help, and only the caller knows what to tell a user |
 | anything else | `ScryRequestException`, carrying `StatusCode`, `Code`, and the raw `Body` |
 
-A response the endpoint did not write — a proxy's `502`, a gateway's `403` — carries no code, so it arrives as a `ScryRequestException` with `Code` of `Unknown` and the status to go on. Nothing but the endpoint gets to claim a denial.
+A response the endpoint did not write, such as a proxy's `502` or a gateway's `403`, carries no code, so the client throws a `ScryRequestException` with a `Code` of `Unknown`, and only the status to go on. Only the endpoint itself can report a denial.
 
 
 ## Result payloads

@@ -531,7 +531,7 @@ _ => _.Source<Order>("Order").GroupBy(_ => _.Region).Select(_ => new {_.Key, Gra
   ]
 }
 
-_ => _.Source<Order>("Order").GroupBy(_ => _.Region).Select(_ => new {_.Key, Codes = string.Join(",", _.Select(_ => _.Code))}).ToListAsync()
+_ => _.Source<Order>("Order").GroupBy(_ => _.Region).Select(_ => new {_.Key, Codes = string.Join(',', _.Select(_ => _.Code))}).ToListAsync()
 {
   "version": 1,
   "root": "Order",

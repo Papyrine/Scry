@@ -1,6 +1,6 @@
 # Scry.Server.MessagePipe
 
-A [MessagePipe](https://github.com/Cysharp/MessagePipe) backplane for [Scry](https://github.com/Papyrine/Scry) [live queries](https://github.com/Papyrine/Scry/blob/main/docs/live-queries.md): a write on one server node re-asks the live queries held by the others.
+A [MessagePipe](https://github.com/Cysharp/MessagePipe) backplane for [Scry](https://github.com/Papyrine/Scry) [live queries](https://github.com/Papyrine/Scry/blob/main/docs/live-queries.md). A write on one server node makes the live queries open on the other nodes run again.
 
 ```cs
 builder.Services
@@ -14,10 +14,10 @@ builder.Services.AddScry<SampleContext>(
     });
 ```
 
-The host registers MessagePipe and a distributed transport for it as it would for anything else, and this publishes and subscribes through whichever that is: Redis, NATS, an interprocess pipe. One adapter, and every transport MessagePipe has. For a host that already runs MessagePipe, it is the backplane that adds nothing new to operate.
+The host registers MessagePipe and a distributed transport for it as usual, and the backplane publishes and subscribes through that transport, whether it is Redis, NATS or an interprocess pipe. So one adapter covers every transport MessagePipe supports. A host that already runs MessagePipe gets a backplane with nothing new to operate.
 
-A single server needs none of this, and nor does a deployment whose database can say when it was last written — see `Scry.Server.Delta`'s `UseDeltaChanges`.
+A single server does not need this, and neither does a deployment whose database can report when it was last written to. For that, see `Scry.Server.Delta`'s `UseDeltaChanges`.
 
-What travels is a string naming entities, never rows, so MessagePipe's serializer is asked nothing of Scry's types, and whoever can publish under the topic can cause live queries to be asked again and nothing else.
+The message is a string naming entities, never rows, so MessagePipe's serializer never handles Scry's types. Anyone who can publish under the topic can make live queries run again, and nothing more.
 
 Docs: [Live queries](https://github.com/Papyrine/Scry/blob/main/docs/live-queries.md)

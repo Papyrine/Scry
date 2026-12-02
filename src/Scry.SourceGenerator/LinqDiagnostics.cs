@@ -78,7 +78,7 @@ static class LinqDiagnostics
         "SCRY111",
         "GroupJoin may not project its group",
         "A GroupJoin's group can only be folded to a scalar — '{0}' would put a nested collection in the response",
-        "Projecting the group is what keeps collections aggregable and not projectable: a response never carries a nested collection. Aggregate the group instead.");
+        "A GroupJoin answers one flat row per outer row, so its group can only be folded to a scalar: returning the group is refused as the query is translated, and the server refuses any projection that reads the inner side other than through an aggregate. Aggregate the group instead, or use Join for a row per match.");
 
     public static DiagnosticDescriptor ClientSideCode = Rule(
         "SCRY112",

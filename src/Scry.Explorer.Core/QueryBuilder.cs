@@ -328,7 +328,11 @@ public static partial class QueryBuilder
         return Nested(nested.Columns, path, depth + 1);
     }
 
-    static List<BuilderColumn> ToggleNested(IReadOnlyList<BuilderColumn> columns, IReadOnlyList<string> path, int depth, IReadOnlyList<BuilderColumn> defaults)
+    static List<BuilderColumn> ToggleNested(
+        IReadOnlyList<BuilderColumn> columns,
+        IReadOnlyList<string> path,
+        int depth,
+        IReadOnlyList<BuilderColumn> defaults)
     {
         var name = path[depth];
         var list = columns.ToList();

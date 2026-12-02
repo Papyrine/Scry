@@ -98,7 +98,8 @@ sealed class NavigationPolicy(
     /// read per row and which rows those are depends on the whole shape of the query — including
     /// filters written over this very traversal — so narrowing by them would make the answer depend on
     /// the question in a way a caller could use to probe. Erring wide costs a request that would have
-    /// succeeded; erring narrow returns a row the host asked to be told about.
+    /// succeeded. Erring narrow returns no denied row, since the rewrite filters by the whole policy
+    /// either way, but answers quietly where the host asked to be told.
     /// </remarks>
     void Deny(Type ownerType, Member navigation, Type target, DeniedPosition position)
     {

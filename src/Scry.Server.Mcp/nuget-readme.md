@@ -15,12 +15,12 @@ builder.Services.AddScryMcp();
 app.MapScryMcp("/mcp").RequireAuthorization();
 ```
 
-An agent is held to exactly what every other client is, because the same `ScryProcessor` handles its requests:
+An agent is held to exactly the same rules as every other client, because the same `ScryProcessor` handles its requests:
 
 - validation and the allow-list
 - row and command policies
 - limits and auditing
 
-It writes queries as Scry's JSON wire format, which the server reads as strictly as it reads a generated client's. It is never allowed to send C# for the server to compile. `MapScryMcp` runs the startup checks `MapScry` runs.
+An agent writes queries in Scry's JSON wire format, which the server reads as strictly as a generated client's requests. It can never send C# for the server to compile. `MapScryMcp` runs the same startup checks as `MapScry`.
 
 Docs: [MCP](https://github.com/Papyrine/Scry/blob/main/docs/mcp.md)

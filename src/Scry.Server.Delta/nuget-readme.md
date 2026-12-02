@@ -2,7 +2,7 @@
 
 Conditional requests for [Scry](https://github.com/Papyrine/Scry), backed by [Delta](https://github.com/SimonCropp/Delta).
 
-A query [asked as a URL](https://github.com/Papyrine/Scry/blob/main/docs/wire-format.md#the-url-form) can be answered `304 Not Modified` when nothing has changed since the caller last asked. The hard part of that is proving it, and Delta supplies the proof: one cheap read of the database's own change marker, rather than executing the query again.
+A query [sent as a URL](https://github.com/Papyrine/Scry/blob/main/docs/wire-format.md#the-url-form) can get a `304 Not Modified` response when nothing has changed since the caller last sent it. The hard part is proving that nothing has changed. Delta supplies the proof with one cheap read of the database's own change marker, instead of running the query again.
 
 ```cs
 builder.Services.AddScry<SampleContext>(
@@ -12,7 +12,7 @@ builder.Services.AddScry<SampleContext>(
     });
 ```
 
-That is the whole wiring. Everything above it — the `ETag`, the `If-None-Match` comparison, the `304`, the cache directives — is `Scry.Server`'s, and works with any freshness source through `ScryOptions.QueryFreshness`. This package supplies the one most apps want.
+That is all the wiring needed. Everything else (the `ETag`, the `If-None-Match` comparison, the `304`, the cache directives) is part of `Scry.Server`, and works with any freshness source set through `ScryOptions.QueryFreshness`. This package supplies the freshness source most apps want.
 
 <!-- snippet: useDeltaFreshness -->
 <a id='snippet-useDeltaFreshness'></a>
@@ -67,7 +67,7 @@ public ScryOptions UseDeltaFreshness<TContext>()
 <sup><a href='/src/Scry.Server.Delta/ScryDeltaExtensions.cs#L11-L58' title='Snippet source file'>snippet source</a> | <a href='#snippet-useDeltaFreshness' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Where a source carries a [row policy](https://github.com/Papyrine/Scry/blob/main/docs/policies.md), its rows depend on who asked, so `ScryOptions.CacheScope` has to say what a cached response belongs to — `MapScry` refuses to start otherwise.
+If a source has a [row policy](https://github.com/Papyrine/Scry/blob/main/docs/policies.md), its rows depend on the caller, so `ScryOptions.CacheScope` must name the scope a cached response belongs to. Otherwise `MapScry` refuses to start.
 
 
 ## Live queries
@@ -83,7 +83,7 @@ builder.Services.AddScry<SampleContext>(
     });
 ```
 
-The marker moves for another node, another system, a bulk update and raw SQL alike, so the database is the backplane and a deployment of several nodes needs no other.
+The marker changes for a write from another node, another system, a bulk update or raw SQL alike. The database acts as the backplane, so a deployment of several nodes needs no other.
 
 <!-- snippet: useDeltaChanges -->
 <a id='snippet-useDeltaChanges'></a>

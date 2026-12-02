@@ -8,7 +8,7 @@ A Scry solution has three projects:
 | **Server** | `Scry.Server`, the model project | Hosts the `DbContext` and maps the query endpoint. |
 | **Client** | `Scry.Client`, the model project *by path only* | Writes LINQ against the generated query models. |
 
-The client does **not** reference the model. It points at the model's built DLL with an MSBuild property, and the source generator reads that file as metadata. Nothing from the model assembly is loaded, referenced, or executed on the client, and nothing but the allow-listed surface reaches generated code.
+The client does **not** reference the model. It points at the model's built DLL with an MSBuild property, and the source generator reads that file as metadata. Nothing from the model assembly is loaded, referenced, or executed on the client, and only the allow-listed surface reaches the generated code.
 
 
 ## 1. The model
@@ -55,7 +55,7 @@ public class Employee
 <sup><a href='/samples/Sample.Model/Entities/Employee.cs#L3-L39' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableEntity' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`[Queryable]` opts the type in; nothing is exposed without it. Every public readable property is then exposed unless it carries `[QueryIgnore]`. See [Annotations](annotations.md) for views, POCOs, and the exact member rules.
+`[Queryable]` opts the type in; nothing is exposed without it. Every public readable property of the type is then exposed unless it is marked `[QueryIgnore]`. See [Annotations](annotations.md) for views, POCOs, and the exact member rules.
 
 The `DbContext` is an ordinary EF Core context — Scry needs no changes to it:
 
@@ -164,7 +164,7 @@ services
 
 `AddScry<TContext>` scans `typeof(TContext).Assembly` once at startup, builds the allow-list schema, and registers it as a singleton along with the `ScryProcessor`.
 
-`AddPocoSource` is what supplies the rows for a `[QueryablePoco]` type, which has no table for the server to read — see [POCO sources](server.md#poco-sources) for the fixed and per-request forms.
+`AddPocoSource` supplies the rows for a `[QueryablePoco]` type, which has no table for the server to read. See [POCO sources](server.md#poco-sources) for the fixed and per-request forms.
 
 Then map the endpoint:
 
@@ -176,7 +176,7 @@ app.MapScry("/api/query");
 <sup><a href='/samples/Sample.WebServer/Program.cs#L138-L140' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScry' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-That is a single HTTP endpoint which accepts a serialized query and returns the projected rows. It answers `POST`, where the query is the body, and `GET`, where the query [rides in the URL](wire-format.md#the-url-form) so the response can be cached and revalidated. See [Server](server.md) for all options, and [Row policies](policies.md) for row-level filtering.
+This maps a single HTTP endpoint that accepts a serialized query and returns the projected rows. It accepts `POST`, with the query as the body, and `GET`, with the query [in the URL](wire-format.md#the-url-form) so that the response can be cached and revalidated. See [Server](server.md) for all options, and [Row policies](policies.md) for row-level filtering.
 
 
 ## 3. The client
@@ -202,7 +202,7 @@ and add a build-ordering-only project reference:
 </ItemGroup>
 ```
 
-The `Scry.Client` package brings the generator and the MSBuild targets that feed it the path, so those two lines are the whole setup. [Source generator](source-generator.md) covers what a project needs when it references `Scry.SourceGenerator` directly instead of via the package, and [The model as a package](model-package.md) what changes when the model ships as a NuGet package rather than a project.
+The `Scry.Client` package includes the generator and the MSBuild targets that pass it the path, so those two lines are the whole setup. [Source generator](source-generator.md) covers what a project needs when it references `Scry.SourceGenerator` directly instead of through the package. [The model as a package](model-package.md) covers what changes when the model ships as a NuGet package rather than a project.
 
 Register the client and the generated entry point:
 
@@ -221,11 +221,11 @@ services.AddScoped<ScryQuery>();
 <sup><a href='/samples/Sample.WebClient/Program.cs#L14-L23' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientRegistration' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`AddScryClient` registers a `ScryClient` that sends to the given endpoint using the `HttpClient` the delegate resolves — here a **named** one, so Scry's base address, and any handler pipeline it grows, stay separate from every other call the app makes. `ScryQuery` is generated into the `Scry.Generated` namespace.
+`AddScryClient` registers a `ScryClient` that sends requests to the given endpoint, using the `HttpClient` that the delegate resolves. Here that is a **named** client, so Scry's base address, and any handlers later added to its pipeline, stay separate from every other call the app makes. `ScryQuery` is generated into the `Scry.Generated` namespace.
 
-The factory is reached through that delegate rather than being a dependency of `Scry.Client`, so an application that does not otherwise want `Microsoft.Extensions.Http` does not acquire it by referencing Scry.
+The app reaches the factory through that delegate, and `Scry.Client` does not depend on it. So an app that does not otherwise need `Microsoft.Extensions.Http` does not pick it up by referencing Scry.
 
-A shorter overload takes whichever `HttpClient` the container holds:
+A shorter overload uses whichever `HttpClient` is registered in the container:
 
 <!-- snippet: clientWasmRegistration -->
 <a id='snippet-clientWasmRegistration'></a>
@@ -241,9 +241,9 @@ services.AddScoped<ScryQuery>();
 <sup><a href='/samples/Sample.Tests/ClientRegistrationTests.cs#L19-L27' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientWasmRegistration' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-That is a fair shortcut in WebAssembly, where the browser backs `HttpClient`, there is exactly one, and it already points at the app's own origin — so there is nothing for a name to disambiguate, and it saves the app a `Microsoft.Extensions.Http` reference it would otherwise carry into the browser. Prefer naming the client anywhere else: a bare `HttpClient` registration is discouraged outside WASM to begin with, and an ambient one may well belong to another API, which Scry would then quietly post to. A desktop or console client also has a socket pool and a DNS lifetime for the factory to manage, which the browser does not — see [Client hosts](clients.md).
+This shortcut is reasonable in WebAssembly. There the browser backs `HttpClient`, there is exactly one, and it already points at the app's own origin. So a name has nothing to tell apart, and the app avoids carrying a `Microsoft.Extensions.Http` reference into the browser. Anywhere else, prefer a named client. Registering a bare `HttpClient` is discouraged outside WASM anyway, and a shared one may belong to another API, which Scry would then silently post to. A desktop or console client also has a socket pool and a DNS lifetime for the factory to manage, which the browser does not; see [Client hosts](clients.md).
 
-Either way the client is registered **scoped**, not transient. It records the schema stamp each response advertises and raises [`SchemaStaleDetected`](schema-versioning.md) at most once, so a fresh instance per injection would reset that and never report drift. That is also why a typed client (`AddHttpClient<ScryClient>`) is the wrong shape here: the factory registers those transient.
+Either way, the client is registered as **scoped**, not transient. It records the schema stamp that each response reports, and raises [`SchemaStaleDetected`](schema-versioning.md) at most once. A new instance for each injection would reset that state and never report drift. For the same reason, a typed client (`AddHttpClient<ScryClient>`) does not fit here: the factory registers typed clients as transient.
 
 
 ## 4. Write a query
@@ -275,15 +275,15 @@ employees = await Query
 <sup><a href='/samples/Sample.WebClient/Pages/Index.razor.cs#L82-L89' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientQuery' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-That query is captured — never executed client-side — serialized to the wire AST, sent, validated against the allow-list on the server, rebound to the real `Employee` type, run through EF Core, and returned as exactly the four projected columns.
+The client captures that query without executing it, serializes it to the wire AST, and sends it. The server validates it against the allow-list, rebinds it to the real `Employee` type, runs it through EF Core, and returns exactly the four projected columns.
 
-Adding a new query is more LINQ. No new endpoint, no new contract, no server change.
+Adding a query means writing more LINQ. It needs no new endpoint, no new contract and no server change.
 
 
 ## What comes for free
 
-- `Salary` is `[QueryIgnore]`, so it is absent from `EmployeeQueryModel` — there is no way to write LINQ that references it. A hand-crafted request naming `Salary` is rejected with `400` by the server's independent validation pass.
-- The `Status` enum is re-emitted client-side, so no model reference is needed to compare against `Status.FullTime`.
-- Collection navigations (`Department.Employees`) are not exposed at all, so a client cannot fan a query out across a collection.
+- `Salary` is marked `[QueryIgnore]`, so it is missing from `EmployeeQueryModel`, and no LINQ can reference it. If a hand-crafted request names `Salary`, the server's independent validation pass rejects it with `400`.
+- The generator emits the `Status` enum again on the client, so comparing against `Status.FullTime` needs no model reference.
+- `Department.Employees` is a `[QueryableCollection]`: a client can count it, test it with a predicate, or return its elements as a list one level deep, but cannot reach through it in a member path.
 
 Next: [Writing queries](querying.md) for the full supported surface, or [Security model](security.md) for what is enforced and where.

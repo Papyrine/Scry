@@ -228,7 +228,7 @@ public class DisclosureSurfaceTests
             await foreach (var row in rows)
             {
                 // As the endpoint does: this row's parts, then its line.
-                var parts = string.Join(",", collector.Drain().Select(Convert.ToHexString));
+                var parts = string.Join(',', collector.Drain().Select(Convert.ToHexString));
                 read.Add($"{Encoding.UTF8.GetString(row.Span)} + {parts}");
             }
 

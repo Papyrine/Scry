@@ -123,6 +123,45 @@ jobs:
         if: ${{ !cancelled() && steps.pack-model.outcome == 'success' }}
         run: dotnet build samples/Sample.ModelPackageClient -c Release -p:GeneratePackageOnBuild=false
 
+      # The description tool as nuget.org would carry it: installed from the package the src build
+      # wrote, run on the sample model, and held to the description the samples build wrote by running
+      # the project itself. Gated as the steps above are.
+      - name: Check the description tool
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $package = Get-ChildItem nugets/Scry.Describe.*.nupkg | Select-Object -First 1
+          $version = $package.BaseName.Substring('Scry.Describe.'.Length)
+          $tools = Join-Path $env:RUNNER_TEMP scry-describe
+          dotnet tool install Scry.Describe --version $version --tool-path $tools --add-source nugets
+          if ($LASTEXITCODE -ne 0) { throw "Scry.Describe $version did not install." }
+          $written = Join-Path $env:RUNNER_TEMP scry.description.json
+          & (Join-Path $tools scry-describe.exe) --model samples/Sample.WebServer/bin/Release/net11.0/Sample.Model.dll --max-page-size 200 --output $written
+          if ($LASTEXITCODE -ne 0) { throw "scry-describe failed." }
+          if ((Get-FileHash $written).Hash -ne (Get-FileHash samples/Sample.TypeScriptClient/scry.description.json).Hash) {
+            throw "The packed tool wrote another description than the one the samples build wrote."
+          }
+
+      # The TypeScript client against a real Sample.WebServer, which needs this job's LocalDB: one client
+      # generated from the description the server's build writes, from the one it writes as it starts,
+      # and from its introspection endpoint, the three compared; then the sample run and the client's
+      # server tests. Gated as the steps above are. The typescript job checks everything that needs no
+      # server.
+      - name: Set up Node
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: |
+            clients/typescript/package-lock.json
+            samples/Sample.TypeScriptClient/package-lock.json
+            samples/Sample.TypeScriptWeb/package-lock.json
+      - name: Run the TypeScript client end to end
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: ./samples/Sample.TypeScriptClient/integration.ps1 -Configuration Release
+
       - name: Upload test results
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/upload-artifact@v7
@@ -152,6 +191,102 @@ jobs:
           path: nugets/*.nupkg
           if-no-files-found: warn
           retention-days: 30
+
+  # The TypeScript client, checked against the fixtures the .NET suites keep as snapshots. It reads
+  # only what is committed, so it needs neither .NET nor a database and runs beside the build rather
+  # than after it; a fixture the build would change fails there, as a snapshot.
+  typescript:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: clients/typescript
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: |
+            clients/typescript/package-lock.json
+            samples/Sample.TypeScriptClient/package-lock.json
+            samples/Sample.TypeScriptWeb/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      # The compiler is also the check on what the generated types say: test/types.ts holds
+      # assertions that only compile while they hold.
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      # The sample's model is generated from the server's description, as an app's build generates
+      # it; here from the sample model's committed snapshot, so no server is needed. Type-checking it
+      # compiles every example docs/typescript.md quotes.
+      - name: Install the sample
+        working-directory: samples/Sample.TypeScriptClient
+        run: npm ci
+
+      - name: Generate the sample's model
+        working-directory: samples/Sample.TypeScriptClient
+        run: npm run generate:snapshot
+
+      - name: Type-check the sample
+        working-directory: samples/Sample.TypeScriptClient
+        run: npm run typecheck
+
+      # The browser sample, built by Vite from the same committed description, so the plugin generates
+      # its model; then type-checked. Its browser test needs a server, so it runs in the Windows job.
+      - name: Install the browser sample
+        working-directory: samples/Sample.TypeScriptWeb
+        run: npm ci
+
+      - name: Build the browser sample
+        working-directory: samples/Sample.TypeScriptWeb
+        env:
+          SCRY_DESCRIPTION: ../Sample.Tests/UiSnapshotTests.ExplorerIntrospectionEndpoint.verified.txt
+        run: npm run build
+
+      - name: Type-check the browser sample
+        working-directory: samples/Sample.TypeScriptWeb
+        run: npm run typecheck
+
+      # The package npm publishes: compiled, with the fixtures it imports copied in. The tag is the
+      # version, as for the NuGet packages; other builds take the Version src/Directory.Build.props
+      # names, which the build script reads.
+      - name: Resolve the version from the tag
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: echo "VERSION_ARGUMENT=--version ${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - name: Build the package
+        run: npm run build -- ${{ env.VERSION_ARGUMENT }}
+
+      # npm pack writes into a folder that exists and makes none, so the folder is made first.
+      - name: Pack the package
+        run: |
+          mkdir -p ../../npm
+          npm pack ./dist --pack-destination ../../npm
+
+      # Installed from the tarball into a project of its own, where nothing resolves to this tree:
+      # its command generates a model, its types check code written against it, its runtime sends
+      # that code's request, and its Vite plugin generates a model as a Vite build starts.
+      - name: Verify the package
+        shell: bash
+        run: npm run verify-package -- ../../npm/scry-client-*.tgz
+
+      - name: Upload the package
+        uses: actions/upload-artifact@v7
+        with:
+          name: npm-package
+          path: npm/*.tgz
+          if-no-files-found: error
 
   # Trusted publishing: no stored API key. nuget.org validates GitHub's OIDC token against the
   # policy naming this repository and this workflow file, and returns a key good for an hour.
@@ -183,3 +318,47 @@ jobs:
           --api-key ${{ steps.login.outputs.NUGET_API_KEY }}
           --source https://api.nuget.org/v3/index.json
           --skip-duplicate
+
+  # Trusted publishing for npm too: npm checks GitHub's OIDC token against the trusted publisher the
+  # package names (this repository, this workflow file, the npm environment), so no token is stored,
+  # and the package carries provenance. What it publishes is the tarball the typescript job built and
+  # verified, after the .NET suites and the end-to-end run have passed for the same commit.
+  publish-npm:
+    needs: [build, typescript]
+    environment: npm
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Download the package
+        uses: actions/download-artifact@v8
+        with:
+          name: npm-package
+          path: npm
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          registry-url: https://registry.npmjs.org
+
+      # A version already published is left as it is, as NuGet's --skip-duplicate leaves one, so a
+      # tag's workflow can run again. A prerelease goes out under the next tag rather than latest,
+      # which npm will not move to one.
+      - name: Publish to npm
+        shell: bash
+        run: |
+          tarball=$(ls npm/scry-client-*.tgz)
+          version=$(tar -xOzf "$tarball" package/package.json | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version")
+          if npm view "scry-client@$version" version > /dev/null 2>&1; then
+            echo "scry-client $version is already published."
+            exit 0
+          fi
+          tag=latest
+          if [[ "$version" == *-* ]]; then
+            tag=next
+          fi
+          npm publish "$tarball" --access public --tag "$tag"

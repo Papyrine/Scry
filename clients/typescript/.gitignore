@@ -1,0 +1,4 @@
+node_modules/
+# What npm run build writes: the compiled package, and the copy of the source it compiles.
+dist/
+.build/

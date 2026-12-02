@@ -9,15 +9,11 @@ namespace Scry;
 /// refusal itself — <see cref="ScryRequestException"/>, <see cref="ScryPermissionException"/> or
 /// <see cref="ScryStaleClientException"/>, as a query the server refuses does.
 /// </remarks>
-public sealed class ScryCommandFailedException :
-    Exception
+public sealed class ScryCommandFailedException(ScryCommandOutcome outcome) :
+    Exception(Describe(outcome))
 {
-    public ScryCommandFailedException(ScryCommandOutcome outcome) :
-        base(Describe(outcome)) =>
-        Outcome = outcome;
-
     /// <summary>The outcome, with the reason on its <see cref="ScryCommandOutcome.Error"/>.</summary>
-    public ScryCommandOutcome Outcome { get; }
+    public ScryCommandOutcome Outcome { get; } = outcome;
 
     static string Describe(ScryCommandOutcome outcome)
     {

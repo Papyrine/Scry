@@ -23,10 +23,10 @@ public static class ResultExporter
     public static string Csv(IReadOnlyList<string> columns, IReadOnlyList<IReadOnlyList<string>> rows)
     {
         var builder = new StringBuilder();
-        builder.AppendLine(string.Join(",", columns.Select(CsvField)));
+        builder.AppendJoin(',', columns.Select(CsvField)).AppendLine();
         foreach (var row in rows)
         {
-            builder.AppendLine(string.Join(",", row.Select(CsvField)));
+            builder.AppendJoin(',', row.Select(CsvField)).AppendLine();
         }
 
         return builder.ToString();

@@ -44,7 +44,7 @@ static class CompiledModel
             .ToList();
         if (errors.Count > 0)
         {
-            throw new($"The model does not compile:\n{string.Join("\n", errors)}");
+            throw new($"The model does not compile:\n{string.Join('\n', errors)}");
         }
 
         var image = stream.ToArray();

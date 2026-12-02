@@ -2,7 +2,7 @@
 
 `Scry.Server.Mcp` serves Scry to AI agents over the [Model Context Protocol](https://modelcontextprotocol.io). An agent connected to it can read the schema and run queries. If the host allows it, the agent can also send commands.
 
-The agent is a client like any other. What it may read is the allow-list, and what it sees of a row is what its user's row policies let through. Validation, limits and auditing all apply unchanged, because every tool is a thin transport over the same `ScryProcessor` that `MapScry` and `MapScryHub` use.
+The agent is a client like any other. It can read only what the allow-list exposes, and it sees only the rows its user's row policies let through. Validation, limits and auditing all apply unchanged, because every tool is a thin transport over the same `ScryProcessor` that `MapScry` and `MapScryHub` use.
 
 
 ## Turning it on
@@ -13,7 +13,7 @@ MCP is off by default. It has three settings:
 | --- | --- |
 | `Off` (default) | Nothing. `MapScryMcp` maps no route. |
 | `Read` | `describe_schema` and `query`. |
-| `ReadWrite` | Those, plus `send_command`, `command_receipt` and `capabilities`. Needs [commands](commands.md) on (`MaxPendingCommands`), or the server refuses to start. |
+| `ReadWrite` | Those, plus `send_command`, `command_receipt` and `capabilities`. Needs [commands](commands.md) turned on (`MaxPendingCommands`); otherwise the server refuses to start. |
 
 <!-- snippet: scryOptionsMcp -->
 <a id='snippet-scryOptionsMcp'></a>
@@ -100,15 +100,15 @@ The sample does all three, at `/mcp`:
 ```cs
 app.MapScryMcp("/mcp");
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L151-L153' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScryMcpSample' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L160-L162' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScryMcpSample' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
 ## Connecting an agent
 
-Any MCP client that speaks **streamable HTTP** can connect. Give it the URL `MapScryMcp` was mapped at, plus whatever credential the endpoint requires. The examples below use the sample's `http://localhost:5249/mcp`.
+Any MCP client that supports **streamable HTTP** can connect. Give it the URL passed to `MapScryMcp`, and any credential the endpoint requires. The examples below use the sample's `http://localhost:5249/mcp`.
 
-The server answers every request on its own, so a client needs no session affinity. The server also sends the agent its instructions when the client connects. Those tell the agent to call `describe_schema` first and to write queries as the JSON AST, so nothing else has to be put in the agent's prompt.
+The server handles each request independently, so a client needs no session affinity. The server also sends the agent its instructions when the client connects. They tell the agent to call `describe_schema` first and to write queries as the JSON AST, so the agent's prompt needs nothing extra.
 
 ### Claude Code
 
@@ -137,7 +137,7 @@ To share the server with everyone working in a repository, commit it as `.mcp.js
 
 ### Claude Desktop and claude.ai
 
-Add it as a custom connector under **Settings → Connectors**. A connector is reached from Anthropic's side, so it needs a URL reachable from the internet, over HTTPS.
+Add it as a custom connector under **Settings → Connectors**. Anthropic's servers make the connection to a connector, so it needs an HTTPS URL that is reachable from the internet.
 
 For a server running locally, bridge it through `mcp-remote` in `claude_desktop_config.json` instead:
 
@@ -183,7 +183,7 @@ In `.cursor/mcp.json`, or `~/.cursor/mcp.json` for every project:
 
 ### From .NET
 
-The MCP SDK's own client, as the tests use it:
+Use the MCP SDK's own client, as the tests do:
 
 <!-- snippet: mcpClientConnect -->
 <a id='snippet-mcpClientConnect'></a>
@@ -212,9 +212,9 @@ var answer = await client.CallToolAsync(
 
 ### Checking it works
 
-Ask the agent something the data answers, such as *"Which active employees are in Engineering?"*. It should call `describe_schema` once, then `query`. If it reports a refusal, the error names what was wrong, and a well-behaved agent corrects the query and asks again. A client that lists no tools is usually one of two things:
+Ask the agent a question the data can answer, such as *"Which active employees are in Engineering?"*. It should call `describe_schema` once, then `query`. If a query is rejected, the error says what was wrong, and a well-behaved agent fixes the query and tries again. If a client lists no tools, the cause is usually one of these two:
 
-- `ScryOptions.Mcp` is still `Off`, so the route is not mapped and answers `404`.
+- `ScryOptions.Mcp` is still `Off`, so the route is not mapped and returns `404`.
 - The endpoint's authorization refused the client (`401` or `403`).
 
 
@@ -222,23 +222,23 @@ Ask the agent something the data answers, such as *"Which active employees are i
 
 | Tool | Access | Does |
 | --- | --- | --- |
-| `describe_schema` | `Read` | Answers the [introspection](explorer.md#introspection) document: sources, types and members, enums and, under `ReadWrite`, commands. Under `Read` the command payloads are left out, so an agent that may not write is not told what writing would look like; the `Can{Command}` capability members stay on their targets, since a reading agent may query them as it queries any other member. |
-| `query` | `Read` | Takes `root` (a source name) and `pipeline` (the operators, as the [wire format](wire-format.md) spells them). Answers the query's response: `kind`, `payload`, `stamp`. |
-| `send_command` | `ReadWrite` | Takes `command` and `payload`. Answers the command's receipt: `Completed` with its `result`, `Failed` with its `error`, or `Pending` with the `id` to ask about. |
-| `command_receipt` | `ReadWrite` | Takes that `id`. Answers the receipt as it stands. Only the caller that sent the command gets an answer. |
-| `capabilities` | `ReadWrite` | Answers the commands this caller's policies allow at all. |
+| `describe_schema` | `Read` | Returns the [introspection](explorer.md#introspection) document: sources, types and members, enums and, under `ReadWrite`, commands. Under `Read` the command payloads are left out, so an agent that cannot write is not shown what a write would look like. The `Can{Command}` capability members stay on their targets, because a read-only agent can query them like any other member. |
+| `query` | `Read` | Takes `root` (a source name) and `pipeline` (the operators, written as in the [wire format](wire-format.md)). Returns the query's response: `kind`, `payload`, `stamp`. |
+| `send_command` | `ReadWrite` | Takes `command` and `payload`. Returns the command's receipt: `Completed` with its `result`, `Failed` with its `error`, or `Pending` with the `id` to check on later. |
+| `command_receipt` | `ReadWrite` | Takes that `id` and returns the receipt in its current state. Only the caller that sent the command gets an answer. |
+| `capabilities` | `ReadWrite` | Returns the commands this caller's policies allow at all. |
 
-Every tool carries MCP's annotations: the read tools say they are read-only, and `send_command` says it writes.
+Every tool carries MCP's annotations: the read tools are marked read-only, and `send_command` is marked as one that writes.
 
 ### Writing a query
 
-An agent writes a query as the JSON the wire carries. That is the same AST a generated client produces from LINQ, read by the same strict reader. The server's MCP instructions and the `query` tool's description teach it enough to start:
+An agent writes a query as wire JSON: the same AST a generated client produces from LINQ, read by the same strict reader. The server's MCP instructions and the `query` tool's description give the agent enough to start:
 
-- the operator, node, function, operator and constant-tag names, read from the wire types themselves, so the text cannot drift from what the server accepts
-- the two spellings of a member path and of a projection member
+- the names of the pipeline operators, nodes, functions, value operators and constant tags, read from the wire types themselves, so the text cannot drift from what the server accepts
+- the two ways to write a member path and a projection member
 - worked examples
 
-For instance, the three active employees first by name, with their department:
+For example, the first three active employees by name, with their department:
 
 ```json
 {
@@ -259,23 +259,25 @@ The agent never sends a version or a schema stamp. It writes against the server 
 
 ### When something is refused
 
-A refusal is an MCP tool error (`isError: true`) whose text is the same `ScryError` an HTTP endpoint answers with, `error` and `code`:
+A rejected call returns an MCP tool error (`isError: true`). Its text is the same `ScryError` an HTTP endpoint returns, with `error` and `code`:
 
-- A query refused for its own shape names what was wrong. Examples are an unknown operator (`WireFormat`) and a member off the allow-list (`Validation`). That is what lets an agent read the error, fix the query and ask again.
-- A command is refused as the command endpoint refuses it: `Forbidden`, `NotFound` (one answer for a target that is absent, hidden or denied), `CommandLimit`, `PayloadTooLarge`.
-- Anything else is the fixed `"Query execution failed."` or `"Command dispatch failed."`, and the real exception goes to the audit trail.
+- A query rejected because of its shape gets an error that names the problem, such as an unknown operator (`WireFormat`) or a member off the allow-list (`Validation`). This lets an agent read the error, fix the query and try again.
+- A command is rejected the same way the command endpoint rejects it: `Forbidden`, `NotFound` (the same answer for a target that is absent, hidden or denied), `CommandLimit`, `PayloadTooLarge`.
+- Any other failure returns the fixed text `"Query execution failed."` or `"Command dispatch failed."`, and the real exception goes to the audit trail.
 
 
 ## Who is asking
 
-The server is stateless. Each tool call is an HTTP request of its own, answered in that request's scope, so everything that decides who is asking works as it does for `MapScry`. That caller is also who the [disclosure audit](disclosure-audit.md), where it is on, records an agent's answers under: the schema it read, and each query's rows.
+The server is stateless. Each tool call is a separate HTTP request, handled in that request's scope, so everything that identifies the caller works as it does for `MapScry`:
 
 - authentication middleware
 - `RequireAuthorization` on what `MapScryMcp` returns
-- a scoped service a middleware fills from the user and a row policy reads
-- `ScryOptions.Caller`, which a command is sent as and asked for again by
+- a scoped service that a middleware fills from the user and a row policy reads
+- `ScryOptions.Caller`, which identifies who sent a command and who may ask about it again
 
-Unlike a hub, where a filter has to fill that scoped service for each call, nothing here needs adapting.
+Where the [disclosure audit](disclosure-audit.md) is on, it records an agent's answers under that same caller: the schema the agent read, and each query's rows.
+
+With a hub, a filter has to fill that scoped service for each call. Over MCP nothing needs adapting.
 
 ```cs
 app.MapScryMcp("/mcp").RequireAuthorization();
@@ -286,6 +288,6 @@ MCP's own authorization is OAuth with bearer tokens. Prefer that to a cookie: a 
 
 ## What it does not do
 
-- **Live queries, streams, batches, attachments.** An agent asks a question and reads an answer. `take` or `page` bounds how much comes back, and `MaxPageSize` caps it regardless.
-- **C#.** The [explorer](explorer.md) compiles LINQ in the browser. The MCP transport accepts only the JSON AST, because compiling an agent's snippet on the server would run code the agent chose, in-process, ahead of every check. See [Security](security.md#ai-agents-over-mcp).
-- **Anything beyond the allow-list.** An agent sees what `describe_schema` lists and nothing else, through the same row policies as its user.
+- **Live queries, streams, batches, attachments.** An agent sends a question and reads one answer. `take` or `page` limits how much comes back, and `MaxPageSize` caps it in any case.
+- **C#.** The [explorer](explorer.md) compiles LINQ in the browser. The MCP transport accepts only the JSON AST, because compiling an agent's snippet on the server would run code of the agent's choosing in the server's process, before any check. See [Security](security.md#ai-agents-over-mcp).
+- **Anything beyond the allow-list.** An agent sees only what `describe_schema` lists, filtered by the same row policies as its user.
