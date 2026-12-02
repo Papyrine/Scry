@@ -249,8 +249,11 @@ jobs:
       - name: Build the package
         run: npm run build -- ${{ env.VERSION_ARGUMENT }}
 
+      # npm pack writes into a folder that exists and makes none, so the folder is made first.
       - name: Pack the package
-        run: npm pack ./dist --pack-destination ../../npm
+        run: |
+          mkdir -p ../../npm
+          npm pack ./dist --pack-destination ../../npm
 
       # Installed from the tarball into a project of its own, where nothing resolves to this tree:
       # its command generates a model, its types check code written against it, its runtime sends
