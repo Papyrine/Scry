@@ -65,6 +65,9 @@ async function open(path: string, prepare?: (page: Page) => Promise<unknown>): P
     page,
     errors,
     async [Symbol.asyncDispose]() {
+      // A test ends once what it reads has arrived, which can leave a request inside a route, such
+      // as a photo's fetch: closing the page fails that route's fetch, which would be unhandled.
+      await page.unrouteAll({ behavior: "ignoreErrors" });
       await page.close();
     }
   };
