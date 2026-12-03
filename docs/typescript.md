@@ -490,7 +490,7 @@ async function showActiveEmployees(): Promise<void> {
       rows.map(_ => [_.name, _.status, _.manager ?? "", _.department ?? ""]));
 }
 ```
-<sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L82-L100' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptQuery' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L82-L102' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptQuery' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Members are read as paths, so `_.manager.name` is the server's `Manager.Name`, and any value read through a navigation can be null. Comparison, logic and arithmetic are written as functions (`eq`, `gt`, `and`, `not`, `add`, `coalesce`, `cond`, `concat`, `isIn` and others), as is every function the wire supports (`startsWith`, `year`, `addDays`, `round`, `toDouble` and others):
@@ -536,7 +536,7 @@ async function showRegions(): Promise<void> {
       rows.map(_ => [_.region, _.total, String(_.count)]));
 }
 ```
-<sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L104-L120' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptGroupBy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L106-L122' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptGroupBy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Terminals that take a condition take it as they do in LINQ:
@@ -550,7 +550,7 @@ async function showActiveCount(): Promise<void> {
   console.log();
 }
 ```
-<sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L123-L129' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptCount' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L125-L131' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptCount' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The types follow the server's rules for a pipeline, so a query the server would reject does not compile: `thenBy` must follow an ordering, a grouped query must project, nothing can filter after a projection, and a terminal's condition must come before any projection. A row's type is inferred from the projection.
@@ -585,7 +585,7 @@ async function showPagesByOffset(): Promise<void> {
   }
 }
 ```
-<sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L193-L212' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptPaging' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L195-L214' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptPaging' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Passing the cursor back resumes after the last row. The server seeks to it instead of counting the rows before it, and a row added or removed earlier on does not shift the pages after it ([Paging](paging.md)):
@@ -613,7 +613,7 @@ async function showPagesByCursor(): Promise<void> {
   }
 }
 ```
-<sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L216-L236' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptKeyset' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L218-L238' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptKeyset' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `page()` with no size uses the server's default page size.
@@ -759,7 +759,7 @@ async function watchOrders(): Promise<void> {
   });
 }
 ```
-<sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L134-L161' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptLive' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L136-L163' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptLive' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A live query can also be read with `for await`. The next answer is not read until the loop asks for it, so a slow reader never builds up a queue of answers. Leaving the loop ends the live query, and so does aborting a signal passed to `live`, which ends the loop with the signal's reason wherever it is waiting ([Cancelling](#cancelling)):
@@ -791,7 +791,7 @@ async function readOrders(): Promise<void> {
   }
 }
 ```
-<sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L166-L190' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptLiveLoop' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L168-L192' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptLiveLoop' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The terminals that return a single value work the same way:
@@ -838,7 +838,7 @@ async function repriceOrder(id: number): Promise<number> {
   }
 }
 ```
-<sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L242-L262' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptCommand' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L244-L264' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptCommand' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `createCommands` takes the object `createScry` returned. Its `send` has one function for each [command](commands.md) in the model, typed by the command's payload and result. Payload values are written the same way as query constants, so a date can be a `Date` or its text, and a `[Flags]` value can be its names. The payload is sent with camel-cased names, and each value in the JSON type the server expects: `long` and `decimal` as numbers, and enums by name. A member the command does not have, or a null for a member that cannot hold one, is rejected before anything is sent.
@@ -912,7 +912,7 @@ async function showPhotos(): Promise<void> {
   writeTable(["Name", "Photo"], rows);
 }
 ```
-<sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L266-L287' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptAttachment' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L268-L289' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptAttachment' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Each row comes back with a handle built from its key. `open()` fetches the content from the attachment endpoint in a request of its own, which the server authorizes again. It returns `null` when the stored value is null, and throws `ScryRequestError` with status 404 when the server will not return the content: a missing row, a row hidden by a policy, and a row the check refuses all get the same answer. The opened content has the content type the member declares, an advisory `length`, the `body` as a stream, and `bytes()` and `blob()`. The content can be read only once, through any one of these.

@@ -81,6 +81,7 @@ async function main(): Promise<number> {
 // Employee, and run through EF Core. A value read through a navigation may be null, and is typed so.
 // begin-snippet: typescriptQuery
 async function showActiveEmployees(): Promise<void> {
+  // begin-snippet: typescriptClientQuery
   const rows = await scry.employee
       .where(_ => _.active)
       .orderBy(_ => _.name)
@@ -92,6 +93,7 @@ async function showActiveEmployees(): Promise<void> {
             department: _.department.name
           }))
       .toList();
+  // end-snippet
 
   writeTable(
       ["Name", "Status", "Manager", "Department"],

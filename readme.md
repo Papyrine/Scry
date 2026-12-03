@@ -53,6 +53,8 @@ flowchart TB
     DLL -. "by path, never referenced" .-> GEN
 ```
 
+The [TypeScript client](docs/typescript.md#generating-the-model) is generated from a description of the same allow-listed surface rather than from the DLL itself. `Scry.Describe` writes that description from the DLL by path during the build, or a running server serves it.
+
 
 ### Run time — a query round-trip
 
@@ -105,6 +107,7 @@ Queries never write. Writes are [commands](docs/commands.md). A command is a cla
 | [Scry.Client](https://nuget.org/packages/Scry.Client/) | Client-side `IQueryable` provider (no EF dependency). Ships the source generator. |
 | [Scry.Server](https://nuget.org/packages/Scry.Server/) | Server-side validation + execution against EF Core. |
 | [Scry.Server.Explorer](https://nuget.org/packages/Scry.Server.Explorer/) | Opt-in, GraphiQL-style query explorer. |
+| [scry-client](https://www.npmjs.com/package/scry-client) | The [TypeScript client](docs/typescript.md), on npm. Generated from the server's description rather than the model DLL, and sends the same requests as `Scry.Client`. |
 | [Scry.Describe](https://nuget.org/packages/Scry.Describe/) | A .NET tool, `scry-describe`, that writes the server's description from the model DLL at build time, for the [TypeScript client](docs/typescript.md#at-build-time). |
 | [Scry.Server.Delta](https://nuget.org/packages/Scry.Server.Delta/) | Opt-in `304 Not Modified`, and a change probe for live queries, backed by [Delta](https://github.com/SimonCropp/Delta). |
 | [Scry.Server.SignalR](https://nuget.org/packages/Scry.Server.SignalR/) | Opt-in: the query surface over a SignalR hub, so many [live queries](docs/live-queries.md) share one connection. |
@@ -266,6 +269,26 @@ employees = await Query
     .ToListAsync();
 ```
 <sup><a href='/samples/Sample.WebClient/Pages/Index.razor.cs#L82-L89' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientQuery' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The [TypeScript client](docs/typescript.md) writes the same query against a model generated from the server's description, and sends the same request:
+
+<!-- snippet: typescriptClientQuery -->
+<a id='snippet-typescriptClientQuery'></a>
+```ts
+const rows = await scry.employee
+    .where(_ => _.active)
+    .orderBy(_ => _.name)
+    .select(_ =>
+        ({
+          name: _.name,
+          status: _.status,
+          manager: _.manager.name,
+          department: _.department.name
+        }))
+    .toList();
+```
+<sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L84-L96' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptClientQuery' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Then send a command and read its outcome:

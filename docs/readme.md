@@ -73,6 +73,7 @@ Sample.Model (EF Core + [Queryable])
 | [Scry.Client](https://nuget.org/packages/Scry.Client/) | Client-side `IQueryable` provider (no EF dependency). Ships the source generator. |
 | [Scry.Server](https://nuget.org/packages/Scry.Server/) | Server-side validation + execution against EF Core. |
 | [Scry.Server.Explorer](https://nuget.org/packages/Scry.Server.Explorer/) | Opt-in query explorer UI. |
+| [scry-client](https://www.npmjs.com/package/scry-client) | The [TypeScript client](typescript.md), on npm. Generated from the server's description rather than the model DLL, and sends the same requests as `Scry.Client`. |
 | [Scry.Describe](https://nuget.org/packages/Scry.Describe/) | A .NET tool, `scry-describe`, that writes the server's description from the model DLL at build time, for the [TypeScript client](typescript.md#at-build-time). |
 | [Scry.Server.Delta](https://nuget.org/packages/Scry.Server.Delta/) | Opt-in `304 Not Modified`, and a change probe for live queries, using Delta for the database's change marker. |
 | [Scry.Server.SignalR](https://nuget.org/packages/Scry.Server.SignalR/) | Opt-in: the query surface over a SignalR hub, so many live queries share one connection. |
@@ -97,6 +98,7 @@ Every package puts its public types in the single `Scry` namespace, so one `usin
 - `Scry.Wire` and `Scry.Client` target both `net10.0` and `net11.0`.
 - `Scry.Annotations` targets `net11.0`, so a model project that references it must target `net11.0` or later.
 - EF Core on the server. The client has no EF dependency, which keeps it small under trimmed Blazor WebAssembly and light in a desktop or console app.
+- The [TypeScript client](typescript.md) (`scry-client`) runs on Node 22 or later, and in any browser a bundler targets.
 
 
 ## Editing these docs
