@@ -351,7 +351,8 @@ jobs:
       - name: Publish to npm
         shell: bash
         run: |
-          tarball=$(ls npm/scry-client-*.tgz)
+          # Spelled from ./, which npm reads as a file: npm/scry-client-….tgz is taken for a GitHub repository.
+          tarball=$(ls ./npm/scry-client-*.tgz)
           version=$(tar -xOzf "$tarball" package/package.json | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version")
           if npm view "scry-client@$version" version > /dev/null 2>&1; then
             echo "scry-client $version is already published."
