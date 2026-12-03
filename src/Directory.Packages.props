@@ -25,16 +25,16 @@
     <!-- Scry.Client.SignalR's one dependency. The server half needs none: a hub is the shared framework's. -->
     <PackageVersion Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.0" />
     <!-- The change backplanes' one dependency each. Nothing else Scry ships references any of them. -->
-    <PackageVersion Include="StackExchange.Redis" Version="3.4.35" />
+    <PackageVersion Include="StackExchange.Redis" Version="3.5.0" />
     <PackageVersion Include="MessagePipe" Version="1.8.2" />
     <PackageVersion Include="NServiceBus" Version="10.2.10" />
     <PackageVersion Include="MassTransit" Version="9.3.0" />
     <PackageVersion Include="Rebus" Version="8.11.0" />
     <PackageVersion Include="Rebus.ServiceProvider" Version="10.8.0" />
-    <PackageVersion Include="WolverineFx" Version="6.66.1" />
+    <PackageVersion Include="WolverineFx" Version="6.67.0" />
     <!-- Core Wolverine no longer compiles handler chains at runtime. The adapter needs neither; the tests
          run in dynamic mode, so they bring the compiler. A host picks this or static codegen itself. -->
-    <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="6.66.1" />
+    <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="6.67.0" />
     <!-- Scry.Server.Mcp's one dependency: the official MCP SDK's streamable-HTTP server. -->
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
     <PackageVersion Include="Delta.EF" Version="10.0.0" />
@@ -83,7 +83,7 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.Scripting" Version="5.3.0" Pinned="true" />
     <PackageVersion Include="Basic.Reference.Assemblies.Net100" Version="1.8.15" />
     <PackageVersion Include="BlazorMonaco" Version="3.5.0" />
-    <PackageVersion Include="TUnit" Version="1.90.0" />
+    <PackageVersion Include="TUnit" Version="1.90.2" />
     <PackageVersion Include="Verify" Version="33.8.0" />
     <PackageVersion Include="Verify.TUnit" Version="33.8.0" />
     <PackageVersion Include="Verify.SourceGenerators" Version="2.5.0" />
@@ -93,6 +93,6 @@
     <PackageVersion Include="MarkdownSnippets.MsBuild" Version="30.0.1" />
     <PackageVersion Include="NaughtyStrings" Version="3.0.0" />
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
-    <PackageVersion Include="DiffEngine" Version="21.2.1" />
+    <PackageVersion Include="DiffEngine" Version="21.2.2" />
   </ItemGroup>
 </Project>
