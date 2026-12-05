@@ -52,7 +52,12 @@ public partial class LiveChrome
         error = null;
         try
         {
-            var outcome = await Transport.Query.Commands.RepriceOrder(new() {Id = 1});
+            var outcome = await Transport.Query.Commands
+                .RepriceOrder(
+                    new()
+                    {
+                        Id = 1
+                    });
             if (outcome.Status is ScryCommandStatus.Failed or ScryCommandStatus.Unknown)
             {
                 error = outcome.Error;

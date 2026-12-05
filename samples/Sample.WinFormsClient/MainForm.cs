@@ -191,7 +191,13 @@ sealed class MainForm : Form
 
         try
         {
-            var outcome = await query.Commands.RenameEmployee(new() {Id = row.Id, Name = renameTo.Text});
+            var outcome = await query.Commands
+                .RenameEmployee(
+                    new()
+                    {
+                        Id = row.Id,
+                        Name = renameTo.Text
+                    });
             status.Text = outcome.Status switch
             {
                 ScryCommandStatus.Completed => $"Renamed {row.Name} to {renameTo.Text}.",

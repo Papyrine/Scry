@@ -94,15 +94,35 @@ public partial class Commands :
 
     // begin-snippet: commandsPageSend
     Task Delete(EmployeeRow row) =>
-        Send(() => Query.Commands.DeleteEmployee(new() {Id = row.Id}), $"Deleted {row.Name}.");
+        Send(() => Query.Commands
+                .DeleteEmployee(
+                new()
+                {
+                    Id = row.Id
+                }),
+            $"Deleted {row.Name}.");
 
     Task Rename(EmployeeRow row) =>
-        Send(() => Query.Commands.RenameEmployee(new() {Id = row.Id, Name = renameTo}), $"Renamed {row.Name} to {renameTo}.");
+        Send(() => Query.Commands
+                .RenameEmployee(
+                    new()
+                    {
+                        Id = row.Id,
+                        Name = renameTo
+                    }),
+            $"Renamed {row.Name} to {renameTo}.");
 
     Task SetActive(EmployeeRow row)
     {
         var done = row.Active ? $"Deactivated {row.Name}." : $"Reactivated {row.Name}.";
-        return Send(() => Query.Commands.SetEmployeeActive(new() {Id = row.Id, Active = !row.Active}), done);
+        return Send(() => Query.Commands
+            .SetEmployeeActive(
+                new()
+                {
+                    Id = row.Id,
+                    Active = !row.Active
+                }),
+            done);
     }
 
     // The typed outcome: the new row's id, read off the result the handler answered with.
@@ -112,7 +132,14 @@ public partial class Commands :
         return Send(
             async () =>
             {
-                var hired = await Query.Commands.CreateEmployee(new() {Name = name, DepartmentId = 1, Status = Status.FullTime});
+                var hired = await Query.Commands
+                    .CreateEmployee(
+                        new()
+                        {
+                            Name = name,
+                            DepartmentId = 1,
+                            Status = Status.FullTime
+                        });
                 if (hired.Status == ScryCommandStatus.Completed)
                 {
                     status = $"Hired {name} as #{hired.Value.Id}.";

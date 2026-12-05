@@ -137,7 +137,13 @@ public partial class MainWindow
 
             try
             {
-                var outcome = await query.Commands.RenameEmployee(new() {Id = row.Id, Name = name()});
+                var outcome = await query.Commands
+                    .RenameEmployee(
+                        new()
+                        {
+                            Id = row.Id,
+                            Name = name()
+                        });
                 report(
                     outcome.Status switch
                     {

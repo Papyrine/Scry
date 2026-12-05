@@ -31,7 +31,7 @@ public sealed class DisclosureHost :
     {
         // The instance Sample.DisclosureServer builds its database in — named here as the server
         // names it, by asking the same thing the same question — and the name this launch gave it.
-        var instance = EfLocalDb.Storage.FromSuffix<Sample.Model.SampleContext>("Disclosure").Name;
+        var instance = Storage.FromSuffix<Sample.Model.SampleContext>("Disclosure").Name;
         var builder = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder
         {
             DataSource = $@"(LocalDb)\{instance}",
