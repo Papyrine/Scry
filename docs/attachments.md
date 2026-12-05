@@ -2,6 +2,29 @@
 
 A `byte[]` marked [`[Attachment]`](annotations.md#attachment) is a **claim check**. A query does not return the bytes. Instead, each row comes back with a handle that carries the row's key, and the handle fetches the bytes on demand through a separate endpoint.
 
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Server
+    participant Db as Database
+
+    Client->>Server: a query over Contract
+    Server->>Db: reads the rows, leaving Document out
+    Db-->>Server: rows
+    Server-->>Client: the rows, each with its key
+    Note over Client: each row gets a handle<br/>holding the source, member and key
+    Note over Client: later, and only for the rows that need it
+    Client->>Server: POST {pattern}/attachment with the handle's three values
+    Note over Server: the attachment policy decides,<br/>before any database read
+    alt refused
+        Server-->>Client: 404
+    else allowed
+        Server->>Db: reads Document by key, through the row policy
+        Db-->>Server: the bytes, null, or no row
+        Server-->>Client: 200 with the bytes, 204 for null, 404 for no row
+    end
+```
+
 The point is to reduce what a query costs. A document or a full-size image sent with every row adds its cost to every row, whether or not anything looks at it. An attachment defers that cost until the value is actually needed, and pays it only for the rows that need it.
 
 Its sibling, [`[BinaryTransfer]`](annotations.md#binarytransfer), makes the opposite trade: the value is still sent with the row, and only its encoding improves. The [comparison table](annotations.md#attachment) summarizes when to use which.
