@@ -41,5 +41,5 @@ public sealed class MaskedAttribute<TPolicy> :
     Attribute,
     IMasked
 {
-    Type? IMasked.Policy => typeof(TPolicy);
+    Type IMasked.Policy => typeof(TPolicy);
 }
