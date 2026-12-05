@@ -16,6 +16,7 @@ static class MetadataModelReader
     const string binaryTransferAttribute = "Scry.BinaryTransferAttribute";
     const string keyAttribute = "System.ComponentModel.DataAnnotations.KeyAttribute";
     const string sensitiveAttribute = "Scry.SensitiveAttribute";
+    const string maskedAttribute = "Scry.MaskedAttribute";
     const string flagsAttribute = "System.FlagsAttribute";
     const string commandAttribute = "Scry.CommandAttribute";
     const string nullableAttribute = "System.Runtime.CompilerServices.NullableAttribute";
@@ -993,6 +994,11 @@ static class MetadataModelReader
             }
 
             var info = classified ?? new("", "", NeedsNullDefault: false);
+            if (HasAttribute(reader, attributes, maskedAttribute))
+            {
+                info = Masked(info);
+            }
+
             properties.Add(
                 info with
                 {
@@ -1007,6 +1013,26 @@ static class MetadataModelReader
         }
 
         return properties.ToImmutable();
+    }
+
+    // A [Masked] member reads as null wherever its policy hides it, so a value type that is never null
+    // is generated as its nullable, to hold that null. A reference, a navigation and a collection can
+    // already say there is nothing, and are generated as they are. Mirrors Schema.DescribeShape.
+    static PropertyInfo Masked(PropertyInfo info)
+    {
+        if (info.IsNavigation ||
+            info.IsCollection ||
+            info.NeedsNullDefault ||
+            info.TypeDisplay.Length == 0 ||
+            info.TypeDisplay[info.TypeDisplay.Length - 1] == '?')
+        {
+            return info;
+        }
+
+        return info with
+        {
+            TypeDisplay = info.TypeDisplay + "?"
+        };
     }
 
     // A member an opted-in base already declares is the base model's, inherited by the derived model

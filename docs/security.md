@@ -390,6 +390,10 @@ Decisions are made over the raw source, not through the source's other policies,
 
 An [`IAttachmentPolicy<T>`](attachments.md#security) applies the same idea to a value that no query returns. The server refuses to start if a source exposes an `[Attachment]` without one. The fetch endpoint is reached by row key rather than through a composed query, so the allow-list, which guards everything else, does not cover it. The row is still resolved through its source's row policies, so both kinds of policy apply, and a refusal looks exactly like a row that never existed.
 
+#### Masked members
+
+`[QueryIgnore]` decides a column for everyone. A [masked member](masking.md) is decided per caller and per row, by an `IMaskPolicy<T>` whose condition is read in the database. Where it does not hold, the member reads as null: a navigation as no row, a collection as no elements. The rewrite is made where every rooted member path is rebound, so it holds in a predicate, an ordering, a group or join key, a membership test and an aggregate, as well as in a projection leaf. A filter cannot be run once per guess to read a masked value a bit at a time, because the filter reads the masked value too. A condition the database cannot call true hides the member, so the mask fails closed, and a context that cannot ask the policy shows it nowhere. The marking is the model's: a host can choose a marked member's policy, and cannot mask an unmarked one, since a client is generated with room for the null only where the model says so. A key, an attachment and a complex member cannot be masked, and a marked member with no policy refuses to start.
+
 
 ### 6. Resource limits
 
@@ -688,8 +692,6 @@ app.MapScry("/api/query")
 
 **Retry, order, or deduplicate commands.** Resending a refused command is up to the caller. A command whose outcome is `Unknown` may have run. Nothing orders two commands carried over a bus. A client that must not apply a command twice should say so in the command, with an idempotency key its handler checks, rather than relying on the transport.
 
-**Column-level authorization per user.** `[QueryIgnore]` is static: a column is exposed or it is not. There is no per-caller column masking. Expose a view containing only the permitted columns instead.
-
 **Trusting a request header.** A row policy can read the call's headers from `ScryPolicyContext.RequestHeaders`, and the client can attach headers [per query](querying.md#headers). The client chooses every one of them, so they are all attacker-controlled. A policy that scopes rows by `X-Tenant` scopes nothing, because an attacker can send a different `X-Tenant`. Headers are hints only: correlation ids, trace ids, a client build. Identity and tenancy come from the authenticated principal, resolved through `context.Services`.
 
 **Auditing, by default.** Nothing is recorded until something subscribes, and what was sent is not recorded at all until a host turns on the [disclosure audit](#the-disclosure-audit). The hooks exist: every query is reported, with its full request AST and outcome, to any registered [`IScryAuditor`](observability.md#the-audit-hook), alongside [traces and metrics](observability.md). But turning them on, and alerting on rejections, is deployment work.
@@ -706,6 +708,7 @@ app.MapScry("/api/query")
 - [ ] Every `[Queryable]` type is intended to be client-readable, and its exposed properties have been reviewed.
 - [ ] Sensitive columns carry `[QueryIgnore]`, including newly added ones.
 - [ ] Multi-tenant sources have a row policy.
+- [ ] A column only some callers may read is `[Masked]` with a policy that decides by the authenticated principal, not merely one that returns true, and not left to the client to blank out.
 - [ ] A policy meant to cover a hierarchy is attached to the base, not only to a subclass, because a policy does not filter upwards.
 - [ ] Every `[Attachment]` has a policy that authorizes the caller, not merely one that returns true.
 - [ ] No row policy scopes rows by a request header, since the client chooses those. Nor does a cached policy's `ScopeKey`, which selects a whole set of decisions.

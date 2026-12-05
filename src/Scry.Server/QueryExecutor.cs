@@ -502,6 +502,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
             Reads(planner, name);
             return ResolveSource(name, db, scope);
         };
+        var policyContext = new ScryPolicyContext(scope.Services, db, scope.RequestHeaders, scope.ResponseHeaders);
         var builder = new ExpressionBuilder(
             schema,
             options,
@@ -518,8 +519,10 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
                 },
                 buildOnly ? null : probes),
             // Decides each command's capability once for this call, however often the query reads it.
-            new(schema, new(scope.Services, db, scope.RequestHeaders, scope.ResponseHeaders), options.DefaultRefusal),
-            planner);
+            new(schema, policyContext, options.DefaultRefusal),
+            planner,
+            // Asks each mask policy once for this call, however many members it decides.
+            new(policyContext));
 
         var query = source.Resolve(db, scope.Services);
         query = ApplyPolicy(query, source, db, scope);
@@ -1848,9 +1851,12 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         // over a key the seek predicate cannot compare would be issued whole and fault on its return.
         foreach (var (key, _) in orderings)
         {
+            // A masked member reads as null where it is hidden, whatever its column says, so it is no
+            // total order to seek over.
             if (key is not MemberNode { Path: [var single] } ||
                 !meta.Members.TryGetValue(single, out var ordered) ||
                 ordered.Kind != MemberKind.Scalar ||
+                ordered.Masked ||
                 !(poco ? ordered.DeclaredNotNull : IsNonNullableScalar(db, elementType, single)) ||
                 !ExpressionBuilder.CanSeek(ordered.Type))
             {

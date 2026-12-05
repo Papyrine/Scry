@@ -188,6 +188,92 @@ public class Callback
 }
 
 /// <summary>
+/// A contractor's engagement through an agency, whose pay a caller reads only for the agency its
+/// <see cref="PayDesk"/> holds: every kind of member masked — a value, a reference, a navigation, a
+/// collection of rows and a collection of values — by one policy.
+/// </summary>
+[Queryable]
+public class Engagement
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public string Agency { get; set; } = "";
+
+    // begin-snippet: maskedMembers
+    [Masked(typeof(PayPolicy))]
+    public decimal Rate { get; set; }
+
+    [Masked(typeof(PayPolicy))]
+    public string? BankAccount { get; set; }
+    // end-snippet
+
+    public int? DepartmentId { get; set; }
+
+    [Masked(typeof(PayPolicy))]
+    public Department? Department { get; set; }
+
+    [Masked(typeof(PayPolicy))]
+    [QueryableCollection]
+    public List<Timesheet> Timesheets { get; set; } = [];
+
+    [Masked(typeof(PayPolicy))]
+    [QueryableCollection]
+    public List<string> Allowances { get; set; } = [];
+
+    // Masked like the others, unless a host attaches OpenGradePolicy in place of the attribute's.
+    [Masked(typeof(PayPolicy))]
+    public int Grade { get; set; }
+}
+
+/// <summary>A week's hours billed against an <see cref="Engagement"/>.</summary>
+[Queryable]
+public class Timesheet
+{
+    public int Id { get; set; }
+    public int EngagementId { get; set; }
+    public decimal Hours { get; set; }
+}
+
+/// <summary>
+/// The agency whose pay a caller may read, which a test puts in the call's services as an app puts the
+/// caller's own grants there: what <see cref="PayPolicy"/> decides from.
+/// </summary>
+public sealed class PayDesk
+{
+    public string Agency { get; init; } = "";
+}
+
+// begin-snippet: maskPolicy
+public sealed class PayPolicy :
+    IMaskPolicy<Engagement>
+{
+    // A caller with no desk reads no pay at all; one with a desk reads the pay of its own agency's
+    // engagements, the agency captured into the expression so it is bound for this call.
+    public Expression<Func<Engagement, bool>> Visible(ScryPolicyContext context)
+    {
+        if (context.Services.GetService<PayDesk>() is not { } desk)
+        {
+            return _ => false;
+        }
+
+        var agency = desk.Agency;
+        return _ => _.Agency == agency;
+    }
+}
+// end-snippet
+
+/// <summary>
+/// Shows <see cref="Engagement.Grade"/> to every caller, where a host attaches it in place of the
+/// attribute's policy.
+/// </summary>
+public sealed class OpenGradePolicy :
+    IMaskPolicy<Engagement>
+{
+    public Expression<Func<Engagement, bool>> Visible(ScryPolicyContext context) =>
+        _ => true;
+}
+
+/// <summary>
 /// A complex value type mapped to JSON. Opted in with [QueryableComplex]: reachable only by
 /// traversing from <see cref="Employee"/> (e.g. Address.City), never as a root source. Zip is hidden.
 /// </summary>
@@ -952,6 +1038,8 @@ public sealed class TestContext(DbContextOptions<TestContext> options) :
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<Sitting> Sittings => Set<Sitting>();
     public DbSet<Callback> Callbacks => Set<Callback>();
+    public DbSet<Engagement> Engagements => Set<Engagement>();
+    public DbSet<Timesheet> Timesheets => Set<Timesheet>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder builder) =>
         builder.Properties<decimal>().HavePrecision(18, 2);
@@ -1327,6 +1415,59 @@ public sealed class TestContext(DbContextOptions<TestContext> options) :
                 Url = "https://example.com/moved",
                 Status = HttpStatusCode.Found,
                 Retry = null
+            });
+
+        // Two agencies, so a caller holding one reads half the pay. Linus has no department, no bank
+        // account and no timesheets, so a hidden value and an absent one are both seen.
+        context.Engagements.AddRange(
+            new()
+            {
+                Name = "Ada",
+                Agency = "Acme",
+                Rate = 120.50m,
+                BankAccount = "111",
+                Department = engineering,
+                Timesheets =
+                [
+                    new()
+                    {
+                        Hours = 8
+                    },
+                    new()
+                    {
+                        Hours = 7.5m
+                    }
+                ],
+                Allowances = ["Travel", "Meals"],
+                Grade = 3
+            },
+            new()
+            {
+                Name = "Grace",
+                Agency = "Bolt",
+                Rate = 95,
+                BankAccount = "222",
+                Department = sales,
+                Timesheets =
+                [
+                    new()
+                    {
+                        Hours = 6
+                    }
+                ],
+                Allowances = ["Phone"],
+                Grade = 2
+            },
+            new()
+            {
+                Name = "Linus",
+                Agency = "Acme",
+                Rate = 80,
+                BankAccount = null,
+                Department = null,
+                Timesheets = [],
+                Allowances = [],
+                Grade = 1
             });
 
         context.Assets.AddRange(

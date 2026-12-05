@@ -84,14 +84,15 @@ sealed partial class Schema
 
     /// <summary>
     /// The sources whose rows may depend on who asked, each with why: one carrying a row or
-    /// attachment policy, one carrying a capability a command policy decides, and a POCO source
-    /// supplied by a factory, which is given the request's services. Ordered by name so a startup
-    /// message names the same one every run.
+    /// attachment policy, one carrying a capability a command policy decides, one that can read a
+    /// masked member, and a POCO source supplied by a factory, which is given the request's services.
+    /// Ordered by name so a startup message names the same one every run.
     /// </summary>
     internal IEnumerable<CallerDependence> CallerDependentSources
     {
         get
         {
+            var masked = ReachingMasks();
             foreach (var source in sources.Values.OrderBy(_ => _.Name, StringComparer.Ordinal))
             {
                 if (source.Policies.Count > 0 ||
@@ -102,6 +103,10 @@ sealed partial class Schema
                 else if (CarriesPoliciedCapability(source))
                 {
                     yield return new(source.Name, "carries a capability decided by a command policy, so its rows depend on who asked", Hint: null);
+                }
+                else if (masked.Contains(source.ClrType))
+                {
+                    yield return new(source.Name, "reads a masked member, whose value depends on who asked", Hint: null);
                 }
                 else if (source.FactorySupplied)
                 {
@@ -446,7 +451,19 @@ sealed partial class Schema
 
         // A non-nullable reference-type scalar needs ' = null!;' to satisfy nullable analysis, matching
         // the generator.
-        return new(member.Name, shape, NeedsNullDefault: shape is "string" or "byte[]", IsNavigation: false);
+        var reference = shape is "string" or "byte[]";
+
+        // A masked value reads as null wherever its policy hides it, so one of a value type that is
+        // never null is described as its nullable, to hold that null. Mirrors
+        // MetadataModelReader.Masked.
+        if (member.Masked &&
+            !reference &&
+            !shape.EndsWith('?'))
+        {
+            shape += "?";
+        }
+
+        return new(member.Name, shape, NeedsNullDefault: reference, IsNavigation: false);
     }
 
     /// <summary>
@@ -773,6 +790,9 @@ sealed partial class Schema
         // source and is bound to its key — and which add their capability members to the types above
         // before anything describes, stamps, or walks them.
         BuildCommands(schema, options);
+
+        // Pass 2d: the policy behind each masked member, which needs every type's members and keys.
+        BuildMasks(schema, options);
 
         // A model read from the wrong assembly finds nothing to refuse, and would start serving an empty
         // schema: every query an unknown source, every client stale. The usual cause is annotated types
@@ -1838,7 +1858,8 @@ sealed partial class Schema
         typeof(SensitiveAttribute),
         typeof(AttachmentAttribute),
         typeof(QueryableCollectionAttribute),
-        typeof(KeyAttribute)
+        typeof(KeyAttribute),
+        typeof(MaskedAttribute)
     ];
 
     /// <summary>

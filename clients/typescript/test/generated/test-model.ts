@@ -247,6 +247,31 @@ export interface EmployeeRow {
   avatar: Uint8Array;
 }
 
+/** Engagement, as a query reads it. */
+export interface EngagementQuery {
+  readonly id: scry.Expr<number>;
+  readonly name: scry.Expr<string>;
+  readonly agency: scry.Expr<string>;
+  readonly rate: scry.Expr<scry.Decimal | null>;
+  readonly bankAccount: scry.Expr<string>;
+  readonly departmentId: scry.Expr<number | null>;
+  readonly department: scry.Optional<DepartmentQuery>;
+  readonly timesheets: scry.Collection<TimesheetQuery, TimesheetRow>;
+  readonly allowances: scry.Collection<scry.Expr<string>>;
+  readonly grade: scry.Expr<number | null>;
+}
+
+/** Engagement, as a row comes back from a query that projects nothing. */
+export interface EngagementRow {
+  id: number;
+  name: string;
+  agency: string;
+  rate: scry.Decimal | null;
+  bankAccount: string;
+  departmentId: number | null;
+  grade: number | null;
+}
+
 /** Fleet, as a query reads it. */
 export interface FleetQuery {
   readonly id: scry.Expr<number>;
@@ -508,6 +533,20 @@ export interface TicketRow {
   token: scry.Guid;
 }
 
+/** Timesheet, as a query reads it. */
+export interface TimesheetQuery {
+  readonly id: scry.Expr<number>;
+  readonly engagementId: scry.Expr<number>;
+  readonly hours: scry.Expr<scry.Decimal>;
+}
+
+/** Timesheet, as a row comes back from a query that projects nothing. */
+export interface TimesheetRow {
+  id: number;
+  engagementId: number;
+  hours: scry.Decimal;
+}
+
 /** Vehicle, as a query reads it. */
 export interface VehicleQuery extends AssetQuery {
   readonly wheels: scry.Expr<number>;
@@ -552,6 +591,7 @@ export interface Sources {
   readonly department: scry.SourceTypes<DepartmentQuery, DepartmentRow>;
   readonly departmentHeadcount: scry.SourceTypes<DepartmentHeadcountQuery, DepartmentHeadcountRow>;
   readonly employee: scry.SourceTypes<EmployeeQuery, EmployeeRow>;
+  readonly engagement: scry.SourceTypes<EngagementQuery, EngagementRow>;
   readonly fleet: scry.SourceTypes<FleetQuery, FleetRow>;
   readonly heavyPress: scry.SourceTypes<HeavyPressQuery, HeavyPressRow>;
   readonly holiday: scry.SourceTypes<HolidayQuery, HolidayRow>;
@@ -569,6 +609,7 @@ export interface Sources {
   readonly signedContract: scry.SourceTypes<SignedContractQuery, SignedContractRow>;
   readonly sitting: scry.SourceTypes<SittingQuery, SittingRow>;
   readonly ticket: scry.SourceTypes<TicketQuery, TicketRow>;
+  readonly timesheet: scry.SourceTypes<TimesheetQuery, TimesheetRow>;
   readonly vehicle: scry.SourceTypes<VehicleQuery, VehicleRow>;
   readonly yard: scry.SourceTypes<YardQuery, YardRow>;
 }
@@ -662,6 +703,11 @@ export const schema = {
       "kind": "Entity",
       "model": "EmployeeQueryModel"
     },
+    "engagement": {
+      "name": "Engagement",
+      "kind": "Entity",
+      "model": "EngagementQueryModel"
+    },
     "fleet": {
       "name": "Fleet",
       "kind": "Entity",
@@ -742,6 +788,11 @@ export const schema = {
       "name": "Ticket",
       "kind": "Entity",
       "model": "TicketQueryModel"
+    },
+    "timesheet": {
+      "name": "Timesheet",
+      "kind": "Entity",
+      "model": "TimesheetQueryModel"
     },
     "vehicle": {
       "name": "Vehicle",
@@ -1148,6 +1199,113 @@ export const schema = {
           "shape": {
             "kind": "navigation",
             "model": "WorkstationQueryModel"
+          }
+        }
+      }
+    },
+    "EngagementQueryModel": {
+      "defaultProjection": [
+        "Id",
+        "Name",
+        "Agency",
+        "Rate",
+        "BankAccount",
+        "DepartmentId",
+        "Grade"
+      ],
+      "members": {
+        "agency": {
+          "name": "Agency",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": false
+          }
+        },
+        "allowances": {
+          "name": "Allowances",
+          "shape": {
+            "kind": "values",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": false
+          }
+        },
+        "bankAccount": {
+          "name": "BankAccount",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": false
+          }
+        },
+        "department": {
+          "name": "Department",
+          "shape": {
+            "kind": "navigation",
+            "model": "DepartmentQueryModel"
+          }
+        },
+        "departmentId": {
+          "name": "DepartmentId",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "int"
+            },
+            "nullable": true
+          }
+        },
+        "grade": {
+          "name": "Grade",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "int"
+            },
+            "nullable": true
+          }
+        },
+        "id": {
+          "name": "Id",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "int"
+            },
+            "nullable": false
+          }
+        },
+        "name": {
+          "name": "Name",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": false
+          }
+        },
+        "rate": {
+          "name": "Rate",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "decimal"
+            },
+            "nullable": true
+          }
+        },
+        "timesheets": {
+          "name": "Timesheets",
+          "shape": {
+            "kind": "rows",
+            "model": "TimesheetQueryModel"
           }
         }
       }
@@ -1998,6 +2156,45 @@ export const schema = {
             "kind": "value",
             "value": {
               "scalar": "Guid"
+            },
+            "nullable": false
+          }
+        }
+      }
+    },
+    "TimesheetQueryModel": {
+      "defaultProjection": [
+        "Id",
+        "EngagementId",
+        "Hours"
+      ],
+      "members": {
+        "engagementId": {
+          "name": "EngagementId",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "int"
+            },
+            "nullable": false
+          }
+        },
+        "hours": {
+          "name": "Hours",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "decimal"
+            },
+            "nullable": false
+          }
+        },
+        "id": {
+          "name": "Id",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "int"
             },
             "nullable": false
           }

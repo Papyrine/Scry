@@ -43,6 +43,12 @@ sealed class DisclosurePlanner(Schema schema, Func<IModel> model, ScryDisclosure
         /// source by the types read.
         /// </summary>
         public bool SourceLeft { get; init; }
+
+        /// <summary>
+        /// Set beyond a masked navigation: the condition the row is shown under, for the caller asking.
+        /// Where it does not hold, everything read of the row reads as null, so the row is named nowhere.
+        /// </summary>
+        public Expression? Shown { get; init; }
     }
 
     HashSet<ScryDisclosureField> fields = [];
@@ -250,7 +256,8 @@ sealed class DisclosurePlanner(Schema schema, Func<IModel> model, ScryDisclosure
                     new(SourceName(member.Target), Prefix: "", Via(origin.Via, member.Name), origin.Rooted, value)
                     {
                         Left = origin.Left,
-                        SourceLeft = settings.Excludes(member.Target)
+                        SourceLeft = settings.Excludes(member.Target),
+                        Shown = origin.Shown
                     });
             }
 
@@ -335,6 +342,25 @@ sealed class DisclosurePlanner(Schema schema, Func<IModel> model, ScryDisclosure
     {
         origins[value] = origin;
         return origin;
+    }
+
+    /// <summary>
+    /// Says the member just stepped onto, read as <paramref name="value"/>, is masked and shown only
+    /// where <paramref name="shown"/> holds: a row reached through it is named only there, its key read
+    /// as none elsewhere, as the row a policy hides is. Found again by a nested projection reading on.
+    /// </summary>
+    public Origin Masked(Origin origin, Expression value, Expression shown)
+    {
+        var masked = origin with
+        {
+            Shown = origin.Shown is { } outer ? Expression.AndAlso(outer, shown) : shown
+        };
+        if (origins.ContainsKey(value))
+        {
+            origins[value] = masked;
+        }
+
+        return masked;
     }
 
     /// <summary>Carries an origin over to an expression that stands for the same value, widened.</summary>
@@ -490,9 +516,24 @@ sealed class DisclosurePlanner(Schema schema, Func<IModel> model, ScryDisclosure
             return;
         }
 
-        // Able to carry a null: a navigation that leads nowhere, or to a row a policy hides, reads
-        // as no key, and no key is recorded as no row.
-        reached.Add((SourceName(origin.Row.Type), origin.Via, [.. key.Select(_ => Widened(Expression.Property(origin.Row, _)))], Version(origin.Row, widen: true)));
+        // Able to carry a null: a navigation that leads nowhere, or to a row a policy hides or a mask
+        // keeps from this caller, reads as no key, and no key is recorded as no row.
+        reached.Add(
+            (
+                SourceName(origin.Row.Type),
+                origin.Via,
+                [.. key.Select(_ => ShownOnly(Widened(Expression.Property(origin.Row, _)), origin.Shown))],
+                Version(origin.Row, widen: true) is { } version ? ShownOnly(version, origin.Shown) : null));
+    }
+
+    static Expression ShownOnly(Expression value, Expression? shown)
+    {
+        if (shown is null)
+        {
+            return value;
+        }
+
+        return Masking.ShownOnly(value, shown);
     }
 
     /// <summary>

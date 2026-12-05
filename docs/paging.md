@@ -83,7 +83,7 @@ A correct keyset seek needs a **total order over non-null, comparable keys**. Th
 
 1. The source has a **key** to break ties with. For an entity, that is its primary key. For a [`[QueryablePoco]`](annotations.md), it is the key derived the same way as for an attachment: a `[Key]` member, or one named `Id` or `{Type}Id`, which has to be unique among the rows the host supplies. A view has no key.
 2. The client supplied **≥ 1 `OrderBy`**, and it is the **trailing** restricting operator: no `Where`, `Skip`, or `Take` comes after it. (A `Skip` or `Take` anywhere means the client intends offset paging.)
-3. Every client ordering key is a **single-segment scalar member** that is **non-nullable**. For an entity, nullability is what EF reports. For a POCO, it is what the CLR declaration says: a value type that is not `Nullable<T>`, or a reference type that the nullable annotations declare not null.
+3. Every client ordering key is a **single-segment scalar member** that is **non-nullable** and not [masked](masking.md), since a masked member reads as null wherever it is hidden. For an entity, nullability is what EF reports. For a POCO, it is what the CLR declaration says: a value type that is not `Nullable<T>`, or a reference type that the nullable annotations declare not null.
 
 When a query is not seek-safe, the response falls back to offset paging: `Cursor` is null and the caller moves forward with `Skip`. A cursor passed to a query that is not seek-safe is rejected with a `400`. This deliberately avoids the correctness problems of seeking over NULL ordering and navigation paths, where a naive `>`/`<` seek would skip or duplicate rows, while still covering the common case: filter, then sort by stable columns.
 

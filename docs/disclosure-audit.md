@@ -446,7 +446,7 @@ A projection often leaves out the primary key, but the record must say which row
 - The EF model decides whether a type has a key: the schema still treats a type mapped with a fluent `HasNoKey` as an entity. So the startup check for an unkeyed source runs against the EF model.
 - A key is read only for a path rooted at the row. A key read inside a subquery's element belongs to no row of the result.
 - An attachment's key and a command's key are put into the key's own property order before being recorded, so a composite key matches the one a query recorded.
-- A reference navigation's key is read through the same rewrite as member reads, so a target hidden by a policy gives null and no entity ref. Rows filtered out by a root policy never reach a writer at all.
+- A reference navigation's key is read through the same rewrite as member reads, so a target hidden by a policy gives null and no entity ref. So does one hidden from the caller by a [masked](masking.md) navigation, whose values were sent as nulls. Rows filtered out by a root policy never reach a writer at all.
 - The source recorded is the wire name of the topmost opted-in type in the hierarchy, so a row read as `Vehicle` and looked up as `Asset` is the same row. An owned or complex type is part of its owner's row and gets no ref of its own.
 
 What each query shape records:

@@ -400,6 +400,11 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
       Model: EmployeeQueryModel
     },
     {
+      Name: Engagement,
+      Kind: Entity,
+      Model: EngagementQueryModel
+    },
+    {
       Name: Fleet,
       Kind: Entity,
       Model: FleetQueryModel
@@ -479,6 +484,11 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
       Name: Ticket,
       Kind: Entity,
       Model: TicketQueryModel
+    },
+    {
+      Name: Timesheet,
+      Kind: Entity,
+      Model: TimesheetQueryModel
     },
     {
       Name: Vehicle,
@@ -922,6 +932,124 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
         Address,
         PreviousAddresses,
         Workstation
+      ],
+      IsSensitive: false
+    },
+    {
+      Model: EngagementQueryModel,
+      Members: [
+        {
+          Name: Agency,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Allowances,
+          TypeDisplay: global::System.Collections.Generic.IReadOnlyList<string>,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: true,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: BankAccount,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Department,
+          TypeDisplay: DepartmentQueryModel?,
+          NeedsNullDefault: false,
+          IsNavigation: true,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: DepartmentId,
+          TypeDisplay: int?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Grade,
+          TypeDisplay: int?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Id,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Name,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Rate,
+          TypeDisplay: decimal?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Timesheets,
+          TypeDisplay: global::System.Collections.Generic.IReadOnlyList<TimesheetQueryModel>,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: true,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        }
+      ],
+      Declared: [
+        Id,
+        Name,
+        Agency,
+        Rate,
+        BankAccount,
+        DepartmentId,
+        Department,
+        Timesheets,
+        Allowances,
+        Grade
       ],
       IsSensitive: false
     },
@@ -1814,6 +1942,47 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
       IsSensitive: false
     },
     {
+      Model: TimesheetQueryModel,
+      Members: [
+        {
+          Name: EngagementId,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Hours,
+          TypeDisplay: decimal,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Id,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        }
+      ],
+      Declared: [
+        Id,
+        EngagementId,
+        Hours
+      ],
+      IsSensitive: false
+    },
+    {
       Model: VehicleQueryModel,
       Members: [
         {
@@ -2065,10 +2234,10 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
   QueryEndpoint: /api/query,
   QueryUrlLimit: 4096,
   SqlPreview: false,
-  SchemaStamp: -cb5e7-aGdt6JCwS
+  SchemaStamp: YdQJRtdY6X9c1b0-
 }
 ```
-<sup><a href='/src/Scry.Tests/IntrospectionTests.Describe.verified.txt#L1-L1712' title='Snippet source file'>snippet source</a> | <a href='#snippet-IntrospectionTests.Describe.verified.txt' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/IntrospectionTests.Describe.verified.txt#L1-L1881' title='Snippet source file'>snippet source</a> | <a href='#snippet-IntrospectionTests.Describe.verified.txt' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The contract carries only what tooling needs: source names and kinds, the generated model names, member names with the exact C# type spelling the source generator would emit, and the re-emitted enums. It carries **no** policies, resolvers, connection details, or CLR internals.

@@ -6,6 +6,9 @@
 /// </summary>
 public class StartupRefusalTests
 {
+    // A mask policy for the A each masked case declares, which shows everything.
+    const string maskPolicy = "public sealed class P : IMaskPolicy<A> { public System.Linq.Expressions.Expression<Func<A, bool>> Visible(ScryPolicyContext c) => _ => true; }";
+
     [Test]
     [Arguments(
         "[Queryable] public class A { public int Id { get; set; } [Attachment] public string Doc { get; set; } = \"\"; }",
@@ -31,6 +34,30 @@ public class StartupRefusalTests
         "[Queryable] public class A { public int Id { get; set; } [Attachment] public byte[]? Doc { get; set; } }",
         "attachment",
         DisplayName = "an attachment with no policy to authorize it")]
+    [Arguments(
+        "[Queryable] public class A { public int Id { get; set; } [Masked] public int Grade { get; set; } }",
+        "'A.Grade' is [Masked] with no mask policy",
+        DisplayName = "a masked member with no policy")]
+    [Arguments(
+        "[Queryable] public class A { [Masked(typeof(P))] public int Id { get; set; } } " + maskPolicy,
+        "it is 'A''s key",
+        DisplayName = "a masked key")]
+    [Arguments(
+        "[Queryable] [AttachmentWith(typeof(Q))] public class A { public int Id { get; set; } [Masked(typeof(P))] [Attachment] public byte[]? Doc { get; set; } } public sealed class Q : IAttachmentPolicy<A> { public bool Authorize(ScryAttachmentContext c) => true; } " + maskPolicy,
+        "is both [Masked] and an [Attachment]",
+        DisplayName = "a masked attachment")]
+    [Arguments(
+        "[QueryableComplex] public class C { public string City { get; set; } = \"\"; } [Queryable] public class A { public int Id { get; set; } [Masked(typeof(P))] public C Part { get; set; } = new(); } " + maskPolicy,
+        "it is a [QueryableComplex] member",
+        DisplayName = "a masked complex member")]
+    [Arguments(
+        "[Queryable] public class A { public int Id { get; set; } [Masked(typeof(P))] public int Grade { get; set; } } [Queryable] public class B { public int Id { get; set; } } public sealed class P : IMaskPolicy<B> { public System.Linq.Expressions.Expression<Func<B, bool>> Visible(ScryPolicyContext c) => _ => true; }",
+        "implements IMaskPolicy<T> for B, which 'A' does not derive from",
+        DisplayName = "a mask policy for another type")]
+    [Arguments(
+        "[Queryable] public class A { public int Id { get; set; } [Masked(typeof(string))] public int Grade { get; set; } }",
+        "Mask policy 'String' on 'A.Grade' does not implement IMaskPolicy<T>",
+        DisplayName = "a mask policy that is none")]
     [Arguments(
         "[Queryable(Name = \"Same\")] public class A { public int Id { get; set; } } [Queryable(Name = \"Same\")] public class B { public int Id { get; set; } }",
         "Duplicate queryable source name 'Same'",

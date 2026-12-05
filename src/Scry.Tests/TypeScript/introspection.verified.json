@@ -43,6 +43,11 @@
       "model": "EmployeeQueryModel"
     },
     {
+      "name": "Engagement",
+      "kind": "Entity",
+      "model": "EngagementQueryModel"
+    },
+    {
       "name": "Fleet",
       "kind": "Entity",
       "model": "FleetQueryModel"
@@ -122,6 +127,11 @@
       "name": "Ticket",
       "kind": "Entity",
       "model": "TicketQueryModel"
+    },
+    {
+      "name": "Timesheet",
+      "kind": "Entity",
+      "model": "TimesheetQueryModel"
     },
     {
       "name": "Vehicle",
@@ -466,6 +476,93 @@
         "Address",
         "PreviousAddresses",
         "Workstation"
+      ]
+    },
+    {
+      "model": "EngagementQueryModel",
+      "members": [
+        {
+          "name": "Agency",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Allowances",
+          "typeDisplay": "global::System.Collections.Generic.IReadOnlyList\u003Cstring\u003E",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": true
+        },
+        {
+          "name": "BankAccount",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Department",
+          "typeDisplay": "DepartmentQueryModel?",
+          "needsNullDefault": false,
+          "isNavigation": true,
+          "isCollection": false
+        },
+        {
+          "name": "DepartmentId",
+          "typeDisplay": "int?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Grade",
+          "typeDisplay": "int?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Name",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Rate",
+          "typeDisplay": "decimal?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Timesheets",
+          "typeDisplay": "global::System.Collections.Generic.IReadOnlyList\u003CTimesheetQueryModel\u003E",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": true
+        }
+      ],
+      "declared": [
+        "Id",
+        "Name",
+        "Agency",
+        "Rate",
+        "BankAccount",
+        "DepartmentId",
+        "Department",
+        "Timesheets",
+        "Allowances",
+        "Grade"
       ]
     },
     {
@@ -1139,6 +1236,37 @@
         "Name",
         "IsOpen",
         "Token"
+      ]
+    },
+    {
+      "model": "TimesheetQueryModel",
+      "members": [
+        {
+          "name": "EngagementId",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Hours",
+          "typeDisplay": "decimal",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "declared": [
+        "Id",
+        "EngagementId",
+        "Hours"
       ]
     },
     {

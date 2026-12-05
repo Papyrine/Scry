@@ -17,6 +17,7 @@ sealed class Member
         Target = Element ?? Nullable.GetUnderlyingType(type) ?? type;
         BinaryTransfer = property?.HasAttribute<BinaryTransferAttribute>() == true;
         Sensitive = property?.HasAttribute<SensitiveAttribute>() == true;
+        Masked = property?.HasAttribute<MaskedAttribute>() == true;
         ContentType = property?.GetCustomAttribute<AttachmentAttribute>(inherit: true)?.ContentType;
         DeclaredNotNull = property is not null && DeclaresNotNull(property);
     }
@@ -115,6 +116,19 @@ sealed class Member
     /// (<c>Schema.EnsureStatedInModel</c>). The type-level attribute stays declared-only on both sides.
     /// </remarks>
     public bool Sensitive { get; }
+
+    /// <summary>
+    /// Whether the model marks this member <c>[Masked]</c>: shown only where its mask policy allows, and
+    /// read as null — no row, no elements — everywhere else a query reads it. Read through the override
+    /// chain, as <see cref="Sensitive"/> is, since it changes what the generator emits.
+    /// </summary>
+    public bool Masked { get; }
+
+    /// <summary>
+    /// The mask policy deciding where a masked member is shown, and the type it is written against: set
+    /// at startup, which refuses a masked member left with none. Null on any other member.
+    /// </summary>
+    public MaskRule? Mask { get; set; }
 
     /// <summary>
     /// What an <c>[Attachment]</c> member's bytes are, as declared by the attribute: the media type

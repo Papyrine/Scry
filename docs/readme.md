@@ -23,6 +23,7 @@ Type-safe, serializable LINQ from a client to a server-side EF Core model.
 | [MCP](mcp.md) | Serving the schema, queries and optionally commands to an AI agent over the Model Context Protocol: off, read, or read-write. |
 | [Server](server.md) | `AddScry`, `MapScry`, `ScryOptions`, limits, POCO sources, hosting without HTTP, error handling. |
 | [Row policies](policies.md) | `IReturnablePolicy<T>` for tenant scoping, soft delete, and row-level security. |
+| [Masked members](masking.md) | `[Masked]` and `IMaskPolicy<T>`: a member read only by the callers, and on the rows, a policy allows, and as null everywhere else. |
 | [Attachments](attachments.md) | `[Attachment]`: a binary member fetched on demand by row key, not returned by the query. |
 | [Observability](observability.md) | The traces, metrics, and per-query audit hook the server emits. |
 | [Disclosure audit](disclosure-audit.md) | A record of everything the server sent to each caller: what is captured, the guarantee, the stores, and the explorer that reads the record back. |

@@ -272,7 +272,7 @@ public sealed class ScryDisclosureOptions
         return false;
     }
 
-    static PropertyInfo Member<TSource>(Expression<Func<TSource, object?>> member, string what)
+    internal static PropertyInfo Member<TSource>(Expression<Func<TSource, object?>> member, string what)
     {
         var body = member.Body;
 

@@ -738,6 +738,29 @@ public sealed class ScryOptions(Type contextType)
         where TPolicy : IAttachmentPolicy<TEntity> =>
         AttachmentPolicies[typeof(TEntity)] = typeof(TPolicy);
 
+    internal Dictionary<(Type Entity, string Member), Type> MaskPolicies { get; } = [];
+
+    /// <summary>
+    /// Attaches the mask policy deciding where each named <c>[Masked]</c> member of
+    /// <typeparamref name="TEntity"/> is shown, replacing any policy its attribute names. For a host
+    /// whose model does not reference the policy, which reads the caller. Naming a member the model does
+    /// not mark <c>[Masked]</c> is refused at startup: the marking is what generates a client with room
+    /// for the null a masked member reads as.
+    /// </summary>
+    public void AddMaskPolicy<TEntity, TPolicy>(params Expression<Func<TEntity, object?>>[] members)
+        where TPolicy : IMaskPolicy<TEntity>
+    {
+        if (members.Length == 0)
+        {
+            throw new ArgumentException($"A mask policy for '{typeof(TEntity).Name}' names at least one member it decides, as _ => _.Salary.");
+        }
+
+        foreach (var member in members)
+        {
+            MaskPolicies[(typeof(TEntity), ScryDisclosureOptions.Member(member, "A masked member").Name)] = typeof(TPolicy);
+        }
+    }
+
     internal Dictionary<Type, Type> CommandPolicies { get; } = [];
 
     /// <summary>
