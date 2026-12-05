@@ -134,7 +134,12 @@ public class CommandsPageTests
         var panel = context.Render<ScryPendingWork>();
         var name = await Hire(page, "Renamed");
         var renamed = $"{name} slowly";
-        await page.Find("#rename-to").ChangeAsync(new() {Value = renamed});
+        await page.Find("#rename-to")
+            .ChangeAsync(
+                new()
+                {
+                    Value = renamed
+                });
 
         await Row(page, name)!.QuerySelector(".rename")!.ClickAsync(new());
 
@@ -164,7 +169,12 @@ public class CommandsPageTests
     static async Task<string> Hire(IRenderedComponent<Commands> page, string prefix)
     {
         var name = $"{prefix} {Interlocked.Increment(ref hires)}";
-        await page.Find("#create-name").ChangeAsync(new() {Value = name});
+        await page.Find("#create-name")
+            .ChangeAsync(
+                new()
+                {
+                    Value = name
+                });
         await page.Find("#create").SubmitAsync();
         await page.WaitForStateAsync(() => Row(page, name) is not null, patience);
         return name;

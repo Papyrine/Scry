@@ -52,7 +52,8 @@ public sealed class DisclosureHost :
                     return;
                 }
             }
-            catch (Microsoft.Data.SqlClient.SqlException) when (DateTime.UtcNow < deadline)
+            catch (Microsoft.Data.SqlClient.SqlException)
+                when (DateTime.UtcNow < deadline)
             {
                 // The tables are made by the server's first use of them, which may not have been yet.
             }

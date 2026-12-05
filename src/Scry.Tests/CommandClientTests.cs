@@ -59,7 +59,12 @@ public class CommandClientTests
         var stub = new CommandStub(CommandStub.Json(CommandStatus.Completed, new {id = 7}));
         var client = stub.Client();
 
-        var outcome = await client.SendCommandAsync<CreateThing, ThingCreated>(new() {Name = "New"});
+        var outcome = await client
+            .SendCommandAsync<CreateThing, ThingCreated>(
+                new()
+                {
+                    Name = "New"
+                });
 
         await Assert.That(outcome.Value.Id).IsEqualTo(7);
         await Assert.That((await outcome.Completion).Value.Id).IsEqualTo(7);

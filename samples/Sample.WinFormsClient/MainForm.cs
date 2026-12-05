@@ -205,7 +205,11 @@ sealed class MainForm : Form
                 _ => outcome.Error
             };
         }
-        catch (Exception exception) when (exception is HttpRequestException or ScryRequestException or ScryPermissionException)
+        catch (Exception exception)
+            when (exception is
+                      HttpRequestException or
+                      ScryRequestException or
+                      ScryPermissionException)
         {
             status.Text = exception.Message;
         }

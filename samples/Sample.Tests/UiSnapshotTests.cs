@@ -1237,7 +1237,12 @@ public class UiSnapshotTests :
             {
                 if (Interlocked.Increment(ref refused) == 1)
                 {
-                    await route.FulfillAsync(new() {Status = 500, Body = "down"});
+                    await route.FulfillAsync(
+                        new()
+                        {
+                            Status = 500,
+                            Body = "down"
+                        });
                     return;
                 }
 
@@ -1246,7 +1251,12 @@ public class UiSnapshotTests :
 
         await page.GotoAsync($"{BaseUrl}/scry");
         await page.WaitForSelectorAsync(".monaco-editor", 90);
-        await Assertions.Expect(page.Locator("[data-testid='error']")).ToBeVisibleAsync(new() {Timeout = 90_000});
+        await Assertions.Expect(page.Locator("[data-testid='error']"))
+            .ToBeVisibleAsync(
+                new()
+                {
+                    Timeout = 90_000
+                });
 
         await page.Locator("[data-testid='rail-refetch']").ClickAsync();
         await page.WaitForSelectorAsync("main[data-ready]", 90);
@@ -1595,7 +1605,12 @@ public class UiSnapshotTests :
 
         // A builder edit is one step of the editor's undo, so the obvious way back from a click works.
         await page.Locator("[data-testid='builder-filter'] [data-testid='builder-remove']").ClickAsync();
-        await page.Locator("[data-testid='builder-filter']").WaitForAsync(new() {State = WaitForSelectorState.Detached});
+        await page.Locator("[data-testid='builder-filter']")
+            .WaitForAsync(
+            new()
+            {
+                State = WaitForSelectorState.Detached
+            });
         await page.EvaluateAsync(
             """
             () => {
@@ -1756,7 +1771,11 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerReportsACopyTheClipboardAccepted()
     {
-        var page = await NewPageAsync(new() {Permissions = ["clipboard-read", "clipboard-write"]});
+        var page = await NewPageAsync(
+            new()
+            {
+                Permissions = ["clipboard-read", "clipboard-write"]
+            });
         await page.GoToExplorerAsync(BaseUrl);
 
         await page.Locator("[data-testid='copy-query']").ClickAsync();
@@ -1790,7 +1809,11 @@ public class UiSnapshotTests :
 
                 await release.Task.WaitAsync(TimeSpan.FromSeconds(60));
                 var response = await route.FetchAsync();
-                await route.FulfillAsync(new() {Response = response});
+                await route.FulfillAsync(
+                    new()
+                    {
+                        Response = response
+                    });
                 delivered.SetResult();
             });
 
