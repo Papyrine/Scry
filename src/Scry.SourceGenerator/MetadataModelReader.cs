@@ -1160,7 +1160,7 @@ static class MetadataModelReader
             info.IsCollection ||
             info.NeedsNullDefault ||
             info.TypeDisplay.Length == 0 ||
-            info.TypeDisplay[info.TypeDisplay.Length - 1] == '?')
+            info.TypeDisplay[^1] == '?')
         {
             return info;
         }

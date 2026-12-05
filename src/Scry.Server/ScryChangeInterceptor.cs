@@ -1,5 +1,3 @@
-using Microsoft.EntityFrameworkCore.Diagnostics;
-
 namespace Scry;
 
 /// <summary>
@@ -153,7 +151,7 @@ public sealed class ScryChangeInterceptor(ScryChanges changes) :
             return;
         }
 
-        if (System.Transactions.Transaction.Current is { } ambient)
+        if (Transaction.Current is { } ambient)
         {
             TransactionWatch.Hold(ambient, changes, names);
             return;

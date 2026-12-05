@@ -1,9 +1,3 @@
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.Logging;
-
 /// <summary>
 /// A capability not tied to a command: an untargeted one is read beside the commands in the capabilities
 /// read, a targeted one also as <c>Can{Name}</c> and <c>WhyNot{Name}</c> on its target's rows, both
@@ -85,14 +79,15 @@ public class CapabilityTests
             .ToListAsync();
         // end-snippet
 
+        (string, bool, string?)[] expected =
+        [
+            ("Attic", false, "An archived board cannot be pinned."),
+            ("Lobby", true, null),
+            ("Staff", false, "A private board cannot be pinned.")
+        ];
+
         await Assert.That(boards.Select(_ => (_.Name, _.CanPin, _.WhyNotPin)))
-            .IsEquivalentTo(
-                [
-                    ("Attic", false, "An archived board cannot be pinned."),
-                    ("Lobby", true, null),
-                    ("Staff", false, "A private board cannot be pinned.")
-                ],
-                CollectionOrdering.Matching);
+            .IsEquivalentTo(expected, CollectionOrdering.Matching);
     }
 
     [Test]
@@ -193,14 +188,15 @@ public class CapabilityTests
             .Select(_ => new {_.Name, _.CanPin, _.WhyNotPin})
             .ToListAsync();
 
+        (string, bool, string?)[] expected =
+        [
+            ("Attic", false, "'Attic' is archived."),
+            ("Lobby", true, null),
+            ("Staff", false, "'Staff' is private, and kept off the front page.")
+        ];
+
         await Assert.That(boards.Select(_ => (_.Name, _.CanPin, _.WhyNotPin)))
-            .IsEquivalentTo(
-                [
-                    ("Attic", false, "'Attic' is archived."),
-                    ("Lobby", true, null),
-                    ("Staff", false, "'Staff' is private, and kept off the front page.")
-                ],
-                CollectionOrdering.Matching);
+            .IsEquivalentTo(expected, CollectionOrdering.Matching);
     }
 
     [Test]
@@ -254,7 +250,7 @@ public class CapabilityTests
         using (Assert.Multiple())
         {
             await Assert.That(capabilities!.Commands).IsEquivalentTo(["Pin", "ViewArchive"], CollectionOrdering.Matching);
-            await Assert.That(command.StatusCode).IsEqualTo(System.Net.HttpStatusCode.NotFound);
+            await Assert.That(command.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
         }
     }
 
@@ -273,7 +269,7 @@ public sealed class NoPinning :
 {
     public const string Reason = "Pinning is switched off.";
 
-    public string? Refuse(ScryPolicyContext context) =>
+    public string Refuse(ScryPolicyContext context) =>
         Reason;
 }
 

@@ -1,6 +1,4 @@
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.Logging;
+
 
 // RenameShift is deprecated in the test model, to exercise a deprecated command; its handler still
 // has to name it.

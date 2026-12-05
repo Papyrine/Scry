@@ -14,16 +14,17 @@ public class RowBuiltReasonTests
 
         var rows = await Query(host);
 
+        (string, bool, string?)[] expected =
+        [
+            ("Done", true, null),
+            ("Empty", false, blank + "Scope, Current state, Outlook"),
+            ("Ends", false, blank + "Scope, Outlook"),
+            ("Middle", false, blank + "Current state"),
+            ("Sent", false, "'Sent' has been submitted already.")
+        ];
+
         await Assert.That(rows.Select(_ => (_.Title, _.CanSubmitReport, _.WhyNotSubmitReport)))
-            .IsEquivalentTo(
-                [
-                    ("Done", true, (string?) null),
-                    ("Empty", false, blank + "Scope, Current state, Outlook"),
-                    ("Ends", false, blank + "Scope, Outlook"),
-                    ("Middle", false, blank + "Current state"),
-                    ("Sent", false, "'Sent' has been submitted already.")
-                ],
-                CollectionOrdering.Matching);
+            .IsEquivalentTo(expected, CollectionOrdering.Matching);
     }
 
     // The row a send is refused for is read once, with its reason, and told the reason its row reads.

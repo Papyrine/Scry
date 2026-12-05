@@ -67,6 +67,6 @@ interface IMaskInvoker
 sealed class MaskInvoker<TEntity> :
     IMaskInvoker
 {
-    public LambdaExpression? Visible(object policy, ScryPolicyContext context) =>
+    public LambdaExpression Visible(object policy, ScryPolicyContext context) =>
         ((IMaskPolicy<TEntity>) policy).Visible(context);
 }

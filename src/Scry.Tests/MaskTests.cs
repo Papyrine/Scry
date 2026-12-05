@@ -12,7 +12,7 @@ public class MaskTests
         public string Name { get; init; } = null!;
         public string Agency { get; init; } = null!;
         public decimal? Rate { get; init; }
-        public string BankAccount { get; init; } = null!;
+        public string? BankAccount { get; init; }
         public int? DepartmentId { get; init; }
         public DepartmentModel? Department { get; init; }
         public IReadOnlyList<TimesheetModel> Timesheets { get; init; } = null!;
@@ -48,7 +48,7 @@ public class MaskTests
         {
             await Assert.That(rows.Select(_ => _.Name)).IsEquivalentTo(["Ada", "Grace", "Linus"], CollectionOrdering.Matching);
             await Assert.That(rows.Select(_ => _.Rate)).All(_ => _ is null);
-            await Assert.That(rows.Select(_ => (object?) _.BankAccount)).All(_ => _ is null);
+            await Assert.That(rows.Select(_ => _.BankAccount)).All(_ => _ is null);
             await Assert.That(rows.Select(_ => _.Grade)).All(_ => _ is null);
 
             // What is not masked reads as it is.
@@ -68,7 +68,7 @@ public class MaskTests
         using (Assert.Multiple())
         {
             await Assert.That(rows.Select(_ => _.Rate)).IsEquivalentTo(new decimal?[] {120.50m, null, 80}, CollectionOrdering.Matching);
-            await Assert.That(rows.Select(_ => (string?) _.BankAccount)).IsEquivalentTo(new string?[] {"111", null, null}, CollectionOrdering.Matching);
+            await Assert.That(rows.Select(_ => _.BankAccount)).IsEquivalentTo(["111", null, null], CollectionOrdering.Matching);
         }
     }
 
@@ -168,7 +168,7 @@ public class MaskTests
 
         var rows = await Engagements(context)
             .OrderBy(_ => _.Name)
-            .Select(_ => new {Rounded = (decimal?) Math.Round(_.Rate!.Value), Upper = (string?) _.BankAccount.ToUpper()})
+            .Select(_ => new {Rounded = (decimal?) Math.Round(_.Rate!.Value), Upper = (string?) _.BankAccount!.ToUpper()})
             .ToListAsync();
 
         using (Assert.Multiple())
@@ -200,9 +200,9 @@ public class MaskTests
 
         using (Assert.Multiple())
         {
-            await Assert.That(flat.Select(_ => (string?) _.Department)).IsEquivalentTo(new string?[] {"Engineering", null, null}, CollectionOrdering.Matching);
+            await Assert.That(flat.Select(string? (_) => _.Department)).IsEquivalentTo(["Engineering", null, null], CollectionOrdering.Matching);
             await Assert.That(nested.Select(_ => _.Department.Id is null)).IsEquivalentTo([false, true, true], CollectionOrdering.Matching);
-            await Assert.That(nested.Select(_ => _.Department.Name)).IsEquivalentTo(new string?[] {"Engineering", null, null}, CollectionOrdering.Matching);
+            await Assert.That(nested.Select(_ => _.Department.Name)).IsEquivalentTo(["Engineering", null, null], CollectionOrdering.Matching);
             await Assert.That(filtered).IsEmpty();
         }
     }

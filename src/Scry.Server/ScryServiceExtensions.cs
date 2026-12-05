@@ -1,7 +1,4 @@
-﻿using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Net.Http.Headers;
-
-namespace Scry;
+﻿namespace Scry;
 
 /// <summary>Registration and endpoint wiring for the Scry server.</summary>
 public static partial class ScryServiceExtensions

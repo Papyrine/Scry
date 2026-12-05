@@ -846,7 +846,7 @@ public TimeSpan CommandRetention { get; set; } = TimeSpan.FromMinutes(5);
 /// </summary>
 public int MaxCommandBytes { get; set; } = 64 * 1024;
 ```
-<sup><a href='/src/Scry.Server/ScryOptions.cs#L251-L302' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsCommands' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/ScryOptions.cs#L249-L300' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsCommands' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Commands are off until the server sets how many it will have in flight at once. As with live queries, off means the routes are absent, not guarded: with `MaxPendingCommands` at zero no command route is mapped, every `Can*` reads `false`, and the host needs no handlers. A host that turns commands on must route every command the model declares, to an in-process handler or to a dispatcher that claims it, or it refuses to start.

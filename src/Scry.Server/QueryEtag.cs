@@ -1,5 +1,3 @@
-using Microsoft.Net.Http.Headers;
-
 /// <summary>
 /// Answers a repeated query with <c>304 Not Modified</c> while neither the query, the model, nor the
 /// data behind it has changed — for a query asked as a URL, which is the only kind a cache can

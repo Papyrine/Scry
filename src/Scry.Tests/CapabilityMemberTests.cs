@@ -297,8 +297,10 @@ public class CapabilityMemberTests
             .OrderBy(_ => _.Name)
             .ToListAsync();
 
+        (string, bool, string?, string?)[] expected = [("Early", true, null, null), ("Late", false, CloseShiftPolicy.PastMidnight, null)];
+
         await Assert.That(rows.Select(_ => (_.Name, _.CanCloseShift, _.WhyNotCloseShift, _.WhyNotRenameShift)))
-            .IsEquivalentTo([("Early", true, (string?) null, (string?) null), ("Late", false, CloseShiftPolicy.PastMidnight, null)], CollectionOrdering.Matching);
+            .IsEquivalentTo(expected, CollectionOrdering.Matching);
     }
 
     [Test]
@@ -328,8 +330,10 @@ public class CapabilityMemberTests
             .OrderBy(_ => _.Id)
             .ToListAsync();
 
+        (int, bool, string?)[] expected = [(1, true, null), (2, true, null), (UnsealedContractsPolicy.SealedId, false, "Not permitted.")];
+
         await Assert.That(rows.Select(_ => (_.Id, _.CanSealContract, _.WhyNotSealContract)))
-            .IsEquivalentTo([(1, true, (string?) null), (2, true, null), (UnsealedContractsPolicy.SealedId, false, "Not permitted.")], CollectionOrdering.Matching);
+            .IsEquivalentTo(expected, CollectionOrdering.Matching);
     }
 
     [Test]
@@ -351,7 +355,8 @@ public class CapabilityMemberTests
             .Select(_ => new {_.WhyNotSealContract})
             .ToListAsync();
 
-        await Assert.That(rows.Select(_ => _.WhyNotSealContract)).IsEquivalentTo(new string?[] {"Ask the office."}, CollectionOrdering.Matching);
+        await Assert.That(rows.Select(_ => _.WhyNotSealContract))
+            .IsEquivalentTo<IEnumerable<string?>, string?>(["Ask the office."], CollectionOrdering.Matching);
     }
 
     [Test]

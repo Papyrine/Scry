@@ -168,7 +168,7 @@ public class ReadOnlyTests
 
         var exception = Assert.ThrowsExactly<Exception>(() => host.Processor.EnsurePoliciesResolvable(host.Services));
 
-        await Assert.That(exception!.Message).StartsWith("Read-only policy 'UnregisteredPolicy' on 'every command' cannot be constructed");
+        await Assert.That(exception.Message).StartsWith("Read-only policy 'UnregisteredPolicy' on 'every command' cannot be constructed");
     }
 
     sealed class UnregisteredPolicy(RotaFreeze freeze) :

@@ -1,5 +1,3 @@
-using Microsoft.Extensions.Hosting;
-
 namespace Scry;
 
 public sealed partial class ScryProcessor
@@ -451,7 +449,15 @@ public sealed partial class ScryProcessor
             if (meta.Target is not null)
             {
                 var values = meta.TargetKeys.Select(_ => _.Payload.GetValue(command)).ToList();
-                var rows = meta.Policy is { } rowsPolicy ? CommandPolicy.RowsAndReasons(rowsPolicy, meta.ClrType, context) : null;
+                RowDecision? rows;
+                if (meta.Policy is { } rowsPolicy)
+                {
+                    rows = CommandPolicy.RowsAndReasons(rowsPolicy, meta.ClrType, context);
+                }
+                else
+                {
+                    rows = null;
+                }
                 var scope = new CallScope(services, requestHeaders, new HeaderDictionary());
 
                 // One query and one answer: a row that is not there, one a policy hides, and one a plain
@@ -471,7 +477,7 @@ public sealed partial class ScryProcessor
                     var shown = Shown(reason);
                     throw new ScryCommandRefusedException(shown)
                     {
-                        Disclosure = await DiscloseRefusal(request, meta, rows!, values!, shown, caller, data, services, cancel)
+                        Disclosure = await DiscloseRefusal(request, meta, rows!, values, shown, caller, data, services, cancel)
                     };
                 }
 

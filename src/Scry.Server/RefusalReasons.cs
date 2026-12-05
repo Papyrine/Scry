@@ -47,10 +47,14 @@ static class RefusalReasons
     // What is wrong with a reason, or null where nothing is.
     static string? Problem(Expression reason, ParameterExpression row, List<PropertyInfo> reads)
     {
-        if (reason is ConditionalExpression conditional)
+        while (reason is ConditionalExpression conditional)
         {
-            return Problem(conditional.IfTrue, row, reads) ??
-                   Problem(conditional.IfFalse, row, reads);
+            if (Problem(conditional.IfTrue, row, reads) is { } branchProblem)
+            {
+                return branchProblem;
+            }
+
+            reason = conditional.IfFalse;
         }
 
         if (reason is MethodCallExpression call &&

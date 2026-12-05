@@ -556,7 +556,7 @@ public sealed class ScryDisclosureJournalOptions
     public TimeProvider Clock { get; set; } = TimeProvider.System;
 }
 ```
-<sup><a href='/src/Scry.Server/ScryDisclosureJournal.cs#L1223-L1259' title='Snippet source file'>snippet source</a> | <a href='#snippet-disclosureJournalOptions' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/ScryDisclosureJournal.cs#L1220-L1256' title='Snippet source file'>snippet source</a> | <a href='#snippet-disclosureJournalOptions' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Each group is written with its length and a checksum, and is durable before the next group is written. A background shipper forwards batches, in order, to the sink behind the journal, and advances a checkpoint. On recovery, a damaged group at the very end of the last segment is treated as a write the crash cut short, and is dropped: nothing in it was acknowledged. A damaged group anywhere else stops the journal from starting. Delivery to the sink behind is at-least-once, and every sink is idempotent on `(EventId, Sequence)`. A byte budget limits the backlog: past it, appends fail and responses fail closed. A failed write or flush breaks the journal until the process restarts, because it is then unknown what reached the disk.

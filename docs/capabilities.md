@@ -134,7 +134,7 @@ var boards = await Boards(processor, context, Grant(true))
     .Select(_ => new {_.Name, _.CanPin, _.WhyNotPin})
     .ToListAsync();
 ```
-<sup><a href='/src/Scry.Tests/CapabilityTests.cs#L80-L86' title='Snippet source file'>snippet source</a> | <a href='#snippet-targetedCapabilityUsage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/CapabilityTests.cs#L74-L80' title='Snippet source file'>snippet source</a> | <a href='#snippet-targetedCapabilityUsage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Each pair behaves as a command's does. `WhyNot*` is null exactly where `Can*` is true, and otherwise holds the reason the policy gave. A capability policy always gives one, since a null reason is what says the caller has it. The row members are ordinary members: the default projection includes them, a query can filter, order and group by them, and a [live query](live-queries.md) computes them again on every run.
@@ -156,7 +156,7 @@ static ScryProcessor replaced = ScryProcessor.Create<TestContext>(
         options.AddCapabilityPolicy<Pin, NoPinning>();
     });
 ```
-<sup><a href='/src/Scry.Tests/CapabilityTests.cs#L32-L39' title='Snippet source file'>snippet source</a> | <a href='#snippet-addCapabilityPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/CapabilityTests.cs#L26-L33' title='Snippet source file'>snippet source</a> | <a href='#snippet-addCapabilityPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The policy has to implement `ICapabilityPolicy<TCapability>` for the capability it is registered for. A row policy for an untargeted capability, or for an entity other than the capability's target, refuses to start. So does a registration for a class that carries no `[Capability]`.

@@ -1,5 +1,3 @@
-using System.Buffers.Binary;
-
 /// <summary>
 /// The one binary form a <see cref="ScryDisclosureBatch"/> is kept in, by whichever sink keeps it: a
 /// journal file, an outbox column. Versioned by its first four bytes, so a batch written by a newer

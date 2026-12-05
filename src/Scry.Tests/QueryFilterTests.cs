@@ -231,7 +231,11 @@ public class QueryFilterTests
 
         var joined = Assert.ThrowsExactly<NotSupportedException>(
             () => boards
-                .Join(notices.IgnoreQueryFilters(), _ => (int?) _.Id, _ => _.BoardId, (board, notice) => new {board.Name, notice.Title})
+                .Join(
+                    notices.IgnoreQueryFilters(),
+                    _ => _.Id,
+                    _ => _.BoardId,
+                    (board, notice) => new {board.Name, notice.Title})
                 .ToScryRequest());
         var member = Assert.ThrowsExactly<NotSupportedException>(
             () => boards

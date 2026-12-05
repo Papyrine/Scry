@@ -1,6 +1,4 @@
-﻿using Microsoft.Extensions.DependencyInjection.Extensions;
-
-namespace Scry;
+﻿namespace Scry;
 
 /// <summary>
 /// Configures the server-side query executor: which model to expose, in-memory POCO sources,

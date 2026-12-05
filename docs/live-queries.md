@@ -462,7 +462,7 @@ public Func<IServiceProvider, Cancel, ValueTask<string?>>? ChangeProbe { get; se
 /// <summary>How often <see cref="ChangeProbe"/> is asked. Default one second.</summary>
 public TimeSpan ChangeProbeInterval { get; set; } = TimeSpan.FromSeconds(1);
 ```
-<sup><a href='/src/Scry.Server/ScryOptions.cs#L155-L249' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsSubscriptions' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/ScryOptions.cs#L153-L247' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsSubscriptions' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
