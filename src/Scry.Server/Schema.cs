@@ -123,13 +123,14 @@ sealed partial class Schema
     // the policy's Rows read against the row where it has them — so the same row reads differently
     // for two callers, with nothing in the URL to say which asked. One with no policy is true for
     // everyone, and asks nothing of the caller.
-    // A capability not tied to a command always has a policy, so always carries the caller.
+    // A capability not tied to a command always has a policy, so always carries the caller. So does one
+    // the host's read-only policy decides first, which may answer by who asked as any policy may.
     bool CarriesPoliciedCapability(ScrySource source) =>
         types[source.ClrType].Members.Values
             .Any(_ => _.Kind == MemberKind.Capability &&
                       (capabilities.ContainsKey(_.Command!) ||
                        commands.TryGetValue(_.Command!, out var command) &&
-                       command.Policy is not null));
+                       (command.Policy is not null || command.ReadOnly is not null)));
 
     /// <summary>
     /// Maps an enum value name off the wire to its current name, translating one a client was

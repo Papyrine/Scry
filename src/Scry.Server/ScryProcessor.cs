@@ -260,6 +260,11 @@ public sealed partial class ScryProcessor
             EnsureResolvable(services, liftPolicy, "Query filter policy", "IgnoreQueryFilters");
         }
 
+        if (options.ReadOnlyPolicy is { } readOnly)
+        {
+            EnsureResolvable(services, readOnly, "Read-only policy", "every command");
+        }
+
         // Checked whether or not commands are served: a capability asks its command's policy on every
         // query that reads it.
         foreach (var command in schema.Commands)

@@ -365,6 +365,43 @@ test("a denial throws, and asks again what the caller may send", async () => {
   assert.deepEqual(seen.map(_ => _.url), [`${endpoint}/command`, `${endpoint}/capabilities`]);
 });
 
+test("a server gone read-only is a failed outcome carrying why, and asks again what the caller may send", async () => {
+  const { commands, seen } = client(request => answer(request.method === "POST"
+    ? "A command sent while the server is read-only"
+    : "What a caller may send while the server is read-only"));
+  let told = 0;
+  commands.onCapabilitiesChanged(() => told++);
+
+  const outcome = await commands.send.createShift({ day: "2026-03-04", name: "Night", perks: [] });
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.deepEqual({ status: outcome.status, error: outcome.status === "Failed" && outcome.error }, { status: "Failed", error: "The rota is frozen while it is published." });
+  assert.deepEqual(seen.map(_ => _.url), [`${endpoint}/command`, `${endpoint}/capabilities`]);
+  assert.equal(told, 1);
+  assert.equal(commands.readOnly, "The rota is frozen while it is published.");
+});
+
+test("why the server takes no commands is read with what may be sent, and every command it stops says the same", async () => {
+  let frozen = true;
+  const { commands } = client(() => answer(frozen ? "What a caller may send while the server is read-only" : "What a caller may send"));
+  let told = 0;
+  commands.onCapabilitiesChanged(() => told++);
+
+  assert.equal(commands.readOnly, undefined);
+  await commands.ready;
+
+  assert.equal(commands.readOnly, "The rota is frozen while it is published.");
+  assert.deepEqual(
+    [commands.can("createShift"), commands.can("thawRota"), commands.whyNot("createShift"), commands.whyNot("thawRota")],
+    [false, true, "The rota is frozen while it is published.", undefined]);
+
+  frozen = false;
+  await commands.refreshCapabilities();
+
+  assert.equal(commands.readOnly, undefined);
+  assert.equal(told, 2);
+});
+
 test("a payload carrying what the command does not have, or a null it cannot hold, is refused before it is sent", async () => {
   const { commands, seen } = client(() => answer("A command that failed"));
 

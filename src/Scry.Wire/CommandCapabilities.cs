@@ -17,11 +17,13 @@ public sealed record CommandCapabilities(int Version, IReadOnlyList<string> Comm
     public static CommandCapabilities Create(
         IReadOnlyList<string> commands,
         string? stamp = null,
-        IReadOnlyList<CommandRefusal>? refused = null) =>
+        IReadOnlyList<CommandRefusal>? refused = null,
+        string? readOnly = null) =>
         new(CommandRequest.CurrentVersion, commands)
         {
             Stamp = stamp,
-            Refused = refused is {Count: > 0} ? refused : null
+            Refused = refused is {Count: > 0} ? refused : null,
+            ReadOnly = readOnly
         };
 
     /// <summary>The server's schema stamp, as every response carries it.</summary>
@@ -39,6 +41,15 @@ public sealed record CommandCapabilities(int Version, IReadOnlyList<string> Comm
     /// </remarks>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<CommandRefusal>? Refused { get; init; }
+
+    /// <summary>
+    /// Why the server takes no commands right now, as its host's read-only policy says, or null where it
+    /// takes them. Each command it refuses for it is in <see cref="Refused"/> with this as its reason; one
+    /// the model lets through while the server is read-only is decided as at any other time.
+    /// </summary>
+    /// <remarks>Written only while the server is read-only, so a server that is not is answered as before.</remarks>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ReadOnly { get; init; }
 }
 
 /// <summary>A command the caller may not send, and why not.</summary>

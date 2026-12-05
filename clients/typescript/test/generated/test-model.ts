@@ -694,6 +694,10 @@ export interface SealContractCommand {
   contractId: number;
 }
 
+/** What the ThawRota command is sent with. */
+export interface ThawRotaCommand {
+}
+
 /** Every command a client may send, and every capability it reads, by the name it travels under. */
 export interface Commands {
   readonly closeShift: scry.CommandTypes<CloseShiftCommand, void>;
@@ -702,6 +706,7 @@ export interface Commands {
   readonly renameShift: scry.CommandTypes<RenameShiftCommand, void>;
   readonly restoreNotice: scry.CommandTypes<RestoreNoticeCommand, void>;
   readonly sealContract: scry.CommandTypes<SealContractCommand, void>;
+  readonly thawRota: scry.CommandTypes<ThawRotaCommand, void>;
   readonly pin: scry.CapabilityType;
   readonly viewArchive: scry.CapabilityType;
 }
@@ -2869,6 +2874,10 @@ export const schema = {
           }
         }
       }
+    },
+    "thawRota": {
+      "name": "ThawRota",
+      "payload": {}
     }
   },
   "capabilities": {

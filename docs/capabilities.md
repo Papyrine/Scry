@@ -164,7 +164,7 @@ The policy has to implement `ICapabilityPolicy<TCapability>` for the capability 
 
 ## Commands off
 
-A capability sends nothing, so it needs no command machinery. A host that declares capabilities but leaves `MaxPendingCommands` at zero still maps `GET {pattern}/capabilities`, which answers with the capabilities alone, and leaves the command routes unmapped. Over [SignalR](live-queries.md#over-signalr-instead-of-http) the hub's capabilities method answers the same way.
+A capability sends nothing, so it needs no command machinery. A host that declares capabilities but leaves `MaxPendingCommands` at zero still maps `GET {pattern}/capabilities`, which answers with the capabilities alone, and leaves the command routes unmapped. Over [SignalR](live-queries.md#over-signalr-instead-of-http) the hub's capabilities method answers the same way. For the same reason a [read-only server](commands.md#a-server-that-takes-no-commands) leaves capabilities as they are: the switch stops commands, and a capability is decided by its policy alone. A capability whose action writes somewhere else asks the same switch in its own policy.
 
 
 ## What it changes

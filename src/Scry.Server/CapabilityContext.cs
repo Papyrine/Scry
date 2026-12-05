@@ -13,6 +13,9 @@ sealed class CapabilityContext(Schema schema, ScryPolicyContext context, string 
 {
     Dictionary<string, Decision> decided = new(StringComparer.Ordinal);
 
+    // What the host's read-only policy said, once asked: one answer for every command this call reads.
+    (bool Asked, string? Reason) readOnly;
+
     /// <summary>
     /// The value of <paramref name="member"/> for the row <paramref name="owner"/>. A capability: false
     /// where the caller may not send the command at all, the policy's row condition read against the row
@@ -124,6 +127,14 @@ sealed class CapabilityContext(Schema schema, ScryPolicyContext context, string 
             return new(false, null, null, null);
         }
 
+        // A server that takes no commands right now refuses every caller alike, before any policy is
+        // asked about who they are.
+        if (command.ReadOnly is { } gate &&
+            ReadOnly(gate) is { } reason)
+        {
+            return new(false, reason, null, null);
+        }
+
         if (command.Policy is not { } policy)
         {
             return new(true, null, null, null);
@@ -137,6 +148,16 @@ sealed class CapabilityContext(Schema schema, ScryPolicyContext context, string 
 
         var rows = CommandPolicy.RowsAndReasons(policy, command.ClrType, context);
         return new(true, null, rows?.Rows, rows?.Reasons);
+    }
+
+    string? ReadOnly(Type gate)
+    {
+        if (!readOnly.Asked)
+        {
+            readOnly = (true, ReadOnlyPolicy.Reason(gate, context));
+        }
+
+        return readOnly.Reason;
     }
 
     readonly record struct Decision(bool Allowed, string? Reason, LambdaExpression? Rows, LambdaExpression? Reasons);

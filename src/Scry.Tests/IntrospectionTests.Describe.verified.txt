@@ -2075,6 +2075,9 @@
       Keys: [
         ContractId
       ]
+    },
+    {
+      Name: ThawRota
     }
   ],
   Capabilities: [
@@ -2089,5 +2092,5 @@
   QueryEndpoint: /api/query,
   QueryUrlLimit: 4096,
   SqlPreview: false,
-  SchemaStamp: oj7_7NdH2mZFx8Ds
+  SchemaStamp: _ask8dCJu1OlLMJW
 }

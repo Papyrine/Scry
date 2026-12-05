@@ -93,6 +93,7 @@ sealed class CommandHost :
             .AddScoped<ICommandHandler<RenameShift>, RenameShiftHandler>()
             .AddScoped<ICommandHandler<CloseShift>, CloseShiftHandler>()
             .AddScoped<ICommandHandler<RestoreNotice>, RestoreNoticeHandler>()
+            .AddScoped<ICommandHandler<ThawRota>, ThawRotaHandler>()
             .AddScoped<ICommandHandler<CreateShift, ShiftCreated>, CreateShiftHandler>();
         register?.Invoke(collection);
         return new(database, processor, collection.BuildServiceProvider(), script);
@@ -218,6 +219,20 @@ sealed class RestoreNoticeHandler(CommandScript script, TestContext data) :
             .IgnoreQueryFilters(data.Notices)
             .Single(_ => _.Id == command.Id)
             .Deleted = false;
+    }
+}
+
+// Thaws the rota, where the call's services hold one to thaw.
+sealed class ThawRotaHandler(CommandScript script, IServiceProvider services) :
+    ICommandHandler<ThawRota>
+{
+    public async Task Handle(ThawRota command, ScryCommandContext context, Cancel cancel)
+    {
+        await script.Run("ThawRota", context, cancel);
+        if (services.GetService<RotaFreeze>() is { } freeze)
+        {
+            freeze.Reason = null;
+        }
     }
 }
 

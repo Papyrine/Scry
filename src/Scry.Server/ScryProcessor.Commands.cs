@@ -40,6 +40,7 @@ public sealed partial class ScryProcessor
     /// <remarks>
     /// Everything a command can be refused for throws from the first <c>MoveNextAsync</c>, before anything
     /// is dispatched — a malformed payload or unknown command as <see cref="ScryValidationException"/>, a
+    /// server its <see cref="IReadOnlyPolicy"/> says is read-only as <see cref="ScryReadOnlyException"/>, a
     /// caller the policy refuses outright as <see cref="ScryPermissionException"/>, a target that is not
     /// there for the caller as <see cref="ScryCommandNotFoundException"/>, a target the caller can read
     /// and a policy that says why refuses as <see cref="ScryCommandRefusedException"/>, a payload an
@@ -191,14 +192,23 @@ public sealed partial class ScryProcessor
         var context = new ScryPolicyContext(services, data, requestHeaders, new HeaderDictionary());
         var decided = new List<(string Name, CallerDecision Decision)>();
 
-        // Commands off: none is served, so none is listed, sendable or refused.
+        // Commands off: none is served, so none is listed, sendable or refused — and there is nothing for
+        // the server to be read-only about.
+        string? readOnly = null;
         if (servesCommands)
         {
+            // Asked once, as a query asks it: one answer for every command it decides.
+            if (options.ReadOnlyPolicy is { } gate)
+            {
+                readOnly = ReadOnlyPolicy.Reason(gate, context);
+            }
+
             foreach (var command in schema.Commands)
             {
                 var decision = command switch
                 {
                     {Available: false} => new CallerDecision(false, null),
+                    {ReadOnly: not null} when readOnly is not null => new CallerDecision(false, readOnly),
                     {Policy: { } policy} => CommandPolicy.Caller(policy, command.ClrType, context),
                     _ => new CallerDecision(true, null)
                 };
@@ -228,7 +238,7 @@ public sealed partial class ScryProcessor
             }
         }
 
-        var capabilities = CommandCapabilities.Create(allowed, schema.Stamp, refused);
+        var capabilities = CommandCapabilities.Create(allowed, schema.Stamp, refused, readOnly);
         if (disclosure is null)
         {
             return capabilities;
@@ -398,12 +408,20 @@ public sealed partial class ScryProcessor
                 throw new ScryValidationException($"Command '{meta.Name}' is not available on this server.");
             }
 
+            // A server that takes no commands right now says so to every caller alike, before anything
+            // about the caller or the command is asked: nothing is told but what everyone is told.
+            var context = new ScryPolicyContext(services, data, requestHeaders, new HeaderDictionary());
+            if (meta.ReadOnly is { } gate &&
+                ReadOnlyPolicy.Reason(gate, context) is { } readOnly)
+            {
+                throw new ScryReadOnlyException(readOnly);
+            }
+
             tracker.EnsureRoom(caller);
 
             // The policy is asked before the payload is read, as it says it is: a caller it refuses is
             // told so and nothing else — not what the binder would have made of its payload, which a
             // denied caller has no business learning, and which would cost a bind per attempt.
-            var context = new ScryPolicyContext(services, data, requestHeaders, new HeaderDictionary());
             if (meta.Policy is { } policy &&
                 CommandPolicy.Caller(policy, meta.ClrType, context) is {Allowed: false} refused)
             {
@@ -669,6 +687,7 @@ public sealed partial class ScryProcessor
             ScryPermissionException => ("denied", ScryQueryOutcome.Denied),
             ScryCommandNotFoundException => ("not_found", ScryQueryOutcome.Rejected),
             ScryCommandRefusedException => ("refused", ScryQueryOutcome.Denied),
+            ScryReadOnlyException => ("read_only", ScryQueryOutcome.Denied),
             ScryCommandLimitException => ("limited", ScryQueryOutcome.Rejected),
             OperationCanceledException => ("canceled", ScryQueryOutcome.Canceled),
             _ => ("failed", ScryQueryOutcome.Failed)

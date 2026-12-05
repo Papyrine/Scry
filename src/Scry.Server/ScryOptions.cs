@@ -797,6 +797,23 @@ public sealed class ScryOptions(Type contextType)
         where TPolicy : IQueryFilterPolicy =>
         QueryFilters = QueryFilterAllowance.Of(filters, typeof(TPolicy));
 
+    internal Type? ReadOnlyPolicy { get; private set; }
+
+    /// <summary>
+    /// Puts every command behind <typeparamref name="TPolicy"/>, which says whether the server takes
+    /// commands right now: while it answers a reason, a command is refused with it, as a 409 coded
+    /// <see cref="ScryErrorCode.ReadOnly"/>, and reads as refused with it in the capabilities a caller
+    /// is told and on every row's <c>Can{Command}</c> and <c>WhyNot{Command}</c>. A command marked
+    /// <c>[Command(WhileReadOnly = true)]</c> is decided as at any other time.
+    /// </summary>
+    /// <remarks>
+    /// Queries are answered as at any other time: a command is the only way to write through Scry. A
+    /// command already accepted runs to its end. Calling this again replaces the earlier policy.
+    /// </remarks>
+    public void UseReadOnlyPolicy<TPolicy>()
+        where TPolicy : IReadOnlyPolicy =>
+        ReadOnlyPolicy = typeof(TPolicy);
+
     internal Dictionary<Type, Type> CommandPolicies { get; } = [];
 
     /// <summary>

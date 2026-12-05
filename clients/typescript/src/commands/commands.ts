@@ -196,6 +196,7 @@ export class ScryCommands<C> {
   readonly #following = new Set<Promise<unknown>>();
   #capabilities: ReadonlySet<string> | undefined;
   #refused: ReadonlyMap<string, string> = new Map();
+  #readOnly: string | undefined;
   #first: Promise<void> | undefined;
   readonly #capabilityListeners = new Set<() => void>();
   readonly #pending: Mutable<PendingCommand>[] = [];
@@ -254,6 +255,21 @@ export class ScryCommands<C> {
     }
 
     return this.#refused.get(name);
+  }
+
+  /**
+   * Why the server takes no commands right now, as it last said: the reason its host's read-only policy
+   * gave. Undefined where it takes them, and until it has answered, which the first read starts. Every
+   * command it refuses for it reads the same reason from `whyNot`, and a row's `whyNot{Name}` too; this
+   * is the one place to read it for the server as a whole, as a banner would. A command refused for it
+   * is a failed outcome, after which the client reads this again.
+   */
+  get readOnly(): string | undefined {
+    if (this.#capabilities === undefined) {
+      void this.ready;
+    }
+
+    return this.#readOnly;
   }
 
   // A command and a capability never share a name, which the server and the generator both refuse.
@@ -361,10 +377,15 @@ export class ScryCommands<C> {
 
       // A target that was not there when the command arrived is a race lost to whoever removed it, and
       // one the server refused with a reason a race lost to whoever changed it: an outcome to show, where
-      // every other failure before an answer is a refusal of the request itself.
+      // every other failure before an answer is a refusal of the request itself. So is a server that went
+      // read-only after the screen was drawn, which moves what every command reads as.
       // A payload breaking the command's own rules is what a person typed, with errors saying which field.
       if (error instanceof ScryRequestError &&
-          (error.code === "NotFound" || error.code === "Refused" || error.code === "InvalidPayload")) {
+          (error.code === "NotFound" || error.code === "Refused" || error.code === "InvalidPayload" || error.code === "ReadOnly")) {
+        if (error.code === "ReadOnly") {
+          void this.#readCapabilities(undefined).catch(() => {});
+        }
+
         return final(request, { status: "Failed", error: error.message, errors: outcomeErrors(request.info, error.errors) });
       }
 
@@ -608,16 +629,21 @@ export class ScryCommands<C> {
       }
     }
 
-    this.#setCapabilities(json["commands"].filter(_ => typeof _ === "string"), refused);
+    // Written by the server only while it is read-only.
+    const readOnly = typeof json["readOnly"] === "string" ? json["readOnly"] : undefined;
+    this.#setCapabilities(json["commands"].filter(_ => typeof _ === "string"), refused, readOnly);
   }
 
-  #setCapabilities(commands: readonly string[], refused: ReadonlyMap<string, string> = new Map()): void {
+  #setCapabilities(commands: readonly string[], refused: ReadonlyMap<string, string> = new Map(), readOnly?: string): void {
     const next = new Set(commands);
     const previous = this.#capabilities;
     const previousRefused = this.#refused;
+    const previousReadOnly = this.#readOnly;
     this.#capabilities = next;
     this.#refused = refused;
+    this.#readOnly = readOnly;
     if (previous !== undefined &&
+        previousReadOnly === readOnly &&
         previous.size === next.size &&
         [...next].every(_ => previous.has(_)) &&
         previousRefused.size === refused.size &&

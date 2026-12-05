@@ -981,7 +981,7 @@ If a command completes or fails within the server's sync window, the response is
 
 **Requesting a command again.** For the caller that sent the command, `GET …/command/{id}` returns exactly what the command's own response would have: the final receipt, or the stream while the command is still running. For any other caller, and for an id this node does not have, it returns a `404` with the same body as for an unknown id.
 
-**Capabilities.** `GET …/capabilities` returns `CommandCapabilities`: `version`, `commands` (the names of the commands, and of the [capabilities](capabilities.md), this caller's policies allow), `stamp`, and `refused` (each name they refuse, with its reason), absent where nothing is refused. Commands and capabilities are listed together, in name order. It is advisory, and sent as `no-store`. A host with capabilities maps it even with commands off, when it lists the capabilities alone.
+**Capabilities.** `GET …/capabilities` returns `CommandCapabilities`: `version`, `commands` (the names of the commands, and of the [capabilities](capabilities.md), this caller's policies allow), `stamp`, `refused` (each name they refuse, with its reason), absent where nothing is refused, and `readOnly` (why the server takes no commands right now, as its [read-only policy](commands.md#a-server-that-takes-no-commands) says), absent while it takes them. Commands and capabilities are listed together, in name order. It is advisory, and sent as `no-store`. A host with capabilities maps it even with commands off, when it lists the capabilities alone.
 
 Every reason to refuse a command is checked before the response is committed, so each refusal is an [ordinary status](#error-responses):
 
@@ -991,6 +991,8 @@ Every reason to refuse a command is checked before the response is committed, so
 | `400` | `InvalidPayload` | A payload that breaks the command's DataAnnotations or a validator's rules. The body's `errors` lists each `CommandError`, naming the payload member it is about by the command class's property name, where it names one. Over a hub the `error` marker carries the same `errors` |
 | `403` | `Forbidden` | A caller the command's policy refuses outright |
 | `404` | `NotFound` | A target that is absent, hidden, or refused by the command's row policy — one answer for all three |
+| `409` | `Refused` | A target the caller can read, refused by a policy that says why. The `error` is the reason |
+| `409` | `ReadOnly` | A server its read-only policy says takes no commands right now. The `error` is the reason, and the same for every caller |
 | `413` | `PayloadTooLarge` | A body past `MaxCommandBytes` |
 | `415` | `UnsupportedMedia` | A body that is not `application/json` |
 | `503` / `429` | `CommandLimit` | The server, or the caller, already has as many commands in flight as allowed. Both carry `Retry-After` |

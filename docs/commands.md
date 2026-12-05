@@ -109,7 +109,7 @@ public async Task<ScryCommandOutcome<TResult>> SendCommandAsync<TCommand, TResul
     where TCommand : class =>
     ScryCommandOutcome<TResult>.From(await SendCommand(command, cancel));
 ```
-<sup><a href='/src/Scry.Client/ScryClient.Commands.cs#L224-L254' title='Snippet source file'>snippet source</a> | <a href='#snippet-sendCommandApi' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Client/ScryClient.Commands.cs#L250-L280' title='Snippet source file'>snippet source</a> | <a href='#snippet-sendCommandApi' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 With the generated facade, sending a command is a method call:
@@ -463,7 +463,7 @@ public sealed partial class CloseShiftPolicy :
 
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L899-L926' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandReasons' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L936-L963' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandReasons' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `Refuse` is the caller-wide rule. Its reason is the `403`'s message and appears in the capabilities response, and every row's `WhyNot*` member reads it too. `RefuseRow` is the per-row rule. It is computed in the database like `Rows`, and it is what the row's `WhyNot*` member reads.
@@ -509,19 +509,20 @@ public sealed class CreateShiftPolicy :
     }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L994-L1013' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandPayloadPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1031-L1050' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandPayloadPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It returns `null` to allow the command, or a reason to refuse it. A refusal is a `403` carrying the reason, audited as a denial. The command is registered the same way as any other policy, and one policy type may implement this alongside `ICommandPolicy` or `ICommandReasons`. `options.AddCommandPayloadPolicy<TCommand, TPolicy>()` attaches a policy that implements only this.
 
 It is the last rule about the caller, asked at the server the caller reached:
 
-1. The caller-wide rule (`Allow` or `Refuse`), before the payload is read.
-2. The payload is bound, and checked against its DataAnnotations.
-3. The target is found and checked against its row rule.
-4. The payload rule.
-5. The command's [validators](#saying-what-was-wrong).
-6. The command is accepted and dispatched.
+1. The server's [read-only switch](#a-server-that-takes-no-commands), the same for every caller.
+2. The caller-wide rule (`Allow` or `Refuse`), before the payload is read.
+3. The payload is bound, and checked against its DataAnnotations.
+4. The target is found and checked against its row rule.
+5. The payload rule.
+6. The command's [validators](#saying-what-was-wrong).
+7. The command is accepted and dispatched.
 
 So a payload rule only ever sees a target the caller may act on, and a refusal means nothing ran. That matters most on a [message bus](#over-a-message-bus), where the handler runs on a node that does not have the caller's identity: a permission that depends on the payload is decided here, not in the handler.
 
@@ -570,7 +571,7 @@ public class CreateShift
     public List<Perks> Perks { get; set; } = [];
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L941-L951' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandDataAnnotations' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L978-L988' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandDataAnnotations' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 **Validators.** A rule the attributes cannot say, such as a day already full, goes in an `ICommandValidator<TCommand>`:
@@ -620,7 +621,7 @@ public sealed class CreateShiftValidator :
     }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L957-L988' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandValidator' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L994-L1025' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandValidator' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `errors.Add` names a member by expression, so a rename in the model is a compile error. It takes an index for an element of a list member, or no member for an error about the command as a whole. A host registers validators with `AddCommandValidator`, as many per command as it likes:
@@ -633,7 +634,7 @@ options => options.AddCommandValidator<CreateShift, CreateShiftValidator>()
 <sup><a href='/src/Scry.Tests/CommandErrorTests.cs#L34-L36' title='Snippet source file'>snippet source</a> | <a href='#snippet-addCommandValidator' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A validator is asked after the [payload policy](#deciding-from-the-payload), step 5 of that list, so it never tells a refused caller whether a name is taken. Every validator is asked, in the order registered, and the sender hears every error any of them found. It is resolved from the request's services where registered, and constructed otherwise. On a [message bus](#over-a-message-bus) it runs at the edge, before the command is dispatched.
+A validator is asked after the [payload policy](#deciding-from-the-payload), step 6 of that list, so it never tells a refused caller whether a name is taken. Every validator is asked, in the order registered, and the sender hears every error any of them found. It is resolved from the request's services where registered, and constructed otherwise. On a [message bus](#over-a-message-bus) it runs at the edge, before the command is dispatched.
 
 DataAnnotations failures and validator errors both refuse the command before anything runs: a `400` with the code `InvalidPayload`, whose `error` says every error in one message and whose `errors` lists them.
 
@@ -662,6 +663,73 @@ Both clients answer an `InvalidPayload` refusal with a `Failed` outcome rather t
 ### What an error may say
 
 An error names a member the sender set, or none. Every error is checked as it is answered: one naming a property behind `[CommandIgnore]`, a property that is not in the payload, or an element of a member that is not a list is a mistake in the server. The command then fails with the fixed message, and the real reason goes to the audit trail, as for any other exception a handler throws. Each message is cut to `ScryCommandException.MaxMessageLength` (1,024 characters), and the list to the first `ScryCommandException.MaxErrors` (100). Messages are host text, shown as written, so they say nothing the host did not choose to say.
+
+
+## A server that takes no commands
+
+A site is sometimes made read-only for a while: during a publication, a migration, the end of a reporting period. One switch stops every command, says why to every caller, and lets through the few commands that must still run, such as the one that turns the switch off. A host attaches an `IReadOnlyPolicy`:
+
+<!-- snippet: readOnlyPolicyInterface -->
+<a id='snippet-readOnlyPolicyInterface'></a>
+```cs
+public interface IReadOnlyPolicy
+{
+    string? ReadOnly(ScryPolicyContext context);
+}
+```
+<sup><a href='/src/Scry.Server/IReadOnlyPolicy.cs#L21-L26' title='Snippet source file'>snippet source</a> | <a href='#snippet-readOnlyPolicyInterface' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+It answers `null` while the server takes commands, and otherwise the reason it does not, which every caller is shown:
+
+<!-- snippet: readOnlyPolicy -->
+<a id='snippet-readOnlyPolicy'></a>
+```cs
+public sealed class RotaFreezePolicy :
+    IReadOnlyPolicy
+{
+    public string? ReadOnly(ScryPolicyContext context) =>
+        context.Services.GetService<RotaFreeze>()?.Reason;
+}
+```
+<sup><a href='/src/Scry.Tests/TestModel.cs#L871-L878' title='Snippet source file'>snippet source</a> | <a href='#snippet-readOnlyPolicy' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+<!-- snippet: useReadOnlyPolicy -->
+<a id='snippet-useReadOnlyPolicy'></a>
+```cs
+options => options.UseReadOnlyPolicy<RotaFreezePolicy>()
+```
+<sup><a href='/src/Scry.Tests/ReadOnlyTests.cs#L19-L21' title='Snippet source file'>snippet source</a> | <a href='#snippet-useReadOnlyPolicy' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+A command the switch is not about is marked `WhileReadOnly`, and is decided by its own rules as at any other time:
+
+<!-- snippet: whileReadOnly -->
+<a id='snippet-whileReadOnly'></a>
+```cs
+[Command(WhileReadOnly = true)]
+public class ThawRota;
+```
+<sup><a href='/src/Scry.Tests/TestModel.cs#L881-L884' title='Snippet source file'>snippet source</a> | <a href='#snippet-whileReadOnly' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+While the policy answers a reason:
+
+- **Every other command is refused with it**: a `409` with the code `ReadOnly`. It is asked before anything else, before the command's own policy and before the payload is read, so a caller is told nothing but what every caller is told. Nothing runs.
+- **Everything that says what a caller may do says so.** The capabilities read lists each such command as refused with the reason, and carries the reason for the server as a whole as `readOnly`. Every row's `Can{Command}` reads `false` and its `WhyNot{Command}` the reason, whatever the command's own policy would have said.
+- **Queries are answered as at any other time.** A command is the only way to write through Scry. A [capability](capabilities.md) that is not a command sends nothing, and is decided as before.
+
+Both clients answer a `ReadOnly` refusal with a `Failed` outcome carrying the reason, as they do a target that is gone: the switch was turned on after the screen enabled the button, which is a race the person lost. The client then reads what the caller may do again. `client.ReadOnly` in C#, and `commands.readOnly` in [TypeScript](typescript.md), say why for the server as a whole, for a banner, and are `null` while it takes commands; `CapabilitiesChanged` says when that moves.
+
+The policy is asked once per call that needs it: once for a command sent, once for a capabilities read, and once for a query however many rows and capabilities it reads. It is synchronous, as every rule a query composes is. A host that keeps the switch in the database reads it through `context.Db`, once per call, or keeps it somewhere quicker to ask.
+
+A few things follow from what it is:
+
+- A command already accepted runs to its end. The switch decides what is accepted, not what is running.
+- On a [message bus](#over-a-message-bus) the switch is asked at the edge, where the command arrives, as the other rules are.
+- A [live query](live-queries.md) reading a capability hears of the switch at its next run. A host that turns it on or off through a command calls `Changes.NotifyAll()` on the processor, so every live query runs again.
+- The policy may answer by who is asking, as any policy may, so a capability it decides is caller-dependent: a host answering conditionally (`QueryFreshness`) sets `CacheScope`, as for any command policy.
 
 
 ## Turning commands on
@@ -1136,6 +1204,7 @@ With one of these packages, a worker's writes reach live queries through the tar
 - A target the caller may not act on gets exactly the same response as one that does not exist. The exception is a row the caller can read whose `ICommandReasons` policy refuses it. That row's `WhyNot*` member already shows the reason, so the `409` carrying it tells the caller nothing new. A reason is never built from row data.
 - When the [disclosure audit](disclosure-audit.md) is on, each receipt sent to a caller is recorded with the row the command was sent against, and so is the list of commands a caller may send. A handler whose result contains data from other rows names those rows, with `context.Discloses` in process or `SetScryResult(result, rows)` on a bus. The receipt carrying the result is then recorded as carrying them. See [What host code sends](disclosure-audit.md#what-host-code-sends).
 - A command's outcome is returned again only to the caller that sent it. Anyone else who requests it by its id gets the same response as for an unknown command.
+- The read-only switch is asked before anything about the caller or the command, so its refusal tells every caller the same thing.
 - An error names only a member the sender set, or none. One naming anything else fails the command with the fixed message. A validator is asked only once the caller is allowed to send the payload, so it cannot be used to learn whether a name is taken.
 - Capabilities are advisory. They decide what a screen enables, never what the server accepts.
 - Commands are off by default, and when they are off no route is mapped.

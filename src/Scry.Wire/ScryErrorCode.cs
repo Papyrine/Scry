@@ -101,5 +101,13 @@ public enum ScryErrorCode
     /// <see cref="Validation"/>, which a generated client cannot cause, this is what a person typed: a
     /// client generated from the server's model reports it as a failed outcome carrying the errors.
     /// </summary>
-    InvalidPayload
+    InvalidPayload,
+
+    /// <summary>
+    /// A command was refused because the server is read-only right now, as its host's read-only policy
+    /// says: the error is the reason, for a person to read. Nothing ran, and nothing about the command
+    /// was wrong. A client generated from the server's model reports it as a failed outcome, and reads
+    /// what the caller may do again.
+    /// </summary>
+    ReadOnly
 }

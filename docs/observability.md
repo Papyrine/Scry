@@ -80,7 +80,7 @@ Compare the first with `MaxSubscriptions`. The second is the only place a backgr
 
 ### Commands
 
-Each [command](commands.md) gets its own activity, `scry.command {name}`. It is tagged with `scry.command`, the command's name, and with `scry.outcome`, how it was answered. For an accepted command the outcome is `completed`, `failed` or `pending`. For a refused command it is `rejected`, `denied`, `not_found`, `limited`, `canceled` or `failed`. Commands add four instruments of their own:
+Each [command](commands.md) gets its own activity, `scry.command {name}`. It is tagged with `scry.command`, the command's name, and with `scry.outcome`, how it was answered. For an accepted command the outcome is `completed`, `failed` or `pending`. For a refused command it is `rejected`, `denied`, `not_found`, `refused`, `read_only`, `limited`, `canceled` or `failed`. Commands add four instruments of their own:
 
 | Instrument | Type | Unit | Tags |
 | --- | --- | --- | --- |

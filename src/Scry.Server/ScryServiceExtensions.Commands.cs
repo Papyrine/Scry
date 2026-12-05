@@ -159,6 +159,10 @@ public static partial class ScryServiceExtensions
         {
             await WriteError(context, StatusCodes.Status409Conflict, exception.Message, ScryErrorCode.Refused);
         }
+        catch (ScryReadOnlyException exception)
+        {
+            await WriteError(context, StatusCodes.Status409Conflict, exception.Message, ScryErrorCode.ReadOnly);
+        }
         catch (ScryCommandLimitException exception)
         {
             // Nothing ran, so the same command is safe to send again — soon, since a command in flight

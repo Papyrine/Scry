@@ -453,6 +453,7 @@ public class ScryHub(ScryProcessor processor, ScryOptions options, IServiceProvi
             ScryPermissionException permission => Failure(permission.Message, ScryErrorCode.Forbidden),
             ScryCommandNotFoundException notFound => Failure(notFound.Message, ScryErrorCode.NotFound),
             ScryCommandRefusedException refused => Failure(refused.Message, ScryErrorCode.Refused),
+            ScryReadOnlyException readOnly => Failure(readOnly.Message, ScryErrorCode.ReadOnly),
             ScryCommandLimitException limit => Failure(limit.Message, ScryErrorCode.CommandLimit),
             _ => Failure("Command dispatch failed.", ErrorCodes.Failed(drifted))
         };

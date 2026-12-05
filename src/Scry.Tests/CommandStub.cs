@@ -158,9 +158,9 @@ sealed class CommandStub
     public static HttpResponseMessage CapabilitiesOf(params string[] commands) =>
         CapabilitiesOf(commands, []);
 
-    public static HttpResponseMessage CapabilitiesOf(string[] commands, CommandRefusal[] refused)
+    public static HttpResponseMessage CapabilitiesOf(string[] commands, CommandRefusal[] refused, string? readOnly = null)
     {
-        var content = new ByteArrayContent(ScryJson.SerializeToUtf8(CommandCapabilities.Create(commands, refused: refused)));
+        var content = new ByteArrayContent(ScryJson.SerializeToUtf8(CommandCapabilities.Create(commands, refused: refused, readOnly: readOnly)));
         content.Headers.ContentType = new("application/json");
         return new(HttpStatusCode.OK)
         {

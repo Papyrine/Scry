@@ -111,7 +111,8 @@ static class ScryMcpGrammar
     public const string Capabilities =
         """
         Lists the commands this caller may send at all. Advisory: a command is decided again when it is sent,
-        and one aimed at a row can still be refused for that row.
+        and one aimed at a row can still be refused for that row. While the server takes no commands, its
+        `readOnly` says why.
         """;
 
     // What the aggregate terminal folds by: every aggregate but the two it does not carry — a count has

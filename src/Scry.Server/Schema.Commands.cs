@@ -159,6 +159,7 @@ sealed partial class Schema
                 Capability = capability,
                 Refusal = refusal,
                 IgnoresQueryFilters = attribute.IgnoreQueryFilters,
+                ReadOnly = attribute.WhileReadOnly ? null : options.ReadOnlyPolicy,
                 Obsolete = ObsoleteOf(type),
 
                 // A server with commands off accepts none, so none reads as sendable — on the facade or

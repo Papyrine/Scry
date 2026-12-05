@@ -269,6 +269,32 @@ public class CommandClientTests
         }
     }
 
+    // The server went read-only after the screen enabled the button: a race lost to whoever flipped the
+    // switch, so an outcome carrying the reason, and what every command reads as is asked again.
+    [Test]
+    public async Task AServerGoneReadOnlyIsAFailedOutcomeAndIsAskedAgain()
+    {
+        const string frozen = "The rota is frozen while it is published.";
+        var stub = new CommandStub(CommandStub.Refusal(HttpStatusCode.Conflict, ScryErrorCode.ReadOnly, frozen))
+        {
+            Capabilities = () => CommandStub.CapabilitiesOf([], [new("RenameThing", frozen)], frozen)
+        };
+        var client = stub.Client();
+        var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.CapabilitiesChanged += () => changed.TrySetResult();
+
+        var outcome = await client.SendCommandAsync(Rename);
+        await changed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Failed);
+            await Assert.That(outcome.Error).IsEqualTo(frozen);
+            await Assert.That(client.ReadOnly).IsEqualTo(frozen);
+            await Assert.That(client.WhyNot("RenameThing")).IsEqualTo(frozen);
+        }
+    }
+
     // What a person typed broke the command's rules: an outcome to show beside the form's fields, not a
     // refusal for a developer, and nothing ran.
     [Test]

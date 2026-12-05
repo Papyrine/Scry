@@ -207,6 +207,7 @@ static class ScryMcpTools
             ScryPermissionException permission => Refuse(permission.Message, ScryErrorCode.Forbidden),
             ScryCommandNotFoundException notFound => Refuse(notFound.Message, ScryErrorCode.NotFound),
             ScryCommandRefusedException refused => Refuse(refused.Message, ScryErrorCode.Refused),
+            ScryReadOnlyException readOnly => Refuse(readOnly.Message, ScryErrorCode.ReadOnly),
             ScryCommandLimitException limit => Refuse(limit.Message, ScryErrorCode.CommandLimit),
             _ => Refuse("Command dispatch failed.", ScryErrorCode.ExecutionFailed)
         };

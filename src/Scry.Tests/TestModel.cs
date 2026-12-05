@@ -847,6 +847,43 @@ public sealed class CommandGate
 }
 
 /// <summary>
+/// Whether the rota is frozen, and why: a switch a test puts in the call's services, as a host keeps its
+/// read-only switch where every call can read it. Counts how often it is read.
+/// </summary>
+public sealed class RotaFreeze
+{
+    string? reason;
+    int reads;
+
+    public string? Reason
+    {
+        get
+        {
+            Interlocked.Increment(ref reads);
+            return reason;
+        }
+        set => reason = value;
+    }
+
+    public int Reads => Volatile.Read(ref reads);
+}
+
+// begin-snippet: readOnlyPolicy
+public sealed class RotaFreezePolicy :
+    IReadOnlyPolicy
+{
+    public string? ReadOnly(ScryPolicyContext context) =>
+        context.Services.GetService<RotaFreeze>()?.Reason;
+}
+// end-snippet
+
+/// <summary>Thaws the rota: the one command sent while it is frozen.</summary>
+// begin-snippet: whileReadOnly
+[Command(WhileReadOnly = true)]
+public class ThawRota;
+// end-snippet
+
+/// <summary>
 /// The one contract a caller may seal, which a test puts in the call's services as an app puts the
 /// caller's own grants there: what <see cref="SealPolicy"/> decides its rows from.
 /// </summary>

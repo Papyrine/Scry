@@ -129,6 +129,33 @@ public class CommandHubTests
         }
     }
 
+    // A read-only server's refusal crosses the hub coded as it is over HTTP, so it arrives as the same
+    // failed outcome, and the capabilities read over the hub says why for the server as a whole.
+    [Test]
+    public async Task AReadOnlyServerIsAFailedOutcomeAsItIsOverHttp()
+    {
+        await using var server = await Server.Start(database, configure: _ => _.UseReadOnlyPolicy<ClosedBooksPolicy>());
+
+        var outcome = await server.Client.SendCommandAsync(new RenameLedgerRequest {Id = 1, Name = "Renamed"});
+        await server.Client.RefreshCapabilitiesAsync();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Failed);
+            await Assert.That(outcome.Error).IsEqualTo(ClosedBooksPolicy.Reason);
+            await Assert.That(server.Client.ReadOnly).IsEqualTo(ClosedBooksPolicy.Reason);
+        }
+    }
+
+    public sealed class ClosedBooksPolicy :
+        IReadOnlyPolicy
+    {
+        public const string Reason = "The books are closed for the year.";
+
+        public string? ReadOnly(ScryPolicyContext context) =>
+            Reason;
+    }
+
     [Test]
     public async Task AnUnknownCommandIsRejectedAsItIsOverHttp()
     {

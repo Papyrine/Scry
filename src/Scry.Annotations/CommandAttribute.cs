@@ -61,4 +61,11 @@ public sealed class CommandAttribute :
     /// command's own. Client-irrelevant.
     /// </summary>
     public bool IgnoreQueryFilters { get; set; }
+
+    /// <summary>
+    /// Lets the command be sent while the host's read-only policy says the server is read-only: the one
+    /// that makes it writable again, or one whose writes the switch is not about. Decided then as at any
+    /// other time, by its own policy. Client-irrelevant.
+    /// </summary>
+    public bool WhileReadOnly { get; set; }
 }

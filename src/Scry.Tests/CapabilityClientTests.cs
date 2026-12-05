@@ -126,6 +126,36 @@ public class CapabilityClientTests
         await Assert.That(client.ServerSchemaStamp).IsEqualTo("server-stamp");
     }
 
+    // Why the server takes no commands is what it last said, and the switch moving alone is a change, so a
+    // banner showing it redraws when the server is writable again.
+    [Test]
+    public Task ReadOnlyIsWhatTheServerLastSaid() =>
+        WithoutContext(
+            async () =>
+            {
+                const string frozen = "The rota is frozen while it is published.";
+                var stub = new CommandStub
+                {
+                    Capabilities = () => CommandStub.CapabilitiesOf(["ThawRota"], [], frozen)
+                };
+                var client = stub.Client();
+                var raised = 0;
+                client.CapabilitiesChanged += () => Interlocked.Increment(ref raised);
+
+                await Assert.That(client.ReadOnly).IsNull();
+                await client.Ready;
+                await Assert.That(client.ReadOnly).IsEqualTo(frozen);
+
+                stub.Capabilities = () => CommandStub.CapabilitiesOf("ThawRota");
+                await client.RefreshCapabilitiesAsync();
+
+                using (Assert.Multiple())
+                {
+                    await Assert.That(client.ReadOnly).IsNull();
+                    await Assert.That(raised).IsEqualTo(2);
+                }
+            });
+
     // Where the read started on a UI thread, the change is said there, so a component can redraw.
     [Test]
     public async Task AChangeIsRaisedWhereTheReadStarted()

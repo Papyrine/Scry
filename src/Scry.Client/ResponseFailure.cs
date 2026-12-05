@@ -48,7 +48,7 @@ static class ResponseFailure
             ScryErrorCode.UnsupportedMedia => HttpStatusCode.UnsupportedMediaType,
             ScryErrorCode.SubscriptionLimit or ScryErrorCode.CommandLimit => HttpStatusCode.ServiceUnavailable,
             ScryErrorCode.NotFound => HttpStatusCode.NotFound,
-            ScryErrorCode.Refused => HttpStatusCode.Conflict,
+            ScryErrorCode.Refused or ScryErrorCode.ReadOnly => HttpStatusCode.Conflict,
             ScryErrorCode.PayloadTooLarge => HttpStatusCode.RequestEntityTooLarge,
             _ => HttpStatusCode.InternalServerError
         };

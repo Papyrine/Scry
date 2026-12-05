@@ -54,6 +54,12 @@ sealed class CommandMeta(string name, Type clrType)
     /// </summary>
     public bool IgnoresQueryFilters { get; init; }
 
+    /// <summary>
+    /// The host's read-only policy, asked before anything else about the command, or null where none is:
+    /// the host set none, or the command is marked <c>[Command(WhileReadOnly = true)]</c>.
+    /// </summary>
+    public Type? ReadOnly { get; init; }
+
     /// <summary>The deprecation the class declares with <c>[Obsolete]</c>, in introspection's form.</summary>
     public string? Obsolete { get; init; }
 

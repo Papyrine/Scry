@@ -333,6 +333,7 @@ export const ScryErrorCode = [
   "CommandLimit",
   "Refused",
   "InvalidPayload",
+  "ReadOnly",
 ] as const;
 export type ScryErrorCode = (typeof ScryErrorCode)[number];
 
@@ -453,6 +454,7 @@ export interface CommandCapabilities {
   commands: string[];
   stamp?: string;
   refused?: CommandRefusal[];
+  readOnly?: string;
 }
 
 export interface CommandError {

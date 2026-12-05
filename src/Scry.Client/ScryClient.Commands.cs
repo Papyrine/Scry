@@ -104,6 +104,31 @@ public sealed partial class ScryClient :
     }
 
     /// <summary>
+    /// Why the server takes no commands right now, as it last said — the reason its host's read-only
+    /// policy gave — or null where it takes them, and until it has answered. Every command it refuses
+    /// for it reads that reason from <see cref="WhyNot"/> too, and a row's <c>WhyNot{Command}</c> the
+    /// same; this is the one place to read it for the server as a whole, as a banner would.
+    /// </summary>
+    /// <remarks>
+    /// Advisory, as <see cref="Can"/> is. Reading it starts the first read, and
+    /// <see cref="CapabilitiesChanged"/> says when it moves. A command refused for it is a failed
+    /// outcome, after which the client reads this again.
+    /// </remarks>
+    public string? ReadOnly
+    {
+        get
+        {
+            if (capabilities is { } known)
+            {
+                return known.ReadOnly;
+            }
+
+            _ = Ready;
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Completes once the server has first said which commands this caller may send, or could not be
     /// asked. Never faults. Reading it starts that read, as calling <see cref="Can"/> does.
     /// </summary>
@@ -183,16 +208,17 @@ public sealed partial class ScryClient :
         }
 
         // No route at all is a server with commands off, which allows nothing.
-        SetCapabilities(read?.Commands ?? [], context, read?.Refused);
+        SetCapabilities(read?.Commands ?? [], context, read?.Refused, read?.ReadOnly);
     }
 
-    void SetCapabilities(IReadOnlyCollection<string> commands, SynchronizationContext? context, IReadOnlyList<CommandRefusal>? refused = null)
+    void SetCapabilities(IReadOnlyCollection<string> commands, SynchronizationContext? context, IReadOnlyList<CommandRefusal>? refused = null, string? readOnly = null)
     {
         var next = new KnownCapabilities(
             commands.ToFrozenSet(StringComparer.Ordinal),
             (refused ?? [])
                 .DistinctBy(_ => _.Command, StringComparer.Ordinal)
-                .ToFrozenDictionary(_ => _.Command, _ => _.Reason, StringComparer.Ordinal));
+                .ToFrozenDictionary(_ => _.Command, _ => _.Reason, StringComparer.Ordinal),
+            readOnly);
         var previous = Interlocked.Exchange(ref capabilities, next);
         if (previous is not null &&
             previous.Same(next))
@@ -389,14 +415,21 @@ public sealed partial class ScryClient :
 
     // A target that was not there when the command arrived is a race lost to whoever removed it, and one
     // the server refused with a reason is a race lost to whoever changed it — the screen enabled the
-    // command when the row last allowed it. A payload breaking the command's own rules is what a person
-    // typed, with errors saying which field. Each is an outcome to show, where every other first-answer
-    // failure is a refusal of the request itself, which only a developer can do anything about.
+    // command when the row last allowed it. So is a server that went read-only after the screen was
+    // drawn. A payload breaking the command's own rules is what a person typed, with errors saying which
+    // field. Each is an outcome to show, where every other first-answer failure is a refusal of the
+    // request itself, which only a developer can do anything about.
     ScryCommandOutcome? TargetGone(CommandRequest request, Exception exception)
     {
-        if (exception is not ScryRequestException {Code: ScryErrorCode.NotFound or ScryErrorCode.Refused or ScryErrorCode.InvalidPayload} gone)
+        if (exception is not ScryRequestException {Code: ScryErrorCode.NotFound or ScryErrorCode.Refused or ScryErrorCode.InvalidPayload or ScryErrorCode.ReadOnly} gone)
         {
             return null;
+        }
+
+        // What every command reads as has moved since it was last read: the screen enabled this one.
+        if (gone.Code == ScryErrorCode.ReadOnly)
+        {
+            _ = QuietlyRefreshCapabilities();
         }
 
         ReportCommand(request, ScryCommandActivityKind.Failed, attempt: 1, failure: exception);
