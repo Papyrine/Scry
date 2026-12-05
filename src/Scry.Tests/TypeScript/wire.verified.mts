@@ -529,6 +529,10 @@ export interface GroupKeyNode {
   index: number;
 }
 
+export interface IgnoreQueryFiltersOp {
+  $type: "ignoreQueryFilters";
+}
+
 export interface InSourceNode {
   $type: "inSource";
   value: Node;
@@ -688,7 +692,8 @@ export type QueryOp =
   | SingleOp
   | LastOp
   | AggregateOp
-  | PageOp;
+  | PageOp
+  | IgnoreQueryFiltersOp;
 export const QueryOpTypes = [
   "where",
   "orderBy",
@@ -712,6 +717,7 @@ export const QueryOpTypes = [
   "last",
   "aggregate",
   "page",
+  "ignoreQueryFilters",
 ] as const;
 
 export interface QueryRequest {

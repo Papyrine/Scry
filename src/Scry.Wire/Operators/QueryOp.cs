@@ -29,5 +29,6 @@ namespace Scry;
 [JsonDerivedType(typeof(LastOp), "last")]
 [JsonDerivedType(typeof(AggregateOp), "aggregate")]
 [JsonDerivedType(typeof(PageOp), "page")]
+[JsonDerivedType(typeof(IgnoreQueryFiltersOp), "ignoreQueryFilters")]
 public closed record QueryOp;
 // end-snippet

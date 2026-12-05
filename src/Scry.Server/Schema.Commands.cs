@@ -113,6 +113,22 @@ sealed partial class Schema
                 }
             }
 
+            if (attribute.IgnoreQueryFilters)
+            {
+                if (target is null)
+                {
+                    throw new($"'{type.Name}' asks to find its row past the query filters, but it is untargeted, so it reads no row. Remove IgnoreQueryFilters, or give it a target.");
+                }
+
+                // Asked only of a host that serves commands: one with them off sends none, so a model
+                // shared with a host that does is no reason for this one to fail.
+                if (options.QueryFilters is null &&
+                    options.MaxPendingCommands > 0)
+                {
+                    throw new($"'{type.Name}' finds its row past the query filters, but this host lifts none. Call ScryOptions.AllowIgnoringQueryFilters — naming the filters to lift, as \"SoftDelete\", where the model has others a command must not see past.");
+                }
+            }
+
             Member? capability = null;
             Member? refusal = null;
             if (target is not null)
@@ -133,6 +149,7 @@ sealed partial class Schema
                 PolicyRows = rows,
                 Capability = capability,
                 Refusal = refusal,
+                IgnoresQueryFilters = attribute.IgnoreQueryFilters,
                 Obsolete = ObsoleteOf(type),
 
                 // A server with commands off accepts none, so none reads as sendable — on the facade or

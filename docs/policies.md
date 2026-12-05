@@ -27,7 +27,7 @@ public sealed class ActiveOnlyPolicy :
         source.Where(_ => _.Active);
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L895-L903' title='Snippet source file'>snippet source</a> | <a href='#snippet-returnablePolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L953-L961' title='Snippet source file'>snippet source</a> | <a href='#snippet-returnablePolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The `context` carries the request-scoped service provider, the active `DbContext`, and the call's HTTP headers:
@@ -441,7 +441,7 @@ public sealed class UnsealedContractsPolicy :
         context.KeyValues is not [SealedId];
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L883-L893' title='Snippet source file'>snippet source</a> | <a href='#snippet-attachmentPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L941-L951' title='Snippet source file'>snippet source</a> | <a href='#snippet-attachmentPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 An attachment policy is attached with `[AttachmentWith(typeof(...))]` or `ScryOptions.AddAttachmentPolicy<TEntity, TPolicy>()`. It is inherited down the base chain exactly as a row policy is, so a subclass cannot drop the check its base carries.
@@ -615,3 +615,4 @@ One policy type serves one entity. Its decisions are filed under the type's name
 - **Not authentication or authorization.** Establish the caller's identity on the endpoint (`MapScry("/api/query").RequireAuthorization()`). A policy uses that identity; it does not verify it.
 - **Not column security.** A policy filters *rows*. To hide a column from everyone, use `[QueryIgnore]`; see [Annotations](annotations.md). To hide its values from some callers, or on some rows, [mask it](masking.md).
 - **Not a per-query hook.** It is applied uniformly to every query over that source. A client cannot opt out of it or influence it.
+- **Not a query filter.** An EF query filter is the model's, and a host can let a query [read past it](query-filters.md) with `IgnoreQueryFilters()`. A policy is never lifted that way. Soft delete belongs in a query filter where an admin screen may ask to see deleted rows, and in a policy where no client ever may.

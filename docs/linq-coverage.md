@@ -217,6 +217,8 @@ These parts of EF are server-side, and intentionally have no client-facing equiv
 - **Tracking and shaping** (`Include`, `AsNoTracking`, `AsSplitQuery`, …): these are server execution details. Clients shape results with `Select`.
 - **Raw SQL** (`FromSql`, `EF.Functions.*`): the closed vocabulary exists precisely to stop a hostile client from sending free-form SQL or provider functions.
 
+`IgnoreQueryFilters` is the one EF operator a client can write, as Scry's own, since what it changes is which rows are read rather than how. A server answers it only where its host allows it, for the callers its policy allows. See [Query filters](query-filters.md).
+
 
 ## Measured against EF Core
 

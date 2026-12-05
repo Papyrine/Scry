@@ -138,7 +138,7 @@ static class SensitiveWalk
                 // Carry no member path and no constant of a member's own, so there is nothing here to
                 // read. A terminal carrying no predicate reaches its own arm above and reads nothing
                 // there either.
-                SkipOp or TakeOp or DistinctOp or ReverseOp or PageOp => root
+                SkipOp or TakeOp or DistinctOp or ReverseOp or PageOp or IgnoreQueryFiltersOp => root
             };
 
         // Reads one expression off the row, which the operator leaves as it was.

@@ -618,6 +618,20 @@ async function showPagesByCursor(): Promise<void> {
 
 `page()` with no size uses the server's default page size.
 
+### Query filters
+
+`ignoreQueryFilters()` matches the C# client's `IgnoreQueryFilters()`: the query reads the rows the model's query filters hide as well as the rest, where the server's host allows it.
+
+```ts
+const deleted = await scry.notice
+  .ignoreQueryFilters()
+  .where(_ => _.deleted)
+  .select(_ => ({ title: _.title }))
+  .toList();
+```
+
+It applies to the whole query, so the request carries it first wherever in the chain it is written, and it is refused on a query used as a join's inner side, a set operation's operand or a membership test's source. See [Query filters](query-filters.md).
+
 ### Headers
 
 `withHeader`, `withHeaders` and `onResponseHeaders` match the C# client's `WithHeader`, `WithHeaders` and `OnResponseHeaders`. They add headers to a single query's request, on top of the transport's, and read the headers of its response:

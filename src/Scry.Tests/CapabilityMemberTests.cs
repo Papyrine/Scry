@@ -228,6 +228,7 @@ public class CapabilityMemberTests
         {
             options.AddPocoSource<Holiday>(_ => Holiday.Seed());
             options.MaxPendingCommands = 10;
+            options.AllowIgnoringQueryFilters();
             options.MaxSubscriptions = 10;
             options.SubscriptionThrottle = TimeSpan.Zero;
             options.SubscriptionPollInterval = null;
@@ -339,6 +340,7 @@ public class CapabilityMemberTests
         {
             options.AddPocoSource<Holiday>(_ => Holiday.Seed());
             options.MaxPendingCommands = 10;
+            options.AllowIgnoringQueryFilters();
             options.DefaultRefusal = "Ask the office.";
         });
         var client = new ScryClient((request, _) => Task.FromResult(processor.Execute(request, context, EmptyServices.Instance)));
@@ -425,6 +427,7 @@ public class CapabilityMemberTests
         {
             options.AddPocoSource<Holiday>(_ => Holiday.Seed());
             options.MaxPendingCommands = 10;
+            options.AllowIgnoringQueryFilters();
         });
 
     [Test]

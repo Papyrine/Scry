@@ -90,6 +90,18 @@ sealed partial class QueryTranslator
 
         Visit(call.Arguments[0], ops);
 
+        // A flag on the whole query, wherever in the chain it is written, so it has one place on the
+        // wire — first — and two spellings of one query send the same bytes.
+        if (IsIgnoreQueryFilters(call))
+        {
+            if (ops is not [IgnoreQueryFiltersOp, ..])
+            {
+                ops.Insert(0, new IgnoreQueryFiltersOp());
+            }
+
+            return;
+        }
+
         // GroupBy with a result selector abbreviates the GroupBy + Select it stands for, and unfolds
         // into the same two operators on the wire.
         if (call is
@@ -109,6 +121,10 @@ sealed partial class QueryTranslator
 
         ops.Add(TranslateCall(call));
     }
+
+    static bool IsIgnoreQueryFilters(MethodCallExpression call) =>
+        call.Method.DeclaringType == typeof(ScryQueryableExtensions) &&
+        call.Method.Name == nameof(ScryQueryableExtensions.IgnoreQueryFilters);
 
     /// <summary>
     /// Rewrites a GroupBy result selector onto the grouping the following Select would have read: the

@@ -106,7 +106,7 @@
       "Scry-Schema-Stamp": "{stamp}",
       "Scry-Url-Limit": "4096"
     },
-    "body": "{\"version\":1,\"commands\":[\"CloseShift\",\"CreateShift\",\"RenameShift\",\"SealContract\"],\"stamp\":\"{stamp}\"}"
+    "body": "{\"version\":1,\"commands\":[\"CloseShift\",\"CreateShift\",\"RenameShift\",\"RestoreNotice\",\"SealContract\"],\"stamp\":\"{stamp}\"}"
   },
   {
     "name": "A command its policy refuses against the row, with why",
@@ -133,6 +133,6 @@
       "Scry-Schema-Stamp": "{stamp}",
       "Scry-Url-Limit": "4096"
     },
-    "body": "{\"version\":1,\"commands\":[\"CreateShift\",\"RenameShift\"],\"stamp\":\"{stamp}\",\"refused\":[{\"command\":\"CloseShift\",\"reason\":\"Shifts are closed by the rota today.\"},{\"command\":\"SealContract\",\"reason\":\"Not permitted.\"}]}"
+    "body": "{\"version\":1,\"commands\":[\"CreateShift\",\"RenameShift\",\"RestoreNotice\"],\"stamp\":\"{stamp}\",\"refused\":[{\"command\":\"CloseShift\",\"reason\":\"Shifts are closed by the rota today.\"},{\"command\":\"SealContract\",\"reason\":\"Not permitted.\"}]}"
   }
 ]

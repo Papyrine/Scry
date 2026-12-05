@@ -63,6 +63,7 @@ sealed class CommandHost :
         {
             options.AddPocoSource<Holiday>(_ => Holiday.Seed());
             options.MaxPendingCommands = 100;
+            options.AllowIgnoringQueryFilters();
             options.CommandSyncWindow = TimeSpan.FromSeconds(5);
             options.MaxSubscriptions = 10;
             options.SubscriptionThrottle = TimeSpan.Zero;
@@ -90,6 +91,7 @@ sealed class CommandHost :
             .AddScoped<ICommandHandler<Seal>, SealHandler>()
             .AddScoped<ICommandHandler<RenameShift>, RenameShiftHandler>()
             .AddScoped<ICommandHandler<CloseShift>, CloseShiftHandler>()
+            .AddScoped<ICommandHandler<RestoreNotice>, RestoreNoticeHandler>()
             .AddScoped<ICommandHandler<CreateShift, ShiftCreated>, CreateShiftHandler>();
         register?.Invoke(collection);
         return new(database, processor, collection.BuildServiceProvider(), script);
@@ -201,6 +203,21 @@ sealed class CloseShiftHandler(CommandScript script) :
 {
     public Task Handle(CloseShift command, ScryCommandContext context, Cancel cancel) =>
         script.Run("CloseShift", context, cancel);
+}
+
+// Brings the notice back, finding it past the filter that hides it, as the command's row was found.
+sealed class RestoreNoticeHandler(CommandScript script, TestContext data) :
+    ICommandHandler<RestoreNotice>
+{
+    public async Task Handle(RestoreNotice command, ScryCommandContext context, Cancel cancel)
+    {
+        await script.Run("RestoreNotice", context, cancel);
+        // Named in full: Scry's IgnoreQueryFilters, for a query a client writes, has the same name.
+        EntityFrameworkQueryableExtensions
+            .IgnoreQueryFilters(data.Notices)
+            .Single(_ => _.Id == command.Id)
+            .Deleted = false;
+    }
 }
 
 sealed class CreateShiftHandler(CommandScript script, TestContext data) :

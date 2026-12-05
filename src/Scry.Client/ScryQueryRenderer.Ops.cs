@@ -40,6 +40,12 @@ partial class QueryRenderer
                 builder.Append(".Reverse()");
                 return;
 
+            // First on the wire, so first in the snippet too, straight after the source: where the
+            // translator puts it back, wherever a snippet writes it.
+            case IgnoreQueryFiltersOp:
+                builder.Append(".IgnoreQueryFilters()");
+                return;
+
             case OfTypeOp ofType:
                 RenderOfType(ofType);
                 return;

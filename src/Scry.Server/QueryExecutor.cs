@@ -480,6 +480,25 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
             EnsureCachedFreshness = !buildOnly
         };
 
+        var policyContext = new ScryPolicyContext(scope.Services, db, scope.RequestHeaders, scope.ResponseHeaders);
+
+        // Decided before anything is resolved, so every source the query reads — the root, a side, a
+        // policied navigation's target, a probe — is read past the same filters. The validator has
+        // already refused the operator on a host that allows no lifting.
+        if (request.Pipeline is [IgnoreQueryFiltersOp, ..])
+        {
+            var allowance = options.QueryFilters!;
+            if (!allowance.Allows(policyContext))
+            {
+                throw new ScryPermissionException("This caller may not lift the query filters.");
+            }
+
+            scope = scope with
+            {
+                LiftedFilters = allowance
+            };
+        }
+
         // Built per request so a node that reads another source resolves it the same way the root was
         // resolved — through the schema, and policy-filtered — rather than reaching a DbSet directly.
         // The same resolution backs a traversal into a policied source, which is read through its
@@ -502,7 +521,6 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
             Reads(planner, name);
             return ResolveSource(name, db, scope);
         };
-        var policyContext = new ScryPolicyContext(scope.Services, db, scope.RequestHeaders, scope.ResponseHeaders);
         var builder = new ExpressionBuilder(
             schema,
             options,
@@ -524,7 +542,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
             // Asks each mask policy once for this call, however many members it decides.
             new(policyContext));
 
-        var query = source.Resolve(db, scope.Services);
+        var query = Resolve(source, db, scope);
         query = ApplyPolicy(query, source, db, scope);
         // How much of the policy chain the query already carries, so narrowing to a subclass applies
         // only what that subclass adds rather than repeating its base's.
@@ -677,6 +695,9 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
                     break;
                 case SelectOp projection:
                     select = projection;
+                    break;
+                // Already applied, to every source the query reads, before the walk began.
+                case IgnoreQueryFiltersOp:
                     break;
                 default:
                     terminal = op;
@@ -930,7 +951,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         }
 
         var innerType = innerSource.ClrType;
-        var inner = ApplyPolicy(innerSource.Resolve(db, scope.Services), innerSource, db, scope);
+        var inner = ApplyPolicy(Resolve(innerSource, db, scope), innerSource, db, scope);
 
         if (join.InnerOps is { } innerOps)
         {
@@ -1052,6 +1073,20 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         }
     }
 
+    // A source's rows as this call reads them: past the query filters it lifts, where it lifts any.
+    // Every source a call reads is resolved here, so a side read as a query of its own — a probe, a
+    // membership list — is lifted as the query it answers for is.
+    static IQueryable Resolve(ScrySource source, DbContext db, CallScope scope)
+    {
+        var query = source.Resolve(db, scope.Services);
+        if (scope.LiftedFilters is { } lifted)
+        {
+            return lifted.Lift(query);
+        }
+
+        return query;
+    }
+
     IQueryable ResolveSource(string name, DbContext db, CallScope scope, Func<PolicyUse, bool>? include = null)
     {
         if (!schema.TryGetSource(name, out var source))
@@ -1059,7 +1094,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
             throw new ScryValidationException($"Unknown source '{name}'.");
         }
 
-        return ApplyPolicy(source.Resolve(db, scope.Services), source, db, scope, include);
+        return ApplyPolicy(Resolve(source, db, scope), source, db, scope, include);
     }
 
     /// <summary>
@@ -1278,8 +1313,13 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         Cancel cancel)
     {
         // A command's row is read as a query's would be, so the policies deciding it answer from
-        // decisions as current as a query's.
-        scope = scope with {EnsureCachedFreshness = true};
+        // decisions as current as a query's. A restore's row is one a query filter hides, so it is
+        // found past the filters the host lets be lifted — through the same row policies.
+        scope = scope with
+        {
+            EnsureCachedFreshness = true,
+            LiftedFilters = meta.IgnoresQueryFilters ? options.QueryFilters : null
+        };
 
         var target = meta.Target!;
         var query = ResolveSource(target.Name, db, scope);
@@ -1477,7 +1517,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
 
         IQueryable Side(Func<PolicyUse, bool>? include)
         {
-            var side = ApplyPolicy(source.Resolve(db, scope.Services), source, db, scope, include);
+            var side = ApplyPolicy(Resolve(source, db, scope), source, db, scope, include);
             if (narrow is null)
             {
                 return side;
@@ -1541,7 +1581,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
     /// </summary>
     static IQueryable ProbeRoot(ScrySource source, ProbeSteps steps, Func<PolicyUse, bool>? include, DbContext db, CallScope scope)
     {
-        var query = ApplyPolicy(source.Resolve(db, scope.Services), source, db, scope, include);
+        var query = ApplyPolicy(Resolve(source, db, scope), source, db, scope, include);
         foreach (var step in steps.Recorded)
         {
             if (step.Where is { } predicate)

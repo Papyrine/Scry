@@ -761,6 +761,42 @@ public sealed class ScryOptions(Type contextType)
         }
     }
 
+    internal QueryFilterAllowance? QueryFilters { get; private set; }
+
+    /// <summary>
+    /// Lets a query lift the model's query filters with <c>IgnoreQueryFilters()</c>, for every caller,
+    /// so it reads the rows they hide — the soft-deleted ones, typically — beside the rest. Without
+    /// this a query asking to is refused.
+    /// </summary>
+    /// <param name="filters">
+    /// The keys of the filters lifted, as the model declares them with <c>HasQueryFilter("SoftDelete", ...)</c>;
+    /// the others stay. Name none to lift every filter, unnamed ones too — only for a model whose filters
+    /// decide nothing about who may read a row, since row policies are what still apply.
+    /// </param>
+    /// <remarks>
+    /// The same filters are lifted to find the row of a command marked
+    /// <c>[Command(IgnoreQueryFilters = true)]</c>. Calling this again replaces what an earlier call allowed.
+    /// </remarks>
+    public void AllowIgnoringQueryFilters(params string[] filters) =>
+        QueryFilters = QueryFilterAllowance.Of(filters, policy: null);
+
+    /// <summary>
+    /// Lets a query lift the model's query filters with <c>IgnoreQueryFilters()</c>, for the callers
+    /// <typeparamref name="TPolicy"/> allows: a query from any other caller asking to is refused, as a 403.
+    /// </summary>
+    /// <param name="filters">
+    /// The keys of the filters lifted, as the model declares them with <c>HasQueryFilter("SoftDelete", ...)</c>;
+    /// the others stay. Name none to lift every filter, unnamed ones too.
+    /// </param>
+    /// <remarks>
+    /// Whether a query is answered then depends on who asked, so a host answering conditionally
+    /// (<see cref="QueryFreshness"/>) has to set <see cref="CacheScope"/>. Calling this again replaces
+    /// what an earlier call allowed.
+    /// </remarks>
+    public void AllowIgnoringQueryFilters<TPolicy>(params string[] filters)
+        where TPolicy : IQueryFilterPolicy =>
+        QueryFilters = QueryFilterAllowance.Of(filters, typeof(TPolicy));
+
     internal Dictionary<Type, Type> CommandPolicies { get; } = [];
 
     /// <summary>

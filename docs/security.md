@@ -68,9 +68,10 @@ The wire format has no node for an arbitrary method call, no node for raw SQL, a
 [JsonDerivedType(typeof(LastOp), "last")]
 [JsonDerivedType(typeof(AggregateOp), "aggregate")]
 [JsonDerivedType(typeof(PageOp), "page")]
+[JsonDerivedType(typeof(IgnoreQueryFiltersOp), "ignoreQueryFilters")]
 public closed record QueryOp;
 ```
-<sup><a href='/src/Scry.Wire/Operators/QueryOp.cs#L8-L33' title='Snippet source file'>snippet source</a> | <a href='#snippet-wireOperators' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Wire/Operators/QueryOp.cs#L8-L34' title='Snippet source file'>snippet source</a> | <a href='#snippet-wireOperators' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: wireExpressions -->
@@ -394,6 +395,10 @@ An [`IAttachmentPolicy<T>`](attachments.md#security) applies the same idea to a 
 
 `[QueryIgnore]` decides a column for everyone. A [masked member](masking.md) is decided per caller and per row, by an `IMaskPolicy<T>` whose condition is read in the database. Where it does not hold, the member reads as null: a navigation as no row, a collection as no elements. The rewrite is made where every rooted member path is rebound, so it holds in a predicate, an ordering, a group or join key, a membership test and an aggregate, as well as in a projection leaf. A filter cannot be run once per guess to read a masked value a bit at a time, because the filter reads the masked value too. A condition the database cannot call true hides the member, so the mask fails closed, and a context that cannot ask the policy shows it nowhere. The marking is the model's: a host can choose a marked member's policy, and cannot mask an unmarked one, since a client is generated with room for the null only where the model says so. A key, an attachment and a complex member cannot be masked, and a marked member with no policy refuses to start.
 
+#### Query filters
+
+An EF query filter is applied to every query EF composes, so it holds wherever a query reads its type: a navigation, a collection, a join's other side. A client can ask to [read past the filters](query-filters.md) with the `ignoreQueryFilters` operator, and the server lifts nothing until its host calls `AllowIgnoringQueryFilters`, refusing the operator otherwise. The host names which filters may be lifted, or lifts every one by naming none, and a name the model does not declare refuses to start, since EF would lift it silently and lift nothing. An `IQueryFilterPolicy` decides which callers may lift them, asked on every query that does. A caller it refuses has the query refused as a 403 rather than answered without the hidden rows. Lifting reaches only the model's filters: row policies, masks and command policies apply as before, so a filter is for rows an admin may ask to see, and a policy is for rows no client may. A command marked `IgnoreQueryFilters` finds its row past the same filters, through the target's row policies and its own policy.
+
 
 ### 6. Resource limits
 
@@ -709,6 +714,7 @@ app.MapScry("/api/query")
 - [ ] Sensitive columns carry `[QueryIgnore]`, including newly added ones.
 - [ ] Multi-tenant sources have a row policy.
 - [ ] A column only some callers may read is `[Masked]` with a policy that decides by the authenticated principal, not merely one that returns true, and not left to the client to blank out.
+- [ ] Where queries may lift the model's query filters, every filter that decides who may read a row (a tenant, a visibility rule) is left out of the names `AllowIgnoringQueryFilters` is given, or is a row policy instead. Naming none lifts every filter.
 - [ ] A policy meant to cover a hierarchy is attached to the base, not only to a subclass, because a policy does not filter upwards.
 - [ ] Every `[Attachment]` has a policy that authorizes the caller, not merely one that returns true.
 - [ ] No row policy scopes rows by a request header, since the client chooses those. Nor does a cached policy's `ScopeKey`, which selects a whole set of decisions.

@@ -243,6 +243,64 @@ public sealed class PayDesk
     public string Agency { get; init; } = "";
 }
 
+/// <summary>
+/// A notice board, which is archived rather than deleted, and may be private: two filters the model
+/// declares by name, so a host can lift the one and keep the other.
+/// </summary>
+[Queryable]
+public class Board
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public bool Archived { get; set; }
+    public bool Private { get; set; }
+
+    [QueryableCollection]
+    public List<Notice> Notices { get; set; } = [];
+}
+
+/// <summary>
+/// A notice, soft deleted: the model's unnamed filter hides a deleted one from every query that does
+/// not lift it. Its board is optional, so a notice on a board the board's filters hide still reads, with
+/// no board.
+/// </summary>
+[Queryable]
+public class Notice
+{
+    public int Id { get; set; }
+    public string Title { get; set; } = "";
+    public bool Deleted { get; set; }
+    public int? BoardId { get; set; }
+    public Board? Board { get; set; }
+}
+
+/// <summary>Brings a deleted notice back, so its row is one the model's filter hides.</summary>
+// begin-snippet: restoreCommand
+[Command(typeof(Notice), IgnoreQueryFilters = true)]
+public class RestoreNotice
+{
+    public int Id { get; set; }
+}
+// end-snippet
+
+/// <summary>
+/// Whether the caller may read what the model's query filters hide, which a test puts in the call's
+/// services as an app puts the caller's own grants there: what <see cref="ArchivistPolicy"/> decides from.
+/// </summary>
+public sealed class Archivist
+{
+    public bool Allowed { get; init; }
+}
+
+// begin-snippet: queryFilterPolicy
+public sealed class ArchivistPolicy :
+    IQueryFilterPolicy
+{
+    public bool Allow(ScryPolicyContext context) =>
+        context.Services.GetService<Archivist>()?.Allowed == true;
+}
+// end-snippet
+
 // begin-snippet: maskPolicy
 public sealed class PayPolicy :
     IMaskPolicy<Engagement>
@@ -1040,6 +1098,8 @@ public sealed class TestContext(DbContextOptions<TestContext> options) :
     public DbSet<Callback> Callbacks => Set<Callback>();
     public DbSet<Engagement> Engagements => Set<Engagement>();
     public DbSet<Timesheet> Timesheets => Set<Timesheet>();
+    public DbSet<Board> Boards => Set<Board>();
+    public DbSet<Notice> Notices => Set<Notice>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder builder) =>
         builder.Properties<decimal>().HavePrecision(18, 2);
@@ -1085,6 +1145,14 @@ public sealed class TestContext(DbContextOptions<TestContext> options) :
             .HasMany(_ => _.Machines)
             .WithOne()
             .HasForeignKey(_ => _.FleetId);
+
+        // begin-snippet: queryFilters
+        builder.Entity<Notice>()
+            .HasQueryFilter(_ => !_.Deleted);
+        builder.Entity<Board>()
+            .HasQueryFilter("Archive", _ => !_.Archived)
+            .HasQueryFilter("Privacy", _ => !_.Private);
+        // end-snippet
     }
 
     static SqlInstance<TestContext> sqlInstance = null!;
@@ -1631,6 +1699,45 @@ public sealed class TestContext(DbContextOptions<TestContext> options) :
                 Id = UnsealedContractsPolicy.SealedId,
                 Name = "Sealed",
                 Document = [0x44]
+            });
+
+        // One board each filter hides, and one none does, which holds a live notice and a deleted one.
+        var lobby = new Board
+        {
+            Name = "Lobby"
+        };
+        var attic = new Board
+        {
+            Name = "Attic",
+            Archived = true
+        };
+        var staff = new Board
+        {
+            Name = "Staff",
+            Private = true
+        };
+        context.Boards.AddRange(lobby, attic, staff);
+        context.Notices.AddRange(
+            new()
+            {
+                Title = "Welcome",
+                Board = lobby
+            },
+            new()
+            {
+                Title = "Fire drill",
+                Board = lobby,
+                Deleted = true
+            },
+            new()
+            {
+                Title = "Old rota",
+                Board = attic
+            },
+            new()
+            {
+                Title = "Pay rise",
+                Board = staff
             });
 
         context.SaveChanges();

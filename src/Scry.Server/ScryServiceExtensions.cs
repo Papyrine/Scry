@@ -223,17 +223,27 @@ public static partial class ScryServiceExtensions
     /// Loud here rather than silent there: caching is opt-in, so a host that asked for it is told
     /// exactly what else to set.
     /// </remarks>
-    static void RefuseUnscopedCaching(ScryOptions options, ScryProcessor processor)
+    internal static void RefuseUnscopedCaching(ScryOptions options, ScryProcessor processor)
     {
         if (options.QueryFreshness is null ||
-            options.CacheScope is not null ||
-            processor.CallerDependentSources.FirstOrDefault() is not { Source: { } source } dependence)
+            options.CacheScope is not null)
         {
             return;
         }
 
-        var hint = dependence.Hint is null ? "" : $" {dependence.Hint}";
-        throw new($"'{source}' {dependence.Why} — and a cached response identified by a URL does not say who that was. Set ScryOptions.CacheScope to what such a response belongs to (a tenant, a principal), or leave ScryOptions.QueryFreshness unset to answer nothing conditionally.{hint}");
+        const string remedy = "Set ScryOptions.CacheScope to what such a response belongs to (a tenant, a principal), or leave ScryOptions.QueryFreshness unset to answer nothing conditionally.";
+        if (processor.CallerDependentSources.FirstOrDefault() is { Source: { } source } dependence)
+        {
+            var hint = dependence.Hint is null ? "" : $" {dependence.Hint}";
+            throw new($"'{source}' {dependence.Why} — and a cached response identified by a URL does not say who that was. {remedy}{hint}");
+        }
+
+        // A caller the policy refuses is answered 403 when it asks the server, but a response cached
+        // for one it allowed is handed to the next identity by a cache that never asks.
+        if (options.QueryFilters is {Policy: { } policy})
+        {
+            throw new($"Query filter policy '{policy.Name}' decides per caller whether a query may lift the query filters — and a cached response identified by a URL does not say who asked. {remedy}");
+        }
     }
 
     sealed class Endpoints(IReadOnlyList<IEndpointConventionBuilder> builders) :

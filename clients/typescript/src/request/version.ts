@@ -53,6 +53,7 @@ function richerOp(op: QueryOp): boolean {
     case "ofType":
     case "distinct":
     case "reverse":
+    case "ignoreQueryFilters":
     case "page":
       return false;
   }

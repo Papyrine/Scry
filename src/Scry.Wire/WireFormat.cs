@@ -59,8 +59,9 @@ public static class WireFormat
                 FirstOp first => Richer(first.Predicate),
                 SingleOp single => Richer(single.Predicate),
                 LastOp last => Richer(last.Predicate),
-                // Carry nothing a version 2 server reads differently.
-                SkipOp or TakeOp or SelectManyOp or OfTypeOp or DistinctOp or ReverseOp or PageOp => false
+                // Carry nothing a version 2 server reads differently. IgnoreQueryFilters is a kind of
+                // its own, which an older server already refuses by its discriminator.
+                SkipOp or TakeOp or SelectManyOp or OfTypeOp or DistinctOp or ReverseOp or PageOp or IgnoreQueryFiltersOp => false
             };
 
             if (richer)

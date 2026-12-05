@@ -44,6 +44,8 @@ static class ScryMcpGrammar
             count / longCount / any: predicate?  |  all: predicate  |  first / single / last: orDefault, predicate?
             aggregate: function, selector — functions {{Folds()}}; selector is a Node over the row
             page: size?, cursor?
+            ignoreQueryFilters: first, at most once — also the rows the model's query filters hide (soft-deleted
+              ones); refused where this server or this caller may not
             All operators: {{Discriminators<QueryOp>()}}
 
           Expressions (Node, by $type):

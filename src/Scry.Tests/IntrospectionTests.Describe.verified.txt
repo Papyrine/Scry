@@ -13,6 +13,11 @@
       Model: AssetQueryModel
     },
     {
+      Name: Board,
+      Kind: Entity,
+      Model: BoardQueryModel
+    },
+    {
       Name: Building,
       Kind: Entity,
       Model: BuildingQueryModel
@@ -71,6 +76,11 @@
       Name: Machine,
       Kind: Entity,
       Model: MachineQueryModel
+    },
+    {
+      Name: Notice,
+      Kind: Entity,
+      Model: NoticeQueryModel
     },
     {
       Name: Order,
@@ -222,6 +232,69 @@
       Declared: [
         Id,
         Name
+      ],
+      IsSensitive: false
+    },
+    {
+      Model: BoardQueryModel,
+      Members: [
+        {
+          Name: Archived,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Id,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Name,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Notices,
+          TypeDisplay: global::System.Collections.Generic.IReadOnlyList<NoticeQueryModel>,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: true,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Private,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        }
+      ],
+      Declared: [
+        Id,
+        Name,
+        Archived,
+        Private,
+        Notices
       ],
       IsSensitive: false
     },
@@ -910,6 +983,93 @@
         Id,
         Name,
         FleetId
+      ],
+      IsSensitive: false
+    },
+    {
+      Model: NoticeQueryModel,
+      Members: [
+        {
+          Name: Board,
+          TypeDisplay: BoardQueryModel?,
+          NeedsNullDefault: false,
+          IsNavigation: true,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: BoardId,
+          TypeDisplay: int?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: CanRestoreNotice,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: RestoreNotice
+        },
+        {
+          Name: Deleted,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Id,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Title,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: WhyNotRestoreNotice,
+          TypeDisplay: string?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: RestoreNotice
+        }
+      ],
+      Declared: [
+        Id,
+        Title,
+        Deleted,
+        BoardId,
+        Board,
+        CanRestoreNotice,
+        WhyNotRestoreNotice
       ],
       IsSensitive: false
     },
@@ -1855,6 +2015,25 @@
       Obsolete: Shifts are renamed through the rota.
     },
     {
+      Name: RestoreNotice,
+      Properties: [
+        {
+          Name: Id,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        }
+      ],
+      Target: Notice,
+      Keys: [
+        Id
+      ]
+    },
+    {
       Name: SealContract,
       Properties: [
         {
@@ -1877,5 +2056,5 @@
   QueryEndpoint: /api/query,
   QueryUrlLimit: 4096,
   SqlPreview: false,
-  SchemaStamp: YdQJRtdY6X9c1b0-
+  SchemaStamp: 974xiJ2srIN44fNC
 }

@@ -45,6 +45,12 @@ sealed class CommandMeta(string name, Type clrType)
     /// <summary>The refusal the command adds to its target beside its capability, or null for an untargeted command.</summary>
     public Member? Refusal { get; init; }
 
+    /// <summary>
+    /// Whether the command's row is found past the query filters the host lets queries lift, as
+    /// <c>[Command(IgnoreQueryFilters = true)]</c> asks.
+    /// </summary>
+    public bool IgnoresQueryFilters { get; init; }
+
     /// <summary>The deprecation the class declares with <c>[Obsolete]</c>, in introspection's form.</summary>
     public string? Obsolete { get; init; }
 

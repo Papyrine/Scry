@@ -772,8 +772,8 @@ public class CommandPipelineTests
 
         using (Assert.Multiple())
         {
-            await Assert.That(open.Commands).IsEquivalentTo(["CloseShift", "CreateShift", "RenameShift", "SealContract"], CollectionOrdering.Matching);
-            await Assert.That(shut.Commands).IsEquivalentTo(["CreateShift", "RenameShift"], CollectionOrdering.Matching);
+            await Assert.That(open.Commands).IsEquivalentTo(["CloseShift", "CreateShift", "RenameShift", "RestoreNotice", "SealContract"], CollectionOrdering.Matching);
+            await Assert.That(shut.Commands).IsEquivalentTo(["CreateShift", "RenameShift", "RestoreNotice"], CollectionOrdering.Matching);
             await Assert.That(open.Stamp).IsEqualTo(host.Processor.SchemaStamp);
             await Assert.That(open.Refused).IsNull();
         }

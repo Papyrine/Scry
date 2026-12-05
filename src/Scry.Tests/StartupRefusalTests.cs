@@ -35,6 +35,10 @@ public class StartupRefusalTests
         "attachment",
         DisplayName = "an attachment with no policy to authorize it")]
     [Arguments(
+        "[Queryable] public class A { public int Id { get; set; } } [Command(IgnoreQueryFilters = true)] public class Sweep { }",
+        "'Sweep' asks to find its row past the query filters, but it is untargeted",
+        DisplayName = "an untargeted command finding its row past the query filters")]
+    [Arguments(
         "[Queryable] public class A { public int Id { get; set; } [Masked] public int Grade { get; set; } }",
         "'A.Grade' is [Masked] with no mask policy",
         DisplayName = "a masked member with no policy")]

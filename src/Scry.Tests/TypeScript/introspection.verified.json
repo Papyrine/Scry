@@ -13,6 +13,11 @@
       "model": "AssetQueryModel"
     },
     {
+      "name": "Board",
+      "kind": "Entity",
+      "model": "BoardQueryModel"
+    },
+    {
       "name": "Building",
       "kind": "Entity",
       "model": "BuildingQueryModel"
@@ -71,6 +76,11 @@
       "name": "Machine",
       "kind": "Entity",
       "model": "MachineQueryModel"
+    },
+    {
+      "name": "Notice",
+      "kind": "Entity",
+      "model": "NoticeQueryModel"
     },
     {
       "name": "Order",
@@ -206,6 +216,53 @@
       "declared": [
         "Id",
         "Name"
+      ]
+    },
+    {
+      "model": "BoardQueryModel",
+      "members": [
+        {
+          "name": "Archived",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Name",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Notices",
+          "typeDisplay": "global::System.Collections.Generic.IReadOnlyList\u003CNoticeQueryModel\u003E",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": true
+        },
+        {
+          "name": "Private",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "declared": [
+        "Id",
+        "Name",
+        "Archived",
+        "Private",
+        "Notices"
       ]
     },
     {
@@ -728,6 +785,73 @@
         "Id",
         "Name",
         "FleetId"
+      ]
+    },
+    {
+      "model": "NoticeQueryModel",
+      "members": [
+        {
+          "name": "Board",
+          "typeDisplay": "BoardQueryModel?",
+          "needsNullDefault": false,
+          "isNavigation": true,
+          "isCollection": false
+        },
+        {
+          "name": "BoardId",
+          "typeDisplay": "int?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "CanRestoreNotice",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "RestoreNotice"
+        },
+        {
+          "name": "Deleted",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Title",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "WhyNotRestoreNotice",
+          "typeDisplay": "string?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "RestoreNotice"
+        }
+      ],
+      "declared": [
+        "Id",
+        "Title",
+        "Deleted",
+        "BoardId",
+        "Board",
+        "CanRestoreNotice",
+        "WhyNotRestoreNotice"
       ]
     },
     {
@@ -1458,6 +1582,22 @@
         "Id"
       ],
       "obsolete": "Shifts are renamed through the rota."
+    },
+    {
+      "name": "RestoreNotice",
+      "properties": [
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "target": "Notice",
+      "keys": [
+        "Id"
+      ]
     },
     {
       "name": "SealContract",

@@ -175,9 +175,10 @@ Decoding fails closed, like the rest of the wire: a `q` that is missing, is not 
 [JsonDerivedType(typeof(LastOp), "last")]
 [JsonDerivedType(typeof(AggregateOp), "aggregate")]
 [JsonDerivedType(typeof(PageOp), "page")]
+[JsonDerivedType(typeof(IgnoreQueryFiltersOp), "ignoreQueryFilters")]
 public closed record QueryOp;
 ```
-<sup><a href='/src/Scry.Wire/Operators/QueryOp.cs#L8-L33' title='Snippet source file'>snippet source</a> | <a href='#snippet-wireOperators' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Wire/Operators/QueryOp.cs#L8-L34' title='Snippet source file'>snippet source</a> | <a href='#snippet-wireOperators' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 | `$type` | Payload | Meaning |
@@ -194,6 +195,7 @@ public closed record QueryOp;
 | `first` | `orDefault: bool`, `predicate: Node?` | Terminal, single. |
 | `single` | `orDefault: bool`, `predicate: Node?` | Terminal, single. |
 | `page` | `size: int?`, `cursor: string?` | Terminal, page. A bounded page of rows. A null `size` uses `DefaultPageSize`, and `size` is capped by `MaxPageSize`. `cursor` resumes after a previous page (keyset). See [Paging](paging.md). |
+| `ignoreQueryFilters` | — | Reads past the model's query filters, for the whole query. First in the pipeline, at most once, and never in a side pipeline. Refused unless the host allows it, and as a 403 for a caller its policy refuses. See [Query filters](query-filters.md). |
 
 A pipeline has at most one terminal, and nothing can follow it.
 

@@ -118,6 +118,7 @@ public partial class TypeScriptFixtureTests
             .AddScoped<ICommandHandler<Seal>, FixtureSealHandler>()
             .AddScoped<ICommandHandler<RenameShift>, FixtureRenameShiftHandler>()
             .AddScoped<ICommandHandler<CloseShift>, FixtureCloseShiftHandler>()
+            .AddScoped<ICommandHandler<RestoreNotice>, FixtureRestoreNoticeHandler>()
             .AddScoped(_ => new CommandGate {Open = !_.GetRequiredService<FixtureCommandScript>().Shut})
             .AddScoped<ICommandHandler<CreateShift, ShiftCreated>, FixtureCreateShiftHandler>();
         builder.Services.AddScry<TestContext>(options =>
@@ -125,6 +126,7 @@ public partial class TypeScriptFixtureTests
             options.AddPocoSource<Holiday>(_ => Holiday.Seed());
             options.AllowUnmappedSources = true;
             options.MaxPendingCommands = 10;
+            options.AllowIgnoringQueryFilters();
             options.CommandSyncWindow = TimeSpan.FromMilliseconds(200);
         });
 
@@ -208,6 +210,13 @@ sealed class FixtureCloseShiftHandler(FixtureCommandScript script) :
     ICommandHandler<CloseShift>
 {
     public Task Handle(CloseShift command, ScryCommandContext context, Cancel cancel) =>
+        script.Run(cancel);
+}
+
+sealed class FixtureRestoreNoticeHandler(FixtureCommandScript script) :
+    ICommandHandler<RestoreNotice>
+{
+    public Task Handle(RestoreNotice command, ScryCommandContext context, Cancel cancel) =>
         script.Run(cancel);
 }
 

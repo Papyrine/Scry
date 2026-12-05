@@ -20,14 +20,16 @@ public partial class TypeScriptFixtureTests
             .UseFileName("wire")
             .NotInline();
 
-    // The shared processor with the collations a corpus shape compares under: a server without them
-    // refuses those shapes, and the corpus is here to show what one answers.
+    // The shared processor with the collations a corpus shape compares under, and the query filters
+    // lifted for any caller: a server without either refuses those shapes, and the corpus is here to
+    // show what one answers.
     static ScryProcessor processor = ScryProcessor.Create<TestContext>(
         options =>
         {
             options.AddPocoSource<Holiday>(_ => Holiday.Seed());
             options.CaseSensitiveCollation = "Latin1_General_CS_AS";
             options.CaseInsensitiveCollation = "Latin1_General_CI_AS";
+            options.AllowIgnoringQueryFilters();
         });
 
     /// <summary>

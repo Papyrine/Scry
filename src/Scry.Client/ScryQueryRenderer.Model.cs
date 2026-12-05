@@ -98,6 +98,7 @@ partial class QueryRenderer(Type? rootModel)
                 GroupByOp or
                 DistinctOp or
                 ReverseOp or
+                IgnoreQueryFiltersOp or
                 JoinOp or
                 SetOp => false
         };

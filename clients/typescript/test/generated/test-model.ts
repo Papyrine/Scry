@@ -148,6 +148,23 @@ export interface AssetRow {
   name: string;
 }
 
+/** Board, as a query reads it. */
+export interface BoardQuery {
+  readonly id: scry.Expr<number>;
+  readonly name: scry.Expr<string>;
+  readonly archived: scry.Expr<boolean>;
+  readonly private: scry.Expr<boolean>;
+  readonly notices: scry.Collection<NoticeQuery, NoticeRow>;
+}
+
+/** Board, as a row comes back from a query that projects nothing. */
+export interface BoardRow {
+  id: number;
+  name: string;
+  archived: boolean;
+  private: boolean;
+}
+
 /** Building, as a query reads it. */
 export interface BuildingQuery extends AssetQuery {
   readonly floors: scry.Expr<number>;
@@ -339,6 +356,27 @@ export interface MachineRow {
   id: number;
   name: string;
   fleetId: number;
+}
+
+/** Notice, as a query reads it. */
+export interface NoticeQuery {
+  readonly id: scry.Expr<number>;
+  readonly title: scry.Expr<string>;
+  readonly deleted: scry.Expr<boolean>;
+  readonly boardId: scry.Expr<number | null>;
+  readonly board: scry.Optional<BoardQuery>;
+  readonly canRestoreNotice: scry.Expr<boolean>;
+  readonly whyNotRestoreNotice: scry.Expr<string | null>;
+}
+
+/** Notice, as a row comes back from a query that projects nothing. */
+export interface NoticeRow {
+  id: number;
+  title: string;
+  deleted: boolean;
+  boardId: number | null;
+  canRestoreNotice: boolean;
+  whyNotRestoreNotice: string | null;
 }
 
 /** Order, as a query reads it. */
@@ -585,6 +623,7 @@ export interface YardRow extends FleetRow {
 export interface Sources {
   readonly announcement: scry.SourceTypes<AnnouncementQuery, AnnouncementRow>;
   readonly asset: scry.SourceTypes<AssetQuery, AssetRow>;
+  readonly board: scry.SourceTypes<BoardQuery, BoardRow>;
   readonly building: scry.SourceTypes<BuildingQuery, BuildingRow>;
   readonly callback: scry.SourceTypes<CallbackQuery, CallbackRow>;
   readonly contract: scry.SourceTypes<ContractQuery, ContractRow>;
@@ -597,6 +636,7 @@ export interface Sources {
   readonly holiday: scry.SourceTypes<HolidayQuery, HolidayRow>;
   readonly invoice: scry.SourceTypes<InvoiceQuery, InvoiceRow>;
   readonly machine: scry.SourceTypes<MachineQuery, MachineRow>;
+  readonly notice: scry.SourceTypes<NoticeQuery, NoticeRow>;
   readonly order: scry.SourceTypes<OrderQuery, OrderRow>;
   readonly orderLine: scry.SourceTypes<OrderLineQuery, OrderLineRow>;
   readonly post: scry.SourceTypes<PostQuery, PostRow>;
@@ -640,6 +680,11 @@ export interface RenameShiftCommand {
   name: string;
 }
 
+/** What the RestoreNotice command is sent with. */
+export interface RestoreNoticeCommand {
+  id: number;
+}
+
 /** What the SealContract command is sent with. */
 export interface SealContractCommand {
   contractId: number;
@@ -651,6 +696,7 @@ export interface Commands {
   readonly createShift: scry.CommandTypes<CreateShiftCommand, ShiftCreated>;
   /** @deprecated Shifts are renamed through the rota. */
   readonly renameShift: scry.CommandTypes<RenameShiftCommand, void>;
+  readonly restoreNotice: scry.CommandTypes<RestoreNoticeCommand, void>;
   readonly sealContract: scry.CommandTypes<SealContractCommand, void>;
 }
 
@@ -672,6 +718,11 @@ export const schema = {
       "name": "Asset",
       "kind": "Entity",
       "model": "AssetQueryModel"
+    },
+    "board": {
+      "name": "Board",
+      "kind": "Entity",
+      "model": "BoardQueryModel"
     },
     "building": {
       "name": "Building",
@@ -732,6 +783,11 @@ export const schema = {
       "name": "Machine",
       "kind": "Entity",
       "model": "MachineQueryModel"
+    },
+    "notice": {
+      "name": "Notice",
+      "kind": "Entity",
+      "model": "NoticeQueryModel"
     },
     "order": {
       "name": "Order",
@@ -878,6 +934,63 @@ export const schema = {
             "kind": "value",
             "value": {
               "scalar": "string"
+            },
+            "nullable": false
+          }
+        }
+      }
+    },
+    "BoardQueryModel": {
+      "defaultProjection": [
+        "Id",
+        "Name",
+        "Archived",
+        "Private"
+      ],
+      "members": {
+        "archived": {
+          "name": "Archived",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "bool"
+            },
+            "nullable": false
+          }
+        },
+        "id": {
+          "name": "Id",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "int"
+            },
+            "nullable": false
+          }
+        },
+        "name": {
+          "name": "Name",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": false
+          }
+        },
+        "notices": {
+          "name": "Notices",
+          "shape": {
+            "kind": "rows",
+            "model": "NoticeQueryModel"
+          }
+        },
+        "private": {
+          "name": "Private",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "bool"
             },
             "nullable": false
           }
@@ -1513,6 +1626,87 @@ export const schema = {
             },
             "nullable": false
           }
+        }
+      }
+    },
+    "NoticeQueryModel": {
+      "defaultProjection": [
+        "Id",
+        "Title",
+        "Deleted",
+        "BoardId",
+        "CanRestoreNotice",
+        "WhyNotRestoreNotice"
+      ],
+      "members": {
+        "board": {
+          "name": "Board",
+          "shape": {
+            "kind": "navigation",
+            "model": "BoardQueryModel"
+          }
+        },
+        "boardId": {
+          "name": "BoardId",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "int"
+            },
+            "nullable": true
+          }
+        },
+        "canRestoreNotice": {
+          "name": "CanRestoreNotice",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "bool"
+            },
+            "nullable": false
+          },
+          "capability": "RestoreNotice"
+        },
+        "deleted": {
+          "name": "Deleted",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "bool"
+            },
+            "nullable": false
+          }
+        },
+        "id": {
+          "name": "Id",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "int"
+            },
+            "nullable": false
+          }
+        },
+        "title": {
+          "name": "Title",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": false
+          }
+        },
+        "whyNotRestoreNotice": {
+          "name": "WhyNotRestoreNotice",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": true
+          },
+          "capability": "RestoreNotice"
         }
       }
     },
@@ -2607,6 +2801,25 @@ export const schema = {
         }
       },
       "obsolete": "Shifts are renamed through the rota."
+    },
+    "restoreNotice": {
+      "name": "RestoreNotice",
+      "target": "Notice",
+      "keys": [
+        "Id"
+      ],
+      "payload": {
+        "id": {
+          "name": "Id",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "int"
+            },
+            "nullable": false
+          }
+        }
+      }
     },
     "sealContract": {
       "name": "SealContract",

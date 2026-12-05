@@ -370,6 +370,11 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
       Model: AssetQueryModel
     },
     {
+      Name: Board,
+      Kind: Entity,
+      Model: BoardQueryModel
+    },
+    {
       Name: Building,
       Kind: Entity,
       Model: BuildingQueryModel
@@ -428,6 +433,11 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
       Name: Machine,
       Kind: Entity,
       Model: MachineQueryModel
+    },
+    {
+      Name: Notice,
+      Kind: Entity,
+      Model: NoticeQueryModel
     },
     {
       Name: Order,
@@ -579,6 +589,69 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
       Declared: [
         Id,
         Name
+      ],
+      IsSensitive: false
+    },
+    {
+      Model: BoardQueryModel,
+      Members: [
+        {
+          Name: Archived,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Id,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Name,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Notices,
+          TypeDisplay: global::System.Collections.Generic.IReadOnlyList<NoticeQueryModel>,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: true,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Private,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        }
+      ],
+      Declared: [
+        Id,
+        Name,
+        Archived,
+        Private,
+        Notices
       ],
       IsSensitive: false
     },
@@ -1267,6 +1340,93 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
         Id,
         Name,
         FleetId
+      ],
+      IsSensitive: false
+    },
+    {
+      Model: NoticeQueryModel,
+      Members: [
+        {
+          Name: Board,
+          TypeDisplay: BoardQueryModel?,
+          NeedsNullDefault: false,
+          IsNavigation: true,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: BoardId,
+          TypeDisplay: int?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: CanRestoreNotice,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: RestoreNotice
+        },
+        {
+          Name: Deleted,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Id,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Title,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: WhyNotRestoreNotice,
+          TypeDisplay: string?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: RestoreNotice
+        }
+      ],
+      Declared: [
+        Id,
+        Title,
+        Deleted,
+        BoardId,
+        Board,
+        CanRestoreNotice,
+        WhyNotRestoreNotice
       ],
       IsSensitive: false
     },
@@ -2212,6 +2372,25 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
       Obsolete: Shifts are renamed through the rota.
     },
     {
+      Name: RestoreNotice,
+      Properties: [
+        {
+          Name: Id,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        }
+      ],
+      Target: Notice,
+      Keys: [
+        Id
+      ]
+    },
+    {
       Name: SealContract,
       Properties: [
         {
@@ -2234,10 +2413,10 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
   QueryEndpoint: /api/query,
   QueryUrlLimit: 4096,
   SqlPreview: false,
-  SchemaStamp: YdQJRtdY6X9c1b0-
+  SchemaStamp: 974xiJ2srIN44fNC
 }
 ```
-<sup><a href='/src/Scry.Tests/IntrospectionTests.Describe.verified.txt#L1-L1881' title='Snippet source file'>snippet source</a> | <a href='#snippet-IntrospectionTests.Describe.verified.txt' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/IntrospectionTests.Describe.verified.txt#L1-L2060' title='Snippet source file'>snippet source</a> | <a href='#snippet-IntrospectionTests.Describe.verified.txt' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The contract carries only what tooling needs: source names and kinds, the generated model names, member names with the exact C# type spelling the source generator would emit, and the re-emitted enums. It carries **no** policies, resolvers, connection details, or CLR internals.

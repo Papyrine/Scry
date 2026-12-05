@@ -196,6 +196,33 @@ public sealed partial class ScryProcessor
     }
 
     /// <summary>
+    /// Confirms every query filter <see cref="ScryOptions.AllowIgnoringQueryFilters(string[])"/> names is
+    /// one the context's model declares, throwing a directed error otherwise. EF lifts an unknown key
+    /// without complaint, so a misspelt one would lift nothing and every query asking for the hidden
+    /// rows would be answered without them. Part of <see cref="EnsureReady"/>.
+    /// </summary>
+    public void EnsureQueryFiltersDeclared(DbContext data)
+    {
+        if (options.QueryFilters is not {Filters.Count: > 0} allowance)
+        {
+            return;
+        }
+
+        var declared = data.Model.GetEntityTypes()
+            .SelectMany(_ => _.GetDeclaredQueryFilters())
+            .Where(_ => !_.IsAnonymous)
+            .Select(_ => _.Key!)
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (var filter in allowance.Filters)
+        {
+            if (!declared.Contains(filter))
+            {
+                throw new($"AllowIgnoringQueryFilters names the query filter '{filter}', which no entity type of {options.ContextType.Name} declares. A filter is named where the model declares it — HasQueryFilter(\"{filter}\", _ => ...) — and an unnamed one is lifted only by naming none.");
+            }
+        }
+    }
+
+    /// <summary>
     /// Confirms every policy the schema will apply — row, attachment, and cached — can be built from
     /// <paramref name="services"/> or from a parameterless constructor, throwing a directed error
     /// otherwise. A policy is otherwise constructed on the first request that reaches its source,
@@ -223,6 +250,11 @@ public sealed partial class ScryProcessor
         foreach (var registration in schema.CachedPolicies)
         {
             EnsureResolvable(services, registration.Policy, "Cached row policy", registration.Entity.Name);
+        }
+
+        if (options.QueryFilters is {Policy: { } liftPolicy})
+        {
+            EnsureResolvable(services, liftPolicy, "Query filter policy", "IgnoreQueryFilters");
         }
 
         // Checked whether or not commands are served: a capability asks its command's policy on every
@@ -278,6 +310,7 @@ public sealed partial class ScryProcessor
         var db = (DbContext)scope.ServiceProvider.GetRequiredService(options.ContextType);
         ValidateAgainstModel(db);
         EnsureSourcesMapped(db);
+        EnsureQueryFiltersDeclared(db);
         EnsureCommandTargetsMapped(db);
         EnsurePoliciesResolvable(scope.ServiceProvider);
         EnsureCommandsDispatchable(scope.ServiceProvider);
