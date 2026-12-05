@@ -14,7 +14,7 @@ services.AddOpenTelemetry()
     .WithTracing(_ => _.AddSource(ScryInstrumentation.ActivitySourceName))
     .WithMetrics(_ => _.AddMeter(ScryInstrumentation.MeterName));
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L127-L131' title='Snippet source file'>snippet source</a> | <a href='#snippet-openTelemetry' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L129-L133' title='Snippet source file'>snippet source</a> | <a href='#snippet-openTelemetry' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Nothing in Scry depends on OpenTelemetry. The traces come from a plain `ActivitySource` and the metrics from a plain `Meter`, so any collector based on `ActivityListener`/`MeterListener` works the same way.
@@ -22,13 +22,14 @@ Nothing in Scry depends on OpenTelemetry. The traces come from a plain `Activity
 
 ## Traces
 
-Each query gets one activity, named `scry.query {source}`. It spans validation through shaping, and for a streamed query, the whole read. Its parent is whatever activity is current, so on the HTTP endpoint it nests under ASP.NET Core's request span.
+Each query gets one activity, named `scry.query {source}`. It spans validation through shaping, and for a streamed query, the whole read. Its parent is whatever activity is current, so on the HTTP endpoint it nests under ASP.NET Core's request span. An [attachment](attachments.md) fetch gets an activity named `scry.attachment {source}` instead.
 
 | Tag | Value |
 | --- | --- |
 | `scry.source` | The root source name, or `(unknown)` when the root is not in the schema, so that an arbitrary client string never becomes a tag value. |
+| `scry.member` | The attachment member, on an attachment fetch. |
 | `scry.operators` | The pipeline length. |
-| `scry.result_kind` | `list`, `scalar`, `single`, `page`, or `stream`; absent when the query never produced a result. |
+| `scry.result_kind` | `list`, `scalar`, `single`, `page`, `stream`, or `attachment`; absent when the query never produced a result. |
 | `scry.rows` | Rows delivered, when the result is rows. |
 | `scry.stale_client` | `true` when a rejection was attributed to a stale client ([schema versioning](schema-versioning.md)). |
 | `scry.subscription` | `true` on a run made for a [live query](live-queries.md); absent otherwise. |
@@ -120,6 +121,8 @@ public interface IScryAuditor
 ```
 <sup><a href='/src/Scry.Server/IScryAuditor.cs#L14-L20' title='Snippet source file'>snippet source</a> | <a href='#snippet-auditorInterface' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
+
+Register the app's own implementation, here called `QueryAuditor`, in the container:
 
 ```cs
 services.AddScoped<IScryAuditor, QueryAuditor>();
@@ -248,13 +251,13 @@ Semantics:
 - **A batch is audited per entry, not per request.** The trail records each query that was requested, and a [batch](batching.md) requests more than one, so there is no entry for the batch itself. The one exception is a batch rejected at its envelope, which ran no entries. It is recorded once, as a `Rejected` entry with `Batch` set, since nothing else would show a client sending oversized batches.
 - **Malformed bodies are not audited.** A payload that fails deserialization never becomes a request object, so it appears in metrics only.
 - **A command is audited with `Command` set** (the `CommandRequest` as sent) and `CommandStatus`, and no `Request`. A command answered at once has one entry. A command answered as pending has a second entry when it finishes, written from a scope of its own, since the request that sent it is long gone. A refusal is one entry with no `CommandStatus`. Where the client was shown a fixed message, `Error` contains the real failure.
-- **`Disclosure` ties an entry to the [disclosure audit](disclosure-audit.md)'s record of the same answer.** It is that event's id when the audit is on and something was sent, and null otherwise. For a run of a live query, it also shows whether the run's result was sent, which the entry could not show before.
+- **`Disclosure` ties an entry to the [disclosure audit](disclosure-audit.md)'s record of the same answer.** It is that event's id when the audit is on and something was sent, and null otherwise. For a run of a live query, it also shows whether the run's result was sent: it is null for a run whose answer had not changed.
 - **`Request` is unredacted.** A constant compared against a [`[Sensitive]`](annotations.md#sensitive) member appears in it as sent, because the trail belongs to the host and its purpose is to show the query. The entry flags this with `Sensitive`, for an auditor that forwards entries somewhere such a value must not go.
 
 
 ## Watching the limits
 
-A [limit](security.md#limits) that only rejects reveals nothing about the traffic it accepts. It leaves no trace of the queries that stayed inside it, so tightening a limit is a guess. Tighten it too far and legitimate clients start failing, and the first sign of that is a complaint.
+A [limit](security.md#6-resource-limits) that only rejects reveals nothing about the traffic it accepts. It leaves no trace of the queries that stayed inside it, so tightening a limit is a guess. Tighten it too far and legitimate clients start failing, and the first sign of that is a complaint.
 
 `LimitWatchFraction` removes the guesswork. Set it to the fraction of a limit that a query must reach to be reported. Every query that reaches it is then reported in `ApproachedLimits`, and still runs as normal:
 

@@ -74,27 +74,6 @@ A source can also be opened by name, which is what the generated code does inter
 <a id='snippet-scryClientApi'></a>
 ```cs
 /// <summary>
-/// Creates a client that sends queries to an HTTP endpoint — as a URL where the query fits in one
-/// and as a body where it does not, which <see cref="QueryUrl"/> explains.
-/// </summary>
-public static ScryClient ForHttp(HttpClient http, string endpoint) =>
-    new(http, endpoint);
-
-/// <summary>
-/// Whether a request has to travel in a body rather than a URL, because it compares a member the
-/// model marks <c>[Sensitive]</c> against a constant — a value a URL would write into the access
-/// log of every hop on the way.
-/// </summary>
-/// <remarks>
-/// This client applies it to everything it sends; it is public for tooling that sends a request
-/// itself, which has the same choice to make and no other way to make it. Answered from the
-/// generated models the request was written against, so a request naming sources this process has
-/// never opened is answered conservatively rather than optimistically.
-/// </remarks>
-public static bool RequiresBody(QueryRequest request) =>
-    SensitiveWalk.Inspect(request, SensitiveModel.IsSensitive).InConstant;
-
-/// <summary>
 /// Returns an <see cref="IQueryable{T}"/> backed by the named allow-listed source.
 /// <paramref name="defaultProjection"/> is the source's scalar member names, passed by the
 /// generated entry point so a query without a <c>Select</c> still projects explicitly.
@@ -106,27 +85,8 @@ public IQueryable<T> Source<T>(string name, IReadOnlyList<string>? defaultProjec
     SensitiveModel.Register(name, typeof(T));
     return new CaptureQueryable<T>(new(this, name, defaultProjection));
 }
-
-/// <summary>
-/// Starts a batch: several queries collected on the client and sent as one request. Attach it to a
-/// query with <see cref="ScryBatchExtensions.InBatch{T}"/>, then
-/// <see cref="ScryBatch.SendAsync"/>. A batch is used once.
-/// </summary>
-public ScryBatch Batch()
-{
-    if (batchTransport is not null)
-    {
-        return new(this);
-    }
-
-    throw new NotSupportedException(
-        """
-        This client's transport does not batch.
-        Send queries individually, or construct the client with a batch transport (ScryClient.ForHttp does).
-        """);
-}
 ```
-<sup><a href='/src/Scry.Client/ScryClient.cs#L255-L308' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryClientApi' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Client/ScryClient.cs#L276-L289' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryClientApi' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -137,8 +97,8 @@ public ScryBatch Batch()
 | `Where(predicate)` | `where` | Filters rows. After `GroupBy` it filters groups instead — see [below](#filtering-groups). Not allowed after `Select`. |
 | `OrderBy(key)` / `OrderByDescending(key)` | `orderBy` | Key must be a scalar member. Not allowed after `GroupBy` or `Select`. |
 | `ThenBy(key)` / `ThenByDescending(key)` | `thenBy` | Must follow an `OrderBy`. |
-| `Skip(n)` | `skip` | `n` must be non-negative. Not allowed after `GroupBy`. |
-| `Take(n)` | `take` | `n` must be non-negative and `<= MaxPageSize`. Not allowed after `GroupBy`. |
+| `Skip(n)` | `skip` | `n` must be non-negative. Requires a preceding `OrderBy`. Not allowed after `GroupBy`. |
+| `Take(n)` | `take` | `n` must be non-negative and `<= MaxPageSize`. Requires a preceding `OrderBy`. Not allowed after `GroupBy`. |
 | `OfType<T>()` | `ofType` | Narrows to a derived type — see [below](#narrowing-to-a-derived-type). Later operators read the derived type. |
 | `SelectMany(collection)` | `selectMany` | Flattens a `[QueryableCollection]` — see [below](#flattening-a-collection). One per query; later operators read the element. |
 | `GroupBy(key)` | `groupBy` | One key, or up to eight members grouped at once. At most one `GroupBy`, and it must be followed by a `Select`. |
@@ -193,13 +153,13 @@ Terminals are `async` extension methods on `IQueryable<T>`, from `Scry.Client`. 
 
 A terminal's predicate filters the rows before the terminal does anything else, so `CountAsync(_ => _.Active)` is the same as `Where(_ => _.Active).CountAsync()`. It cannot be combined with a `Select`, because it reads the row rather than the projection.
 
-`LastAsync` requires an ordered query. The last row is found by reversing the ordering, so an unordered query has no defined last row and is rejected. `ElementAtAsync` is `Skip` plus `First`, so an index past the end returns no row rather than an error.
+`LastAsync` requires an ordered query. The last row is found by reversing the ordering, so an unordered query has no defined last row and is rejected. `ElementAtAsync` is `Skip` plus `First`, so an index past the end fails, as `First` does on an empty sequence. `ElementAtOrDefaultAsync` is `Skip` plus `FirstOrDefault`, and returns no row instead.
 
 `MaxByAsync` and `MinByAsync` are `OrderBy` plus `First`, which is also how EF expands `Queryable.MaxBy` / `MinBy`. The ordering comes before any projection, so the key is a single value read from the row, and the result is the row itself, with the default projection. Rows that tie on the key come back in no particular order, as they would from EF.
 
 The aggregate terminals fold the whole sequence into one value. `SumAsync` and `AverageAsync` have one overload per numeric type, as in `System.Linq`, because the value the server computes has its own type: an average over integers returns a `double`. `MinAsync`/`MaxAsync` return the selected type, and return the default when there are no rows. To tell "no rows" apart from a real zero, select a nullable: `MinAsync(_ => (decimal?)_.Amount)`.
 
-`ToPageAsync` returns a bounded [page](paging.md): `Items`, `HasMore`, and a `Cursor`. Without a `pageSize`, the server's `DefaultPageSize` applies, and any size is capped at `MaxPageSize`. Move through the pages by **offset** (`Skip`, below) or by **keyset**, passing the previous page's `Cursor` back to seek past it:
+`ToPageAsync` returns a bounded [page](paging.md): `Items`, `HasMore`, and a `Cursor`. Without a `pageSize`, the server's `DefaultPageSize` applies, capped at `MaxPageSize`. A `pageSize` above `MaxPageSize` is rejected. Move through the pages by **offset** (`Skip`, below) or by **keyset**, passing the previous page's `Cursor` back to seek past it:
 
 <!-- snippet: clientPaging -->
 <a id='snippet-clientPaging'></a>
@@ -256,21 +216,15 @@ await foreach (var row in query.Employee
 <sup><a href='/IntegrationTests/HttpRoundTripTests.cs#L178-L188' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientStream' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Neither side keeps the whole result in memory: the server never buffers the rows, and the client yields each row as it is read. That makes it the right terminal for a result too large to keep in memory comfortably. A small result does not need it, and pays an extra round-trip's worth of framing for nothing.
+Neither side keeps the whole result in memory: the server never buffers the rows, and the client yields each row as it is read. That makes it the right terminal for a result too large to keep in memory comfortably. A small result gains nothing from streaming. A stream is always sent as a `POST`, so no HTTP cache stores it (see [which transport a query gets](caching.md#which-transport-a-query-gets)), and it adds marker lines around the rows.
 
 Only a query that **returns rows** can stream. A folded terminal (`CountAsync`, `AnyAsync`, an aggregate) returns one value, with nothing to enumerate, and a paged query returns a single envelope. A request to stream either is rejected.
 
 **A stream is complete only once it has been enumerated to the end.** The server ends a stream with an explicit marker, and the client throws if the marker is missing. This matters because a stream sends a success status before the first row is written. After that, a later failure cannot become a `400` or a `500`, so without the marker a dropped connection or a failing provider would look the same as a short result. Rejections still arrive as a status with a body: [validation runs to completion before anything is rebound](security.md), so nothing has been written when a query is refused. Stopping the enumeration early is supported, and stops the server too. The rows read are then a prefix the caller chose, not a failure to detect.
 
-`MaxStreamRows` limits the rows in a stream, and is unset by default. `ToListAsync` has never had a limit either: `MaxPageSize` caps an explicit `Take`, but does not page a query that has none. On the server, streaming is no longer safer than a list: a list larger than [`ResponseSpillThreshold`](server.md#response-size) is written out as it is read, so neither keeps all its rows in memory. The reason to limit a stream anyway is the one thing both do hold: a connection, open for as long as the client reads. A stream that reaches the limit ends with an error marker rather than a short result.
+`MaxStreamRows` limits the rows in a stream. It is unset by default, and `ToListAsync` has no row limit either: `MaxPageSize` caps an explicit `Take`, but does not page a query that has none. A list larger than [`ResponseSpillThreshold`](server.md#response-size) is written out as it is read, so neither form keeps all its rows in server memory. The reason to limit a stream is the connection it holds open for as long as the client reads. A stream that reaches the limit ends with an error marker rather than a short result.
 
-Each terminal takes an optional `CancellationToken`. The terminals that take a predicate in LINQ take one here too, so a filter can be written either way:
-
-```cs
-var count = await Query.Employee
-    .Where(_ => _.Active)
-    .CountAsync();
-```
+Each terminal takes an optional `CancellationToken`.
 
 `FirstAsync` and `SingleAsync` are declared as `Task<T?>`, even though the server throws when the sequence is empty. The nullable return type serves the `OrDefault` variants too, without a second signature.
 
@@ -328,17 +282,34 @@ public static IQueryable<T> OnResponseHeaders<T>(this IQueryable<T> source, Acti
 <sup><a href='/src/Scry.Client/ScryHeaderExtensions.cs#L23-L38' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryHeaders' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-They belong to the transport, not to the query. Nothing they set goes into the [wire request](wire-format.md), so the server sees them only as HTTP headers, and the validator never sees them:
+They belong to the transport, not to the query. Nothing they set goes into the [wire request](wire-format.md), so the server sees them only as HTTP headers, and the validator never sees them.
 
+Their position in the chain does not matter. Each one swaps in a provider that carries the hooks and leaves the captured expression untouched, so operators on either side of it translate as usual. Calling one more than once adds to the earlier calls rather than replacing them. This query sends both values of `X-Correlation`:
+
+<!-- snippet: clientHeadersInChain -->
+<a id='snippet-clientHeadersInChain'></a>
 ```cs
-var rows = await Query.Order
-    .WithHeader("X-Correlation", correlationId)
-    .OnResponseHeaders(_ => trace = _.GetValues("X-Trace").Single())
-    .Where(_ => _.Amount > 100)
-    .ToListAsync();
+await client.Source<Employee>("Employee", ["Name"])
+    .WithHeader("X-Correlation", "first")
+    .Where(_ => _.Active)
+    .WithHeader("X-Correlation", "second")
+    .CountAsync();
 ```
+<sup><a href='/src/Scry.Tests/HeaderTests.cs#L39-L45' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientHeadersInChain' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
-Their position in the chain does not matter. Each one swaps in a provider that carries the hooks and leaves the captured expression untouched, so operators on either side of it translate as usual. Calling one more than once adds to the earlier calls rather than replacing them.
+`OnResponseHeaders` reads the headers of the response:
+
+<!-- snippet: clientResponseHeaders -->
+<a id='snippet-clientResponseHeaders'></a>
+```cs
+string? trace = null;
+await client.Source<Employee>("Employee", ["Name"])
+    .OnResponseHeaders(_ => trace = _.GetValues("X-Trace").Single())
+    .CountAsync();
+```
+<sup><a href='/src/Scry.Tests/HeaderTests.cs#L97-L102' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientResponseHeaders' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 `OnResponseHeaders` also runs on **failed** responses, where a trace or correlation header is most useful. It runs before the failure is thrown as an exception. On a streamed query it runs once the response headers are read, before the first row.
 
@@ -405,7 +376,7 @@ public enum UnaryOp
 C# `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `+`, `-`, `*`, `/`, `%`, `??`, `!`, and unary `-` map onto these, and `?:` becomes a `conditional` node. `+` over strings is concatenation, which is sent as its own [`StringConcat`](#functions) function rather than as the operator. An Add of a string and a number is a concatenation, while an Add of two numbers is arithmetic. Only the client can tell which was written, because it can still see the `string.Concat` the compiler resolved. Any other operator (`&`, `|`, `^`, `<<`, `>>`) throws:
 
 ```
-Binary operator 'ExclusiveOr' is not supported by Scry.
+Binary operator 'ExclusiveOr' is not supported.
 ```
 
 `??` requires a nullable left operand, and the two branches of a `?:` must have the same type. The server checks both when it rebinds the expression.
@@ -427,7 +398,7 @@ var rows = await client.Source<Employee>("Employee")
 <sup><a href='/src/Scry.Tests/CollationTests.cs#L59-L64' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientCaseInsensitive' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The client names only the sensitivity it wants. The collation that implements it is part of the [server configuration](server.md#limits). This is deliberate, and important: a collation cannot be a query parameter, because it is written into the SQL text, so it is the one value that must never come from a request. A server that has configured neither collation rejects the query rather than guessing.
+The client names only the sensitivity it wants. The collation that implements it is part of the [server configuration](server.md#options). This is deliberate, and important: a collation cannot be a query parameter, because it is written into the SQL text, so it is the one value that must never come from a request. A server that has configured neither collation rejects the query rather than guessing.
 
 The database then compares **by its own rules, under that collation**, not by the .NET culture rules the `StringComparison` value names. Only the case sensitivity reaches the server. Collation is also a relational concept, so a non-relational provider cannot support it.
 
@@ -789,7 +760,7 @@ The string functions accept a `char` argument as well as a string one, as in `Co
 
 `HasFlag` reads a `[Flags]` enum member. A combined flag, as in `_.Perks.HasFlag(Perks.Parking | Perks.Gym)`, becomes one constant and is sent by name, written the way `Enum.ToString` writes it.
 
-The parsing functions convert **text** to a value, the inverse of `ToString`. Written as a cast, they also **widen a number**: `(double)_.Quantity` is sent as the same function over the member, and the provider turns it into a `CAST`. A widening cast is kept because dropping it would change the result: `(double)a / b` over two integer members would otherwise divide as integers. A narrowing cast is refused. SQL's numeric-to-numeric conversions truncate where the CLR's round, so the same cast would give different results on different sources. Compute over the wider type, or round first. A cast that reads an enum or a `char` as a number is refused too, because an enum is sent by name and a `char` as itself. The conversions that C# writes into a *comparison* of either are dropped, though (`_.Status == Status.Active` compares the underlying numbers), since the wire compares the values as written. Text that does not parse makes the query fail at execution, as it would in memory. `Convert.ToSingle` is the one form not supported: the provider translates `float.Parse`, but has no `ToSingle` conversion.
+The parsing functions convert **text** to a value, the inverse of `ToString`. Written as a cast, they also **widen a number**: `(double)_.Quantity` is sent as the same function over the member, and the provider turns it into a `CAST`. A widening cast is kept because dropping it would change the result: `(double)a / b` over two integer members would otherwise divide as integers. A narrowing cast is refused. SQL's numeric-to-numeric conversions truncate where the CLR's round, so the same cast would give different results on different sources. Compute over the wider type, or round first. A cast that reads an enum or a `char` as a number is refused too, because an enum is sent by name and a `char` as itself. A *comparison* is different. C# compiles `_.Status == Status.Active` into a comparison of the underlying numbers, and the translator drops those conversions, so the wire compares the values as written. Text that does not parse makes the query fail at execution, as it would in memory. `Convert.ToSingle` is the one form not supported: the provider translates `float.Parse`, but has no `ToSingle` conversion.
 
 `Math.Sqrt` and the functions after it, up to `Math.Atan2`, and the angle conversions are defined over `double` only, so an integer or decimal member is widened to `double` to use them, and the provider computes them in `double` too. `Math.Log` with one argument is the natural logarithm, and with a second argument it is the logarithm to that base. The angle conversions are static methods on the floating-point types rather than on `Math` (the `float` versions are the same functions), and translate to SQL's `RADIANS` / `DEGREES`.
 
@@ -915,7 +886,7 @@ var rows = await client.Source<Department>("Department")
 
 It has one restriction that `Join` and `LeftJoin` do not: **the outer side of a `RightJoin` cannot be narrowed.** A `Where`, `OfType`, `Skip` or `Take` before it is rejected, and so is a [row policy](policies.md) on the outer source. `OfType` is included because narrowing to a derived type is a predicate on the discriminator, and the derived source's own policies are applied after it. EF moves such a predicate out of the join and into the `WHERE` of the combined query, which silently turns the right join into an inner join: unmatched inner rows are dropped instead of kept with nulls. Refusing the query is better than returning a wrong result. Swap the sides and use `LeftJoin` instead, which has no such problem because EF keeps the inner side as a subquery.
 
-`FullJoin` is not supported: `Queryable.FullJoin` does not exist on .NET 10, so the client cannot express it and EF cannot execute it.
+`FullJoin` is not supported. The wire has no join kind for it, so the client refuses it before sending anything.
 
 **Each side is resolved and [policy-filtered](policies.md) separately, before they are joined.** A join can therefore only narrow: a row that a direct query of the inner source would hide cannot be seen through a join. That is what makes the operator safe to offer at all.
 
@@ -1124,7 +1095,7 @@ var rows = await client.Source<Order>("Order")
 <sup><a href='/src/Scry.Tests/ExpandedOperatorTests.cs#L36-L42' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientSetMembership' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The collection must be closure state: the client evaluates it and sends its values on the wire as constants. The tested value must come from the row. [`MaxInValues`](server.md#limits) (default 1000) caps the number of values. An empty collection matches nothing.
+The collection must be closure state: the client evaluates it and sends its values on the wire as constants. The tested value must come from the row. [`MaxInValues`](server.md#options) (default 1000) caps the number of values. An empty collection matches nothing.
 
 
 ### Constants and captured values
@@ -1147,9 +1118,9 @@ fullTimers = await Query
 
 `status` and `top` are locals. The translator compiles and invokes those sub-expressions, then writes their values into the request. Calls to custom methods work here too, as long as they do not use the query parameter: `.Where(_ => _.Name == BuildName())` sends the *result* of `BuildName()`.
 
-A constant is sent as an invariant-culture string with a type tag. The server converts it to the type of the member it is compared with. Enums are sent as their **name**, not their numeric value.
+A constant is sent as an invariant-culture string with a type tag. The server converts it to the type of the member it is compared with. Enums are sent as their **name**, not their numeric value. `DayOfWeek` is the exception: it is sent as its number, because the server computes a day of the week as a number.
 
-A `char` has no type tag of its own. C# promotes a `char` to an `int` to compare it, so a `char` literal is sent as a code point about as often as it is sent as the character itself. The server accepts either form against a `char` member.
+A `char` has no type tag of its own. C# promotes a `char` to an `int` to compare it, so a `char` literal reaches the wire as a code point or as the character, depending on how the comparison is written. The server accepts either form against a `char` member.
 
 #### Dates and times
 
@@ -1209,14 +1180,30 @@ Nothing executes on the client, so an operator added inside an `if` is part of t
 
 ## Projections
 
-A `Select` must construct an object. Anonymous types, records, and object initializers all work, and a constructor call with an initializer projects both the constructor arguments and the initialized members:
+A `Select` must construct an object. Anonymous types, records, and object initializers all work:
 
 ```cs
 .Select(_ => new { _.Name, Manager = _.Manager!.Name })
 .Select(_ => new EmployeeRow(_.Name, _.Status, _.Manager!.Name, _.Department!.Name))
-.Select(_ => new EmployeeRow { Name = _.Name, Department = _.Department!.Name })
-.Select(_ => new EmployeeRow(_.Name) { Department = _.Department!.Name })
+.Select(_ => new EmployeeDto { Name = _.Name, Department = _.Department!.Name })
 ```
+
+A constructor call with an initializer projects both the constructor arguments and the initialized members:
+
+<!-- snippet: clientInitializerProjection -->
+<a id='snippet-clientInitializerProjection'></a>
+```cs
+var rows = await client.Source<Employee>("Employee")
+    .OrderBy(_ => _.Name)
+    .Select(_ => new EmployeeRow(_.Id)
+    {
+        Name = _.Name,
+        Department = _.Department!.Name
+    })
+    .ToListAsync();
+```
+<sup><a href='/src/Scry.Tests/InitializerProjectionTests.cs#L33-L42' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientInitializerProjection' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 Projecting a bare value does not work:
 
@@ -1351,19 +1338,46 @@ Rules for a nested projection member:
 
 As well as being [aggregated](#collection-subqueries), a [`[QueryableCollection]`](annotations.md#collections) can be returned as a **list inside the row**. `Select` what each element becomes, then call `ToList()` or `ToArray()`. Each element becomes one value, or one flat object of values, and a `Where` before the `Select` filters the elements. The database runs it as a correlated subquery, and the client reads the list directly into the member's type:
 
+<!-- snippet: clientProjectedCollection -->
+<a id='snippet-clientProjectedCollection'></a>
 ```cs
-var orders = await Query.Order
-    .Select(_ => new
-    {
-        _.Region,
-        Skus = _.Lines.Select(l => l.Sku).ToList(),
-        Lines = _.Lines.Where(l => l.Quantity > 1).Select(l => new { l.Sku, l.Price }).ToArray(),
-        Tags = _.Tags.ToList()
-    })
+var rows = await client.Source<Order>("Order")
+    .OrderBy(_ => _.Id)
+    .Select(_ => new SkuRow(_.Region, _.Lines.Select(l => l.Sku).ToList()))
     .ToListAsync();
 ```
+<sup><a href='/src/Scry.Tests/CollectionProjectionTests.cs#L31-L36' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientProjectedCollection' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
-A collection of **values** needs no `Select`: `_.Tags.ToList()` returns the values as they are. It can be filtered or computed over like any other collection (`_.Scores.Select(s => s * 2).ToArray()`). On the wire, the member is a `CollectionValue`: the collection's path, its predicate, and a selector or a flat projection over the element.
+Each element can also become a flat object, here from the lines that pass a filter:
+
+<!-- snippet: clientProjectedObjects -->
+<a id='snippet-clientProjectedObjects'></a>
+```cs
+var rows = await client.Source<Order>("Order")
+    .OrderBy(_ => _.Id)
+    .Select(_ => new LinesRow(
+        _.Region,
+        _.Lines.Where(l => l.Quantity > 1).Select(l => new LineRow(l.Sku, l.Price)).ToList()))
+    .ToListAsync();
+```
+<sup><a href='/src/Scry.Tests/CollectionProjectionTests.cs#L91-L98' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientProjectedObjects' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+A collection of **values** needs no `Select`, and returns the values as they are:
+
+<!-- snippet: clientProjectedValues -->
+<a id='snippet-clientProjectedValues'></a>
+```cs
+var rows = await client.Source<Order>("Order")
+    .OrderBy(_ => _.Id)
+    .Select(_ => new {_.Region, Tags = _.Tags.ToList()})
+    .ToListAsync();
+```
+<sup><a href='/src/Scry.Tests/CollectionProjectionTests.cs#L47-L52' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientProjectedValues' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+A collection of values can be filtered or computed over like any other collection (`_.Scores.Select(s => s * 2).ToArray()`). On the wire, the member is a `CollectionValue`: the collection's path, its predicate, and a selector or a flat projection over the element.
 
 These are the rules for a projected collection. The client checks each one before anything is sent, and the server checks it again when the request arrives:
 
@@ -1468,7 +1482,7 @@ Constraints:
 - Groups have no order to slice, so `Skip`, `Take` and `Last` are not allowed after `GroupBy` either. Before `GroupBy`, `Skip` and `Take` limit the rows that are grouped.
 - The key and aggregates may be [composed into expressions](#computed-projection-members), such as `_.Sum(…) / _.Count()`.
 - Nested projections are not allowed in a grouped `Select`.
-- Referencing a non-key member throws `A predicate after GroupBy may only reference the group key or aggregates.`, whether it is named directly or buried in an expression.
+- Referencing a non-key member is rejected, whether it is named directly or buried in an expression. A grouped `Select` is rejected with `A grouped projection may only reference the group key or aggregates.`, and a [group filter](#filtering-groups) with `A predicate after GroupBy may only reference the group key or aggregates.`
 - An aggregate written *inside a projection* is only valid in a grouped `Select`; elsewhere it is rejected with `Aggregates are only allowed in a Select following GroupBy.`
 
 To aggregate a whole sequence rather than each group, use the [aggregate terminals](#terminals): `SumAsync`, `AverageAsync`, `MinAsync` and `MaxAsync`. They need no `GroupBy`, and cannot come after a `Select`.
@@ -1503,11 +1517,13 @@ Several group filters are combined with AND, so `.Where(…).Where(…)` after a
 
 The pipeline is validated as a whole. In order:
 
-1. `Where`, `OrderBy`/`ThenBy`, `Skip`, `Take`: any number, in any order, before grouping, projection, or deduplication. `Skip`, `Take`, and a `Page` require an `OrderBy` somewhere before them. Limiting rows that have no defined order slices an undefined sequence, so the server refuses the query rather than returning different rows from one run to the next. A `SelectMany` or `Distinct` consumes the ordering written before it, so the rule requires an ordering after it. [EntityFramework.OrderBy](https://github.com/SimonCropp/EntityFramework.OrderBy) enforces the same rule for the server's own EF queries, the ones Scry never sees. It is a good companion, since client queries are only ever part of what a host runs.
+1. `Where`, `OrderBy`/`ThenBy`, `Skip`, `Take`: any number, in any order, before grouping or projection. `Skip`, `Take`, and a `Page` require an `OrderBy` somewhere before them. Limiting rows that have no defined order slices an undefined sequence, so the server refuses the query rather than returning different rows from one run to the next. A `SelectMany` or `Distinct` consumes the ordering written before it, so the rule requires an ordering after it.
 2. At most one `GroupBy`, which must precede the `Select`.
 3. At most one `Select`.
-4. At most one `Distinct`, after which only the `Select` and a terminal may follow.
+4. At most one `Distinct`. After it, only the `Select`, a terminal, and an `OrderBy` with `Skip` and `Take` over the [deduplicated rows](#deduplicating) may follow.
 5. At most one terminal, and nothing after it.
+
+[EntityFramework.OrderBy](https://github.com/SimonCropp/EntityFramework.OrderBy) enforces the ordering rule for the server's own EF queries, the ones Scry never sees. A host runs those queries alongside the client's, so the two packages complement each other.
 
 The legal operator orderings form a small state machine. Any transition not drawn is illegal:<!-- include: pipeline-order. path: /docs/includes/pipeline-order.include.md -->
 
@@ -1568,7 +1584,9 @@ paging without an ordering would slice an order the deduplication never defined.
 | Where | Type | When |
 | --- | --- | --- |
 | Client, at translation | `NotSupportedException` | The LINQ cannot be expressed in the wire AST. Nothing is sent. |
-| Client, on response | `ScryRequestException` | The server returned a non-success status. Carries `StatusCode` and `Body`. |
+| Client, on response | `ScryStaleClientException` | The server rejected the query and its `code` is `StaleClient`: the client was generated against a different model. |
+| Client, on response | `ScryPermissionException` | The server refused the caller, with the code `Forbidden`. |
+| Client, on response | `ScryRequestException` | Any other non-success status. Carries `StatusCode`, `Code` and `Body`. |
 | Client, on response | `ScryWireException` | The response could not be deserialized, or its result kind did not match the terminal. |
 | Server, during validation | `ScryValidationException` → `400` | The request violates the allow-list or a limit. |
 

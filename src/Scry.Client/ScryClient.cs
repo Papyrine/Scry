@@ -252,7 +252,6 @@ public sealed partial class ScryClient
             """);
     }
 
-    // begin-snippet: scryClientApi
     /// <summary>
     /// Creates a client that sends queries to an HTTP endpoint — as a URL where the query fits in one
     /// and as a body where it does not, which <see cref="QueryUrl"/> explains.
@@ -274,6 +273,7 @@ public sealed partial class ScryClient
     public static bool RequiresBody(QueryRequest request) =>
         SensitiveWalk.Inspect(request, SensitiveModel.IsSensitive).InConstant;
 
+    // begin-snippet: scryClientApi
     /// <summary>
     /// Returns an <see cref="IQueryable{T}"/> backed by the named allow-listed source.
     /// <paramref name="defaultProjection"/> is the source's scalar member names, passed by the
@@ -286,6 +286,7 @@ public sealed partial class ScryClient
         SensitiveModel.Register(name, typeof(T));
         return new CaptureQueryable<T>(new(this, name, defaultProjection));
     }
+    // end-snippet
 
     /// <summary>
     /// Starts a batch: several queries collected on the client and sent as one request. Attach it to a
@@ -305,7 +306,6 @@ public sealed partial class ScryClient
             Send queries individually, or construct the client with a batch transport (ScryClient.ForHttp does).
             """);
     }
-    // end-snippet
 
     /// <summary>
     /// The schema stamp of the generated model this client queries with. Assigned by the generated

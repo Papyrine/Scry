@@ -1242,6 +1242,7 @@ public class HttpRoundTripTests
 /// header written by one reaches the client. Echoing a client-chosen value back is safe; keying an
 /// actual filter off one would not be, since the client controls it.
 /// </summary>
+// begin-snippet: echoHeaderPolicy
 public sealed class EchoHeaderPolicy :
     IReturnablePolicy<Sample.Model.Order>
 {
@@ -1251,6 +1252,7 @@ public sealed class EchoHeaderPolicy :
         return source;
     }
 }
+// end-snippet
 
 /// <summary>
 /// Satisfies the mandatory attachment check for Department.Handbook; no test in this fixture

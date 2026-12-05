@@ -34,7 +34,7 @@ Scry is in the cell where the query is written on the client and checked by the 
 | An endpoint per use case | Web API, minimal APIs, gRPC | nothing — the endpoint *is* the query | hand-written DTOs, or codegen from a contract | on the server; the client only names the endpoint |
 | A query language of its own | GraphQL | a second language, sent as a document | codegen from the schema | at run time, unless tooling is taught the language |
 | Query options in the URL | OData | URL text | codegen from published metadata, or untyped | at run time |
-| Serialized expression trees | Serialize.Linq, Remote.Linq, Dynamic LINQ | the host language, against the server's own types | referencing the server's assembly from the client | at compile time, but the wire carries type and method names and the server trusts them |
+| Serialized expression trees | Serialize.Linq, Remote.Linq, Dynamic LINQ | the host language, against the server's own types, or a string (Dynamic LINQ) | referencing the server's assembly from the client | at compile time, or at run time for a string, and the wire carries type and method names that the server trusts |
 | An API generated from the database | Hasura, PostgREST, Supabase | the tool's language, derived from the tables | codegen from the database schema | at run time |
 
 Most of the Scry row follows from one fact: there is one type system, and it is the one the UI is written in. The remaining traits (exposure defaults, cost control, reads versus writes, and reach) are compared in [the at-a-glance table](#at-a-glance).
@@ -210,7 +210,7 @@ tRPC, from the TypeScript world, is the closest relative. It has one language on
 
 - **The API is a public contract**, or serves consumers on a release cycle the team does not control. A generated client is bound to the surface it was generated against. That coupling is deliberate, not an oversight.
 - **A client is neither .NET nor TypeScript.** Those are the two generated clients. Writing wire requests by hand in another language does not count as a third.
-- **Writes need more than a message.** Scry's writes are [commands](commands.md): a payload of scalars, one handler, an outcome. Writes that need uploads, nested documents, or a transaction across several writes belong in ordinary endpoints. Use those alongside Scry.
+- **Writes need more than a message.** Scry's writes are [commands](commands.md): a flat payload of scalars, `byte[]` values and lists of them, one handler, an outcome. Writes that need uploads, nested documents, or a transaction across several writes belong in ordinary endpoints. Use those alongside Scry.
 - **The read model is not EF Core.** Non-EF data can be exposed as a [`[QueryablePoco]` source](server.md#poco-sources), but the pipeline then runs in memory over the supplied sequence. That is fine for lookup tables, but not for a primary data path.
 - **The query shapes are few and stable.** Four endpoints that rarely change are not a problem worth a query engine.
 - **The queries need operators Scry does not carry.** The vocabulary is closed. It covers most of what EF Core translates, including joins, set operations, grouping, subqueries and collection aggregates, but it is a fixed set rather than arbitrary LINQ, and it grows one audited addition at a time. Check [LINQ coverage](linq-coverage.md) against real queries before committing.

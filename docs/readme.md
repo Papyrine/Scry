@@ -19,11 +19,11 @@ Type-safe, serializable LINQ from a client to a server-side EF Core model.
 | [Paging](paging.md) | The `ToPageAsync` page envelope and its limits, offset paging, and keyset paging with sealed cursors. |
 | [Batching](batching.md) | Sending several queries as one request, and what stays per-entry. |
 | [Live queries](live-queries.md) | A query whose result is sent again whenever it changes, read as a stream, a callback or an observable. Also what signals a change, backplanes, SignalR, and the limits. |
-| [Commands](commands.md) | Writes: `[Command]` classes sent through `Query.Commands`, handlers and policies, the per-row `Can*` member and the reasons beside it, errors field by field, a read-only switch, commands that take longer to finish, and carrying commands over a message bus. |
+| [Commands](commands.md) | Writes: declaring and sending `[Command]` classes, the handlers and policies that decide them, the per-row `Can*` members, and commands carried over a message bus. |
 | [MCP](mcp.md) | Serving the schema, queries and optionally commands to an AI agent over the Model Context Protocol: off, read, or read-write. |
 | [Server](server.md) | `AddScry`, `MapScry`, `ScryOptions`, limits, POCO sources, hosting without HTTP, error handling. |
 | [Row policies](policies.md) | `IReturnablePolicy<T>` for tenant scoping, soft delete, and row-level security. |
-| [Masked members](masking.md) | `[Masked]` and `IMaskPolicy<T>`: a member read only by the callers, and on the rows, a policy allows, and as null everywhere else. |
+| [Masked members](masking.md) | `[Masked]` and `IMaskPolicy<T>`: a member whose value only the callers and rows a policy allows can read. Everyone else reads null. |
 | [Capabilities](capabilities.md) | `[Capability]` and `ICapabilityPolicy<T>`: something a caller may or may not do that is not a command, read by the client as a command's capability is, for the caller and row by row. |
 | [Query filters](query-filters.md) | `IgnoreQueryFilters()`: reading past the model's query filters, such as soft delete, where the host allows it and for the callers it allows; and commands that restore a hidden row. |
 | [Attachments](attachments.md) | `[Attachment]`: a binary member fetched on demand by row key, not returned by the query. |
@@ -46,24 +46,12 @@ Type-safe, serializable LINQ from a client to a server-side EF Core model.
 4. The LINQ is captured and **serialized to a restricted query AST**.
 5. The server **deserializes, re-validates against the allow-list at runtime, rebinds to the real EF types, executes**, and returns the projected rows.
 
-```
-Sample.Model (EF Core + [Queryable])
-   │
-   │  built DLL, read as metadata via <ScryModelDll>     ┌──────────────────────────┐
-   ├─────────────────────────────────────────────────────▶ Scry.SourceGenerator     │
-   │                                                     │ EmployeeQueryModel.g.cs  │
-   │                                                     │ ScryEnums.g.cs           │
-   │                                                     │ ScryQuery.g.cs           │
-   │                                                     └────────────┬─────────────┘
-   │                                                                  │
-   │                                            any client (ordinary LINQ): Blazor WASM,
-   │                                            WPF, Windows Forms, console, a service
-   │                                                                  │
-   │                                          QueryRequest (JSON AST) │ GET|POST /api/query
-   │                                                                  ▼
-   └─────────────────────────────────────────────────────▶ Sample.WebServer
-      referenced normally                                  validate → policy → rebind
-                                                           → EF Core → project → JSON
+```mermaid
+flowchart TD
+    M["Sample.Model<br/>EF Core + [Queryable]"] -- "built DLL, read as metadata<br/>through ScryModelDll" --> G["Scry.SourceGenerator<br/>EmployeeQueryModel.g.cs<br/>ScryEnums.g.cs<br/>ScryQuery.g.cs"]
+    G --> C["Any client, writing ordinary LINQ:<br/>Blazor WASM, WPF, Windows Forms,<br/>console, a service"]
+    C -- "QueryRequest (JSON AST)<br/>GET or POST /api/query" --> S["Sample.WebServer<br/>validate, apply policies, rebind,<br/>run on EF Core, project to JSON"]
+    M -- "referenced normally" --> S
 ```
 
 

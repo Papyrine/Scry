@@ -30,6 +30,7 @@ public class InitializerProjectionTests
         await using var context = TestContext.CreateSeeded();
         var client = ClientFor(context);
 
+        // begin-snippet: clientInitializerProjection
         var rows = await client.Source<Employee>("Employee")
             .OrderBy(_ => _.Name)
             .Select(_ => new EmployeeRow(_.Id)
@@ -38,6 +39,7 @@ public class InitializerProjectionTests
                 Department = _.Department!.Name
             })
             .ToListAsync();
+        // end-snippet
 
         string[] names = ["Aaron", "Alice", "Bob", "Carol"];
         using (Assert.Multiple())

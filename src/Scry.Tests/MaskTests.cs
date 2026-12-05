@@ -104,10 +104,12 @@ public class MaskTests
     {
         await using var context = TestContext.CreateSeeded();
 
+        // begin-snippet: maskedWhere
         var names = await Engagements(context, Desk("Acme"))
             .Where(_ => _.Rate > 90)
             .Select(_ => new {_.Name})
             .ToListAsync();
+        // end-snippet
 
         await Assert.That(names.Select(_ => _.Name)).IsEquivalentTo(["Ada"]);
     }

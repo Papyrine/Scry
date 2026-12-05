@@ -559,7 +559,11 @@ public class CommandClientTests
             Reconnect = new Immediately()
         };
 
-        var outcome = await client.SendCommandAsync<CreateThing, ThingCreated>(new() {Name = "New"});
+        var outcome = await client.SendCommandAsync<CreateThing, ThingCreated>(
+            new()
+            {
+                Name = "New"
+            });
 
         using (Assert.Multiple())
         {

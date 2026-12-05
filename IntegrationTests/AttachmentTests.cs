@@ -455,6 +455,7 @@ public class AttachmentTests
     }
 }
 
+// begin-snippet: returnableWithAttribute
 [Queryable]
 [ReturnableWith<VisiblePeopleOnlyPolicy>]
 [AttachmentWith<PhotoPolicy>]
@@ -476,6 +477,7 @@ public class Person
     public int? ManagerId { get; set; }
     public Person? Manager { get; set; }
 }
+// end-snippet
 
 /// <summary>Hides one row entirely, so its attachment is unreachable along with it.</summary>
 public sealed class VisiblePeopleOnlyPolicy :

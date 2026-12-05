@@ -226,7 +226,7 @@ Every path below goes through `ScryProcessor`, so HTTP, the SignalR hub, MCP and
 | Live query | One event per answer sent. A run whose answer has not changed sends nothing and records nothing. If the first answer is the one the caller named in `Last-Event-ID`, it is recorded as `Confirmed` |
 | Attachment | Source, row key, member, content type, length, digest. The bytes too, but only if `StoreBinaryContent` is set. A `204` (a null value) is recorded. A `404` discloses nothing by design, so it is not recorded |
 | Command receipt | One event per receipt yielded, with the receipt (status, result, error) and the row the command targeted. The receipt that carries the result also names the rows its handler said the result was made from |
-| Capabilities | The list of commands the caller may send |
+| Capabilities | The list of commands the caller may send and the [capabilities](capabilities.md) it has |
 | `Can{Command}` in rows | Part of the row's unit. The member is recorded with the use `Capability` |
 | `WhyNot{Command}` showing a member of the row | Part of the row's unit, as `Can{Command}` is. The member the reason shows is recorded with the use `Returned` too, and a member left out of the record makes the slot a marker |
 | A refusal (`409`) whose reason can show a member of the row | A `Refusal` event naming the row the command was sent against, with the reason as a unit. Recorded for every refusal by a policy whose reasons can show a member, including one whose chosen reason is fixed text. A member left out of the record makes the unit a marker. A refusal from a policy whose reasons are all fixed text shows nothing of the row, and is not recorded |
@@ -474,7 +474,7 @@ Four kinds of read need special handling:
 - **A group key named in a grouped projection or a `HAVING`** is also recorded as `Returned` when the key is projected.
 - **A fold** takes its use from where it appears. When it is folded into something returned, the members it read are `Aggregated`, and so is the collection it folded. When it is folded into a filter, they are `Read`, like everything in a filter.
 - **Members the server reads for itself**, such as a page's cursor keys and the key slots [described in the previous section](#key-capture), are not recorded as reads by the query. They are read, never returned.
-- **A capability** is recorded as itself, with the use `Capability`. Its value is the command policy's row condition, an expression written by the host that may depend on members the caller cannot otherwise read. The members that condition reads are not walked.
+- **A capability** is recorded as itself, with the use `Capability`. Its value is the row condition of the command's or capability's policy, an expression written by the host that may depend on members the caller cannot otherwise read. The members that condition reads are not walked.
 
 The result is the shape, which is addressed and stored once per distinct query shape. `Read` members are kept because a filter on a member is an inference channel even when none of its values are returned.
 
@@ -496,7 +496,29 @@ The result is the shape, which is addressed and stored once per distinct query s
 | Live query | Only when the answer has changed, before it is yielded | The frame is passed on to the transport |
 | Attachment, receipt, capabilities, schema, SQL preview, denial | Before the result is returned, yielded or rethrown | |
 
-**Order relative to the auditors:** disclosure first, then `IScryAuditor`. So a failed accept is audited as `Failed`, which matches what the caller saw. `ScryAuditEntry.Disclosure` holds the event's id, or null when nothing was sent. So the audit entry now also shows something it could not show before: whether a live query's run was sent.
+For a stream, the order is:
+
+```mermaid
+sequenceDiagram
+    participant Processor as ScryProcessor
+    participant Sink as IScryDisclosureSink
+    participant Transport
+    participant Auditor as IScryAuditor
+
+    Processor->>Sink: Append the begin record
+    Sink-->>Processor: durable
+    loop each chunk of rows
+        Processor->>Sink: Append the chunk's units
+        Sink-->>Processor: durable
+        Processor->>Transport: the chunk's rows
+    end
+    Processor->>Sink: Append the close, with the count released
+    Sink-->>Processor: durable
+    Processor->>Auditor: the audit entry, with the event's id
+    Note over Processor,Sink: if Append throws, nothing more is sent<br/>and the response fails
+```
+
+**Order relative to the auditors:** disclosure first, then `IScryAuditor`. So a failed accept is audited as `Failed`, which matches what the caller saw. `ScryAuditEntry.Disclosure` holds the event's id, or null when nothing was sent. So the audit entry also shows whether a live query's run was sent.
 
 **Streams.** Rows are held back until their chunk is accepted. When the read ends early (`MaxStreamRows`, a budget refusal, a provider fault), the rows already held are accepted and yielded first, and then the failure is rethrown. So the same rows come before the error marker as with the audit off. Rows are delivered in bursts of one chunk, but their order and content are unchanged.
 
@@ -565,7 +587,7 @@ Each process has one directory, held by a lock file. The journal survives a cras
 
 ### SQL Server
 
-`Scry.Server.Disclosure.SqlServer` depends only on `Microsoft.Data.SqlClient`, so the request path is a single parameterised command. It supports SQL Server 2017 and later, and Azure SQL: the newest feature its statements use is `STRING_AGG`. Ledger tables, which hold the chain, are the one part that needs more, and the store does without them if the server does not support them.
+`Scry.Server.Disclosure.SqlServer` depends only on `Microsoft.Data.SqlClient`. On the request path, recording an answer is one parameterised command. It supports SQL Server 2017 and later, and Azure SQL: the newest feature its statements use is `STRING_AGG`. Ledger tables, which hold the chain, are the one part that needs more, and the store does without them if the server does not support them.
 
 <!-- snippet: useSqlServerDisclosureAudit -->
 <a id='snippet-useSqlServerDisclosureAudit'></a>
@@ -621,8 +643,10 @@ public static ScryOptions UseSqlServerDisclosureAudit(
 
 An accept is one committed `INSERT` of the serialized batch into an outbox table, which is unique on `(EventId, Sequence)`. In the application's own database, this adds no new dependency to the request path, and it survives the loss of the node. Accepted batches are then moved, a step behind the answers, into the tables the record is read from.
 
-- **Kept in segments, the way a log is kept in files.** Each segment is its own schema (`scry_000001` onwards) that holds every table of the record: `DisclosureBatch` (every batch the record has received, and each one's link in the chain), `DisclosureEvent`, `DisclosureClose`, `DisclosureUnit`, `DisclosureEntity`, `DisclosureRun`, `DisclosureRunUnit`, `DisclosureRunEntity`, `DisclosureManifest`, `DisclosureManifestRun`, `DisclosureAnswer`, `DisclosureShape`, `DisclosureField`, `DisclosureReview`, `DisclosureReviewEvent`, `DisclosureErasure`, `DisclosureContent` and `DisclosureSource`. Only one segment is written to at a time. A new one is started when something is about to be recorded and the current segment has reached the age `RollAfter` or the size `RollAtBytes`, or when `RollAsync` is called. With neither setting, there is one segment forever. Rows are only ever added to these tables, apart from the content an erasure removes. They are plain tables, because a segment must be something that can be dropped.
-- **Read as one record.** The store's own schema has a view of each table across every segment, and every question is run against those views. So an answer in the oldest segment is found the same way as one in the newest. A question with no time span costs one seek per kept segment, which [adds up](performance.md#asking-the-record). A question with a time span is run only against the segments that overlap it. A later part of an answer is put in the segment the answer began in, so the whole answer is in one segment and is retired with it. If that segment is being retired when a later part arrives, the part goes to the segment currently being written to instead, filed under the time it was accepted. As long as the answer's own segment is kept, the answer is still read whole: its receivers, its listing and its reconstruction find the part and the close where they went. Sometimes a segment holds only the address of a shape or a piece of content. Examples are the shape a `304` names, which the answer it confirms carried, and bytes that were erased and have since been sent again, or that were recorded by digest and carried later. Such a shape or piece of content is read from whichever segment holds it, as it is when looked up by its address.
+- **Kept in segments, the way a log is kept in files.** Each segment is its own schema (`scry_000001` onwards) that holds every table of the record: `DisclosureBatch` (every batch the record has received, and each one's link in the chain), `DisclosureEvent`, `DisclosureClose`, `DisclosureUnit`, `DisclosureEntity`, `DisclosureRun`, `DisclosureRunUnit`, `DisclosureRunEntity`, `DisclosureManifest`, `DisclosureManifestRun`, `DisclosureAnswer`, `DisclosureReceipt`, `DisclosureShape`, `DisclosureField`, `DisclosureReview`, `DisclosureReviewEvent`, `DisclosureErasure`, `DisclosureContent` and `DisclosureSource`. Only one segment is written to at a time. A new one is started when something is about to be recorded and the current segment has reached the age `RollAfter` or the size `RollAtBytes`, or when `RollAsync` is called. With neither setting, there is one segment forever. Rows are only ever added to these tables, apart from the content an erasure removes. They are plain tables, because a segment must be something that can be dropped.
+- **Read as one record.** The store's own schema has a view of each table across every segment, and every question is run against those views. So an answer in the oldest segment is found the same way as one in the newest. A question with no time span costs one seek per kept segment, which [adds up](performance.md#asking-the-record). A question with a time span is run only against the segments that overlap it.
+- **An answer stays in one segment.** A later part of an answer is put in the segment the answer began in, so the whole answer is in one segment and is retired with it. If that segment is being retired when a later part arrives, the part goes to the segment currently being written to instead, filed under the time it was accepted. As long as the answer's own segment is kept, the answer is still read whole: its receivers, its listing and its reconstruction find the part and the close where they went.
+- **A shape or a piece of content can be in another segment.** Sometimes a segment holds only the address of a shape or a piece of content. Examples are the shape a `304` names, which the answer it confirms carried, and bytes that were erased and have since been sent again, or that were recorded by digest and carried later. Such a shape or piece of content is read from whichever segment holds it, as it is when looked up by its address.
 - **The oldest segment is retired when there are more than `Keep` segments, or once it is `KeepFor` old.** A segment's age is counted from its last answer, so an answer is kept for at least `KeepFor`, and at most `KeepFor` plus one segment's span. Setting `RollAfter` to a fraction of `KeepFor` keeps that difference small. The segment being written to is never retired. A segment is marked for retirement first, and nothing more is written to it after that. If `Retire` is set, the segment is passed to it as an archive of every batch it was made from, in chain order, each with its shape and its content. That is the format every sink accepts, so the copy can be loaded into another store and asked the same questions. Then the segment's tables are dropped, along with any content it kept outside the database that was not also sent in another segment. If `Retire` throws, the segment stays, and is passed on again the next time the record is moved on. Once a segment is retired, what it held can no longer be queried. With `Keep` and `KeepFor` both unset, nothing is ever retired.
 - **One set of settings, stored in the record.** The first time a node moves the record, it writes `RollAfter`, `RollAtBytes`, `Keep`, `KeepFor` and whether segments are handed on (to `Retire`) into the record, if they differ from what is already there. Every node that moves the record follows the settings stored in it (`RetentionAsync`). So two nodes with different configurations cannot take turns rolling and retiring by their own settings, and each change is a line in the record. A node with no `Retire` never turns handing on off for the other nodes, and never retires a segment that the record says to hand on. A segment is dropped with a copy, or not at all.
 - **Kept forever**: `DisclosureChain`, with a hash for every batch, and `DisclosureSegment`, with a line for each event in a segment's life. Those events are: opened; rolled away from, with the chain's position at that point; being retired; and retired, with how many batches and answers it held, its size, and the time span it covered. Rows are only ever added to these two tables. They are append-only ledger tables if the server supports them, and `LedgerTables` can force that either way. Neither table names a caller, a row or an answer. By default they are the only ledger tables, because a row inserted into a ledger table stays until the database is dropped: a dropped ledger table is renamed and kept, and so is the history of an updatable one.
@@ -634,6 +658,18 @@ An accept is one committed `INSERT` of the serialized batch into an outbox table
 - **The mover** takes outbox rows in the order they were accepted, writes the rows the record does not yet have in one transaction, and deletes exactly the outbox rows it read. Only one mover runs at a time across all nodes, under an application lock that an erasure also takes. A batch is moved exactly once. A batch that arrives again, as a journal's can after a crash, is recognised by `(EventId, Sequence)` and dropped. Content is copied to the content table only if the table does not already hold its bytes, so a row sent a thousand times is written once. A batch that cannot be read back is set aside in the outbox and reported in the store's status, so it cannot hold up batches accepted after it.
 - **Reads are a step behind.** Questions are answered from what has been moved on, which lags behind what was accepted by the time one move takes: milliseconds on the node that accepted a batch, and up to `DrainInterval` for a batch another node accepted. The store's status reports how much is waiting. `CatchUpAsync` waits for everything accepted before it was called. `CatchUpBeforeReading` makes every question do the same, for at most `AcceptTimeout`. An answer can then be found as soon as it was given, at the cost of every question waiting for the mover. A host that only reads waits for the nodes that move the record.
 - **The chain reveals changes.** Every batch has `Hash = SHA-256(Previous ‖ digest)`. The chain numbers the batches itself, and continues across every segment. `VerifyChainAsync` recomputes each digest from the rows as they are now. This detects a row changed, added or removed under a batch, and a link removed from the chain. A link whose segment was retired has nothing left to recompute from, and is accepted on its position alone. Its digest is what a batch read from an archive of that segment is checked against. Over plain tables, the chain reveals a change but does not prevent one, as a ledger table would. It cannot detect its own end being cut off: for that, keep `ChainHead` somewhere else and look it up with `FindLinkAsync`. `VerifyChainAsync` checks a bounded stretch, for use in a request. `VerifyWholeChainAsync` checks every link, one stretch at a time, and reports its progress, for a job that runs as long as the chain needs. The chain is never shortened: a link is about a hundred bytes, and one is kept for every batch ever recorded.
+
+A segment's life, as its lines in `DisclosureSegment` record it:
+
+```mermaid
+flowchart LR
+    opened["opened<br/>and written to"] -- "RollAfter, RollAtBytes<br/>or RollAsync" --> rolled["rolled away from"]
+    rolled -- "more than Keep segments,<br/>or KeepFor old" --> retiring["being retired"]
+    retiring -- "Retire throws" --> retiring
+    retiring -- "handed to Retire, if set" --> retired["retired<br/>its tables dropped"]
+```
+
+A store whose `LedgerScope` is `Record` never rolls, so it keeps one segment and writes to it forever.
 
 <!-- snippet: sqlServerDisclosureOptions -->
 <a id='snippet-sqlServerDisclosureOptions'></a>
@@ -866,12 +902,15 @@ The name comes from the authenticated principal, never from a value the client s
 
 ## Leaving a source out
 
-The audit covers every source unless the host leaves one out:
+The audit covers every source unless the host leaves one out with `Exclude<T>()` on the audit's settings:
 
+<!-- snippet: disclosureExcludeSource -->
+<a id='snippet-disclosureExcludeSource'></a>
 ```cs
-audit.Exclude<Holiday>();
-audit.Exclude<Country>();
+_.Exclude<Department>();
 ```
+<sup><a href='/src/Scry.Tests/DisclosureScopeTests.cs#L56-L58' title='Snippet source file'>snippet source</a> | <a href='#snippet-disclosureExcludeSource' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 This is for a source whose rows nobody has a reason to trace: a calendar, or a list of countries. An answer that reads only excluded sources is not recorded. It is sent as it would be with the audit off: the response is not marked `no-store` because of the audit, no caller is required, a stream is not held back, and an attachment or a command receipt for such a row leaves no record.
 
@@ -892,13 +931,17 @@ Excluding a type also excludes the types derived from it. An excluded source nee
 
 ### Leaving a member out
 
-Members of a source can be left out the same way, under the same rule:
+Members of a source can be left out the same way, under the same rule. `Exclude<T>` takes one lambda per member:
 
+<!-- snippet: disclosureExcludeMember -->
+<a id='snippet-disclosureExcludeMember'></a>
 ```cs
-audit.Exclude<Product>(_ => _.Name, _ => _.Code);
+_.Exclude<Employee>(_ => _.Name);
 ```
+<sup><a href='/src/Scry.Tests/DisclosureScopeTests.cs#L690-L692' title='Snippet source file'>snippet source</a> | <a href='#snippet-disclosureExcludeMember' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
-This is for a member whose values nobody has a reason to trace, while the rest of the row still matters: for example, a product's name and code, which a list shows so that a row can be picked, as opposed to the rest of the row. An answer that reads only excluded members and excluded sources is not recorded, and is sent as it would be with the audit off. An attachment that is an excluded member is fetched without being recorded.
+This is for a member whose values nobody has a reason to trace, while the rest of the row still matters: for example, a name or a code that a list shows so that a person can pick a row. An answer that reads only excluded members and excluded sources is not recorded, and is sent as it would be with the audit off. An attachment that is an excluded member is fetched without being recorded.
 
 | The answer reads | Recorded |
 | --- | --- |
@@ -921,10 +964,15 @@ A row whose values were all left out holds only markers, so it has the same byte
 An append-only record and an erasure request pull in opposite directions.
 
 - **The append-only tables hold no content**: only addresses, row keys, field names, callers and times.
-- **Content is kept in a table of its own.** `IScryDisclosureEraser.EraseAsync` removes every piece of content in which a row appears, and appends an `Erasure` record naming who requested it. An event rebuilt afterwards reports the unit as erased. Erasure takes priority over reconstruction: content that another row was also sent as is removed too. Content made only of markers (`LeftOut`) is the exception, since it holds nothing of the row and every other row of its answer was recorded as the same bytes. It stays, and is not counted as erased. Leaving members out makes identical rows more common. Rows that differ only in what was left out, such as every active employee once names are excluded, are recorded as the same bytes, and erasing one of them removes that content from every answer and every row that held it. That is the rule working as designed, and it stays: the content holds a value of the erased row, and content is stored once per address so that identical content costs nothing to keep again. A row sent again after it was erased is a new disclosure, and is recorded as one. Because content is stored by address, the earlier events that sent the same bytes can be read in full again from then on, in whichever segment of the record they are in.
+- **Content is kept in a table of its own.** `IScryDisclosureEraser.EraseAsync` removes every piece of content in which a row appears, and appends an `Erasure` record naming who requested it. An event rebuilt afterwards reports the unit as erased.
+- **Erasure takes priority over reconstruction.** Content that another row was also sent as is removed too. Content made only of markers (`LeftOut`) is the exception. It holds nothing of the row, and every other row of its answer was recorded as the same bytes, so it stays and is not counted as erased.
+- **Leaving members out makes identical rows more common.** Rows that differ only in what was left out, such as every active employee once names are excluded, are recorded as the same bytes. Erasing one of them removes that content from every answer and every row that held it. This is intended: the content holds a value of the erased row, and content is stored once per address so that identical content costs nothing to keep again.
+- **A row sent again after it was erased is a new disclosure**, and is recorded as one. Because content is stored by address, the earlier events that sent the same bytes can be read in full again from then on, in whichever segment of the record they are in.
 - **`AddressKey`** makes addresses HMACs. So an address left in the record for a value with few possible values cannot be confirmed by guessing without the key.
 
-Deferred, and why: per-entity crypto-shredding. Each unit would be encrypted under keys derived from the rows it mentions, and erasing would delete the key, which also covers backups. It needs key creation in the mover, key storage with its own backup lifetime, rotation, and a rule for units that name several rows. That is a separate feature, and nothing here blocks it: content is already separate and addresses are already opaque. Deliberately left as they are: row keys and caller names stay in the record until the segment they are in is retired. In the SQL Server store, a piece of content is kept in each segment it was sent in, and an erasure removes it from all of them. Avoiding or pseudonymising a natural key, such as an email address, is up to the host.
+Per-entity crypto-shredding is deferred. Each unit would be encrypted under keys derived from the rows it mentions, and erasing would delete the key, which also covers backups. It needs key creation in the mover, key storage with its own backup lifetime, rotation, and a rule for units that name several rows. That is a separate feature, and nothing here blocks it: content is already separate and addresses are already opaque.
+
+By design, row keys and caller names stay in the record until the segment they are in is retired. In the SQL Server store, a piece of content is kept in each segment it was sent in, and an erasure removes it from all of them. Avoiding or pseudonymising a natural key, such as an email address, is up to the host.
 
 
 ## The disclosure explorer
@@ -946,10 +994,13 @@ app.MapScryDisclosureExplorer(_ =>
     _.EnableErase = DemoSignIn.IsReviewer;
 });
 ```
-<sup><a href='/samples/Sample.DisclosureServer/Program.cs#L119-L131' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapDisclosureExplorer' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.DisclosureServer/Program.cs#L121-L133' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapDisclosureExplorer' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-It needs a host with the audit on and something registered as `IScryDisclosureReader`, and throws at startup if either is missing. The SQL Server store registers itself, and so does an in-memory store passed to `UseDisclosureAudit`.
+It throws at startup unless the host has both of these:
+
+- The audit, turned on in `AddScry`. A host that only reads the record registers the record instead, with `AddScryDisclosureRecord` or `AddSqlServerDisclosureRecord`.
+- Something registered as `IScryDisclosureReader`. The SQL Server store registers itself, and so does an in-memory store passed to `UseDisclosureAudit`.
 
 | View | Asks | Shows |
 | --- | --- | --- |

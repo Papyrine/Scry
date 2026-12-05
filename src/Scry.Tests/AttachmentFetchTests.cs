@@ -150,6 +150,7 @@ public class AttachmentFetchTests
             options.AddAttachmentPolicy<Contract, TPolicy>();
         });
 
+    // begin-snippet: attachmentContentTypePolicy
     public sealed class RelabellingPolicy :
         IAttachmentPolicy<Contract>
     {
@@ -159,6 +160,7 @@ public class AttachmentFetchTests
             return true;
         }
     }
+    // end-snippet
 
     public sealed class MislabellingPolicy :
         IAttachmentPolicy<Contract>

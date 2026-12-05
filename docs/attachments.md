@@ -29,7 +29,7 @@ The point is to reduce what a query costs. A document or a full-size image sent 
 
 Its sibling, [`[BinaryTransfer]`](annotations.md#binarytransfer), makes the opposite trade: the value is still sent with the row, and only its encoding improves. The [comparison table](annotations.md#attachment) summarizes when to use which.
 
-The [sample app](sample.md#the-photos-which-the-queries-never-carry) shows one end to end. Its home page draws employee photos from the handles the query returned. One employee has no photo, so the empty response can be seen next to the others.
+The [sample app](sample.md#photos-as-attachments) shows one end to end. Its home page draws employee photos from the handles the query returned. One employee has no photo, so the empty response can be seen next to the others.
 
 
 ## The model
@@ -83,14 +83,50 @@ If a source exposes an attachment with neither, the server **refuses to start**.
 
 ## Querying
 
-The generated member is a `ScryAttachment` rather than a `byte[]`, so a query cannot use the value at all:
+The generated member is a `ScryAttachment` rather than a `byte[]`, so a query cannot use the value at all. The sample's home page projects each employee's photo handle with the row:
 
+<!-- snippet: clientAttachmentQuery -->
+<a id='snippet-clientAttachmentQuery'></a>
 ```cs
-// Every member the model declares — the handles come back with the rows.
-var contracts = await Query.Contract.ToListAsync();
-
-await using var document = await contracts[0].Document.OpenAsync();
+// No bytes travel with this. Every row comes back holding a handle to its photo and the
+// key that handle is redeemed by; the response is the same size whether the photos are
+// eight bytes or eight megabytes.
+photos = await Query
+    .Employee
+    .OrderBy(_ => _.Name)
+    .Select(_ => new EmployeePhoto(_.Id, _.Name, _.Photo))
+    .ToListAsync();
 ```
+<sup><a href='/samples/Sample.WebClient/Pages/Index.razor.cs#L122-L131' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientAttachmentQuery' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+and then opens each handle:
+
+<!-- snippet: clientAttachmentOpen -->
+<a id='snippet-clientAttachmentOpen'></a>
+```cs
+/// <summary>
+/// Redeems one handle for its bytes, or null when the row holds no photo — a readable row with an
+/// empty column, which the server answers with a 204 rather than by refusing. The caller owns the
+/// stream and disposes it; a real photo would stream rather than land in memory whole, which this
+/// one does only because it ends up in an <c>img</c> tag. The media type below is the one
+/// <c>Employee.Photo</c> declares, and the one the fetch was served as.
+/// </summary>
+static async Task<string?> FaceAsync(ScryAttachment photo)
+{
+    await using var bytes = await photo.OpenAsync();
+    if (bytes is null)
+    {
+        return null;
+    }
+
+    var buffer = new MemoryStream();
+    await bytes.CopyToAsync(buffer);
+    return $"data:image/svg+xml;base64,{Convert.ToBase64String(buffer.ToArray())}";
+}
+```
+<sup><a href='/samples/Sample.WebClient/Pages/Index.razor.cs#L166-L186' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientAttachmentOpen' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 `OpenAsync` returns a `Stream`, or **null** when the stored value is null. The caller owns the stream and must dispose it. The response stays open until then, so a large value is streamed rather than loaded into memory all at once.
 
@@ -147,15 +183,23 @@ public byte[]? Photo { get; set; }
 
 This matters for one reason: a saved file's name comes from it. The [explorer](explorer.md) and the [debug sidecar](sidecar.md) both offer a download next to a fetched attachment, and both take the file extension from the content type, so the file is `.png` rather than `.bin`. The extension never comes from the bytes. A fixed map turns the declared type into an extension, and a type missing from that map gets `.bin`, because a wrong extension is worse than a generic one.
 
-For a column that holds files of different types, the attachment policy sets the type per row instead. The policy sees the key before the row is read:
+For a column that holds files of different types, the attachment policy sets the type per row instead. The policy sees the key in `KeyValues` before the row is read, so it can choose a type by key. This test policy sets one type for every row:
 
+<!-- snippet: attachmentContentTypePolicy -->
+<a id='snippet-attachmentContentTypePolicy'></a>
 ```cs
-public bool Authorize(ScryAttachmentContext context)
+public sealed class RelabellingPolicy :
+    IAttachmentPolicy<Contract>
 {
-    context.ContentType = LookUpMediaType(context.KeyValues);
-    return true;
+    public bool Authorize(ScryAttachmentContext context)
+    {
+        context.ContentType = "image/png";
+        return true;
+    }
 }
 ```
+<sup><a href='/src/Scry.Tests/AttachmentFetchTests.cs#L153-L163' title='Snippet source file'>snippet source</a> | <a href='#snippet-attachmentContentTypePolicy' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 `ScryAttachmentContext.ContentType` starts as the member's declared type, and assigning to it overrides that type for this fetch only. Either way, the final type is returned on `ScryAttachmentResult.ContentType`, so a host's own transport serves the same type as the HTTP endpoint.
 
@@ -174,7 +218,7 @@ Three checks stand between a caller and an attachment's bytes, and all of them a
 
 1. **The attachment policy.** `IAttachmentPolicy<T>.Authorize` runs *before the database is touched*. It receives the member name, the parsed key values, the request services, and the headers. It is mandatory, as described above. Because it runs first, a refusal costs no database read, so it returns sooner than a missing row does. For a caller timing the responses, that is the only difference between the two `404`s below. A policy that decides on the key alone accepts that difference. A policy that must not reveal it reads the row itself through `Db` before deciding, so that both responses cost a lookup.
 2. **The source's [row policy](policies.md).** The fetch finds its row through the same policy-filtered source that a query uses, so an attachment cannot be fetched from a row that a query could not have returned.
-3. **Whatever guards the endpoint.** The attachment endpoint is mapped inside `MapScry`, so `.RequireAuthorization()` on the result of `MapScry` applies to it along with the query, stream, and batch endpoints. A deployment cannot accidentally guard only three of the four.
+3. **Whatever guards the endpoint.** The attachment endpoint is mapped inside `MapScry`, so `.RequireAuthorization()` on the result of `MapScry` applies to it along with every other route `MapScry` maps. A deployment cannot guard the queries and leave the attachments open.
 
 `ScryAttachmentContext.RequestHeaders` comes from the client and is therefore untrusted. Treat it as hint data, as for a row policy. Identity comes from the authenticated principal, resolved through `Services`.
 
@@ -191,9 +235,10 @@ A null value gets a *different* response: `204`, meaning the row was readable an
 | `204` | The row was readable; the value is null. |
 | `404` | Refused, absent, or hidden — deliberately indistinguishable. |
 | `400` | A malformed request, an unknown source or member, the wrong number of key values, or one that does not parse. |
+| `415` | The body was not sent as `application/json`. |
 | `500` | `Attachment fetch failed.`, and nothing more. |
 
-[Attachment retrieval](wire-format.md#attachment-retrieval) describes the request shape and the endpoint. Attachments leave the query wire unchanged: no operator, node, or version changed for them. A query cannot address an attachment member at any of the endpoints, and a hand-built request that names one is rejected with `400`.
+[Attachment retrieval](wire-format.md#attachment-retrieval) describes the request shape and the endpoint. Attachments add no operator, node or version to the query wire. A query cannot address an attachment member at any of the endpoints, and a hand-built request that names one is rejected with `400`.
 
 
 ## In the explorer
@@ -216,7 +261,7 @@ When the [disclosure audit](disclosure-audit.md) is on, it records each fetch th
 
 **Caching.** There is no `ETag`, no `Cache-Control`, and no support for conditional requests. Every open is a fetch, and every fetch is authorized. That is the conservative default, because the policy never sees a request served from a cache. Ordinary ASP.NET Core middleware can add caching where a deployment wants it.
 
-**Uploads.** Attachments are read-only, like every query. A write is a [command](commands.md), and a command's payload contains scalars, not a stream. So an upload needs an ordinary endpoint, or a command that carries the location where the bytes were stored.
+**Uploads.** Attachments are read-only, like every query. A write is a [command](commands.md). A command's payload holds scalars, enums, `byte[]` values and lists of them, up to `MaxCommandBytes` (64 KB by default), and never a stream. So a large upload needs an ordinary endpoint, or a command that carries the location where the bytes were stored.
 
 **A second copy of the allow-list.** An attachment member is hidden from queries and can be reached only through its own endpoint. It is not a back door into an unexposed column: the member is allow-listed like any other, and `[QueryIgnore]` still hides it completely.
 

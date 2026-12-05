@@ -21,7 +21,7 @@ against a client generated elsewhere, such as a test project over a client's mod
 that hosts its Blazor client, never imports it, so neither set of names is ambiguous there.
 
 The client's target framework is independent of the model's. A `net11.0-windows` WPF project reads the same `net11.0` model
-DLL as a Blazor project. The framework in that path is the **model's**, not the client's.
+DLL as a Blazor project. The framework folder in the `<ScryModelDll>` path is the **model's**, not the client's.
 
 The rest of this page covers what differs between hosts.
 
@@ -89,8 +89,8 @@ there is exactly one, backed by the browser and already pointing at the app's ow
 The public `ScryClient` constructor takes transport delegates, so a client can run against an in-process processor with no
 HTTP at all. See [hosting without HTTP](server.md). Besides the query delegates, it takes three for
 [commands](commands.md): `commandTransport` (sends a command and returns its receipts), `receiptTransport` (requests a
-command's receipts again by its id) and `capabilitiesTransport` (returns which commands the caller may send). Without them,
-sending a command throws a `NotSupportedException` that says what to supply, and `Can` returns `false`.
+command's receipts again by its id) and `capabilitiesTransport` (returns which commands the caller may send and which
+[capabilities](capabilities.md) it has). Without them, sending a command throws a `NotSupportedException` that says what to supply, and `Can` returns `false`.
 
 
 ## Lifetime
@@ -159,7 +159,7 @@ the same request as the C# client. See [TypeScript](typescript.md).
 
 ## The samples
 
-`/samples` contains one server and seven clients for it. Each client runs the same query, and each consumes it
+`/samples` contains the seven clients below. Each client runs the same query, and each consumes it
 [live](live-queries.md#consuming-one) in the way that suits its host:
 
 | Project | Shape | Live | Commands |

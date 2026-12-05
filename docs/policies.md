@@ -66,47 +66,59 @@ public sealed class ScryPolicyContext(
 <sup><a href='/src/Scry.Server/ScryPolicyContext.cs#L7-L35' title='Snippet source file'>snippet source</a> | <a href='#snippet-policyContext' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A typical policy resolves what it needs from DI:
+A typical policy resolves what it needs from DI. This one reads the caller's department from a service that the host fills in from the authenticated principal, and returns only the employees in that department:
 
+<!-- snippet: policyFromServices -->
+<a id='snippet-policyFromServices'></a>
 ```cs
-public sealed class TenantPolicy :
-    IReturnablePolicy<Order>
+// The department the caller works in. A host fills it in from the authenticated principal.
+public sealed class CallerDepartment
 {
-    public IQueryable<Order> Filter(IQueryable<Order> source, ScryPolicyContext context)
+    public required string Name { get; init; }
+}
+
+public sealed class CallerDepartmentPolicy :
+    IReturnablePolicy<Employee>
+{
+    public IQueryable<Employee> Filter(IQueryable<Employee> source, ScryPolicyContext context)
     {
-        var tenant = context.Services.GetRequiredService<ITenantAccessor>().Current;
-        return source.Where(_ => _.TenantId == tenant.Id);
+        var department = context.Services.GetRequiredService<CallerDepartment>().Name;
+        return source.Where(_ => _.Department!.Name == department);
     }
 }
 ```
+<sup><a href='/src/Scry.Tests/PolicyServiceTests.cs#L71-L87' title='Snippet source file'>snippet source</a> | <a href='#snippet-policyFromServices' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 The returned `IQueryable<T>` is composed into the query, so the filter is translated to SQL along with everything else. It is not a post-filter over materialized rows.
 
 
 ## Reading and writing headers
 
-`RequestHeaders` holds the headers the caller sent, and `ResponseHeaders` holds the headers of the response being built. When the query comes through `MapScry`, these are the live `HttpContext` dictionaries, so a write goes straight onto the response and does not need to be copied there:
+`RequestHeaders` holds the headers the caller sent, and `ResponseHeaders` holds the headers of the response being built. When the query comes through `MapScry`, these are the live `HttpContext` dictionaries, so a write goes straight onto the response and does not need to be copied there. This policy filters nothing. It copies the caller's correlation header onto the response:
 
+<!-- snippet: echoHeaderPolicy -->
+<a id='snippet-echoHeaderPolicy'></a>
 ```cs
-public sealed class AuditedPolicy :
-    IReturnablePolicy<Order>
+public sealed class EchoHeaderPolicy :
+    IReturnablePolicy<Sample.Model.Order>
 {
-    public IQueryable<Order> Filter(IQueryable<Order> source, ScryPolicyContext context)
+    public IQueryable<Sample.Model.Order> Filter(IQueryable<Sample.Model.Order> source, ScryPolicyContext context)
     {
-        var correlation = context.RequestHeaders["X-Correlation"].ToString();
-        context.ResponseHeaders["X-Scry-Policy"] = "orders";
-        logger.LogInformation("Order query {Correlation}", correlation);
-        return source.Where(_ => !_.Archived);
+        context.ResponseHeaders["X-Scry-Echo"] = context.RequestHeaders["X-Correlation"];
+        return source;
     }
 }
 ```
+<sup><a href='/IntegrationTests/HttpRoundTripTests.cs#L1245-L1255' title='Snippet source file'>snippet source</a> | <a href='#snippet-echoHeaderPolicy' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 A policy runs while the query is being built, before the response starts, on both the query endpoint and the stream endpoint. On the stream endpoint the headers are fixed once the first row is written, and the policy has run by then. So a header write takes effect, except in two cases where the headers have already been sent:
 
 - a live query's runs after the first;
 - the entries of a batch answered after the batch began sending. A batch begins sending once its envelope passes `ResponseSpillThreshold`, on a model with no `[BinaryTransfer]` member.
 
-A write in those cases is not made. The `no-store` such an entry would need is not lost: before its first bytes are sent, the batch marks itself `no-store` if any entry still to come could need it.
+A write in those cases is not made. An entry that needs `no-store`, such as one that projects a `[Sensitive]` member, still gets it: before the batch sends its first bytes, it marks the whole response `no-store` if any entry still to come could need it.
 
 > [!WARNING]
 > `RequestHeaders` is **attacker-controlled**. The client chooses every value in it, so a policy that scopes rows by a request header does not scope anything: an attacker can send a different value. Use it for correlation, tracing, and diagnostics. Take identity and tenancy from the authenticated principal via `context.Services`, as established by the [auth middleware](security.md#what-scry-does-not-do).
@@ -116,13 +128,35 @@ When `ScryProcessor` is [hosted directly](server.md#hosting-without-the-http-end
 
 ## Registering a policy
 
-By attribute, on the model:
+By attribute, on the model. This type carries a row policy and an [attachment policy](#attachment-policies):
 
+<!-- snippet: returnableWithAttribute -->
+<a id='snippet-returnableWithAttribute'></a>
 ```cs
 [Queryable]
-[ReturnableWith<ActiveOnlyPolicy>]
-public class Employee { ... }
+[ReturnableWith<VisiblePeopleOnlyPolicy>]
+[AttachmentWith<PhotoPolicy>]
+public class Person
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+
+    [Attachment(ContentType = "image/png")]
+    public byte[]? Photo { get; set; }
+
+    // The other half of the pair: an attachment declaring nothing, served as bytes and nothing said
+    // about them.
+    [Attachment]
+    public byte[]? Resume { get; set; }
+
+    public bool Visible { get; set; }
+
+    public int? ManagerId { get; set; }
+    public Person? Manager { get; set; }
+}
 ```
+<sup><a href='/IntegrationTests/AttachmentTests.cs#L458-L480' title='Snippet source file'>snippet source</a> | <a href='#snippet-returnableWithAttribute' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 Or in code, which takes precedence over the attribute on the same type:
 
@@ -204,12 +238,16 @@ public class Employee { ... }
 
 Or in code:
 
+<!-- snippet: deniedRowError -->
+<a id='snippet-deniedRowError'></a>
 ```cs
 options.AddPolicy<Employee, ActiveOnlyPolicy>(new()
 {
     RootList = DeniedRowMode.Error
 });
 ```
+<sup><a href='/src/Scry.Tests/AsyncExecutionTests.cs#L176-L181' title='Snippet source file'>snippet source</a> | <a href='#snippet-deniedRowError' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 The response is a 403 with one fixed message, `The query was denied by a server policy.`, which names no source, member, row, or policy. Returning an error already discloses that something matched; naming what matched would also disclose the shape of the policy. Clients throw `ScryPermissionException` for it on the query, stream, and batch paths alike. In a batch, the 403 is one entry's result and the other entries are answered normally. The 403 is never cached, and the outcome is recorded as `Denied` rather than as a failure, because a mode that discloses existence is worth being able to count.
 
@@ -221,7 +259,7 @@ The rows checked are the ones the query requests, narrowed by the filters writte
 
 A source read alongside the root (a join's inner side, a set operand, or a membership set) is read as a list, so its own `RootList` mode applies there. The inner side and the operand are narrowed by their own filters. A membership set is checked whole, since its filter is applied where the set is built.
 
-For the two navigation positions, the check is made on the relationship rather than on one query: does any row of the owner source, filtered by its own policies, reach a denied row through that navigation? A navigation is read per row, and which rows those are depends on the whole shape of the query, including filters written over the traversal itself. Narrowing by those filters would make the answer depend on the query in a way a caller could use to probe it. Erring wide costs a request that would have succeeded. Erring narrow would answer quietly where the deployment asked to be told.
+For the two navigation positions, the check is made on the relationship rather than on one query: does any row of the owner source, filtered by its own policies, reach a denied row through that navigation? A navigation is read per row, and which rows those are depends on the whole shape of the query, including filters written over the traversal itself. Narrowing by those filters would make the answer depend on the query in a way a caller could use to probe it. Checking too widely can fail a request that would have succeeded. Checking too narrowly would hide a row where the deployment asked for an error.
 
 All of these checks run before anything executes, so a denied row never reaches a result, and a stream fails before its first byte. A [SQL preview](explorer.md) runs no query, so it denies nothing.
 
@@ -333,13 +371,13 @@ This gives up only the startup check. The policy still applies at every traversa
 The policy type is resolved from the request's `IServiceProvider` first, so it can take constructor dependencies:
 
 ```cs
-builder.Services.AddScoped<TenantPolicy>();
+builder.Services.AddScoped<CallerDepartmentPolicy>();
 ```
 
 If it is not registered, Scry falls back to `Activator.CreateInstance`, which requires a public parameterless constructor. If neither works the request fails:
 
 ```
-Could not create policy 'TenantPolicy'.
+Could not create policy 'CallerDepartmentPolicy'.
 ```
 
 When executing through `ScryProcessor.Execute(request, db)` — the overload without a service provider — only the `Activator` path is available.
@@ -538,7 +576,7 @@ app.MapPost(
         return Results.NoContent();
     });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L169-L181' title='Snippet source file'>snippet source</a> | <a href='#snippet-invalidateCachedPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L171-L183' title='Snippet source file'>snippet source</a> | <a href='#snippet-invalidateCachedPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 To prime, call `cache.Prime(scopeKey, rows, context)` alongside the write that produced the rows. `AddScry` registers `ScryPolicyCache` as a singleton, and it is also available as `ScryProcessor.PolicyCache`.
@@ -579,7 +617,7 @@ app.MapPost(
         return Results.NoContent();
     });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L183-L203' title='Snippet source file'>snippet source</a> | <a href='#snippet-cachedPolicyReadThrough' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L185-L205' title='Snippet source file'>snippet source</a> | <a href='#snippet-cachedPolicyReadThrough' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `InvalidateRows<T>(keys)` is the narrower form of invalidation: it re-decides those rows in every scope, rather than emptying one scope entirely.
@@ -603,7 +641,7 @@ A custom store has one rule to follow beyond atomicity. Deciding can take long e
 - If the scope was forgotten since, the decisions describe rows the host said to forget, and the whole update is dropped.
 - If rows were invalidated since, the decisions stand but resolve nothing pending, because the keys the host marked pending again are among the ones the round claims to have decided.
 
-`Cleared` tells the two cases apart. It is the generation at which the scope was last forgotten. `InvalidateScope` writes it in the same step that empties the scope, and every later update and invalidation carries it unchanged. So a round against a generation below `Cleared` is dropped, however the host has changed the scope since, and the adapter reads `Cleared` to drop what it cached of the scope from before it was forgotten. The adapter then decides again, so the answer a query gets already reflects any invalidation the host made while the query ran. The shipped store does exactly this, and `MemoryCachedPolicyStoreTests` covers each case.
+`Cleared` tells the two cases apart. It is the generation at which the scope was last forgotten. `InvalidateScope` writes it in the same step that empties the scope, and every later update and invalidation carries it unchanged. A store drops a round whose generation is below `Cleared`, whatever else the host has changed in the scope since. The adapter also reads `Cleared`, and drops what it cached of the scope from before the scope was forgotten. It then decides again, so the answer a query gets already reflects any invalidation the host made while the query ran. The shipped store does exactly this, and `MemoryCachedPolicyStoreTests` covers each case.
 
 The type needs a single-member primary key, derived the way an [attachment's](attachments.md) key is and checked against the real key at startup. A POCO source or a keyless view has no key to file decisions under, so it is refused. The version column does not have to be exposed to clients: mark it `[QueryIgnore]` and it stays on the server.
 

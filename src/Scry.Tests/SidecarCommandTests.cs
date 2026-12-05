@@ -93,7 +93,11 @@ public class SidecarCommandTests
     [Test]
     public async Task TheCapabilitiesReadIsListedAsAboutNoOneCommand()
     {
-        var (store, client) = Watched(new() {Capabilities = () => CommandStub.CapabilitiesOf("RenameThing")});
+        var (store, client) = Watched(
+            new()
+            {
+                Capabilities = () => CommandStub.CapabilitiesOf("RenameThing")
+            });
 
         await client.Ready;
 

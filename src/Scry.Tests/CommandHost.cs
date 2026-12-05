@@ -215,11 +215,13 @@ sealed class RestoreNoticeHandler(CommandScript script, TestContext data) :
     public async Task Handle(RestoreNotice command, ScryCommandContext context, Cancel cancel)
     {
         await script.Run("RestoreNotice", context, cancel);
+        // begin-snippet: restoreNoticeHandler
         // Named in full: Scry's IgnoreQueryFilters, for a query a client writes, has the same name.
         EntityFrameworkQueryableExtensions
             .IgnoreQueryFilters(data.Notices)
             .Single(_ => _.Id == command.Id)
             .Deleted = false;
+        // end-snippet
     }
 }
 

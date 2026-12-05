@@ -64,9 +64,9 @@ npm start
 | `npm start -- --photos` | Fetches each employee's photo. Photos are attachments, so they are fetched separately rather than returned by the query. |
 | `npm start -- --server <url>` | Uses a server other than `Sample.WebServer`. |
 
-`npm run generate` writes `src/scry.generated.ts` from the description, the way an app's build would. Neither file is committed. CI generates the model from the sample model's committed description instead (`npm run generate:snapshot`) and type-checks the sample against it, which compiles every example on this page.
+`npm run generate` writes `src/scry.generated.ts` from the description, the way an app's build would. Neither file is committed. CI generates the model from the sample model's committed description instead (`npm run generate:snapshot`) and type-checks the sample against it. Every TypeScript example on this page comes from one of the samples or from the client's own tests, so CI compiles each of them.
 
-CI also runs `integration.ps1`, next to the sample, against a real server. The script generates the client three times: from the description the build writes, from the one the server writes on startup, and from the server's introspection endpoint. All three must be identical. It then runs the samples and the client's server tests against that server.
+CI also runs `integration.ps1`, next to the sample, against a real server. The script generates the client three times: from the description the build writes, from the one the server writes on startup, and from the server's introspection endpoint. All three must match, apart from the `// From:` line that names their source. It then runs the samples and the client's server tests against that server.
 
 ### In a browser
 
@@ -295,10 +295,15 @@ The tool's version has to match the server's Scry packages, because the descript
 
 ### At startup
 
+A host calls `WriteScryDescription` once the app is built:
+
+<!-- snippet: describeAtStartup -->
+<a id='snippet-describeAtStartup'></a>
 ```cs
-app.MapScry("/api/query");
-app.WriteScryDescription("../client/scry.description.json");
+app.WriteScryDescription("client/scry.description.json");
 ```
+<sup><a href='/src/Scry.Tests/DescriptionFileTests.cs#L16-L18' title='Snippet source file'>snippet source</a> | <a href='#snippet-describeAtStartup' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 `WriteScryDescription` writes the document that `{explorer route}/introspect` serves, minus the settings only the explorer uses (whether it offers SQL), to a path relative to the content root. It includes the limits the host configured, whereas a description written at build time has to be given them as options. The description exposes the whole allow-listed surface, so it is written only in Development unless `always: true` is passed. Like the build step, it writes only when the contents have changed.
 
@@ -409,11 +414,11 @@ const scry = createScry<Sources>(schema, {
 <sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L11-L18' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptTransport' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A request is sent as a URL when it fits within the server's URL budget and reads nothing sensitive, so that a cache between the client and the server can keep the answer. Otherwise it is sent as a body. The client learns the budget from every response (`Scry-Url-Limit`). If a URL is rejected before it reaches the server (a 400, 404, 414 or 431 without that header), the client resends the request as a body, and never again sends one that long as a URL. A 405 turns URLs off altogether. If the server says a request must be sent as a body, the client resends it as one. The C# client behaves the same way.
+A request is sent as a URL when it fits within the server's URL budget and reads nothing sensitive, so that a cache between the client and the server can keep the answer. Otherwise it is sent as a body. The client learns the budget from every response (`Scry-Url-Limit`). If a URL is rejected before it reaches the server (a 400, 404, 414 or 431 without that header), the client resends the request as a body, and never again sends one that long as a URL. A 405 turns URLs off altogether. If the server says a request must be sent as a body, the client resends it as one. The C# client behaves the same way, and [Which transport a query gets](caching.md#which-transport-a-query-gets) shows these choices as a diagram.
 
 `createScry` takes three more options:
 
-- `defaultProjection: "server"` leaves the projection of a query with no `select` to the server, instead of listing the model's members, as a C# source written by hand does.
+- `defaultProjection: "server"` leaves the projection of a query with no `select` to the server, as a C# source written by hand does. By default the client lists the model's members.
 - `stamp: false` leaves the schema stamp off every request.
 - `retry` decides when a live query reconnects ([Live queries](#live-queries)).
 
@@ -622,6 +627,8 @@ async function showPagesByCursor(): Promise<void> {
 
 `ignoreQueryFilters()` matches the C# client's `IgnoreQueryFilters()`: the query reads the rows the model's query filters hide as well as the rest, where the server's host allows it.
 
+<!-- snippet: typescriptIgnoreQueryFilters -->
+<a id='snippet-typescriptIgnoreQueryFilters'></a>
 ```ts
 const deleted = await scry.notice
   .ignoreQueryFilters()
@@ -629,6 +636,8 @@ const deleted = await scry.notice
   .select(_ => ({ title: _.title }))
   .toList();
 ```
+<sup><a href='/clients/typescript/test/query.test.ts#L107-L113' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptIgnoreQueryFilters' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 It applies to the whole query, so the request carries it first wherever in the chain it is written, and it is refused on a query used as a join's inner side, a set operation's operand or a membership test's source. See [Query filters](query-filters.md).
 
@@ -649,7 +658,7 @@ const rows = await scry.order
 <sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L82-L89' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptHeaders' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Headers belong to the transport, not the query. They are not part of the request the query writes, so a query's bytes are the same with or without them, and it makes no difference where in the chain they are added. `withHeaders` runs once per query, so if the query is resent as a body, the body carries the same headers as the first attempt. A live query runs it again for each connection. `onResponseHeaders` also sees the headers of a rejected response, before the error is thrown, and a stream's headers before its first row. A query in a batch cannot have headers of its own, because the batch is a single request, so adding one to a batch throws. A query's header replaces a transport header with the same name.
+Headers belong to the transport, not the query. They are not part of the request the query writes, so a query's bytes are the same with or without them, and it makes no difference where in the chain they are added. `withHeaders` takes a function that writes the headers, and that function runs once per query, so if the query is resent as a body, the body carries the same headers as the first attempt. A live query runs it again for each connection. `onResponseHeaders` also sees the headers of a rejected response, before the error is thrown, and a stream's headers before its first row. A query in a batch cannot have headers of its own, because the batch is a single request, so adding one to a batch throws. A query's header replaces a transport header with the same name.
 
 > [!WARNING]
 > The server cannot trust anything a client sends. Use these headers for hints, such as a correlation id or a client build number, never as input to authorization.
@@ -889,11 +898,26 @@ const deletable =
 <sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L123-L140' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptCommandResult' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-If the server finishes a command within its sync window, it answers straight away. Otherwise it answers that the command is pending, and streams the outcome on the same response. The client waits `wait` milliseconds (three seconds by default; `Infinity` waits for the outcome) before returning `Pending`. If a pending command's connection ends before the outcome arrives, the client reconnects using the command's id, with the same `retry` policy as live queries.
+If the server finishes a command within its sync window, it returns the outcome straight away. Otherwise it returns a pending receipt, and streams the outcome on the same response ([A command that takes longer](commands.md#a-command-that-takes-longer)). `createCommands` takes options as a second argument. Its `wait` sets how many milliseconds the client waits before returning `Pending` (three seconds by default; `Infinity` waits for the outcome). If a pending command's connection ends before the outcome arrives, the client reconnects using the command's id, with the same `retry` policy as live queries unless the options set a `retry` of their own.
 
-`commands.pending` lists each command from the moment it goes pending until its outcome has been seen. A completed command leaves the list after `completedLinger` milliseconds (eight seconds by default). A failed or unknown command stays until `clearFinished()` is called, since someone should see it. `onPendingChanged` fires when the list changes. `close()` stops tracking, and any command still tracked ends as `Unknown`; the server still finishes every command it accepted.
+`commands.pending` lists each command from the moment it goes pending until its outcome has been seen. A completed command leaves the list after the number of milliseconds the `completedLinger` option sets (eight seconds by default). A failed or unknown command stays until `clearFinished()` is called, since someone should see it. `onPendingChanged` fires when the list changes. `close()` stops tracking, and any command still tracked ends as `Unknown`; the server still finishes every command it accepted.
 
-`commands.can("createEmployee")` says whether this caller may send the command at all. It is `false` until the server has answered; the first call sends the request, `ready` settles when the answer arrives, and `onCapabilitiesChanged` fires when it changes. A denied command makes the client ask again. Each targeted command also adds a `can{Command}` member to its target type, which the server evaluates from the command's policy and a query reads like any other member, as `deletable` does above. Both are advisory: the server checks again on every command. Each has a partner that says why not: `commands.whyNot("createEmployee")` and a `whyNot{Command}` member, `undefined` or `null` where the caller may send it, and otherwise the reason the policy gave or the server's default. A [capability](capabilities.md) that is not a command is read the same way, `commands.can("viewArchive")` and `commands.whyNot("viewArchive")`, and a targeted one adds the same two members to its target; it has nothing to send, so `commands.send` has no function for it. A failed outcome's `errors` lists what was wrong one error at a time, each with its `message` and, where it is about one value, the payload `member` by the key it is written with (`name`) and the `index` of a list element; a payload that breaks the command's DataAnnotations or a validator, the `400` coded `InvalidPayload`, is a `Failed` outcome carrying them rather than a thrown error. See [Saying what was wrong](commands.md#saying-what-was-wrong). A row refused with a reason, the `409` an `ICommandReasons` policy answers, is a `Failed` outcome carrying the reason, as a vanished target is. So is a command sent to a [read-only server](commands.md#a-server-that-takes-no-commands), the `409` coded `ReadOnly`, after which the client asks again what the caller may send. `commands.readOnly` says why the server takes no commands, for a banner, and is `undefined` while it takes them.
+`commands.can("createEmployee")` says whether this caller may send the command at all. It is `false` until the server has answered. The first call sends the request, `ready` settles when the answer arrives, and `onCapabilitiesChanged` fires when it changes. A denied command makes the client ask again. Each targeted command also adds a `can{Command}` member to its target type, which the server evaluates from the command's policy and a query reads like any other member, as `deletable` does above. Both are advisory: the server checks again on every command.
+
+Each has a partner that says why not: `commands.whyNot("createEmployee")` and a `whyNot{Command}` member. Each is `undefined` or `null` where the caller may send the command, and otherwise holds the reason the policy gave or the server's default.
+
+A [capability](capabilities.md) that is not a command is read the same way, through `commands.can("viewArchive")` and `commands.whyNot("viewArchive")`. A targeted capability adds the same two members to its target. A capability has nothing to send, so `commands.send` has no function for it.
+
+Some refusals arrive as a `Failed` outcome rather than as a thrown error:
+
+| Refusal | Status and code | The outcome carries |
+| --- | --- | --- |
+| The payload breaks the command's DataAnnotations or a validator | `400`, `InvalidPayload` | `errors`, one entry per problem |
+| An `ICommandReasons` policy refuses the row with a reason | `409`, `Refused` | The reason, in `error` |
+| The target row is gone, or hidden from this caller | `404`, `NotFound` | The server's message, in `error` |
+| The server is [read-only](commands.md#a-server-that-takes-no-commands) | `409`, `ReadOnly` | The reason, in `error`. The client then asks again what the caller may send. |
+
+Each entry in `errors` has a `message`. Where the error is about one value, it also has the payload `member`, named by the key it is written with (`name`), and the `index` of a list element. See [Saying what was wrong](commands.md#saying-what-was-wrong). `commands.readOnly` says why the server takes no commands, for a banner, and is `undefined` while it takes them.
 
 
 ## Binary members and attachments

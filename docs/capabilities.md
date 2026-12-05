@@ -5,7 +5,7 @@ A [command](commands.md#what-a-caller-may-do) tells a screen whether its button 
 
 ## Declaring a capability
 
-`[Capability]` goes on a class in the model. The class names the capability, and nothing else of it is read. An untargeted capability is about the caller alone:
+`[Capability]` goes on a class in the model. By default the capability is named after the class, and Scry reads nothing else from the class. An untargeted capability is about the caller alone:
 
 <!-- snippet: untargetedCapability -->
 <a id='snippet-untargetedCapability'></a>
@@ -45,7 +45,7 @@ public class Pin;
 - **`Policy`** names the policy that decides it. A host can attach one instead (see [Replacing the policy](#replacing-the-policy)). A capability with neither refuses to start, since nothing would decide it.
 - **The target** must be an opted-in entity. A view or a POCO source has no row the database can decide for, so either refuses to start.
 
-A capability and a command share one set of names. Two capabilities with one name, or a capability named as a command is, refuse to start. So do a capability that would add a member its target already has, and a class carrying both `[Command]` and `[Capability]`. The generator reports each of these at build time, and a target that is not an entity, so a model the server would refuse for any of them generates no client. A missing policy is the server's alone to find, since the generator never reads a policy.
+A capability and a command share one set of names. The server refuses to start if two capabilities have the same name, if a capability has the same name as a command, if a capability would add a member its target already has, or if a class carries both `[Command]` and `[Capability]`. The generator reports each of these at build time, and also a target that is not an entity, and generates no client for such a model. Only the server can find a missing policy, because the generator never reads policies.
 
 
 ## Writing the policy
@@ -85,7 +85,7 @@ public interface ICapabilityPolicy<TCapability, TEntity> :
 <sup><a href='/src/Scry.Server/ICapabilityPolicy.cs#L15-L44' title='Snippet source file'>snippet source</a> | <a href='#snippet-capabilityPolicyInterface' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`Refuse` is the caller-wide rule. It answers null where the caller has the capability, and otherwise the reason the caller is shown. `RefuseRow`, for a targeted capability, is the per-row rule: an expression run in the database, answering null for a row the caller has it for and the reason for each row it does not.
+`Refuse` is the caller-wide rule. It returns null where the caller has the capability, and otherwise the reason the caller is shown. `RefuseRow`, for a targeted capability, is the per-row rule: an expression run in the database, which returns null for a row the caller has it for and the reason for each row it does not.
 
 <!-- snippet: targetedCapabilityPolicy -->
 <a id='snippet-targetedCapabilityPolicy'></a>
@@ -116,7 +116,7 @@ public sealed class PinPolicy :
 
 The policy is resolved from the request's services where it was registered, and constructed otherwise. It is asked once per call, however many rows read it. `RefuseRow` is asked only where `Refuse` answered null: a caller refused outright is refused on every row, for that reason.
 
-Every reason in `RefuseRow` is held to the rules a [command's](commands.md#saying-why) are. It is made of string literals and values the policy worked out first, chosen between with `?:`, joined with `+`, or listed with `ScryReasons.List`. As a piece of a joined reason, it may also show a string member of the row: `"'" + _.Name + "' is archived."`. Such a member is read as a query of it would be: allow-listed, under its [mask](masking.md), and recorded by the [disclosure audit](disclosure-audit.md). What chooses between reasons may read anything a row condition may. A reason that breaks the rules, such as one reading through a navigation, is refused whenever the policy is asked, and at startup where the server probes its policies (`ProbePoliciedNavigations`).
+Every reason in `RefuseRow` is held to the rules a [command's](commands.md#saying-why) are. It is made of string literals and values the policy worked out first, chosen between with `?:`, joined with `+`, or listed with `ScryReasons.List`. As a piece of a joined reason, it may also show a string member of the row: `"'" + _.Name + "' is archived."`. The server reads such a member the way a query reads it: allow-listed, under its [mask](masking.md), and recorded by the [disclosure audit](disclosure-audit.md). The condition that picks a reason may read any member a row condition may read. A reason that breaks the rules, such as one reading through a navigation, is refused whenever the policy is asked, and at startup where the server probes its policies (`ProbePoliciedNavigations`).
 
 
 ## Reading it
@@ -164,7 +164,7 @@ The policy has to implement `ICapabilityPolicy<TCapability>` for the capability 
 
 ## Commands off
 
-A client sends a command to the server, but it never sends a capability. It only asks whether the caller has one. So capabilities work whether or not commands are turned on. A host that declares capabilities but leaves `MaxPendingCommands` at zero still maps `GET {pattern}/capabilities`, which answers with the capabilities alone, and leaves the command routes unmapped. Over [SignalR](live-queries.md#over-signalr-instead-of-http) the hub's capabilities method answers the same way. For the same reason a [read-only server](commands.md#a-server-that-takes-no-commands) leaves capabilities as they are: the switch stops commands, and a capability is decided by its policy alone. A capability whose action writes somewhere else asks the same switch in its own policy.
+A client sends a command to the server, but it never sends a capability. It only asks whether the caller has one. So capabilities work whether or not commands are turned on. A host that declares capabilities but leaves `MaxPendingCommands` at zero still maps `GET {pattern}/capabilities`, which returns only the capabilities, and leaves the command routes unmapped. Over [SignalR](live-queries.md#over-signalr-instead-of-http) the hub's capabilities method returns the same. For the same reason a [read-only server](commands.md#a-server-that-takes-no-commands) leaves capabilities as they are: the switch stops commands, and a capability is decided by its policy alone. If the action behind a capability writes data, its policy has to check the read-only switch itself.
 
 
 ## What it changes

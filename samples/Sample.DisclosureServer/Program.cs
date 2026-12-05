@@ -108,6 +108,7 @@ class Program
         app.MapDemoSignIn();
         app.MapScry("/api/query");
 
+        // begin-snippet: mapExplorerGuard
         // Something to ask with. Open to anybody with a name, since what it asks goes through the
         // same endpoint, policies and record as any other client's.
         app.MapScryExplorer(_ =>
@@ -115,6 +116,7 @@ class Program
             _.Route = "/scry";
             _.EnableGuard = _ => _.User.Identity?.IsAuthenticated == true;
         });
+        // end-snippet
 
         // begin-snippet: mapDisclosureExplorer
         // The record, read back. Shut to everybody but the one person whose job it is — a real host

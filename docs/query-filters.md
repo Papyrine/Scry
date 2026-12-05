@@ -1,6 +1,6 @@
 # Query filters
 
-An EF Core [query filter](https://learn.microsoft.com/ef/core/querying/filters) hides rows from every query of its type: soft-deleted rows, archived ones. A Scry query reads through the model's filters as any EF query does. Where the host allows it, a query can ask to read what they hide with `IgnoreQueryFilters()`, as an EF query does, and a command that restores a row can find it past them.
+An EF Core [query filter](https://learn.microsoft.com/ef/core/querying/filters) hides rows from every query of its type: soft-deleted rows, archived ones. A Scry query applies the model's filters, as any EF query does. Where the host allows it, a query can ask to read what they hide with `IgnoreQueryFilters()`, as an EF query does, and a command that restores a row can find it past them.
 
 
 ## Reading what a filter hides
@@ -55,7 +55,7 @@ static ScryProcessor liftingAll = ScryProcessor.Create<TestContext>(
 <sup><a href='/src/Scry.Tests/QueryFilterTests.cs#L29-L36' title='Snippet source file'>snippet source</a> | <a href='#snippet-allowIgnoringQueryFilters' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Named, only those filters are lifted, and the others stay:
+With names, only those filters are lifted, and the others stay. The type argument is the policy described below:
 
 <!-- snippet: allowIgnoringNamedQueryFilters -->
 <a id='snippet-allowIgnoringNamedQueryFilters'></a>
@@ -72,7 +72,7 @@ static ScryProcessor liftingArchive = ScryProcessor.Create<TestContext>(
 
 Name the filters to lift wherever the model has a filter that decides who may read a row, such as one scoping rows to a tenant. Naming none lifts every filter, the unnamed ones included, so it is only for a model whose filters are all about rows being deleted or archived. An unnamed filter is lifted only by naming none. A name no entity type of the context declares is refused at startup: EF lifts a key that no filter has without complaint, so a misspelt name would lift nothing, and every query asking for the hidden rows would be answered without them.
 
-The policy decides which callers may:
+A policy decides which callers may lift the filters:
 
 <!-- snippet: queryFilterPolicyInterface -->
 <a id='snippet-queryFilterPolicyInterface'></a>
@@ -98,7 +98,20 @@ public sealed class ArchivistPolicy :
 <sup><a href='/src/Scry.Tests/TestModel.cs#L296-L303' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryFilterPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-It is asked on every query that lifts the filters, and only on those. A caller it refuses has the query refused, as a 403, rather than answered without the hidden rows, which the caller could not tell from there being none. It is resolved from the request's services where it is registered there and constructed otherwise, as a [row policy](policies.md#instantiation) is, and it decides from the authenticated principal, never from a header. A [live query](live-queries.md) asks it on every run, so a grant taken away ends the subscription on its next run. With no policy, every caller may.
+It is asked on every query that lifts the filters, and only on those. A caller it refuses has the query refused, as a 403, rather than answered without the hidden rows, which the caller could not tell from there being none. It is taken from the request's services if it is registered there, and constructed otherwise, as a [row policy](policies.md#instantiation) is. It decides from the authenticated principal, never from a header. A [live query](live-queries.md) asks it on every run, so a grant taken away ends the subscription on its next run. With no policy, every caller may.
+
+The server decides a query that asks to lift the filters in this order:
+
+```mermaid
+flowchart TD
+    Q["A query with ignoreQueryFilters"] --> A{"Does the host<br/>allow lifting?"}
+    A -- No --> B[400]
+    A -- Yes --> P{"Does a policy refuse<br/>this caller?"}
+    P -- Yes --> F[403]
+    P -- No --> L["The named filters are lifted,<br/>or every filter where none is named"]
+    L --> R["Row policies and masks<br/>still apply"]
+    R --> Rows[The rows]
+```
 
 
 ## Row policies still apply
@@ -124,16 +137,30 @@ public class RestoreNotice
 <sup><a href='/src/Scry.Tests/TestModel.cs#L279-L285' title='Snippet source file'>snippet source</a> | <a href='#snippet-restoreCommand' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Its row is found past the filters the host lets queries lift, and only those: a host lifting `"Archive"` alone finds no row a different filter hides, and answers not found. It is still found through the target's row policies, and decided by the command's own [policy](commands.md#policies). The query filter policy is not asked: who may send the command is its own policy's to say.
+Its row is found past the filters the host lets queries lift, and only those: a host lifting `"Archive"` alone finds no row a different filter hides, and returns not found. It is still found through the target's row policies, and decided by the command's own [policy](commands.md#policies). The query filter policy is not asked: the command's own policy decides who may send it.
 
-A host serving commands that has such a command and lifts nothing refuses to start. One with commands off does not, so a model shared with a host that serves the commands does not fail a host that only reads. The handler reads the row the same way, with EF's own `IgnoreQueryFilters()`, since its context applies the filters as every context does.
+A host serving commands that has such a command and lifts nothing refuses to start. A host with commands off starts normally, so a host that only reads can share the model with one that serves the commands.
 
-A command not marked this way finds no row a filter hides, even where a query lifting the filters showed the row with the command's `Can{Command}` reading true. Where that matters, say which rows the command is for in its policy's `Rows`, as `_ => !_.Deleted`, so the capability reads false on the rows it cannot reach.
+The handler's context applies the filters, as every context does, so the handler has to call EF's `IgnoreQueryFilters()` itself to load the row. Scry's method for client queries has the same name, so a file that imports both namespaces calls EF's by its class name:
+
+<!-- snippet: restoreNoticeHandler -->
+<a id='snippet-restoreNoticeHandler'></a>
+```cs
+// Named in full: Scry's IgnoreQueryFilters, for a query a client writes, has the same name.
+EntityFrameworkQueryableExtensions
+    .IgnoreQueryFilters(data.Notices)
+    .Single(_ => _.Id == command.Id)
+    .Deleted = false;
+```
+<sup><a href='/src/Scry.Tests/CommandHost.cs#L218-L224' title='Snippet source file'>snippet source</a> | <a href='#snippet-restoreNoticeHandler' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+A command without `IgnoreQueryFilters = true` cannot find a row a filter hides. A query that lifts the filters can still show that row with the command's `Can{Command}` true, and sending the command then returns not found. Where that matters, say which rows the command is for in its policy's `Rows`, as `_ => !_.Deleted`, so the capability reads false on the rows the command cannot reach.
 
 
 ## What lifting changes
 
-- **Caching.** Where a policy decides who may lift the filters, whether a query is answered depends on who asked, and its URL does not say who that was. A server answering conditionally needs [`CacheScope`](caching.md), and refuses to start without it.
+- **Caching.** Where a policy decides who may lift the filters, whether a query is answered depends on who asked, and its URL does not say who that was. A server with `QueryFreshness` set needs [`CacheScope`](caching.md), and refuses to start without it.
 - **The statement.** A filter lifted is absent from the SQL. The [SQL preview](explorer.md) shows the statement as it runs.
 - **The disclosure audit.** The [record](disclosure-audit.md) holds what was sent, so the rows a lifted query returned are recorded as any others are.
 - **Agents.** An [MCP](mcp.md) agent sends the same operator, and is held to the same allowance and policy.

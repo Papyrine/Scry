@@ -40,6 +40,7 @@ public class SidecarComponentTests
     [Test]
     public async Task PredicateDecidesFromTheCurrentContext()
     {
+        // begin-snippet: sidecarTogglePredicate
         var options = new ScrySidecarOptions
         {
             ToggleButton = async services =>
@@ -49,6 +50,7 @@ public class SidecarComponentTests
                 return user.IsDeveloper;
             }
         };
+        // end-snippet
         await using var context = Context(options);
         var services = context.Services;
         services.AddSingleton(new FakeCurrentUser(IsDeveloper: true));

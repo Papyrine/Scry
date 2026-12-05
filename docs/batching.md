@@ -59,7 +59,7 @@ var count = await orders;
 <sup><a href='/src/Scry.Tests/BatchTests.cs#L201-L221' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientBatch' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`InBatch<T>(this IQueryable<T> source, ScryBatch batch)` is the entire client API. Every terminal works unchanged after it (`ToListAsync`, `CountAsync`, `FirstOrDefaultAsync`, `ToPageAsync`, the aggregates, and the rest), because `InBatch` changes which request carries the query, not what the query requests. It can go anywhere in the chain and, like the [header operators](querying.md#headers), translation ignores it: the wire request is byte for byte the one the query would have sent without a batch.
+`InBatch<T>(this IQueryable<T> source, ScryBatch batch)` is the entire client API. Every terminal works unchanged after it (`ToListAsync`, `CountAsync`, `FirstOrDefaultAsync`, `ToPageAsync`, the aggregates, and the rest), because `InBatch` changes which request carries the query, not what the query requests. It can go anywhere in the chain. Translation ignores it, as it ignores the [header operators](querying.md#headers), so the wire request is byte for byte the one the query would have sent without a batch.
 
 > **The task completes when the batch is sent.** Awaiting a query's task *before* `SendAsync` waits forever: the request has not been sent, so nothing can complete the task. Collect the tasks, send, then await. This is the only rule batching adds.
 
@@ -122,7 +122,7 @@ A rejected entry faults its own task with the same exception the query would hav
 | --- | --- | --- |
 | `MaxBatchSize` | 20 | Maximum entries in one batch. A batch with more is rejected as a whole, before any entry runs. |
 
-A batch is a single request that costs more than one query, so it needs a limit of its own: every other limit is per query, and without this one they would apply to any number of queries at once. (The only other request of this kind is a [live query](live-queries.md#what-it-costs-and-what-bounds-it), which has its own limits.) Like the other limits, this one bounds the *shape* of a request rather than its cost; see [what Scry does not do](security.md#what-scry-does-not-do).
+A batch is a single request that costs more than one query, so it needs a limit of its own: every other limit is per query, and without this one they would apply to any number of queries at once. A [live query](live-queries.md#what-it-costs-and-what-bounds-it) is the only other single request that can cost more than one query, and it has its own limits. Like the other limits, this one bounds the *shape* of a request rather than its cost; see [what Scry does not do](security.md#what-scry-does-not-do).
 
 
 ## Observability
@@ -146,4 +146,4 @@ var client = new ScryClient(
 <sup><a href='/src/Scry.Tests/BatchTests.cs#L362-L366' title='Snippet source file'>snippet source</a> | <a href='#snippet-customBatchTransport' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`ScryProcessor.ExecuteBatch` is the server-side entry point, and is part of the same choke point as `Execute`. So a host without HTTP gets batching, validation, policies, and telemetry on the same terms.
+`ScryProcessor.ExecuteBatch` is the server-side entry point. It runs each entry through the same path as `Execute`, so a host without HTTP gets batching with the same validation, policies, and telemetry.

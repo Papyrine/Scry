@@ -118,15 +118,35 @@ With the generated facade, sending a command is a method call:
 <a id='snippet-commandsPageSend'></a>
 ```cs
 Task Delete(EmployeeRow row) =>
-    Send(() => Query.Commands.DeleteEmployee(new() {Id = row.Id}), $"Deleted {row.Name}.");
+    Send(() => Query.Commands
+            .DeleteEmployee(
+            new()
+            {
+                Id = row.Id
+            }),
+        $"Deleted {row.Name}.");
 
 Task Rename(EmployeeRow row) =>
-    Send(() => Query.Commands.RenameEmployee(new() {Id = row.Id, Name = renameTo}), $"Renamed {row.Name} to {renameTo}.");
+    Send(() => Query.Commands
+            .RenameEmployee(
+                new()
+                {
+                    Id = row.Id,
+                    Name = renameTo
+                }),
+        $"Renamed {row.Name} to {renameTo}.");
 
 Task SetActive(EmployeeRow row)
 {
     var done = row.Active ? $"Deactivated {row.Name}." : $"Reactivated {row.Name}.";
-    return Send(() => Query.Commands.SetEmployeeActive(new() {Id = row.Id, Active = !row.Active}), done);
+    return Send(() => Query.Commands
+        .SetEmployeeActive(
+            new()
+            {
+                Id = row.Id,
+                Active = !row.Active
+            }),
+        done);
 }
 
 // The typed outcome: the new row's id, read off the result the handler answered with.
@@ -136,7 +156,14 @@ Task Create()
     return Send(
         async () =>
         {
-            var hired = await Query.Commands.CreateEmployee(new() {Name = name, DepartmentId = 1, Status = Status.FullTime});
+            var hired = await Query.Commands
+                .CreateEmployee(
+                    new()
+                    {
+                        Name = name,
+                        DepartmentId = 1,
+                        Status = Status.FullTime
+                    });
             if (hired.Status == ScryCommandStatus.Completed)
             {
                 status = $"Hired {name} as #{hired.Value.Id}.";
@@ -170,7 +197,7 @@ async Task Send(Func<Task<ScryCommandOutcome>> send, string? done)
     }
 }
 ```
-<sup><a href='/samples/Sample.WebClient/Pages/Commands.razor.cs#L95-L148' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandsPageSend' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebClient/Pages/Commands.razor.cs#L95-L175' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandsPageSend' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Sending a command returns a `ScryCommandOutcome`:
@@ -383,7 +410,7 @@ Register a policy with `[Command(Policy = ...)]` or `options.AddCommandPolicy<TC
 
 ### Saying why
 
-A policy that can explain itself implements `ICommandReasons` in place of `ICommandPolicy`. It answers with a reason, where `null` means allowed, and its `Allow` and `Rows` are derived from those answers, so the two cannot disagree:
+A policy that gives reasons implements `ICommandReasons` instead of `ICommandPolicy`. It returns a reason, or `null` to allow the command. Its `Allow` and `Rows` are derived from those reasons, so the two cannot disagree:
 
 <!-- snippet: commandReasonsInterface -->
 <a id='snippet-commandReasonsInterface'></a>
@@ -470,7 +497,7 @@ public sealed partial class CloseShiftPolicy :
 
 `Refuse` is the caller-wide rule. Its reason is the `403`'s message and appears in the capabilities response, and every row's `WhyNot*` member reads it too. `RefuseRow` is the per-row rule. It is computed in the database like `Rows`, and it is what the row's `WhyNot*` member reads.
 
-The expression may read the row to choose between reasons. What it answers with is held to a few forms:
+The expression may read the row to choose between reasons. The reason it returns must take one of these forms:
 
 - a string literal, or a value the policy worked out before writing the expression (a captured local);
 - a choice between reasons with `?:`;
@@ -572,7 +599,7 @@ public sealed class CreateShiftPolicy :
 
 It returns `null` to allow the command, or a reason to refuse it. A refusal is a `403` carrying the reason, audited as a denial. The command is registered the same way as any other policy, and one policy type may implement this alongside `ICommandPolicy` or `ICommandReasons`. `options.AddCommandPayloadPolicy<TCommand, TPolicy>()` attaches a policy that implements only this.
 
-It is the last rule about the caller, asked at the server the caller reached:
+It is the last check about the caller. The server that received the command runs the checks in this order:
 
 1. The server's [read-only switch](#a-server-that-takes-no-commands), the same for every caller.
 2. The caller-wide rule (`Allow` or `Refuse`), before the payload is read.
@@ -713,14 +740,14 @@ errors.ThrowIfAny();
 
 ### What the client sees
 
-Both clients answer an `InvalidPayload` refusal with a `Failed` outcome rather than an exception, as they do a target that is gone. It is what a person typed, so it is an outcome to show. Every other refusal is something only a developer can act on, and still throws.
+Both clients return a `Failed` outcome for an `InvalidPayload` refusal instead of throwing, as they do for a target that is gone. It is what a person typed, so it is an outcome to show. Every other refusal is something only a developer can act on, and still throws.
 
 - In C#, `outcome.Errors` lists them, each naming its member by the generated class's property name, so `error.Member == nameof(CreateShift.Name)`. `outcome.Error` still says everything in one message.
 - In [TypeScript](typescript.md), `outcome.errors` lists them, each naming its member by the key the payload is written with: `name`, not `Name`.
 
 ### What an error may say
 
-An error names a member the sender set, or none. Every error is checked as it is answered: one naming a property behind `[CommandIgnore]`, a property that is not in the payload, or an element of a member that is not a list is a mistake in the server. The command then fails with the fixed message, and the real reason goes to the audit trail, as for any other exception a handler throws. Each message is cut to `ScryCommandException.MaxMessageLength` (1,024 characters), and the list to the first `ScryCommandException.MaxErrors` (100). Messages are host text, shown as written, so they say nothing the host did not choose to say.
+An error names a member the sender set, or none. The server checks every error before sending it. An error naming a property behind `[CommandIgnore]`, a property that is not in the payload, or an element of a member that is not a list is a mistake in the server. The command then fails with the fixed message, and the real reason goes to the audit trail, as for any other exception a handler throws. Each message is cut to `ScryCommandException.MaxMessageLength` (1,024 characters), and the list to the first `ScryCommandException.MaxErrors` (100). Messages are host text, shown as written, so they say nothing the host did not choose to say.
 
 
 ## A server that takes no commands
@@ -738,7 +765,7 @@ public interface IReadOnlyPolicy
 <sup><a href='/src/Scry.Server/IReadOnlyPolicy.cs#L21-L26' title='Snippet source file'>snippet source</a> | <a href='#snippet-readOnlyPolicyInterface' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-It answers `null` while the server takes commands, and otherwise the reason it does not, which every caller is shown:
+It returns `null` while the server takes commands, and otherwise the reason it does not, which every caller is shown:
 
 <!-- snippet: readOnlyPolicy -->
 <a id='snippet-readOnlyPolicy'></a>
@@ -772,15 +799,15 @@ public class ThawRota;
 <sup><a href='/src/Scry.Tests/TestModel.cs#L881-L884' title='Snippet source file'>snippet source</a> | <a href='#snippet-whileReadOnly' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-While the policy answers a reason:
+While the policy returns a reason:
 
 - **Every other command is refused with it**: a `409` with the code `ReadOnly`. It is asked before anything else, before the command's own policy and before the payload is read, so a caller is told nothing but what every caller is told. Nothing runs.
-- **Everything that says what a caller may do says so.** The capabilities read lists each such command as refused with the reason, and carries the reason for the server as a whole as `readOnly`. Every row's `Can{Command}` reads `false` and its `WhyNot{Command}` the reason, whatever the command's own policy would have said.
-- **Queries are answered as at any other time.** A command is the only way to write through Scry. A [capability](capabilities.md) that is not a command sends nothing, and is decided as before.
+- **Capabilities report the reason.** The capabilities response lists each such command as refused with the reason, and carries the reason for the server as a whole as `readOnly`. Every row's `Can{Command}` reads `false` and its `WhyNot{Command}` the reason, whatever the command's own policy would have said.
+- **Queries are answered as at any other time.** A command is the only way to write through Scry. The switch does not affect a [capability](capabilities.md). Its policy decides it as before.
 
-Both clients answer a `ReadOnly` refusal with a `Failed` outcome carrying the reason, as they do a target that is gone: the switch was turned on after the screen enabled the button, which is a race the person lost. The client then reads what the caller may do again. `client.ReadOnly` in C#, and `commands.readOnly` in [TypeScript](typescript.md), say why for the server as a whole, for a banner, and are `null` while it takes commands; `CapabilitiesChanged` says when that moves.
+Both clients return a `Failed` outcome carrying the reason for a `ReadOnly` refusal, as they do for a target that is gone: the switch was turned on after the screen enabled the button, which is a race the person lost. The client then reads what the caller may do again. `client.ReadOnly` in C#, and `commands.readOnly` in [TypeScript](typescript.md), say why for the server as a whole, for a banner, and are `null` while it takes commands. `CapabilitiesChanged` is raised when that reason changes.
 
-The policy is asked once per call that needs it: once for a command sent, once for a capabilities read, and once for a query however many rows and capabilities it reads. It is synchronous, as every rule a query composes is. A host that keeps the switch in the database reads it through `context.Db`, once per call, or keeps it somewhere quicker to ask.
+The policy is asked once per call that needs it: once for a command sent, once for each capabilities request, and once for a query however many rows and capabilities it reads. It is synchronous, as every rule a query composes is. A host that keeps the switch in the database reads it through `context.Db`, once per call, or keeps it somewhere quicker to ask.
 
 A few things follow from what it is:
 
@@ -849,7 +876,7 @@ public int MaxCommandBytes { get; set; } = 64 * 1024;
 <sup><a href='/src/Scry.Server/ScryOptions.cs#L249-L300' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsCommands' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Commands are off until the server sets how many it will have in flight at once. As with live queries, off means the routes are absent, not guarded: with `MaxPendingCommands` at zero no command route is mapped, every `Can*` reads `false`, and the host needs no handlers. A host that turns commands on must route every command the model declares, to an in-process handler or to a dispatcher that claims it, or it refuses to start.
+Commands are off until the server sets how many it will have in flight at once. As with live queries, off means the routes are absent, not guarded: with `MaxPendingCommands` at zero no command route is mapped, every command's `Can*` reads `false`, and the host needs no handlers. The capabilities route stays mapped where the model declares a [capability](capabilities.md#commands-off). A host that turns commands on must route every command the model declares, to an in-process handler or to a dispatcher that claims it, or it refuses to start.
 
 `MapScry` maps three routes alongside the query endpoints, under the same authorization as the endpoint:
 
@@ -857,7 +884,7 @@ Commands are off until the server sets how many it will have in flight at once. 
 | --- | --- |
 | `POST {pattern}/command` | The command's receipt as JSON if the command finished within `CommandSyncWindow`, otherwise a stream of receipts |
 | `GET {pattern}/command/{id}` | The same response again, for the caller that sent the command. A client re-attaches with it. |
-| `GET {pattern}/capabilities` | The commands this caller may send |
+| `GET {pattern}/capabilities` | The commands this caller may send and the capabilities it has. Also mapped with commands off where the model declares a capability. |
 
 
 ## Seeing what a command wrote
@@ -911,6 +938,35 @@ The server waits up to `CommandSyncWindow` for a command's outcome. If the comma
 
 The client waits `CommandWait` (three seconds by default) before returning `Pending` and listing the command in `ScryClient.PendingWork`. The same stream later completes the outcome's `Completion`. If the stream is cut, or the server ends it to limit its lifetime, the client requests it again by the command's id, under the `ScryClient.Reconnect` policy. If that request does not find the command (it was pruned after `CommandRetention`, or the request went to a node that never had it), the outcome ends as `Unknown`. The same happens if the new request is refused, by a gateway's `401` or by a denial. The command was already accepted, so the refusal applies to the new request, not to the command, and only a receipt can say that the handler did not do the work.
 
+```mermaid
+sequenceDiagram
+    participant App
+    participant Client as ScryClient
+    participant Server
+    participant Handler as Handler or worker
+
+    App->>Client: SendCommandAsync(command)
+    Client->>Server: POST {pattern}/command
+    Note over Server: checks the command,<br/>accepts it, then dispatches it
+    Server->>Handler: the command
+    alt finished within CommandSyncWindow
+        Handler-->>Server: outcome
+        Server-->>Client: 200 with the receipt as JSON
+        Client-->>App: Completed or Failed
+    else still running
+        Server-->>Client: 200 text/event-stream,<br/>a result event with the Pending receipt
+        Note over Client: waits up to CommandWait<br/>for the outcome
+        Client-->>App: Pending, listed in PendingWork
+        opt the stream is cut or ends early
+            Client->>Server: GET {pattern}/command/{id}
+            Server-->>Client: the same stream again,<br/>or 404, and the outcome is Unknown
+        end
+        Handler-->>Server: outcome
+        Server-->>Client: a result event with the outcome,<br/>then the end of the stream
+        Client-->>App: Completion completes
+    end
+```
+
 A Blazor app renders the pending-work panel once, next to the router:
 
 <!-- snippet: pendingWorkMarkup -->
@@ -925,7 +981,7 @@ A Blazor app renders the pending-work panel once, next to the router:
 
 The panel opens when a command goes pending and shows each command until it ends. It removes a completed command after `CompletedLinger`. A failed or unknown command stays until it is cleared, because it reports something somebody should read. The store raises `Changed` on the synchronization context the command was sent from, so a WPF or Windows Forms list bound to it redraws without marshalling.
 
-Each pending command holds one response open. HTTP/1.1 allows six per origin, shared with live queries. HTTP/2 multiplexes them over one connection, and the hub carries them all on one socket.
+Each pending command holds one response open. Over HTTP/1.1, a browser opens at most six connections per origin, shared with live queries. HTTP/2 multiplexes them over one connection, and the hub carries them all on one socket.
 
 
 ## Over SignalR
@@ -1259,13 +1315,13 @@ With one of these packages, a worker's writes reach live queries through the tar
 ## Security
 
 - The payload is bound into the server's own class, through only the properties the server allows. Unknown members are rejected, enums are accepted by name only, and nesting depth is limited. The command name the client sends is looked up among the server's commands, and the client's class is never trusted.
-- A target the caller may not act on gets exactly the same response as one that does not exist. The exception is a row the caller can read whose `ICommandReasons` policy refuses it. That row's `WhyNot*` member already shows the reason, so the `409` carrying it tells the caller nothing new. A reason is never built from row data.
+- A target the caller may not act on gets exactly the same response as one that does not exist. The exception is a row the caller can read whose `ICommandReasons` policy refuses it. That row's `WhyNot*` member already shows the reason, so the `409` carrying it tells the caller nothing new. A reason shows a value of the row only as part of a joined reason, and the server reads that value the way a query reads it: allow-listed, masked and audited. See [Showing the row's own values](#showing-the-rows-own-values).
 - When the [disclosure audit](disclosure-audit.md) is on, each receipt sent to a caller is recorded with the row the command was sent against, and so is the list of commands a caller may send. A handler whose result contains data from other rows names those rows, with `context.Discloses` in process or `SetScryResult(result, rows)` on a bus. The receipt carrying the result is then recorded as carrying them. See [What host code sends](disclosure-audit.md#what-host-code-sends).
 - A command's outcome is returned again only to the caller that sent it. Anyone else who requests it by its id gets the same response as for an unknown command.
 - The read-only switch is asked before anything about the caller or the command, so its refusal tells every caller the same thing.
 - An error names only a member the sender set, or none. One naming anything else fails the command with the fixed message. A validator is asked only once the caller is allowed to send the payload, so it cannot be used to learn whether a name is taken.
 - Capabilities are advisory. They decide what a screen enables, never what the server accepts.
-- Commands are off by default, and when they are off no route is mapped.
+- Commands are off by default, and when they are off no command route is mapped. Only the capabilities route stays, and only where the model declares a capability.
 - Over HTTP, a command needs a JSON content type, which a cross-site form cannot declare. A write over a SignalR hub has no such content type, and a WebSocket handshake is not subject to CORS. So a hub that authenticates by cookie must keep that cookie at `SameSite=Lax` or `Strict`, or check the handshake's `Origin`.
 - A hub call has no HTTP request of its own. So a policy that needs the caller reads it from a scoped service that a hub filter fills, not from `IHttpContextAccessor`.
 

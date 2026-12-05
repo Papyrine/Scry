@@ -102,6 +102,21 @@ test("ignoreQueryFilters() on a join's other side, or a membership test's source
   assert.throws(() => scry.notice.where(_ => isIn(_.boardId, scry.board.ignoreQueryFilters(), _ => _.id)), /not supported on a source a value is looked up in/);
 });
 
+test("ignoreQueryFilters() as the docs write it lifts the filters for the whole query", async () => {
+  const request = await capture(async () => {
+    // begin-snippet: typescriptIgnoreQueryFilters
+    const deleted = await scry.notice
+      .ignoreQueryFilters()
+      .where(_ => _.deleted)
+      .select(_ => ({ title: _.title }))
+      .toList();
+    // end-snippet
+    return deleted;
+  });
+
+  assert.deepEqual(request.pipeline[0], { $type: "ignoreQueryFilters" });
+});
+
 test("not() negates rather than JavaScript's !", async () => {
   const request = await capture(() => scry.employee.where(_ => not(_.active)).count());
   assert.deepEqual(request.pipeline[0], { $type: "where", predicate: { $type: "unary", op: "Not", operand: { $type: "member", path: ["Active"] } } });

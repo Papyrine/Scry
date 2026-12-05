@@ -46,7 +46,7 @@ No column is "correct". The table shows what each position optimizes for. A tigh
 
 Scry's client is **generated and type-safe** against a specific model surface, so the query schema is deliberately *not* versioned in parallel. There is one surface at a time, and keeping several live would defeat the point. Instead, Scry takes the **drift-detection** position. The wire *format* is versioned and fails closed (see below). The *model* surface is not versioned, but it is stamped, so a deployed client detects drift early and updates itself rather than discovering the problem through a failed query. This keeps the deployment cadence high and technical debt low. The cost is that a breaking model change requires clients to regenerate, and the stamp turns that into a graceful reload rather than a broken page.
 
-Renames are the one breaking change with a built-in soft landing. With `[PreviousNames]` ([Annotations](annotations.md#renaming)), the server keeps accepting the name a source, member or enum value was previously exposed under. So a deployed client can keep querying until it picks up a regenerated client. Previous names are not part of the stamp, so the rename still shows up as drift: they buy a migration window, not silence. They are meant to be removed once clients have refreshed, which is what stops this short of the *additive-only* column above.
+Renames are the one breaking change with a built-in soft landing. With `[PreviousNames]` ([Annotations](annotations.md#renaming)), the server keeps accepting the name a source, member or enum value was previously exposed under. So a deployed client can keep querying until it picks up a regenerated client. Previous names are not part of the stamp, so the rename still shows up as drift: they buy a migration window, not silence. They are meant to be removed once clients have refreshed. Because they are removed later, Scry stays short of the *additive-only* position above.
 
 Renamed **enum values in results** need one extra step. The payload serializes the current name, since a value cannot carry two names the way a response key can. So the response to a drifted client also includes an [alias table](wire-format.md#response) that maps current names to previous ones. The client's reader uses it to resolve a name it does not know back to the one it was generated with. A name that still cannot be resolved, because it was renamed without a `[PreviousNames]` entry or removed, surfaces as a specific `ScryStaleClientException` rather than an unexplained parse failure.
 
@@ -60,7 +60,18 @@ A Scry deployment has two independent version axes, both documented in [Wire for
 
 The wire version is a hard compatibility gate. The schema stamp is softer: a mismatch is not an error, but a deployed client can use it as a signal that it has drifted from the server. This page covers the client-side API for that.
 
-The stamp changes when the surface a client was built against changes, or when what a client is allowed to do with it changes. Adding, removing, renaming or retyping an exposed member changes it. So does [`[Sensitive]`](annotations.md#sensitive): a client generated before a member was marked keeps sending its queries as URLs and starts being rejected, and the stamp change is what turns that rejection into a reported staleness rather than a mystery. So does [`[Masked]`](masking.md) on a value type, which is then generated as its nullable to hold the null it reads as where it is hidden. [`[Obsolete]`](annotations.md#obsolete) does not change the stamp. An obsolete member is still allowed, validated and executed, so including it in the hash would report every deployed client as stale over a note. Nor does the [URL budget](server.md#options), which describes the network in front of the server rather than the model. A [command](commands.md) changes the stamp the same way a source does: by adding, removing or renaming one, or by changing its payload, its target's key or its result. So does its capability member, which is an ordinary member of its target's query model. A [capability](capabilities.md) changes it by being added, removed or renamed, or by changing its target.
+The stamp changes when the surface a client was built against changes, or when what a client is allowed to do with it changes. These change it:
+
+- Adding, removing, renaming or retyping an exposed member.
+- [`[Sensitive]`](annotations.md#sensitive). A client generated before a member was marked keeps sending its queries as URLs and starts being rejected. The stamp change turns that rejection into a reported staleness rather than a mystery.
+- [`[Masked]`](masking.md) on a value type. The generator then declares the member nullable, because a hidden value reads as null.
+- Adding, removing or renaming a [command](commands.md), or changing its payload, its target's key or its result. Its capability member changes the stamp too, because it is an ordinary member of its target's query model.
+- Adding, removing or renaming a [capability](capabilities.md), or changing its target.
+
+These do not change it:
+
+- [`[Obsolete]`](annotations.md#obsolete). An obsolete member is still allowed, validated and executed, so including it in the hash would report every deployed client as stale over a note.
+- The [URL budget](server.md#options), which describes the network in front of the server rather than the model.
 
 
 ## Detecting a stale client
@@ -78,6 +89,27 @@ Every response includes the server's [schema stamp](wire-format.md#schema-stamp)
 The stamp is part of the [response body](wire-format.md#response), so this works over **any** transport (SignalR, gRPC, or an in-process `ScryProcessor`), not only HTTP. The HTTP transport also reads it from the `Scry-Schema-Stamp` header, which covers error responses too, since they have no body to read it from.
 
 The event passes a `SchemaDrift` with both stamps (`ClientStamp`, `ServerStamp`). It is raised at most once per `ScryClient`, so an app that sends many queries does not prompt again on every one.
+
+Here is the exchange from the first response that shows drift to a later query that [breaks](#when-the-break-arrives):
+
+```mermaid
+sequenceDiagram
+    participant App
+    participant Client as ScryClient
+    participant Server
+
+    App->>Client: a query
+    Client->>Server: the request, carrying the client's stamp
+    Server-->>Client: rows, with the server's stamp<br/>in the body and the Scry-Schema-Stamp header
+    Note over Client: the two stamps differ
+    Client-->>App: SchemaStaleDetected, raised once
+    Client-->>App: the rows
+    Note over App: shows a reload prompt
+    App->>Client: a later query that names a removed member
+    Client->>Server: the request
+    Server-->>Client: 400 with the code StaleClient
+    Client-->>App: ScryStaleClientException
+```
 
 Drift is **not** an error. The query that revealed it has already succeeded, and an additive model change (a new source, a new member) leaves an older client working indefinitely. Treat the signal as "a newer client exists", not "this client is broken".
 
@@ -139,7 +171,7 @@ For a client that is wrong for any other reason, the server keeps the ordinary 4
 
 So one `catch` covers every failure that a newer client would fix. Where there was an original exception, it is kept as `InnerException`.
 
-The exception and the `SchemaStaleDetected` event complement each other, and both fire on the same failed query. The stamp header is present on rejections too, and the client records it before reading the payload. So `SchemaStaleDetected` has always been raised by the time the exception is thrown. That ordering is also what lets the client classify an unreadable payload in the first place. An app with the banner shown earlier therefore needs no extra handling: the failed query throws, and the reload prompt is already on screen explaining why. Handle the exception where that gives a better experience, such as retrying the interrupted operation after the reload, not because the signal would otherwise be lost.
+The exception and the `SchemaStaleDetected` event complement each other, and both fire on the same failed query. The stamp header is present on rejections too, and the client records it before reading the payload. So `SchemaStaleDetected` is already raised by the time the exception is thrown. That ordering is also what lets the client classify an unreadable payload in the first place. An app with the banner shown earlier therefore needs no extra handling: the failed query throws, and the reload prompt is already on screen explaining why. Handle the exception where that gives a better experience, such as retrying the interrupted operation after the reload, not because the signal would otherwise be lost.
 
 The [sample](sample.md)'s Index page tells the stale failure apart from an application error where it runs its queries:
 

@@ -1,6 +1,6 @@
 # LINQ coverage
 
-This page compares what Scry supports with the LINQ that EF Core can translate on the server, and explains why each missing piece is missing. It started out as a roadmap as well as a reference. Nothing left on it is blocked by Scry's own design: everything still unsupported is waiting on the framework, left out on purpose, or not yet requested.
+This page compares what Scry supports with the LINQ that EF Core can translate on the server, and explains why each missing piece is missing. Nothing on it is blocked by Scry's own design: everything unsupported is waiting on the framework, left out on purpose, or not yet requested.
 
 Scry's wire vocabulary is a **deliberately closed set**. Every operator, function and expression node must be individually representable, validatable and rebindable (see the [security model](security.md)). So the goal is not parity with EF Core. The goal is to cover the operations remote clients actually need, one auditable addition at a time. Two checks enforce the set. The client's translator rejects anything outside the vocabulary by throwing `NotSupportedException` before a request is sent. The server rejects a query that breaks the composition rules (one `Select`, one join, `Reverse` only over an ordering) with a 400. Before either, an [analyzer](#reported-at-compile-time) reports both kinds of mistake at the call site.
 
@@ -27,7 +27,7 @@ For usage detail on the supported surface (position rules, limits, examples), se
 | `SCRY111` | A `GroupJoin` that projects its group rather than folding it |
 | `SCRY112` | Client-side code that reads the row, such as a helper, a `Parse`, an extension method or a delegate, which has no wire representation at all |
 
-All of them are warnings. A query the analyzer cannot read is still rejected by the translator or the server, as before. So the rules are allowed to be incomplete, and they never break a build on their own. To make them errors:
+All of them are warnings. The same analyzer also reports three [attachment rules](attachments.md#projections-must-carry-the-key), `SCRY113` to `SCRY115`, and those are errors. A query the analyzer cannot read is still rejected by the translator or the server. So the rules are allowed to be incomplete, and they never break a build on their own. To make them errors:
 
 ```ini
 # .editorconfig
@@ -207,7 +207,9 @@ These were considered and rejected, for reasons that still hold.
 
 These operators are listed in EF's `QueryableMethods` and defined on `Queryable`, not only on `Enumerable`, so they reach EF instead of quietly running on the client. But EF's relational translation rejects them. Each throws *could not be translated* against a real database, so Scry loses nothing by not supporting them:
 
-`Aggregate`, `Zip`, `SequenceEqual`, `SkipWhile` / `TakeWhile`, `MaxBy` / `MinBy` (supported instead as the [`MaxByAsync` / `MinByAsync` terminals](#terminals), using the same `OrderBy` + `First` rewrite that EF 11 adopts for the `Queryable` forms), and every overload taking an `IEqualityComparer` / `IComparer`.
+`Aggregate`, `Zip`, `SequenceEqual`, `SkipWhile` / `TakeWhile`, and every overload taking an `IEqualityComparer` / `IComparer`.
+
+`MaxBy` / `MinBy` are not on this list. EF 11 rewrites them into `OrderBy` + `First`, and Scry supports them as the [`MaxByAsync` / `MinByAsync` terminals](#terminals) with the same rewrite (see [normalizable into the existing vocabulary](#normalizable-into-the-existing-vocabulary)).
 
 ### Out of scope
 
@@ -239,7 +241,7 @@ Some LINQ is shorthand that EF expands into operators the wire already carries. 
 Two more work the same way, each the same rewrite EF's own translators perform:
 
 - **`Equals`** is `==` written as a method. In both spellings and over any scalar, it becomes the same comparison node. The `StringComparison` overloads, including the static three-argument form, are the exception: they mean a case sensitivity, read as a [collation](querying.md#operators-1).
-- **`Nullable<T>.Value` and `HasValue`.** Every wire operand can already be null, so `Value` is the member it wraps and `HasValue` is `!= null`. Sent as path segments, they read as members no source has. That is how they used to fail: on the server, reported as a traversal error rather than as the unsupported members they were.
+- **`Nullable<T>.Value` and `HasValue`.** Every wire operand can already be null, so `Value` is the member it wraps and `HasValue` is `!= null`. Sent as path segments, they would read as members no source has, and the server would reject them with a traversal error.
 
 ### Room to grow
 

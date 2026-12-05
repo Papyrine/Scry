@@ -26,7 +26,7 @@ This has three consequences:
 
 ## Which transport a query gets
 
-The client chooses, per query, before it sends anything. None of this is configurable. Each branch below depends on a fact about the query or about what the server reported. Apart from the kinds of request that have no URL form at all, a query goes to `POST` for one of the two things a URL cannot carry safely: a comparison against a `[Sensitive]` member, whose value would otherwise reach access logs, and a query longer than the server's budget.
+The client chooses, per query, before it sends anything. The client has no setting for this. A host sets the budget on the server, through `QueryUrlLimit`. Each branch below depends on a fact about the query or about what the server reported. Apart from the kinds of request that have no URL form at all, a query goes to `POST` for one of the two things a URL cannot carry safely: a comparison against a `[Sensitive]` member, whose value would otherwise reach access logs, and a query longer than the server's budget.
 
 ```mermaid
 flowchart TD
@@ -49,7 +49,7 @@ flowchart TD
 
 The 405 reaches a client that has not yet learned that the budget is `0` (on its first queries, or after the budget is lowered while it is running), or one behind a gateway that blocks `GET`. The `RequiresBody` flag reaches only a *stale* client: one generated before a member was marked. Neither needs a redeploy to recover. Each response tells the client what to do instead, and the query still returns, one round trip later.
 
-The third branch is for a server configured wrongly for the hops in front of it: it advertises a budget that some proxy, load balancer or IIS's request filtering does not honour. Every response Scry writes carries `Scry-Url-Limit`, including its own rejections, so a refusal without that header never reached the server. The statuses a hop returns for a URL that is too long for it identify the refusal for what it is. The client resends that query as a body, and from then on keeps its budget below the refused length, where the server's advertised budget can no longer raise it. Shorter queries keep the URL form and their caching. A 401 or 403 carries no header either, but a body would be refused in the same way, so the client does not retry it. Raise the hop's limit or lower [`QueryUrlLimit`](server.md#options) to save each client that first round trip.
+The `400, 404, 414 or 431` branch covers a server whose advertised budget is too high for the hops in front of it: some proxy, load balancer or IIS's request filtering does not honour it. Every response Scry writes carries `Scry-Url-Limit`, including its own rejections, so a refusal without that header never reached the server. Those four statuses are the ones a hop returns for a URL that is too long, so the client treats them as a refusal of the length. The client resends that query as a body, and from then on keeps its budget below the refused length, and the server's advertised budget cannot raise it again. Shorter queries keep the URL form and their caching. A 401 or 403 carries no header either, but a body would be refused in the same way, so the client does not retry it. Raise the hop's limit or lower [`QueryUrlLimit`](server.md#options) to save each client that first round trip.
 
 Each of the three retries a query at most once, and only ever from a URL to a body.
 
@@ -138,12 +138,19 @@ services
         _.Mcp = ScryMcpAccess.ReadWrite;
     });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L59-L117' title='Snippet source file'>snippet source</a> | <a href='#snippet-serverRegistration' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L59-L119' title='Snippet source file'>snippet source</a> | <a href='#snippet-serverRegistration' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`QueryFreshness` returns a token for the point the rows are current as of. When it is null, the default, the server writes no `ETag` and answers no request conditionally, so a server that never sets it behaves exactly as it did before this feature existed. If the delegate returns null, only that one request skips the check; the feature stays on. So a freshness source that cannot answer at the moment falls back to a full response.
+`QueryFreshness` returns a token for the point the rows are current as of. When it is null, the default, the server writes no `ETag` and answers no request conditionally, so a server that never sets it returns every response in full. If the delegate returns null, only that one request skips the check; the feature stays on. So a freshness source that cannot answer at the moment falls back to a full response.
 
-`CacheScope` identifies who a cached response belongs to. Where it matters, it is required. If any source has a [row policy](policies.md) or an [attachment policy](attachments.md), or a [capability](commands.md#what-a-caller-may-do) that a command policy or a [capability policy](capabilities.md) decides, or can read a [masked member](masking.md), or if a [POCO source](server.md#poco-sources) is supplied by a factory, then its rows depend on the caller, but its URL does not identify the caller. In that case `MapScry` **refuses to start** until the host sets what a cached response is scoped to. The failure is loud at startup because the alternative is silent in production: a browser profile outlives a sign-out, so the next user revalidates, matches, and receives the previous user's rows.
+`CacheScope` identifies who a cached response belongs to. Where it matters, it is required. A source's rows depend on the caller when any of these holds:
+
+- it has a [row policy](policies.md) or an [attachment policy](attachments.md)
+- it has a [capability](commands.md#what-a-caller-may-do) that a command policy or a [capability policy](capabilities.md) decides
+- it can read a [masked member](masking.md)
+- it is a [POCO source](server.md#poco-sources) supplied by a factory
+
+The URL does not identify the caller, so in any of these cases `MapScry` **refuses to start** until the host sets what a cached response is scoped to. The failure is loud at startup because the alternative is silent in production: a browser profile outlives a sign-out, so the next user revalidates, matches, and receives the previous user's rows.
 
 
 ### The freshness source
