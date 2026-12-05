@@ -1,6 +1,6 @@
 # Capabilities
 
-A [command](commands.md#what-a-caller-may-do) tells a screen whether its button can be pressed: `CanCreateEmployee` for the caller, and `CanDeleteEmployee` on every row. Some of what a screen enables is not a command. A caller may or may not open the archive, impersonate an access group, or pin a board to the front page. The server enforces each of these wherever it happens, and the client needs only to know whether to show it. A capability is that question without the command: declared on the model, decided by a policy on the server, and read by the client exactly as a command's capability is.
+A [command](commands.md#what-a-caller-may-do) tells a screen whether its button can be pressed. `Query.Commands.CanCreateEmployee` says whether the caller may create an employee at all. `CanDeleteEmployee` is a member of every `Employee` row and says whether the caller may delete that row. Some of what a screen enables is not a command. A caller may or may not open the archive, impersonate an access group, or pin a board to the front page. The server enforces each of these wherever it happens, and the client needs only to know whether to show it. A capability is that question without the command: declared on the model, decided by a policy on the server, and read by the client exactly as a command's capability is.
 
 
 ## Declaring a capability
