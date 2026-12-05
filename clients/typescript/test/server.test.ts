@@ -8,7 +8,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { and, createBatch, createCommands, createScry, eq, gt, httpTransport, isIn, ne, resultOf, schemaStatus, ScryRequestError, startsWith, toUpper } from "../src/index.ts";
+import { and, createBatch, createCommands, createScry, eq, gt, httpTransport, isIn, ne, resultOf, schemaStatus, startsWith, toUpper } from "../src/index.ts";
 import { readDescription } from "../src/codegen/cli.ts";
 import { generate } from "../src/codegen/generate.ts";
 import type { Commands, Sources } from "./generated/sample-model.ts";
@@ -178,12 +178,14 @@ test("a command is decided at once, and its result read typed", { skip }, async 
   assert.equal(row.name, "Typed Hire");
 });
 
-test("a command the server's validation refuses throws", { skip }, async () => {
+test("a command whose payload breaks its rules is a failed outcome naming the field", { skip }, async () => {
   const commands = createCommands<Commands>(await client());
 
-  await assert.rejects(
-    () => commands.send.createEmployee({ name: "", departmentId: 1, status: "FullTime" }),
-    (error: unknown) => error instanceof ScryRequestError && error.code === "Validation");
+  const outcome = await commands.send.createEmployee({ name: "", departmentId: 1, status: "FullTime" });
+
+  assert.equal(outcome.status, "Failed");
+  assert.match(outcome.status === "Failed" ? outcome.error : "", /^The payload of command 'CreateEmployee' is not valid: /);
+  assert.deepEqual(outcome.status === "Failed" && outcome.errors.map(_ => _.member), ["name"]);
 });
 
 test("a slow command goes pending, and its outcome follows", { skip, timeout: 60_000 }, async () => {
