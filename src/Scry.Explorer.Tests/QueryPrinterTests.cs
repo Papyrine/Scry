@@ -3,8 +3,9 @@
 public class QueryPrinterTests
 {
     [Test]
-    public async Task BreaksTheChainAtEachOperator() =>
-        await Assert.That(QueryPrinter.Format("Query.Employee.Where(_ => _.Active).OrderBy(_ => _.Name).ToListAsync()")).IsEqualTo(
+    public Task BreaksTheChainAtEachOperator() =>
+        Verify(QueryPrinter.Format("Query.Employee.Where(_ => _.Active).OrderBy(_ => _.Name).ToListAsync()"))
+            .Snapshot(
                 """
                 Query.Employee
                     .Where(_ => _.Active)
@@ -14,8 +15,9 @@ public class QueryPrinterTests
 
     // The builder writes its queries awaited, and an awaited chain is still a chain.
     [Test]
-    public async Task BreaksAnAwaitedChainTheSameWay() =>
-        await Assert.That(QueryPrinter.Format("await Query.Employee.Where(_ => _.Active).ToListAsync()")).IsEqualTo(
+    public Task BreaksAnAwaitedChainTheSameWay() =>
+        Verify(QueryPrinter.Format("await Query.Employee.Where(_ => _.Active).ToListAsync()"))
+            .Snapshot(
                 """
                 await Query.Employee
                     .Where(_ => _.Active)
@@ -46,8 +48,9 @@ public class QueryPrinterTests
         await Assert.That(QueryPrinter.TryFormat("Query.Employee.Where(_ => /* active */ _.Active)", out _, out _)).IsTrue();
 
     [Test]
-    public async Task BreaksAFlatProjectionOntoOneLinePerMember() =>
-        await Assert.That(QueryPrinter.Format("Query.Employee.Select(_ => new { _.Active, _.Id, _.Name })")).IsEqualTo(
+    public Task BreaksAFlatProjectionOntoOneLinePerMember() =>
+        Verify(QueryPrinter.Format("Query.Employee.Select(_ => new { _.Active, _.Id, _.Name })"))
+            .Snapshot(
                 """
                 Query.Employee
                     .Select(_ =>
@@ -60,9 +63,9 @@ public class QueryPrinterTests
                 """);
 
     [Test]
-    public async Task BreaksANestedProjectionTheSameWay() =>
-        await Assert.That(QueryPrinter.Format(
-                "Query.Employee.Select(_ => new { _.Id, _.Name, Department = new { _.Department!.Name } })")).IsEqualTo(
+    public Task BreaksANestedProjectionTheSameWay() =>
+        Verify(QueryPrinter.Format("Query.Employee.Select(_ => new { _.Id, _.Name, Department = new { _.Department!.Name } })"))
+            .Snapshot(
                 """
                 Query.Employee
                     .Select(_ =>
@@ -79,9 +82,9 @@ public class QueryPrinterTests
                 """);
 
     [Test]
-    public async Task BreaksTwoNestedProjectionsSideBySide() =>
-        await Assert.That(QueryPrinter.Format(
-                "Query.Employee.Select(_ => new { _.Id, Department = new { _.Department!.Name }, Manager = new { _.Manager!.Name } })")).IsEqualTo(
+    public Task BreaksTwoNestedProjectionsSideBySide() =>
+        Verify(QueryPrinter.Format("Query.Employee.Select(_ => new { _.Id, Department = new { _.Department!.Name }, Manager = new { _.Manager!.Name } })"))
+            .Snapshot(
                 """
                 Query.Employee
                     .Select(_ =>
@@ -103,8 +106,9 @@ public class QueryPrinterTests
 
     // A predicate is one thought; stacking it would not make it a clearer one.
     [Test]
-    public async Task LeavesAPredicateOnOneLine() =>
-        await Assert.That(QueryPrinter.Format("Query.Employee.Where(_ => _.Active && _.Name.StartsWith(\"A\")).ToListAsync()")).IsEqualTo(
+    public Task LeavesAPredicateOnOneLine() =>
+        Verify(QueryPrinter.Format("Query.Employee.Where(_ => _.Active && _.Name.StartsWith(\"A\")).ToListAsync()"))
+            .Snapshot(
                 """
                 Query.Employee
                     .Where(_ => _.Active && _.Name.StartsWith("A"))
@@ -113,8 +117,9 @@ public class QueryPrinterTests
 
     // Only a projection breaks: a Select onto a single member is not a set of columns.
     [Test]
-    public async Task LeavesAScalarSelectOnOneLine() =>
-        await Assert.That(QueryPrinter.Format("Query.Employee.Select(_ => _.Name)")).IsEqualTo(
+    public Task LeavesAScalarSelectOnOneLine() =>
+        Verify(QueryPrinter.Format("Query.Employee.Select(_ => _.Name)"))
+            .Snapshot(
                 """
                 Query.Employee
                     .Select(_ => _.Name)
@@ -125,12 +130,16 @@ public class QueryPrinterTests
         await Assert.That(QueryPrinter.Format("Query.Employee")).IsEqualTo("Query.Employee");
 
     [Test]
-    public async Task KeepsTheDeclarationsAheadOfTheQuery() =>
-        await Assert.That(QueryPrinter.Format(
-                """
-                var since = new DateOnly(2026, 1, 1);
-                Query.Employee.Where(_ => _.Created >= since).ToListAsync()
-                """)).IsEqualTo(
+    public Task KeepsTheDeclarationsAheadOfTheQuery()
+    {
+        var formatted = QueryPrinter.Format(
+            """
+            var since = new DateOnly(2026, 1, 1);
+            Query.Employee.Where(_ => _.Created >= since).ToListAsync()
+            """);
+
+        return Verify(formatted)
+            .Snapshot(
                 """
                 var since = new DateOnly(2026, 1, 1);
 
@@ -138,18 +147,23 @@ public class QueryPrinterTests
                     .Where(_ => _.Created >= since)
                     .ToListAsync()
                 """);
+    }
 
     // Comments in the preamble are the caller's own; reformatting the query is no reason to lose them.
     [Test]
-    public async Task KeepsACommentInThePreamble() =>
-        await Assert.That(QueryPrinter.Format(
-                """
-                // Everyone hired this year.
-                var since = new DateOnly(2026, 1, 1);
+    public Task KeepsACommentInThePreamble()
+    {
+        var formatted = QueryPrinter.Format(
+            """
+            // Everyone hired this year.
+            var since = new DateOnly(2026, 1, 1);
 
 
-                Query.Employee.Where(_ => _.Created >= since)
-                """)).IsEqualTo(
+            Query.Employee.Where(_ => _.Created >= since)
+            """);
+
+        return Verify(formatted)
+            .Snapshot(
                 """
                 // Everyone hired this year.
                 var since = new DateOnly(2026, 1, 1);
@@ -157,10 +171,12 @@ public class QueryPrinterTests
                 Query.Employee
                     .Where(_ => _.Created >= since)
                 """);
+    }
 
     [Test]
-    public async Task KeepsATrailingSemicolon() =>
-        await Assert.That(QueryPrinter.Format("Query.Employee.Select(_ => _.Name);")).IsEqualTo(
+    public Task KeepsATrailingSemicolon() =>
+        Verify(QueryPrinter.Format("Query.Employee.Select(_ => _.Name);"))
+            .Snapshot(
                 """
                 Query.Employee
                     .Select(_ => _.Name);
@@ -179,15 +195,19 @@ public class QueryPrinterTests
     }
 
     [Test]
-    public async Task ReformatsAQueryAlreadySpreadOverLines() =>
-        await Assert.That(QueryPrinter.Format(
-                """
-                Query.Employee
-                        .Select(_ => new
-                            {
-                        _.Id,
-                              _.Name })
-                """)).IsEqualTo(
+    public Task ReformatsAQueryAlreadySpreadOverLines()
+    {
+        var formatted = QueryPrinter.Format(
+            """
+            Query.Employee
+                    .Select(_ => new
+                        {
+                    _.Id,
+                          _.Name })
+            """);
+
+        return Verify(formatted)
+            .Snapshot(
                 """
                 Query.Employee
                     .Select(_ =>
@@ -197,6 +217,7 @@ public class QueryPrinterTests
                             _.Name
                         })
                 """);
+    }
 
     [Test]
     public async Task ReportsAQueryThatDoesNotParse()
