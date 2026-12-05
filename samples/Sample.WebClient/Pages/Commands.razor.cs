@@ -96,10 +96,10 @@ public partial class Commands :
     Task Delete(EmployeeRow row) =>
         Send(() => Query.Commands
                 .DeleteEmployee(
-                new()
-                {
-                    Id = row.Id
-                }),
+                    new()
+                    {
+                        Id = row.Id
+                    }),
             $"Deleted {row.Name}.");
 
     Task Rename(EmployeeRow row) =>
@@ -116,12 +116,12 @@ public partial class Commands :
     {
         var done = row.Active ? $"Deactivated {row.Name}." : $"Reactivated {row.Name}.";
         return Send(() => Query.Commands
-            .SetEmployeeActive(
-                new()
-                {
-                    Id = row.Id,
-                    Active = !row.Active
-                }),
+                .SetEmployeeActive(
+                    new()
+                    {
+                        Id = row.Id,
+                        Active = !row.Active
+                    }),
             done);
     }
 

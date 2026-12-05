@@ -719,7 +719,11 @@ async Task RenameSelected()
             _ => outcome.Error
         };
     }
-    catch (Exception exception) when (exception is HttpRequestException or ScryRequestException or ScryPermissionException)
+    catch (Exception exception)
+        when (exception is
+                  HttpRequestException or
+                  ScryRequestException or
+                  ScryPermissionException)
     {
         status.Text = exception.Message;
     }
@@ -741,7 +745,7 @@ static string Describe(ScryPendingCommand item)
     return line;
 }
 ```
-<sup><a href='/samples/Sample.WinFormsClient/MainForm.cs#L183-L229' title='Snippet source file'>snippet source</a> | <a href='#snippet-winFormsCommand' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WinFormsClient/MainForm.cs#L183-L233' title='Snippet source file'>snippet source</a> | <a href='#snippet-winFormsCommand' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: wpfCommand -->
