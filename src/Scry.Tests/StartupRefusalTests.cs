@@ -27,7 +27,7 @@ public class StartupRefusalTests
         "[Attachment]",
         DisplayName = "an attachment on a complex type")]
     [Arguments(
-        "[Queryable] [AttachmentWith(typeof(P))] public class A { public int Id { get; set; } [Attachment(ContentType = \"nope\")] public byte[]? Doc { get; set; } } public sealed class P : IAttachmentPolicy<A> { public bool Authorize(ScryAttachmentContext c) => true; }",
+        "[Queryable] [AttachmentWith<P>] public class A { public int Id { get; set; } [Attachment(ContentType = \"nope\")] public byte[]? Doc { get; set; } } public sealed class P : IAttachmentPolicy<A> { public bool Authorize(ScryAttachmentContext c) => true; }",
         "not a media type",
         DisplayName = "a declared content type that is not a media type")]
     [Arguments(
@@ -43,25 +43,35 @@ public class StartupRefusalTests
         "'A.Grade' is [Masked] with no mask policy",
         DisplayName = "a masked member with no policy")]
     [Arguments(
-        "[Queryable] public class A { [Masked(typeof(P))] public int Id { get; set; } } " + maskPolicy,
+        "[Queryable] public class A { [Masked<P>] public int Id { get; set; } } " + maskPolicy,
         "it is 'A''s key",
         DisplayName = "a masked key")]
     [Arguments(
-        "[Queryable] [AttachmentWith(typeof(Q))] public class A { public int Id { get; set; } [Masked(typeof(P))] [Attachment] public byte[]? Doc { get; set; } } public sealed class Q : IAttachmentPolicy<A> { public bool Authorize(ScryAttachmentContext c) => true; } " + maskPolicy,
+        "[Queryable] [AttachmentWith<Q>] public class A { public int Id { get; set; } [Masked<P>] [Attachment] public byte[]? Doc { get; set; } } public sealed class Q : IAttachmentPolicy<A> { public bool Authorize(ScryAttachmentContext c) => true; } " + maskPolicy,
         "is both [Masked] and an [Attachment]",
         DisplayName = "a masked attachment")]
     [Arguments(
-        "[QueryableComplex] public class C { public string City { get; set; } = \"\"; } [Queryable] public class A { public int Id { get; set; } [Masked(typeof(P))] public C Part { get; set; } = new(); } " + maskPolicy,
+        "[QueryableComplex] public class C { public string City { get; set; } = \"\"; } [Queryable] public class A { public int Id { get; set; } [Masked<P>] public C Part { get; set; } = new(); } " + maskPolicy,
         "it is a [QueryableComplex] member",
         DisplayName = "a masked complex member")]
     [Arguments(
-        "[Queryable] public class A { public int Id { get; set; } [Masked(typeof(P))] public int Grade { get; set; } } [Queryable] public class B { public int Id { get; set; } } public sealed class P : IMaskPolicy<B> { public System.Linq.Expressions.Expression<Func<B, bool>> Visible(ScryPolicyContext c) => _ => true; }",
+        "[Queryable] public class A { public int Id { get; set; } [Masked<P>] public int Grade { get; set; } } [Queryable] public class B { public int Id { get; set; } } public sealed class P : IMaskPolicy<B> { public System.Linq.Expressions.Expression<Func<B, bool>> Visible(ScryPolicyContext c) => _ => true; }",
         "implements IMaskPolicy<T> for B, which 'A' does not derive from",
         DisplayName = "a mask policy for another type")]
     [Arguments(
-        "[Queryable] public class A { public int Id { get; set; } [Masked(typeof(string))] public int Grade { get; set; } }",
+        "[Queryable] public class A { public int Id { get; set; } [Masked<string>] public int Grade { get; set; } }",
         "Mask policy 'String' on 'A.Grade' does not implement IMaskPolicy<T>",
         DisplayName = "a mask policy that is none")]
+    [Arguments(
+        "[Queryable] public class A { public int Id { get; set; } [Masked] [Masked<P>] public int Grade { get; set; } } " + maskPolicy,
+        "'A.Grade' carries [Masked] twice",
+        DisplayName = "a member marked both bare and with a policy")]
+    [Arguments(
+        // The override's bare mark is the nearer, so the base's policy does not reach it, as one
+        // attribute type nearer up the chain would hide another of the same type.
+        "public class Base { public int Id { get; set; } [Masked<P>] public virtual int Grade { get; set; } } [Queryable] public class A : Base { [Masked] public override int Grade { get; set; } } " + maskPolicy,
+        "'A.Grade' is [Masked] with no mask policy",
+        DisplayName = "an override marked bare over a base naming a policy")]
     [Arguments(
         "[Queryable(Name = \"Same\")] public class A { public int Id { get; set; } } [Queryable(Name = \"Same\")] public class B { public int Id { get; set; } }",
         "Duplicate queryable source name 'Same'",
@@ -99,11 +109,11 @@ public class StartupRefusalTests
         "not valid",
         DisplayName = "a source name that is not an identifier")]
     [Arguments(
-        "[Queryable] [ReturnableWith(typeof(P))] public class A { public int Id { get; set; } } [Queryable] public class B { public int Id { get; set; } } public sealed class P : IReturnablePolicy<A>, IReturnablePolicy<B> { public IQueryable<A> Filter(IQueryable<A> s, ScryPolicyContext c) => s; public IQueryable<B> Filter(IQueryable<B> s, ScryPolicyContext c) => s; }",
+        "[Queryable] [ReturnableWith<P>] public class A { public int Id { get; set; } } [Queryable] public class B { public int Id { get; set; } } public sealed class P : IReturnablePolicy<A>, IReturnablePolicy<B> { public IQueryable<A> Filter(IQueryable<A> s, ScryPolicyContext c) => s; public IQueryable<B> Filter(IQueryable<B> s, ScryPolicyContext c) => s; }",
         "ambiguous",
         DisplayName = "a policy filtering two types")]
     [Arguments(
-        "[Queryable] [ReturnableWith(typeof(P))] public class A { public int Id { get; set; } } [Queryable] public class B { public int Id { get; set; } } public sealed class P : IReturnablePolicy<B> { public IQueryable<B> Filter(IQueryable<B> s, ScryPolicyContext c) => s; }",
+        "[Queryable] [ReturnableWith<P>] public class A { public int Id { get; set; } } [Queryable] public class B { public int Id { get; set; } } public sealed class P : IReturnablePolicy<B> { public IQueryable<B> Filter(IQueryable<B> s, ScryPolicyContext c) => s; }",
         "P",
         DisplayName = "a policy attached outside the hierarchy it filters")]
     [Arguments(

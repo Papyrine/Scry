@@ -15,7 +15,7 @@ namespace Scry;
 /// </para>
 /// <para>
 /// Fails closed: where the database cannot say the condition is true — a comparison with a null — the
-/// member is hidden. Attach with <c>[Masked(typeof(...))]</c> or
+/// member is hidden. Attach with <c>[Masked&lt;TPolicy&gt;]</c> or
 /// <see cref="ScryOptions.AddMaskPolicy{TEntity, TPolicy}"/>; one policy may decide several members, and
 /// is resolved from the request's services where it was registered, as a row policy is.
 /// </para>

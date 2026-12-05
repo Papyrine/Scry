@@ -111,7 +111,7 @@ public class Territory
 /// default, so no denied-row probe is planned for it.
 /// </summary>
 [Queryable]
-[ReturnableWith(typeof(ActiveAccountsPolicy))]
+[ReturnableWith<ActiveAccountsPolicy>]
 public class GuardedAccount
 {
     public int Id { get; set; }

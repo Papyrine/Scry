@@ -7,9 +7,9 @@ namespace Scry;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The policy is <paramref name="policy"/>, an <c>IMaskPolicy&lt;TEntity&gt;</c> for the type declaring
-/// the member, or one attached by the host with <c>ScryOptions.AddMaskPolicy</c>, which replaces it. A
-/// marked member with no policy is refused at startup rather than shown or hidden by default.
+/// This form leaves the policy to the host, which attaches one with <c>ScryOptions.AddMaskPolicy</c>;
+/// <see cref="MaskedAttribute{TPolicy}"/> names one in the model. A marked member with no policy is
+/// refused at startup rather than shown or hidden by default.
 /// </para>
 /// <para>
 /// The marking is on the model rather than in the host because it changes what a client is generated
@@ -20,9 +20,26 @@ namespace Scry;
 /// </para>
 /// </remarks>
 [AttributeUsage(AttributeTargets.Property)]
-public sealed class MaskedAttribute(Type? policy = null) :
-    Attribute
+public sealed class MaskedAttribute :
+    Attribute,
+    IMasked
 {
-    /// <summary>The mask policy deciding where the member is shown, or null where the host attaches one.</summary>
-    public Type? Policy { get; } = policy;
+    Type? IMasked.Policy => null;
+}
+
+/// <summary>
+/// Marks a member as <see cref="MaskedAttribute"/> does, naming the mask policy that decides where it
+/// is shown. A policy the host attaches with <c>ScryOptions.AddMaskPolicy</c> replaces it.
+/// </summary>
+/// <typeparam name="TPolicy">
+/// The policy, an <c>IMaskPolicy&lt;TEntity&gt;</c> for the type declaring the member or one of its
+/// bases. The attribute cannot constrain it, since that interface is the server's, so a type that is
+/// not one is refused at startup.
+/// </typeparam>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class MaskedAttribute<TPolicy> :
+    Attribute,
+    IMasked
+{
+    Type? IMasked.Policy => typeof(TPolicy);
 }

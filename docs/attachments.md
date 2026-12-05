@@ -1,6 +1,6 @@
 # Attachments
 
-A `byte[]` marked [`[Attachment]`](annotations.md#attachment) is a **claim check**. A query never reads it. Instead, each row comes back with a handle that carries the row's key, and the handle fetches the bytes on demand through a separate endpoint.
+A `byte[]` marked [`[Attachment]`](annotations.md#attachment) is a **claim check**. A query does not return the bytes. Instead, each row comes back with a handle that carries the row's key, and the handle fetches the bytes on demand through a separate endpoint.
 
 The point is to reduce what a query costs. A document or a full-size image sent with every row adds its cost to every row, whether or not anything looks at it. An attachment defers that cost until the value is actually needed, and pays it only for the rows that need it.
 
@@ -15,7 +15,7 @@ The [sample app](sample.md#the-photos-which-the-queries-never-carry) shows one e
 <a id='snippet-attachmentMember'></a>
 ```cs
 [Queryable]
-[AttachmentWith(typeof(UnsealedContractsPolicy))]
+[AttachmentWith<UnsealedContractsPolicy>]
 public class Contract
 {
     public int Id { get; set; }

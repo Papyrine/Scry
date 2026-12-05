@@ -201,28 +201,28 @@ public class Engagement
     public string Agency { get; set; } = "";
 
     // begin-snippet: maskedMembers
-    [Masked(typeof(PayPolicy))]
+    [Masked<PayPolicy>]
     public decimal Rate { get; set; }
 
-    [Masked(typeof(PayPolicy))]
+    [Masked<PayPolicy>]
     public string? BankAccount { get; set; }
     // end-snippet
 
     public int? DepartmentId { get; set; }
 
-    [Masked(typeof(PayPolicy))]
+    [Masked<PayPolicy>]
     public Department? Department { get; set; }
 
-    [Masked(typeof(PayPolicy))]
+    [Masked<PayPolicy>]
     [QueryableCollection]
     public List<Timesheet> Timesheets { get; set; } = [];
 
-    [Masked(typeof(PayPolicy))]
+    [Masked<PayPolicy>]
     [QueryableCollection]
     public List<string> Allowances { get; set; } = [];
 
     // Masked like the others, unless a host attaches OpenGradePolicy in place of the attribute's.
-    [Masked(typeof(PayPolicy))]
+    [Masked<PayPolicy>]
     public int Grade { get; set; }
 }
 
@@ -670,7 +670,7 @@ public class OrderLine
 /// </summary>
 [Queryable]
 [PreviousNames("Issue")]
-[ReturnableWith(typeof(OpenTicketsOnlyPolicy))]
+[ReturnableWith<OpenTicketsOnlyPolicy>]
 public class Ticket
 {
     public int Id { get; set; }
@@ -777,7 +777,7 @@ public sealed class PublishedHolidaysOnlyPolicy :
 /// Nothing else queries these, so the rows stay predictable.
 /// </summary>
 [Queryable]
-[ReturnableWith(typeof(PublishedPostsOnlyPolicy))]
+[ReturnableWith<PublishedPostsOnlyPolicy>]
 public class Post
 {
     public int Id { get; set; }
@@ -786,7 +786,7 @@ public class Post
 }
 
 [Queryable]
-[ReturnableWith(typeof(PinnedAnnouncementsOnlyPolicy))]
+[ReturnableWith<PinnedAnnouncementsOnlyPolicy>]
 public class Announcement : Post
 {
     public bool Pinned { get; set; }
@@ -801,7 +801,7 @@ public class Announcement : Post
 /// </summary>
 // begin-snippet: attachmentMember
 [Queryable]
-[AttachmentWith(typeof(UnsealedContractsPolicy))]
+[AttachmentWith<UnsealedContractsPolicy>]
 public class Contract
 {
     public int Id { get; set; }
@@ -988,7 +988,7 @@ public class Report
     public string? Outlook { get; set; }
     public bool Submitted { get; set; }
 
-    [Masked(typeof(ReviewerPolicy))]
+    [Masked<ReviewerPolicy>]
     public string? Reviewer { get; set; }
 
     // Kept from every query, so from every reason too.

@@ -676,7 +676,7 @@ sealed partial class Schema
                 // run, whether the type is reached by traversal or aggregated as a [QueryableCollection]
                 // of it. The equivalent mistake on a collection of entities is refused below; that check
                 // can never fire for a complex element, because a complex type is never in `discovered`.
-                if (type.HasAttribute<ReturnableWithAttribute>(inherit: false) ||
+                if (type.Declared<IReturnableWith>() is not null ||
                     options.Policies.ContainsKey(type))
                 {
                     throw new($"'{type.Name}' is [QueryableComplex] and carries a row policy, which cannot apply: a policy filters a source, and a complex type is a member type with no source of its own. Filter on the type that owns it instead.");
@@ -1557,7 +1557,7 @@ sealed partial class Schema
             return new(registered.Policy, registered.Handling);
         }
 
-        if (type.GetCustomAttribute<ReturnableWithAttribute>(inherit: false) is not { } attribute)
+        if (type.Declared<IReturnableWith>() is not { } attribute)
         {
             return null;
         }
@@ -1663,7 +1663,7 @@ sealed partial class Schema
         for (var candidate = type; candidate is not null; candidate = candidate.BaseType)
         {
             var policy = options.AttachmentPolicies.GetValueOrDefault(candidate) ??
-                         candidate.GetCustomAttribute<AttachmentWithAttribute>(inherit: false)?.Policy;
+                         candidate.Declared<IAttachmentWith>()?.Policy;
             if (policy is null)
             {
                 continue;
@@ -1680,7 +1680,7 @@ sealed partial class Schema
         }
 
         throw new(
-            $"'{type.Name}.{attachment.Name}' is an [Attachment], but '{type.Name}' has no attachment policy. An attachment is fetched by row key through an endpoint of its own, so it stays unreadable until something authorizes it: add [AttachmentWith(typeof(...))] or ScryOptions.AddAttachmentPolicy, implementing IAttachmentPolicy<{type.Name}>.");
+            $"'{type.Name}.{attachment.Name}' is an [Attachment], but '{type.Name}' has no attachment policy. An attachment is fetched by row key through an endpoint of its own, so it stays unreadable until something authorizes it: add [AttachmentWith<...>] or ScryOptions.AddAttachmentPolicy, implementing IAttachmentPolicy<{type.Name}>.");
     }
 
     /// <summary>
@@ -1865,7 +1865,8 @@ sealed partial class Schema
 
     // The attributes that change what a client is told about a member, beyond [QueryIgnore], which is
     // read through Carries where it decides exposure. [BinaryTransfer] only changes how a value travels,
-    // [PreviousNames] is an alias the server alone answers to, and [Obsolete] is not inherited.
+    // [PreviousNames] is an alias the server alone answers to, and [Obsolete] is not inherited. [Masked]
+    // stands for both of its forms (Defines).
     static Type[] describingAttributes =
     [
         typeof(SensitiveAttribute),
@@ -1903,7 +1904,7 @@ sealed partial class Schema
     {
         if (property.DeclaringType is not { } declaring ||
             declaring.Assembly != type.Assembly ||
-            !Attribute.IsDefined(property, attribute, inherit: true))
+            !Defines(property, attribute, inherit: true))
         {
             return;
         }
@@ -1911,7 +1912,7 @@ sealed partial class Schema
         PropertyInfo? foreign = null;
         foreach (var declaration in Declarations(property))
         {
-            if (!Attribute.IsDefined(declaration, attribute, inherit: false))
+            if (!Defines(declaration, attribute, inherit: false))
             {
                 continue;
             }
@@ -1931,6 +1932,18 @@ sealed partial class Schema
 
         var name = attribute.Name[..^nameof(Attribute).Length];
         throw new($"'{type.Name}.{property.Name}' overrides '{foreignType.Name}.{property.Name}' in assembly '{foreignType.Assembly.GetName().Name}', which carries [{name}]. The server reads an attribute through every declaration a member overrides, but a client is generated from the model assembly's metadata alone, so it could never see this one, and every client would report itself stale. Repeat [{name}] on the override in '{declaring.Name}', to state it where both sides can read it.");
+    }
+
+    // Whether a property carries an attribute. [Masked] and [Masked<TPolicy>] are two attribute types,
+    // which the generator reads as one mark, so either is asked about as [Masked].
+    static bool Defines(PropertyInfo property, Type attribute, bool inherit)
+    {
+        if (attribute == typeof(MaskedAttribute))
+        {
+            return property.AttributesOf<IMasked>(inherit).Any();
+        }
+
+        return Attribute.IsDefined(property, attribute, inherit);
     }
 
     // The declarations a property overrides, nearest first and itself included: the chain reflection's

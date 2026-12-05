@@ -17,6 +17,7 @@ static class MetadataModelReader
     const string keyAttribute = "System.ComponentModel.DataAnnotations.KeyAttribute";
     const string sensitiveAttribute = "Scry.SensitiveAttribute";
     const string maskedAttribute = "Scry.MaskedAttribute";
+    const string maskedWithPolicyAttribute = "Scry.MaskedAttribute`1";
     const string flagsAttribute = "System.FlagsAttribute";
     const string commandAttribute = "Scry.CommandAttribute";
     const string capabilityAttribute = "Scry.CapabilityAttribute";
@@ -1130,7 +1131,8 @@ static class MetadataModelReader
             }
 
             var info = classified ?? new("", "", NeedsNullDefault: false);
-            if (HasAttribute(reader, attributes, maskedAttribute))
+            if (HasAttribute(reader, attributes, maskedAttribute) ||
+                HasAttribute(reader, attributes, maskedWithPolicyAttribute))
             {
                 info = Masked(info);
             }
@@ -1749,9 +1751,29 @@ static class MetadataModelReader
             HandleKind.MethodDefinition =>
                 TypeName(reader, reader.GetMethodDefinition((MethodDefinitionHandle)attribute.Constructor).GetDeclaringType()),
             HandleKind.MemberReference =>
-                TypeName(reader, reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent),
+                ConstructorTypeName(reader, reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent),
             _ => null
         };
+
+    // A generic attribute's constructor belongs to its instantiation, [Masked<PayPolicy>] to
+    // MaskedAttribute`1<PayPolicy>, so it is named by the generic type it instantiates, arity included.
+    static string? ConstructorTypeName(MetadataReader reader, EntityHandle parent)
+    {
+        if (parent.Kind != HandleKind.TypeSpecification)
+        {
+            return TypeName(reader, parent);
+        }
+
+        var signature = reader.GetBlobReader(reader.GetTypeSpecification((TypeSpecificationHandle)parent).Signature);
+        if (signature.ReadSignatureTypeCode() != SignatureTypeCode.GenericTypeInstance)
+        {
+            return null;
+        }
+
+        // The instantiated type's kind, class or value type, which naming it does not need.
+        signature.ReadSignatureTypeCode();
+        return TypeName(reader, signature.ReadTypeHandle());
+    }
 
     static string? TypeName(MetadataReader reader, EntityHandle handle)
     {

@@ -13,7 +13,7 @@ namespace Scry;
 /// <c>byte[]</c> has nothing to stream, and combining this with <see cref="BinaryTransferAttribute"/>
 /// asks for a value to be both fetched and not fetched. Each fails the build, and again at server
 /// startup. A source carrying one is unreadable until an <c>IAttachmentPolicy&lt;T&gt;</c> authorizes
-/// it — see <see cref="AttachmentWithAttribute"/>.
+/// it — see <see cref="AttachmentWithAttribute{TPolicy}"/>.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
 public sealed class AttachmentAttribute :

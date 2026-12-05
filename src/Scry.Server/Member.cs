@@ -17,7 +17,7 @@ sealed class Member
         Target = Element ?? Nullable.GetUnderlyingType(type) ?? type;
         BinaryTransfer = property?.HasAttribute<BinaryTransferAttribute>() == true;
         Sensitive = property?.HasAttribute<SensitiveAttribute>() == true;
-        Masked = property?.HasAttribute<MaskedAttribute>() == true;
+        Masked = property?.AttributesOf<IMasked>().Any() == true;
         ContentType = property?.GetCustomAttribute<AttachmentAttribute>(inherit: true)?.ContentType;
         DeclaredNotNull = property is not null && DeclaresNotNull(property);
     }

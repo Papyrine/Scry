@@ -120,7 +120,7 @@ By attribute, on the model:
 
 ```cs
 [Queryable]
-[ReturnableWith(typeof(ActiveOnlyPolicy))]
+[ReturnableWith<ActiveOnlyPolicy>]
 public class Employee { ... }
 ```
 
@@ -198,7 +198,7 @@ On the model:
 
 ```cs
 [Queryable]
-[ReturnableWith(typeof(ActiveOnlyPolicy), RootList = DeniedRowMode.Error)]
+[ReturnableWith<ActiveOnlyPolicy>(RootList = DeniedRowMode.Error)]
 public class Employee { ... }
 ```
 
@@ -444,7 +444,7 @@ public sealed class UnsealedContractsPolicy :
 <sup><a href='/src/Scry.Tests/TestModel.cs#L1138-L1148' title='Snippet source file'>snippet source</a> | <a href='#snippet-attachmentPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-An attachment policy is attached with `[AttachmentWith(typeof(...))]` or `ScryOptions.AddAttachmentPolicy<TEntity, TPolicy>()`. It is inherited down the base chain exactly as a row policy is, so a subclass cannot drop the check its base carries.
+An attachment policy is attached with `[AttachmentWith<TPolicy>]` or `ScryOptions.AddAttachmentPolicy<TEntity, TPolicy>()`. It is inherited down the base chain exactly as a row policy is, so a subclass cannot drop the check its base carries.
 
 It differs from a row policy in three ways:
 

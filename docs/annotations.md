@@ -13,10 +13,10 @@ The model is **default-deny**: a type without any of the opt-in attributes is in
 | `[QueryableCollection]` | property | Opts a collection in for aggregation, flattening, and projection as a list one level deep. |
 | `[QueryIgnore]` | property, field | Excludes a member from an opted-in type. |
 | `[PreviousNames("...")]` | class, struct, property, field | Keeps accepting the names a source, member, or enum value was previously exposed under. |
-| `[ReturnableWith(typeof(TPolicy))]` | class, struct | Attaches a server-side row policy, and optionally sets [what a denied row produces](policies.md#what-a-denied-row-produces). |
+| `[ReturnableWith<TPolicy>]` | class, struct | Attaches a server-side row policy, and optionally sets [what a denied row produces](policies.md#what-a-denied-row-produces). |
 | `[BinaryTransfer]` | property, field | Sends a `byte[]` as a raw multipart part instead of base64. |
 | `[Attachment]` | property, field | Makes a `byte[]` a claim check: never returned by a query, fetched on demand by row key. The optional `ContentType` sets the media type of the bytes. |
-| `[AttachmentWith(typeof(TPolicy))]` | class, struct | Attaches the check that authorizes this type's attachments. Required when the type exposes an attachment. |
+| `[AttachmentWith<TPolicy>]` | class, struct | Attaches the check that authorizes this type's attachments. Required when the type exposes an attachment. |
 
 
 ## `[Queryable]`
@@ -579,13 +579,13 @@ A refusal message says only what to do, never which member is sensitive. Naming 
 ## `[Masked]`
 
 ```cs
-[Masked(typeof(PayPolicy))]
+[Masked<PayPolicy>]
 public decimal Rate { get; set; }
 ```
 
 Marks a member that only some callers may read, on only some rows, as an `IMaskPolicy<T>` decides. Where the policy does not show it, the member reads as null (a navigation as no row, a collection as no elements) wherever a query reads it, so a filter or an aggregate over it says nothing a returned value would not. [`[QueryIgnore]`](#queryignore) hides a member from everyone; `[Masked]` hides its values from the callers its policy says.
 
-A value type that is never null is generated as its nullable, to hold the null it reads as where it is hidden, so marking one **changes the [schema stamp](schema-versioning.md)**. The policy can be attached by the host instead of named here, but only to a member the model marks. A key, an attachment and a complex member cannot be masked. See [Masked members](masking.md).
+A value type that is never null is generated as its nullable, to hold the null it reads as where it is hidden, so marking one **changes the [schema stamp](schema-versioning.md)**. A bare `[Masked]` names no policy, and the host attaches one in code. The host can attach a policy only to a member the model marks. A key, an attachment and a complex member cannot be masked. See [Masked members](masking.md).
 
 
 ## `[BinaryTransfer]`
@@ -619,7 +619,7 @@ Only a `byte[]` member exposed to clients can carry it. On anything else, it fai
 <a id='snippet-attachmentMember'></a>
 ```cs
 [Queryable]
-[AttachmentWith(typeof(UnsealedContractsPolicy))]
+[AttachmentWith<UnsealedContractsPolicy>]
 public class Contract
 {
     public int Id { get; set; }
@@ -663,7 +663,7 @@ The constraints are checked twice, by the generator when it builds the client's 
 ## `[AttachmentWith]`
 
 ```cs
-[AttachmentWith(typeof(EmployeePhotoPolicy))]
+[AttachmentWith<EmployeePhotoPolicy>]
 public class Employee { ... }
 ```
 
@@ -710,7 +710,7 @@ The [explorer](explorer.md) shows the same deprecations: it rebuilds the models 
 ## `[ReturnableWith]`
 
 ```cs
-[ReturnableWith(typeof(ActiveOnlyPolicy))]
+[ReturnableWith<ActiveOnlyPolicy>]
 public class Employee { ... }
 ```
 

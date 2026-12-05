@@ -38,7 +38,7 @@ sealed partial class Schema
 
                 EnsureMaskable(schema, meta, member, keys);
                 var policy = MaskPolicyOf(meta.ClrType, member, options) ??
-                             throw new($"'{meta.ClrType.Name}.{member.Name}' is [Masked] with no mask policy, so nothing says who may read it. Name one in the attribute, [Masked(typeof(...))], or attach one with ScryOptions.AddMaskPolicy, implementing IMaskPolicy<{meta.ClrType.Name}>.");
+                             throw new($"'{meta.ClrType.Name}.{member.Name}' is [Masked] with no mask policy, so nothing says who may read it. Name one in the attribute, [Masked<...>], or attach one with ScryOptions.AddMaskPolicy, implementing IMaskPolicy<{meta.ClrType.Name}>.");
                 var entity = MaskPolicy.EntityFor(policy, meta.ClrType) ??
                              throw new($"Mask policy '{policy.Name}' on '{meta.ClrType.Name}.{member.Name}' {Implements(policy)}, which '{meta.ClrType.Name}' does not derive from. A mask policy is written against the type declaring the member, or one of its bases: implement IMaskPolicy<{meta.ClrType.Name}>.");
                 member.Mask = new(policy, entity);
@@ -57,9 +57,11 @@ sealed partial class Schema
     }
 
     // The host's registration for the member's type or its nearest base, ahead of the attribute's, as an
-    // attachment policy is chosen.
+    // attachment policy is chosen. The marking is read first either way, so a member marked twice is
+    // refused whoever supplies the policy.
     static Type? MaskPolicyOf(Type type, Member member, ScryOptions options)
     {
+        var marked = MarkedPolicy(type, member);
         for (var candidate = type; candidate is not null; candidate = candidate.BaseType)
         {
             if (options.MaskPolicies.TryGetValue((candidate, member.Name), out var registered))
@@ -68,7 +70,32 @@ sealed partial class Schema
             }
         }
 
-        return member.ClrProperty.GetCustomAttribute<MaskedAttribute>(inherit: true)?.Policy;
+        return marked;
+    }
+
+    // The policy named by the nearest declaration that marks the member, along the chain reflection's
+    // inherit walk reads. Walked here rather than asked of reflection, because [Masked] and
+    // [Masked<TPolicy>] are two attribute types to it: where a base carries one and an override the
+    // other, it would hand back both rather than the override's.
+    static Type? MarkedPolicy(Type type, Member member)
+    {
+        foreach (var declaration in Declarations(member.ClrProperty))
+        {
+            var marks = declaration.AttributesOf<IMasked>(inherit: false).ToList();
+            if (marks.Count == 0)
+            {
+                continue;
+            }
+
+            if (marks.Count > 1)
+            {
+                throw new($"'{type.Name}.{member.Name}' carries [Masked] twice. Mark it once: [Masked<TPolicy>] names its mask policy, and a bare [Masked] leaves the policy to ScryOptions.AddMaskPolicy.");
+            }
+
+            return marks[0].Policy;
+        }
+
+        return null;
     }
 
     // What a masked member reads as where it is hidden — null, no row, no elements — has to be something

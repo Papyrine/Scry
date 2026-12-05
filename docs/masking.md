@@ -5,15 +5,15 @@ A [row policy](policies.md) decides which rows a caller sees. A masked member de
 
 ## Marking a member
 
-`[Masked]` goes on the model, naming the policy that decides where the member is shown:
+`[Masked<TPolicy>]` goes on the model, naming the policy that decides where the member is shown:
 
 <!-- snippet: maskedMembers -->
 <a id='snippet-maskedMembers'></a>
 ```cs
-[Masked(typeof(PayPolicy))]
+[Masked<PayPolicy>]
 public decimal Rate { get; set; }
 
-[Masked(typeof(PayPolicy))]
+[Masked<PayPolicy>]
 public string? BankAccount { get; set; }
 ```
 <sup><a href='/src/Scry.Tests/TestModel.cs#L203-L209' title='Snippet source file'>snippet source</a> | <a href='#snippet-maskedMembers' title='Start of snippet'>anchor</a></sup>
@@ -78,7 +78,7 @@ The policy is resolved from the request's services where it is registered there,
 
 ## Attaching the policy
 
-The attribute names the policy. A host whose model does not reference the policy, which reads the caller and so belongs to the server, attaches it in code instead, replacing the attribute's:
+`[Masked<TPolicy>]` names the policy in the model. A model that does not reference the policy, which reads the caller and so belongs to the server, marks the member with a bare `[Masked]`, and the host attaches the policy in code. A policy attached in code also replaces one the attribute names:
 
 <!-- snippet: addMaskPolicy -->
 <a id='snippet-addMaskPolicy'></a>

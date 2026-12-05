@@ -215,7 +215,7 @@ public class JoinTests
     {
         await using var context = TestContext.CreateSeeded();
 
-        // Ticket carries [ReturnableWith(OpenTicketsOnlyPolicy)]. Joining to it must not become a way
+        // Ticket carries [ReturnableWith<OpenTicketsOnlyPolicy>]. Joining to it must not become a way
         // to observe the closed ticket a direct query would hide.
         var client = ClientFor(context);
 

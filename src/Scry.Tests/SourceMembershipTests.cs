@@ -77,7 +77,7 @@ public class SourceMembershipTests
         await using var context = TestContext.CreateSeeded();
         var client = ClientFor(context);
 
-        // Ticket carries [ReturnableWith(OpenTicketsOnlyPolicy)], hiding the closed ticket (Id 3).
+        // Ticket carries [ReturnableWith<OpenTicketsOnlyPolicy>], hiding the closed ticket (Id 3).
         // Membership must not reveal that it exists.
         var open = await client.Source<Employee>("Employee")
             .CountAsync(_ =>

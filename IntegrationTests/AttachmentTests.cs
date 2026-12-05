@@ -456,8 +456,8 @@ public class AttachmentTests
 }
 
 [Queryable]
-[ReturnableWith(typeof(VisiblePeopleOnlyPolicy))]
-[AttachmentWith(typeof(PhotoPolicy))]
+[ReturnableWith<VisiblePeopleOnlyPolicy>]
+[AttachmentWith<PhotoPolicy>]
 public class Person
 {
     public int Id { get; set; }
