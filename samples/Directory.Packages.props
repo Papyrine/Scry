@@ -21,7 +21,7 @@
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.0" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
-    <PackageVersion Include="TUnit" Version="1.90.3" />
+    <PackageVersion Include="TUnit" Version="1.90.5" />
     <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Playwright" Version="1.65.2" />
     <PackageVersion Include="ProjectFiles" Version="1.6.0" />
@@ -42,7 +42,7 @@
     <!-- The transport under Sample.MessagePipeServer. MessagePipe's own, chosen by the host. -->
     <PackageVersion Include="MessagePipe.Redis" Version="1.8.2" />
     <!-- work around CVE: MessagePipe.Redis asks for MessagePack 3.1.4, which carries known advisories -->
-    <PackageVersion Include="MessagePack" Version="3.1.12" />
+    <PackageVersion Include="MessagePack" Version="4.0.0" />
     <!-- Sample.ModelPackageClient restores Sample.Model as a package, from the folder pack-model.ps1 writes
          and at the version it derives from the model's content. Unset everywhere else. -->
     <PackageVersion Include="Sample.Model" Version="$(SampleModelPackageVersion)" Condition="'$(SampleModelPackageVersion)' != ''" />
