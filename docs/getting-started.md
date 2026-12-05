@@ -1,6 +1,6 @@
 # Getting started
 
-A Scry solution has three projects:
+A solution that uses Scry has three projects:
 
 | Project | References | Role |
 | --- | --- | --- |
