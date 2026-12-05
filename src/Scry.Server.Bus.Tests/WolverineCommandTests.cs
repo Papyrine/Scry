@@ -141,6 +141,7 @@ public static class ShipParcelWolverineHandler
     }
 }
 
+// begin-snippet: wolverineResult
 public static class WeighParcelWolverineHandler
 {
     public static void Handle(WeighParcel message, IMessageContext context) =>
@@ -149,5 +150,6 @@ public static class WeighParcelWolverineHandler
             {
                 Grams = message.Grams * 2
             },
-            Weighing.Row(message.Grams));
+            new ScryDisclosureRow("Parcel", [message.Grams]));
 }
+// end-snippet

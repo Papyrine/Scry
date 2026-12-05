@@ -1,0 +1,95 @@
+# Commands over Rebus
+
+`Scry.Server.Rebus` sends a [command](commands.md) to the handler that handles it, and completes the command when the handler's worker replies. The package carries commands only. It does not carry changes between servers.
+
+A bus changes where a command is handled, not how it is checked. The server that receives the command binds it and runs every check first: the read-only switch, the caller-wide policy, the target, the [payload policy](commands.md#deciding-from-the-payload) and the [validators](commands.md#saying-what-was-wrong). Only a command that passes them all is accepted and handed to the bus, so a handler on a worker never sees a command its caller was not allowed to send. The worker receives the caller's name in a header but not the rest of the caller's identity, so a permission that depends on the payload belongs in a payload policy on the server.<!-- include: bus-commands. path: /docs/includes/bus-commands.include.md -->
+
+The server sends the command with two headers, `ScryCommandHeaders.CommandId` and `ScryCommandHeaders.Caller` (absent for an anonymous caller). The worker handles it, and the bus package on the worker reports how it ended to the node that sent it. The client sees the same outcome as it would for an in-process handler. The outcome usually arrives after the sync window has passed, so the client receives it through the streamed receipt described in [A command that takes longer](commands.md#a-command-that-takes-longer).
+
+- `For<T>()` claims one command for the bus, and `ForAll()` claims every command. A command that no dispatcher claims stays with its in-process handler. A command that two dispatchers claim stops the server from starting.
+- A handler of a command with a result returns it with `SetScryResult(result)`. When the [disclosure audit](disclosure-audit.md) is on, `SetScryResult(result, rows)` also names the rows the result was made from, and the receipt carrying the result is recorded as carrying them.
+- A handler on a worker cannot report errors to the sender the way an in-process handler can. A handler that throws is retried, and a command whose message runs out of retries fails with the fixed message `Command execution failed.`
+- Nothing orders commands carried over a bus.
+- The reply goes back to the node that sent the command, because only that node holds the command's outcome. So each node needs an address of its own on the bus.
+- A worker's writes reach live queries when the server reports a targeted command's target as changed on completion, through a change probe, or through the poll. A worker on NServiceBus can also publish its changes, as described in [Writes made by another process](live-queries.md#writes-made-by-another-process). The outcome and the live query's next result can arrive in either order, so a screen takes its status from the outcome and its rows from the live query.<!-- endInclude -->
+
+
+## On the server
+
+`UseRebusCommands` claims the commands the server sends, and `RebusCommandCompletedHandler` receives the replies:
+
+<!-- snippet: rebusServer -->
+<a id='snippet-rebusServer'></a>
+```cs
+builder.Services.AddScry<BusContext>(
+    _ =>
+    {
+        _.MaxPendingCommands = 100;
+        _.UseRebusCommands(_ => _.For<ShipParcel>().For<WeighParcel>());
+    });
+builder.Services.AddRebusHandler<RebusCommandCompletedHandler>();
+
+// The application's own transport goes here, such as UseRabbitMq. Each node has an input
+// queue of its own, since that is where the replies come back to.
+builder.Services.AddRebus(
+    configure => configure
+        .Transport(_ => _.UseInMemoryTransport(network, "web-node-1"))
+        .Routing(
+            _ => _.TypeBased()
+                .Map<ShipParcel>("worker")
+                .Map<WeighParcel>("worker")));
+```
+<sup><a href='/src/Scry.Server.Bus.Tests/RebusExamples.cs#L13-L31' title='Snippet source file'>snippet source</a> | <a href='#snippet-rebusServer' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The server claims no command until `For<T>()` or `ForAll()` names it, because any class can be a Rebus message. The server sends each claimed command with its id and caller as headers, through the bus's own routing. The reply comes back to the input queue the command was sent from, so each node needs an input queue of its own.
+
+The examples on this page use the in-memory transport to keep them short. A server and a worker in separate processes need a broker such as RabbitMQ, configured where the examples call `UseInMemoryTransport`.
+
+
+## On the worker
+
+`EnableScryCompletion` makes the worker reply to each command a Scry server sent:
+
+<!-- snippet: rebusWorker -->
+<a id='snippet-rebusWorker'></a>
+```cs
+builder.Services.AddRebusHandler<ShipParcelHandler>();
+builder.Services.AddRebusHandler<WeighParcelHandler>();
+
+// The application's own transport goes here, such as UseRabbitMq.
+builder.Services.AddRebus(
+    configure => configure
+        .Transport(_ => _.UseInMemoryTransport(network, "worker"))
+        .Options(_ => _.EnableScryCompletion()));
+```
+<sup><a href='/src/Scry.Server.Bus.Tests/RebusExamples.cs#L36-L45' title='Snippet source file'>snippet source</a> | <a href='#snippet-rebusWorker' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+
+## The handler
+
+The handler is an ordinary `IHandleMessages<T>`. A handler of a command with a result returns the result through `MessageContext.Current`:
+
+<!-- snippet: rebusResult -->
+<a id='snippet-rebusResult'></a>
+```cs
+public sealed class WeighParcelHandler :
+    IHandleMessages<WeighParcel>
+{
+    public Task Handle(WeighParcel message)
+    {
+        MessageContext.Current.SetScryResult(
+            new Weighed
+            {
+                Grams = message.Grams * 2
+            },
+            new ScryDisclosureRow("Parcel", [message.Grams]));
+        return Task.CompletedTask;
+    }
+}
+```
+<sup><a href='/src/Scry.Server.Bus.Tests/RebusCommandTests.cs#L180-L195' title='Snippet source file'>snippet source</a> | <a href='#snippet-rebusResult' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The worker replies once the handlers have returned, inside the message's own transaction. So the reply is sent only if the handler's work was kept, and only once for a message that was retried. When a message exhausts its delivery attempts and moves to the error queue, the worker reports its command as failed.

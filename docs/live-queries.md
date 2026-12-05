@@ -768,7 +768,9 @@ services.AddNServiceBusEndpoint(endpoint);
 <sup><a href='/samples/Sample.NServiceBusServer/NServiceBusServerHost.cs#L16-L41' title='Snippet source file'>snippet source</a> | <a href='#snippet-sampleNServiceBusBackplane' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The same endpoint carries [commands](commands.md). `UseNServiceBusCommands` claims `RepriceOrder`, sends it to the worker, and completes it when the worker's `UseScryCommands` replies. The worker sends that reply alongside the `ScryChanged` event, through the same message context, after the same handlers. The client that sent the command gets its outcome, and every client reading orders gets the new rows.
+The same endpoint carries [commands](commands.md). `UseNServiceBusCommands` claims `RepriceOrder` and sends it to the worker, and the worker's `UseScryCommands` replies with how it ended. [Commands over NServiceBus](commands-nservicebus.md) describes how to set up the server, the worker and the handler for commands.
+
+In the sample, a client sends `RepriceOrder` to one server, the server sends it on to the worker, and the worker's reply and its change event come back like this:<!-- include: nservicebus-worker-flow. path: /docs/includes/nservicebus-worker-flow.include.md -->
 
 ```mermaid
 sequenceDiagram
@@ -789,6 +791,8 @@ sequenceDiagram
     Bus->>B: ScryChanged
     Note over A,B: each server runs its live queries over Order again
 ```
+
+The reply goes only to the server that sent the command. The event goes to every server, and it can arrive before or after the reply.<!-- endInclude -->
 
 NServiceBus delivers an event to one instance of each logical endpoint, because the instances compete for the endpoint's queue. So a worker's changes reach every server only if each server is its own endpoint, which is why the sample names its endpoint after its port. Scaled-out web nodes that share an endpoint name can rely on `UseDeltaChanges` to spread changes between themselves, and use this package for the worker's writes. A send-only endpoint receives nothing, so a server that needs to receive changes cannot use one.
 

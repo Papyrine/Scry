@@ -216,6 +216,7 @@ public sealed class ShipParcelConsumer :
     }
 }
 
+// begin-snippet: massTransitResult
 public sealed class WeighParcelConsumer :
     IConsumer<WeighParcel>
 {
@@ -226,7 +227,8 @@ public sealed class WeighParcelConsumer :
             {
                 Grams = context.Message.Grams * 2
             },
-            Weighing.Row(context.Message.Grams));
+            new ScryDisclosureRow("Parcel", [context.Message.Grams]));
         return Task.CompletedTask;
     }
 }
+// end-snippet

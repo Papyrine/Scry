@@ -655,7 +655,7 @@ const rows = await scry.order
   .select(_ => ({ id: _.id, amount: _.amount }))
   .toList();
 ```
-<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L82-L89' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptHeaders' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L100-L107' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptHeaders' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Headers belong to the transport, not the query. They are not part of the request the query writes, so a query's bytes are the same with or without them, and it makes no difference where in the chain they are added. `withHeaders` takes a function that writes the headers, and that function runs once per query, so if the query is resent as a body, the body carries the same headers as the first attempt. A live query runs it again for each connection. `onResponseHeaders` also sees the headers of a rejected response, before the error is thrown, and a stream's headers before its first row. A query in a batch cannot have headers of its own, because the batch is a single request, so adding one to a batch throws. A query's header replaces a transport header with the same name.
@@ -690,7 +690,7 @@ for await (const order of stream) {
   show(`${order.id}: ${order.amount}`);
 }
 ```
-<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L53-L62' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptStream' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L71-L80' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptStream' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `stream()` reads rows a line at a time as the server writes them. A failure after the first row throws the same error its status code would have, and a stream that ends before the server's closing marker throws `ScryWireError`, so a truncated stream is never mistaken for a complete answer. Leaving the loop early closes the connection. A projection with `[BinaryTransfer]` members streams as multipart, with each row's parts arriving immediately before the row, and is read like any other stream.
@@ -709,7 +709,7 @@ await batch.send();
 
 show(`${await count} employees, the first ${(await names)[0]?.name}`);
 ```
-<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L66-L77' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptBatch' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L84-L95' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptBatch' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A batch sends all its queries in one request ([Batching](batching.md)). Each entry is answered as it would have been on its own, so if one entry is rejected, its promise rejects and the others still resolve. A batch can be sent only once, and each entry is a single query ending in a terminal.
@@ -734,7 +734,7 @@ const first =
         .select(_ => ({ name: _.name }))
         .page(20, { signal });
 ```
-<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L95-L107' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptCancel' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L113-L125' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptCancel' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Aborting the signal abandons the request: the fetch stops, the server sees the connection close, and the terminal rejects with the signal's reason (a `TimeoutError` for `AbortSignal.timeout`). If the signal has already been aborted, nothing is sent. On a terminal that takes a condition, the options go after it, or in its place when there is no condition, so `count({ signal })` counts every row. `page` takes them in place of the size or the cursor: `page({ signal })`, `page(20, { signal })` or `page(20, cursor, { signal })`. A signal never changes the request: the query sends the same bytes with or without one.
@@ -828,7 +828,7 @@ const stop = scry.employee
     active => show(`${active} active`),
     error => show(`The live query ended: ${(error as Error).message}`));
 ```
-<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L112-L118' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptLiveCount' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L130-L136' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptLiveCount' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A live query is an `AsyncIterable` that runs until the loop leaves or its signal aborts, and `subscribe` keeps calling back until the function it returns is called or the signal aborts. When a connection ends, the client reconnects and names the last answer it has, so an unchanged answer is not sent again, and the code reading it sees a pause rather than an end. The client reconnects after a temporary server failure, a server-side limit on open subscriptions, a 5xx, 408 or 429 from anything in between, or a failed connection. A rejection, a denial, or the server saying the client is stale ends the live query with that error, because reconnecting would not change the answer. The C# client follows the same rules.
@@ -895,7 +895,7 @@ const deletable =
         .select(_ => ({name: _.name, deletable: _.canDeleteEmployee}))
         .single();
 ```
-<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L123-L140' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptCommandResult' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L141-L158' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptCommandResult' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 If the server finishes a command within its sync window, it returns the outcome straight away. Otherwise it returns a pending receipt, and streams the outcome on the same response ([A command that takes longer](commands.md#a-command-that-takes-longer)). `createCommands` takes options as a second argument. Its `wait` sets how many milliseconds the client waits before returning `Pending` (three seconds by default; `Infinity` waits for the outcome). If a pending command's connection ends before the outcome arrives, the client reconnects using the command's id, with the same `retry` policy as live queries unless the options set a `retry` of their own.

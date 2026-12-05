@@ -1,5 +1,5 @@
-// What docs/typescript.md shows beyond what main.ts runs, kept here so that the sample's type-check
-// compiles every example the page quotes. Nothing calls these.
+// What the docs show beyond what main.ts runs, kept here so that the sample's type-check compiles every
+// example they quote. Nothing calls these.
 
 import { and, createBatch, createCommands, createScry, eq, gt, httpTransport, resultOf, startsWith } from "scry-client";
 import { schema, type Commands, type Sources } from "./scry.generated.ts";
@@ -47,6 +47,24 @@ export async function where(): Promise<void> {
   // { name: string; manager: string | null; department: { name: string | null } }[]
   // end-snippet
   show(JSON.stringify(rows));
+}
+
+// The query docs/comparisons.md shows five ways, written as Sample.WebClient's index page writes it in C#.
+export async function comparison(): Promise<void> {
+  // begin-snippet: typescriptClientQuery
+  const employees = await scry.employee
+      .where(_ => _.active)
+      .orderBy(_ => _.name)
+      .select(_ => (
+          {
+            name: _.name,
+            status: _.status,
+            manager: _.manager.name,
+            department: _.department.name
+          }))
+      .toList();
+  // end-snippet
+  show(JSON.stringify(employees));
 }
 
 export async function stream(): Promise<void> {

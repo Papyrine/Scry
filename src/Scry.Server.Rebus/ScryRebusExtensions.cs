@@ -3,7 +3,6 @@ namespace Scry;
 /// <summary>Wires Rebus up as what carries commands from Scry servers to the handlers that handle them.</summary>
 public static class ScryRebusExtensions
 {
-    // begin-snippet: useRebusCommands
     /// <summary>
     /// On a Scry server: sends the commands <paramref name="configure"/> names over Rebus, with their id
     /// and caller as headers and routed by the bus's own routing, and finishes each when the reply to
@@ -68,5 +67,4 @@ public static class ScryRebusExtensions
         context.SetScryResult(result);
         context.IncomingStepContext.Load<CommandResult>().Rows = ScryDisclosureRow.Serialize(rows);
     }
-    // end-snippet
 }

@@ -69,7 +69,7 @@ public class EmployeeCreated
 - A payload property can be a scalar, an enum declared in the model, one of the [BCL enums](annotations.md#scalars) every client has, `byte[]`, a nullable of any of these, or a list of any of these. DataAnnotations on a property are checked before anything runs.
 - The payload includes properties inherited from a base class in the model assembly, including a generic one. A property inherited from a base class in another assembly is rejected at startup, as it is for a source ([Inheritance](annotations.md#inheritance)).
 
-An existing message class becomes a command when it is annotated. The sample's `RepriceOrder` was already a message shared by two NServiceBus endpoints, and adding `[Command(typeof(Order))]` was the only change it needed. The model still references nothing but `Scry.Annotations`.
+An existing message class becomes a command when it is annotated. The sample's `RepriceOrder` was already a message shared by two [NServiceBus](commands-nservicebus.md) endpoints, and adding `[Command(typeof(Order))]` was the only change it needed. The model still references nothing but `Scry.Annotations`.
 
 The generator reads `[Command]` from the model DLL the same way it reads `[Queryable]`. It emits one class per command, one per result, and a `ScryCommands` facade, exposed on the generated `ScryQuery` as `Query.Commands`. A command class that a client can construct is emitted with `init` properties, each with the nullability the model declares. A `string?` or `List<string>?` on the server is nullable on the client too, and can be left unset instead of being written as `value!`. A `string` is required and initialized to `null!`. The client never references the server's own class. The nullable annotation on a reference type is not part of the schema stamp, so changing it leaves the stamp as it was. The server does enforce it: an explicit null is refused where the model declares a value.
 
@@ -120,10 +120,10 @@ With the generated facade, sending a command is a method call:
 Task Delete(EmployeeRow row) =>
     Send(() => Query.Commands
             .DeleteEmployee(
-            new()
-            {
-                Id = row.Id
-            }),
+                new()
+                {
+                    Id = row.Id
+                }),
         $"Deleted {row.Name}.");
 
 Task Rename(EmployeeRow row) =>
@@ -140,12 +140,12 @@ Task SetActive(EmployeeRow row)
 {
     var done = row.Active ? $"Deactivated {row.Name}." : $"Reactivated {row.Name}.";
     return Send(() => Query.Commands
-        .SetEmployeeActive(
-            new()
-            {
-                Id = row.Id,
-                Active = !row.Active
-            }),
+            .SetEmployeeActive(
+                new()
+                {
+                    Id = row.Id,
+                    Active = !row.Active
+                }),
         done);
 }
 
@@ -993,318 +993,27 @@ A write over a hub is not protected the way one over HTTP is. See [Security](#se
 
 ## Over a message bus
 
-A command does not have to be handled on the server. A dispatcher can claim it, carry it to a worker, and complete it when the worker reports how it ended. The client sees the same outcome, usually after the sync window has passed, and so through the streamed receipt.
+A command does not have to be handled on the server. A dispatcher can claim it, carry it to a worker over a message bus, and complete it when the worker reports how it ended. Each bus has a package of its own, described on its own page:
 
-With NServiceBus, the package that carries changes between servers also carries commands:
+| Bus | Package |
+| --- | --- |
+| [NServiceBus](commands-nservicebus.md) | [Scry.Server.NServiceBus](https://nuget.org/packages/Scry.Server.NServiceBus/), which also carries changes between servers |
+| [MassTransit](commands-masstransit.md) | [Scry.Server.MassTransit](https://nuget.org/packages/Scry.Server.MassTransit/) |
+| [Rebus](commands-rebus.md) | [Scry.Server.Rebus](https://nuget.org/packages/Scry.Server.Rebus/) |
+| [Wolverine](commands-wolverine.md) | [Scry.Server.Wolverine](https://nuget.org/packages/Scry.Server.Wolverine/) |
 
-<!-- snippet: sampleNServiceBusCommands -->
-<a id='snippet-sampleNServiceBusCommands'></a>
-```cs
-// RepriceOrder goes to the worker rather than to the in-process handler BackplaneHost
-// registered: a dispatcher's claim comes first. The endpoint's routing says where it goes,
-// and the worker's reply to this endpoint is what finishes it.
-_.UseNServiceBusCommands(_ => _.For<RepriceOrder>());
-```
-<sup><a href='/samples/Sample.NServiceBusServer/NServiceBusServerHost.cs#L26-L31' title='Snippet source file'>snippet source</a> | <a href='#snippet-sampleNServiceBusCommands' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
+Each package has the same three parts: an option on the server that claims commands, a handler on the server's bus that receives how each command ended, and a hook on the worker that reports it. The rest of this section applies to all four.
 
-<!-- snippet: useNServiceBusCommands -->
-<a id='snippet-useNServiceBusCommands'></a>
-```cs
-/// <summary>
-/// On a Scry server: sends the commands it claims over NServiceBus, through the host's
-/// <see cref="IMessageSession"/> and routed by the endpoint's own routing, and finishes each when
-/// the worker that handled it replies. Claims every command the endpoint knows as an NServiceBus
-/// <see cref="ICommand"/> by marker, and those <paramref name="configure"/> names — never the rest,
-/// which stay with their in-process handlers.
-/// </summary>
-/// <remarks>
-/// The endpoint has to be able to receive, since the reply comes back to it — and to this node, so
-/// each node is an endpoint of its own, as the change backplane already needs.
-/// </remarks>
-public static ScryOptions UseNServiceBusCommands(this ScryOptions options, Action<BusCommands>? configure = null)
-{
-    var claims = new BusCommands();
-    configure?.Invoke(claims);
-    options.AddDispatcher(_ => new NServiceBusDispatcher(_, claims));
-    return options;
-}
+A bus changes where a command is handled, not how it is checked. The server that receives the command binds it and runs every check first: the read-only switch, the caller-wide policy, the target, the [payload policy](commands.md#deciding-from-the-payload) and the [validators](commands.md#saying-what-was-wrong). Only a command that passes them all is accepted and handed to the bus, so a handler on a worker never sees a command its caller was not allowed to send. The worker receives the caller's name in a header but not the rest of the caller's identity, so a permission that depends on the payload belongs in a payload policy on the server.<!-- include: bus-commands. path: /docs/includes/bus-commands.include.md -->
 
-/// <summary>
-/// On an endpoint whose handlers handle commands a Scry server sends: replies to each with how it
-/// ended, once its handlers are done and through the message's own context — so the reply leaves
-/// only if the handlers' work is kept, and once for a message that was retried. A message that
-/// exhausts recoverability is answered as failed as it goes to the error queue.
-/// </summary>
-/// <remarks>
-/// Apart from <see cref="UseScryChanges"/>: a worker may reply without publishing changes, where the
-/// servers hear of what it saved some other way. A command's own target is re-asked on completion
-/// either way.
-/// </remarks>
-public static EndpointConfiguration UseScryCommands(this EndpointConfiguration configuration)
-{
-    var failed = new FailedCommands();
-    configuration.GetSettings().Set(failed);
-    configuration.EnableFeature<ScryCommandsFeature>();
-    configuration.Pipeline.Register(
-        new ScryCommandsBehavior(),
-        "Replies to each command a Scry server sent with how it ended.");
-    configuration.Recoverability().Failed(_ => _.OnMessageSentToErrorQueue(failed.Answer));
-    return configuration;
-}
+The server sends the command with two headers, `ScryCommandHeaders.CommandId` and `ScryCommandHeaders.Caller` (absent for an anonymous caller). The worker handles it, and the bus package on the worker reports how it ended to the node that sent it. The client sees the same outcome as it would for an in-process handler. The outcome usually arrives after the sync window has passed, so the client receives it through the streamed receipt described in [A command that takes longer](commands.md#a-command-that-takes-longer).
 
-/// <summary>
-/// What a handler of a command with a result answers with, sent back to the server in the reply.
-/// Serialized as the server's own results are, so it arrives as the client expects it.
-/// </summary>
-public static void SetScryResult(this IMessageHandlerContext context, object result)
-{
-    if (!context.Extensions.TryGet<CommandResult>(out var holder))
-    {
-        throw new InvalidOperationException(
-            "SetScryResult was called while handling a message no Scry server sent as a command, or on an endpoint without UseScryCommands.");
-    }
-
-    holder.Json = JsonSerializer.Serialize(result, result.GetType(), ScryJson.Options);
-}
-
-/// <summary>
-/// The same, with the rows the result was made from: where the server's disclosure audit is on,
-/// the receipt that carries the result is recorded as carrying them.
-/// </summary>
-public static void SetScryResult(this IMessageHandlerContext context, object result, params IEnumerable<ScryDisclosureRow> rows)
-{
-    context.SetScryResult(result);
-    context.Extensions.Get<CommandResult>().Rows = ScryDisclosureRow.Serialize(rows);
-}
-```
-<sup><a href='/src/Scry.Server.NServiceBus/ScryNServiceBusExtensions.cs#L56-L123' title='Snippet source file'>snippet source</a> | <a href='#snippet-useNServiceBusCommands' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-The worker's handler is an ordinary `IHandleMessages<T>`. The reply is sent through the message's own context, alongside the `ScryChanged` event. So it is sent only if the handler's work was kept (with the outbox, after the transaction commits), and only once for a retried message. When a message exhausts recoverability, its command is reported as failed as the message goes to the error queue.
-
-MassTransit, Rebus and Wolverine each have their own package. Each claims no commands until configured to, carries no change backplane, and follows the same pattern: an option on the server, a completion handler on the server's bus, and a hook on the worker.
-
-<!-- snippet: useMassTransitCommands -->
-<a id='snippet-useMassTransitCommands'></a>
-```cs
-/// <summary>
-/// On a Scry server: publishes the commands <paramref name="configure"/> names over MassTransit,
-/// with their id and caller as headers, and finishes each when its consumer says how it ended.
-/// Claims nothing until told, since nothing about a MassTransit message says it is one.
-/// </summary>
-/// <remarks>
-/// The server's bus needs <see cref="AddScryCommandCompletions"/>, which is what hears the answers.
-/// </remarks>
-public static ScryOptions UseMassTransitCommands(this ScryOptions options, Action<BusCommands>? configure = null)
-{
-    var claims = new BusCommands();
-    configure?.Invoke(claims);
-    options.AddDispatcher(_ => new MassTransitDispatcher(_, claims));
-    return options;
-}
-
-/// <summary>
-/// On the server's bus: the consumers that hear how each command ended — the completion a worker
-/// publishes when its consumer succeeds, and the fault MassTransit publishes once it has given up
-/// on one. On temporary endpoints of their own, so that every node receives every answer — only
-/// the node that dispatched a command holds it, and one queue shared between nodes would hand each
-/// answer to one of them.
-/// </summary>
-/// <remarks>
-/// A fault is how a failure is told, so a worker's bus must publish them, which it does unless
-/// told not to. One that does not leaves a failed command to be failed by the server's own
-/// retention, as "No completion was received", when <c>CommandRetention</c> has passed.
-/// </remarks>
-public static IBusRegistrationConfigurator AddScryCommandCompletions(this IBusRegistrationConfigurator configurator)
-{
-    configurator
-        .AddConsumer<MassTransitCommandCompletedConsumer>()
-        .Endpoint(_ => _.Temporary = true);
-    configurator
-        .AddConsumer<MassTransitCommandFaultConsumer>()
-        .Endpoint(_ => _.Temporary = true);
-    return configurator;
-}
-
-/// <summary>
-/// On a worker's bus: publishes that each command a Scry server sent succeeded, once its consumers
-/// are done. A failure is the fault MassTransit publishes once retries and redeliveries are spent,
-/// so a retry that recovers from a failed attempt completes the command.
-/// </summary>
-public static void UseScryCommands(this IBusFactoryConfigurator configurator, IRegistrationContext context) =>
-    configurator.UseConsumeFilter(typeof(ScryCommandFilter<>), context);
-
-/// <summary>
-/// What a consumer of a command with a result answers with, published back to the server with the
-/// completion. Serialized as the server's own results are, so it arrives as the client expects it.
-/// </summary>
-public static void SetScryResult(this ConsumeContext context, object result)
-{
-    if (!context.TryGetPayload<CommandResult>(out var holder))
-    {
-        throw new InvalidOperationException(
-            "SetScryResult was called while consuming a message no Scry server sent as a command, or on a bus without UseScryCommands.");
-    }
-
-    holder.Json = JsonSerializer.Serialize(result, result.GetType(), ScryJson.Options);
-}
-
-/// <summary>
-/// The same, with the rows the result was made from: where the server's disclosure audit is on,
-/// the receipt that carries the result is recorded as carrying them.
-/// </summary>
-public static void SetScryResult(this ConsumeContext context, object result, params IEnumerable<ScryDisclosureRow> rows)
-{
-    context.SetScryResult(result);
-    context.GetPayload<CommandResult>().Rows = ScryDisclosureRow.Serialize(rows);
-}
-```
-<sup><a href='/src/Scry.Server.MassTransit/ScryMassTransitExtensions.cs#L6-L78' title='Snippet source file'>snippet source</a> | <a href='#snippet-useMassTransitCommands' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-<!-- snippet: useRebusCommands -->
-<a id='snippet-useRebusCommands'></a>
-```cs
-/// <summary>
-/// On a Scry server: sends the commands <paramref name="configure"/> names over Rebus, with their id
-/// and caller as headers and routed by the bus's own routing, and finishes each when the reply to
-/// it arrives. Claims nothing until told, since nothing about a Rebus message says it is one.
-/// </summary>
-/// <remarks>
-/// The server's bus needs <see cref="RebusCommandCompletedHandler"/> registered as a handler, and
-/// an input queue of its own on each node, since that is where the reply comes back to.
-/// </remarks>
-public static ScryOptions UseRebusCommands(this ScryOptions options, Action<BusCommands>? configure = null)
-{
-    var claims = new BusCommands();
-    configure?.Invoke(claims);
-    options.AddDispatcher(_ => new RebusDispatcher(_, claims));
-    return options;
-}
-
-/// <summary>
-/// On a worker's bus: replies to each message a Scry server sent as a command with how it ended —
-/// once its handlers have returned, inside the message's own transaction, so the reply leaves only
-/// if their work is kept. A message that exhausts its delivery attempts is answered as failed as it
-/// goes to the error queue.
-/// </summary>
-public static OptionsConfigurer EnableScryCompletion(this OptionsConfigurer options)
-{
-    options.Register(_ => new CompletionSender(_.Get<ISerializer>(), _.Get<ITransport>(), _.Get<IMessageTypeNameConvention>()));
-    options.Decorate<IPipeline>(
-        _ => new PipelineStepInjector(_.Get<IPipeline>())
-            .OnReceive(new CompletionStep(_.Get<CompletionSender>()), PipelineRelativePosition.After, typeof(DispatchIncomingMessageStep)));
-    options.Decorate<IErrorHandler>(_ => new CompletionErrorHandler(_.Get<IErrorHandler>(), _.Get<CompletionSender>()));
-    return options;
-}
-
-/// <summary>
-/// What a handler of a command with a result answers with, sent back to the server in the reply.
-/// Serialized as the server's own results are, so it arrives as the client expects it.
-/// </summary>
-public static void SetScryResult(this IMessageContext context, object result)
-{
-    if (!context.Headers.ContainsKey(ScryCommandHeaders.CommandId))
-    {
-        throw new InvalidOperationException("SetScryResult was called while handling a message no Scry server sent as a command.");
-    }
-
-    var step = context.IncomingStepContext;
-    var holder = step.Load<CommandResult>();
-    if (holder is null)
-    {
-        holder = new();
-        step.Save(holder);
-    }
-
-    holder.Json = JsonSerializer.Serialize(result, result.GetType(), ScryJson.Options);
-}
-
-/// <summary>
-/// The same, with the rows the result was made from: where the server's disclosure audit is on,
-/// the receipt that carries the result is recorded as carrying them.
-/// </summary>
-public static void SetScryResult(this IMessageContext context, object result, params IEnumerable<ScryDisclosureRow> rows)
-{
-    context.SetScryResult(result);
-    context.IncomingStepContext.Load<CommandResult>().Rows = ScryDisclosureRow.Serialize(rows);
-}
-```
-<sup><a href='/src/Scry.Server.Rebus/ScryRebusExtensions.cs#L6-L71' title='Snippet source file'>snippet source</a> | <a href='#snippet-useRebusCommands' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-<!-- snippet: useWolverineCommands -->
-<a id='snippet-useWolverineCommands'></a>
-```cs
-/// <summary>
-/// On a Scry server: sends the commands <paramref name="configure"/> names over Wolverine, with
-/// their id and caller as headers and routed by the application's own routing, and finishes each
-/// when the response to it arrives. Claims nothing until told, since nothing about a Wolverine
-/// message says it is one.
-/// </summary>
-/// <remarks>
-/// The server's Wolverine options need <see cref="AddScryCommandCompletions"/>, which is what hears
-/// the responses.
-/// </remarks>
-public static ScryOptions UseWolverineCommands(this ScryOptions options, Action<BusCommands>? configure = null)
-{
-    var claims = new BusCommands();
-    configure?.Invoke(claims);
-    options.AddDispatcher(_ => new WolverineDispatcher(_, claims));
-    return options;
-}
-
-extension(WolverineOptions options)
-{
-    /// <summary>On the server's Wolverine options: the handler that hears how each command ended.</summary>
-    public WolverineOptions AddScryCommandCompletions()
-    {
-        options.Discovery.IncludeType(typeof(WolverineCommandCompletedHandler));
-        return options;
-    }
-
-    /// <summary>
-    /// On a worker's Wolverine options: responds to each message a Scry server sent as a command with
-    /// how it ended, once its handler has returned. For a message that ends in the error queue, add
-    /// <see cref="AndScryFailure"/> to the error policy that sends it there.
-    /// </summary>
-    public WolverineOptions UseScryCommands()
-    {
-        options.Policies.AddMiddleware(typeof(ScryCommandMiddleware), _ => _.MessageType != typeof(WolverineCommandCompleted));
-        return options;
-    }
-}
-
-/// <summary>
-/// On a worker's error policy, after <c>MoveToErrorQueue</c>: also answers the command whose
-/// message it is as failed, to the server waiting for it — which would otherwise hold it pending
-/// until it gave up on it.
-/// </summary>
-public static IAdditionalActions AndScryFailure(this IAdditionalActions actions) =>
-    actions.And(ScryCommandMiddleware.Failed, "Answers the Scry command whose message this is as failed.");
-
-/// <summary>
-/// What a handler of a command with a result answers with, sent back to the server in the
-/// response. Serialized as the server's own results are, so it arrives as the client expects it.
-/// </summary>
-public static void SetScryResult(this IMessageContext context, object result) =>
-    ScryCommandMiddleware.SetResult(Envelope(context), JsonSerializer.Serialize(result, result.GetType(), ScryJson.Options));
-
-/// <summary>
-/// The same, with the rows the result was made from: where the server's disclosure audit is on,
-/// the receipt that carries the result is recorded as carrying them.
-/// </summary>
-public static void SetScryResult(this IMessageContext context, object result, params IEnumerable<ScryDisclosureRow> rows) =>
-    ScryCommandMiddleware.SetResult(
-        Envelope(context),
-        JsonSerializer.Serialize(result, result.GetType(), ScryJson.Options),
-        ScryDisclosureRow.Serialize(rows));
-```
-<sup><a href='/src/Scry.Server.Wolverine/ScryWolverineExtensions.cs#L6-L70' title='Snippet source file'>snippet source</a> | <a href='#snippet-useWolverineCommands' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-With one of these packages, a worker's writes reach live queries through the target notification on completion, a change probe, or the poll.
+- `For<T>()` claims one command for the bus, and `ForAll()` claims every command. A command that no dispatcher claims stays with its in-process handler. A command that two dispatchers claim stops the server from starting.
+- A handler of a command with a result returns it with `SetScryResult(result)`. When the [disclosure audit](disclosure-audit.md) is on, `SetScryResult(result, rows)` also names the rows the result was made from, and the receipt carrying the result is recorded as carrying them.
+- A handler on a worker cannot report errors to the sender the way an in-process handler can. A handler that throws is retried, and a command whose message runs out of retries fails with the fixed message `Command execution failed.`
+- Nothing orders commands carried over a bus.
+- The reply goes back to the node that sent the command, because only that node holds the command's outcome. So each node needs an address of its own on the bus.
+- A worker's writes reach live queries when the server reports a targeted command's target as changed on completion, through a change probe, or through the poll. A worker on NServiceBus can also publish its changes, as described in [Writes made by another process](live-queries.md#writes-made-by-another-process). The outcome and the live query's next result can arrive in either order, so a screen takes its status from the outcome and its rows from the live query.<!-- endInclude -->
 
 
 ## Hosting without HTTP

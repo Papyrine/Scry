@@ -61,4 +61,4 @@ The server validates, authorizes and binds the command as it would for an in-pro
 
 By default the server claims every command that implements the NServiceBus `ICommand` marker interface, plus those named with `For<T>()` (or all of them with `ForAll()`). Every other command stays with its in-process handler. The reply comes back to the endpoint that sent the command, so each node needs its own endpoint, as for the backplane, or `MakeInstanceUniquelyAddressable`.
 
-Docs: [Live queries](https://github.com/Papyrine/Scry/blob/main/docs/live-queries.md) · [Commands](https://github.com/Papyrine/Scry/blob/main/docs/commands.md)
+Docs: [Live queries](https://github.com/Papyrine/Scry/blob/main/docs/live-queries.md) · [Commands over NServiceBus](https://github.com/Papyrine/Scry/blob/main/docs/commands-nservicebus.md)

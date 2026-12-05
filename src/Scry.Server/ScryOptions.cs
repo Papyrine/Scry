@@ -428,8 +428,7 @@ public sealed class ScryOptions(Type contextType)
     /// </para>
     /// <para>
     /// The token invalidates every query at once — anything written moves it, so one write empties the
-    /// whole cache. That is the right default and the reason this suits a read-heavy database and does
-    /// not suit a write-heavy one.
+    /// whole cache. That is why this suits a read-heavy database and not a write-heavy one.
     /// </para>
     /// </remarks>
     public Func<HttpContext, Cancel, ValueTask<string?>>? QueryFreshness { get; set; }

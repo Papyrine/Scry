@@ -6,6 +6,8 @@ Most alternatives are broader than that, because they solve a harder problem: ma
 
 Read [Intended use](../readme.md#intended-use) first. If those assumptions do not hold, most of what follows comes down to "use something else".
 
+A UI that renders on the server, such as Blazor Server, MVC or Razor Pages, is outside those assumptions. Its code can query the `DbContext` with LINQ directly, because no query crosses a boundary, but the server then does all the rendering. See [No boundary at all](#no-boundary-at-all-blazor-server-mvc-razor-pages).
+
 
 ## By type
 
@@ -19,7 +21,7 @@ Ways for a client to query a server differ on two axes.
 **How many type systems describe the data:**
 
 - **Two.** A contract or schema sits between the sides: a proto file, a schema definition language, published metadata, or a pair of DTOs. The server's types are mapped onto it and the client's types are generated from it. A change has to be carried through both mappings, and a mismatch shows up at run time.
-- **One.** The client's types are derived from the server's, with nothing in between. A renamed member on the server is a compile error in the client.
+- **One.** The client's types are derived from the server's, with nothing in between. A renamed member on the server is a compile error in the client. Scry's C# client works this way. Its TypeScript client is generated from a description of the model instead, but that description is produced from the model itself, so nothing between the two sides is written or mapped by hand.
 
 | | Query shaped on the server | Query shaped on the client |
 | --- | --- | --- |
@@ -30,7 +32,7 @@ Scry is in the cell where the query is written on the client and checked by the 
 
 | Approach | Examples | Query written in | Client types come from | A wrong query fails |
 | --- | --- | --- | --- | --- |
-| **Scry** | | the host language, in the UI's own files | the server model dll, read by path at build time | at compile time, in the UI |
+| **Scry** | | the host language, in the UI's own files | the server model dll, read by path at build time (C#), or a description produced from it (TypeScript) | at compile time, in the UI |
 | An endpoint per use case | Web API, minimal APIs, gRPC | nothing — the endpoint *is* the query | hand-written DTOs, or codegen from a contract | on the server; the client only names the endpoint |
 | A query language of its own | GraphQL | a second language, sent as a document | codegen from the schema | at run time, unless tooling is taught the language |
 | Query options in the URL | OData | URL text | codegen from published metadata, or untyped | at run time |
@@ -49,9 +51,9 @@ Two more approaches are not in the table:
 
 | | Scry | GraphQL | OData | Hand-written endpoints | gRPC |
 | --- | --- | --- | --- | --- | --- |
-| Query language | C# LINQ | GraphQL documents against an SDL schema | `$filter`/`$select`/`$expand` in a URL | none — the endpoint *is* the query | none — the method *is* the query |
-| Client types come from | the server model dll, read by path at build time | schema introspection + codegen (StrawberryShake, ZeroQL, GraphQL Code Generator) | `$metadata` + connected-service codegen, or untyped | hand-written DTOs, or OpenAPI codegen | `.proto` codegen |
-| Type systems to keep in sync | one (C#) | two (C# ↔ SDL) | two (C# ↔ EDM) | two (server DTO ↔ client DTO) | two (C# ↔ proto) |
+| Query language | C# LINQ, or the same operators in TypeScript | GraphQL documents against an SDL schema | `$filter`/`$select`/`$expand` in a URL | none — the endpoint *is* the query | none — the method *is* the query |
+| Client types come from | the server model dll, read by path at build time (C#), or a description produced from it (TypeScript) | schema introspection + codegen (StrawberryShake, ZeroQL, GraphQL Code Generator) | `$metadata` + connected-service codegen, or untyped | hand-written DTOs, or OpenAPI codegen | `.proto` codegen |
+| Type systems to keep in sync | one (C#), or two for a TypeScript client (C# ↔ TypeScript), with the TypeScript side generated | two (C# ↔ SDL) | two (C# ↔ EDM) | two (server DTO ↔ client DTO) | two (C# ↔ proto) |
 | New query shape for a new screen | client-only | free if the fields exist, else a new field + resolver | free if the option is enabled | new endpoint + DTO + test + deploy | new method + messages |
 | Exposure default | deny — opt in per type and member | the schema is the allow-list, by construction | the convention model builder exposes every property of a registered entity set | whatever the DTO carries | whatever the message carries |
 | Reads / writes | queries, once or [live](live-queries.md); writes as [commands](commands.md) | queries, mutations, subscriptions | full CRUD | anything | anything |
@@ -60,12 +62,14 @@ Two more approaches are not in the table:
 | Per-field resolution | none — one translated EF query | resolver per field; needs DataLoader to avoid N+1 | none — one translated query | none | none |
 | Cost control | fixed shape limits (page size, depth, pipeline length, `IN` values) | depth + complexity analysis, persisted queries | `[EnableQuery]` / `ODataQuerySettings` limits | inherent — the shape is fixed | inherent |
 
-The most important row is **type systems to keep in sync**. Everything else on this page follows from Scry having only one, and from that one being the language the UI is already written in.
+The most important row is **type systems to keep in sync**. Everything else on this page follows from Scry having only one, and from that one being the language the UI is already written in. A TypeScript client has a second one, but it is generated from the model, so nobody keeps the two in sync by hand.
 
 
 ## The same query, five ways
 
-Active employees, ordered by name, with the manager and department names:
+Active employees, ordered by name, with their status and the names of their manager and department.
+
+Scry in C#, from the Blazor client in the [sample](sample.md). `Query` is the entry point the source generator writes for the model, and `EmployeeRow` is a record the page declares:
 
 <!-- snippet: clientQuery -->
 <a id='snippet-clientQuery'></a>
@@ -78,6 +82,26 @@ employees = await Query
     .ToListAsync();
 ```
 <sup><a href='/samples/Sample.WebClient/Pages/Index.razor.cs#L82-L89' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientQuery' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Scry in TypeScript, from the [TypeScript client](typescript.md). `scry` is the client that `createScry` makes from the generated model, and each row's type is inferred from the projection:
+
+<!-- snippet: typescriptClientQuery -->
+<a id='snippet-typescriptClientQuery'></a>
+```ts
+const employees = await scry.employee
+    .where(_ => _.active)
+    .orderBy(_ => _.name)
+    .select(_ => (
+        {
+          name: _.name,
+          status: _.status,
+          manager: _.manager.name,
+          department: _.department.name
+        }))
+    .toList();
+```
+<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L54-L66' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptClientQuery' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 GraphQL, with Hot Chocolate's filtering and sorting conventions:
@@ -115,7 +139,7 @@ gRPC works the same way, with a generated request message as well:
 rpc ListActiveEmployees (ListActiveEmployeesRequest) returns (EmployeeList);
 ```
 
-The first three shape the query on the client. Only the first is checked by the C# compiler before it can be sent, and only the first uses member names *generated* from the server rather than names the client typed out.
+Scry, GraphQL and OData shape the query on the client. Only Scry's query is checked by the UI's own compiler, C# or TypeScript, before it can be sent, and only Scry's uses member names *generated* from the server rather than names the client typed out.
 
 
 ## GraphQL
@@ -124,8 +148,8 @@ GraphQL overlaps the most with Scry, and is the most common alternative. Both le
 
 Where they differ:
 
-- **One type system, not two.** GraphQL's SDL is a second type system that has to be mapped to and from C#, with a second codegen step on the client. Scry's client types are generated from the model dll itself, so a renamed property is a **compile error** in the UI rather than a "field not found" at runtime. See [Source generator](source-generator.md).
-- **The query language is the host language.** The UI's queries are LINQ, written in the UI's own files, with IntelliSense and refactoring support at no extra cost. GraphQL documents are strings that tooling has to be taught to understand.
+- **One type system, not two.** GraphQL's SDL is a second type system that has to be mapped to and from C#, with a second codegen step on the client. Scry's client types are generated from the model dll itself, so a renamed property is a **compile error** in the UI rather than a "field not found" at runtime. See [Source generator](source-generator.md). A TypeScript client does have a second type system, but it is generated from the model too, so once the client is regenerated the rename is a compile error there as well. The [Vite plugin](typescript.md#with-vite) regenerates it on every build.
+- **The query language is the host language.** The UI's queries are LINQ, written in the UI's own files, with IntelliSense and refactoring support at no extra cost. A TypeScript client writes the same operators in TypeScript, with comparisons as functions such as `eq` and `and`, and the TypeScript compiler checks them. GraphQL documents are strings that tooling has to be taught to understand.
 - **Nothing to resolve.** Resolvers per field are what let GraphQL federate, and also what make DataLoader necessary. Scry's pipeline is one translated EF query, so there is no resolver layer to cause N+1 queries.
 - **Commands, not mutations; one model.** A GraphQL mutation is a field that writes and then returns a selection. A Scry write is a [command](commands.md): a class the model declares, validated and authorized on the server, which returns an outcome and no selection. What it wrote reaches the screen through the queries that read it. GraphQL has federation and stitching across back ends, and Scry does not. A GraphQL subscription is an event stream the server defines, and Scry has no counterpart to it. What Scry has instead is a [live query](live-queries.md): any query the client can write, answered again when its answer changes.
 - **Evolution.** GraphQL is built to be a long-lived contract for consumers that the publishing team does not deploy: deprecate, never break. Scry assumes client and server ship together. Instead, it sends a [schema stamp](schema-versioning.md) so that a *stale* client is detected rather than tolerated.
@@ -139,9 +163,9 @@ OData is the closest in mechanism: it is the other "LINQ over the wire" answer. 
 
 Where they differ:
 
-- **A URL string versus a captured expression tree.** OData queries are written as text, by hand or by a query builder, and fail at runtime when they are wrong. Scry's LINQ is compiled first. OData's connected-service codegen does generate typed entities from `$metadata`, but the client library still assembles and translates the filter at run time.
+- **A URL string versus a captured expression tree.** OData queries are written as text, by hand or by a query builder, and fail at runtime when they are wrong. A Scry query is compiled first, as C# or as TypeScript. OData's connected-service codegen does generate typed entities from `$metadata`, but the client library still assembles and translates the filter at run time.
 - **Exposure runs the other way.** `ODataConventionModelBuilder.EntitySet<T>()` exposes every property of the registered type, and narrowing starts from there. Scry's model is default-deny: a type is invisible without `[Queryable]`, and a member is invisible with `[QueryIgnore]`. See [Annotations](annotations.md) and [Security](security.md).
-- **Result shape.** `$select`/`$expand` produce dynamic property bags that are awkward to consume in typed C#. Scry projects into the type the client's `Select` named.
+- **Result shape.** `$select`/`$expand` produce dynamic property bags that are awkward to consume in typed C#. Scry projects into the type the client's `Select` named, and a TypeScript client infers the row's type from its projection.
 - **Surface size.** OData is a large standard: `$apply`, `$compute`, `$batch`, functions and actions, delta links. Scry's vocabulary is deliberately small and closed, so that every node can be individually validated and rebound. [LINQ coverage](linq-coverage.md) is a short page on purpose.
 
 **Choose OData when** clients are cross-language, the URL contract itself is a deliverable, the ecosystem tooling that consumes OData feeds matters (Power BI, Excel Power Query), or writes are in scope.
@@ -149,7 +173,7 @@ Where they differ:
 
 ## Hand-written endpoints (Web API, minimal APIs, BFF)
 
-Hand-written endpoints are still the default, and for a public API usually the correct one. The contract is explicit, readable in one file, and trivially auditable.
+Hand-written endpoints are what the ASP.NET Core Web API template creates, and for a public API they are usually the correct choice. The contract is explicit, readable in one file, and trivially auditable.
 
 The cost is one endpoint, one DTO, one test and one deploy per screen, and it lands exactly where a UI changes fastest. The symptoms are familiar: over-fetching because the DTO serves three callers, under-fetching that turns into a second round trip, and a slow build-up of `?includeDepartment=true&sort=name&status=…` until the endpoint has grown a query language nobody designed.
 
@@ -189,14 +213,14 @@ Scry is this design carried to completion. The criteria language is [generated, 
 
 These tools derive an API directly from the database schema and express authorization in the database, through row-level security or the tool's own policy engine. There is nothing to write on the server at all.
 
-The differences are structural. The source of truth is the database rather than the C# model, authorization lives outside the application and is versioned separately from it, and the client uses GraphQL or REST rather than C#. Scry keeps the allow-list ([annotations](annotations.md)) and the row filters ([`IReturnablePolicy<T>`](policies.md)) in the same codebase and the same commit as the model they protect.
+The differences are structural. The source of truth is the database rather than the C# model, authorization lives outside the application and is versioned separately from it, and the client sends GraphQL or REST requests rather than C# or TypeScript queries. Scry keeps the allow-list ([annotations](annotations.md)) and the row filters ([`IReturnablePolicy<T>`](policies.md)) in the same codebase and the same commit as the model they protect.
 
 **Choose them when** no back-end code is wanted at all, or authorization is already expressed as row-level security in the database.
 
 
 ## No boundary at all (Blazor Server, MVC, Razor Pages)
 
-If the UI runs on the server, none of this is needed. Inject the `DbContext` and write LINQ directly. There is no capture, no serialization and no validation, because there is no hostile boundary to cross.
+If the UI runs on the server, none of this is needed. Inject the `DbContext` and write LINQ directly. There is no capture, no serialization and no validation, because there is no hostile boundary to cross. In exchange, the server renders every page and handles every interaction. Blazor Server also holds a circuit for each open tab, with its memory and a SignalR connection, and every click waits on a round trip to the server.
 
 Scry exists because an attacker controls any client that runs outside the server's process: a browser tab, a desktop app, a service. If Blazor Server is still an option, it is the cheaper answer to the query problem, and the comparison worth making is Blazor Server versus WASM, not Scry versus anything else.
 
@@ -204,6 +228,8 @@ Scry exists because an attacker controls any client that runs outside the server
 ## A note on tRPC
 
 tRPC, from the TypeScript world, is the closest relative. It has one language on both sides, client types **derived** from the server rather than declared twice, and no schema language in between. Scry differs in what the client sends: a *query* that the server validates and translates, rather than a call to a named procedure. But the motivation is the same, and so is the constraint that makes it work: both ends are one team's code, shipped together.
+
+For a TypeScript front end, the two are real alternatives, and the back end decides between them. tRPC needs a server written in TypeScript. Scry needs a .NET server with an EF Core model.
 
 
 ## When Scry is the wrong choice
@@ -221,4 +247,4 @@ tRPC, from the TypeScript world, is the closest relative. It has one language on
 
 Scry is not a smaller GraphQL or a typed OData. It is a narrower design and a deliberate trade. It gives up reach beyond .NET and TypeScript, writes other than [commands](commands.md), and public-contract stability. In return, for a C# client the query language, the client types and the server model collapse into a single C# type system, and a TypeScript client gets types generated from the same model. Either way, a default-deny allow-list is enforced at runtime.
 
-The trade pays off for a .NET or TypeScript client talking to its own back end, built by one team and deployed together: a Blazor WASM front end, a WPF or Windows Forms app, a console tool, or another service. Outside that case, one of the alternatives above is the better tool.
+The trade pays off for a .NET or TypeScript client talking to its own back end, built by one team and deployed together: a Blazor WASM or TypeScript front end, a WPF or Windows Forms app, a console tool, or another service. Outside that case, one of the alternatives above is the better tool.

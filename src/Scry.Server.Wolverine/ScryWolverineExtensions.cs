@@ -3,7 +3,6 @@ namespace Scry;
 /// <summary>Wires Wolverine up as what carries commands from Scry servers to the handlers that handle them.</summary>
 public static class ScryWolverineExtensions
 {
-    // begin-snippet: useWolverineCommands
     /// <summary>
     /// On a Scry server: sends the commands <paramref name="configure"/> names over Wolverine, with
     /// their id and caller as headers and routed by the application's own routing, and finishes each
@@ -67,7 +66,6 @@ public static class ScryWolverineExtensions
             Envelope(context),
             JsonSerializer.Serialize(result, result.GetType(), ScryJson.Options),
             ScryDisclosureRow.Serialize(rows));
-    // end-snippet
 
     static Envelope Envelope(IMessageContext context)
     {
