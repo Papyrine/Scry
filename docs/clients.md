@@ -54,7 +54,7 @@ The generated `ScryQuery` takes a `ScryClient` in its constructor, so no contain
 
 ### Through IHttpClientFactory
 
-An app that already has a container should register a named `HttpClient` for Scry. This keeps Scry's base address and any
+An app that uses a container should register a named `HttpClient` for Scry. This keeps Scry's base address and any
 handlers added to it (an auth `DelegatingHandler`, a retry policy, the [304 cache handler](caching.md)) separate from every
 other call the app makes:
 
