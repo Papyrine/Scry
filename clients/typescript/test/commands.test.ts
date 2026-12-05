@@ -122,6 +122,33 @@ test("a command the handler failed is an outcome carrying the reason the server 
   assert.equal(outcome.status, "Failed");
   assert.equal(outcome.status === "Failed" && outcome.error, "The rota is locked this week.");
   assert.throws(() => resultOf(outcome), (error: unknown) => error instanceof ScryCommandFailedError && error.outcome === outcome);
+  assert.deepEqual(outcome.status === "Failed" && outcome.errors, []);
+});
+
+test("a command that failed saying what was wrong carries each error, by the member this client writes", async () => {
+  const { commands } = client(() => answer("A command that failed, saying what was wrong"));
+
+  const outcome = await commands.send.createShift({ day: "2026-03-04", name: "Evening", perks: ["Gym", "None"] });
+
+  assert.equal(outcome.status, "Failed");
+  assert.equal(outcome.status === "Failed" && outcome.error, "Not booked.");
+  assert.deepEqual(outcome.status === "Failed" && outcome.errors, [
+    { message: "'None' cannot be listed beside other perks.", member: "perks", index: 1 },
+    { message: "That name is kept for the night roster.", member: "name" },
+    { message: "Shifts are booked through the rota this week." }
+  ]);
+});
+
+test("a payload breaking the command's own rules is a failed outcome carrying its errors, not a refusal", async () => {
+  const { commands } = client(() => answer("A command whose payload breaks its rules"));
+
+  const outcome = await commands.send.createShift({ day: "2026-03-04", name: "", perks: [] });
+
+  assert.equal(outcome.status, "Failed");
+  assert.match(outcome.status === "Failed" ? outcome.error : "", /^The payload of command 'CreateShift' is not valid: /);
+  assert.deepEqual(outcome.status === "Failed" && outcome.errors, [
+    { message: "The field Name must be a string with a minimum length of 1 and a maximum length of 40.", member: "name" }
+  ]);
 });
 
 test("a command the server would not accept throws, as a refused query does", async () => {

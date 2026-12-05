@@ -6,7 +6,7 @@
 // server would not accept never ran, so sending it throws, as a query the server refuses does. The
 // same rules as the C# client's ScryClient.Commands.
 
-import { CommandRequest, CommandStatus as ReceiptStatus } from "../wire.ts";
+import { CommandRequest, CommandStatus as ReceiptStatus, type CommandError } from "../wire.ts";
 import type { CommandInfo } from "../runtime/schema.ts";
 import type * as scry from "../runtime/types.ts";
 import { camelCase } from "../runtime/naming.ts";
@@ -14,7 +14,7 @@ import { ScryNotServedError, ScryPermissionError, ScryRequestError, ScryWireErro
 import { serializeCommand } from "../request/json.ts";
 import { parseJson, type Json } from "../response/json.ts";
 import { Decoder, valuePlan, type Plan, type PlanMember } from "../response/decode.ts";
-import { isObject } from "../response/refusal.ts";
+import { commandErrorsIn, isObject } from "../response/refusal.ts";
 import { backoff, wait, type RetryPolicy } from "../query/live.ts";
 import { clientOf, type Answer, type ClientState, type Transport } from "../query/query.ts";
 import type { Plain } from "../query/operators.ts";
@@ -42,12 +42,27 @@ export interface CompletedOutcome<R> extends Sent<R> {
 }
 
 /**
- * Accepted and then not done: the handler refused or failed, or the target was gone by the time the
- * command arrived. The reason is the one the server chose to show.
+ * Not done: the handler refused or failed, the target was gone by the time the command arrived, or the
+ * payload broke the command's own rules and nothing ran. The reason is the one the server chose to show.
  */
 export interface FailedOutcome<R> extends Sent<R> {
   readonly status: "Failed";
+  /** Everything that was wrong, in one message: shown where nothing finer is. */
   readonly error: string;
+  /** What was wrong, error by error, where the server said: empty where `error` says all there is. */
+  readonly errors: readonly OutcomeError[];
+}
+
+/**
+ * One thing wrong with a command, for a form to show beside the field it is about, or above them all
+ * where it is about none.
+ */
+export interface OutcomeError {
+  readonly message: string;
+  /** The payload member it is about, by the name the payload is written with here: `name`, not `Name`. */
+  readonly member?: string;
+  /** The element of a list member it is about, counted from zero. */
+  readonly index?: number;
 }
 
 /**
@@ -163,6 +178,7 @@ interface Receipt {
   readonly status: (typeof ReceiptStatus)[number];
   readonly result: Json | undefined;
   readonly error: string | undefined;
+  readonly errors: readonly CommandError[] | undefined;
 }
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
@@ -346,9 +362,10 @@ export class ScryCommands<C> {
       // A target that was not there when the command arrived is a race lost to whoever removed it, and
       // one the server refused with a reason a race lost to whoever changed it: an outcome to show, where
       // every other failure before an answer is a refusal of the request itself.
+      // A payload breaking the command's own rules is what a person typed, with errors saying which field.
       if (error instanceof ScryRequestError &&
-          (error.code === "NotFound" || error.code === "Refused")) {
-        return final(request, { status: "Failed", error: error.message });
+          (error.code === "NotFound" || error.code === "Refused" || error.code === "InvalidPayload")) {
+        return final(request, { status: "Failed", error: error.message, errors: outcomeErrors(request.info, error.errors) });
       }
 
       // What this caller may do has moved since it was last read, or the button would not have been
@@ -494,7 +511,7 @@ export class ScryCommands<C> {
       error = json["error"];
     }
 
-    return { status: json["status"] as Receipt["status"], result: json["result"], error };
+    return { status: json["status"] as Receipt["status"], result: json["result"], error, errors: commandErrorsIn(json["errors"]) };
   }
 
   #finished(request: Request, receipt: Receipt): FinalOutcome<unknown> {
@@ -502,7 +519,7 @@ export class ScryCommands<C> {
       return final(request, { status: "Completed", result: this.#result(request.info, receipt.result) });
     }
 
-    return final(request, { status: "Failed", error: receipt.error ?? "The command failed." });
+    return final(request, { status: "Failed", error: receipt.error ?? "The command failed.", errors: outcomeErrors(request.info, receipt.errors) });
   }
 
   // Read as the description says the result is, a member the server left out as null.
@@ -722,7 +739,27 @@ function done(receipts: AsyncIterator<unknown> | undefined): void {
 
 type Decided =
   | { readonly status: "Completed"; readonly result: unknown }
-  | { readonly status: "Failed" | "Unknown"; readonly error: string };
+  | { readonly status: "Failed"; readonly error: string; readonly errors: readonly OutcomeError[] }
+  | { readonly status: "Unknown"; readonly error: string };
+
+// Each error's member by the name this client writes the payload with, found in the description by the
+// server's name; one the description does not have, from a server newer than the client, keeps the
+// server's.
+function outcomeErrors(info: CommandInfo, errors: readonly CommandError[] | undefined): readonly OutcomeError[] {
+  if (errors === undefined) {
+    return [];
+  }
+
+  return errors.map(_ => {
+    const member = _.member;
+    if (member === undefined) {
+      return _;
+    }
+
+    const key = Object.entries(info.payload).find(([, payload]) => payload.name === member)?.[0] ?? member;
+    return { ..._, member: key };
+  });
+}
 
 function final(request: Request, decided: Decided): FinalOutcome<unknown> {
   const outcome = { command: request.info.name, id: request.id, ...decided } as Mutable<FinalOutcome<unknown>>;

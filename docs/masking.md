@@ -16,7 +16,7 @@ public decimal Rate { get; set; }
 [Masked(typeof(PayPolicy))]
 public string? BankAccount { get; set; }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L202-L208' title='Snippet source file'>snippet source</a> | <a href='#snippet-maskedMembers' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L203-L209' title='Snippet source file'>snippet source</a> | <a href='#snippet-maskedMembers' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Any member a query reads can be masked: a value, a reference, a navigation, a collection of rows, or a collection of values. What each reads as where it is hidden:
@@ -66,7 +66,7 @@ public sealed class PayPolicy :
     }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L351-L368' title='Snippet source file'>snippet source</a> | <a href='#snippet-maskPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L352-L369' title='Snippet source file'>snippet source</a> | <a href='#snippet-maskPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The policy is asked once per call, with the caller's [context](policies.md#writing-a-policy), however many members it decides and however many rows the query reads. A rule about the caller alone answers `_ => true` or `_ => false`. A rule about the row reads its columns. A rule that needs another table reads it through a set captured from `context.Db`, which the database answers as a subquery. Every value the expression captures is bound as a parameter, so two callers share one statement and no caller's grant is spelled into the SQL.

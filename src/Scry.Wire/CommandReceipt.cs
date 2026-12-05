@@ -25,6 +25,13 @@ public sealed record CommandReceipt(int Version, Guid Id, CommandStatus Status)
     /// </summary>
     public string? Error { get; init; }
 
+    /// <summary>
+    /// What a failed command's handler said was wrong, one error at a time, each naming the payload
+    /// member it is about where it is about one. Null where it said nothing more than
+    /// <see cref="Error"/>, which still says all of it.
+    /// </summary>
+    public IReadOnlyList<CommandError>? Errors { get; init; }
+
     /// <summary>The server's schema stamp, as every response carries it.</summary>
     public string? Stamp { get; init; }
 }

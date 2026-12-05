@@ -957,18 +957,25 @@ public sealed record CommandReceipt(int Version, Guid Id, CommandStatus Status)
     /// </summary>
     public string? Error { get; init; }
 
+    /// <summary>
+    /// What a failed command's handler said was wrong, one error at a time, each naming the payload
+    /// member it is about where it is about one. Null where it said nothing more than
+    /// <see cref="Error"/>, which still says all of it.
+    /// </summary>
+    public IReadOnlyList<CommandError>? Errors { get; init; }
+
     /// <summary>The server's schema stamp, as every response carries it.</summary>
     public string? Stamp { get; init; }
 }
 ```
-<sup><a href='/src/Scry.Wire/CommandReceipt.cs#L12-L31' title='Snippet source file'>snippet source</a> | <a href='#snippet-wireCommandReceipt' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Wire/CommandReceipt.cs#L12-L38' title='Snippet source file'>snippet source</a> | <a href='#snippet-wireCommandReceipt' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 | `status` | Means |
 | --- | --- |
 | `Pending` | Accepted and still being handled. The outcome follows. |
 | `Completed` | Handled. For a command that has a result, `result` contains what the handler returned. |
-| `Failed` | Accepted, then not completed. `error` contains the handler's own message if it provided one, and otherwise a fixed text. |
+| `Failed` | Accepted, then not completed. `error` contains the handler's own message if it provided one, and otherwise a fixed text. `errors`, where the handler gave some, lists what was wrong one `CommandError` at a time (see [Saying what was wrong](commands.md#saying-what-was-wrong)). |
 
 If a command completes or fails within the server's sync window, the response is its final receipt, as `application/json`. Otherwise the response is `200 text/event-stream`, framed like a [live query's](#live-queries) events: a `result` event whose data is the `Pending` receipt, sent at once; a `result` whose data is the final receipt, sent when the command finishes; then the end of the stream. `ping` and `end` work as they do for a live query. There is no event `id` and no `Last-Event-ID`: requesting the command again returns the current receipt, which is already idempotent. A stream that closes before the final receipt, with neither `error` nor `end`, was cut off.
 
@@ -981,6 +988,7 @@ Every reason to refuse a command is checked before the response is committed, so
 | Status | `code` | For |
 | --- | --- | --- |
 | `400` | `WireFormat`, `Validation`, `StaleClient` | A body that cannot be read, an unknown command, a payload that does not bind |
+| `400` | `InvalidPayload` | A payload that breaks the command's DataAnnotations or a validator's rules. The body's `errors` lists each `CommandError`, naming the payload member it is about by the command class's property name, where it names one. Over a hub the `error` marker carries the same `errors` |
 | `403` | `Forbidden` | A caller the command's policy refuses outright |
 | `404` | `NotFound` | A target that is absent, hidden, or refused by the command's row policy — one answer for all three |
 | `413` | `PayloadTooLarge` | A body past `MaxCommandBytes` |

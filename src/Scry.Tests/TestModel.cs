@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using System.ComponentModel.DataAnnotations;
+using Microsoft.EntityFrameworkCore;
 
 // begin-snippet: previousNamesEnumValue
 public enum Status
@@ -937,13 +938,54 @@ public sealed partial class CloseShiftPolicy :
 }
 
 /// <summary>An untargeted command answering with a result, carrying an enum list and a date.</summary>
+// begin-snippet: commandDataAnnotations
 [Command(Result = typeof(ShiftCreated), Policy = typeof(CreateShiftPolicy))]
 public class CreateShift
 {
+    [StringLength(40, MinimumLength = 1)]
     public string Name { get; set; } = "";
+
     public Date Day { get; set; }
     public List<Perks> Perks { get; set; } = [];
 }
+// end-snippet
+
+/// <summary>
+/// What a person booking a shift can get wrong that the class's DataAnnotations cannot say: registered
+/// by the tests that exercise it.
+/// </summary>
+// begin-snippet: commandValidator
+public sealed class CreateShiftValidator :
+    ICommandValidator<CreateShift>
+{
+    public async ValueTask Validate(CreateShift command, ScryCommandErrors<CreateShift> errors, ScryPolicyContext context, Cancel cancel)
+    {
+        if (command.Day.DayOfWeek == DayOfWeek.Sunday)
+        {
+            errors.Add(_ => _.Day, "No shift is worked on a Sunday.");
+        }
+
+        for (var index = 0; index < command.Perks.Count; index++)
+        {
+            if (command.Perks[index] == Perks.None &&
+                command.Perks.Count > 1)
+            {
+                errors.Add(_ => _.Perks, index, "'None' cannot be listed beside other perks.");
+            }
+        }
+
+        var day = command.Day;
+        var full = await EntityFrameworkQueryableExtensions.CountAsync(
+            context.Db.Set<Shift>(),
+            _ => _.Day == day,
+            cancel) >= 3;
+        if (full)
+        {
+            errors.Add("That day already has every shift it can take.");
+        }
+    }
+}
+// end-snippet
 
 /// <summary>
 /// Decides from the payload alone, reading the database: a shift may not take a name another already

@@ -268,6 +268,11 @@ public sealed partial class ScryProcessor
             {
                 EnsureResolvable(services, policy, "Command policy", command.Name);
             }
+
+            foreach (var validator in command.Validators)
+            {
+                EnsureResolvable(services, validator, "Command validator", command.Name);
+            }
         }
 
         foreach (var capability in schema.Capabilities)

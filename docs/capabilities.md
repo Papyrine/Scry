@@ -27,7 +27,7 @@ public sealed class ViewArchivePolicy :
     }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L304-L321' title='Snippet source file'>snippet source</a> | <a href='#snippet-untargetedCapability' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L305-L322' title='Snippet source file'>snippet source</a> | <a href='#snippet-untargetedCapability' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A targeted capability names the queryable entity it is about, and is decided row by row:
@@ -38,7 +38,7 @@ A targeted capability names the queryable entity it is about, and is decided row
 [Capability(typeof(Board), Policy = typeof(PinPolicy))]
 public class Pin;
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L323-L326' title='Snippet source file'>snippet source</a> | <a href='#snippet-targetedCapability' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L324-L327' title='Snippet source file'>snippet source</a> | <a href='#snippet-targetedCapability' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 - **`Name`** overrides the name a client reads it by, which is the class name by default.
@@ -111,7 +111,7 @@ public sealed class PinPolicy :
                 : null;
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L328-L349' title='Snippet source file'>snippet source</a> | <a href='#snippet-targetedCapabilityPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L329-L350' title='Snippet source file'>snippet source</a> | <a href='#snippet-targetedCapabilityPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The policy is resolved from the request's services where it was registered, and constructed otherwise. It is asked once per call, however many rows read it. `RefuseRow` is asked only where `Refuse` answered null: a caller refused outright is refused on every row, for that reason.

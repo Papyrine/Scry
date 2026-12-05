@@ -269,6 +269,59 @@ public class CommandClientTests
         }
     }
 
+    // What a person typed broke the command's rules: an outcome to show beside the form's fields, not a
+    // refusal for a developer, and nothing ran.
+    [Test]
+    public async Task AnInvalidPayloadIsAFailedOutcomeCarryingItsErrors()
+    {
+        CommandError[] errors =
+        [
+            new("Too long.")
+            {
+                Member = "Name"
+            },
+            new("Pick one.")
+        ];
+        var stub = new CommandStub(CommandStub.Refusal(HttpStatusCode.BadRequest, ScryErrorCode.InvalidPayload, "The payload of command 'RenameThing' is not valid: Too long. Pick one.", errors));
+        var client = stub.Client();
+
+        var outcome = await client.SendCommandAsync(Rename);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Failed);
+            await Assert.That(outcome.Error).IsEqualTo("The payload of command 'RenameThing' is not valid: Too long. Pick one.");
+            await Assert.That(outcome.Errors).IsEquivalentTo(errors, CollectionOrdering.Matching);
+            await Assert.That(client.PendingWork.Items).IsEmpty();
+        }
+    }
+
+    [Test]
+    public async Task AFailedCommandCarriesItsHandlersErrors()
+    {
+        var stub = new CommandStub(CommandStub.Json(CommandStatus.Failed, error: "Not renamed.", errors: [new("Taken.") {Member = "Name"}]));
+        var client = stub.Client();
+
+        var outcome = await client.SendCommandAsync(Rename);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(outcome.Error).IsEqualTo("Not renamed.");
+            await Assert.That(outcome.Errors.Single()).IsEqualTo(new CommandError("Taken.") {Member = "Name"});
+        }
+    }
+
+    [Test]
+    public async Task ACompletedCommandHasNoErrors()
+    {
+        var stub = new CommandStub(CommandStub.Json(CommandStatus.Completed));
+        var client = stub.Client();
+
+        var outcome = await client.SendCommandAsync(Rename);
+
+        await Assert.That(outcome.Errors).IsEmpty();
+    }
+
     // A caller-wide refusal still throws, and the policy's reason is the exception's message.
     [Test]
     public async Task ADenialWithAReasonCarriesIt()

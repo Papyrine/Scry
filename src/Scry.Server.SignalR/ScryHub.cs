@@ -449,7 +449,7 @@ public class ScryHub(ScryProcessor processor, ScryOptions options, IServiceProvi
     static string CommandFailure(Exception exception, bool drifted) =>
         exception switch
         {
-            ScryValidationException validation => Failure(validation.Message, ErrorCodes.Classify(validation)),
+            ScryValidationException validation => Failure(validation.Message, ErrorCodes.Classify(validation), validation.Errors),
             ScryPermissionException permission => Failure(permission.Message, ScryErrorCode.Forbidden),
             ScryCommandNotFoundException notFound => Failure(notFound.Message, ScryErrorCode.NotFound),
             ScryCommandRefusedException refused => Failure(refused.Message, ScryErrorCode.Refused),
@@ -457,12 +457,13 @@ public class ScryHub(ScryProcessor processor, ScryOptions options, IServiceProvi
             _ => Failure("Command dispatch failed.", ErrorCodes.Failed(drifted))
         };
 
-    static string Failure(string message, ScryErrorCode code) =>
+    static string Failure(string message, ScryErrorCode code, IReadOnlyList<CommandError>? errors = null) =>
         ScryJson.Serialize(
             new ScryStreamMarker
             {
                 Kind = ScryStream.Error,
                 Error = message,
-                Code = code
+                Code = code,
+                Errors = errors
             });
 }

@@ -325,14 +325,34 @@ public sealed partial class ScryProcessor
     public bool FailCommand(Guid id, string message) =>
         Fail(id, message, failure: null);
 
-    bool Fail(Guid id, string message, Exception? failure) =>
+    bool Fail(Guid id, string message, Exception? failure, IReadOnlyList<CommandError>? errors = null) =>
         tracker.Finish(
             id,
             CommandReceipt.Create(id, CommandStatus.Failed) with
             {
-                Error = Shown(message)
+                Error = Shown(message),
+                Errors = errors
             },
             failure) is not null;
+
+    // A handler's own failure, with its errors where it gave some. One naming a member the sender never
+    // set is a mistake in the handler, answered as any other mistake is: with the fixed message, the real
+    // reason kept for the audit trail.
+    void FailWith(CommandMeta meta, Guid id, ScryCommandException exception)
+    {
+        IReadOnlyList<CommandError>? errors;
+        try
+        {
+            errors = CommandErrors.Checked(meta, exception.Errors, $"The handler of '{meta.Name}'");
+        }
+        catch (InvalidOperationException mistake)
+        {
+            Fail(id, "Command execution failed.", new InvalidOperationException(mistake.Message, exception));
+            return;
+        }
+
+        Fail(id, exception.Message, exception, errors);
+    }
 
     // A message a client is shown, cut to the length a client is shown.
     static string Shown(string message)
@@ -430,6 +450,17 @@ public sealed partial class ScryProcessor
                 throw new ScryPermissionException(Shown(payloadReason));
             }
 
+            // Whether what it carries is valid, asked once the caller may send it at all: so a validator
+            // reading the database never tells a refused caller whether a name is taken.
+            if (meta.Validators.Count > 0 &&
+                await CommandValidation.Run(meta, command, context, cancel) is { } invalid)
+            {
+                throw new ScryValidationException(CommandErrors.Refusal(meta, invalid))
+                {
+                    Errors = invalid
+                };
+            }
+
             var record = tracker.Accept(request, meta, caller);
 
             // The row the command was sent against, as the disclosure audit names rows: worked out
@@ -455,8 +486,11 @@ public sealed partial class ScryProcessor
 
             return record;
         }
+        // A payload that broke the command's own rules is what a person typed, not what the client was
+        // generated against: told as the errors it is.
         catch (ScryValidationException exception)
-            when (drifted)
+            when (drifted &&
+                  exception.Errors is null)
         {
             throw new ScryValidationException($"{exception.Message} The request's schema stamp does not match this server's model, so the client was generated against a different model surface — regenerate the client.")
             {
@@ -550,7 +584,7 @@ public sealed partial class ScryProcessor
         }
         catch (ScryCommandException exception)
         {
-            Fail(envelope.Id, exception.Message, exception);
+            FailWith(meta, envelope.Id, exception);
         }
         catch (OperationCanceledException exception)
             when (stopping.IsCancellationRequested)

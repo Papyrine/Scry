@@ -93,5 +93,13 @@ public enum ScryErrorCode
     /// error is the reason, for a person to read. Nothing ran. A client generated from the server's
     /// model reports it as a failed outcome, as it does a target that is gone.
     /// </summary>
-    Refused
+    Refused,
+
+    /// <summary>
+    /// A command's payload broke the command's own rules — its DataAnnotations, or a validator the host
+    /// registered — and <see cref="ScryError.Errors"/> says which, member by member. Nothing ran. Unlike
+    /// <see cref="Validation"/>, which a generated client cannot cause, this is what a person typed: a
+    /// client generated from the server's model reports it as a failed outcome carrying the errors.
+    /// </summary>
+    InvalidPayload
 }

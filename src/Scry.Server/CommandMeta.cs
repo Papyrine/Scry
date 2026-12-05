@@ -39,6 +39,9 @@ sealed class CommandMeta(string name, Type clrType)
     /// </summary>
     public Type? PolicyRows { get; init; }
 
+    /// <summary>The validators asked about the command's payload before it is accepted, in the order registered.</summary>
+    public IReadOnlyList<Type> Validators { get; init; } = [];
+
     /// <summary>The capability the command adds to its target, or null for an untargeted command.</summary>
     public Member? Capability { get; init; }
 

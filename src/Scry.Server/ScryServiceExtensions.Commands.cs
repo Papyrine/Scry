@@ -145,7 +145,7 @@ public static partial class ScryServiceExtensions
         }
         catch (ScryValidationException exception)
         {
-            await WriteError(context, StatusCodes.Status400BadRequest, exception.Message, ErrorCodes.Classify(exception));
+            await WriteError(context, StatusCodes.Status400BadRequest, exception.Message, ErrorCodes.Classify(exception), errors: exception.Errors);
         }
         catch (ScryPermissionException exception)
         {

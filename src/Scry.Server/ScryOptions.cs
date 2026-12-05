@@ -819,6 +819,28 @@ public sealed class ScryOptions(Type contextType)
         where TPolicy : ICommandPayloadPolicy<TCommand> =>
         CommandPolicies[typeof(TCommand)] = typeof(TPolicy);
 
+    internal Dictionary<Type, List<Type>> CommandValidators { get; } = [];
+
+    /// <summary>
+    /// Adds a validator saying what is wrong with a command's payload, member by member, before anything
+    /// runs. A command may have several, asked in the order added, and the sender is told every error any
+    /// of them found. Adding one already added changes nothing.
+    /// </summary>
+    public void AddCommandValidator<TCommand, TValidator>()
+        where TValidator : ICommandValidator<TCommand>
+    {
+        if (!CommandValidators.TryGetValue(typeof(TCommand), out var validators))
+        {
+            validators = [];
+            CommandValidators[typeof(TCommand)] = validators;
+        }
+
+        if (!validators.Contains(typeof(TValidator)))
+        {
+            validators.Add(typeof(TValidator));
+        }
+    }
+
     internal Dictionary<Type, Type> CapabilityPolicies { get; } = [];
 
     /// <summary>

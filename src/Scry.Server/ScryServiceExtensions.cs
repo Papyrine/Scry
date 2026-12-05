@@ -904,7 +904,8 @@ public static partial class ScryServiceExtensions
         int status,
         string message,
         ScryErrorCode code,
-        bool requiresBody = false)
+        bool requiresBody = false,
+        IReadOnlyList<CommandError>? errors = null)
     {
         var response = context.Response;
         response.StatusCode = status;
@@ -917,7 +918,8 @@ public static partial class ScryServiceExtensions
             new ScryError(message)
             {
                 Code = code,
-                RequiresBody = requiresBody
+                RequiresBody = requiresBody,
+                Errors = errors
             },
             ScryJson.Options,
             context.RequestAborted);

@@ -10,8 +10,17 @@ static class ErrorCodes
     /// it also is: what the client does about it — regenerate, or reload — is the same whichever rule
     /// it tripped, and the status still says it was a rejection.
     /// </summary>
+    /// <remarks>
+    /// A payload that broke the command's own rules is reported as that first: the remedy is what the
+    /// errors say, which a person can act on whatever generated the client.
+    /// </remarks>
     public static ScryErrorCode Classify(ScryValidationException exception)
     {
+        if (exception.Errors is not null)
+        {
+            return ScryErrorCode.InvalidPayload;
+        }
+
         if (exception.StaleClient)
         {
             return ScryErrorCode.StaleClient;

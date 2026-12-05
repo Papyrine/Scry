@@ -94,7 +94,7 @@ public class Building : Asset
     public int Floors { get; set; }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L422-L441' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableHierarchy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L423-L442' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableHierarchy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 This is default-deny applied to the hierarchy: adding a subclass to the model exposes nothing until the subclass is annotated. A type that is not opted in is unreachable: it has no wire name, its members cannot be read, and no query can narrow to it. Its own descendants stay reachable if they opted in, because the link to a base type skips over types that did not opt in.
@@ -134,7 +134,7 @@ public class SalesRegion
     public string Name { get; set; } = "";
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L685-L698' title='Snippet source file'>snippet source</a> | <a href='#snippet-namedSource' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L686-L699' title='Snippet source file'>snippet source</a> | <a href='#snippet-namedSource' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The generated entry point uses the configured name, while the **model class name is still derived from the CLR type**:
@@ -242,7 +242,7 @@ On a member:
 [PreviousNames("FullName")]
 public string Name { get; set; } = "";
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L41-L45' title='Snippet source file'>snippet source</a> | <a href='#snippet-previousNamesMember' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L42-L46' title='Snippet source file'>snippet source</a> | <a href='#snippet-previousNamesMember' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 On an enum value:
@@ -261,7 +261,7 @@ public enum Status
     Contractor
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L3-L14' title='Snippet source file'>snippet source</a> | <a href='#snippet-previousNamesEnumValue' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L4-L15' title='Snippet source file'>snippet source</a> | <a href='#snippet-previousNamesEnumValue' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `[PreviousNames]` is deliberately **server-side only**. Generated clients never send a previous name, and previous names are excluded from introspection and from the [schema stamp](wire-format.md#schema-stamp). So a rename still changes the stamp and is still reported as drift. That is the intent: the stale client is detected and prompted to reload ([Schema versioning](schema-versioning.md#detecting-a-stale-client)) while its in-flight queries keep succeeding, rather than failing first and being diagnosed afterwards.
@@ -470,7 +470,7 @@ public class Address
     public string Zip { get; set; } = "";
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L385-L396' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableComplex' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L386-L397' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableComplex' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 paired with the usual EF mapping on the owning entity:
@@ -482,7 +482,7 @@ builder.Entity<Employee>()
     .ComplexProperty(_ => _.Address)
     .ToJson();
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1157-L1161' title='Snippet source file'>snippet source</a> | <a href='#snippet-complexToJson' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1199-L1203' title='Snippet source file'>snippet source</a> | <a href='#snippet-complexToJson' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A complex type is **not a root source**: it produces no property on the generated `ScryQuery` and no server resolver. It can be reached only by navigating into it from an opted-in entity, view or POCO, for example `Employee.Address.City`. Its members follow the same exposure rules as any other type's (`[QueryIgnore]` still hides `Zip`), and the path depth is limited by `MaxNavigationDepth`, as for any navigation. Scry does not depend on how EF stores the type, whether as a JSON column or as separate columns: the server rebinds the member path onto EF, which translates it either way.
@@ -500,7 +500,7 @@ A complex type can also be used as a **collection**, a JSON array of value objec
 [QueryableCollection]
 public List<Address> PreviousAddresses { get; set; } = [];
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L71-L77' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableComplexCollection' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L72-L78' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableComplexCollection' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: complexCollectionToJson -->
@@ -510,7 +510,7 @@ builder.Entity<Employee>()
     .ComplexCollection(_ => _.PreviousAddresses)
     .ToJson();
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1163-L1167' title='Snippet source file'>snippet source</a> | <a href='#snippet-complexCollectionToJson' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1205-L1209' title='Snippet source file'>snippet source</a> | <a href='#snippet-complexCollectionToJson' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 To a client, a collection of a complex type looks the same as a collection of a source: the array can be aggregated and flattened exactly like a collection of entities, and the wire request is identical to one over a collection navigation. Because a complex type is never a source, it cannot have a [row policy](policies.md). Attaching one is refused at startup rather than silently ignored, since a policy that cannot run would look like protection it does not give:
@@ -599,7 +599,7 @@ A value type that is never null is generated as its nullable, to hold the null i
 [Sensitive]
 public byte[] Avatar { get; set; } = [];
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L59-L65' title='Snippet source file'>snippet source</a> | <a href='#snippet-binaryTransferMember' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L60-L66' title='Snippet source file'>snippet source</a> | <a href='#snippet-binaryTransferMember' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A `byte[]` member's values are normally sent as base64 strings inside the JSON payload, which adds 33% to their size and an encode and decode on each end. `[BinaryTransfer]` opts a member out of that: over HTTP, its values are sent as raw `multipart/mixed` parts next to the JSON, on all three endpoints. See [Binary transfer](wire-format.md#binary-transfer) for the format.
@@ -631,7 +631,7 @@ public class Contract
     public byte[]? Document { get; set; }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L801-L814' title='Snippet source file'>snippet source</a> | <a href='#snippet-attachmentMember' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L802-L815' title='Snippet source file'>snippet source</a> | <a href='#snippet-attachmentMember' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `[Attachment]` is the other way to expose a `byte[]`, with the opposite trade-off from `[BinaryTransfer]`: the query never reads the value at all. Instead, the client gets a handle containing the row's key, and exchanges it for the bytes with a second request if and when it needs them. See [Attachments](attachments.md).
@@ -684,7 +684,7 @@ Unlike row policies, a type has exactly one attachment check. The check is a yes
 [Obsolete("Counts open roles too; use the Region rollup.")]
 public int Headcount { get; set; }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L709-L714' title='Snippet source file'>snippet source</a> | <a href='#snippet-obsoleteMember' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L710-L715' title='Snippet source file'>snippet source</a> | <a href='#snippet-obsoleteMember' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The client never references the model assembly, so on its own a deprecation would not reach the client. Instead, the generator copies it onto the generated query model, the member, and the `ScryQuery` entry point, so a query that uses a deprecated source or member gets a warning where it is written.
@@ -818,7 +818,7 @@ A property whose type is a collection of another opted-in type is a **collection
 [QueryableCollection]
 public List<OrderLine> Lines { get; set; } = [];
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L618-L623' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableCollection' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L619-L624' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableCollection' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 An exposed collection is **aggregable, and projectable one level deep**. A client can query it with `Any`, `All`, `Count`, `Sum`, `Average`, `Min` or `Max`, which the database runs as a correlated subquery and which can appear anywhere a value can. The client can also return its elements as a list inside the row, each element either one value or one flat object of values. A collection can never be traversed in a member path, ordered by, or nested any deeper than that one list. See [subqueries](querying.md#collection-subqueries) and [projected collections](querying.md#projected-collections).
@@ -846,7 +846,7 @@ public List<string> Tags { get; set; } = [];
 [QueryableCollection]
 public List<int> Scores { get; set; } = [];
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L625-L634' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryablePrimitiveCollection' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L626-L635' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryablePrimitiveCollection' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It is opted in the same way and supports the same operations. The one difference is that its elements are values with no members, so a query reads the element *itself*: `_.Tags.Contains("urgent")`, `_.Tags.Any(tag => tag.StartsWith("ex"))`, `_.Scores.Sum()`. See [collections of values](querying.md#collections-of-values).

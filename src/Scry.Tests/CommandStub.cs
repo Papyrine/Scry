@@ -97,10 +97,10 @@ sealed class CommandStub
     }
 
     /// <summary>A command decided within the sync window: one receipt, as JSON.</summary>
-    public static Func<Guid, HttpResponseMessage> Json(CommandStatus status, object? result = null, string? error = null) =>
+    public static Func<Guid, HttpResponseMessage> Json(CommandStatus status, object? result = null, string? error = null, IReadOnlyList<CommandError>? errors = null) =>
         id =>
         {
-            var content = new ByteArrayContent(ScryJson.SerializeToUtf8(Receipt(id, status, result, error)));
+            var content = new ByteArrayContent(ScryJson.SerializeToUtf8(Receipt(id, status, result, error) with {Errors = errors}));
             content.Headers.ContentType = new("application/json");
             return new(HttpStatusCode.OK)
             {
@@ -130,7 +130,7 @@ sealed class CommandStub
         _ => Event(ScryLive.Ping, "");
 
     /// <summary>A status with the endpoint's own body, or — with no code — something in the way's.</summary>
-    public static Func<Guid, HttpResponseMessage> Refusal(HttpStatusCode status, ScryErrorCode? code, string message = "refused") =>
+    public static Func<Guid, HttpResponseMessage> Refusal(HttpStatusCode status, ScryErrorCode? code, string message = "refused", IReadOnlyList<CommandError>? errors = null) =>
         _ =>
         {
             if (code is not { } known)
@@ -147,7 +147,8 @@ sealed class CommandStub
                     ScryJson.Serialize(
                         new ScryError(message)
                         {
-                            Code = known
+                            Code = known,
+                            Errors = errors
                         }),
                     Encoding.UTF8,
                     "application/json")

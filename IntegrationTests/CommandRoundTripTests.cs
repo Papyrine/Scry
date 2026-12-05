@@ -112,12 +112,19 @@ public class CommandRoundTripTests
         await Assert.That(sent!.Payload.GetProperty("status").GetString()).IsEqualTo("PartTime");
     }
 
+    // What a person typed broke the command's [StringLength]: a failed outcome, its error beside the
+    // field it is about, rather than a refusal only a developer could act on.
     [Test]
-    public async Task ARefusedPayloadThrows()
+    public async Task AnInvalidPayloadIsAFailedOutcomeNamingTheField()
     {
-        var exception = (await Assert.ThrowsExactlyAsync<ScryRequestException>(() => query.Commands.CreateEmployee(new() {Name = "", DepartmentId = 1})))!;
+        var outcome = await query.Commands.CreateEmployee(new() {Name = "", DepartmentId = 1});
 
-        await Assert.That(exception.Code).IsEqualTo(ScryErrorCode.Validation);
+        using (Assert.Multiple())
+        {
+            await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Failed);
+            await Assert.That(outcome.Errors.Single().Member).IsEqualTo("Name");
+            await Assert.That(outcome.Error).StartsWith("The payload of command 'CreateEmployee' is not valid: ");
+        }
     }
 
     // Past the sync window, the receipt streams: pending, and then the outcome, on the same response.

@@ -16,7 +16,7 @@ builder.Entity<Board>()
     .HasQueryFilter("Archive", _ => !_.Archived)
     .HasQueryFilter("Privacy", _ => !_.Private);
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1196-L1202' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryFilters' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1238-L1244' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryFilters' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A query asks for what they hide as well as the rest:
@@ -95,7 +95,7 @@ public sealed class ArchivistPolicy :
         context.Services.GetService<Archivist>()?.Allowed == true;
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L295-L302' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryFilterPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L296-L303' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryFilterPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It is asked on every query that lifts the filters, and only on those. A caller it refuses has the query refused, as a 403, rather than answered without the hidden rows, which the caller could not tell from there being none. It is resolved from the request's services where it is registered there and constructed otherwise, as a [row policy](policies.md#instantiation) is, and it decides from the authenticated principal, never from a header. A [live query](live-queries.md) asks it on every run, so a grant taken away ends the subscription on its next run. With no policy, every caller may.
@@ -121,7 +121,7 @@ public class RestoreNotice
     public int Id { get; set; }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L278-L284' title='Snippet source file'>snippet source</a> | <a href='#snippet-restoreCommand' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L279-L285' title='Snippet source file'>snippet source</a> | <a href='#snippet-restoreCommand' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Its row is found past the filters the host lets queries lift, and only those: a host lifting `"Archive"` alone finds no row a different filter hides, and answers not found. It is still found through the target's row policies, and decided by the command's own [policy](commands.md#policies). The query filter policy is not asked: who may send the command is its own policy's to say.

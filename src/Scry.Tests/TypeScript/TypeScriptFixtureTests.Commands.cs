@@ -12,8 +12,9 @@ public partial class TypeScriptFixtureTests
     /// What the command endpoints answer, as it arrives: a command decided at once, one that failed,
     /// one refused, one whose target is not there, one that went pending and streamed its outcome, the
     /// same command asked for again by its id, an id nobody sent, the capabilities read, a command its
-    /// policy refuses against the row with a reason, and the capabilities read by a caller the policies
-    /// refuse outright.
+    /// policy refuses against the row with a reason, the capabilities read by a caller the policies
+    /// refuse outright, a payload breaking the command's own rules, and a command that failed saying what
+    /// was wrong, member by member.
     /// </summary>
     /// <remarks>
     /// Each command is sent under an id fixed here, so a receipt's id is the request's and nothing is
@@ -45,12 +46,32 @@ public partial class TypeScriptFixtureTests
             var absent = Command("SealContract", 4, new {contractId = 999});
             var pending = Command("RenameShift", 5, new {id = 1, name = "Slow"});
             var refusedRow = Command("CloseShift", 6, new {id = 2});
+            var invalid = Command("CreateShift", 7, new {day = new Date(2026, 3, 4), name = "", perks = new List<Perks>()});
+            var faulted = Command("CreateShift", 8, new {day = new Date(2026, 3, 4), name = "Evening", perks = new List<Perks> {Perks.Gym, Perks.None}});
 
             var answeredAtOnce = await Send(http, "A command answered at once, with its result", HttpMethod.Post, "/api/query/command", created);
 
             script.Fail = "The rota is locked this week.";
             var failed = await Send(http, "A command that failed", HttpMethod.Post, "/api/query/command", renamed);
             script.Fail = null;
+
+            script.Fail = "Not booked.";
+            script.Errors =
+            [
+                new("'None' cannot be listed beside other perks.")
+                {
+                    Member = "Perks",
+                    Index = 1
+                },
+                new("That name is kept for the night roster.")
+                {
+                    Member = "Name"
+                },
+                new("Shifts are booked through the rota this week.")
+            ];
+            var failedSaying = await Send(http, "A command that failed, saying what was wrong", HttpMethod.Post, "/api/query/command", faulted);
+            script.Fail = null;
+            script.Errors = null;
 
             Exchange[] exchanges =
             [
@@ -63,7 +84,9 @@ public partial class TypeScriptFixtureTests
                 await Send(http, "An id nobody sent", HttpMethod.Get, $"/api/query/command/{Id(99)}", null),
                 await Send(http, "What a caller may send", HttpMethod.Get, "/api/query/capabilities", null),
                 await Send(http, "A command its policy refuses against the row, with why", HttpMethod.Post, "/api/query/command", refusedRow),
-                await Shut(http, script, "What a caller the policies refuse may send, and why not")
+                await Shut(http, script, "What a caller the policies refuse may send, and why not"),
+                await Send(http, "A command whose payload breaks its rules", HttpMethod.Post, "/api/query/command", invalid),
+                failedSaying
             ];
 
             var json = Document(writer =>
@@ -175,6 +198,9 @@ sealed class FixtureCommandScript
 
     public string? Fail { get; set; }
 
+    /// <summary>What a failure says was wrong, member by member, beside <see cref="Fail"/>.</summary>
+    public IReadOnlyList<CommandError>? Errors { get; set; }
+
     /// <summary>Shuts every command policy that reads a <see cref="CommandGate"/>, for the capabilities read that says why not.</summary>
     public bool Shut { get; set; }
 
@@ -187,7 +213,7 @@ sealed class FixtureCommandScript
 
         if (Fail is { } message)
         {
-            throw new ScryCommandException(message);
+            throw new ScryCommandException(message, Errors ?? []);
         }
     }
 }

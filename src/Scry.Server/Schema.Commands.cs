@@ -38,6 +38,14 @@ sealed partial class Schema
             }
         }
 
+        foreach (var (registered, validators) in options.CommandValidators)
+        {
+            if (found.All(_ => _.Type != registered))
+            {
+                throw new($"Command validator '{validators[0].Name}' is registered for '{registered.Name}', which carries no [Command]. Opt the class in, or remove the registration.");
+            }
+        }
+
         foreach (var meta in schema.types.Values)
         {
             if (meta.Members.Values.FirstOrDefault(_ => _.Property?.HasAttribute<CommandIgnoreAttribute>() == true) is { } ignored)
@@ -147,6 +155,7 @@ sealed partial class Schema
                 ResultProperties = resultProperties,
                 Policy = policy,
                 PolicyRows = rows,
+                Validators = options.CommandValidators.GetValueOrDefault(type) ?? [],
                 Capability = capability,
                 Refusal = refusal,
                 IgnoresQueryFilters = attribute.IgnoreQueryFilters,

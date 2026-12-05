@@ -43,7 +43,7 @@ static class ResponseFailure
     static HttpStatusCode Status(ScryErrorCode code) =>
         code switch
         {
-            ScryErrorCode.WireFormat or ScryErrorCode.Validation or ScryErrorCode.StaleClient => HttpStatusCode.BadRequest,
+            ScryErrorCode.WireFormat or ScryErrorCode.Validation or ScryErrorCode.StaleClient or ScryErrorCode.InvalidPayload => HttpStatusCode.BadRequest,
             ScryErrorCode.Forbidden => HttpStatusCode.Forbidden,
             ScryErrorCode.UnsupportedMedia => HttpStatusCode.UnsupportedMediaType,
             ScryErrorCode.SubscriptionLimit or ScryErrorCode.CommandLimit => HttpStatusCode.ServiceUnavailable,

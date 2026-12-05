@@ -332,6 +332,7 @@ export const ScryErrorCode = [
   "PayloadTooLarge",
   "CommandLimit",
   "Refused",
+  "InvalidPayload",
 ] as const;
 export type ScryErrorCode = (typeof ScryErrorCode)[number];
 
@@ -454,12 +455,19 @@ export interface CommandCapabilities {
   refused?: CommandRefusal[];
 }
 
+export interface CommandError {
+  message: string;
+  member?: string;
+  index?: number;
+}
+
 export interface CommandReceipt {
   version: number;
   id: string;
   status: CommandStatus;
   result?: unknown;
   error?: string;
+  errors?: CommandError[];
   stamp?: string;
 }
 
@@ -766,6 +774,7 @@ export interface ScryError {
   error: string;
   code?: ScryErrorCode;
   requiresBody?: boolean;
+  errors?: CommandError[];
 }
 
 export interface ScryIntrospection {
@@ -825,6 +834,7 @@ export interface ScryStreamMarker {
   stamp?: string;
   error?: string;
   code?: ScryErrorCode;
+  errors?: CommandError[];
   enumAliases?: EnumAlias[];
 }
 

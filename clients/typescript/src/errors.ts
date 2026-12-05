@@ -1,7 +1,7 @@
 // What a query fails with. The server's refusals carry the code it answered with, which is what a
 // caller branches on; a response this client cannot read is a failure of the wire, never a guess.
 
-import type { ScryErrorCode } from "./wire.ts";
+import type { CommandError, ScryErrorCode } from "./wire.ts";
 
 /** The server refused or failed a request: its status, its code, and the message it gave. */
 export class ScryRequestError extends Error {
@@ -11,14 +11,27 @@ export class ScryRequestError extends Error {
   readonly requiresBody: boolean;
   /** The server's schema stamp, from the refusal's header. */
   readonly serverStamp: string | undefined;
+  /**
+   * What was wrong with a command's payload, on an `InvalidPayload` refusal, as the server sent it:
+   * each naming the member it is about by the server's name. A command sent through `ScryCommands`
+   * never throws this; it answers with a failed outcome carrying the errors instead.
+   */
+  readonly errors: readonly CommandError[] | undefined;
 
-  constructor(status: number, code: ScryErrorCode, message: string, requiresBody: boolean, serverStamp: string | undefined) {
+  constructor(
+    status: number,
+    code: ScryErrorCode,
+    message: string,
+    requiresBody: boolean,
+    serverStamp: string | undefined,
+    errors?: readonly CommandError[]) {
     super(message);
     this.name = "ScryRequestError";
     this.status = status;
     this.code = code;
     this.requiresBody = requiresBody;
     this.serverStamp = serverStamp;
+    this.errors = errors;
   }
 }
 
@@ -46,6 +59,7 @@ export interface Refusal {
   readonly error: string;
   readonly code?: ScryErrorCode;
   readonly requiresBody?: boolean;
+  readonly errors?: readonly CommandError[];
 }
 
 /**
@@ -57,6 +71,7 @@ export function statusFor(code: ScryErrorCode | undefined): number {
     case "WireFormat":
     case "Validation":
     case "StaleClient":
+    case "InvalidPayload":
       return 400;
     case "Forbidden":
       return 403;
@@ -82,7 +97,7 @@ export function refused(status: number, refusal: Refusal, stamp: string | undefi
     return new ScryPermissionError(status, refusal.error, stamp);
   }
 
-  return new ScryRequestError(status, refusal.code ?? "Unknown", refusal.error, refusal.requiresBody === true, stamp);
+  return new ScryRequestError(status, refusal.code ?? "Unknown", refusal.error, refusal.requiresBody === true, stamp, refusal.errors);
 }
 
 /**

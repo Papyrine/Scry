@@ -389,17 +389,19 @@ public sealed partial class ScryClient :
 
     // A target that was not there when the command arrived is a race lost to whoever removed it, and one
     // the server refused with a reason is a race lost to whoever changed it — the screen enabled the
-    // command when the row last allowed it: an outcome to show, where every other first-answer failure is
-    // a refusal of the request itself.
+    // command when the row last allowed it. A payload breaking the command's own rules is what a person
+    // typed, with errors saying which field. Each is an outcome to show, where every other first-answer
+    // failure is a refusal of the request itself, which only a developer can do anything about.
     ScryCommandOutcome? TargetGone(CommandRequest request, Exception exception)
     {
-        if (exception is not ScryRequestException {Code: ScryErrorCode.NotFound or ScryErrorCode.Refused} gone)
+        if (exception is not ScryRequestException {Code: ScryErrorCode.NotFound or ScryErrorCode.Refused or ScryErrorCode.InvalidPayload} gone)
         {
             return null;
         }
 
         ReportCommand(request, ScryCommandActivityKind.Failed, attempt: 1, failure: exception);
-        return ScryCommandOutcome.Final(request.Command, request.Id, ScryCommandStatus.Failed, result: null, Shown(gone));
+        var body = ScryJson.TryDeserializeError(gone.Body);
+        return ScryCommandOutcome.Final(request.Command, request.Id, ScryCommandStatus.Failed, result: null, body?.Error ?? gone.Message, body?.Errors);
     }
 
     // A refusal is thrown as a query's is; this says so first, and says it with the caller's own token
@@ -573,7 +575,7 @@ public sealed partial class ScryClient :
         }
 
         ReportCommand(request, ScryCommandActivityKind.Failed, attempt, receipt);
-        return ScryCommandOutcome.Final(request.Command, request.Id, ScryCommandStatus.Failed, result: null, receipt.Error);
+        return ScryCommandOutcome.Final(request.Command, request.Id, ScryCommandStatus.Failed, result: null, receipt.Error, receipt.Errors);
     }
 
     ScryCommandOutcome Lost(CommandRequest request, int attempt, Exception? failure, string why)

@@ -285,7 +285,7 @@ public sealed class RenameEmployeeHandler(SampleContext data, IOptions<SampleCom
 
 - The handler runs in its own scope with its own `DbContext`, possibly after the request that sent the command has finished.
 - When the handler returns, the pipeline saves the context if anything changed. Set `ScryCommandContext.SaveChanges` to `false` to save differently. A handler that has to save to learn a new row's key, such as a create that returns an id, saves the context itself.
-- `ScryCommandException` carries a message that is shown to the client. Any other exception fails the command with the fixed message "Command execution failed.", and the real exception goes to the [audit trail](observability.md).
+- `ScryCommandException` carries a message that is shown to the client, and may carry errors naming the payload members they are about (see [Saying what was wrong](#saying-what-was-wrong)). Any other exception fails the command with the fixed message "Command execution failed.", and the real exception goes to the [audit trail](observability.md).
 - The context comes from the host's own `AddDbContext` registration. So if the host added `ScryChangeInterceptor`, the save makes the live queries that read the written data run again.
 
 The sample registers its handlers and turns commands on with two calls, one on the service collection and one on the Scry options:
@@ -463,7 +463,7 @@ public sealed partial class CloseShiftPolicy :
 
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L898-L925' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandReasons' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L899-L926' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandReasons' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `Refuse` is the caller-wide rule. Its reason is the `403`'s message and appears in the capabilities response, and every row's `WhyNot*` member reads it too. `RefuseRow` is the per-row rule. It is computed in the database like `Rows`, and it is what the row's `WhyNot*` member reads.
@@ -509,22 +509,159 @@ public sealed class CreateShiftPolicy :
     }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L952-L971' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandPayloadPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L994-L1013' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandPayloadPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It returns `null` to allow the command, or a reason to refuse it. A refusal is a `403` carrying the reason, audited as a denial. The command is registered the same way as any other policy, and one policy type may implement this alongside `ICommandPolicy` or `ICommandReasons`. `options.AddCommandPayloadPolicy<TCommand, TPolicy>()` attaches a policy that implements only this.
 
-It is asked last, at the server the caller reached:
+It is the last rule about the caller, asked at the server the caller reached:
 
 1. The caller-wide rule (`Allow` or `Refuse`), before the payload is read.
-2. The payload is bound.
+2. The payload is bound, and checked against its DataAnnotations.
 3. The target is found and checked against its row rule.
 4. The payload rule.
-5. The command is accepted and dispatched.
+5. The command's [validators](#saying-what-was-wrong).
+6. The command is accepted and dispatched.
 
 So a payload rule only ever sees a target the caller may act on, and a refusal means nothing ran. That matters most on a [message bus](#over-a-message-bus), where the handler runs on a node that does not have the caller's identity: a permission that depends on the payload is decided here, not in the handler.
 
 Unlike the other rules it is asynchronous, because it runs only when a command is sent, never inside a query, so it is free to read the database through `context.Db`. That is also why no `Can*` or `WhyNot*` reflects it: they are worked out before there is any payload, so they stay advisory.
+
+
+## Saying what was wrong
+
+A form wants more than one message. It wants each problem beside the field it is about, and every problem at once rather than one per attempt. A command can answer with a list of `CommandError`s, each holding a message and, where it is about one value the sender set, the payload member it names and the element of a list member:
+
+<!-- snippet: wireCommandError -->
+<a id='snippet-wireCommandError'></a>
+```cs
+public sealed record CommandError(string Message)
+{
+    /// <summary>
+    /// The payload member the error is about, by the name introspection gives it — the command class's
+    /// own property name — or null for an error about the command as a whole.
+    /// </summary>
+    public string? Member { get; init; }
+
+    /// <summary>
+    /// The element of a list <see cref="Member"/> the error is about, counted from zero, or null for an
+    /// error about the member as a whole.
+    /// </summary>
+    public int? Index { get; init; }
+}
+```
+<sup><a href='/src/Scry.Wire/CommandError.cs#L14-L29' title='Snippet source file'>snippet source</a> | <a href='#snippet-wireCommandError' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Errors come from three places.
+
+**The command class's DataAnnotations.** Each rule the payload breaks is an error about the property the rule is on:
+
+<!-- snippet: commandDataAnnotations -->
+<a id='snippet-commandDataAnnotations'></a>
+```cs
+[Command(Result = typeof(ShiftCreated), Policy = typeof(CreateShiftPolicy))]
+public class CreateShift
+{
+    [StringLength(40, MinimumLength = 1)]
+    public string Name { get; set; } = "";
+
+    public Date Day { get; set; }
+    public List<Perks> Perks { get; set; } = [];
+}
+```
+<sup><a href='/src/Scry.Tests/TestModel.cs#L941-L951' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandDataAnnotations' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+**Validators.** A rule the attributes cannot say, such as a day already full, goes in an `ICommandValidator<TCommand>`:
+
+<!-- snippet: commandValidatorInterface -->
+<a id='snippet-commandValidatorInterface'></a>
+```cs
+public interface ICommandValidator<TCommand>
+{
+    ValueTask Validate(TCommand command, ScryCommandErrors<TCommand> errors, ScryPolicyContext context, Cancel cancel);
+}
+```
+<sup><a href='/src/Scry.Server/ICommandValidator.cs#L23-L28' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandValidatorInterface' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+<!-- snippet: commandValidator -->
+<a id='snippet-commandValidator'></a>
+```cs
+public sealed class CreateShiftValidator :
+    ICommandValidator<CreateShift>
+{
+    public async ValueTask Validate(CreateShift command, ScryCommandErrors<CreateShift> errors, ScryPolicyContext context, Cancel cancel)
+    {
+        if (command.Day.DayOfWeek == DayOfWeek.Sunday)
+        {
+            errors.Add(_ => _.Day, "No shift is worked on a Sunday.");
+        }
+
+        for (var index = 0; index < command.Perks.Count; index++)
+        {
+            if (command.Perks[index] == Perks.None &&
+                command.Perks.Count > 1)
+            {
+                errors.Add(_ => _.Perks, index, "'None' cannot be listed beside other perks.");
+            }
+        }
+
+        var day = command.Day;
+        var full = await EntityFrameworkQueryableExtensions.CountAsync(
+            context.Db.Set<Shift>(),
+            _ => _.Day == day,
+            cancel) >= 3;
+        if (full)
+        {
+            errors.Add("That day already has every shift it can take.");
+        }
+    }
+}
+```
+<sup><a href='/src/Scry.Tests/TestModel.cs#L957-L988' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandValidator' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+`errors.Add` names a member by expression, so a rename in the model is a compile error. It takes an index for an element of a list member, or no member for an error about the command as a whole. A host registers validators with `AddCommandValidator`, as many per command as it likes:
+
+<!-- snippet: addCommandValidator -->
+<a id='snippet-addCommandValidator'></a>
+```cs
+options => options.AddCommandValidator<CreateShift, CreateShiftValidator>()
+```
+<sup><a href='/src/Scry.Tests/CommandErrorTests.cs#L34-L36' title='Snippet source file'>snippet source</a> | <a href='#snippet-addCommandValidator' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+A validator is asked after the [payload policy](#deciding-from-the-payload), step 5 of that list, so it never tells a refused caller whether a name is taken. Every validator is asked, in the order registered, and the sender hears every error any of them found. It is resolved from the request's services where registered, and constructed otherwise. On a [message bus](#over-a-message-bus) it runs at the edge, before the command is dispatched.
+
+DataAnnotations failures and validator errors both refuse the command before anything runs: a `400` with the code `InvalidPayload`, whose `error` says every error in one message and whose `errors` lists them.
+
+**Handlers.** A handler that finds something wrong once it is running fails the command with the same errors, through `ScryCommandErrors<TCommand>` and `ThrowIfAny`:
+
+<!-- snippet: handlerCommandErrors -->
+<a id='snippet-handlerCommandErrors'></a>
+```cs
+var errors = new ScryCommandErrors<CreateShift>();
+errors.Add(_ => _.Name, "That name is kept for the night roster.");
+errors.Add("Shifts are booked through the rota this week.");
+errors.ThrowIfAny();
+```
+<sup><a href='/src/Scry.Tests/CommandErrorTests.cs#L136-L141' title='Snippet source file'>snippet source</a> | <a href='#snippet-handlerCommandErrors' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+`ThrowIfAny` throws a `ScryCommandException` carrying the errors, whose message is the errors' own messages unless one is given. `new ScryCommandException(message, errors)` does the same directly. The command fails, and its receipt carries the errors beside `error`. A worker on a message bus cannot report errors: a handler that throws there is retried, and one that exhausts its retries fails with the fixed message.
+
+### What the client sees
+
+Both clients answer an `InvalidPayload` refusal with a `Failed` outcome rather than an exception, as they do a target that is gone. It is what a person typed, so it is an outcome to show. Every other refusal is something only a developer can act on, and still throws.
+
+- In C#, `outcome.Errors` lists them, each naming its member by the generated class's property name, so `error.Member == nameof(CreateShift.Name)`. `outcome.Error` still says everything in one message.
+- In [TypeScript](typescript.md), `outcome.errors` lists them, each naming its member by the key the payload is written with: `name`, not `Name`.
+
+### What an error may say
+
+An error names a member the sender set, or none. Every error is checked as it is answered: one naming a property behind `[CommandIgnore]`, a property that is not in the payload, or an element of a member that is not a list is a mistake in the server. The command then fails with the fixed message, and the real reason goes to the audit trail, as for any other exception a handler throws. Each message is cut to `ScryCommandException.MaxMessageLength` (1,024 characters), and the list to the first `ScryCommandException.MaxErrors` (100). Messages are host text, shown as written, so they say nothing the host did not choose to say.
 
 
 ## Turning commands on
@@ -999,6 +1136,7 @@ With one of these packages, a worker's writes reach live queries through the tar
 - A target the caller may not act on gets exactly the same response as one that does not exist. The exception is a row the caller can read whose `ICommandReasons` policy refuses it. That row's `WhyNot*` member already shows the reason, so the `409` carrying it tells the caller nothing new. A reason is never built from row data.
 - When the [disclosure audit](disclosure-audit.md) is on, each receipt sent to a caller is recorded with the row the command was sent against, and so is the list of commands a caller may send. A handler whose result contains data from other rows names those rows, with `context.Discloses` in process or `SetScryResult(result, rows)` on a bus. The receipt carrying the result is then recorded as carrying them. See [What host code sends](disclosure-audit.md#what-host-code-sends).
 - A command's outcome is returned again only to the caller that sent it. Anyone else who requests it by its id gets the same response as for an unknown command.
+- An error names only a member the sender set, or none. One naming anything else fails the command with the fixed message. A validator is asked only once the caller is allowed to send the payload, so it cannot be used to learn whether a name is taken.
 - Capabilities are advisory. They decide what a screen enables, never what the server accepts.
 - Commands are off by default, and when they are off no route is mapped.
 - Over HTTP, a command needs a JSON content type, which a cross-site form cannot declare. A write over a SignalR hub has no such content type, and a WebSocket handshake is not subject to CORS. So a hub that authenticates by cookie must keep that cookie at `SameSite=Lax` or `Strict`, or check the handshake's `Origin`.
