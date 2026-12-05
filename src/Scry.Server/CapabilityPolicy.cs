@@ -37,12 +37,7 @@ static class CapabilityPolicy
 
         var reasons = invoker.RefuseRow(Instance(policy, context.Services), context) ??
                       throw new($"Capability policy '{policy.Name}' answered RefuseRow with null. A row policy answers with the reason for each row the caller does not have '{capability.Name}' for — `_ => null` for none.");
-        RefusalReasons.Ensure(reasons, policy, capability, "Capability");
-        return new(
-            Expression.Lambda(
-                Expression.Equal(reasons.Body, Expression.Constant(null, typeof(string))),
-                reasons.Parameters),
-            reasons);
+        return RefusalReasons.Decide(reasons, policy, capability, "Capability");
     }
 
     static object Instance(Type policy, IServiceProvider services) =>

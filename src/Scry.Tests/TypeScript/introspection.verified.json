@@ -119,6 +119,11 @@
       "obsolete": ""
     },
     {
+      "name": "Report",
+      "kind": "Entity",
+      "model": "ReportQueryModel"
+    },
+    {
       "name": "Shift",
       "kind": "Entity",
       "model": "ShiftQueryModel"
@@ -1144,6 +1149,89 @@
       ]
     },
     {
+      "model": "ReportQueryModel",
+      "members": [
+        {
+          "name": "CanSubmitReport",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "SubmitReport"
+        },
+        {
+          "name": "CurrentState",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Outlook",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Reviewer",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Scope",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Submitted",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Title",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "WhyNotSubmitReport",
+          "typeDisplay": "string?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "SubmitReport"
+        }
+      ],
+      "declared": [
+        "Id",
+        "Title",
+        "Scope",
+        "CurrentState",
+        "Outlook",
+        "Submitted",
+        "Reviewer",
+        "CanSubmitReport",
+        "WhyNotSubmitReport"
+      ]
+    },
+    {
       "model": "SalesRegionQueryModel",
       "members": [
         {
@@ -1633,6 +1721,22 @@
       "target": "Contract",
       "keys": [
         "ContractId"
+      ]
+    },
+    {
+      "name": "SubmitReport",
+      "properties": [
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "target": "Report",
+      "keys": [
+        "Id"
       ]
     },
     {

@@ -974,6 +974,77 @@ public sealed partial class CloseShiftPolicy :
     }
 }
 
+/// <summary>
+/// A report filled in section by section and submitted for review: what a refusal listing the sections
+/// still blank, and one naming the report, are about. Who reviews it is masked.
+/// </summary>
+[Queryable]
+public class Report
+{
+    public int Id { get; set; }
+    public string Title { get; set; } = "";
+    public string? Scope { get; set; }
+    public string? CurrentState { get; set; }
+    public string? Outlook { get; set; }
+    public bool Submitted { get; set; }
+
+    [Masked(typeof(ReviewerPolicy))]
+    public string? Reviewer { get; set; }
+
+    // Kept from every query, so from every reason too.
+    [QueryIgnore]
+    public string? Notes { get; set; }
+}
+
+/// <summary>Submits a report for review, which its policy refuses with reasons built from the row.</summary>
+[Command(typeof(Report), Policy = typeof(SubmitReportPolicy))]
+public class SubmitReport
+{
+    public int Id { get; set; }
+}
+
+// begin-snippet: rowBuiltReasons
+public sealed class SubmitReportPolicy :
+    ICommandReasons<SubmitReport, Report>
+{
+    public string? Refuse(ScryPolicyContext context) =>
+        null;
+
+    public Expression<Func<Report, string?>> RefuseRow(ScryPolicyContext context) =>
+        _ => _.Submitted
+            ? "'" + _.Title + "' has been submitted already."
+            : ScryReasons.List(
+                "Complete the following before submitting: ",
+                ", ",
+                _.Scope == null ? "Scope" : null,
+                _.CurrentState == null ? "Current state" : null,
+                _.Outlook == null ? "Outlook" : null);
+}
+// end-snippet
+
+/// <summary>
+/// Whether the caller may see who reviews a report, which a test puts in the call's services as an app
+/// puts the caller's own grants there: what <see cref="ReviewerPolicy"/> decides from.
+/// </summary>
+public sealed class ReviewDesk
+{
+    public bool Allowed { get; set; }
+}
+
+public sealed class ReviewerPolicy :
+    IMaskPolicy<Report>
+{
+    public Expression<Func<Report, bool>> Visible(ScryPolicyContext context)
+    {
+        if (context.Services.GetService<ReviewDesk>()?.Allowed == true)
+        {
+            return _ => true;
+        }
+
+        return _ => false;
+    }
+}
+
 /// <summary>An untargeted command answering with a result, carrying an enum list and a date.</summary>
 // begin-snippet: commandDataAnnotations
 [Command(Result = typeof(ShiftCreated), Policy = typeof(CreateShiftPolicy))]
@@ -1226,6 +1297,7 @@ public sealed class TestContext(DbContextOptions<TestContext> options) :
     public DbSet<Timesheet> Timesheets => Set<Timesheet>();
     public DbSet<Board> Boards => Set<Board>();
     public DbSet<Notice> Notices => Set<Notice>();
+    public DbSet<Report> Reports => Set<Report>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder builder) =>
         builder.Properties<decimal>().HavePrecision(18, 2);

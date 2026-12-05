@@ -476,6 +476,11 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
       Obsolete: 
     },
     {
+      Name: Report,
+      Kind: Entity,
+      Model: ReportQueryModel
+    },
+    {
       Name: Shift,
       Kind: Entity,
       Model: ShiftQueryModel
@@ -1814,6 +1819,115 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
       IsSensitive: false
     },
     {
+      Model: ReportQueryModel,
+      Members: [
+        {
+          Name: CanSubmitReport,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: SubmitReport
+        },
+        {
+          Name: CurrentState,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Id,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Outlook,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Reviewer,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Scope,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Submitted,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Title,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: WhyNotSubmitReport,
+          TypeDisplay: string?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: SubmitReport
+        }
+      ],
+      Declared: [
+        Id,
+        Title,
+        Scope,
+        CurrentState,
+        Outlook,
+        Submitted,
+        Reviewer,
+        CanSubmitReport,
+        WhyNotSubmitReport
+      ],
+      IsSensitive: false
+    },
+    {
       Model: SalesRegionQueryModel,
       Members: [
         {
@@ -2434,6 +2548,25 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
       ]
     },
     {
+      Name: SubmitReport,
+      Properties: [
+        {
+          Name: Id,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        }
+      ],
+      Target: Report,
+      Keys: [
+        Id
+      ]
+    },
+    {
       Name: ThawRota
     }
   ],
@@ -2449,10 +2582,10 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
   QueryEndpoint: /api/query,
   QueryUrlLimit: 4096,
   SqlPreview: false,
-  SchemaStamp: _ask8dCJu1OlLMJW
+  SchemaStamp: kzvmbIHB4sMmmIMC
 }
 ```
-<sup><a href='/src/Scry.Tests/IntrospectionTests.Describe.verified.txt#L1-L2096' title='Snippet source file'>snippet source</a> | <a href='#snippet-IntrospectionTests.Describe.verified.txt' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/IntrospectionTests.Describe.verified.txt#L1-L2229' title='Snippet source file'>snippet source</a> | <a href='#snippet-IntrospectionTests.Describe.verified.txt' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The contract carries only what tooling needs: source names and kinds, the generated model names, member names with the exact C# type spelling the source generator would emit, and the re-emitted enums. It carries **no** policies, resolvers, connection details, or CLR internals.

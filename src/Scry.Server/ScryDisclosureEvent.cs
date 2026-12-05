@@ -116,7 +116,14 @@ public enum ScryDisclosureKind
     /// system — and recorded through <see cref="ScryExternalDisclosures"/>. The caller is whoever it
     /// was sent to.
     /// </summary>
-    External
+    External,
+
+    /// <summary>
+    /// A command refused against a row, with a reason its policy built from that row's values: the
+    /// reason is content of the row. A refusal whose reason is fixed text shows nothing of the row,
+    /// and is not recorded.
+    /// </summary>
+    Refusal
 }
 
 /// <summary>Whether an answer's content crossed to the caller this time.</summary>

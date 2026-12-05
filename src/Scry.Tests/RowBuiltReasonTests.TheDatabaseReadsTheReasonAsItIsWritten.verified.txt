@@ -1,0 +1,45 @@
+﻿DECLARE @Value3 bit = CAST(0 AS bit);
+DECLARE @Value5 nvarchar(4000) = N'''';
+DECLARE @Value6 nvarchar(4000) = N''' has been submitted already.';
+DECLARE @Value26 nvarchar(4000) = N'Complete the following before submitting: ';
+DECLARE @Value11 nvarchar(4000) = N'Scope';
+DECLARE @Value12 nvarchar(4000) = N'';
+DECLARE @Value15 nvarchar(4000) = N', ';
+DECLARE @Value16 nvarchar(4000) = N'';
+DECLARE @Value17 nvarchar(4000) = N'Current state';
+DECLARE @Value18 nvarchar(4000) = N'';
+DECLARE @Value22 nvarchar(4000) = N', ';
+DECLARE @Value23 nvarchar(4000) = N'';
+DECLARE @Value24 nvarchar(4000) = N'Outlook';
+DECLARE @Value25 nvarchar(4000) = N'';
+
+SELECT CASE
+    WHEN [r].[Submitted] = CAST(1 AS bit) THEN @Value3
+    WHEN [r].[Scope] IS NOT NULL AND [r].[CurrentState] IS NOT NULL AND [r].[Outlook] IS NOT NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END, CASE
+    WHEN [r].[Submitted] = CAST(1 AS bit) THEN @Value5 + [r].[Title] + @Value6
+    WHEN [r].[Scope] IS NULL OR [r].[CurrentState] IS NULL OR [r].[Outlook] IS NULL THEN @Value26 + ISNULL(CASE
+        WHEN [r].[Scope] IS NULL THEN CASE
+            WHEN [r].[Scope] IS NULL THEN @Value11
+        END
+        ELSE @Value12
+    END, N'') + CASE
+        WHEN [r].[CurrentState] IS NULL THEN CASE
+            WHEN [r].[Scope] IS NULL THEN @Value15
+            ELSE @Value16
+        END + ISNULL(CASE
+            WHEN [r].[CurrentState] IS NULL THEN @Value17
+        END, N'')
+        ELSE @Value18
+    END + CASE
+        WHEN [r].[Outlook] IS NULL THEN CASE
+            WHEN [r].[Scope] IS NULL OR [r].[CurrentState] IS NULL THEN @Value22
+            ELSE @Value23
+        END + ISNULL(CASE
+            WHEN [r].[Outlook] IS NULL THEN @Value24
+        END, N'')
+        ELSE @Value25
+    END
+END
+FROM [Reports] AS [r]

@@ -106,7 +106,7 @@
       "Scry-Schema-Stamp": "{stamp}",
       "Scry-Url-Limit": "4096"
     },
-    "body": "{\"version\":1,\"commands\":[\"CloseShift\",\"CreateShift\",\"RenameShift\",\"RestoreNotice\",\"SealContract\",\"ThawRota\"],\"stamp\":\"{stamp}\",\"refused\":[{\"command\":\"Pin\",\"reason\":\"Only an archivist may pin a board.\"},{\"command\":\"ViewArchive\",\"reason\":\"Only an archivist may view the archive.\"}]}"
+    "body": "{\"version\":1,\"commands\":[\"CloseShift\",\"CreateShift\",\"RenameShift\",\"RestoreNotice\",\"SealContract\",\"SubmitReport\",\"ThawRota\"],\"stamp\":\"{stamp}\",\"refused\":[{\"command\":\"Pin\",\"reason\":\"Only an archivist may pin a board.\"},{\"command\":\"ViewArchive\",\"reason\":\"Only an archivist may view the archive.\"}]}"
   },
   {
     "name": "A command its policy refuses against the row, with why",
@@ -133,7 +133,7 @@
       "Scry-Schema-Stamp": "{stamp}",
       "Scry-Url-Limit": "4096"
     },
-    "body": "{\"version\":1,\"commands\":[\"CreateShift\",\"RenameShift\",\"RestoreNotice\",\"ThawRota\"],\"stamp\":\"{stamp}\",\"refused\":[{\"command\":\"CloseShift\",\"reason\":\"Shifts are closed by the rota today.\"},{\"command\":\"Pin\",\"reason\":\"Only an archivist may pin a board.\"},{\"command\":\"SealContract\",\"reason\":\"Not permitted.\"},{\"command\":\"ViewArchive\",\"reason\":\"Only an archivist may view the archive.\"}]}"
+    "body": "{\"version\":1,\"commands\":[\"CreateShift\",\"RenameShift\",\"RestoreNotice\",\"SubmitReport\",\"ThawRota\"],\"stamp\":\"{stamp}\",\"refused\":[{\"command\":\"CloseShift\",\"reason\":\"Shifts are closed by the rota today.\"},{\"command\":\"Pin\",\"reason\":\"Only an archivist may pin a board.\"},{\"command\":\"SealContract\",\"reason\":\"Not permitted.\"},{\"command\":\"ViewArchive\",\"reason\":\"Only an archivist may view the archive.\"}]}"
   },
   {
     "name": "A command whose payload breaks its rules",
@@ -188,6 +188,6 @@
       "Scry-Schema-Stamp": "{stamp}",
       "Scry-Url-Limit": "4096"
     },
-    "body": "{\"version\":1,\"commands\":[\"ThawRota\"],\"stamp\":\"{stamp}\",\"refused\":[{\"command\":\"CloseShift\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"CreateShift\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"Pin\",\"reason\":\"Only an archivist may pin a board.\"},{\"command\":\"RenameShift\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"RestoreNotice\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"SealContract\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"ViewArchive\",\"reason\":\"Only an archivist may view the archive.\"}],\"readOnly\":\"The rota is frozen while it is published.\"}"
+    "body": "{\"version\":1,\"commands\":[\"ThawRota\"],\"stamp\":\"{stamp}\",\"refused\":[{\"command\":\"CloseShift\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"CreateShift\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"Pin\",\"reason\":\"Only an archivist may pin a board.\"},{\"command\":\"RenameShift\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"RestoreNotice\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"SealContract\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"SubmitReport\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"ViewArchive\",\"reason\":\"Only an archivist may view the archive.\"}],\"readOnly\":\"The rota is frozen while it is published.\"}"
   }
 ]

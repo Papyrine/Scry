@@ -70,10 +70,10 @@ public interface ICapabilityPolicy<TCapability>
 /// outright is refused on every row, for that reason.
 /// </para>
 /// <para>
-/// Every reason is a string literal — <c>_ => _.Inactive ? "It is deactivated" : null</c> — refused
-/// otherwise, as a command's are. What chooses between them may read anything a row condition may; a
-/// reason built from the row's values could read through no policy, and tell the caller about rows it
-/// may not see.
+/// A reason is held to the rules a command's are: string literals and values the policy worked out
+/// first, chosen between with <c>?:</c>, joined with <c>+</c>, or listed with
+/// <see cref="ScryReasons.List"/>; and, as a piece of a joined reason, a string member of the row,
+/// read as a query of it would be — <c>_ => _.Inactive ? "'" + _.Name + "' is deactivated" : null</c>.
 /// </para>
 /// </remarks>
 public interface ICapabilityPolicy<TCapability, TEntity> :
@@ -116,7 +116,7 @@ public sealed class PinPolicy :
 
 The policy is resolved from the request's services where it was registered, and constructed otherwise. It is asked once per call, however many rows read it. `RefuseRow` is asked only where `Refuse` answered null: a caller refused outright is refused on every row, for that reason.
 
-Every reason in `RefuseRow` is a string literal, as a [command's](commands.md#saying-why) are. What chooses between them may read anything a row condition may, but a reason built from the row's values is refused whenever the policy is asked, and at startup where the server probes its policies (`ProbePoliciedNavigations`). Such a reason would read through no policy, and could tell the caller about a row it may not see.
+Every reason in `RefuseRow` is held to the rules a [command's](commands.md#saying-why) are. It is made of string literals and values the policy worked out first, chosen between with `?:`, joined with `+`, or listed with `ScryReasons.List`. As a piece of a joined reason, it may also show a string member of the row: `"'" + _.Name + "' is archived."`. Such a member is read as a query of it would be: allow-listed, under its [mask](masking.md), and recorded by the [disclosure audit](disclosure-audit.md). What chooses between reasons may read anything a row condition may. A reason that breaks the rules, such as one reading through a navigation, is refused whenever the policy is asked, and at startup where the server probes its policies (`ProbePoliciedNavigations`).
 
 
 ## Reading it
@@ -178,4 +178,4 @@ A capability sends nothing, so it needs no command machinery. A host that declar
 
 A capability is advisory. It says what a screen should offer, and enforces nothing: whatever it allows is checked where it happens, by the handler, endpoint or query that does it. A client that ignores it gains nothing, since the server decides again wherever the capability matters.
 
-What it tells a caller is the policy's to decide. Each reason is host text, shown as written, so it says nothing the policy did not choose to say. A targeted capability's row members are computed after the target's [row policies](policies.md), so a row the caller may not see is never decided, and a reason is never built from a row's values. Lifting the model's [query filters](query-filters.md) lifts nothing of a capability's policy.
+What it tells a caller is the policy's to decide. Each reason is host text, shown as written, so it says nothing the policy did not choose to say. The one value a reason can carry is a member of the row it is about, read as a query of that member would be. A targeted capability's row members are computed after the target's [row policies](policies.md), so a row the caller may not see is never decided, and a reason never shows one. Lifting the model's [query filters](query-filters.md) lifts nothing of a capability's policy.

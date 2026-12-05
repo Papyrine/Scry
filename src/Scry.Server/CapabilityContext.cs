@@ -21,13 +21,14 @@ sealed class CapabilityContext(Schema schema, ScryPolicyContext context, string 
     /// where the caller may not send the command at all, the policy's row condition read against the row
     /// where it has one, and true otherwise. A refusal: null exactly where the capability is true, and
     /// otherwise the policy's reason, or <see cref="ScryOptions.DefaultRefusal"/> where it gave none.
+    /// A reason that shows a value of the row reads it through <paramref name="read"/>.
     /// </summary>
-    public Expression Evaluate(Member member, Expression owner)
+    public Expression Evaluate(Member member, Expression owner, Func<Expression, PropertyInfo, Expression> read)
     {
         var decision = Decide(member.Command!);
         if (member.IsRefusal)
         {
-            return Refusal(decision, owner);
+            return Refusal(decision, owner, read);
         }
 
         if (decision.Rows is not { } rows)
@@ -38,7 +39,7 @@ sealed class CapabilityContext(Schema schema, ScryPolicyContext context, string 
         return Inline(rows, owner);
     }
 
-    Expression Refusal(Decision decision, Expression owner)
+    Expression Refusal(Decision decision, Expression owner, Func<Expression, PropertyInfo, Expression> read)
     {
         if (!decision.Allowed)
         {
@@ -47,7 +48,7 @@ sealed class CapabilityContext(Schema schema, ScryPolicyContext context, string 
 
         if (decision.Reasons is { } reasons)
         {
-            return Inline(reasons, owner);
+            return InlineReason(reasons, owner, read);
         }
 
         if (decision.Rows is { } rows)
@@ -69,6 +70,24 @@ sealed class CapabilityContext(Schema schema, ScryPolicyContext context, string 
     public static Expression Inline(LambdaExpression rows, Expression owner)
     {
         var body = new ParameterReplacer(rows.Parameters[0], owner).Visit(rows.Body);
+        return ConstantParameterizer.Instance.Visit(body);
+    }
+
+    /// <summary>
+    /// A policy's reasons read against <paramref name="owner"/>, as <see cref="Inline"/> reads a row
+    /// condition — and, where a reason joins or lists anything, in the form the database reads it in:
+    /// every value of the row it shows read through <paramref name="read"/>, as a query of that member
+    /// would read it; every piece that may be null read as empty, as .NET joins it, where SQL would make
+    /// the whole join null; and every list written out item by item. See <see cref="RefusalReasons"/>.
+    /// </summary>
+    public static Expression InlineReason(LambdaExpression reasons, Expression owner, Func<Expression, PropertyInfo, Expression> read)
+    {
+        if (!RefusalReasons.Composed(reasons.Body))
+        {
+            return Inline(reasons, owner);
+        }
+
+        var body = new ReasonInliner(reasons.Parameters[0], owner, read).Reason(reasons.Body);
         return ConstantParameterizer.Instance.Visit(body);
     }
 
@@ -174,6 +193,113 @@ sealed class CapabilityContext(Schema schema, ScryPolicyContext context, string 
 
             return node;
         }
+    }
+
+    /// <summary>
+    /// Rewrites a reason's own positions — what it can answer with, never a test choosing between them,
+    /// which reads the row as a row condition does — into the form the database reads.
+    /// </summary>
+    sealed class ReasonInliner(ParameterExpression row, Expression owner, Func<Expression, PropertyInfo, Expression> read)
+    {
+        ParameterReplacer replacer = new(row, owner);
+
+        static Expression empty = Expression.Constant("");
+
+        public Expression Reason(Expression reason)
+        {
+            if (reason is ConditionalExpression conditional)
+            {
+                return Expression.Condition(
+                    Raw(conditional.Test),
+                    Reason(conditional.IfTrue),
+                    Reason(conditional.IfFalse),
+                    conditional.Type);
+            }
+
+            if (reason is MethodCallExpression call &&
+                RefusalReasons.IsList(call))
+            {
+                return List(call);
+            }
+
+            if (RefusalReasons.Joined(reason) is { } pieces)
+            {
+                return RefusalReasons.Join(pieces.Select(Piece));
+            }
+
+            return Raw(reason);
+        }
+
+        Expression Raw(Expression expression) =>
+            replacer.Visit(expression);
+
+        // A piece of a join: a value of the row read as a query reads it, and anything that may be null
+        // read as empty. A literal and a join are never null, and are left as they are.
+        Expression Piece(Expression piece)
+        {
+            if (RefusalReasons.OwnMember(piece, row) is { } member)
+            {
+                return Empty(read(owner, member));
+            }
+
+            var rewritten = Reason(piece);
+            if (piece is ConstantExpression {Value: not null} ||
+                RefusalReasons.Joined(piece) is not null)
+            {
+                return rewritten;
+            }
+
+            return Empty(rewritten);
+        }
+
+        // Each item present where it answers anything, decided as the list's absence is — from what
+        // chooses between reasons, never from a value one would show — and joined to those before it
+        // by the separator only where one of them was present too. Null where none is.
+        Expression List(MethodCallExpression call)
+        {
+            var prefix = Fixed(call.Arguments[0]);
+            var separator = Fixed(call.Arguments[1]);
+            Expression? before = null;
+            Expression? joined = null;
+            foreach (var item in ((NewArrayExpression) call.Arguments[2]).Expressions)
+            {
+                var present = Expression.Not(Raw(RefusalReasons.Absent(item)));
+                var value = Reason(item);
+                var piece = value;
+                if (before is not null)
+                {
+                    piece = RefusalReasons.Join([Expression.Condition(before, separator, empty), value]);
+                }
+
+                var contribution = Expression.Condition(present, piece, empty);
+                joined = joined is null ? contribution : RefusalReasons.Join([joined, contribution]);
+                before = before is null ? present : Expression.OrElse(before, present);
+            }
+
+            if (before is null)
+            {
+                return Expression.Constant(null, typeof(string));
+            }
+
+            return Expression.Condition(
+                before,
+                RefusalReasons.Join([prefix, joined!]),
+                Expression.Constant(null, typeof(string)));
+        }
+
+        Expression Fixed(Expression expression)
+        {
+            var value = Raw(expression);
+            if (expression is ConstantExpression {Value: not null})
+            {
+                return value;
+            }
+
+            return Empty(value);
+        }
+
+        static Expression Empty(Expression value) =>
+            Expression.Coalesce(value, empty);
     }
 
     /// <summary>

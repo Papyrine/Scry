@@ -30,10 +30,10 @@ public interface ICapabilityPolicy<TCapability>
 /// outright is refused on every row, for that reason.
 /// </para>
 /// <para>
-/// Every reason is a string literal — <c>_ => _.Inactive ? "It is deactivated" : null</c> — refused
-/// otherwise, as a command's are. What chooses between them may read anything a row condition may; a
-/// reason built from the row's values could read through no policy, and tell the caller about rows it
-/// may not see.
+/// A reason is held to the rules a command's are: string literals and values the policy worked out
+/// first, chosen between with <c>?:</c>, joined with <c>+</c>, or listed with
+/// <see cref="ScryReasons.List"/>; and, as a piece of a joined reason, a string member of the row,
+/// read as a query of it would be — <c>_ => _.Inactive ? "'" + _.Name + "' is deactivated" : null</c>.
 /// </para>
 /// </remarks>
 public interface ICapabilityPolicy<TCapability, TEntity> :

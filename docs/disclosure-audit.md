@@ -228,6 +228,8 @@ Every path below goes through `ScryProcessor`, so HTTP, the SignalR hub, MCP and
 | Command receipt | One event per receipt yielded, with the receipt (status, result, error) and the row the command targeted. The receipt that carries the result also names the rows its handler said the result was made from |
 | Capabilities | The list of commands the caller may send |
 | `Can{Command}` in rows | Part of the row's unit. The member is recorded with the use `Capability` |
+| `WhyNot{Command}` showing a member of the row | Part of the row's unit, as `Can{Command}` is. The member the reason shows is recorded with the use `Returned` too, and a member left out of the record makes the slot a marker |
+| A refusal (`409`) whose reason can show a member of the row | A `Refusal` event naming the row the command was sent against, with the reason as a unit. Recorded for every refusal by a policy whose reasons can show a member, including one whose chosen reason is fixed text. A member left out of the record makes the unit a marker. A refusal from a policy whose reasons are all fixed text shows nothing of the row, and is not recorded |
 | `DeniedRowMode.Error` | A `Denial` event with the request and no content: the caller was told that rows it is not allowed to see matched the query |
 | Introspection | A `Schema` event. The document is stored once, until it changes |
 | SQL preview | A `SqlPreview` event with the SQL text, which carries table names, the shape of a policy and bound parameter values |
@@ -236,7 +238,7 @@ Every path below goes through `ScryProcessor`, so HTTP, the SignalR hub, MCP and
 Out of scope, with the reason for each:
 
 - **The paging cursor, the `ETag`, an SSE event id, `Scry-Schema-Stamp`** are sealed ciphertext or fingerprints. None is readable content.
-- **Error bodies other than a denial.** A `400` echoes the caller's own text and schema names; a `500` is fixed text. No row value is formatted into any of them.
+- **Error bodies other than a denial or a refusal that shows the row.** A `400` echoes the caller's own text and schema names; a `500` is fixed text. A `403` and a `409` whose reasons are fixed text carry host text. No row value is formatted into any of them.
 - **Headers a row or attachment policy writes** (`ScryPolicyContext.ResponseHeaders`) are the host's own channel, written by host code.
 - **Change backplanes** carry entity names between servers, never rows, and never to a caller.
 - **Explorer assets** are static files. The queries an explorer sends go through `MapScry` and are recorded there.
@@ -317,12 +319,12 @@ flowchart LR
 
 | Record | Fields |
 | --- | --- |
-| Event (begin) | `Id` (a version 7 GUID), `At`, `Caller`, `Kind` (List, Page, Single, Scalar, Stream, Attachment, CommandReceipt, Capabilities, Schema, SqlPreview, Denial, External), `Subscribed`, `Delivery` (Sent, Confirmed), `Source`, `Request` (an address), `Shape` (an address), `Sensitive`, `Stamp`, `Correlation`, `Node`, `ContentType` |
+| Event (begin) | `Id` (a version 7 GUID), `At`, `Caller`, `Kind` (List, Page, Single, Scalar, Stream, Attachment, CommandReceipt, Capabilities, Schema, SqlPreview, Denial, External, Refusal), `Subscribed`, `Delivery` (Sent, Confirmed), `Source`, `Request` (an address), `Shape` (an address), `Sensitive`, `Stamp`, `Correlation`, `Node`, `ContentType` |
 | Unit | `EventId`, `Ordinal`, `Content` (an address) |
 | Entity ref | `EventId`, `Ordinal`, `Slot`, `Source`, `Key` (canonical), `Via` (a navigation path, a join's side, the row a command was sent against, or a row its result was made from) |
 | Shape | An addressed descriptor: the members the query read, each with what the query did with it. Which member of the answer each one became is in the request, which is stored alongside it |
 | Field | `Shape`, `Source`, `Member` (a path from the row, as `Address.City`), `Use` (Returned, Aggregated, Read, Traversed, Capability), `Sensitive` |
-| Content | `Address`, `Kind` (row, scalar, request, receipt, capabilities, schema, sql, bytes, parameters), `Length`, `Bytes` (absent for a unit recorded by digest alone) |
+| Content | `Address`, `Kind` (row, scalar, request, receipt, capabilities, schema, sql, bytes, parameters, left out, external, refusal), `Length`, `Bytes` (absent for a unit recorded by digest alone) |
 | Close (end) | `EventId`, `Outcome` (Released, Truncated, Canceled, Failed, Retracted), `Units` released, `Response` (an address over the ordered unit addresses) |
 | Review | `Id`, `At`, `Reviewer`, `Question` (Row, Caller, Member, Event, Export, Status, Verify, Erase), `Parameters` (an address), `Results` (a count), `Events` (the events whose content was shown or exported), `Node` |
 | Erasure | `At`, `By`, `Source`, `Key`, `Units` removed |

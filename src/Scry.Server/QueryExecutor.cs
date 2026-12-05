@@ -1332,9 +1332,14 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
             // refused with it. Marked rather than read as a bare string, which could not tell a row the
             // policy allows from no row at all.
             query = Apply(query, "Where", Expression.Lambda(predicate, parameter));
-            var reason = CapabilityContext.Inline(reasons, parameter);
+
+            // A value of the row the reason shows is read as a query reads it, so under its mask: the
+            // reason told here is the one the row's WhyNot{Command} reads.
+            var policyContext = new ScryPolicyContext(scope.Services, db, scope.RequestHeaders, scope.ResponseHeaders);
+            var builder = new ExpressionBuilder(schema, options, masks: new(policyContext));
+            var reason = CapabilityContext.InlineReason(reasons, parameter, builder.ReasonValue);
             var marked = Expression.Condition(
-                Expression.Equal(reason, Expression.Constant(null, typeof(string))),
+                CapabilityContext.Inline(rows.Rows, parameter),
                 CapabilityContext.Fixed(AllowedMark),
                 Expression.Add(
                     CapabilityContext.Fixed(RefusedMark),
@@ -1374,7 +1379,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
     /// Translates a command policy's row condition over its target once, without running it — what
     /// the startup probe asks, so one EF cannot translate fails the deployment instead of a caller.
     /// </summary>
-    public static void ProbeCommandRows(ScrySource target, RowDecision rows, DbContext db, IServiceProvider services)
+    public static void ProbeCommandRows(ScrySource target, RowDecision rows, DbContext db, IServiceProvider services, Func<Expression, PropertyInfo, Expression> read)
     {
         var query = target.Resolve(db, services);
         var parameter = Expression.Parameter(target.ClrType, "_");
@@ -1382,7 +1387,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         if (rows.Reasons is { } reasons)
         {
             // Read as a query reads the refusal: the reason chosen per row, in the projection.
-            query = ApplySelectTyped(query, Expression.Lambda(CapabilityContext.Inline(reasons, parameter), parameter));
+            query = ApplySelectTyped(query, Expression.Lambda(CapabilityContext.InlineReason(reasons, parameter, read), parameter));
         }
 
         _ = query.ToQueryString();

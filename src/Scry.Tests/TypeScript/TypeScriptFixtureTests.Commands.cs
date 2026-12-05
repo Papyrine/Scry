@@ -151,6 +151,7 @@ public partial class TypeScriptFixtureTests
             .AddScoped<ICommandHandler<CloseShift>, FixtureCloseShiftHandler>()
             .AddScoped<ICommandHandler<RestoreNotice>, FixtureRestoreNoticeHandler>()
             .AddScoped<ICommandHandler<ThawRota>, FixtureThawRotaHandler>()
+            .AddScoped<ICommandHandler<SubmitReport>, FixtureSubmitReportHandler>()
             .AddScoped(_ => new CommandGate {Open = !_.GetRequiredService<FixtureCommandScript>().Shut})
             .AddScoped(_ => new RotaFreeze {Reason = _.GetRequiredService<FixtureCommandScript>().Frozen})
             .AddScoped<ICommandHandler<CreateShift, ShiftCreated>, FixtureCreateShiftHandler>();
@@ -264,6 +265,13 @@ sealed class FixtureThawRotaHandler(FixtureCommandScript script) :
     ICommandHandler<ThawRota>
 {
     public Task Handle(ThawRota command, ScryCommandContext context, Cancel cancel) =>
+        script.Run(cancel);
+}
+
+sealed class FixtureSubmitReportHandler(FixtureCommandScript script) :
+    ICommandHandler<SubmitReport>
+{
+    public Task Handle(SubmitReport command, ScryCommandContext context, Cancel cancel) =>
         script.Run(cancel);
 }
 

@@ -67,9 +67,13 @@ public interface ICommandReasons<TCommand> :
 /// answered exactly as a row that does not exist, whatever this says.
 /// </para>
 /// <para>
-/// Every reason is a string literal — <c>_ => _.Shipped ? "It has shipped" : null</c> — refused otherwise.
-/// What chooses between them may read anything a row condition may; a reason built from the row's values
-/// could read through no policy, and tell the caller about rows it may not see.
+/// A reason is made of string literals and values the policy worked out first, chosen between with
+/// <c>?:</c>, joined with <c>+</c>, or listed with <see cref="ScryReasons.List"/>; and, as a piece of a
+/// joined reason, a string member of the row — <c>_ => _.Shipped ? "'" + _.Name + "' has shipped" : null</c>.
+/// Anything else is refused. What chooses between them may read anything a row condition may. A member
+/// a reason shows is read as a query of it would be — allow-listed, under its mask, and recorded by the
+/// disclosure audit — and only off the row itself, since a navigation could reach rows the caller may
+/// not see.
 /// </para>
 /// </remarks>
 public interface ICommandReasons<TCommand, TEntity> :
@@ -81,9 +85,7 @@ public interface ICommandReasons<TCommand, TEntity> :
     Expression<Func<TEntity, bool>> ICommandPolicy<TCommand, TEntity>.Rows(ScryPolicyContext context)
     {
         var refuse = RefuseRow(context);
-        return Expression.Lambda<Func<TEntity, bool>>(
-            Expression.Equal(refuse.Body, Expression.Constant(null, typeof(string))),
-            refuse.Parameters);
+        return Expression.Lambda<Func<TEntity, bool>>(RefusalReasons.Absent(refuse.Body), refuse.Parameters);
     }
 }
 // end-snippet

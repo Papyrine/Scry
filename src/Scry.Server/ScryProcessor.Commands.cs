@@ -64,7 +64,22 @@ public sealed partial class ScryProcessor
         }
         catch (Exception exception)
         {
-            Refused(request, exception, started, activity, services);
+            // A refusal that shows values of its row was put on record before it is told, as an answer
+            // is: released once the auditors have had it, and withdrawn where one failed.
+            var recorded = (exception as ScryCommandRefusedException)?.Disclosure;
+            try
+            {
+                Refused(request, exception, started, activity, services);
+                recorded?.Released();
+            }
+            finally
+            {
+                if (recorded is not null)
+                {
+                    await recorded.DisposeAsync();
+                }
+            }
+
             throw;
         }
 
@@ -453,7 +468,11 @@ public sealed partial class ScryProcessor
 
                 if (target.Reason is { } reason)
                 {
-                    throw new ScryCommandRefusedException(Shown(reason));
+                    var shown = Shown(reason);
+                    throw new ScryCommandRefusedException(shown)
+                    {
+                        Disclosure = await DiscloseRefusal(request, meta, rows!, values!, shown, caller, data, services, cancel)
+                    };
                 }
 
                 keys = values!;
@@ -786,6 +805,11 @@ public sealed partial class ScryProcessor
     public void ProbeCommandPolicies(DbContext data, IServiceProvider services)
     {
         var context = new ScryPolicyContext(services, data);
+
+        // What a reason showing a value of its row reads it through, so a member no query may read
+        // fails the deployment too. No mask is asked: a masked value is read as hidden, which translates
+        // as the shown one does.
+        var reasons = new ExpressionBuilder(schema, options);
         foreach (var command in schema.Commands)
         {
             if (command is not {Available: true, Policy: { } policy, PolicyRows: not null} ||
@@ -794,9 +818,10 @@ public sealed partial class ScryProcessor
                 continue;
             }
 
+            Showable(reasons, command.Target!, rows, $"Command policy '{policy.Name}' answers '{command.Name}'");
             try
             {
-                QueryExecutor.ProbeCommandRows(command.Target!, rows, data, services);
+                QueryExecutor.ProbeCommandRows(command.Target!, rows, data, services, reasons.ReasonValue);
             }
             catch (Exception exception)
             {
@@ -812,13 +837,27 @@ public sealed partial class ScryProcessor
                 continue;
             }
 
+            Showable(reasons, target, rows, $"Capability policy '{capability.Policy.Name}' answers '{capability.Name}'");
             try
             {
-                QueryExecutor.ProbeCommandRows(target, rows, data, services);
+                QueryExecutor.ProbeCommandRows(target, rows, data, services, reasons.ReasonValue);
             }
             catch (Exception exception)
             {
                 throw new($"Capability policy '{capability.Policy.Name}' answers '{capability.Name}' with rows EF cannot translate: {exception.Message}", exception);
+            }
+        }
+    }
+
+    // Every member of the row a policy's reasons show is one a query of the row may read: checked
+    // before translating, so the deployment is told which member, not that EF failed.
+    static void Showable(ExpressionBuilder reasons, ScrySource target, RowDecision rows, string policy)
+    {
+        foreach (var read in rows.Reads)
+        {
+            if (reasons.ReasonMember(target.ClrType, read) is null)
+            {
+                throw new($"{policy} with a refusal that cannot be shown. {reasons.Unshowable(target.ClrType, read)}");
             }
         }
     }

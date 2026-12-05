@@ -488,6 +488,32 @@ export interface RegionSummaryRow {
   total: scry.Decimal;
 }
 
+/** Report, as a query reads it. */
+export interface ReportQuery {
+  readonly id: scry.Expr<number>;
+  readonly title: scry.Expr<string>;
+  readonly scope: scry.Expr<string>;
+  readonly currentState: scry.Expr<string>;
+  readonly outlook: scry.Expr<string>;
+  readonly submitted: scry.Expr<boolean>;
+  readonly reviewer: scry.Expr<string>;
+  readonly canSubmitReport: scry.Expr<boolean>;
+  readonly whyNotSubmitReport: scry.Expr<string | null>;
+}
+
+/** Report, as a row comes back from a query that projects nothing. */
+export interface ReportRow {
+  id: number;
+  title: string;
+  scope: string;
+  currentState: string;
+  outlook: string;
+  submitted: boolean;
+  reviewer: string;
+  canSubmitReport: boolean;
+  whyNotSubmitReport: string | null;
+}
+
 /** SalesRegion, as a query reads it. */
 export interface SalesRegionQuery {
   readonly id: scry.Expr<number>;
@@ -649,6 +675,7 @@ export interface Sources {
   readonly region: scry.SourceTypes<SalesRegionQuery, SalesRegionRow>;
   /** @deprecated */
   readonly regionSummary: scry.SourceTypes<RegionSummaryQuery, RegionSummaryRow>;
+  readonly report: scry.SourceTypes<ReportQuery, ReportRow>;
   readonly shift: scry.SourceTypes<ShiftQuery, ShiftRow>;
   readonly signedContract: scry.SourceTypes<SignedContractQuery, SignedContractRow>;
   readonly sitting: scry.SourceTypes<SittingQuery, SittingRow>;
@@ -694,6 +721,11 @@ export interface SealContractCommand {
   contractId: number;
 }
 
+/** What the SubmitReport command is sent with. */
+export interface SubmitReportCommand {
+  id: number;
+}
+
 /** What the ThawRota command is sent with. */
 export interface ThawRotaCommand {
 }
@@ -706,6 +738,7 @@ export interface Commands {
   readonly renameShift: scry.CommandTypes<RenameShiftCommand, void>;
   readonly restoreNotice: scry.CommandTypes<RestoreNoticeCommand, void>;
   readonly sealContract: scry.CommandTypes<SealContractCommand, void>;
+  readonly submitReport: scry.CommandTypes<SubmitReportCommand, void>;
   readonly thawRota: scry.CommandTypes<ThawRotaCommand, void>;
   readonly pin: scry.CapabilityType;
   readonly viewArchive: scry.CapabilityType;
@@ -835,6 +868,11 @@ export const schema = {
       "kind": "View",
       "model": "RegionSummaryQueryModel",
       "obsolete": ""
+    },
+    "report": {
+      "name": "Report",
+      "kind": "Entity",
+      "model": "ReportQueryModel"
     },
     "shift": {
       "name": "Shift",
@@ -2086,6 +2124,113 @@ export const schema = {
         }
       }
     },
+    "ReportQueryModel": {
+      "defaultProjection": [
+        "Id",
+        "Title",
+        "Scope",
+        "CurrentState",
+        "Outlook",
+        "Submitted",
+        "Reviewer",
+        "CanSubmitReport",
+        "WhyNotSubmitReport"
+      ],
+      "members": {
+        "canSubmitReport": {
+          "name": "CanSubmitReport",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "bool"
+            },
+            "nullable": false
+          },
+          "capability": "SubmitReport"
+        },
+        "currentState": {
+          "name": "CurrentState",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": false
+          }
+        },
+        "id": {
+          "name": "Id",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "int"
+            },
+            "nullable": false
+          }
+        },
+        "outlook": {
+          "name": "Outlook",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": false
+          }
+        },
+        "reviewer": {
+          "name": "Reviewer",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": false
+          }
+        },
+        "scope": {
+          "name": "Scope",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": false
+          }
+        },
+        "submitted": {
+          "name": "Submitted",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "bool"
+            },
+            "nullable": false
+          }
+        },
+        "title": {
+          "name": "Title",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": false
+          }
+        },
+        "whyNotSubmitReport": {
+          "name": "WhyNotSubmitReport",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": true
+          },
+          "capability": "SubmitReport"
+        }
+      }
+    },
     "SalesRegionQueryModel": {
       "defaultProjection": [
         "Id",
@@ -2865,6 +3010,25 @@ export const schema = {
       "payload": {
         "contractId": {
           "name": "ContractId",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "int"
+            },
+            "nullable": false
+          }
+        }
+      }
+    },
+    "submitReport": {
+      "name": "SubmitReport",
+      "target": "Report",
+      "keys": [
+        "Id"
+      ],
+      "payload": {
+        "id": {
+          "name": "Id",
           "shape": {
             "kind": "value",
             "value": {

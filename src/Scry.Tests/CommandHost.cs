@@ -94,6 +94,7 @@ sealed class CommandHost :
             .AddScoped<ICommandHandler<CloseShift>, CloseShiftHandler>()
             .AddScoped<ICommandHandler<RestoreNotice>, RestoreNoticeHandler>()
             .AddScoped<ICommandHandler<ThawRota>, ThawRotaHandler>()
+            .AddScoped<ICommandHandler<SubmitReport>, SubmitReportHandler>()
             .AddScoped<ICommandHandler<CreateShift, ShiftCreated>, CreateShiftHandler>();
         register?.Invoke(collection);
         return new(database, processor, collection.BuildServiceProvider(), script);
@@ -219,6 +220,16 @@ sealed class RestoreNoticeHandler(CommandScript script, TestContext data) :
             .IgnoreQueryFilters(data.Notices)
             .Single(_ => _.Id == command.Id)
             .Deleted = false;
+    }
+}
+
+sealed class SubmitReportHandler(CommandScript script, TestContext data) :
+    ICommandHandler<SubmitReport>
+{
+    public async Task Handle(SubmitReport command, ScryCommandContext context, Cancel cancel)
+    {
+        await script.Run("SubmitReport", context, cancel);
+        data.Reports.Single(_ => _.Id == command.Id).Submitted = true;
     }
 }
 

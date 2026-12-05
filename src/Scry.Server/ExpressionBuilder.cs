@@ -588,7 +588,11 @@ sealed class ExpressionBuilder(
         disclosure?.Leaf(row, meta, member);
         if (member.Kind == MemberKind.Capability)
         {
-            return Capability(member, row);
+            // Returned: a refusal that shows a value of the row hands it back with the row.
+            var outer = Enter(ScryDisclosureFieldUse.Returned);
+            var capability = Capability(member, row);
+            Leave(outer);
+            return capability;
         }
 
         var value = Expression.Property(row, member.ClrProperty);
@@ -654,8 +658,42 @@ sealed class ExpressionBuilder(
             return CapabilityContext.Fixed(false);
         }
 
-        return capabilities.Evaluate(member, owner);
+        return capabilities.Evaluate(member, owner, ReasonValue);
     }
+
+    /// <summary>
+    /// A value of the row a refusal's reason shows, read as a query of that member would read it:
+    /// allow-listed, under its mask, and told to the disclosure audit as read for whatever the refusal
+    /// is read for. A member no query of the row may read is the policy's mistake, not the caller's, so
+    /// it fails the call as the server's own.
+    /// </summary>
+    public Expression ReasonValue(Expression owner, PropertyInfo property)
+    {
+        if (ReasonMember(owner.Type, property) is not { } member)
+        {
+            // Not an InvalidOperationException, which Build reads as the client's expression failing.
+            throw new(Unshowable(owner.Type, property));
+        }
+
+        return BuildMemberAccess(owner, [member.Name]);
+    }
+
+    /// <summary>The member of a row of <paramref name="owner"/> a reason shows, or null where no query of the row may read it.</summary>
+    public Member? ReasonMember(Type owner, PropertyInfo property)
+    {
+        if (schema.TryGetType(owner, out var meta) &&
+            meta.TryGetMember(property.Name, out var member) &&
+            member.Kind == MemberKind.Scalar)
+        {
+            return member;
+        }
+
+        return null;
+    }
+
+    /// <summary>Why a reason may not show <paramref name="property"/> of a row of <paramref name="owner"/>.</summary>
+    public string Unshowable(Type owner, PropertyInfo property) =>
+        $"A refusal reason shows '{property.Name}' of '{schema.WireName(owner)}', which no query of it may read. A reason shows only members of its row that a query of the row could return.";
 
     /// <summary>
     /// Builds a join's result selector <c>(TOuter, TInner) =&gt; object[]</c>, plus the shape describing

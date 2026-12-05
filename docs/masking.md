@@ -103,7 +103,7 @@ var expensive = await Query.Engagement
     .ToListAsync();
 ```
 
-does not return Grace. The filter reads the null her rate reads as, not the column. The same holds for an ordering (a hidden row sorts as a null), a group key, a join key, a membership test, and every aggregate: a `Sum` adds only what the caller may read, and a `Count` of a hidden collection is zero.
+does not return Grace. The filter reads the null her rate reads as, not the column. The same holds for an ordering (a hidden row sorts as a null), a group key, a join key, a membership test, and every aggregate: a `Sum` adds only what the caller may read, and a `Count` of a hidden collection is zero. A refusal reason that [shows a member of its row](commands.md#showing-the-rows-own-values) reads it the same way: where the value is hidden, the reason shows nothing in its place, and the row is refused all the same.
 
 Masking only the returned value would leave the member readable a bit at a time: a filter on it, run once per guess, answers the question the masked value was hiding. Because every read of the member is rebound in one place, there is no position a query can name it in that skips the mask.
 

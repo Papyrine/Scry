@@ -127,7 +127,13 @@ public enum ScryDisclosureContentKind : byte
     /// What host code sent outside Scry, as the host gave it: no form of Scry's own, so it is
     /// whatever was sent — a message body, a document, a payload.
     /// </summary>
-    External = 12
+    External = 12,
+
+    /// <summary>
+    /// The reason a command was refused with, as a JSON string, where its policy built it from values
+    /// of the row the command was sent against.
+    /// </summary>
+    Refusal = 13
 }
 
 /// <summary>

@@ -70,21 +70,13 @@ static class CommandPolicy
         {
             var reasons = invoker.Reasons(instance, context) ??
                           throw new($"Command policy '{policy.Name}' answered RefuseRow with null. A row policy answers with the reason for each row the caller may not send '{command.Name}' against — `_ => null` for none.");
-            RefusalReasons.Ensure(reasons, policy, command);
-            return new(Allowed(reasons), reasons);
+            return RefusalReasons.Decide(reasons, policy, command);
         }
 
         var rows = invoker.Rows(instance, context) ??
                    throw new($"Command policy '{policy.Name}' answered Rows with null. A row policy answers with the rows the caller may send '{command.Name}' against — `_ => true` for all of them.");
         return new(rows, null);
     }
-
-    // The rows a reason expression allows: those it answers null for. Built here rather than through the
-    // interface's own Rows, so the reasons are asked for once and checked before either is used.
-    static LambdaExpression Allowed(LambdaExpression reasons) =>
-        Expression.Lambda(
-            Expression.Equal(reasons.Body, Expression.Constant(null, typeof(string))),
-            reasons.Parameters);
 
     static object Instance(Type policy, IServiceProvider services) =>
         services.GetService(policy) ??
@@ -139,7 +131,14 @@ readonly record struct CallerDecision(bool Allowed, string? Reason);
 /// What a command policy said about the rows: the condition a row must meet, and — from an
 /// <see cref="ICommandReasons{TCommand, TEntity}"/> — the reason expression it was made from.
 /// </summary>
-sealed record RowDecision(LambdaExpression Rows, LambdaExpression? Reasons);
+sealed record RowDecision(LambdaExpression Rows, LambdaExpression? Reasons)
+{
+    /// <summary>
+    /// The members of the row a reason shows the value of, as pieces of a joined reason: what makes a
+    /// refusal one the disclosure audit records. Empty where every reason is fixed text.
+    /// </summary>
+    public IReadOnlyList<PropertyInfo> Reads { get; init; } = [];
+}
 
 /// <summary>
 /// The typed calls that ask a command policy, reached through a class closed over the command (and the
@@ -231,46 +230,4 @@ static class CommandCaller
 
         return payload.Refuse((TCommand) command, context, cancel);
     }
-}
-
-/// <summary>
-/// Checks that every reason a row reason expression can answer with is a string literal, or a value
-/// the policy worked out before writing the expression: never one read from the row, or from anything
-/// else the query reaches.
-/// </summary>
-/// <remarks>
-/// What chooses between the reasons is free to read the row, as a row condition is. A reason built
-/// from what it reads is not: a policy's expression reads through no row policy, so the text could
-/// carry a value from a row the caller may not see.
-/// </remarks>
-static class RefusalReasons
-{
-    public static void Ensure(LambdaExpression reasons, Type policy, Type command, string kind = "Command")
-    {
-        if (!Literal(reasons.Body))
-        {
-            throw new($"{kind} policy '{policy.Name}' answers RefuseRow for '{command.Name}' with a reason built from what the query reads. Every reason is a string literal, or a value the policy worked out before writing the expression, chosen between with ?: — `_ => _.Shipped ? \"It has shipped\" : null`.");
-        }
-    }
-
-    static bool Literal(Expression expression) =>
-        expression switch
-        {
-            ConditionalExpression conditional => Literal(conditional.IfTrue) && Literal(conditional.IfFalse),
-            ConstantExpression => true,
-            DefaultExpression => true,
-            UnaryExpression {NodeType: ExpressionType.Convert} convert => Literal(convert.Operand),
-            // A captured local: a field read off the closure the compiler made, worked out before the
-            // expression existed.
-            MemberExpression {Expression: null or ConstantExpression or MemberExpression} member => Captured(member),
-            _ => false
-        };
-
-    static bool Captured(MemberExpression member) =>
-        member.Expression switch
-        {
-            null or ConstantExpression => true,
-            MemberExpression inner => Captured(inner),
-            _ => false
-        };
 }

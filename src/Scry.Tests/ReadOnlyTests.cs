@@ -100,7 +100,8 @@ public class ReadOnlyTests
                         ("CreateShift", frozen),
                         ("RenameShift", frozen),
                         ("RestoreNotice", frozen),
-                        ("SealContract", frozen)
+                        ("SealContract", frozen),
+                        ("SubmitReport", frozen)
                     ],
                     CollectionOrdering.Matching);
             await Assert.That(freeze.Reads).IsEqualTo(1);

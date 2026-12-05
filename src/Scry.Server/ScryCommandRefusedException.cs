@@ -11,4 +11,9 @@ namespace Scry;
 /// the caller nothing about a row it may not see.
 /// </remarks>
 public sealed class ScryCommandRefusedException(string reason) :
-    Exception(reason);
+    Exception(reason)
+{
+    // The record of the refusal, where its reason showed values of the row and the disclosure audit
+    // is on: committed before this is thrown, and released once the refusal has been audited.
+    internal DisclosureCapture? Disclosure { get; init; }
+}

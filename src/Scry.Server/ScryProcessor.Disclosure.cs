@@ -339,6 +339,72 @@ public sealed partial class ScryProcessor
         return capture;
     }
 
+    /// <summary>
+    /// Puts on record a refusal whose reason shows values of the row the command was sent against,
+    /// before it is told: the reason is content of that row, as a returned member's value is. Decided
+    /// of the policy rather than of the reason this row got, so a refusal from a policy that can show
+    /// a member is recorded whichever reason it chose. Null where the audit is off, and where every
+    /// reason the policy can give is fixed text, which shows nothing of the row: a refusal of that
+    /// kind was never recorded, and still is not.
+    /// </summary>
+    async ValueTask<DisclosureCapture?> DiscloseRefusal(
+        CommandRequest request,
+        CommandMeta meta,
+        RowDecision rows,
+        IReadOnlyList<object?> keys,
+        string reason,
+        string? caller,
+        DbContext data,
+        IServiceProvider services,
+        Cancel cancel)
+    {
+        if (disclosure is null ||
+            rows.Reads.Count == 0)
+        {
+            return null;
+        }
+
+        // A row of a source the host left out of the record is not one anybody is asked after.
+        var target = meta.Target!;
+        var settings = disclosure.Settings;
+        if (settings.Excludes(target.ClrType))
+        {
+            return null;
+        }
+
+        var source = DisclosurePlanner.SourceName(schema, target.ClrType);
+        var key = DisclosurePlanner.OrderedKey(data.Model, settings, target.ClrType, [.. meta.TargetKeys.Select(_ => _.Key)], keys);
+        var capture = disclosure.Begin(request, source, caller, services);
+        try
+        {
+            capture.Begin(ScryDisclosureKind.Refusal);
+            if (key is not null)
+            {
+                capture.AddEntity(0, source, key, via: "target");
+            }
+
+            // A value the host left out of the record is not kept in it: the reason is recorded by a
+            // marker, as a returned value read from such a member is.
+            if (rows.Reads.Any(_ => settings.Excludes(target.ClrType, _.Name)))
+            {
+                capture.AddUnit(ScryDisclosureContentKind.LeftOut, """{"$excluded":true}"""u8);
+            }
+            else
+            {
+                capture.AddUnit(ScryDisclosureContentKind.Refusal, JsonSerializer.SerializeToUtf8Bytes(reason, ScryJson.Options));
+            }
+
+            await capture.CommitAsync(cancel);
+        }
+        catch
+        {
+            await capture.DisposeAsync();
+            throw;
+        }
+
+        return capture;
+    }
+
     // A receipt nothing else has a say in before it is handed on: on record, then released at once.
     async ValueTask TellReceipt(CommandRecord record, CommandReceipt receipt, string? caller, IServiceProvider services, Cancel cancel)
     {

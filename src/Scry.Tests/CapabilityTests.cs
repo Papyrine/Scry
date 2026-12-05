@@ -171,7 +171,36 @@ public class CapabilityTests
                 .Select(_ => new {_.WhyNotPin})
                 .ToListAsync());
 
-        await Assert.That(exception!.ToString()).Contains("Capability policy 'NamingPolicy' answers RefuseRow for 'Pin' with a reason built from what the query reads");
+        await Assert.That(exception!.ToString()).Contains("Capability policy 'NamingPolicy' answers RefuseRow for 'Pin' with a reason that is 'Name' read straight off the row");
+    }
+
+    // A capability's reasons are held to a command's rules, so may name the row they are about.
+    [Test]
+    public async Task AReasonMayNameItsRow()
+    {
+        var naming = ScryProcessor.Create<TestContext>(
+            options =>
+            {
+                options.AddPocoSource<Holiday>(_ => Holiday.Seed());
+                options.AllowIgnoringQueryFilters();
+                options.AddCapabilityPolicy<Pin, NamedPinPolicy>();
+            });
+        await using var context = TestContext.CreateSeeded();
+
+        var boards = await Boards(naming, context, Grant(true))
+            .IgnoreQueryFilters()
+            .OrderBy(_ => _.Name)
+            .Select(_ => new {_.Name, _.CanPin, _.WhyNotPin})
+            .ToListAsync();
+
+        await Assert.That(boards.Select(_ => (_.Name, _.CanPin, _.WhyNotPin)))
+            .IsEquivalentTo(
+                [
+                    ("Attic", false, "'Attic' is archived."),
+                    ("Lobby", true, null),
+                    ("Staff", false, "'Staff' is private, and kept off the front page.")
+                ],
+                CollectionOrdering.Matching);
     }
 
     [Test]
@@ -257,6 +286,20 @@ public sealed class NamingPolicy :
 
     public Expression<Func<Board, string?>> RefuseRow(ScryPolicyContext context) =>
         _ => _.Name;
+}
+
+public sealed class NamedPinPolicy :
+    ICapabilityPolicy<Pin, Board>
+{
+    public string? Refuse(ScryPolicyContext context) =>
+        null;
+
+    public Expression<Func<Board, string?>> RefuseRow(ScryPolicyContext context) =>
+        _ => _.Archived
+            ? "'" + _.Name + "' is archived."
+            : _.Private
+                ? string.Concat("'", _.Name, "' is private, ", "and kept off the front page.")
+                : null;
 }
 
 public sealed class HolidayCapabilityPolicy :

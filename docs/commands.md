@@ -410,9 +410,13 @@ public interface ICommandReasons<TCommand> :
 /// answered exactly as a row that does not exist, whatever this says.
 /// </para>
 /// <para>
-/// Every reason is a string literal — <c>_ => _.Shipped ? "It has shipped" : null</c> — refused otherwise.
-/// What chooses between them may read anything a row condition may; a reason built from the row's values
-/// could read through no policy, and tell the caller about rows it may not see.
+/// A reason is made of string literals and values the policy worked out first, chosen between with
+/// <c>?:</c>, joined with <c>+</c>, or listed with <see cref="ScryReasons.List"/>; and, as a piece of a
+/// joined reason, a string member of the row — <c>_ => _.Shipped ? "'" + _.Name + "' has shipped" : null</c>.
+/// Anything else is refused. What chooses between them may read anything a row condition may. A member
+/// a reason shows is read as a query of it would be — allow-listed, under its mask, and recorded by the
+/// disclosure audit — and only off the row itself, since a navigation could reach rows the caller may
+/// not see.
 /// </para>
 /// </remarks>
 public interface ICommandReasons<TCommand, TEntity> :
@@ -424,13 +428,11 @@ public interface ICommandReasons<TCommand, TEntity> :
     Expression<Func<TEntity, bool>> ICommandPolicy<TCommand, TEntity>.Rows(ScryPolicyContext context)
     {
         var refuse = RefuseRow(context);
-        return Expression.Lambda<Func<TEntity, bool>>(
-            Expression.Equal(refuse.Body, Expression.Constant(null, typeof(string))),
-            refuse.Parameters);
+        return Expression.Lambda<Func<TEntity, bool>>(RefusalReasons.Absent(refuse.Body), refuse.Parameters);
     }
 }
 ```
-<sup><a href='/src/Scry.Server/ICommandPolicy.cs#L47-L89' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandReasonsInterface' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/ICommandPolicy.cs#L47-L91' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandReasonsInterface' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: commandReasons -->
@@ -468,9 +470,65 @@ public sealed partial class CloseShiftPolicy :
 
 `Refuse` is the caller-wide rule. Its reason is the `403`'s message and appears in the capabilities response, and every row's `WhyNot*` member reads it too. `RefuseRow` is the per-row rule. It is computed in the database like `Rows`, and it is what the row's `WhyNot*` member reads.
 
-The expression may read the row to choose between reasons, but every reason must be a string literal, or a value the policy worked out before writing the expression (a captured local). A reason built from the row, such as `_ => "Owned by " + _.Owner`, is refused when the policy is first asked. The policy's expression reads through no row policy, so a reason built from what it reads could carry a value from a row the caller may not see. Reasons are bound as SQL parameters, like the row condition's own literals.
+The expression may read the row to choose between reasons. What it answers with is held to a few forms:
 
-Sending against a row refused this way is answered differently from the plain policy's `404`. The caller can already read the row, and its `WhyNot*` member already says why, so the server answers `409` with the reason (`ScryErrorCode.Refused`). The clients treat that as a race lost, a `Failed` outcome carrying the reason, the same as a target that vanished. A row that does not exist, or that the source's row policies hide, still gets the one `404`, because the check runs the source's row policies first. A plain `ICommandPolicy` keeps answering `404` for every row it refuses.
+- a string literal, or a value the policy worked out before writing the expression (a captured local);
+- a choice between reasons with `?:`;
+- reasons joined with `+` or `string.Concat`;
+- a list made with `ScryReasons.List`;
+- as a piece of a joined reason, a string member of the row the reason is about.
+
+Anything else is refused when the policy is first asked, and at startup where the server probes its policies (`ProbePoliciedNavigations`). That includes a method called on a member (`_.Name.ToUpper()`), a member read through a navigation (`_.Owner.Name`), and a member that is not a string. Every literal is bound as a SQL parameter, like the row condition's own literals.
+
+
+#### Listing what is missing
+
+A reason often lists what stands in the way. `ScryReasons.List` takes a prefix, a separator and the items. Each item is a reason of its own, usually a phrase chosen by a condition. The list joins the items that are not null and answers null where every item is, so a row with nothing to list is not refused for it:
+
+<!-- snippet: rowBuiltReasons -->
+<a id='snippet-rowBuiltReasons'></a>
+```cs
+public sealed class SubmitReportPolicy :
+    ICommandReasons<SubmitReport, Report>
+{
+    public string? Refuse(ScryPolicyContext context) =>
+        null;
+
+    public Expression<Func<Report, string?>> RefuseRow(ScryPolicyContext context) =>
+        _ => _.Submitted
+            ? "'" + _.Title + "' has been submitted already."
+            : ScryReasons.List(
+                "Complete the following before submitting: ",
+                ", ",
+                _.Scope == null ? "Scope" : null,
+                _.CurrentState == null ? "Current state" : null,
+                _.Outlook == null ? "Outlook" : null);
+}
+```
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1006-L1023' title='Snippet source file'>snippet source</a> | <a href='#snippet-rowBuiltReasons' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+A report with no scope and no outlook reads `Complete the following before submitting: Scope, Outlook`. The database writes the list out item by item, so it is computed with the row like any other member. The items must be written in the call: an array made before the expression is refused, because the server could not see each item.
+
+
+#### Showing the row's own values
+
+The first reason above shows the report's title: `'Q3 delivery' has been submitted already.` A reason is only ever shown on a row the caller can read, so a member that a query of that row could return tells the caller nothing new. The server reads such a member the way a query would read it, not the way the policy wrote it:
+
+- **The allow-list applies.** A member the model hides with `[QueryIgnore]` fails the call with a `500`, since the mistake is the policy's. The startup probe names the member.
+- **Masks apply.** A [masked](masking.md) member is read under its mask, so a caller the mask hides it from sees nothing where the value would be and the rest of the reason as written.
+- **The disclosure audit records it.** With the [audit](disclosure-audit.md) on, a query reading the refusal is recorded as returning the member it shows.
+
+Only the row's own members can be shown. A navigation could reach a row the caller may not see. And a member is shown only as a piece of a joined reason, never as a reason of its own (`_ => _.Note` is refused). A joined reason is never null, so whether a row is refused cannot turn on a value its mask hides.
+
+
+#### A check per step
+
+`Can*` and `WhyNot*` are decided per row of the command's target, and a command targets one row. Some rules are about a step within a row. Take a report cleared level by level, where stamping a level is refused with `'Director' is already stamped`, or with `Clearance stamps are collected in order — the next level is 'Deputy'`. A reason on the report cannot say which level it means.
+
+Model the steps as rows instead. Map an entity with a key to a view of report × level (EF's `ToView`, with `HasKey` over both columns), mark it `[Queryable]`, and give each row the level's title, whether it is stamped, and the title of the next level to stamp. Target the stamp command at that entity: its payload carries both key values, and each step row reads its own `CanStampClearance`. The reasons then read the step row's own members, which the rules above allow: `_ => _.Stamped ? "'" + _.Title + "' is already stamped." : _.Title != _.Next ? "Clearance stamps are collected in order — the next level is '" + _.Next + "'." : null`.
+
+Sending against a row refused this way is answered differently from the plain policy's `404`. The caller can already read the row, and its `WhyNot*` member already says why, so the server answers `409` with the reason (`ScryErrorCode.Refused`). The reason is the one the row's `WhyNot*` member reads, under the same masks. Where the policy's reasons can show a member of the row and the disclosure audit is on, the refusal is put on record, naming the row, before the `409` is sent. The clients treat that as a race lost, a `Failed` outcome carrying the reason, the same as a target that vanished. A row that does not exist, or that the source's row policies hide, still gets the one `404`, because the check runs the source's row policies first. A plain `ICommandPolicy` keeps answering `404` for every row it refuses.
 
 ### Deciding from the payload
 
@@ -484,7 +542,7 @@ public interface ICommandPayloadPolicy<TCommand>
     ValueTask<string?> Refuse(TCommand command, ScryPolicyContext context, Cancel cancel);
 }
 ```
-<sup><a href='/src/Scry.Server/ICommandPolicy.cs#L107-L112' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandPayloadPolicyInterface' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/ICommandPolicy.cs#L109-L114' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandPayloadPolicyInterface' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: commandPayloadPolicy -->
@@ -509,7 +567,7 @@ public sealed class CreateShiftPolicy :
     }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1031-L1050' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandPayloadPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1102-L1121' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandPayloadPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It returns `null` to allow the command, or a reason to refuse it. A refusal is a `403` carrying the reason, audited as a denial. The command is registered the same way as any other policy, and one policy type may implement this alongside `ICommandPolicy` or `ICommandReasons`. `options.AddCommandPayloadPolicy<TCommand, TPolicy>()` attaches a policy that implements only this.
@@ -571,7 +629,7 @@ public class CreateShift
     public List<Perks> Perks { get; set; } = [];
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L978-L988' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandDataAnnotations' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1049-L1059' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandDataAnnotations' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 **Validators.** A rule the attributes cannot say, such as a day already full, goes in an `ICommandValidator<TCommand>`:
@@ -621,7 +679,7 @@ public sealed class CreateShiftValidator :
     }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L994-L1025' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandValidator' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1065-L1096' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandValidator' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `errors.Add` names a member by expression, so a rename in the model is a compile error. It takes an index for an element of a list member, or no member for an error about the command as a whole. A host registers validators with `AddCommandValidator`, as many per command as it likes:
