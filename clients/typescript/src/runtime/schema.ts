@@ -46,7 +46,7 @@ export interface MemberInfo {
   readonly shape: ShapeInfo;
   /** A query comparing it with a constant has to travel as a body, never a URL. */
   readonly sensitive?: true;
-  /** The command a capability member answers for. */
+  /** The command or capability a capability member answers for. */
   readonly capability?: string;
   /** Present when the member is deprecated: its message, or empty. */
   readonly obsolete?: string;
@@ -120,4 +120,15 @@ export interface ScrySchema {
   readonly enums: { readonly [name: string]: EnumInfo };
   /** By TypeScript name. */
   readonly commands: { readonly [name: string]: CommandInfo };
+  /** By TypeScript name. Absent where the model declares none. */
+  readonly capabilities?: { readonly [name: string]: CapabilityInfo };
+}
+
+/** A capability, read with `can` and `whyNot` as a command is, and never sent. */
+export interface CapabilityInfo {
+  /** The name it travels under. */
+  readonly name: string;
+  /** The source a targeted capability is decided row by row for. */
+  readonly target?: string;
+  readonly obsolete?: string;
 }

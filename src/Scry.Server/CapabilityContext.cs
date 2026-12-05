@@ -1,8 +1,8 @@
 /// <summary>
 /// Decides a query's capability and refusal members for one call: whether the caller may send each
 /// command at all, the row expression a targeted command's policy answers with, and the reasons it
-/// gives. Each command's policy is asked once per call, however many times — or rows — the query reads
-/// its capability or its refusal.
+/// gives — and the same for each capability not tied to a command. Each policy is asked once per call,
+/// however many times — or rows — the query reads its capability or its refusal.
 /// </summary>
 /// <remarks>
 /// A live query is one call per run, so what a capability reads is decided again on every run: a row
@@ -88,10 +88,33 @@ sealed class CapabilityContext(Schema schema, ScryPolicyContext context, string 
             return decision;
         }
 
-        schema.TryGetCommand(name, out var command);
-        decision = Decide(command);
+        // A capability and a command share one set of names, so a name is one or the other.
+        if (schema.TryGetCapability(name, out var capability))
+        {
+            decision = Decide(capability);
+        }
+        else
+        {
+            schema.TryGetCommand(name, out var command);
+            decision = Decide(command);
+        }
+
         decided[name] = decision;
         return decision;
+    }
+
+    // A capability not tied to a command has no commands switch to be off with: its policy is all there
+    // is, and it always has one.
+    Decision Decide(CapabilityMeta capability)
+    {
+        var caller = CapabilityPolicy.Caller(capability.Policy, capability.ClrType, context);
+        if (!caller.Allowed)
+        {
+            return new(false, caller.Reason, null, null);
+        }
+
+        var rows = CapabilityPolicy.RowsAndReasons(capability.Policy, capability.ClrType, context);
+        return new(true, null, rows?.Rows, rows?.Reasons);
     }
 
     Decision Decide(CommandMeta? command)

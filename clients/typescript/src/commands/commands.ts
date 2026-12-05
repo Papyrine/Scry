@@ -146,9 +146,10 @@ type Written<T> =
  */
 export type PayloadInput<P> = { [K in keyof P]: Written<P[K]> };
 
-/** One function per command, by its TypeScript name. */
+/** One function per command, by its TypeScript name. A capability is read, never sent, so has none. */
 export type Senders<C> = {
-  readonly [K in keyof C]: (payload: PayloadInput<PayloadOf<C[K]>>, options?: SendOptions) => Promise<CommandOutcome<ResultOf<C[K]>>>;
+  readonly [K in keyof C as C[K] extends scry.CommandTypes<unknown, unknown> ? K : never]:
+    (payload: PayloadInput<PayloadOf<C[K]>>, options?: SendOptions) => Promise<CommandOutcome<ResultOf<C[K]>>>;
 };
 
 interface Request {
@@ -203,13 +204,14 @@ export class ScryCommands<C> {
   }
 
   /**
-   * Whether this caller may send the command at all, as the server last said. Advisory: the server
-   * decides again on every command, and a targeted command's rows are decided by the `can{Command}`
-   * member its target carries. False until the server has answered, which the first call starts.
+   * Whether this caller may send the command at all, or holds the capability, as the server last said.
+   * Advisory: the server decides again on every command, and a targeted one's rows are decided by the
+   * `can{Name}` member its target carries. False until the server has answered, which the first call
+   * starts.
    */
   can(command: keyof C & string): boolean {
     const known = this.#capabilities;
-    const name = this.#client.schema.commands[command]?.name;
+    const name = this.#nameOf(command);
     if (known === undefined) {
       void this.ready;
       return false;
@@ -219,13 +221,13 @@ export class ScryCommands<C> {
   }
 
   /**
-   * Why this caller may not send the command at all, as the server last said: the reason its policy
-   * gave, or the server's default where it gave none. Undefined where the caller may, and until the
-   * server has answered, which the first call starts. A targeted command's rows say why not apart from
-   * this, by the `whyNot{Command}` member its target carries.
+   * Why this caller may not send the command at all, or does not hold the capability, as the server
+   * last said: the reason its policy gave, or the server's default where it gave none. Undefined where
+   * the caller may, and until the server has answered, which the first call starts. A targeted one's
+   * rows say why not apart from this, by the `whyNot{Name}` member its target carries.
    */
   whyNot(command: keyof C & string): string | undefined {
-    const name = this.#client.schema.commands[command]?.name;
+    const name = this.#nameOf(command);
     if (this.#capabilities === undefined) {
       void this.ready;
       return undefined;
@@ -236,6 +238,11 @@ export class ScryCommands<C> {
     }
 
     return this.#refused.get(name);
+  }
+
+  // A command and a capability never share a name, which the server and the generator both refuse.
+  #nameOf(command: string): string | undefined {
+    return this.#client.schema.commands[command]?.name ?? this.#client.schema.capabilities?.[command]?.name;
   }
 
   /** Settles once the server has first said what this caller may send, or could not be asked. Never rejects. */

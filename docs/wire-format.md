@@ -974,7 +974,7 @@ If a command completes or fails within the server's sync window, the response is
 
 **Requesting a command again.** For the caller that sent the command, `GET …/command/{id}` returns exactly what the command's own response would have: the final receipt, or the stream while the command is still running. For any other caller, and for an id this node does not have, it returns a `404` with the same body as for an unknown id.
 
-**Capabilities.** `GET …/capabilities` returns `CommandCapabilities`: `version`, `commands` (the names of the commands this caller's policies allow), and `stamp`. It is advisory, and sent as `no-store`.
+**Capabilities.** `GET …/capabilities` returns `CommandCapabilities`: `version`, `commands` (the names of the commands, and of the [capabilities](capabilities.md), this caller's policies allow), `stamp`, and `refused` (each name they refuse, with its reason), absent where nothing is refused. Commands and capabilities are listed together, in name order. It is advisory, and sent as `no-store`. A host with capabilities maps it even with commands off, when it lists the capabilities alone.
 
 Every reason to refuse a command is checked before the response is committed, so each refusal is an [ordinary status](#error-responses):
 

@@ -249,6 +249,17 @@
           IsCapability: false
         },
         {
+          Name: CanPin,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: Pin
+        },
+        {
           Name: Id,
           TypeDisplay: int,
           NeedsNullDefault: false,
@@ -287,6 +298,17 @@
           IsAttachment: false,
           IsSensitive: false,
           IsCapability: false
+        },
+        {
+          Name: WhyNotPin,
+          TypeDisplay: string?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: Pin
         }
       ],
       Declared: [
@@ -294,7 +316,9 @@
         Name,
         Archived,
         Private,
-        Notices
+        Notices,
+        CanPin,
+        WhyNotPin
       ],
       IsSensitive: false
     },
@@ -2053,8 +2077,17 @@
       ]
     }
   ],
+  Capabilities: [
+    {
+      Name: Pin,
+      Target: Board
+    },
+    {
+      Name: ViewArchive
+    }
+  ],
   QueryEndpoint: /api/query,
   QueryUrlLimit: 4096,
   SqlPreview: false,
-  SchemaStamp: 974xiJ2srIN44fNC
+  SchemaStamp: oj7_7NdH2mZFx8Ds
 }

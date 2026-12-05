@@ -8,6 +8,7 @@ import { ScryIntrospection } from "../wire.ts";
 import type { ScryCommandInfo, ScryEnumInfo, ScryMemberInfo, ScrySourceInfo, ScryTypeInfo } from "../wire.ts";
 import { camelCase } from "../runtime/naming.ts";
 import type {
+  CapabilityInfo,
   CommandInfo,
   EnumInfo,
   MemberInfo,
@@ -236,7 +237,18 @@ class Generator {
       entries.push(`  readonly ${camelCase(command.name)}: scry.CommandTypes<${payload}, ${result}>;`);
     }
 
-    lines.push("/** Every command a client may send, by the name it is sent under. */");
+    // A capability shares the commands' names, and is read with can and whyNot as they are: so it is
+    // listed beside them, typed as nothing that can be sent.
+    for (const capability of this.#description.capabilities ?? []) {
+      entries.push(...docs(undefined, capability.obsolete).map(_ => `  ${_}`));
+      entries.push(`  readonly ${camelCase(capability.name)}: scry.CapabilityType;`);
+    }
+
+    if ((this.#description.capabilities ?? []).length === 0) {
+      lines.push("/** Every command a client may send, by the name it is sent under. */");
+    } else {
+      lines.push("/** Every command a client may send, and every capability it reads, by the name it travels under. */");
+    }
     lines.push("export interface Commands {");
     lines.push(...entries);
     lines.push("}");
@@ -285,7 +297,9 @@ class Generator {
       sources: Object.fromEntries(this.#description.sources.map(_ => [camelCase(_.name), this.#sourceInfo(_)])),
       models: Object.fromEntries(this.#description.types.map(_ => [_.model, this.#modelInfo(_)])),
       enums: Object.fromEntries([...this.#used].sort(ordinal).map(_ => [_, this.#enumNamed(_).info])),
-      commands: Object.fromEntries(this.#description.commands.map(_ => [camelCase(_.name), this.#commandInfo(_)]))
+      commands: Object.fromEntries(this.#description.commands.map(_ => [camelCase(_.name), this.#commandInfo(_)])),
+      // Written only where there are some, so a model with none generates as it did before them.
+      ...optional("capabilities", this.#capabilities())
     };
 
     return [
@@ -332,6 +346,18 @@ class Generator {
       ...optional("capability", member.command),
       ...optional("obsolete", member.obsolete)
     };
+  }
+
+  #capabilities(): Record<string, CapabilityInfo> | undefined {
+    const capabilities = this.#description.capabilities ?? [];
+    if (capabilities.length === 0) {
+      return undefined;
+    }
+
+    return Object.fromEntries(capabilities.map(_ => [
+      camelCase(_.name),
+      { name: _.name, ...optional("target", _.target), ...optional("obsolete", _.obsolete) }
+    ]));
   }
 
   #commandInfo(command: ScryCommandInfo): CommandInfo {

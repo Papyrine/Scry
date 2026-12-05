@@ -206,6 +206,13 @@ commands.send.deleteShift({ id: 1 });
 // @ts-expect-error Capabilities are asked by the command's name.
 commands.can("createShifts");
 
+// A capability is asked about as a command is, and is never sent.
+commands.can("viewArchive");
+commands.whyNot("pin");
+
+// @ts-expect-error A capability has no sender.
+void commands.send.pin;
+
 const created = commands.send.createShift({ day: "2026-03-04", name: "Late", perks: [] });
 
 export type Sends = [

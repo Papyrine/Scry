@@ -102,7 +102,7 @@ sealed partial class Schema
                 }
                 else if (CarriesPoliciedCapability(source))
                 {
-                    yield return new(source.Name, "carries a capability decided by a command policy, so its rows depend on who asked", Hint: null);
+                    yield return new(source.Name, "carries a capability decided by a policy, so its rows depend on who asked", Hint: null);
                 }
                 else if (masked.Contains(source.ClrType))
                 {
@@ -123,11 +123,13 @@ sealed partial class Schema
     // the policy's Rows read against the row where it has them — so the same row reads differently
     // for two callers, with nothing in the URL to say which asked. One with no policy is true for
     // everyone, and asks nothing of the caller.
+    // A capability not tied to a command always has a policy, so always carries the caller.
     bool CarriesPoliciedCapability(ScrySource source) =>
         types[source.ClrType].Members.Values
             .Any(_ => _.Kind == MemberKind.Capability &&
-                      commands.TryGetValue(_.Command!, out var command) &&
-                      command.Policy is not null);
+                      (capabilities.ContainsKey(_.Command!) ||
+                       commands.TryGetValue(_.Command!, out var command) &&
+                       command.Policy is not null));
 
     /// <summary>
     /// Maps an enum value name off the wire to its current name, translating one a client was
@@ -189,7 +191,8 @@ sealed partial class Schema
         {
             SchemaStamp = Stamp,
             QueryUrlLimit = options.QueryUrlLimit,
-            Commands = commandInfos
+            Commands = commandInfos,
+            Capabilities = DescribeCapabilities()
         };
     }
 
@@ -217,7 +220,8 @@ sealed partial class Schema
                 .OfType<ScryResultInfo>()
                 .DistinctBy(_ => _.Name, StringComparer.Ordinal)
                 .Select(_ => (_.Name, _.Properties.Select(_ => (_.Name, _.TypeDisplay)).ToList()))
-                .ToList());
+                .ToList(),
+            Capabilities.Select(_ => (_.Name, _.Target?.Name)).ToList());
     }
 
     /// <summary>
@@ -791,6 +795,9 @@ sealed partial class Schema
         // before anything describes, stamps, or walks them.
         BuildCommands(schema, options);
 
+        // Pass 2c': the capabilities, which add their members the same way and share the commands' names.
+        BuildCapabilities(schema, options);
+
         // Pass 2d: the policy behind each masked member, which needs every type's members and keys.
         BuildMasks(schema, options);
 
@@ -1211,9 +1218,14 @@ sealed partial class Schema
             (optIns ??= []).Add("[Command]");
         }
 
+        if (type.HasAttribute<CapabilityAttribute>(inherit: false))
+        {
+            (optIns ??= []).Add("[Capability]");
+        }
+
         if (optIns is {Count: > 1})
         {
-            throw new($"'{type.Name}' carries {string.Join(" and ", optIns)}. A type opts in as exactly one of [Queryable], [QueryableView], [QueryablePoco], [QueryableComplex], or [Command].");
+            throw new($"'{type.Name}' carries {string.Join(" and ", optIns)}. A type opts in as exactly one of [Queryable], [QueryableView], [QueryablePoco], [QueryableComplex], [Command], or [Capability].");
         }
     }
 

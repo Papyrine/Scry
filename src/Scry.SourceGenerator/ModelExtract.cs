@@ -26,10 +26,21 @@ record struct ModelExtract(
     EquatableArray<CommandInfo> Commands = default,
     EquatableArray<ResultInfo> Results = default,
     EquatableArray<CommandProblem> Problems = default,
-    EquatableArray<string> Generics = default)
+    EquatableArray<string> Generics = default,
+    EquatableArray<CapabilityInfo> Capabilities = default)
 {
     public static readonly ModelExtract Empty = new(null, new([]), new([]), new([]));
 }
+
+/// <summary>
+/// A capability a client reads but never sends: its name, its class's simple name, and for a targeted
+/// one the source whose rows carry it.
+/// </summary>
+record struct CapabilityInfo(
+    string Name,
+    string ClrName,
+    string? Target,
+    string? Obsolete);
 
 /// <summary>
 /// A command a client may send: its wire name, its class's simple name, the payload properties, and for

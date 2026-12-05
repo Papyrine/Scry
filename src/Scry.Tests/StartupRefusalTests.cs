@@ -190,6 +190,34 @@ public class StartupRefusalTests
         "[Command] public class Stamp : ForeignCommandIgnoredBase { public int Id { get; set; } public override string By { get; set; } = \"\"; }",
         "Repeat [CommandIgnore] on the override",
         DisplayName = "an override losing a foreign [CommandIgnore]")]
+    [Arguments(
+        "[Queryable] public class A { public int Id { get; set; } } [Capability] public class Peek;",
+        "'Peek' is a capability with no policy",
+        DisplayName = "a capability with no policy")]
+    [Arguments(
+        "[QueryableView, Keyless] public class V { public int Total { get; set; } } [Capability(typeof(V), Policy = typeof(PeekPolicy))] public class Peek; public class PeekPolicy : ICapabilityPolicy<Peek> { public string? Refuse(ScryPolicyContext context) => null; }",
+        "'Peek' is a capability decided for 'V', which is not a [Queryable] entity",
+        DisplayName = "a capability decided for a view")]
+    [Arguments(
+        "[Queryable] public class A { public int Id { get; set; } } [Capability(Policy = typeof(PeekPolicy))] public class Peek; public class PeekPolicy : ICapabilityPolicy<Peek, A> { public string? Refuse(ScryPolicyContext context) => null; public System.Linq.Expressions.Expression<Func<A, string?>> RefuseRow(ScryPolicyContext context) => _ => null; }",
+        "decides rows of 'A' for 'Peek', but it is untargeted",
+        DisplayName = "an untargeted capability with a row policy")]
+    [Arguments(
+        "[Queryable] public class A { public int Id { get; set; } } [Capability(Policy = typeof(PeekPolicy))] public class Peek; public class PeekPolicy : ICommandReasons<Peek> { public string? Refuse(ScryPolicyContext context) => null; }",
+        "does not implement ICapabilityPolicy<Peek>",
+        DisplayName = "a capability decided by a command policy")]
+    [Arguments(
+        "[Queryable] public class A { public int Id { get; set; } } [Command] public class Peek { } [Capability(Name = \"Peek\", Policy = typeof(PeekPolicy))] public class Look; public class PeekPolicy : ICapabilityPolicy<Look> { public string? Refuse(ScryPolicyContext context) => null; }",
+        "The capability 'Look' and the command 'Peek' are both named 'Peek'",
+        DisplayName = "a capability named as a command is")]
+    [Arguments(
+        "[Queryable] public class A { public int Id { get; set; } } [Command, Capability] public class Peek { }",
+        "'Peek' carries [Command] and [Capability]",
+        DisplayName = "a class that is a command and a capability")]
+    [Arguments(
+        "[Queryable] public class A { public int Id { get; set; } public bool CanPeek { get; set; } } [Capability(typeof(A), Policy = typeof(PeekPolicy))] public class Peek; public class PeekPolicy : ICapabilityPolicy<Peek> { public string? Refuse(ScryPolicyContext context) => null; }",
+        "'Peek' would add 'CanPeek' to 'A', which already answers to that name. Rename the member, or give the capability a different Name.",
+        DisplayName = "a capability colliding with a member of its target")]
     public async Task RefusesToStart(string model, string expected)
     {
         var exception = Refusal(model);

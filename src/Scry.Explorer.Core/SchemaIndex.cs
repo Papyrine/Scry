@@ -47,6 +47,13 @@ public sealed class SchemaIndex
         Introspection.Commands.FirstOrDefault(_ => _.Name == name);
 
     /// <summary>
+    /// The <c>[Capability]</c> of that name, or null where the name is a command's or nothing's: what a
+    /// capability member answers for, where it answers for no command.
+    /// </summary>
+    public ScryCapabilityInfo? Capability(string? name) =>
+        Introspection.Capabilities?.FirstOrDefault(_ => _.Name == name);
+
+    /// <summary>
     /// The commands acting on rows of a model — targeting its source, or the source of a model it
     /// derives from, whose capability it inherits.
     /// </summary>

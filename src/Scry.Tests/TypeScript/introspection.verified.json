@@ -229,6 +229,15 @@
           "isCollection": false
         },
         {
+          "name": "CanPin",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "Pin"
+        },
+        {
           "name": "Id",
           "typeDisplay": "int",
           "needsNullDefault": false,
@@ -255,6 +264,15 @@
           "needsNullDefault": false,
           "isNavigation": false,
           "isCollection": false
+        },
+        {
+          "name": "WhyNotPin",
+          "typeDisplay": "string?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "Pin"
         }
       ],
       "declared": [
@@ -262,7 +280,9 @@
         "Name",
         "Archived",
         "Private",
-        "Notices"
+        "Notices",
+        "CanPin",
+        "WhyNotPin"
       ]
     },
     {
@@ -1614,6 +1634,15 @@
       "keys": [
         "ContractId"
       ]
+    }
+  ],
+  "capabilities": [
+    {
+      "name": "Pin",
+      "target": "Board"
+    },
+    {
+      "name": "ViewArchive"
     }
   ],
   "queryEndpoint": "/api/query",

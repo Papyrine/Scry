@@ -765,15 +765,15 @@ public class CommandPipelineTests
     {
         await using var host = await CommandHost.Start("CommandCapabilities");
         await using var reading = host.Database.NewDbContext();
-        await using var closed = new ServiceCollection().AddSingleton(new CommandGate {Open = false}).BuildServiceProvider();
+        await using var closed = new ServiceCollection().AddSingleton(new CommandGate {Open = false}).AddSingleton(new Archivist {Allowed = true}).BuildServiceProvider();
 
         var open = host.Processor.Capabilities(reading, host.Services, new HeaderDictionary());
         var shut = host.Processor.Capabilities(reading, closed, new HeaderDictionary());
 
         using (Assert.Multiple())
         {
-            await Assert.That(open.Commands).IsEquivalentTo(["CloseShift", "CreateShift", "RenameShift", "RestoreNotice", "SealContract"], CollectionOrdering.Matching);
-            await Assert.That(shut.Commands).IsEquivalentTo(["CreateShift", "RenameShift", "RestoreNotice"], CollectionOrdering.Matching);
+            await Assert.That(open.Commands).IsEquivalentTo(["CloseShift", "CreateShift", "Pin", "RenameShift", "RestoreNotice", "SealContract", "ViewArchive"], CollectionOrdering.Matching);
+            await Assert.That(shut.Commands).IsEquivalentTo(["CreateShift", "Pin", "RenameShift", "RestoreNotice", "ViewArchive"], CollectionOrdering.Matching);
             await Assert.That(open.Stamp).IsEqualTo(host.Processor.SchemaStamp);
             await Assert.That(open.Refused).IsNull();
         }
@@ -786,7 +786,7 @@ public class CommandPipelineTests
     {
         await using var host = await CommandHost.Start("CommandCapabilitiesWhyNot");
         await using var reading = host.Database.NewDbContext();
-        await using var closed = new ServiceCollection().AddSingleton(new CommandGate {Open = false}).BuildServiceProvider();
+        await using var closed = new ServiceCollection().AddSingleton(new CommandGate {Open = false}).AddSingleton(new Archivist {Allowed = true}).BuildServiceProvider();
 
         var shut = host.Processor.Capabilities(reading, closed, new HeaderDictionary());
 
@@ -803,7 +803,7 @@ public class CommandPipelineTests
     {
         await using var host = await CommandHost.Start("CommandDefaultRefusal", _ => _.DefaultRefusal = "Ask the office.");
         await using var reading = host.Database.NewDbContext();
-        await using var closed = new ServiceCollection().AddSingleton(new CommandGate {Open = false}).BuildServiceProvider();
+        await using var closed = new ServiceCollection().AddSingleton(new CommandGate {Open = false}).AddSingleton(new Archivist {Allowed = true}).BuildServiceProvider();
 
         var shut = host.Processor.Capabilities(reading, closed, new HeaderDictionary());
 

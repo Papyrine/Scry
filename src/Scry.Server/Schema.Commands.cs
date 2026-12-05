@@ -158,8 +158,12 @@ sealed partial class Schema
             };
         }
 
-        EnsureGeneratedNamesDistinct(schema, results.Keys);
+        schema.resultNames = [.. results.Keys];
     }
+
+    // The result classes the commands answer with, by name: read again by the name check, which runs once
+    // the capabilities are in too.
+    List<string> resultNames = [];
 
     // What the server binds a payload into has to be something it can create: a class, not abstract,
     // not generic, with a public constructor taking nothing. Mirrors the generator's SCRY017.
@@ -343,7 +347,7 @@ sealed partial class Schema
     /// reports a base's members on its subclasses, and a capability is a member like any other there —
     /// refusing a name one of them already answers to.
     /// </summary>
-    static void AddCapability(Schema schema, Type target, IReadOnlyList<Member> members, Type command)
+    static void AddCapability(Schema schema, Type target, IReadOnlyList<Member> members, Type declaring, string kind = "command")
     {
         var metas = schema.types.Values
             .Where(_ => target.IsAssignableFrom(_.ClrType))
@@ -355,7 +359,7 @@ sealed partial class Schema
                 if (meta.Members.ContainsKey(member.Name) ||
                     meta.PreviousNames.ContainsKey(member.Name))
                 {
-                    throw new($"'{command.Name}' would add '{member.Name}' to '{meta.ClrType.Name}', which already answers to that name. Rename the member, or give the command a different Name.");
+                    throw new($"'{declaring.Name}' would add '{member.Name}' to '{meta.ClrType.Name}', which already answers to that name. Rename the member, or give the {kind} a different Name.");
                 }
             }
         }
@@ -373,11 +377,12 @@ sealed partial class Schema
     /// Refuses a name the generated client would declare twice — every command, result class, query
     /// model and enum is a class in one namespace, and the facade declares a method and a <c>Can</c>
     /// property per command beside the field it holds its client in. Mirrors the generator's SCRY011,
-    /// and checks nothing for a model with no commands, which it declares nothing new for.
+    /// and checks nothing for a model with no commands or capabilities, which it declares nothing new for.
     /// </summary>
-    static void EnsureGeneratedNamesDistinct(Schema schema, IEnumerable<string> results)
+    static void EnsureGeneratedNamesDistinct(Schema schema)
     {
-        if (schema.commands.Count == 0)
+        if (schema.commands.Count == 0 &&
+            schema.capabilities.Count == 0)
         {
             return;
         }
@@ -405,7 +410,7 @@ sealed partial class Schema
             Declare(types, enumeration.Name, "an enum");
         }
 
-        foreach (var result in results)
+        foreach (var result in schema.resultNames)
         {
             Declare(types, result, "a result class");
         }
@@ -418,11 +423,18 @@ sealed partial class Schema
             Declare(members, $"WhyNot{command.Name}", $"the facade refusal for '{command.ClrType.Name}'");
         }
 
+        // A capability emits no class, only its two facade members.
+        foreach (var capability in schema.capabilities.Values)
+        {
+            Declare(members, $"Can{capability.Name}", $"the facade capability for '{capability.ClrType.Name}'");
+            Declare(members, $"WhyNot{capability.Name}", $"the facade refusal for '{capability.ClrType.Name}'");
+        }
+
         static void Declare(Dictionary<string, string> declared, string name, string what)
         {
             if (!declared.TryAdd(name, what))
             {
-                throw new($"The name '{name}' would be generated twice: as {declared[name]} and as {what}. Every command, result class, query model and enum is emitted into the generated client's namespace, and every command adds a method, a 'Can' property and a 'WhyNot' property to the facade, so each needs a name of its own. Set [Command(Name = \"...\")] on the command, or rename one of the two.");
+                throw new($"The name '{name}' would be generated twice: as {declared[name]} and as {what}. Every command, result class, query model and enum is emitted into the generated client's namespace, and every command and capability adds a 'Can' property and a 'WhyNot' property to the facade, so each needs a name of its own. Set Name on the [Command] or [Capability], or rename one of the two.");
             }
         }
     }

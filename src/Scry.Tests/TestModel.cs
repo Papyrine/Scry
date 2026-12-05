@@ -301,6 +301,53 @@ public sealed class ArchivistPolicy :
 }
 // end-snippet
 
+// begin-snippet: untargetedCapability
+[Capability(Policy = typeof(ViewArchivePolicy))]
+public class ViewArchive;
+
+public sealed class ViewArchivePolicy :
+    ICapabilityPolicy<ViewArchive>
+{
+    public string? Refuse(ScryPolicyContext context)
+    {
+        if (context.Services.GetService<Archivist>()?.Allowed == true)
+        {
+            return null;
+        }
+
+        return "Only an archivist may view the archive.";
+    }
+}
+// end-snippet
+
+// begin-snippet: targetedCapability
+[Capability(typeof(Board), Policy = typeof(PinPolicy))]
+public class Pin;
+// end-snippet
+
+// begin-snippet: targetedCapabilityPolicy
+public sealed class PinPolicy :
+    ICapabilityPolicy<Pin, Board>
+{
+    public string? Refuse(ScryPolicyContext context)
+    {
+        if (context.Services.GetService<Archivist>()?.Allowed == true)
+        {
+            return null;
+        }
+
+        return "Only an archivist may pin a board.";
+    }
+
+    public Expression<Func<Board, string?>> RefuseRow(ScryPolicyContext context) =>
+        _ => _.Archived
+            ? "An archived board cannot be pinned."
+            : _.Private
+                ? "A private board cannot be pinned."
+                : null;
+}
+// end-snippet
+
 // begin-snippet: maskPolicy
 public sealed class PayPolicy :
     IMaskPolicy<Engagement>

@@ -146,6 +146,7 @@ public static partial class ScryServiceExtensions
     public static IEndpointConventionBuilder MapScry(this IEndpointRouteBuilder endpoints, string pattern)
     {
         ScryOptions options;
+        bool hasCapabilities;
 
         // Validate the annotations against the live EF model once, at startup, where a model exists.
         // A misapplied [Queryable]/[QueryableComplex] fails loudly here rather than obscurely per-query.
@@ -155,6 +156,7 @@ public static partial class ScryServiceExtensions
             var processor = scope.ServiceProvider.GetRequiredService<ScryProcessor>();
             processor.EnsureReady(endpoints.ServiceProvider);
             RefuseUnscopedCaching(options, processor);
+            hasCapabilities = processor.HasCapabilities;
         }
 
         // One call, every transport of the same query surface: streaming reads it a row at a time and
@@ -201,11 +203,18 @@ public static partial class ScryServiceExtensions
         // Commands: the one write surface, mapped only where the deployment said how many it will have in
         // flight — a server serves writes because it asked to. In the same list as the rest, so whatever
         // guards a query guards a write, and whatever guards a command guards asking for it again.
+        var root = pattern.TrimEnd('/');
         if (options.MaxPendingCommands > 0)
         {
-            var root = pattern.TrimEnd('/');
             builders.Add(endpoints.MapPost($"{root}/{ScryCommandProtocol.Route}", HandleCommand));
             builders.Add(endpoints.MapGet($"{root}/{ScryCommandProtocol.Route}/{{id:guid}}", HandleReceipt));
+        }
+
+        // What the caller may do: the commands where they are served, and the capabilities — which send
+        // nothing, so are read where commands are off too.
+        if (options.MaxPendingCommands > 0 ||
+            hasCapabilities)
+        {
             builders.Add(endpoints.MapGet($"{root}/{ScryCommandProtocol.CapabilitiesRoute}", HandleCapabilities));
         }
 

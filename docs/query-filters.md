@@ -16,7 +16,7 @@ builder.Entity<Board>()
     .HasQueryFilter("Archive", _ => !_.Archived)
     .HasQueryFilter("Privacy", _ => !_.Private);
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1149-L1155' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryFilters' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1196-L1202' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryFilters' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A query asks for what they hide as well as the rest:

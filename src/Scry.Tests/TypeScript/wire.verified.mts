@@ -739,6 +739,12 @@ export interface ReverseOp {
   $type: "reverse";
 }
 
+export interface ScryCapabilityInfo {
+  name: string;
+  target?: string;
+  obsolete?: string;
+}
+
 export interface ScryCommandInfo {
   name: string;
   properties: ScryMemberInfo[];
@@ -769,6 +775,7 @@ export interface ScryIntrospection {
   types: ScryTypeInfo[];
   enums: ScryEnumInfo[];
   commands: ScryCommandInfo[];
+  capabilities?: ScryCapabilityInfo[];
   queryEndpoint: string;
   queryUrlLimit: number;
   sqlPreview: boolean;

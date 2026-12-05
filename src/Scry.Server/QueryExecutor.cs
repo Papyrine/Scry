@@ -1374,9 +1374,8 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
     /// Translates a command policy's row condition over its target once, without running it — what
     /// the startup probe asks, so one EF cannot translate fails the deployment instead of a caller.
     /// </summary>
-    public static void ProbeCommandRows(CommandMeta meta, RowDecision rows, DbContext db, IServiceProvider services)
+    public static void ProbeCommandRows(ScrySource target, RowDecision rows, DbContext db, IServiceProvider services)
     {
-        var target = meta.Target!;
         var query = target.Resolve(db, services);
         var parameter = Expression.Parameter(target.ClrType, "_");
         query = Apply(query, "Where", Expression.Lambda(CapabilityContext.Inline(rows.Rows, parameter), parameter));

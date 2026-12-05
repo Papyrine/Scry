@@ -197,6 +197,8 @@ Two values tell a screen whether to enable a button. Both are advisory: the serv
 
 Each value has a partner that says why not, for a tooltip beside a disabled button. `Query.Commands.WhyNotCreateEmployee` (`Client.WhyNot(name)`) is read from the same capabilities response. `EmployeeQueryModel.WhyNotDeleteEmployee` is a `string?` member that every targeted command also adds to its target, and it is computed in the same statement as `Can*`. Each is `null` exactly where its `Can*` is `true`. Otherwise it holds the reason the policy gave, or `ScryOptions.DefaultRefusal` (`"Not permitted."`) where the policy gives none. See [Saying why](#saying-why).
 
+The same pair can be declared for something that is not a command, such as opening a screen or pinning a row, with `[Capability]`. See [Capabilities](capabilities.md).
+
 <!-- snippet: commandsPageMarkup -->
 <a id='snippet-commandsPageMarkup'></a>
 ```razor
@@ -461,7 +463,7 @@ public sealed partial class CloseShiftPolicy :
 
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L851-L878' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandReasons' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L898-L925' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandReasons' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `Refuse` is the caller-wide rule. Its reason is the `403`'s message and appears in the capabilities response, and every row's `WhyNot*` member reads it too. `RefuseRow` is the per-row rule. It is computed in the database like `Rows`, and it is what the row's `WhyNot*` member reads.
@@ -507,7 +509,7 @@ public sealed class CreateShiftPolicy :
     }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L905-L924' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandPayloadPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L952-L971' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandPayloadPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It returns `null` to allow the command, or a reason to refuse it. A refusal is a `403` carrying the reason, audited as a denial. The command is registered the same way as any other policy, and one policy type may implement this alongside `ICommandPolicy` or `ICommandReasons`. `options.AddCommandPayloadPolicy<TCommand, TPolicy>()` attaches a policy that implements only this.

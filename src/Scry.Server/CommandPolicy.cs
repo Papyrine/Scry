@@ -245,11 +245,11 @@ static class CommandCaller
 /// </remarks>
 static class RefusalReasons
 {
-    public static void Ensure(LambdaExpression reasons, Type policy, Type command)
+    public static void Ensure(LambdaExpression reasons, Type policy, Type command, string kind = "Command")
     {
         if (!Literal(reasons.Body))
         {
-            throw new($"Command policy '{policy.Name}' answers RefuseRow for '{command.Name}' with a reason built from what the query reads. Every reason is a string literal, or a value the policy worked out before writing the expression, chosen between with ?: — `_ => _.Shipped ? \"It has shipped\" : null`.");
+            throw new($"{kind} policy '{policy.Name}' answers RefuseRow for '{command.Name}' with a reason built from what the query reads. Every reason is a string literal, or a value the policy worked out before writing the expression, chosen between with ?: — `_ => _.Shipped ? \"It has shipped\" : null`.");
         }
     }
 

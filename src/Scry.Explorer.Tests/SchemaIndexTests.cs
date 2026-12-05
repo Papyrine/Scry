@@ -294,6 +294,21 @@ public class SchemaIndexTests
         }
     }
 
+    // A capability member answers for a command or for a [Capability], and is badged as the one it is.
+    [Test]
+    public async Task TellsACapabilityFromACommand()
+    {
+        var index = Commanded();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(index.Capability("Pin")!.Target).IsEqualTo("Depot");
+            await Assert.That(index.Capability("Audit")!.Target).IsNull();
+            await Assert.That(index.Capability("Retire")).IsNull();
+            await Assert.That(index.Capability(null)).IsNull();
+        }
+    }
+
     // A capability projects like any bool, but it is the command's policy run per row — a cost a
     // suggested query should not open with.
     [Test]
@@ -332,11 +347,27 @@ public class SchemaIndexTests
                         }
                     ]),
                     new("VehicleQueryModel", [new("Wheels", "int", false, false)]) {Base = "AssetQueryModel"},
-                    new("DepotQueryModel", [new("Id", "int", false, false)])
+                    new("DepotQueryModel",
+                    [
+                        new("Id", "int", false, false),
+                        new("CanPin", "bool", false, false)
+                        {
+                            IsCapability = true,
+                            Command = "Pin"
+                        }
+                    ])
                 ],
                 [])
             {
                 SchemaStamp = "commanded",
+                Capabilities =
+                [
+                    new("Audit"),
+                    new("Pin")
+                    {
+                        Target = "Depot"
+                    }
+                ],
                 Commands =
                 [
                     new("Order", [new("Name", "string", true, false)])

@@ -180,30 +180,51 @@ public sealed partial class ScryProcessor
     /// </summary>
     public CommandCapabilities Capabilities(DbContext data, IServiceProvider services, IHeaderDictionary requestHeaders, string? caller)
     {
-        // Commands off: nothing is served, so there is nothing to send.
-        if (options.MaxPendingCommands <= 0)
+        // Commands off and no capability: nothing to decide.
+        var servesCommands = options.MaxPendingCommands > 0;
+        if (!servesCommands &&
+            !schema.Capabilities.Any())
         {
             return CommandCapabilities.Create([], schema.Stamp);
         }
 
         var context = new ScryPolicyContext(services, data, requestHeaders, new HeaderDictionary());
+        var decided = new List<(string Name, CallerDecision Decision)>();
+
+        // Commands off: none is served, so none is listed, sendable or refused.
+        if (servesCommands)
+        {
+            foreach (var command in schema.Commands)
+            {
+                var decision = command switch
+                {
+                    {Available: false} => new CallerDecision(false, null),
+                    {Policy: { } policy} => CommandPolicy.Caller(policy, command.ClrType, context),
+                    _ => new CallerDecision(true, null)
+                };
+                decided.Add((command.Name, decision));
+            }
+        }
+
+        // A capability is decided whether commands are on or not: it sends nothing.
+        foreach (var capability in schema.Capabilities)
+        {
+            decided.Add((capability.Name, CapabilityPolicy.Caller(capability.Policy, capability.ClrType, context)));
+        }
+
         var allowed = new List<string>();
         var refused = new List<CommandRefusal>();
-        foreach (var command in schema.Commands)
+
+        // One list in name order: a capability and a command share one set of names.
+        foreach (var (name, decision) in decided.OrderBy(_ => _.Name, StringComparer.Ordinal))
         {
-            var decision = command switch
-            {
-                {Available: false} => new CallerDecision(false, null),
-                {Policy: { } policy} => CommandPolicy.Caller(policy, command.ClrType, context),
-                _ => new CallerDecision(true, null)
-            };
             if (decision.Allowed)
             {
-                allowed.Add(command.Name);
+                allowed.Add(name);
             }
             else
             {
-                refused.Add(new(command.Name, Shown(decision.Reason ?? options.DefaultRefusal)));
+                refused.Add(new(name, Shown(decision.Reason ?? options.DefaultRefusal)));
             }
         }
 
@@ -722,11 +743,29 @@ public sealed partial class ScryProcessor
 
             try
             {
-                QueryExecutor.ProbeCommandRows(command, rows, data, services);
+                QueryExecutor.ProbeCommandRows(command.Target!, rows, data, services);
             }
             catch (Exception exception)
             {
                 throw new($"Command policy '{policy.Name}' answers '{command.Name}' with rows EF cannot translate: {exception.Message}", exception);
+            }
+        }
+
+        foreach (var capability in schema.Capabilities)
+        {
+            if (capability is not {Target: { } target, PolicyRows: not null} ||
+                CapabilityPolicy.RowsAndReasons(capability.Policy, capability.ClrType, context) is not { } rows)
+            {
+                continue;
+            }
+
+            try
+            {
+                QueryExecutor.ProbeCommandRows(target, rows, data, services);
+            }
+            catch (Exception exception)
+            {
+                throw new($"Capability policy '{capability.Policy.Name}' answers '{capability.Name}' with rows EF cannot translate: {exception.Message}", exception);
             }
         }
     }

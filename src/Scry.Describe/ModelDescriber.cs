@@ -63,7 +63,20 @@ static class ModelDescriber
         {
             SchemaStamp = ModelStamp.Compute(extract),
             QueryUrlLimit = queryUrlLimit,
-            Commands = commands
+            Commands = commands,
+            // Null where there are none, as the server leaves them unwritten.
+            Capabilities = extract.Capabilities.Length == 0
+                ? null
+                :
+                [
+                    .. extract.Capabilities
+                        .OrderBy(_ => _.Name, StringComparer.Ordinal)
+                        .Select(_ => new ScryCapabilityInfo(_.Name)
+                        {
+                            Target = _.Target,
+                            Obsolete = _.Obsolete
+                        })
+                ]
         };
     }
 

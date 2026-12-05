@@ -44,6 +44,9 @@ public sealed partial class ScryProcessor
     /// </summary>
     public string SchemaStamp => schema.Stamp;
 
+    /// <summary>Whether the model declares a capability, which the capabilities read answers whether commands are on or not.</summary>
+    internal bool HasCapabilities => schema.Capabilities.Any();
+
     /// <summary>
     /// The cached row policies' answers: what a host invalidates when a grant changed, and primes when
     /// it has just written rows somebody is about to read. Also registered as a singleton by
@@ -265,6 +268,11 @@ public sealed partial class ScryProcessor
             {
                 EnsureResolvable(services, policy, "Command policy", command.Name);
             }
+        }
+
+        foreach (var capability in schema.Capabilities)
+        {
+            EnsureResolvable(services, capability.Policy, "Capability policy", capability.Name);
         }
     }
 

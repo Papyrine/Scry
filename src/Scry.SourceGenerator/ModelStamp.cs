@@ -46,7 +46,10 @@ static class ModelStamp
         var results = extract.Results
             .Select(_ => (_.Name, _.Properties.Select(property => (property.Name, property.TypeDisplay)).ToList()))
             .ToList();
-        return SchemaStamp.Compute(sources, types, enums, commands, results);
+        var capabilities = extract.Capabilities
+            .Select(_ => (_.Name, _.Target))
+            .ToList();
+        return SchemaStamp.Compute(sources, types, enums, commands, results, capabilities);
     }
 
     /// <summary>

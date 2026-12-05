@@ -42,8 +42,8 @@ sealed class Member
     public bool DeclaredNotNull { get; }
 
     /// <summary>
-    /// The capability a targeted command adds to its target: <c>Can{command}</c>, a <c>bool</c> backed
-    /// by no property, which the server computes from the command's policy.
+    /// The capability a targeted command or capability adds to its target: <c>Can{command}</c>, a <c>bool</c> backed
+    /// by no property, which the server computes from its policy.
     /// </summary>
     public static Member Capability(string command) =>
         new($"Can{command}", property: null, MemberKind.Capability, typeof(bool), command);

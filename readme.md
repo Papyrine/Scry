@@ -465,6 +465,7 @@ The audit is off until a server is given somewhere to write the record. That rec
 - [Row policies](docs/policies.md)
 - [Masked members](docs/masking.md)
 - [Query filters](docs/query-filters.md)
+- [Capabilities](docs/capabilities.md)
 - [Attachments](docs/attachments.md)
 - [Batching](docs/batching.md)
 - [Live queries](docs/live-queries.md)

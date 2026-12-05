@@ -818,4 +818,15 @@ public sealed class ScryOptions(Type contextType)
     public void AddCommandPayloadPolicy<TCommand, TPolicy>()
         where TPolicy : ICommandPayloadPolicy<TCommand> =>
         CommandPolicies[typeof(TCommand)] = typeof(TPolicy);
+
+    internal Dictionary<Type, Type> CapabilityPolicies { get; } = [];
+
+    /// <summary>
+    /// Attaches the policy deciding a capability — and, where it also implements
+    /// <see cref="ICapabilityPolicy{TCapability, TEntity}"/>, for which rows — replacing any
+    /// <c>[Capability(Policy = ...)]</c> on it. A capability with no policy refuses to start.
+    /// </summary>
+    public void AddCapabilityPolicy<TCapability, TPolicy>()
+        where TPolicy : ICapabilityPolicy<TCapability> =>
+        CapabilityPolicies[typeof(TCapability)] = typeof(TPolicy);
 }

@@ -144,7 +144,9 @@ public class ScryGenerator :
             Problem("SCRY014", "A command property is not a type a command can carry"),
             Problem("SCRY015", "A command's result is not a class a result can be"),
             Problem("SCRY016", "A capability collides with a member of its target"),
-            Problem("SCRY017", "A command is not a concrete class")
+            Problem("SCRY017", "A command is not a concrete class"),
+            Problem("SCRY020", "A capability's target is not a queryable entity"),
+            Problem("SCRY021", "Scry capability name cannot be a C# member name")
         }
         .ToDictionary(_ => _.Id, StringComparer.Ordinal);
 
@@ -195,7 +197,8 @@ public class ScryGenerator :
         }
 
         if (extract.Sources.Length == 0 &&
-            extract.Commands.Length == 0)
+            extract.Commands.Length == 0 &&
+            extract.Capabilities.Length == 0)
         {
             return;
         }
@@ -215,7 +218,8 @@ public class ScryGenerator :
         // The members ScryQuery declares beside the entry points, and its own name, which a member
         // cannot share: a source named for any of them would emit a ScryQuery that does not compile.
         var taken = new HashSet<string>(StringComparer.Ordinal) {"ScryQuery", "SchemaStamp", "client"};
-        if (extract.Commands.Length > 0)
+        if (extract.Commands.Length > 0 ||
+            extract.Capabilities.Length > 0)
         {
             taken.Add("Commands");
         }
@@ -292,7 +296,8 @@ public class ScryGenerator :
             context.AddSource("ScryEnums.g.cs", EmitEnums(extract.Enums));
         }
 
-        if (extract.Commands.Length > 0)
+        if (extract.Commands.Length > 0 ||
+            extract.Capabilities.Length > 0)
         {
             context.AddSource("ScryCommands.g.cs", EmitCommands(extract));
         }
@@ -312,7 +317,8 @@ public class ScryGenerator :
     /// </remarks>
     static bool ValidateGeneratedNames(SourceProductionContext context, ModelExtract extract)
     {
-        if (extract.Commands.Length == 0)
+        if (extract.Commands.Length == 0 &&
+            extract.Capabilities.Length == 0)
         {
             return false;
         }
@@ -332,7 +338,7 @@ public class ScryGenerator :
                     Diagnostic.Create(
                         commandProblems["SCRY011"],
                         Location.None,
-                        $"The name '{name}' is generated twice: as {previous} and as {what}. Every command, result class, query model and enum is emitted into Scry.Generated, and every command adds a method, a 'Can' property and a 'WhyNot' property to the facade, so each needs a name of its own. Set [Command(Name = \"...\")] on the command, or rename one of the two."));
+                        $"The name '{name}' is generated twice: as {previous} and as {what}. Every command, result class, query model and enum is emitted into Scry.Generated, and every command and capability adds a 'Can' property and a 'WhyNot' property to the facade, so each needs a name of its own. Set Name on the [Command] or [Capability], or rename one of the two."));
                 invalid = true;
                 return;
             }
@@ -372,6 +378,13 @@ public class ScryGenerator :
             Declare(members, command.Name, $"the facade method for '{command.ClrName}'");
             Declare(members, $"Can{command.Name}", $"the facade capability for '{command.ClrName}'");
             Declare(members, $"WhyNot{command.Name}", $"the facade refusal for '{command.ClrName}'");
+        }
+
+        // A capability emits no class, only its two facade members.
+        foreach (var capability in extract.Capabilities)
+        {
+            Declare(members, $"Can{capability.Name}", $"the facade capability for '{capability.ClrName}'");
+            Declare(members, $"WhyNot{capability.Name}", $"the facade refusal for '{capability.ClrName}'");
         }
 
         return invalid;
@@ -618,8 +631,8 @@ public class ScryGenerator :
         }
 
         builder.AppendLine(
-            """
-            /// <summary>The commands this client may send, each answered with its outcome.</summary>
+            $$"""
+            {{FacadeSummary(extract)}}
             public sealed class ScryCommands
             {
                 global::Scry.ScryClient client;
@@ -674,8 +687,41 @@ public class ScryGenerator :
                 """);
         }
 
+        // A capability sends nothing, so has no method: only what the server said about the caller.
+        foreach (var capability in extract.Capabilities)
+        {
+            var obsolete = Obsolete(capability.Obsolete, indent: "    ");
+            builder.AppendLine();
+            builder.AppendLine(
+                $"""
+                    /// <summary>
+                    /// Whether this caller has '{capability.Name}' at all, as the server last said. Advisory:
+                    /// whatever it allows is decided again where it happens. False until the server has answered.
+                    /// </summary>
+                {obsolete}    public bool Can{capability.Name} => client.Can({Literal(capability.Name)});
+
+                    /// <summary>
+                    /// Why this caller does not have '{capability.Name}' at all, as the server last said: null where
+                    /// it does, and until the server has answered.
+                    /// </summary>
+                {obsolete}    public string? WhyNot{capability.Name} => client.WhyNot({Literal(capability.Name)});
+                """);
+        }
+
         builder.AppendLine("}");
         return builder.ToString();
+    }
+
+    // What the facade is said to be: the commands alone where the model declares no capability, so a model
+    // without one emits what it did before them.
+    static string FacadeSummary(ModelExtract extract)
+    {
+        if (extract.Capabilities.Length == 0)
+        {
+            return "/// <summary>The commands this client may send, each answered with its outcome.</summary>";
+        }
+
+        return "/// <summary>The commands this client may send, each answered with its outcome, and the capabilities it reads.</summary>";
     }
 
     // The [ScryCommand] arguments: the wire name, and for a targeted command the source it acts on and
@@ -723,7 +769,7 @@ public class ScryGenerator :
         // The one file every generated client has imports it for the whole compilation, which is what
         // keeps a client that only ever wrote `using Scry;` compiling as it did.
         var builder = Header("global using global::Scry.Linq;");
-        var commands = extract.Commands.Length > 0;
+        var commands = extract.Commands.Length > 0 || extract.Capabilities.Length > 0;
         builder.AppendLine(
             $$"""
             /// <summary>Entry point for writing LINQ queries against the allow-listed sources.</summary>
@@ -746,9 +792,9 @@ public class ScryGenerator :
         if (commands)
         {
             builder.AppendLine(
-                """
+                $$"""
 
-                    /// <summary>The commands this client may send, each answered with its outcome.</summary>
+                    {{FacadeSummary(extract)}}
                     public ScryCommands Commands { get; }
                 """);
         }

@@ -86,6 +86,7 @@ sealed class CommandHost :
         var collection = new ServiceCollection()
             .AddSingleton(script)
             .AddSingleton<RecordingAuditor>()
+            .AddSingleton(new Archivist {Allowed = true})
             .AddSingleton<IScryAuditor>(_ => _.GetRequiredService<RecordingAuditor>())
             .AddScoped(_ => new TestContext(contextOptions))
             .AddScoped<ICommandHandler<Seal>, SealHandler>()

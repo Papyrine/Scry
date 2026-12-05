@@ -15,6 +15,7 @@ export type {
   Flags,
   SourceTypes,
   CommandTypes,
+  CapabilityType,
   CollectionProjection,
   Shape,
   Group,
@@ -31,6 +32,7 @@ export type {
   SourceInfo,
   EnumInfo,
   CommandInfo,
+  CapabilityInfo,
   ScrySchema
 } from "./schema.ts";
 

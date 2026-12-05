@@ -289,6 +289,18 @@ test("why not is read with what may be sent: the policy's reason, the server's d
   assert.deepEqual([commands.can("closeShift"), commands.can("renameShift")], [false, true]);
 });
 
+test("a capability is read as a command is, by its own name, and has nothing to send", async () => {
+  const { commands } = client(() => answer("What a caller may send"));
+
+  await commands.ready;
+
+  assert.deepEqual([commands.can("pin"), commands.can("viewArchive")], [false, false]);
+  assert.deepEqual(
+    [commands.whyNot("pin"), commands.whyNot("viewArchive")],
+    ["Only an archivist may pin a board.", "Only an archivist may view the archive."]);
+  assert.equal("pin" in commands.send, false);
+});
+
 test("a change in why not alone is a change in what may be sent", async () => {
   let shut = false;
   const { commands } = client(() => answer(shut ? "What a caller the policies refuse may send, and why not" : "What a caller may send"));

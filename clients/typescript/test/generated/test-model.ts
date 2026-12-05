@@ -155,6 +155,8 @@ export interface BoardQuery {
   readonly archived: scry.Expr<boolean>;
   readonly private: scry.Expr<boolean>;
   readonly notices: scry.Collection<NoticeQuery, NoticeRow>;
+  readonly canPin: scry.Expr<boolean>;
+  readonly whyNotPin: scry.Expr<string | null>;
 }
 
 /** Board, as a row comes back from a query that projects nothing. */
@@ -163,6 +165,8 @@ export interface BoardRow {
   name: string;
   archived: boolean;
   private: boolean;
+  canPin: boolean;
+  whyNotPin: string | null;
 }
 
 /** Building, as a query reads it. */
@@ -690,7 +694,7 @@ export interface SealContractCommand {
   contractId: number;
 }
 
-/** Every command a client may send, by the name it is sent under. */
+/** Every command a client may send, and every capability it reads, by the name it travels under. */
 export interface Commands {
   readonly closeShift: scry.CommandTypes<CloseShiftCommand, void>;
   readonly createShift: scry.CommandTypes<CreateShiftCommand, ShiftCreated>;
@@ -698,6 +702,8 @@ export interface Commands {
   readonly renameShift: scry.CommandTypes<RenameShiftCommand, void>;
   readonly restoreNotice: scry.CommandTypes<RestoreNoticeCommand, void>;
   readonly sealContract: scry.CommandTypes<SealContractCommand, void>;
+  readonly pin: scry.CapabilityType;
+  readonly viewArchive: scry.CapabilityType;
 }
 
 /**
@@ -945,7 +951,9 @@ export const schema = {
         "Id",
         "Name",
         "Archived",
-        "Private"
+        "Private",
+        "CanPin",
+        "WhyNotPin"
       ],
       "members": {
         "archived": {
@@ -957,6 +965,17 @@ export const schema = {
             },
             "nullable": false
           }
+        },
+        "canPin": {
+          "name": "CanPin",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "bool"
+            },
+            "nullable": false
+          },
+          "capability": "Pin"
         },
         "id": {
           "name": "Id",
@@ -994,6 +1013,17 @@ export const schema = {
             },
             "nullable": false
           }
+        },
+        "whyNotPin": {
+          "name": "WhyNotPin",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": true
+          },
+          "capability": "Pin"
         }
       }
     },
@@ -2839,6 +2869,15 @@ export const schema = {
           }
         }
       }
+    }
+  },
+  "capabilities": {
+    "pin": {
+      "name": "Pin",
+      "target": "Board"
+    },
+    "viewArchive": {
+      "name": "ViewArchive"
     }
   }
 } as const satisfies scry.ScrySchema;

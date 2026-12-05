@@ -24,6 +24,7 @@ Type-safe, serializable LINQ from a client to a server-side EF Core model.
 | [Server](server.md) | `AddScry`, `MapScry`, `ScryOptions`, limits, POCO sources, hosting without HTTP, error handling. |
 | [Row policies](policies.md) | `IReturnablePolicy<T>` for tenant scoping, soft delete, and row-level security. |
 | [Masked members](masking.md) | `[Masked]` and `IMaskPolicy<T>`: a member read only by the callers, and on the rows, a policy allows, and as null everywhere else. |
+| [Capabilities](capabilities.md) | `[Capability]` and `ICapabilityPolicy<T>`: something a caller may or may not do that is not a command, read by the client as a command's capability is, for the caller and row by row. |
 | [Query filters](query-filters.md) | `IgnoreQueryFilters()`: reading past the model's query filters, such as soft delete, where the host allows it and for the callers it allows; and commands that restore a hidden row. |
 | [Attachments](attachments.md) | `[Attachment]`: a binary member fetched on demand by row key, not returned by the query. |
 | [Observability](observability.md) | The traces, metrics, and per-query audit hook the server emits. |

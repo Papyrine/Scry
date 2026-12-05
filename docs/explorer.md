@@ -103,7 +103,7 @@ stamp but diverting a `byte[]` does not.
 
 A query can still name any of the four itself; only the suggested query leaves them out.
 
-A [command](commands.md)'s capability member, such as `CanDeleteEmployee` on `Employee`, is listed with a `command` badge naming its command, and can be projected like any `bool`. The suggested query leaves it out too: the server computes it from a policy for every row, and a query should take on that cost only by naming the member.
+A [command](commands.md)'s capability member, such as `CanDeleteEmployee` on `Employee`, is listed with a `command` badge naming its command, and can be projected like any `bool`. A [capability](capabilities.md)'s is listed the same way with a `capability` badge. The suggested query leaves it out too: the server computes it from a policy for every row, and a query should take on that cost only by naming the member.
 
 The root page lists the model's commands under **Commands**, each with its payload's properties, the source it targets (if any) and its result class (if any). A model's page lists the commands that target it. The explorer only runs queries: an application sends a command through `Query.Commands`, so the list is there for reading.
 
@@ -606,6 +606,17 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
           IsCapability: false
         },
         {
+          Name: CanPin,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: Pin
+        },
+        {
           Name: Id,
           TypeDisplay: int,
           NeedsNullDefault: false,
@@ -644,6 +655,17 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
           IsAttachment: false,
           IsSensitive: false,
           IsCapability: false
+        },
+        {
+          Name: WhyNotPin,
+          TypeDisplay: string?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: Pin
         }
       ],
       Declared: [
@@ -651,7 +673,9 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
         Name,
         Archived,
         Private,
-        Notices
+        Notices,
+        CanPin,
+        WhyNotPin
       ],
       IsSensitive: false
     },
@@ -2410,13 +2434,22 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
       ]
     }
   ],
+  Capabilities: [
+    {
+      Name: Pin,
+      Target: Board
+    },
+    {
+      Name: ViewArchive
+    }
+  ],
   QueryEndpoint: /api/query,
   QueryUrlLimit: 4096,
   SqlPreview: false,
-  SchemaStamp: 974xiJ2srIN44fNC
+  SchemaStamp: oj7_7NdH2mZFx8Ds
 }
 ```
-<sup><a href='/src/Scry.Tests/IntrospectionTests.Describe.verified.txt#L1-L2060' title='Snippet source file'>snippet source</a> | <a href='#snippet-IntrospectionTests.Describe.verified.txt' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/IntrospectionTests.Describe.verified.txt#L1-L2093' title='Snippet source file'>snippet source</a> | <a href='#snippet-IntrospectionTests.Describe.verified.txt' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The contract carries only what tooling needs: source names and kinds, the generated model names, member names with the exact C# type spelling the source generator would emit, and the re-emitted enums. It carries **no** policies, resolvers, connection details, or CLR internals.

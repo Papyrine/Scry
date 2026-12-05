@@ -320,7 +320,7 @@
                 placeholder="@placeholder" value="@value"
                 @onchange="_ => SetCount(id, _.Value?.ToString(), skip)" />;
 
-    static RenderFragment Badges(ScryMemberInfo member) =>
+    RenderFragment Badges(ScryMemberInfo member) =>
         @<text>
             @if (member.IsSensitive)
             {
@@ -328,7 +328,14 @@
             }
             @if (member.IsCapability)
             {
-                <span class="badge badge-command" title="Whether this caller may send @member.Command against the row, decided by the server's policy">command</span>
+                if (Index.Capability(member.Command) is null)
+                {
+                    <span class="badge badge-command" title="Whether this caller may send @member.Command against the row, decided by the server's policy">command</span>
+                }
+                else
+                {
+                    <span class="badge badge-command" title="Whether this caller has the capability @member.Command for the row, decided by the server's policy">capability</span>
+                }
             }
             @if (member.Obsolete is not null)
             {
