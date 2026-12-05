@@ -1,6 +1,6 @@
 # Annotations
 
-`Scry.Annotations` (namespace `Scry`, targeting `net11.0`) contains the attributes that define the allow-list. They are applied to the **server** model. Both the source generator and the server runtime read the same attributes and derive the same surface from them.
+`Scry.Annotations` contains the attributes that define the allow-list. They are applied to the **server** EF model. Both the source generator and the server runtime read the same attributes and derive the same surface from them.
 
 The model is **default-deny**: a type without any of the opt-in attributes is invisible to clients, and a request that names it is rejected as an unknown source. A type opts in with exactly one of them. A type with two is rejected by the generator (`SCRY008`) and at server startup, since otherwise the two sides would classify it differently.
 
@@ -485,7 +485,7 @@ builder.Entity<Employee>()
 <sup><a href='/src/Scry.Tests/TestModel.cs#L1308-L1312' title='Snippet source file'>snippet source</a> | <a href='#snippet-complexToJson' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A complex type is **not a root source**: it produces no property on the generated `ScryQuery` and no server resolver. It can be reached only by navigating into it from an opted-in entity, view or POCO, for example `Employee.Address.City`. Its members follow the same exposure rules as any other type's (`[QueryIgnore]` still hides `Zip`), and the path depth is limited by `MaxNavigationDepth`, as for any navigation. Scry does not depend on how EF stores the type, whether as a JSON column or as separate columns: the server rebinds the member path onto EF, which translates it either way.
+A complex type is **not a root source**: it produces no property on the generated `ScryQuery` and no server resolver. It can be reached only by navigating into it from an opted-in entity, view or POCO, for example `Employee.Address.City`. Its members follow the same exposure rules as any other type's (`[QueryIgnore]` still hides the `Zip` property), and the path depth is limited by `MaxNavigationDepth`, as for any navigation. Scry does not depend on how EF stores the type, whether as a JSON column or as separate columns: the server rebinds the member path onto EF, which translates it either way.
 
 Because it is a member type rather than a source, `[QueryableComplex]` takes no `Name`.
 
