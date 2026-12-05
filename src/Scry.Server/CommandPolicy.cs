@@ -30,6 +30,21 @@ static class CommandPolicy
         Describe(policy, command).Invoker.Caller(Instance(policy, context.Services), context);
 
     /// <summary>
+    /// The reason the policy refuses this bound command, or null where it does not, or implements no
+    /// <see cref="ICommandPayloadPolicy{TCommand}"/>. Asked only once there is a payload, so never by a
+    /// query or the capabilities read.
+    /// </summary>
+    public static async ValueTask<string?> Payload(Type policy, Type command, object bound, ScryPolicyContext context, Cancel cancel)
+    {
+        if (!typeof(ICommandPayloadPolicy<>).MakeGenericType(command).IsAssignableFrom(policy))
+        {
+            return null;
+        }
+
+        return await Describe(policy, command).Invoker.Payload(Instance(policy, context.Services), bound, context, cancel);
+    }
+
+    /// <summary>
     /// The rows the caller may send the command against, as the policy's expression, or null where the
     /// policy has no row interface.
     /// </summary>
@@ -82,9 +97,10 @@ static class CommandPolicy
             key =>
             {
                 var (type, commandType) = key;
-                if (!typeof(ICommandPolicy<>).MakeGenericType(commandType).IsAssignableFrom(type))
+                if (!typeof(ICommandPolicy<>).MakeGenericType(commandType).IsAssignableFrom(type) &&
+                    !typeof(ICommandPayloadPolicy<>).MakeGenericType(commandType).IsAssignableFrom(type))
                 {
-                    throw new($"Command policy '{type.Name}' does not implement ICommandPolicy<{commandType.Name}>, so it decides nothing about '{commandType.Name}'.");
+                    throw new($"Command policy '{type.Name}' implements neither ICommandPolicy<{commandType.Name}> nor ICommandPayloadPolicy<{commandType.Name}>, so it decides nothing about '{commandType.Name}'.");
                 }
 
                 var rows = RowTypes(type, typeof(ICommandPolicy<,>), commandType);
@@ -141,6 +157,9 @@ interface ICommandPolicyInvoker
     LambdaExpression? Rows(object policy, ScryPolicyContext context);
 
     LambdaExpression? Reasons(object policy, ScryPolicyContext context);
+
+    /// <summary>The reason the policy refuses this payload, or null where it does not, or implements no payload rule.</summary>
+    ValueTask<string?> Payload(object policy, object command, ScryPolicyContext context, Cancel cancel);
 }
 
 sealed class CommandPolicyInvoker<TCommand> :
@@ -158,6 +177,9 @@ sealed class CommandPolicyInvoker<TCommand> :
 
     public LambdaExpression? Reasons(object policy, ScryPolicyContext context) =>
         null;
+
+    public ValueTask<string?> Payload(object policy, object command, ScryPolicyContext context, Cancel cancel) =>
+        CommandCaller.Payload<TCommand>(policy, command, context, cancel);
 }
 
 sealed class CommandRowsPolicyInvoker<TCommand, TEntity>(bool explains) :
@@ -175,6 +197,9 @@ sealed class CommandRowsPolicyInvoker<TCommand, TEntity>(bool explains) :
 
     public LambdaExpression Reasons(object policy, ScryPolicyContext context) =>
         ((ICommandReasons<TCommand, TEntity>) policy).RefuseRow(context);
+
+    public ValueTask<string?> Payload(object policy, object command, ScryPolicyContext context, Cancel cancel) =>
+        CommandCaller.Payload<TCommand>(policy, command, context, cancel);
 }
 
 static class CommandCaller
@@ -188,7 +213,23 @@ static class CommandCaller
             return new(reason is null, reason);
         }
 
-        return new(((ICommandPolicy<TCommand>) policy).Allow(context), null);
+        // A policy with only a payload rule allows every caller here, and is asked once there is a payload.
+        if (policy is not ICommandPolicy<TCommand> plain)
+        {
+            return new(true, null);
+        }
+
+        return new(plain.Allow(context), null);
+    }
+
+    public static ValueTask<string?> Payload<TCommand>(object policy, object command, ScryPolicyContext context, Cancel cancel)
+    {
+        if (policy is not ICommandPayloadPolicy<TCommand> payload)
+        {
+            return ValueTask.FromResult<string?>(null);
+        }
+
+        return payload.Refuse((TCommand) command, context, cancel);
     }
 }
 

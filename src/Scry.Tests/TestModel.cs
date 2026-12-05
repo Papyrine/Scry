@@ -705,7 +705,7 @@ public class CloseShift
 }
 
 // begin-snippet: commandReasons
-public sealed class CloseShiftPolicy :
+public sealed partial class CloseShiftPolicy :
     ICommandReasons<CloseShift, Shift>
 {
     public const string Shut = "Shifts are closed by the rota today.";
@@ -729,16 +729,60 @@ public sealed class CloseShiftPolicy :
         var unnamed = Unnamed;
         return _ => _.Name == "Late" ? PastMidnight : _.Name == "" ? unnamed : null;
     }
+
 }
 // end-snippet
 
+// The same policy decides the payload too, which is asked only once the row is found and allowed: a
+// test counts what it is shown.
+public sealed partial class CloseShiftPolicy :
+    ICommandPayloadPolicy<CloseShift>
+{
+    public ValueTask<string?> Refuse(CloseShift command, ScryPolicyContext context, Cancel cancel)
+    {
+        context.Services.GetService<PayloadsSeen>()?.Ids.Enqueue(command.Id);
+        return ValueTask.FromResult<string?>(null);
+    }
+}
+
 /// <summary>An untargeted command answering with a result, carrying an enum list and a date.</summary>
-[Command(Result = typeof(ShiftCreated))]
+[Command(Result = typeof(ShiftCreated), Policy = typeof(CreateShiftPolicy))]
 public class CreateShift
 {
     public string Name { get; set; } = "";
     public Date Day { get; set; }
     public List<Perks> Perks { get; set; } = [];
+}
+
+/// <summary>
+/// Decides from the payload alone, reading the database: a shift may not take a name another already
+/// has. Implements no other rule, so every caller may send it, and every capability says so.
+/// </summary>
+// begin-snippet: commandPayloadPolicy
+public sealed class CreateShiftPolicy :
+    ICommandPayloadPolicy<CreateShift>
+{
+    public async ValueTask<string?> Refuse(CreateShift command, ScryPolicyContext context, Cancel cancel)
+    {
+        var name = command.Name;
+        var taken = await EntityFrameworkQueryableExtensions.AnyAsync(
+            context.Db.Set<Shift>(),
+            _ => _.Name == name,
+            cancel);
+        if (taken)
+        {
+            return $"A shift is already named '{name}'.";
+        }
+
+        return null;
+    }
+}
+// end-snippet
+
+/// <summary>Every payload <see cref="CloseShiftPolicy"/>'s payload rule was asked about, where a test registers one.</summary>
+public sealed class PayloadsSeen
+{
+    public ConcurrentQueue<int> Ids { get; } = new();
 }
 
 public class ShiftCreated

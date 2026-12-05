@@ -433,7 +433,7 @@ public interface ICommandReasons<TCommand, TEntity> :
 <!-- snippet: commandReasons -->
 <a id='snippet-commandReasons'></a>
 ```cs
-public sealed class CloseShiftPolicy :
+public sealed partial class CloseShiftPolicy :
     ICommandReasons<CloseShift, Shift>
 {
     public const string Shut = "Shifts are closed by the rota today.";
@@ -457,9 +457,10 @@ public sealed class CloseShiftPolicy :
         var unnamed = Unnamed;
         return _ => _.Name == "Late" ? PastMidnight : _.Name == "" ? unnamed : null;
     }
+
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L707-L733' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandReasons' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L707-L734' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandReasons' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `Refuse` is the caller-wide rule. Its reason is the `403`'s message and appears in the capabilities response, and every row's `WhyNot*` member reads it too. `RefuseRow` is the per-row rule. It is computed in the database like `Rows`, and it is what the row's `WhyNot*` member reads.
@@ -467,6 +468,60 @@ public sealed class CloseShiftPolicy :
 The expression may read the row to choose between reasons, but every reason must be a string literal, or a value the policy worked out before writing the expression (a captured local). A reason built from the row, such as `_ => "Owned by " + _.Owner`, is refused when the policy is first asked. The policy's expression reads through no row policy, so a reason built from what it reads could carry a value from a row the caller may not see. Reasons are bound as SQL parameters, like the row condition's own literals.
 
 Sending against a row refused this way is answered differently from the plain policy's `404`. The caller can already read the row, and its `WhyNot*` member already says why, so the server answers `409` with the reason (`ScryErrorCode.Refused`). The clients treat that as a race lost, a `Failed` outcome carrying the reason, the same as a target that vanished. A row that does not exist, or that the source's row policies hide, still gets the one `404`, because the check runs the source's row policies first. A plain `ICommandPolicy` keeps answering `404` for every row it refuses.
+
+### Deciding from the payload
+
+Some rules depend on what the command carries: a caller may add members only to the groups they belong to, or a name must not already be taken. A policy decides these by implementing `ICommandPayloadPolicy`, which is handed the bound command:
+
+<!-- snippet: commandPayloadPolicyInterface -->
+<a id='snippet-commandPayloadPolicyInterface'></a>
+```cs
+public interface ICommandPayloadPolicy<TCommand>
+{
+    ValueTask<string?> Refuse(TCommand command, ScryPolicyContext context, Cancel cancel);
+}
+```
+<sup><a href='/src/Scry.Server/ICommandPolicy.cs#L107-L112' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandPayloadPolicyInterface' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+<!-- snippet: commandPayloadPolicy -->
+<a id='snippet-commandPayloadPolicy'></a>
+```cs
+public sealed class CreateShiftPolicy :
+    ICommandPayloadPolicy<CreateShift>
+{
+    public async ValueTask<string?> Refuse(CreateShift command, ScryPolicyContext context, Cancel cancel)
+    {
+        var name = command.Name;
+        var taken = await EntityFrameworkQueryableExtensions.AnyAsync(
+            context.Db.Set<Shift>(),
+            _ => _.Name == name,
+            cancel);
+        if (taken)
+        {
+            return $"A shift is already named '{name}'.";
+        }
+
+        return null;
+    }
+}
+```
+<sup><a href='/src/Scry.Tests/TestModel.cs#L761-L780' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandPayloadPolicy' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+It returns `null` to allow the command, or a reason to refuse it. A refusal is a `403` carrying the reason, audited as a denial. The command is registered the same way as any other policy, and one policy type may implement this alongside `ICommandPolicy` or `ICommandReasons`. `options.AddCommandPayloadPolicy<TCommand, TPolicy>()` attaches a policy that implements only this.
+
+It is asked last, at the server the caller reached:
+
+1. The caller-wide rule (`Allow` or `Refuse`), before the payload is read.
+2. The payload is bound.
+3. The target is found and checked against its row rule.
+4. The payload rule.
+5. The command is accepted and dispatched.
+
+So a payload rule only ever sees a target the caller may act on, and a refusal means nothing ran. That matters most on a [message bus](#over-a-message-bus), where the handler runs on a node that does not have the caller's identity: a permission that depends on the payload is decided here, not in the handler.
+
+Unlike the other rules it is asynchronous, because it runs only when a command is sent, never inside a query, so it is free to read the database through `context.Db`. That is also why no `Can*` or `WhyNot*` reflects it: they are worked out before there is any payload, so they stay advisory.
 
 
 ## Turning commands on

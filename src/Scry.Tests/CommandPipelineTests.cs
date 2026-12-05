@@ -328,6 +328,92 @@ public class CommandPipelineTests
         await Assert.That(receipts[^1].Status).IsEqualTo(CommandStatus.Completed);
     }
 
+    // A payload rule decides from what the command carries, reading the database as it does: a payload
+    // it refuses is a 403 with its reason, audited as the denial it is, and nothing is accepted or run.
+    [Test]
+    public async Task APayloadThePolicyRefusesIsDeniedWithItsReason()
+    {
+        await using var host = await CommandHost.Start("CommandPayloadRefused");
+
+        var exception = await Assert.ThrowsExactlyAsync<ScryPermissionException>(() => host.Send("CreateShift", new {name = "Early", day = "2026-03-05"}));
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(exception!.Message).IsEqualTo("A shift is already named 'Early'.");
+            await Assert.That(host.Audited.Single().Outcome).IsEqualTo(ScryQueryOutcome.Denied);
+            await Assert.That(host.Script.Seen).IsEmpty();
+            await Assert.That(host.Processor.PendingCommands).IsEqualTo(0);
+        }
+    }
+
+    [Test]
+    public async Task APayloadThePolicyAllowsIsSent()
+    {
+        await using var host = await CommandHost.Start("CommandPayloadAllowed");
+
+        var receipts = await host.Send("CreateShift", new {name = "Night", day = "2026-03-05"});
+
+        await Assert.That(receipts[^1].Status).IsEqualTo(CommandStatus.Completed);
+    }
+
+    // The payload is decided last: a target that is not there, or one the row rule refuses, is answered
+    // before the payload rule is asked, so it is only ever shown a row the caller may act on.
+    [Test]
+    public async Task APayloadRuleSeesOnlyATargetTheCallerMayActOn()
+    {
+        await using var host = await CommandHost.Start("CommandPayloadAfterTarget", register: _ => _.AddSingleton<PayloadsSeen>());
+        var seen = host.Services.GetRequiredService<PayloadsSeen>();
+        var early = await ShiftId(host, "Early");
+        var late = await AddShift(host, "Late");
+
+        await Assert.ThrowsExactlyAsync<ScryCommandNotFoundException>(() => host.Send("CloseShift", new {id = 999}));
+        await Assert.ThrowsExactlyAsync<ScryCommandRefusedException>(() => host.Send("CloseShift", new {id = late}));
+        await host.Send("CloseShift", new {id = early});
+
+        await Assert.That(seen.Ids).IsEquivalentTo([early], CollectionOrdering.Matching);
+    }
+
+    // A caller refused outright is refused before the payload is read, so the payload rule is never asked.
+    [Test]
+    public async Task ACallerRefusedOutrightNeverReachesThePayloadRule()
+    {
+        await using var host = await CommandHost.Start(
+            "CommandPayloadAfterCaller",
+            register: _ => _
+                .AddSingleton<PayloadsSeen>()
+                .AddSingleton(new CommandGate {Open = false}));
+        var early = await ShiftId(host, "Early");
+
+        await Assert.ThrowsExactlyAsync<ScryPermissionException>(() => host.Send("CloseShift", new {id = early}));
+
+        await Assert.That(host.Services.GetRequiredService<PayloadsSeen>().Ids).IsEmpty();
+    }
+
+    // A payload rule cannot be known before there is a payload: the capabilities read, and every Can,
+    // allow a command whose only rule is about its payload.
+    [Test]
+    public async Task APayloadRuleLeavesTheCapabilitiesAlone()
+    {
+        await using var host = await CommandHost.Start("CommandPayloadCapabilities");
+        await using var reading = host.Database.NewDbContext();
+
+        var capabilities = host.Processor.Capabilities(reading, host.Services, new HeaderDictionary());
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(capabilities.Commands).Contains("CreateShift");
+            await Assert.That(capabilities.Refused).IsNull();
+        }
+    }
+
+    [Test]
+    public async Task APolicyDecidingNothingIsRefusedAtStartup()
+    {
+        var exception = Assert.Throws<Exception>(() => CommandPolicy.RowsEntity(typeof(object), typeof(CreateShift)));
+
+        await Assert.That(exception.Message).IsEqualTo("Command policy 'Object' implements neither ICommandPolicy<CreateShift> nor ICommandPayloadPolicy<CreateShift>, so it decides nothing about 'CreateShift'.");
+    }
+
     static async Task<int> AddShift(CommandHost host, string name)
     {
         await using var context = host.Database.NewDbContext();

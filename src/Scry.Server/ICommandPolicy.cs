@@ -87,3 +87,26 @@ public interface ICommandReasons<TCommand, TEntity> :
     }
 }
 // end-snippet
+
+/// <summary>
+/// Decides, from what the command carries, whether the caller may send it: null where they may, and
+/// otherwise the reason they are shown, as a 403. Register it as any command policy is; one policy type
+/// may implement this beside <see cref="ICommandPolicy{TCommand}"/> or <see cref="ICommandReasons{TCommand}"/>,
+/// or on its own.
+/// </summary>
+/// <remarks>
+/// Asked on every command sent, at the server the caller reached, with the caller's identity to hand:
+/// after the payload is bound and the target is found and allowed, and before the command is accepted.
+/// So it sees only a target the caller may act on, and a refusal means nothing ran — on a message bus
+/// too, where the handler runs somewhere the caller's identity is not. Never asked by a query: a
+/// <c>Can{Command}</c> cannot know a payload, so this is what it cannot say. Asynchronous, as it may read
+/// the database through <see cref="ScryPolicyContext.Db"/>, unlike the rules a query composes. The
+/// command is the server's own instance, as the handler will be given it; a policy reads it and does
+/// not change it.
+/// </remarks>
+// begin-snippet: commandPayloadPolicyInterface
+public interface ICommandPayloadPolicy<TCommand>
+{
+    ValueTask<string?> Refuse(TCommand command, ScryPolicyContext context, Cancel cancel);
+}
+// end-snippet

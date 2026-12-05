@@ -42,7 +42,8 @@ public sealed partial class ScryProcessor
     /// is dispatched — a malformed payload or unknown command as <see cref="ScryValidationException"/>, a
     /// caller the policy refuses outright as <see cref="ScryPermissionException"/>, a target that is not
     /// there for the caller as <see cref="ScryCommandNotFoundException"/>, a target the caller can read
-    /// and a policy that says why refuses as <see cref="ScryCommandRefusedException"/>, one command too many as
+    /// and a policy that says why refuses as <see cref="ScryCommandRefusedException"/>, a payload an
+    /// <see cref="ICommandPayloadPolicy{TCommand}"/> refuses as <see cref="ScryPermissionException"/>, one command too many as
     /// <see cref="ScryCommandLimitException"/> — so a transport can answer each with a status.
     /// </remarks>
     public async IAsyncEnumerable<CommandReceipt> SendCommand(
@@ -397,6 +398,15 @@ public sealed partial class ScryProcessor
                 }
 
                 keys = values!;
+            }
+
+            // What the command carries is decided last, here at the edge where the caller's identity is:
+            // a target that is not there, or one the caller may not act on, was refused above, so a payload
+            // rule never sees one, and nothing is accepted until it has answered.
+            if (meta.Policy is { } payloadPolicy &&
+                await CommandPolicy.Payload(payloadPolicy, meta.ClrType, command, context, cancel) is { } payloadReason)
+            {
+                throw new ScryPermissionException(Shown(payloadReason));
             }
 
             var record = tracker.Accept(request, meta, caller);

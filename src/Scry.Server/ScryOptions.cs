@@ -749,4 +749,14 @@ public sealed class ScryOptions(Type contextType)
     public void AddCommandPolicy<TCommand, TPolicy>()
         where TPolicy : ICommandPolicy<TCommand> =>
         CommandPolicies[typeof(TCommand)] = typeof(TPolicy);
+
+    /// <summary>
+    /// Attaches a policy that decides from what the command carries
+    /// (<see cref="ICommandPayloadPolicy{TCommand}"/>) and from nothing else, replacing any
+    /// <c>[Command(Policy = ...)]</c> on the command. A policy implementing both interfaces may be
+    /// attached with either method; a command has one policy.
+    /// </summary>
+    public void AddCommandPayloadPolicy<TCommand, TPolicy>()
+        where TPolicy : ICommandPayloadPolicy<TCommand> =>
+        CommandPolicies[typeof(TCommand)] = typeof(TPolicy);
 }
