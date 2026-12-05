@@ -140,6 +140,14 @@ test("a target gone by the time the command arrived is a race lost, not a refusa
   assert.deepEqual({ status: outcome.status, error: outcome.status === "Failed" && outcome.error }, { status: "Failed", error: "The command's target was not found." });
 });
 
+test("a row its policy refuses with a reason is a race lost too, the outcome carrying the reason", async () => {
+  const { commands } = client(() => answer("A command its policy refuses against the row, with why"));
+
+  const outcome = await commands.send.closeShift({ id: 2 });
+
+  assert.deepEqual({ status: outcome.status, error: outcome.status === "Failed" && outcome.error }, { status: "Failed", error: "It runs past midnight." });
+});
+
 test("a command answered pending and then decided within the wait is its outcome", async () => {
   const { commands } = client(() => answer("A command going pending, then its outcome"));
 
@@ -269,6 +277,32 @@ test("what a caller may send is false until the server has said, then what it sa
   assert.equal(told, 1);
 });
 
+test("why not is read with what may be sent: the policy's reason, the server's default, or nothing", async () => {
+  const { commands } = client(() => answer("What a caller the policies refuse may send, and why not"));
+
+  assert.equal(commands.whyNot("closeShift"), undefined);
+  await commands.ready;
+
+  assert.deepEqual(
+    [commands.whyNot("closeShift"), commands.whyNot("sealContract"), commands.whyNot("renameShift")],
+    ["Shifts are closed by the rota today.", "Not permitted.", undefined]);
+  assert.deepEqual([commands.can("closeShift"), commands.can("renameShift")], [false, true]);
+});
+
+test("a change in why not alone is a change in what may be sent", async () => {
+  let shut = false;
+  const { commands } = client(() => answer(shut ? "What a caller the policies refuse may send, and why not" : "What a caller may send"));
+  let told = 0;
+  commands.onCapabilitiesChanged(() => told++);
+  await commands.ready;
+
+  shut = true;
+  await commands.refreshCapabilities();
+
+  assert.equal(told, 2);
+  assert.equal(commands.whyNot("sealContract"), "Not permitted.");
+});
+
 test("a server with commands off allows nothing", async () => {
   const { commands } = client(() => new Response("", { status: 404 }));
 
@@ -280,7 +314,7 @@ test("a server with commands off allows nothing", async () => {
 test("a denial throws, and asks again what the caller may send", async () => {
   const { commands, seen } = client(request => {
     if (request.method === "POST") {
-      return new Response(JSON.stringify({ error: "The command was denied by a server policy.", code: "Forbidden" }), { status: 403, headers: { "Content-Type": "application/json" } });
+      return new Response(JSON.stringify({ error: "Not permitted.", code: "Forbidden" }), { status: 403, headers: { "Content-Type": "application/json" } });
     }
 
     return answer("What a caller may send");

@@ -1,31 +1,61 @@
 /// <summary>
-/// Decides a query's capability members for one call: whether the caller may send each command at all,
-/// and the row expression a targeted command's policy answers with. Each command's policy is asked once
-/// per call, however many times — or rows — the query reads its capability.
+/// Decides a query's capability and refusal members for one call: whether the caller may send each
+/// command at all, the row expression a targeted command's policy answers with, and the reasons it
+/// gives. Each command's policy is asked once per call, however many times — or rows — the query reads
+/// its capability or its refusal.
 /// </summary>
 /// <remarks>
 /// A live query is one call per run, so what a capability reads is decided again on every run: a row
 /// policy's condition is re-evaluated in the database, and a command-wide decision that reads a claim
 /// reaches the screen as soon as the next run asks.
 /// </remarks>
-sealed class CapabilityContext(Schema schema, ScryPolicyContext context)
+sealed class CapabilityContext(Schema schema, ScryPolicyContext context, string defaultRefusal)
 {
     Dictionary<string, Decision> decided = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The value of <paramref name="member"/> for the row <paramref name="owner"/>: false where the caller
-    /// may not send the command at all, the policy's row condition read against the row where it has
-    /// one, and true otherwise.
+    /// The value of <paramref name="member"/> for the row <paramref name="owner"/>. A capability: false
+    /// where the caller may not send the command at all, the policy's row condition read against the row
+    /// where it has one, and true otherwise. A refusal: null exactly where the capability is true, and
+    /// otherwise the policy's reason, or <see cref="ScryOptions.DefaultRefusal"/> where it gave none.
     /// </summary>
     public Expression Evaluate(Member member, Expression owner)
     {
         var decision = Decide(member.Command!);
+        if (member.IsRefusal)
+        {
+            return Refusal(decision, owner);
+        }
+
         if (decision.Rows is not { } rows)
         {
             return Fixed(decision.Allowed);
         }
 
         return Inline(rows, owner);
+    }
+
+    Expression Refusal(Decision decision, Expression owner)
+    {
+        if (!decision.Allowed)
+        {
+            return Fixed(decision.Reason ?? defaultRefusal);
+        }
+
+        if (decision.Reasons is { } reasons)
+        {
+            return Inline(reasons, owner);
+        }
+
+        if (decision.Rows is { } rows)
+        {
+            return Expression.Condition(
+                Inline(rows, owner),
+                Fixed(null),
+                Fixed(defaultRefusal));
+        }
+
+        return Fixed(null);
     }
 
     /// <summary>
@@ -47,6 +77,10 @@ sealed class CapabilityContext(Schema schema, ScryPolicyContext context)
     public static Expression Fixed(bool value) =>
         Parameterization.Parameterize(value, typeof(bool));
 
+    /// <summary>A refusal that is the same for every row, bound as a parameter as <see cref="Fixed(bool)"/> is.</summary>
+    public static Expression Fixed(string? value) =>
+        Parameterization.Parameterize(value!, typeof(string));
+
     Decision Decide(string name)
     {
         if (decided.TryGetValue(name, out var decision))
@@ -64,23 +98,25 @@ sealed class CapabilityContext(Schema schema, ScryPolicyContext context)
     {
         if (command is not {Available: true})
         {
-            return new(false, null);
+            return new(false, null, null, null);
         }
 
         if (command.Policy is not { } policy)
         {
-            return new(true, null);
+            return new(true, null, null, null);
         }
 
-        if (!CommandPolicy.Allow(policy, command.ClrType, context))
+        var caller = CommandPolicy.Caller(policy, command.ClrType, context);
+        if (!caller.Allowed)
         {
-            return new(false, null);
+            return new(false, caller.Reason, null, null);
         }
 
-        return new(true, CommandPolicy.Rows(policy, command.ClrType, context));
+        var rows = CommandPolicy.RowsAndReasons(policy, command.ClrType, context);
+        return new(true, null, rows?.Rows, rows?.Reasons);
     }
 
-    readonly record struct Decision(bool Allowed, LambdaExpression? Rows);
+    readonly record struct Decision(bool Allowed, string? Reason, LambdaExpression? Rows, LambdaExpression? Reasons);
 
     sealed class ParameterReplacer(ParameterExpression parameter, Expression replacement) :
         ExpressionVisitor

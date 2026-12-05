@@ -1,23 +1,12 @@
 // A ScryError body, read wherever one arrives: a refused response, a stream's error marker, a live
 // query's error event, a batch's failed entry.
 
-import type { ScryErrorCode } from "../wire.ts";
+import { ScryErrorCode } from "../wire.ts";
 import type { Refusal } from "../errors.ts";
 import { RawNumber, type Json } from "./json.ts";
 
-const codes: readonly ScryErrorCode[] = [
-  "Unknown",
-  "WireFormat",
-  "Validation",
-  "StaleClient",
-  "Forbidden",
-  "UnsupportedMedia",
-  "ExecutionFailed",
-  "SubscriptionLimit",
-  "NotFound",
-  "PayloadTooLarge",
-  "CommandLimit"
-];
+// The wire's own list, so a code the server gains is one this client reads.
+const codes: readonly string[] = ScryErrorCode;
 
 export function isObject(json: Json | undefined): json is { [key: string]: Json } {
   return typeof json === "object" &&
@@ -34,7 +23,7 @@ export function refusalIn(json: Json | undefined): Refusal | undefined {
   }
 
   const code = json["code"];
-  const known = typeof code === "string" && (codes as readonly string[]).includes(code);
+  const known = typeof code === "string" && codes.includes(code);
   return {
     error: json["error"],
     ...(known ? { code: code as ScryErrorCode } : {}),

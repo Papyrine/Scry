@@ -14,7 +14,7 @@ public sealed partial class ScryClient :
     ConcurrentDictionary<Guid, Task> following = new();
     Lock capabilitiesSync = new();
     TaskCompletionSource? firstCapabilities;
-    FrozenSet<string>? capabilities;
+    KnownCapabilities? capabilities;
     TimeSpan commandWait = TimeSpan.FromSeconds(3);
 
     /// <summary>
@@ -74,11 +74,33 @@ public sealed partial class ScryClient :
     {
         if (capabilities is { } known)
         {
-            return known.Contains(command);
+            return known.Allowed.Contains(command);
         }
 
         _ = Ready;
         return false;
+    }
+
+    /// <summary>
+    /// Why this caller may not send <paramref name="command"/> at all, as the server last said: the
+    /// reason its policy gave, or the server's default where it gave none. Null where the caller may, and
+    /// until the server has answered. Advisory, as <see cref="Can"/> is, and a targeted command's rows
+    /// say why not apart from this, by the <c>WhyNot{Command}</c> member its target's query model carries.
+    /// </summary>
+    /// <remarks>
+    /// Null too where the server serves no commands, or could not be asked: there is nothing it said to
+    /// show. <see cref="Can"/> is false then all the same. Reading it starts the first read, as
+    /// <see cref="Can"/> does.
+    /// </remarks>
+    public string? WhyNot(string command)
+    {
+        if (capabilities is { } known)
+        {
+            return known.Refused.GetValueOrDefault(command);
+        }
+
+        _ = Ready;
+        return null;
     }
 
     /// <summary>
@@ -161,15 +183,19 @@ public sealed partial class ScryClient :
         }
 
         // No route at all is a server with commands off, which allows nothing.
-        SetCapabilities(read?.Commands ?? [], context);
+        SetCapabilities(read?.Commands ?? [], context, read?.Refused);
     }
 
-    void SetCapabilities(IReadOnlyCollection<string> commands, SynchronizationContext? context)
+    void SetCapabilities(IReadOnlyCollection<string> commands, SynchronizationContext? context, IReadOnlyList<CommandRefusal>? refused = null)
     {
-        var next = commands.ToFrozenSet(StringComparer.Ordinal);
+        var next = new KnownCapabilities(
+            commands.ToFrozenSet(StringComparer.Ordinal),
+            (refused ?? [])
+                .DistinctBy(_ => _.Command, StringComparer.Ordinal)
+                .ToFrozenDictionary(_ => _.Command, _ => _.Reason, StringComparer.Ordinal));
         var previous = Interlocked.Exchange(ref capabilities, next);
         if (previous is not null &&
-            previous.SetEquals(next))
+            previous.Same(next))
         {
             return;
         }
@@ -361,17 +387,19 @@ public sealed partial class ScryClient :
     async Task Unlist(ScryPendingCommand pending, Task<ScryCommandOutcome> follower) =>
         PendingWork.Finish(pending, await follower.ConfigureAwait(false));
 
-    // A target that was not there when the command arrived is a race lost to whoever removed it: an
-    // outcome to show, where every other first-answer failure is a refusal of the request itself.
+    // A target that was not there when the command arrived is a race lost to whoever removed it, and one
+    // the server refused with a reason is a race lost to whoever changed it — the screen enabled the
+    // command when the row last allowed it: an outcome to show, where every other first-answer failure is
+    // a refusal of the request itself.
     ScryCommandOutcome? TargetGone(CommandRequest request, Exception exception)
     {
-        if (exception is not ScryRequestException {Code: ScryErrorCode.NotFound} notFound)
+        if (exception is not ScryRequestException {Code: ScryErrorCode.NotFound or ScryErrorCode.Refused} gone)
         {
             return null;
         }
 
         ReportCommand(request, ScryCommandActivityKind.Failed, attempt: 1, failure: exception);
-        return ScryCommandOutcome.Final(request.Command, request.Id, ScryCommandStatus.Failed, result: null, Shown(notFound));
+        return ScryCommandOutcome.Final(request.Command, request.Id, ScryCommandStatus.Failed, result: null, Shown(gone));
     }
 
     // A refusal is thrown as a query's is; this says so first, and says it with the caller's own token

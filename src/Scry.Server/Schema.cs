@@ -386,10 +386,12 @@ sealed partial class Schema
     static ScryMemberInfo DescribeMember(Member member, DescribedEnums enums)
     {
         // A capability is backed by no property, so it has no deprecation or sensitivity of its own to
-        // publish — only the command it answers for. Mirrors the generator's capability member.
+        // publish — only the command it answers for. Mirrors the generator's capability and refusal
+        // members: a refusal reads as a string that is null where the command is allowed.
         if (member.Kind == MemberKind.Capability)
         {
-            return new(member.Name, "bool", NeedsNullDefault: false, IsNavigation: false)
+            var display = member.IsRefusal ? "string?" : "bool";
+            return new(member.Name, display, NeedsNullDefault: false, IsNavigation: false)
             {
                 IsCapability = true,
                 Command = member.Command

@@ -12,12 +12,32 @@ namespace Scry;
 public sealed record CommandCapabilities(int Version, IReadOnlyList<string> Commands)
 {
     /// <summary>Creates a document stamped with <see cref="CommandRequest.CurrentVersion"/>.</summary>
-    public static CommandCapabilities Create(IReadOnlyList<string> commands, string? stamp = null) =>
+    public static CommandCapabilities Create(
+        IReadOnlyList<string> commands,
+        string? stamp = null,
+        IReadOnlyList<CommandRefusal>? refused = null) =>
         new(CommandRequest.CurrentVersion, commands)
         {
-            Stamp = stamp
+            Stamp = stamp,
+            Refused = refused is {Count: > 0} ? refused : null
         };
 
     /// <summary>The server's schema stamp, as every response carries it.</summary>
     public string? Stamp { get; init; }
+
+    /// <summary>
+    /// Why this caller may not send each command it may not, in the order of <see cref="Commands"/>: the
+    /// reason the command's policy gave, or the server's default where it gave none. A command the server
+    /// holds and the caller may send is in <see cref="Commands"/> and not here.
+    /// </summary>
+    /// <remarks>
+    /// Written only where something is refused, so a caller refused nothing is answered as before. A list
+    /// rather than a map keyed by name: the wire's dictionary keys are camel-cased, and a command's name
+    /// travels as it is written.
+    /// </remarks>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<CommandRefusal>? Refused { get; init; }
 }
+
+/// <summary>A command the caller may not send, and why not.</summary>
+public sealed record CommandRefusal(string Command, string Reason);

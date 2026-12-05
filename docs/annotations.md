@@ -482,7 +482,7 @@ builder.Entity<Employee>()
     .ComplexProperty(_ => _.Address)
     .ToJson();
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L880-L884' title='Snippet source file'>snippet source</a> | <a href='#snippet-complexToJson' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L918-L922' title='Snippet source file'>snippet source</a> | <a href='#snippet-complexToJson' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A complex type is **not a root source**: it produces no property on the generated `ScryQuery` and no server resolver. It can be reached only by navigating into it from an opted-in entity, view or POCO, for example `Employee.Address.City`. Its members follow the same exposure rules as any other type's (`[QueryIgnore]` still hides `Zip`), and the path depth is limited by `MaxNavigationDepth`, as for any navigation. Scry does not depend on how EF stores the type, whether as a JSON column or as separate columns: the server rebinds the member path onto EF, which translates it either way.
@@ -510,7 +510,7 @@ builder.Entity<Employee>()
     .ComplexCollection(_ => _.PreviousAddresses)
     .ToJson();
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L886-L890' title='Snippet source file'>snippet source</a> | <a href='#snippet-complexCollectionToJson' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L924-L928' title='Snippet source file'>snippet source</a> | <a href='#snippet-complexCollectionToJson' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 To a client, a collection of a complex type looks the same as a collection of a source: the array can be aggregated and flattened exactly like a collection of entities, and the wire request is identical to one over a collection navigation. Because a complex type is never a source, it cannot have a [row policy](policies.md). Attaching one is refused at startup rather than silently ignored, since a policy that cannot run would look like protection it does not give:

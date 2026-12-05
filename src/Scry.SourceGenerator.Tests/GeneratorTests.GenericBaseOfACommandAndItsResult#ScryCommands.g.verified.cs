@@ -38,4 +38,10 @@ public sealed class ScryCommands
     /// the server decides again on every command. False until the server has answered.
     /// </summary>
     public bool CanRename => client.Can("Rename");
+
+    /// <summary>
+    /// Why this caller may not send 'Rename' at all, as the server last said: null where it
+    /// may, and until the server has answered.
+    /// </summary>
+    public string? WhyNotRename => client.WhyNot("Rename");
 }

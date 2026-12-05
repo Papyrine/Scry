@@ -252,6 +252,59 @@ public class CommandClientTests
         }
     }
 
+    // A row the caller could read, refused with a reason: the screen enabled the button from an answer
+    // that has since moved, so it is a race lost too, and the outcome carries the policy's reason.
+    [Test]
+    public async Task ARowRefusedWithAReasonIsAFailedOutcome()
+    {
+        var stub = new CommandStub(CommandStub.Refusal(HttpStatusCode.Conflict, ScryErrorCode.Refused, "It runs past midnight."));
+        var client = stub.Client();
+
+        var outcome = await client.SendCommandAsync(Rename);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Failed);
+            await Assert.That(outcome.Error).IsEqualTo("It runs past midnight.");
+        }
+    }
+
+    // A caller-wide refusal still throws, and the policy's reason is the exception's message.
+    [Test]
+    public async Task ADenialWithAReasonCarriesIt()
+    {
+        var stub = new CommandStub(CommandStub.Refusal(HttpStatusCode.Forbidden, ScryErrorCode.Forbidden, "Shifts are closed by the rota today."));
+
+        var exception = await Assert.ThrowsExactlyAsync<ScryPermissionException>(() => stub.Client().SendCommandAsync(Rename));
+
+        await Assert.That(exception!.Message).IsEqualTo("Shifts are closed by the rota today.");
+    }
+
+    // Why not is read with what may be sent, and moves with it: null for a command the caller may send,
+    // and for one the server has not answered about yet.
+    [Test]
+    public async Task WhyNotIsReadWithTheCapabilities()
+    {
+        var stub = new CommandStub(CommandStub.Refusal(HttpStatusCode.Forbidden, ScryErrorCode.Forbidden))
+        {
+            Capabilities = () => CommandStub.CapabilitiesOf(["RenameThing"], [new("DeleteThing", "Only the owner may delete it.")])
+        };
+        var client = stub.Client();
+        await client.Ready;
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(client.WhyNot("RenameThing")).IsNull();
+            await Assert.That(client.WhyNot("DeleteThing")).IsEqualTo("Only the owner may delete it.");
+            await Assert.That(client.WhyNot("NoSuchThing")).IsNull();
+        }
+
+        stub.Capabilities = () => CommandStub.CapabilitiesOf([], [new("RenameThing", "Locked."), new("DeleteThing", "Only the owner may delete it.")]);
+        await Assert.ThrowsExactlyAsync<ScryPermissionException>(() => client.SendCommandAsync(Rename));
+
+        await Until(() => client.WhyNot("RenameThing") == "Locked.");
+    }
+
     [Test]
     [Arguments(HttpStatusCode.BadRequest, ScryErrorCode.Validation)]
     [Arguments(HttpStatusCode.BadRequest, ScryErrorCode.WireFormat)]

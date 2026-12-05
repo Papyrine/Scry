@@ -12,7 +12,7 @@ public sealed class ScryQuery
     /// A hash of the queryable surface this client was generated against. Attached to each
     /// request so the server can identify a client generated against a different model.
     /// </summary>
-    public const string SchemaStamp = "w9kYLtjOGSaqiwOI";
+    public const string SchemaStamp = "L7mzyfmNRw0uk7lo";
 
     global::Scry.ScryClient client;
 
@@ -27,5 +27,5 @@ public sealed class ScryQuery
     public ScryCommands Commands { get; }
 
     public global::System.Linq.IQueryable<DocumentQueryModel> Document =>
-        client.Source<DocumentQueryModel>("Document", ["Id", "Title", "CanRename"]);
+        client.Source<DocumentQueryModel>("Document", ["Id", "Title", "CanRename", "WhyNotRename"]);
 }

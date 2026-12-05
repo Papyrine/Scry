@@ -33,4 +33,10 @@ public sealed class ScryCommands
     /// the server decides again on every command. False until the server has answered.
     /// </summary>
     public bool CanReschedule => client.Can("Reschedule");
+
+    /// <summary>
+    /// Why this caller may not send 'Reschedule' at all, as the server last said: null where it
+    /// may, and until the server has answered.
+    /// </summary>
+    public string? WhyNotReschedule => client.WhyNot("Reschedule");
 }

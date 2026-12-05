@@ -694,6 +694,44 @@ public class RenameShift
     public string Name { get; set; } = "";
 }
 
+/// <summary>
+/// A targeted command whose policy says why: the caller-wide refusal and the row refusals each carry a
+/// reason, so a refused row reads its reason and a send against one is told it.
+/// </summary>
+[Command(typeof(Shift), Policy = typeof(CloseShiftPolicy))]
+public class CloseShift
+{
+    public int Id { get; set; }
+}
+
+// begin-snippet: commandReasons
+public sealed class CloseShiftPolicy :
+    ICommandReasons<CloseShift, Shift>
+{
+    public const string Shut = "Shifts are closed by the rota today.";
+    public const string PastMidnight = "It runs past midnight.";
+    public const string Unnamed = "It has no name.";
+
+    public string? Refuse(ScryPolicyContext context)
+    {
+        if (context.Services.GetService<CommandGate>()?.Open ?? true)
+        {
+            return null;
+        }
+
+        return Shut;
+    }
+
+    // One reason a literal, the other a local the policy worked out first: both are values the row
+    // cannot have written.
+    public Expression<Func<Shift, string?>> RefuseRow(ScryPolicyContext context)
+    {
+        var unnamed = Unnamed;
+        return _ => _.Name == "Late" ? PastMidnight : _.Name == "" ? unnamed : null;
+    }
+}
+// end-snippet
+
 /// <summary>An untargeted command answering with a result, carrying an enum list and a date.</summary>
 [Command(Result = typeof(ShiftCreated))]
 public class CreateShift

@@ -114,10 +114,12 @@ sealed partial class Schema
             }
 
             Member? capability = null;
+            Member? refusal = null;
             if (target is not null)
             {
                 capability = Member.Capability(name);
-                AddCapability(schema, target.ClrType, capability, type);
+                refusal = Member.Refusal(name);
+                AddCapability(schema, target.ClrType, [capability, refusal], type);
             }
 
             schema.commands[name] = new(name, type)
@@ -130,6 +132,7 @@ sealed partial class Schema
                 Policy = policy,
                 PolicyRows = rows,
                 Capability = capability,
+                Refusal = refusal,
                 Obsolete = ObsoleteOf(type),
 
                 // A server with commands off accepts none, so none reads as sendable — on the facade or
@@ -319,27 +322,33 @@ sealed partial class Schema
     }
 
     /// <summary>
-    /// Adds a command's capability to its target and every type deriving from it — reflection reports a
-    /// base's members on its subclasses, and a capability is a member like any other there — refusing a
-    /// name one of them already answers to.
+    /// Adds a command's capability and refusal to its target and every type deriving from it — reflection
+    /// reports a base's members on its subclasses, and a capability is a member like any other there —
+    /// refusing a name one of them already answers to.
     /// </summary>
-    static void AddCapability(Schema schema, Type target, Member capability, Type command)
+    static void AddCapability(Schema schema, Type target, IReadOnlyList<Member> members, Type command)
     {
         var metas = schema.types.Values
             .Where(_ => target.IsAssignableFrom(_.ClrType))
             .ToList();
         foreach (var meta in metas)
         {
-            if (meta.Members.ContainsKey(capability.Name) ||
-                meta.PreviousNames.ContainsKey(capability.Name))
+            foreach (var member in members)
             {
-                throw new($"'{command.Name}' would add '{capability.Name}' to '{meta.ClrType.Name}', which already answers to that name. Rename the member, or give the command a different Name.");
+                if (meta.Members.ContainsKey(member.Name) ||
+                    meta.PreviousNames.ContainsKey(member.Name))
+                {
+                    throw new($"'{command.Name}' would add '{member.Name}' to '{meta.ClrType.Name}', which already answers to that name. Rename the member, or give the command a different Name.");
+                }
             }
         }
 
         foreach (var meta in metas)
         {
-            meta.Members[capability.Name] = capability;
+            foreach (var member in members)
+            {
+                meta.Members[member.Name] = member;
+            }
         }
     }
 
@@ -389,13 +398,14 @@ sealed partial class Schema
             Declare(types, command.Name, $"the command '{command.ClrType.Name}'");
             Declare(members, command.Name, $"the facade method for '{command.ClrType.Name}'");
             Declare(members, $"Can{command.Name}", $"the facade capability for '{command.ClrType.Name}'");
+            Declare(members, $"WhyNot{command.Name}", $"the facade refusal for '{command.ClrType.Name}'");
         }
 
         static void Declare(Dictionary<string, string> declared, string name, string what)
         {
             if (!declared.TryAdd(name, what))
             {
-                throw new($"The name '{name}' would be generated twice: as {declared[name]} and as {what}. Every command, result class, query model and enum is emitted into the generated client's namespace, and every command adds a method and a 'Can' property to the facade, so each needs a name of its own. Set [Command(Name = \"...\")] on the command, or rename one of the two.");
+                throw new($"The name '{name}' would be generated twice: as {declared[name]} and as {what}. Every command, result class, query model and enum is emitted into the generated client's namespace, and every command adds a method, a 'Can' property and a 'WhyNot' property to the facade, so each needs a name of its own. Set [Command(Name = \"...\")] on the command, or rename one of the two.");
             }
         }
     }

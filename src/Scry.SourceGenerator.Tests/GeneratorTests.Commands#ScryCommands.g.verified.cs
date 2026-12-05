@@ -63,6 +63,12 @@ public sealed class ScryCommands
     /// </summary>
     public bool CanCreateEmployee => client.Can("CreateEmployee");
 
+    /// <summary>
+    /// Why this caller may not send 'CreateEmployee' at all, as the server last said: null where it
+    /// may, and until the server has answered.
+    /// </summary>
+    public string? WhyNotCreateEmployee => client.WhyNot("CreateEmployee");
+
     /// <summary>Sends 'DeleteEmployee', answering with its outcome.</summary>
     public global::System.Threading.Tasks.Task<global::Scry.ScryCommandOutcome> DeleteEmployee(
         global::Scry.Generated.DeleteEmployee command,
@@ -75,6 +81,12 @@ public sealed class ScryCommands
     /// </summary>
     public bool CanDeleteEmployee => client.Can("DeleteEmployee");
 
+    /// <summary>
+    /// Why this caller may not send 'DeleteEmployee' at all, as the server last said: null where it
+    /// may, and until the server has answered.
+    /// </summary>
+    public string? WhyNotDeleteEmployee => client.WhyNot("DeleteEmployee");
+
     /// <summary>Sends 'RenameEmployee', answering with its outcome.</summary>
     public global::System.Threading.Tasks.Task<global::Scry.ScryCommandOutcome> RenameEmployee(
         global::Scry.Generated.RenameEmployee command,
@@ -86,4 +98,10 @@ public sealed class ScryCommands
     /// the server decides again on every command. False until the server has answered.
     /// </summary>
     public bool CanRenameEmployee => client.Can("RenameEmployee");
+
+    /// <summary>
+    /// Why this caller may not send 'RenameEmployee' at all, as the server last said: null where it
+    /// may, and until the server has answered.
+    /// </summary>
+    public string? WhyNotRenameEmployee => client.WhyNot("RenameEmployee");
 }

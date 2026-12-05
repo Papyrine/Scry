@@ -89,6 +89,7 @@ sealed class CommandHost :
             .AddScoped(_ => new TestContext(contextOptions))
             .AddScoped<ICommandHandler<Seal>, SealHandler>()
             .AddScoped<ICommandHandler<RenameShift>, RenameShiftHandler>()
+            .AddScoped<ICommandHandler<CloseShift>, CloseShiftHandler>()
             .AddScoped<ICommandHandler<CreateShift, ShiftCreated>, CreateShiftHandler>();
         register?.Invoke(collection);
         return new(database, processor, collection.BuildServiceProvider(), script);
@@ -193,6 +194,13 @@ sealed class RenameShiftHandler(CommandScript script, TestContext data) :
 
         data.Shifts.Single(_ => _.Id == command.Id).Name = command.Name;
     }
+}
+
+sealed class CloseShiftHandler(CommandScript script) :
+    ICommandHandler<CloseShift>
+{
+    public Task Handle(CloseShift command, ScryCommandContext context, Cancel cancel) =>
+        script.Run("CloseShift", context, cancel);
 }
 
 sealed class CreateShiftHandler(CommandScript script, TestContext data) :

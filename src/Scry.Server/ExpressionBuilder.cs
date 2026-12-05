@@ -593,11 +593,16 @@ sealed class ExpressionBuilder(
     }
 
     // A capability's value for the row an expression reads. Without a context to decide it — a context
-    // that cannot ask a policy — it reads as false, which grants nothing.
+    // that cannot ask a policy — it reads as false, which grants nothing, and its refusal as the default.
     Expression Capability(Member member, Expression owner)
     {
         if (capabilities is null)
         {
+            if (member.IsRefusal)
+            {
+                return CapabilityContext.Fixed(options.DefaultRefusal);
+            }
+
             return CapabilityContext.Fixed(false);
         }
 

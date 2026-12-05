@@ -97,7 +97,7 @@ static class ModelDescriber
     {
         if (property.Capability is { } command)
         {
-            return new(property.Name, "bool", NeedsNullDefault: false, IsNavigation: false)
+            return new(property.Name, property.TypeDisplay, NeedsNullDefault: false, IsNavigation: false)
             {
                 IsCapability = true,
                 Command = command

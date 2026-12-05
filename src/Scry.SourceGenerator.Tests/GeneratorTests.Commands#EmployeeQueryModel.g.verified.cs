@@ -5,7 +5,7 @@
 namespace Scry.Generated;
 
 /// <summary>Client query model for the 'Employee' entity source.</summary>
-[global::Scry.ScryModel("Employee", "Id", "Name", "Status", "Active", "CanDeleteEmployee", "CanRenameEmployee")]
+[global::Scry.ScryModel("Employee", "Id", "Name", "Status", "Active", "CanDeleteEmployee", "WhyNotDeleteEmployee", "CanRenameEmployee", "WhyNotRenameEmployee")]
 public class EmployeeQueryModel
 {
     public int Id { get; init; }
@@ -15,6 +15,10 @@ public class EmployeeQueryModel
     public DepartmentQueryModel? Department { get; init; }
     /// <summary>Whether this caller may send 'DeleteEmployee' against this row, as the server's policy for it decides.</summary>
     public bool CanDeleteEmployee { get; init; }
+    /// <summary>Why this caller may not send 'DeleteEmployee' against this row, as the server's policy for it says: null where it may.</summary>
+    public string? WhyNotDeleteEmployee { get; init; }
     /// <summary>Whether this caller may send 'RenameEmployee' against this row, as the server's policy for it decides.</summary>
     public bool CanRenameEmployee { get; init; }
+    /// <summary>Why this caller may not send 'RenameEmployee' against this row, as the server's policy for it says: null where it may.</summary>
+    public string? WhyNotRenameEmployee { get; init; }
 }

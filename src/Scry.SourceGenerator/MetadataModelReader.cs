@@ -756,8 +756,9 @@ static class MetadataModelReader
     }
 
     /// <summary>
-    /// Adds <c>Can{Command}</c> to the target's declared members, or records why it cannot be added: a
-    /// member of that name on the target, a base of it, or a model deriving from it.
+    /// Adds <c>Can{Command}</c> and <c>WhyNot{Command}</c> to the target's declared members, or records
+    /// why they cannot be added: a member of either name on the target, a base of it, or a model deriving
+    /// from it.
     /// </summary>
     static bool AddCapability(
         ImmutableArray<SourceInfo>.Builder sources,
@@ -766,20 +767,30 @@ static class MetadataModelReader
         string clrName,
         ImmutableArray<CommandProblem>.Builder problems)
     {
-        var capability = $"Can{command}";
+        // A refusal reads as a string that is null where the command is allowed, and is spelled with the
+        // '?' a reference type's display otherwise leaves out: the generated member is nullable, and the
+        // server describes it the same way.
+        PropertyInfo[] added =
+        [
+            new($"Can{command}", "bool", NeedsNullDefault: false, Capability: command),
+            new($"WhyNot{command}", "string?", NeedsNullDefault: false, Capability: command)
+        ];
         var byModel = ByModel(sources);
         var current = byModel[target.ModelName];
-        var collides = Inherited(current, byModel).Any(_ => _.Name == capability) ||
-                       sources.Any(_ => _.ModelName != target.ModelName &&
-                                        DerivesFrom(_, target.ModelName, byModel) &&
-                                        _.Properties.Any(property => property.Name == capability));
-        if (collides)
+        foreach (var member in added)
         {
-            problems.Add(
-                new(
-                    "SCRY016",
-                    $"'{clrName}' would add '{capability}' to '{target.ClrName}', which already has a member of that name. Rename the member, or give the command a different Name."));
-            return false;
+            var collides = Inherited(current, byModel).Any(_ => _.Name == member.Name) ||
+                           sources.Any(_ => _.ModelName != target.ModelName &&
+                                            DerivesFrom(_, target.ModelName, byModel) &&
+                                            _.Properties.Any(property => property.Name == member.Name));
+            if (collides)
+            {
+                problems.Add(
+                    new(
+                        "SCRY016",
+                        $"'{clrName}' would add '{member.Name}' to '{target.ClrName}', which already has a member of that name. Rename the member, or give the command a different Name."));
+                return false;
+            }
         }
 
         for (var i = 0; i < sources.Count; i++)
@@ -791,7 +802,7 @@ static class MetadataModelReader
 
             sources[i] = current with
             {
-                Properties = [with(current.Properties.Array.Add(new(capability, "bool", NeedsNullDefault: false, Capability: command)))]
+                Properties = [with(current.Properties.Array.AddRange(added))]
             };
             break;
         }

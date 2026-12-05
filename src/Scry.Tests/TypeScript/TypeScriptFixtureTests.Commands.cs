@@ -11,7 +11,9 @@ public partial class TypeScriptFixtureTests
     /// <summary>
     /// What the command endpoints answer, as it arrives: a command decided at once, one that failed,
     /// one refused, one whose target is not there, one that went pending and streamed its outcome, the
-    /// same command asked for again by its id, an id nobody sent, and the capabilities read.
+    /// same command asked for again by its id, an id nobody sent, the capabilities read, a command its
+    /// policy refuses against the row with a reason, and the capabilities read by a caller the policies
+    /// refuse outright.
     /// </summary>
     /// <remarks>
     /// Each command is sent under an id fixed here, so a receipt's id is the request's and nothing is
@@ -42,6 +44,7 @@ public partial class TypeScriptFixtureTests
             var refused = Command("CreateShift", 3, new {day = new Date(2026, 3, 4), name = "Night", perks = new List<Perks>(), colour = "red"});
             var absent = Command("SealContract", 4, new {contractId = 999});
             var pending = Command("RenameShift", 5, new {id = 1, name = "Slow"});
+            var refusedRow = Command("CloseShift", 6, new {id = 2});
 
             var answeredAtOnce = await Send(http, "A command answered at once, with its result", HttpMethod.Post, "/api/query/command", created);
 
@@ -58,7 +61,9 @@ public partial class TypeScriptFixtureTests
                 await Pending(http, script, "A command going pending, then its outcome", pending),
                 await Send(http, "A command asked for again by its id", HttpMethod.Get, $"/api/query/command/{Id(5)}", null),
                 await Send(http, "An id nobody sent", HttpMethod.Get, $"/api/query/command/{Id(99)}", null),
-                await Send(http, "What a caller may send", HttpMethod.Get, "/api/query/capabilities", null)
+                await Send(http, "What a caller may send", HttpMethod.Get, "/api/query/capabilities", null),
+                await Send(http, "A command its policy refuses against the row, with why", HttpMethod.Post, "/api/query/command", refusedRow),
+                await Shut(http, script, "What a caller the policies refuse may send, and why not")
             ];
 
             var json = Document(writer =>
@@ -83,6 +88,19 @@ public partial class TypeScriptFixtureTests
         }
     }
 
+    static async Task<Exchange> Shut(HttpClient http, FixtureCommandScript script, string name)
+    {
+        script.Shut = true;
+        try
+        {
+            return await Send(http, name, HttpMethod.Get, "/api/query/capabilities", null);
+        }
+        finally
+        {
+            script.Shut = false;
+        }
+    }
+
     static Guid Id(int value) =>
         new($"00000000-0000-0000-0000-{value:D12}");
 
@@ -99,6 +117,8 @@ public partial class TypeScriptFixtureTests
             .AddSingleton(script)
             .AddScoped<ICommandHandler<Seal>, FixtureSealHandler>()
             .AddScoped<ICommandHandler<RenameShift>, FixtureRenameShiftHandler>()
+            .AddScoped<ICommandHandler<CloseShift>, FixtureCloseShiftHandler>()
+            .AddScoped(_ => new CommandGate {Open = !_.GetRequiredService<FixtureCommandScript>().Shut})
             .AddScoped<ICommandHandler<CreateShift, ShiftCreated>, FixtureCreateShiftHandler>();
         builder.Services.AddScry<TestContext>(options =>
         {
@@ -153,6 +173,9 @@ sealed class FixtureCommandScript
 
     public string? Fail { get; set; }
 
+    /// <summary>Shuts every command policy that reads a <see cref="CommandGate"/>, for the capabilities read that says why not.</summary>
+    public bool Shut { get; set; }
+
     public async Task Run(Cancel cancel)
     {
         if (Gate is { } gate)
@@ -178,6 +201,13 @@ sealed class FixtureRenameShiftHandler(FixtureCommandScript script) :
     ICommandHandler<RenameShift>
 {
     public Task Handle(RenameShift command, ScryCommandContext context, Cancel cancel) =>
+        script.Run(cancel);
+}
+
+sealed class FixtureCloseShiftHandler(FixtureCommandScript script) :
+    ICommandHandler<CloseShift>
+{
+    public Task Handle(CloseShift command, ScryCommandContext context, Cancel cancel) =>
         script.Run(cancel);
 }
 

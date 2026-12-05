@@ -67,6 +67,8 @@ export function statusFor(code: ScryErrorCode | undefined): number {
       return 503;
     case "NotFound":
       return 404;
+    case "Refused":
+      return 409;
     case "PayloadTooLarge":
       return 413;
     default:

@@ -5,11 +5,13 @@
 namespace Scry.Generated;
 
 /// <summary>Client query model for the 'Document' entity source.</summary>
-[global::Scry.ScryModel("Document", "Id", "Title", "CanRename")]
+[global::Scry.ScryModel("Document", "Id", "Title", "CanRename", "WhyNotRename")]
 public class DocumentQueryModel
 {
     public int Id { get; init; }
     public string Title { get; init; } = null!;
     /// <summary>Whether this caller may send 'Rename' against this row, as the server's policy for it decides.</summary>
     public bool CanRename { get; init; }
+    /// <summary>Why this caller may not send 'Rename' against this row, as the server's policy for it says: null where it may.</summary>
+    public string? WhyNotRename { get; init; }
 }

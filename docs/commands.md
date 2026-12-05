@@ -108,7 +108,7 @@ public async Task<ScryCommandOutcome<TResult>> SendCommandAsync<TCommand, TResul
     where TCommand : class =>
     ScryCommandOutcome<TResult>.From(await SendCommand(command, cancel));
 ```
-<sup><a href='/src/Scry.Client/ScryClient.Commands.cs#L198-L228' title='Snippet source file'>snippet source</a> | <a href='#snippet-sendCommandApi' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Client/ScryClient.Commands.cs#L224-L254' title='Snippet source file'>snippet source</a> | <a href='#snippet-sendCommandApi' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 With the generated facade, sending a command is a method call:
@@ -193,6 +193,8 @@ Two values tell a screen whether to enable a button. Both are advisory: the serv
 `Query.Commands.CanCreateEmployee` applies to the whole command: whether the command's policy allows this caller at all. It is `false` until the server has responded. The first read starts the request, `Client.Ready` completes when the response has arrived, and `CapabilitiesChanged` is raised when the value changes. A denial refreshes it.
 
 `EmployeeQueryModel.CanDeleteEmployee` applies per row. Every targeted command adds a `bool` member to its target's query model, which the server computes in the database from the command's policy. It behaves like any other member: the default projection includes it, a query can filter, order and group by it, and inside a live query it is computed again on every run. So deactivating a row enables that row's Delete button when the next answer arrives.
+
+Each value has a partner that says why not, for a tooltip beside a disabled button. `Query.Commands.WhyNotCreateEmployee` (`Client.WhyNot(name)`) is read from the same capabilities response. `EmployeeQueryModel.WhyNotDeleteEmployee` is a `string?` member that every targeted command also adds to its target, and it is computed in the same statement as `Can*`. Each is `null` exactly where its `Can*` is `true`. Otherwise it holds the reason the policy gave, or `ScryOptions.DefaultRefusal` (`"Not permitted."`) where the policy gives none. See [Saying why](#saying-why).
 
 <!-- snippet: commandsPageMarkup -->
 <a id='snippet-commandsPageMarkup'></a>
@@ -352,7 +354,7 @@ public interface ICommandPolicy<TCommand, TEntity> :
 <sup><a href='/src/Scry.Server/ICommandPolicy.cs#L15-L35' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandPolicyInterface' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`Allow` decides the whole command for the caller. A refusal returns `403`, and the facade's `Can*` property reads `false`. `Rows` decides row by row, as an expression the server composes into SQL. A row it refuses gets exactly the same response as a row that does not exist: the same `404`, whether the row is absent, hidden by the source's row policies, or refused by the command's policy. So a caller probing keys learns nothing about rows it may not see. The row's `Can*` member is computed from `Rows` too.
+`Allow` decides the whole command for the caller. A refusal returns `403` carrying `ScryOptions.DefaultRefusal` ("Not permitted."), the same line the facade's `WhyNot*` property shows, and the facade's `Can*` property reads `false`. `Rows` decides row by row, as an expression the server composes into SQL. A row it refuses gets exactly the same response as a row that does not exist: the same `404`, whether the row is absent, hidden by the source's row policies, or refused by the command's policy. So a caller probing keys learns nothing about rows it may not see. The row's `Can*` member is computed from `Rows` too.
 
 <!-- snippet: commandPolicy -->
 <a id='snippet-commandPolicy'></a>
@@ -375,6 +377,96 @@ public sealed class DeleteEmployeePolicy :
 <!-- endSnippet -->
 
 Register a policy with `[Command(Policy = ...)]` or `options.AddCommandPolicy<TCommand, TPolicy>()`. If both are set, `AddCommandPolicy` wins. A policy with constructor dependencies is resolved from the container. A command with no policy is allowed.
+
+### Saying why
+
+A policy that can explain itself implements `ICommandReasons` in place of `ICommandPolicy`. It answers with a reason, where `null` means allowed, and its `Allow` and `Rows` are derived from those answers, so the two cannot disagree:
+
+<!-- snippet: commandReasonsInterface -->
+<a id='snippet-commandReasonsInterface'></a>
+```cs
+public interface ICommandReasons<TCommand> :
+    ICommandPolicy<TCommand>
+{
+    string? Refuse(ScryPolicyContext context);
+
+    bool ICommandPolicy<TCommand>.Allow(ScryPolicyContext context) =>
+        Refuse(context) is null;
+}
+
+/// <summary>
+/// Decides, for a targeted command, which rows of <typeparamref name="TEntity"/> a caller may send it
+/// against, and why not each of the others: an expression answering null for a row the caller may send
+/// it against, and the reason for one it may not. Run in the database, as the check a command's row has
+/// to pass, as the row's <c>Can{Command}</c>, and as its <c>WhyNot{Command}</c>.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <see cref="ICommandPolicy{TCommand, TEntity}.Rows"/> is this answering null, and is never asked on its
+/// own. A reason is told only about a row the caller can read: one the target's own row policies hide is
+/// answered exactly as a row that does not exist, whatever this says.
+/// </para>
+/// <para>
+/// Every reason is a string literal — <c>_ => _.Shipped ? "It has shipped" : null</c> — refused otherwise.
+/// What chooses between them may read anything a row condition may; a reason built from the row's values
+/// could read through no policy, and tell the caller about rows it may not see.
+/// </para>
+/// </remarks>
+public interface ICommandReasons<TCommand, TEntity> :
+    ICommandReasons<TCommand>,
+    ICommandPolicy<TCommand, TEntity>
+{
+    Expression<Func<TEntity, string?>> RefuseRow(ScryPolicyContext context);
+
+    Expression<Func<TEntity, bool>> ICommandPolicy<TCommand, TEntity>.Rows(ScryPolicyContext context)
+    {
+        var refuse = RefuseRow(context);
+        return Expression.Lambda<Func<TEntity, bool>>(
+            Expression.Equal(refuse.Body, Expression.Constant(null, typeof(string))),
+            refuse.Parameters);
+    }
+}
+```
+<sup><a href='/src/Scry.Server/ICommandPolicy.cs#L47-L89' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandReasonsInterface' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+<!-- snippet: commandReasons -->
+<a id='snippet-commandReasons'></a>
+```cs
+public sealed class CloseShiftPolicy :
+    ICommandReasons<CloseShift, Shift>
+{
+    public const string Shut = "Shifts are closed by the rota today.";
+    public const string PastMidnight = "It runs past midnight.";
+    public const string Unnamed = "It has no name.";
+
+    public string? Refuse(ScryPolicyContext context)
+    {
+        if (context.Services.GetService<CommandGate>()?.Open ?? true)
+        {
+            return null;
+        }
+
+        return Shut;
+    }
+
+    // One reason a literal, the other a local the policy worked out first: both are values the row
+    // cannot have written.
+    public Expression<Func<Shift, string?>> RefuseRow(ScryPolicyContext context)
+    {
+        var unnamed = Unnamed;
+        return _ => _.Name == "Late" ? PastMidnight : _.Name == "" ? unnamed : null;
+    }
+}
+```
+<sup><a href='/src/Scry.Tests/TestModel.cs#L707-L733' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandReasons' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+`Refuse` is the caller-wide rule. Its reason is the `403`'s message and appears in the capabilities response, and every row's `WhyNot*` member reads it too. `RefuseRow` is the per-row rule. It is computed in the database like `Rows`, and it is what the row's `WhyNot*` member reads.
+
+The expression may read the row to choose between reasons, but every reason must be a string literal, or a value the policy worked out before writing the expression (a captured local). A reason built from the row, such as `_ => "Owned by " + _.Owner`, is refused when the policy is first asked. The policy's expression reads through no row policy, so a reason built from what it reads could carry a value from a row the caller may not see. Reasons are bound as SQL parameters, like the row condition's own literals.
+
+Sending against a row refused this way is answered differently from the plain policy's `404`. The caller can already read the row, and its `WhyNot*` member already says why, so the server answers `409` with the reason (`ScryErrorCode.Refused`). The clients treat that as a race lost, a `Failed` outcome carrying the reason, the same as a target that vanished. A row that does not exist, or that the source's row policies hide, still gets the one `404`, because the check runs the source's row policies first. A plain `ICommandPolicy` keeps answering `404` for every row it refuses.
 
 
 ## Turning commands on
@@ -401,6 +493,19 @@ public int MaxPendingCommands { get; set; }
 public int MaxPendingCommandsPerCaller { get; set; } = 20;
 
 /// <summary>
+/// What a refusal reads as where the policy that refused gave no reason: a plain
+/// <see cref="ICommandPolicy{TCommand}"/>, a command that is not available, or one a query reads
+/// with no policy context to ask. It is the message of the 403 a plain policy's caller-wide
+/// refusal answers with, too. Default "Not permitted.".
+/// </summary>
+/// <remarks>
+/// Keeps <c>WhyNot{Command}</c> null exactly where <c>Can{Command}</c> is true, whichever kind of
+/// policy decided. A policy that says why, <see cref="ICommandReasons{TCommand}"/>, is shown as it
+/// says.
+/// </remarks>
+public string DefaultRefusal { get; set; } = "Not permitted.";
+
+/// <summary>
 /// How long a command is waited for before it is answered as pending. Default one second. A command
 /// finishing inside it is answered with its outcome in one response; one that does not is answered
 /// with a stream: pending at once, then the outcome when it lands.
@@ -420,7 +525,7 @@ public TimeSpan CommandRetention { get; set; } = TimeSpan.FromMinutes(5);
 /// </summary>
 public int MaxCommandBytes { get; set; } = 64 * 1024;
 ```
-<sup><a href='/src/Scry.Server/ScryOptions.cs#L251-L289' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsCommands' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/ScryOptions.cs#L251-L302' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsCommands' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Commands are off until the server sets how many it will have in flight at once. As with live queries, off means the routes are absent, not guarded: with `MaxPendingCommands` at zero no command route is mapped, every `Can*` reads `false`, and the host needs no handlers. A host that turns commands on must route every command the model declares, to an in-process handler or to a dispatcher that claims it, or it refuses to start.
@@ -833,7 +938,7 @@ With one of these packages, a worker's writes reach live queries through the tar
 ## Security
 
 - The payload is bound into the server's own class, through only the properties the server allows. Unknown members are rejected, enums are accepted by name only, and nesting depth is limited. The command name the client sends is looked up among the server's commands, and the client's class is never trusted.
-- A target the caller may not act on gets exactly the same response as one that does not exist.
+- A target the caller may not act on gets exactly the same response as one that does not exist. The exception is a row the caller can read whose `ICommandReasons` policy refuses it. That row's `WhyNot*` member already shows the reason, so the `409` carrying it tells the caller nothing new. A reason is never built from row data.
 - When the [disclosure audit](disclosure-audit.md) is on, each receipt sent to a caller is recorded with the row the command was sent against, and so is the list of commands a caller may send. A handler whose result contains data from other rows names those rows, with `context.Discloses` in process or `SetScryResult(result, rows)` on a bus. The receipt carrying the result is then recorded as carrying them. See [What host code sends](disclosure-audit.md#what-host-code-sends).
 - A command's outcome is returned again only to the caller that sent it. Anyone else who requests it by its id gets the same response as for an unknown command.
 - Capabilities are advisory. They decide what a screen enables, never what the server accepts.

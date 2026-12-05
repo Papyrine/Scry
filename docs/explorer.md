@@ -688,6 +688,17 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
           IsAttachment: false,
           IsSensitive: false,
           IsCapability: false
+        },
+        {
+          Name: WhyNotSealContract,
+          TypeDisplay: string?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: SealContract
         }
       ],
       Keys: [
@@ -697,7 +708,8 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
         Id,
         Name,
         Document,
-        CanSealContract
+        CanSealContract,
+        WhyNotSealContract
       ],
       IsSensitive: false
     },
@@ -1523,6 +1535,17 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
       Model: ShiftQueryModel,
       Members: [
         {
+          Name: CanCloseShift,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: CloseShift
+        },
+        {
           Name: CanRenameShift,
           TypeDisplay: bool,
           NeedsNullDefault: false,
@@ -1602,6 +1625,28 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
           IsAttachment: false,
           IsSensitive: false,
           IsCapability: false
+        },
+        {
+          Name: WhyNotCloseShift,
+          TypeDisplay: string?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: CloseShift
+        },
+        {
+          Name: WhyNotRenameShift,
+          TypeDisplay: string?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: RenameShift
         }
       ],
       Declared: [
@@ -1612,7 +1657,10 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
         Start,
         Stamped,
         Signature,
-        CanRenameShift
+        CanCloseShift,
+        WhyNotCloseShift,
+        CanRenameShift,
+        WhyNotRenameShift
       ],
       IsSensitive: false
     },
@@ -1896,6 +1944,25 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
   ],
   Commands: [
     {
+      Name: CloseShift,
+      Properties: [
+        {
+          Name: Id,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        }
+      ],
+      Target: Shift,
+      Keys: [
+        Id
+      ]
+    },
+    {
       Name: CreateShift,
       Properties: [
         {
@@ -1998,10 +2065,10 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
   QueryEndpoint: /api/query,
   QueryUrlLimit: 4096,
   SqlPreview: false,
-  SchemaStamp: 9oaNXxdznoihumz8
+  SchemaStamp: -cb5e7-aGdt6JCwS
 }
 ```
-<sup><a href='/src/Scry.Tests/IntrospectionTests.Describe.verified.txt#L1-L1645' title='Snippet source file'>snippet source</a> | <a href='#snippet-IntrospectionTests.Describe.verified.txt' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/IntrospectionTests.Describe.verified.txt#L1-L1712' title='Snippet source file'>snippet source</a> | <a href='#snippet-IntrospectionTests.Describe.verified.txt' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The contract carries only what tooling needs: source names and kinds, the generated model names, member names with the exact C# type spelling the source generator would emit, and the re-emitted enums. It carries **no** policies, resolvers, connection details, or CLR internals.

@@ -199,9 +199,24 @@ public class CommandPipelineTests
 
         using (Assert.Multiple())
         {
-            await Assert.That(exception!.Message).IsEqualTo(ScryPermissionException.CommandDeniedMessage);
+            await Assert.That(exception!.Message).IsEqualTo("Not permitted.");
             await Assert.That(host.Script.Seen).IsEmpty();
         }
+    }
+
+    // A plain policy gives no reason, so its caller is told the server's default: the line WhyNot and
+    // the capabilities read already showed, whatever the host set it to.
+    [Test]
+    public async Task ACallerAPlainPolicyRefusesIsToldTheServersDefault()
+    {
+        await using var host = await CommandHost.Start(
+            "CommandDeniedWithDefault",
+            _ => _.DefaultRefusal = "Ask the office.",
+            _ => _.AddSingleton(new CommandGate {Open = false}));
+
+        var exception = await Assert.ThrowsExactlyAsync<ScryPermissionException>(() => host.Send("SealContract", new {contractId = 1}));
+
+        await Assert.That(exception!.Message).IsEqualTo("Ask the office.");
     }
 
     // The policy is asked before the payload is read, as it says it is. A caller it refuses is told so
@@ -216,7 +231,7 @@ public class CommandPipelineTests
 
         using (Assert.Multiple())
         {
-            await Assert.That(exception!.Message).IsEqualTo(ScryPermissionException.CommandDeniedMessage);
+            await Assert.That(exception!.Message).IsEqualTo("Not permitted.");
             await Assert.That(host.Audited.Single().Outcome).IsEqualTo(ScryQueryOutcome.Denied);
             await Assert.That(host.Script.Seen).IsEmpty();
         }
@@ -259,6 +274,77 @@ public class CommandPipelineTests
             await Assert.That(receipts[^1].Status).IsEqualTo(CommandStatus.Completed);
             await Assert.That(host.Script.Seen.Single().Keys).IsEquivalentTo(new object[] {1}, CollectionOrdering.Matching);
         }
+    }
+
+    // A policy that says why refuses a caller with its reason, where a plain one has only the generic line.
+    [Test]
+    public async Task ACallerAPolicyRefusesWithAReasonIsToldIt()
+    {
+        await using var host = await CommandHost.Start("CommandRefusedWithReason", register: _ => _.AddSingleton(new CommandGate {Open = false}));
+        var early = await ShiftId(host, "Early");
+
+        var exception = await Assert.ThrowsExactlyAsync<ScryPermissionException>(() => host.Send("CloseShift", new {id = early}));
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(exception!.Message).IsEqualTo(CloseShiftPolicy.Shut);
+            await Assert.That(host.Audited.Single().Outcome).IsEqualTo(ScryQueryOutcome.Denied);
+            await Assert.That(host.Script.Seen).IsEmpty();
+        }
+    }
+
+    // A row the caller can read, refused by a policy that says why, is refused with the reason: the
+    // caller already sees the row, so saying why tells them nothing a query would not. A row that is
+    // not there is still the one 404.
+    [Test]
+    public async Task ARowAPolicyRefusesWithAReasonIsToldIt()
+    {
+        await using var host = await CommandHost.Start("CommandRowRefusedWithReason");
+        var late = await AddShift(host, "Late");
+        var unnamed = await AddShift(host, "");
+
+        var pastMidnight = await Assert.ThrowsExactlyAsync<ScryCommandRefusedException>(() => host.Send("CloseShift", new {id = late}));
+        var noName = await Assert.ThrowsExactlyAsync<ScryCommandRefusedException>(() => host.Send("CloseShift", new {id = unnamed}));
+        var missing = await Assert.ThrowsExactlyAsync<ScryCommandNotFoundException>(() => host.Send("CloseShift", new {id = 999}));
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(pastMidnight!.Message).IsEqualTo(CloseShiftPolicy.PastMidnight);
+            await Assert.That(noName!.Message).IsEqualTo(CloseShiftPolicy.Unnamed);
+            await Assert.That(missing!.Message).IsEqualTo(ScryCommandNotFoundException.TargetMessage);
+            await Assert.That(host.Audited.Select(_ => _.Outcome)).IsEquivalentTo([ScryQueryOutcome.Denied, ScryQueryOutcome.Denied, ScryQueryOutcome.Rejected], CollectionOrdering.Matching);
+            await Assert.That(host.Script.Seen).IsEmpty();
+        }
+    }
+
+    [Test]
+    public async Task ARowAPolicyAllowsIsSent()
+    {
+        await using var host = await CommandHost.Start("CommandRowAllowedWithReasons");
+        var early = await ShiftId(host, "Early");
+
+        var receipts = await host.Send("CloseShift", new {id = early});
+
+        await Assert.That(receipts[^1].Status).IsEqualTo(CommandStatus.Completed);
+    }
+
+    static async Task<int> AddShift(CommandHost host, string name)
+    {
+        await using var context = host.Database.NewDbContext();
+        var shift = new Shift
+        {
+            Name = name,
+            Day = new(2026, 3, 5)
+        };
+        context.Shifts.Add(shift);
+        await context.SaveChangesAsync();
+        return shift.Id;
+    }
+
+    static async Task<int> ShiftId(CommandHost host, string name)
+    {
+        await using var context = host.Database.NewDbContext();
+        return context.Shifts.Single(_ => _.Name == name).Id;
     }
 
     // A call's own scope with the caller's desk filled in, as an app's middleware fills in the current user.
@@ -600,10 +686,42 @@ public class CommandPipelineTests
 
         using (Assert.Multiple())
         {
-            await Assert.That(open.Commands).IsEquivalentTo(["CreateShift", "RenameShift", "SealContract"], CollectionOrdering.Matching);
+            await Assert.That(open.Commands).IsEquivalentTo(["CloseShift", "CreateShift", "RenameShift", "SealContract"], CollectionOrdering.Matching);
             await Assert.That(shut.Commands).IsEquivalentTo(["CreateShift", "RenameShift"], CollectionOrdering.Matching);
             await Assert.That(open.Stamp).IsEqualTo(host.Processor.SchemaStamp);
+            await Assert.That(open.Refused).IsNull();
         }
+    }
+
+    // What the caller may not send is listed with why: a policy's reason where it gives one, and the
+    // server's default line where a plain policy refuses.
+    [Test]
+    public async Task CapabilitiesSayWhyNot()
+    {
+        await using var host = await CommandHost.Start("CommandCapabilitiesWhyNot");
+        await using var reading = host.Database.NewDbContext();
+        await using var closed = new ServiceCollection().AddSingleton(new CommandGate {Open = false}).BuildServiceProvider();
+
+        var shut = host.Processor.Capabilities(reading, closed, new HeaderDictionary());
+
+        await Assert.That(shut.Refused!).IsEquivalentTo(
+            [
+                new CommandRefusal("CloseShift", CloseShiftPolicy.Shut),
+                new CommandRefusal("SealContract", "Not permitted.")
+            ],
+            CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task TheDefaultRefusalIsTheServersToSay()
+    {
+        await using var host = await CommandHost.Start("CommandDefaultRefusal", _ => _.DefaultRefusal = "Ask the office.");
+        await using var reading = host.Database.NewDbContext();
+        await using var closed = new ServiceCollection().AddSingleton(new CommandGate {Open = false}).BuildServiceProvider();
+
+        var shut = host.Processor.Capabilities(reading, closed, new HeaderDictionary());
+
+        await Assert.That(shut.Refused!.Single(_ => _.Command == "SealContract").Reason).IsEqualTo("Ask the office.");
     }
 
     [Test]
@@ -661,7 +779,7 @@ public class CommandPipelineTests
 
         var exception = Assert.ThrowsExactly<Exception>(() => host.Processor.EnsureCommandsDispatchable(empty));
 
-        await Assert.That(exception.Message).StartsWith("Command 'CreateShift' has nowhere to go: no dispatcher claims it and no ICommandHandler<CreateShift, ShiftCreated> is registered.");
+        await Assert.That(exception.Message).StartsWith("Command 'CloseShift' has nowhere to go: no dispatcher claims it and no ICommandHandler<CloseShift> is registered.");
     }
 
     [Test]

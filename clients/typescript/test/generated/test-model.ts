@@ -180,6 +180,7 @@ export interface ContractQuery {
   readonly name: scry.Expr<string>;
   readonly document: scry.AttachmentMember;
   readonly canSealContract: scry.Expr<boolean>;
+  readonly whyNotSealContract: scry.Expr<string | null>;
 }
 
 /** Contract, as a row comes back from a query that projects nothing. */
@@ -188,6 +189,7 @@ export interface ContractRow {
   name: string;
   document: scry.Attachment;
   canSealContract: boolean;
+  whyNotSealContract: string | null;
 }
 
 /** Department, as a query reads it. */
@@ -440,7 +442,10 @@ export interface ShiftQuery {
   readonly start: scry.Expr<scry.TimeOnly>;
   readonly stamped: scry.Expr<scry.DateTimeOffset>;
   readonly signature: scry.Expr<Uint8Array>;
+  readonly canCloseShift: scry.Expr<boolean>;
+  readonly whyNotCloseShift: scry.Expr<string | null>;
   readonly canRenameShift: scry.Expr<boolean>;
+  readonly whyNotRenameShift: scry.Expr<string | null>;
 }
 
 /** Shift, as a row comes back from a query that projects nothing. */
@@ -452,7 +457,10 @@ export interface ShiftRow {
   start: scry.TimeOnly;
   stamped: scry.DateTimeOffset;
   signature: Uint8Array;
+  canCloseShift: boolean;
+  whyNotCloseShift: string | null;
   canRenameShift: boolean;
+  whyNotRenameShift: string | null;
 }
 
 /** SignedContract, as a query reads it. */
@@ -565,6 +573,11 @@ export interface Sources {
   readonly yard: scry.SourceTypes<YardQuery, YardRow>;
 }
 
+/** What the CloseShift command is sent with. */
+export interface CloseShiftCommand {
+  id: number;
+}
+
 /** What the CreateShift command is sent with. */
 export interface CreateShiftCommand {
   day: scry.DateOnly;
@@ -593,6 +606,7 @@ export interface SealContractCommand {
 
 /** Every command a client may send, by the name it is sent under. */
 export interface Commands {
+  readonly closeShift: scry.CommandTypes<CloseShiftCommand, void>;
   readonly createShift: scry.CommandTypes<CreateShiftCommand, ShiftCreated>;
   /** @deprecated Shifts are renamed through the rota. */
   readonly renameShift: scry.CommandTypes<RenameShiftCommand, void>;
@@ -896,7 +910,8 @@ export const schema = {
       "defaultProjection": [
         "Id",
         "Name",
-        "CanSealContract"
+        "CanSealContract",
+        "WhyNotSealContract"
       ],
       "members": {
         "canSealContract": {
@@ -936,6 +951,17 @@ export const schema = {
             },
             "nullable": false
           }
+        },
+        "whyNotSealContract": {
+          "name": "WhyNotSealContract",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": true
+          },
+          "capability": "SealContract"
         }
       }
     },
@@ -1710,9 +1736,23 @@ export const schema = {
         "Start",
         "Stamped",
         "Signature",
-        "CanRenameShift"
+        "CanCloseShift",
+        "WhyNotCloseShift",
+        "CanRenameShift",
+        "WhyNotRenameShift"
       ],
       "members": {
+        "canCloseShift": {
+          "name": "CanCloseShift",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "bool"
+            },
+            "nullable": false
+          },
+          "capability": "CloseShift"
+        },
         "canRenameShift": {
           "name": "CanRenameShift",
           "shape": {
@@ -1793,6 +1833,28 @@ export const schema = {
             },
             "nullable": false
           }
+        },
+        "whyNotCloseShift": {
+          "name": "WhyNotCloseShift",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": true
+          },
+          "capability": "CloseShift"
+        },
+        "whyNotRenameShift": {
+          "name": "WhyNotRenameShift",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": true
+          },
+          "capability": "RenameShift"
         }
       }
     },
@@ -1805,6 +1867,7 @@ export const schema = {
         "Id",
         "Name",
         "CanSealContract",
+        "WhyNotSealContract",
         "Signer"
       ],
       "members": {
@@ -2249,6 +2312,25 @@ export const schema = {
     }
   },
   "commands": {
+    "closeShift": {
+      "name": "CloseShift",
+      "target": "Shift",
+      "keys": [
+        "Id"
+      ],
+      "payload": {
+        "id": {
+          "name": "Id",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "int"
+            },
+            "nullable": false
+          }
+        }
+      }
+    },
     "createShift": {
       "name": "CreateShift",
       "payload": {

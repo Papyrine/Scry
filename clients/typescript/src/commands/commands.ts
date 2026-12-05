@@ -178,6 +178,7 @@ export class ScryCommands<C> {
   readonly #closing = new AbortController();
   readonly #following = new Set<Promise<unknown>>();
   #capabilities: ReadonlySet<string> | undefined;
+  #refused: ReadonlyMap<string, string> = new Map();
   #first: Promise<void> | undefined;
   readonly #capabilityListeners = new Set<() => void>();
   readonly #pending: Mutable<PendingCommand>[] = [];
@@ -215,6 +216,26 @@ export class ScryCommands<C> {
     }
 
     return name !== undefined && known.has(name);
+  }
+
+  /**
+   * Why this caller may not send the command at all, as the server last said: the reason its policy
+   * gave, or the server's default where it gave none. Undefined where the caller may, and until the
+   * server has answered, which the first call starts. A targeted command's rows say why not apart from
+   * this, by the `whyNot{Command}` member its target carries.
+   */
+  whyNot(command: keyof C & string): string | undefined {
+    const name = this.#client.schema.commands[command]?.name;
+    if (this.#capabilities === undefined) {
+      void this.ready;
+      return undefined;
+    }
+
+    if (name === undefined) {
+      return undefined;
+    }
+
+    return this.#refused.get(name);
   }
 
   /** Settles once the server has first said what this caller may send, or could not be asked. Never rejects. */
@@ -315,10 +336,11 @@ export class ScryCommands<C> {
       done(receipts);
       this.#closing.signal.removeEventListener("abort", close);
 
-      // A target that was not there when the command arrived is a race lost to whoever removed it: an
-      // outcome to show, where every other failure before an answer is a refusal of the request itself.
+      // A target that was not there when the command arrived is a race lost to whoever removed it, and
+      // one the server refused with a reason a race lost to whoever changed it: an outcome to show, where
+      // every other failure before an answer is a refusal of the request itself.
       if (error instanceof ScryRequestError &&
-          error.code === "NotFound") {
+          (error.code === "NotFound" || error.code === "Refused")) {
         return final(request, { status: "Failed", error: error.message });
       }
 
@@ -548,16 +570,34 @@ export class ScryCommands<C> {
       this.#client.observe(json["stamp"]);
     }
 
-    this.#setCapabilities(json["commands"].filter(_ => typeof _ === "string"));
+    // Written by the server only where something is refused.
+    const refused = new Map<string, string>();
+    const reasons = json["refused"];
+    if (Array.isArray(reasons)) {
+      for (const entry of reasons) {
+        if (isObject(entry) &&
+            typeof entry["command"] === "string" &&
+            typeof entry["reason"] === "string" &&
+            !refused.has(entry["command"])) {
+          refused.set(entry["command"], entry["reason"]);
+        }
+      }
+    }
+
+    this.#setCapabilities(json["commands"].filter(_ => typeof _ === "string"), refused);
   }
 
-  #setCapabilities(commands: readonly string[]): void {
+  #setCapabilities(commands: readonly string[], refused: ReadonlyMap<string, string> = new Map()): void {
     const next = new Set(commands);
     const previous = this.#capabilities;
+    const previousRefused = this.#refused;
     this.#capabilities = next;
+    this.#refused = refused;
     if (previous !== undefined &&
         previous.size === next.size &&
-        [...next].every(_ => previous.has(_))) {
+        [...next].every(_ => previous.has(_)) &&
+        previousRefused.size === refused.size &&
+        [...refused].every(([name, reason]) => previousRefused.get(name) === reason)) {
       return;
     }
 

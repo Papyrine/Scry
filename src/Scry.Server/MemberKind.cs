@@ -25,6 +25,8 @@ enum MemberKind
     /// The <c>bool</c> a targeted command adds to its target: whether the caller may send it against
     /// the row. Read like a scalar — compared, ordered, projected — but backed by no property: the
     /// server computes it from the command's policy, in the query, and it is never traversed.
+    /// Also the <c>string</c> beside it saying why not (<see cref="Member.IsRefusal"/>), computed the same
+    /// way and read the same way.
     /// </summary>
     Capability
 }

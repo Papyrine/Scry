@@ -47,6 +47,20 @@ sealed class Member
     public static Member Capability(string command) =>
         new($"Can{command}", property: null, MemberKind.Capability, typeof(bool), command);
 
+    /// <summary>
+    /// The refusal a targeted command adds to its target beside its capability:
+    /// <c>WhyNot{command}</c>, a <c>string</c> backed by no property — null where the caller may send the
+    /// command against the row, and the reason it may not otherwise.
+    /// </summary>
+    public static Member Refusal(string command) =>
+        new($"WhyNot{command}", property: null, MemberKind.Capability, typeof(string), command);
+
+    /// <summary>
+    /// Whether this is a command's refusal rather than its capability: both are computed, and both are
+    /// <see cref="MemberKind.Capability"/>, told apart by what they read as.
+    /// </summary>
+    public bool IsRefusal => Kind == MemberKind.Capability && Type == typeof(string);
+
     public string Name { get; }
 
     /// <summary>The property behind the member. Null for a capability, which nothing stores.</summary>

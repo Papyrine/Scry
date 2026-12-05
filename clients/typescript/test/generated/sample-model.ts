@@ -64,8 +64,11 @@ export interface EmployeeQuery {
   readonly photo: scry.AttachmentMember;
   readonly password: scry.Expr<string>;
   readonly canDeleteEmployee: scry.Expr<boolean>;
+  readonly whyNotDeleteEmployee: scry.Expr<string | null>;
   readonly canRenameEmployee: scry.Expr<boolean>;
+  readonly whyNotRenameEmployee: scry.Expr<string | null>;
   readonly canSetEmployeeActive: scry.Expr<boolean>;
+  readonly whyNotSetEmployeeActive: scry.Expr<string | null>;
 }
 
 /** Employee, as a row comes back from a query that projects nothing. */
@@ -80,8 +83,11 @@ export interface EmployeeRow {
   photo: scry.Attachment;
   password: string;
   canDeleteEmployee: boolean;
+  whyNotDeleteEmployee: string | null;
   canRenameEmployee: boolean;
+  whyNotRenameEmployee: string | null;
   canSetEmployeeActive: boolean;
+  whyNotSetEmployeeActive: string | null;
 }
 
 /** EmployeeSummary, as a query reads it. */
@@ -115,6 +121,7 @@ export interface OrderQuery {
   readonly amount: scry.Expr<scry.Decimal>;
   readonly tags: scry.Collection<scry.Expr<string>>;
   readonly canRepriceOrder: scry.Expr<boolean>;
+  readonly whyNotRepriceOrder: scry.Expr<string | null>;
 }
 
 /** Order, as a row comes back from a query that projects nothing. */
@@ -123,6 +130,7 @@ export interface OrderRow {
   region: string;
   amount: scry.Decimal;
   canRepriceOrder: boolean;
+  whyNotRepriceOrder: string | null;
 }
 
 /** Vehicle, as a query reads it. */
@@ -359,8 +367,11 @@ export const schema = {
         "DepartmentId",
         "Password",
         "CanDeleteEmployee",
+        "WhyNotDeleteEmployee",
         "CanRenameEmployee",
-        "CanSetEmployeeActive"
+        "WhyNotRenameEmployee",
+        "CanSetEmployeeActive",
+        "WhyNotSetEmployeeActive"
       ],
       "members": {
         "active": {
@@ -497,6 +508,39 @@ export const schema = {
             },
             "nullable": false
           }
+        },
+        "whyNotDeleteEmployee": {
+          "name": "WhyNotDeleteEmployee",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": true
+          },
+          "capability": "DeleteEmployee"
+        },
+        "whyNotRenameEmployee": {
+          "name": "WhyNotRenameEmployee",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": true
+          },
+          "capability": "RenameEmployee"
+        },
+        "whyNotSetEmployeeActive": {
+          "name": "WhyNotSetEmployeeActive",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": true
+          },
+          "capability": "SetEmployeeActive"
         }
       }
     },
@@ -561,7 +605,8 @@ export const schema = {
         "Id",
         "Region",
         "Amount",
-        "CanRepriceOrder"
+        "CanRepriceOrder",
+        "WhyNotRepriceOrder"
       ],
       "members": {
         "amount": {
@@ -614,6 +659,17 @@ export const schema = {
             },
             "nullable": false
           }
+        },
+        "whyNotRepriceOrder": {
+          "name": "WhyNotRepriceOrder",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": true
+          },
+          "capability": "RepriceOrder"
         }
       }
     },

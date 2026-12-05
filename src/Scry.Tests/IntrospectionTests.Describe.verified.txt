@@ -331,6 +331,17 @@
           IsAttachment: false,
           IsSensitive: false,
           IsCapability: false
+        },
+        {
+          Name: WhyNotSealContract,
+          TypeDisplay: string?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: SealContract
         }
       ],
       Keys: [
@@ -340,7 +351,8 @@
         Id,
         Name,
         Document,
-        CanSealContract
+        CanSealContract,
+        WhyNotSealContract
       ],
       IsSensitive: false
     },
@@ -1166,6 +1178,17 @@
       Model: ShiftQueryModel,
       Members: [
         {
+          Name: CanCloseShift,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: CloseShift
+        },
+        {
           Name: CanRenameShift,
           TypeDisplay: bool,
           NeedsNullDefault: false,
@@ -1245,6 +1268,28 @@
           IsAttachment: false,
           IsSensitive: false,
           IsCapability: false
+        },
+        {
+          Name: WhyNotCloseShift,
+          TypeDisplay: string?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: CloseShift
+        },
+        {
+          Name: WhyNotRenameShift,
+          TypeDisplay: string?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: RenameShift
         }
       ],
       Declared: [
@@ -1255,7 +1300,10 @@
         Start,
         Stamped,
         Signature,
-        CanRenameShift
+        CanCloseShift,
+        WhyNotCloseShift,
+        CanRenameShift,
+        WhyNotRenameShift
       ],
       IsSensitive: false
     },
@@ -1539,6 +1587,25 @@
   ],
   Commands: [
     {
+      Name: CloseShift,
+      Properties: [
+        {
+          Name: Id,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        }
+      ],
+      Target: Shift,
+      Keys: [
+        Id
+      ]
+    },
+    {
       Name: CreateShift,
       Properties: [
         {
@@ -1641,5 +1708,5 @@
   QueryEndpoint: /api/query,
   QueryUrlLimit: 4096,
   SqlPreview: false,
-  SchemaStamp: 9oaNXxdznoihumz8
+  SchemaStamp: -cb5e7-aGdt6JCwS
 }

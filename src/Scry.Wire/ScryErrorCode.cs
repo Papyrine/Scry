@@ -86,5 +86,12 @@ public enum ScryErrorCode
     /// A command was refused because the server, or this caller's share of it, already has as many in
     /// flight as it allows. Nothing ran, so sending it again later is safe.
     /// </summary>
-    CommandLimit
+    CommandLimit,
+
+    /// <summary>
+    /// A targeted command was refused for a row the caller can read, by a policy that says why: the
+    /// error is the reason, for a person to read. Nothing ran. A client generated from the server's
+    /// model reports it as a failed outcome, as it does a target that is gone.
+    /// </summary>
+    Refused
 }

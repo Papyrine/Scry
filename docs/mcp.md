@@ -31,7 +31,7 @@ MCP is off by default. It has three settings:
 /// </remarks>
 public ScryMcpAccess Mcp { get; set; }
 ```
-<sup><a href='/src/Scry.Server/ScryOptions.cs#L291-L304' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsMcp' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/ScryOptions.cs#L304-L317' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsMcp' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Register the MCP server beside `AddScry`:

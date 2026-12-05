@@ -42,6 +42,9 @@ sealed class CommandMeta(string name, Type clrType)
     /// <summary>The capability the command adds to its target, or null for an untargeted command.</summary>
     public Member? Capability { get; init; }
 
+    /// <summary>The refusal the command adds to its target beside its capability, or null for an untargeted command.</summary>
+    public Member? Refusal { get; init; }
+
     /// <summary>The deprecation the class declares with <c>[Obsolete]</c>, in introspection's form.</summary>
     public string? Obsolete { get; init; }
 

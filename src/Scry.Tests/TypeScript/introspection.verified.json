@@ -287,6 +287,15 @@
           "needsNullDefault": true,
           "isNavigation": false,
           "isCollection": false
+        },
+        {
+          "name": "WhyNotSealContract",
+          "typeDisplay": "string?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "SealContract"
         }
       ],
       "keys": [
@@ -296,7 +305,8 @@
         "Id",
         "Name",
         "Document",
-        "CanSealContract"
+        "CanSealContract",
+        "WhyNotSealContract"
       ]
     },
     {
@@ -919,6 +929,15 @@
       "model": "ShiftQueryModel",
       "members": [
         {
+          "name": "CanCloseShift",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "CloseShift"
+        },
+        {
           "name": "CanRenameShift",
           "typeDisplay": "bool",
           "needsNullDefault": false,
@@ -975,6 +994,24 @@
           "needsNullDefault": false,
           "isNavigation": false,
           "isCollection": false
+        },
+        {
+          "name": "WhyNotCloseShift",
+          "typeDisplay": "string?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "CloseShift"
+        },
+        {
+          "name": "WhyNotRenameShift",
+          "typeDisplay": "string?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "RenameShift"
         }
       ],
       "declared": [
@@ -985,7 +1022,10 @@
         "Start",
         "Stamped",
         "Signature",
-        "CanRenameShift"
+        "CanCloseShift",
+        "WhyNotCloseShift",
+        "CanRenameShift",
+        "WhyNotRenameShift"
       ]
     },
     {
@@ -1213,6 +1253,22 @@
     }
   ],
   "commands": [
+    {
+      "name": "CloseShift",
+      "properties": [
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "target": "Shift",
+      "keys": [
+        "Id"
+      ]
+    },
     {
       "name": "CreateShift",
       "properties": [

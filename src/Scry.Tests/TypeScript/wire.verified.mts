@@ -331,6 +331,7 @@ export const ScryErrorCode = [
   "NotFound",
   "PayloadTooLarge",
   "CommandLimit",
+  "Refused",
 ] as const;
 export type ScryErrorCode = (typeof ScryErrorCode)[number];
 
@@ -450,6 +451,7 @@ export interface CommandCapabilities {
   version: number;
   commands: string[];
   stamp?: string;
+  refused?: CommandRefusal[];
 }
 
 export interface CommandReceipt {
@@ -459,6 +461,11 @@ export interface CommandReceipt {
   result?: unknown;
   error?: string;
   stamp?: string;
+}
+
+export interface CommandRefusal {
+  command: string;
+  reason: string;
 }
 
 export interface CommandRequest {

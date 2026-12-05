@@ -332,7 +332,7 @@ public class ScryGenerator :
                     Diagnostic.Create(
                         commandProblems["SCRY011"],
                         Location.None,
-                        $"The name '{name}' is generated twice: as {previous} and as {what}. Every command, result class, query model and enum is emitted into Scry.Generated, and every command adds a method and a 'Can' property to the facade, so each needs a name of its own. Set [Command(Name = \"...\")] on the command, or rename one of the two."));
+                        $"The name '{name}' is generated twice: as {previous} and as {what}. Every command, result class, query model and enum is emitted into Scry.Generated, and every command adds a method, a 'Can' property and a 'WhyNot' property to the facade, so each needs a name of its own. Set [Command(Name = \"...\")] on the command, or rename one of the two."));
                 invalid = true;
                 return;
             }
@@ -371,6 +371,7 @@ public class ScryGenerator :
             Declare(types, command.Name, $"the command '{command.ClrName}'");
             Declare(members, command.Name, $"the facade method for '{command.ClrName}'");
             Declare(members, $"Can{command.Name}", $"the facade capability for '{command.ClrName}'");
+            Declare(members, $"WhyNot{command.Name}", $"the facade refusal for '{command.ClrName}'");
         }
 
         return invalid;
@@ -454,7 +455,10 @@ public class ScryGenerator :
             var initializer = property.NeedsNullDefault || property.IsAttachment ? " = null!;" : "";
             if (property.Capability is { } command)
             {
-                builder.AppendLine($"    /// <summary>Whether this caller may send '{command}' against this row, as the server's policy for it decides.</summary>");
+                var summary = property.TypeDisplay == "bool"
+                    ? $"Whether this caller may send '{command}' against this row, as the server's policy for it decides."
+                    : $"Why this caller may not send '{command}' against this row, as the server's policy for it says: null where it may.";
+                builder.AppendLine($"    /// <summary>{summary}</summary>");
             }
 
             builder.Append(Obsolete(property.Obsolete, indent: "    "));
@@ -661,6 +665,12 @@ public class ScryGenerator :
                     /// the server decides again on every command. False until the server has answered.
                     /// </summary>
                     public bool Can{command.Name} => client.Can({Literal(command.Name)});
+
+                    /// <summary>
+                    /// Why this caller may not send '{command.Name}' at all, as the server last said: null where it
+                    /// may, and until the server has answered.
+                    /// </summary>
+                    public string? WhyNot{command.Name} => client.WhyNot({Literal(command.Name)});
                 """);
         }
 

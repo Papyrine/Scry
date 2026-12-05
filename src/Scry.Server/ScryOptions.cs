@@ -268,6 +268,19 @@ public sealed class ScryOptions(Type contextType)
     public int MaxPendingCommandsPerCaller { get; set; } = 20;
 
     /// <summary>
+    /// What a refusal reads as where the policy that refused gave no reason: a plain
+    /// <see cref="ICommandPolicy{TCommand}"/>, a command that is not available, or one a query reads
+    /// with no policy context to ask. It is the message of the 403 a plain policy's caller-wide
+    /// refusal answers with, too. Default "Not permitted.".
+    /// </summary>
+    /// <remarks>
+    /// Keeps <c>WhyNot{Command}</c> null exactly where <c>Can{Command}</c> is true, whichever kind of
+    /// policy decided. A policy that says why, <see cref="ICommandReasons{TCommand}"/>, is shown as it
+    /// says.
+    /// </remarks>
+    public string DefaultRefusal { get; set; } = "Not permitted.";
+
+    /// <summary>
     /// How long a command is waited for before it is answered as pending. Default one second. A command
     /// finishing inside it is answered with its outcome in one response; one that does not is answered
     /// with a stream: pending at once, then the outcome when it lands.

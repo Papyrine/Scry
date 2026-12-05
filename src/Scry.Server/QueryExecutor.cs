@@ -518,7 +518,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
                 },
                 buildOnly ? null : probes),
             // Decides each command's capability once for this call, however often the query reads it.
-            new(schema, new(scope.Services, db, scope.RequestHeaders, scope.ResponseHeaders)),
+            new(schema, new(scope.Services, db, scope.RequestHeaders, scope.ResponseHeaders), options.DefaultRefusal),
             planner);
 
         var query = source.Resolve(db, scope.Services);
@@ -1266,10 +1266,10 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
     /// target's policies — the rows a query of it would return — and the command's own row condition.
     /// One query and one answer, so a row that is absent, hidden, or denied all read as not there.
     /// </summary>
-    public async ValueTask<bool> CommandTargetExistsAsync(
+    public async ValueTask<CommandTarget> CommandTargetAsync(
         CommandMeta meta,
         IReadOnlyList<object> keys,
-        LambdaExpression? rows,
+        RowDecision? rows,
         DbContext db,
         CallScope scope,
         Cancel cancel)
@@ -1282,27 +1282,67 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         var query = ResolveSource(target.Name, db, scope);
         var parameter = Expression.Parameter(target.ClrType, "_");
         var predicate = KeyPredicate(parameter, meta.TargetKeys.Select(_ => _.Key).ToList(), keys);
+        if (rows is {Reasons: { } reasons})
+        {
+            // The row the source lets the caller read, and what the policy says of it, in one read: no
+            // row is not found; a row it gives no reason for is allowed; one it gives a reason for is
+            // refused with it. Marked rather than read as a bare string, which could not tell a row the
+            // policy allows from no row at all.
+            query = Apply(query, "Where", Expression.Lambda(predicate, parameter));
+            var reason = CapabilityContext.Inline(reasons, parameter);
+            var marked = Expression.Condition(
+                Expression.Equal(reason, Expression.Constant(null, typeof(string))),
+                CapabilityContext.Fixed(AllowedMark),
+                Expression.Add(
+                    CapabilityContext.Fixed(RefusedMark),
+                    reason,
+                    typeof(string).GetMethod(nameof(string.Concat), [typeof(string), typeof(string)])));
+            query = ApplySelectTyped(query, Expression.Lambda(marked, parameter));
+            await scope.Cached.RefreshAsync(cancel);
+            var read = (string?) await Execution.RunAsync(query, QueryComposition.Call("FirstOrDefault", [typeof(string)], query.Expression), cancel);
+            return read switch
+            {
+                null => CommandTarget.NotFound,
+                AllowedMark => CommandTarget.Allowed,
+                _ => new(Found: true, Reason: read[RefusedMark.Length..])
+            };
+        }
+
         if (rows is not null)
         {
-            predicate = Expression.AndAlso(predicate, CapabilityContext.Inline(rows, parameter));
+            predicate = Expression.AndAlso(predicate, CapabilityContext.Inline(rows.Rows, parameter));
         }
 
         query = Apply(query, "Where", Expression.Lambda(predicate, parameter));
         await scope.Cached.RefreshAsync(cancel);
         var found = await Execution.RunAsync(query, QueryComposition.Call("Any", [target.ClrType], query.Expression), cancel);
-        return found is true;
+        if (found is true)
+        {
+            return CommandTarget.Allowed;
+        }
+
+        return CommandTarget.NotFound;
     }
+
+    const string AllowedMark = "+";
+    const string RefusedMark = "-";
 
     /// <summary>
     /// Translates a command policy's row condition over its target once, without running it — what
     /// the startup probe asks, so one EF cannot translate fails the deployment instead of a caller.
     /// </summary>
-    public static void ProbeCommandRows(CommandMeta meta, LambdaExpression rows, DbContext db, IServiceProvider services)
+    public static void ProbeCommandRows(CommandMeta meta, RowDecision rows, DbContext db, IServiceProvider services)
     {
         var target = meta.Target!;
         var query = target.Resolve(db, services);
         var parameter = Expression.Parameter(target.ClrType, "_");
-        query = Apply(query, "Where", Expression.Lambda(CapabilityContext.Inline(rows, parameter), parameter));
+        query = Apply(query, "Where", Expression.Lambda(CapabilityContext.Inline(rows.Rows, parameter), parameter));
+        if (rows.Reasons is { } reasons)
+        {
+            // Read as a query reads the refusal: the reason chosen per row, in the projection.
+            query = ApplySelectTyped(query, Expression.Lambda(CapabilityContext.Inline(reasons, parameter), parameter));
+        }
+
         _ = query.ToQueryString();
     }
 

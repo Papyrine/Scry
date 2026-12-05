@@ -20,13 +20,29 @@ static class CommandPolicy
     /// services where it was registered and constructed otherwise, exactly as a row policy is.
     /// </summary>
     public static bool Allow(Type policy, Type command, ScryPolicyContext context) =>
-        Describe(policy, command).Invoker.Allow(Instance(policy, context.Services), context);
+        Caller(policy, command, context).Allowed;
+
+    /// <summary>
+    /// Whether the caller may send the command at all, and the reason where it may not and the policy
+    /// says one: an <see cref="ICommandReasons{TCommand}"/> does, a plain policy refuses with no reason.
+    /// </summary>
+    public static CallerDecision Caller(Type policy, Type command, ScryPolicyContext context) =>
+        Describe(policy, command).Invoker.Caller(Instance(policy, context.Services), context);
 
     /// <summary>
     /// The rows the caller may send the command against, as the policy's expression, or null where the
     /// policy has no row interface.
     /// </summary>
-    public static LambdaExpression? Rows(Type policy, Type command, ScryPolicyContext context)
+    public static LambdaExpression? Rows(Type policy, Type command, ScryPolicyContext context) =>
+        RowsAndReasons(policy, command, context)?.Rows;
+
+    /// <summary>
+    /// The rows the caller may send the command against, and — where the policy is an
+    /// <see cref="ICommandReasons{TCommand, TEntity}"/> — the reason for each row it may not: both from
+    /// one call to the policy, so a rule that reads something per call reads it once. Null where the
+    /// policy has no row interface.
+    /// </summary>
+    public static RowDecision? RowsAndReasons(Type policy, Type command, ScryPolicyContext context)
     {
         var invoker = Describe(policy, command).Invoker;
         if (!invoker.HasRows)
@@ -34,9 +50,26 @@ static class CommandPolicy
             return null;
         }
 
-        return invoker.Rows(Instance(policy, context.Services), context) ??
-               throw new($"Command policy '{policy.Name}' answered Rows with null. A row policy answers with the rows the caller may send '{command.Name}' against — `_ => true` for all of them.");
+        var instance = Instance(policy, context.Services);
+        if (invoker.Explains)
+        {
+            var reasons = invoker.Reasons(instance, context) ??
+                          throw new($"Command policy '{policy.Name}' answered RefuseRow with null. A row policy answers with the reason for each row the caller may not send '{command.Name}' against — `_ => null` for none.");
+            RefusalReasons.Ensure(reasons, policy, command);
+            return new(Allowed(reasons), reasons);
+        }
+
+        var rows = invoker.Rows(instance, context) ??
+                   throw new($"Command policy '{policy.Name}' answered Rows with null. A row policy answers with the rows the caller may send '{command.Name}' against — `_ => true` for all of them.");
+        return new(rows, null);
     }
+
+    // The rows a reason expression allows: those it answers null for. Built here rather than through the
+    // interface's own Rows, so the reasons are asked for once and checked before either is used.
+    static LambdaExpression Allowed(LambdaExpression reasons) =>
+        Expression.Lambda(
+            Expression.Equal(reasons.Body, Expression.Constant(null, typeof(string))),
+            reasons.Parameters);
 
     static object Instance(Type policy, IServiceProvider services) =>
         services.GetService(policy) ??
@@ -54,12 +87,7 @@ static class CommandPolicy
                     throw new($"Command policy '{type.Name}' does not implement ICommandPolicy<{commandType.Name}>, so it decides nothing about '{commandType.Name}'.");
                 }
 
-                var rows = type.GetInterfaces()
-                    .Where(_ => _.IsGenericType &&
-                                _.GetGenericTypeDefinition() == typeof(ICommandPolicy<,>) &&
-                                _.GenericTypeArguments[0] == commandType)
-                    .Select(_ => _.GenericTypeArguments[1])
-                    .ToList();
+                var rows = RowTypes(type, typeof(ICommandPolicy<,>), commandType);
                 if (rows.Count > 1)
                 {
                     throw new(
@@ -68,12 +96,34 @@ static class CommandPolicy
 
                 if (rows is [var entity])
                 {
-                    return (entity, (ICommandPolicyInvoker) Activator.CreateInstance(typeof(CommandRowsPolicyInvoker<,>).MakeGenericType(commandType, entity))!);
+                    var explains = RowTypes(type, typeof(ICommandReasons<,>), commandType).Count > 0;
+                    return (entity, (ICommandPolicyInvoker) Activator.CreateInstance(typeof(CommandRowsPolicyInvoker<,>).MakeGenericType(commandType, entity), [explains])!);
                 }
 
                 return (null, (ICommandPolicyInvoker) Activator.CreateInstance(typeof(CommandPolicyInvoker<>).MakeGenericType(commandType))!);
             });
+
+    static List<Type> RowTypes(Type policy, Type definition, Type command) =>
+        policy.GetInterfaces()
+            .Where(_ => _.IsGenericType &&
+                        _.GetGenericTypeDefinition() == definition &&
+                        _.GenericTypeArguments[0] == command)
+            .Select(_ => _.GenericTypeArguments[1])
+            .ToList();
 }
+
+/// <summary>
+/// What a command policy said about the caller: whether it may send the command at all, and why not
+/// where the policy gives a reason. <see cref="Reason"/> is null where the caller may, and where a plain
+/// policy refused with none.
+/// </summary>
+readonly record struct CallerDecision(bool Allowed, string? Reason);
+
+/// <summary>
+/// What a command policy said about the rows: the condition a row must meet, and — from an
+/// <see cref="ICommandReasons{TCommand, TEntity}"/> — the reason expression it was made from.
+/// </summary>
+sealed record RowDecision(LambdaExpression Rows, LambdaExpression? Reasons);
 
 /// <summary>
 /// The typed calls that ask a command policy, reached through a class closed over the command (and the
@@ -83,9 +133,14 @@ interface ICommandPolicyInvoker
 {
     bool HasRows { get; }
 
-    bool Allow(object policy, ScryPolicyContext context);
+    /// <summary>Whether the row interface is an <see cref="ICommandReasons{TCommand, TEntity}"/>.</summary>
+    bool Explains { get; }
+
+    CallerDecision Caller(object policy, ScryPolicyContext context);
 
     LambdaExpression? Rows(object policy, ScryPolicyContext context);
+
+    LambdaExpression? Reasons(object policy, ScryPolicyContext context);
 }
 
 sealed class CommandPolicyInvoker<TCommand> :
@@ -93,21 +148,88 @@ sealed class CommandPolicyInvoker<TCommand> :
 {
     public bool HasRows => false;
 
-    public bool Allow(object policy, ScryPolicyContext context) =>
-        ((ICommandPolicy<TCommand>) policy).Allow(context);
+    public bool Explains => false;
+
+    public CallerDecision Caller(object policy, ScryPolicyContext context) =>
+        CommandCaller.Decide<TCommand>(policy, context);
 
     public LambdaExpression? Rows(object policy, ScryPolicyContext context) =>
         null;
+
+    public LambdaExpression? Reasons(object policy, ScryPolicyContext context) =>
+        null;
 }
 
-sealed class CommandRowsPolicyInvoker<TCommand, TEntity> :
+sealed class CommandRowsPolicyInvoker<TCommand, TEntity>(bool explains) :
     ICommandPolicyInvoker
 {
     public bool HasRows => true;
 
-    public bool Allow(object policy, ScryPolicyContext context) =>
-        ((ICommandPolicy<TCommand>) policy).Allow(context);
+    public bool Explains => explains;
+
+    public CallerDecision Caller(object policy, ScryPolicyContext context) =>
+        CommandCaller.Decide<TCommand>(policy, context);
 
     public LambdaExpression Rows(object policy, ScryPolicyContext context) =>
         ((ICommandPolicy<TCommand, TEntity>) policy).Rows(context);
+
+    public LambdaExpression Reasons(object policy, ScryPolicyContext context) =>
+        ((ICommandReasons<TCommand, TEntity>) policy).RefuseRow(context);
+}
+
+static class CommandCaller
+{
+    // A policy that says why is asked only that, since its Allow is the same rule answering null.
+    public static CallerDecision Decide<TCommand>(object policy, ScryPolicyContext context)
+    {
+        if (policy is ICommandReasons<TCommand> reasons)
+        {
+            var reason = reasons.Refuse(context);
+            return new(reason is null, reason);
+        }
+
+        return new(((ICommandPolicy<TCommand>) policy).Allow(context), null);
+    }
+}
+
+/// <summary>
+/// Checks that every reason a row reason expression can answer with is a string literal, or a value
+/// the policy worked out before writing the expression: never one read from the row, or from anything
+/// else the query reaches.
+/// </summary>
+/// <remarks>
+/// What chooses between the reasons is free to read the row, as a row condition is. A reason built
+/// from what it reads is not: a policy's expression reads through no row policy, so the text could
+/// carry a value from a row the caller may not see.
+/// </remarks>
+static class RefusalReasons
+{
+    public static void Ensure(LambdaExpression reasons, Type policy, Type command)
+    {
+        if (!Literal(reasons.Body))
+        {
+            throw new($"Command policy '{policy.Name}' answers RefuseRow for '{command.Name}' with a reason built from what the query reads. Every reason is a string literal, or a value the policy worked out before writing the expression, chosen between with ?: — `_ => _.Shipped ? \"It has shipped\" : null`.");
+        }
+    }
+
+    static bool Literal(Expression expression) =>
+        expression switch
+        {
+            ConditionalExpression conditional => Literal(conditional.IfTrue) && Literal(conditional.IfFalse),
+            ConstantExpression => true,
+            DefaultExpression => true,
+            UnaryExpression {NodeType: ExpressionType.Convert} convert => Literal(convert.Operand),
+            // A captured local: a field read off the closure the compiler made, worked out before the
+            // expression existed.
+            MemberExpression {Expression: null or ConstantExpression or MemberExpression} member => Captured(member),
+            _ => false
+        };
+
+    static bool Captured(MemberExpression member) =>
+        member.Expression switch
+        {
+            null or ConstantExpression => true,
+            MemberExpression inner => Captured(inner),
+            _ => false
+        };
 }
