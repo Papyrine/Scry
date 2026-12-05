@@ -68,7 +68,7 @@ public class ScryCommandOutcome
     /// What was wrong, error by error, on a failed command where the server said: each a rule the
     /// payload broke, or something its handler found, naming the payload member it is about — by the
     /// command class's own property name, as <c>nameof</c> gives it — where it is about one, and the
-    /// element of a list member where it is about one of those. Empty where <see cref=Error/> says all
+    /// element of a list member where it is about one of those. Empty where <see cref="Error"/> says all
     /// there is, which it always does in full.
     /// </summary>
     public IReadOnlyList<CommandError> Errors { get; }
