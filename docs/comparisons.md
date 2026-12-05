@@ -179,7 +179,7 @@ The cost is one endpoint, one DTO, one test and one deploy per screen, and it la
 
 With Scry the number of endpoints stops growing, but in exchange the surface has to be reasoned about as a whole rather than one endpoint at a time. Reviewing the allow-list replaces reading a controller, which is what the [review checklist](security.md#review-checklist) is for.
 
-This is the one comparison that is **not** either/or. Scry's queries never write, and its [commands](commands.md) cover writes that are messages: a class with a handler, a policy and an outcome. Anything that does not fit that shape, such as a file upload, a webhook, or a workflow with its own protocol, stays an ordinary endpoint. The realistic end state is Scry for reads and most writes, with hand-written endpoints for the rest.
+This comparison is **not** either/or. Scry's queries never write, and its [commands](commands.md) cover writes that are messages: a class with a handler, a policy and an outcome. Anything that does not fit that shape, such as a file upload, a webhook, or a workflow with its own protocol, stays an ordinary endpoint. The realistic end state is Scry for reads and most writes, with hand-written endpoints for the rest.
 
 
 ## gRPC and contract-first RPC
@@ -230,6 +230,20 @@ Scry exists because an attacker controls any client that runs outside the server
 tRPC, from the TypeScript world, is the closest relative. It has one language on both sides, client types **derived** from the server rather than declared twice, and no schema language in between. Scry differs in what the client sends: a *query* that the server validates and translates, rather than a call to a named procedure. But the motivation is the same, and so is the constraint that makes it work: both ends are one team's code, shipped together.
 
 For a TypeScript front end, the two are real alternatives, and the back end decides between them. tRPC needs a server written in TypeScript. Scry needs a .NET server with an EF Core model.
+
+
+## Using Scry alongside other options
+
+Scry does not have to be a server's only API. `MapScry` maps its routes next to whatever else the host serves, and Scry reads the same `DbContext` as the rest of the server, so these combinations work:
+
+- **Hand-written endpoints** for what Scry does not cover, such as uploads, webhooks and workflows with their own protocol. See [Hand-written endpoints](#hand-written-endpoints-web-api-minimal-apis-bff).
+- **GraphQL or OData for other consumers.** A public API for third parties can run beside Scry, which serves the team's own clients. The public API keeps its stable contract, and the team's clients keep compiled queries and the [schema stamp](schema-versioning.md).
+- **gRPC or SignalR as the transport.** A gRPC or SignalR method can carry a Scry request in place of the HTTP endpoint. See [gRPC and contract-first RPC](#grpc-and-contract-first-rpc).
+- **Pages rendered on the server.** MVC, Razor Pages or Blazor Server pages in the same host can query the `DbContext` directly, while a WebAssembly, desktop or TypeScript client queries through Scry.
+
+Each of these is a separate way into the same data, and each needs its own authorization. Scry's [allow-list](annotations.md), [row policies](policies.md), [masks](masking.md) and [disclosure audit](disclosure-audit.md) apply only to requests that Scry handles. A GraphQL or OData endpoint over the same model has to be secured separately, and what it returns is not in Scry's disclosure record. EF Core's query filters (`HasQueryFilter`) apply to every query against the context, so they are the one guard all of them share, unless a host lets a query [lift them](query-filters.md). Two ways into the data means two surfaces to review instead of one.
+
+Some options do not combine well with Scry. Hasura, PostgREST and Supabase query the database themselves, so authorization would live in two places that know nothing of each other. Expression serializers and hand-rolled filter DTOs are what Scry replaces. tRPC needs a server written in TypeScript.
 
 
 ## When Scry is the wrong choice
