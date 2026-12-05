@@ -67,7 +67,7 @@ public class EmployeeCreated
 - `IgnoreQueryFilters = true` finds a targeted command's row past the model's query filters, for a restore whose row a soft-delete filter hides. Only the filters the host lets queries lift are lifted. See [Restoring a row](query-filters.md#restoring-a-row).
 - `[CommandIgnore]` excludes a property from the payload, so the server can fill it.
 - A payload property can be a scalar, an enum declared in the model, one of the [BCL enums](annotations.md#scalars) every client has, `byte[]`, a nullable of any of these, or a list of any of these. DataAnnotations on a property are checked before anything runs.
-- A property inherited from a base class in the model assembly, generic or not, is part of the payload in the same way as one the class declares itself. A property inherited from a base class in another assembly is rejected at startup, as it would be for a source ([Inheritance](annotations.md#inheritance)).
+- The payload includes properties inherited from a base class in the model assembly, including a generic one. A property inherited from a base class in another assembly is rejected at startup, as it is for a source ([Inheritance](annotations.md#inheritance)).
 
 An existing message class becomes a command when it is annotated. The sample's `RepriceOrder` was already a message shared by two NServiceBus endpoints, and adding `[Command(typeof(Order))]` was the only change it needed. The model still references nothing but `Scry.Annotations`.
 
