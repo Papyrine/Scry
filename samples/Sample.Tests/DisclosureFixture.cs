@@ -32,7 +32,7 @@ public sealed class DisclosureHost :
         // The instance Sample.DisclosureServer builds its database in — named here as the server
         // names it, by asking the same thing the same question — and the name this launch gave it.
         var instance = Storage.FromSuffix<Sample.Model.SampleContext>("Disclosure").Name;
-        var builder = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder
+        var builder = new SqlConnectionStringBuilder
         {
             DataSource = $@"(LocalDb)\{instance}",
             InitialCatalog = database,
@@ -43,7 +43,7 @@ public sealed class DisclosureHost :
         {
             try
             {
-                await using var connection = new Microsoft.Data.SqlClient.SqlConnection(builder.ConnectionString);
+                await using var connection = new SqlConnection(builder.ConnectionString);
                 await connection.OpenAsync();
                 await using var command = connection.CreateCommand();
                 command.CommandText = "SELECT COUNT(*) FROM [scry].[DisclosureOutbox] WHERE [Unreadable] = 0";
@@ -52,7 +52,7 @@ public sealed class DisclosureHost :
                     return;
                 }
             }
-            catch (Microsoft.Data.SqlClient.SqlException)
+            catch (SqlException)
                 when (DateTime.UtcNow < deadline)
             {
                 // The tables are made by the server's first use of them, which may not have been yet.
@@ -123,7 +123,20 @@ public abstract class DisclosureFixture :
     /// <summary>Posts a query as the page's visitor and answers the status it was met with.</summary>
     protected static Task<int> Ask(IPage page, string request) =>
         page.EvaluateAsync<int>(
-            "async body => (await fetch('/api/query', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })).status",
+            """
+            async body => {
+                const response = await fetch(
+                    '/api/query',
+                    {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body
+                    });
+                return response.status;
+            }
+            """,
             request);
 
     /// <summary>

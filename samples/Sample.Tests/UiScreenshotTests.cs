@@ -221,7 +221,11 @@ public class UiScreenshotTests :
 
         // The panel's stylesheet is injected on first open; capture only once it has applied.
         await page.WaitForFunctionAsync(
-            "() => Array.from(document.styleSheets).some(_ => _.href && _.href.includes('scry-sidecar'))");
+            """
+            () => Array
+                .from(document.styleSheets)
+                .some(_ => _.href && _.href.includes('scry-sidecar'))
+            """);
 
         // Durations, the Date header, the ETag, and the schema stamp differ run to run; pin them so
         // the capture is of the layout rather than of one run's values.
@@ -267,7 +271,11 @@ public class UiScreenshotTests :
         await page.WaitForSelectorAsync("[data-testid='sidecar-events']", 10);
 
         await page.WaitForFunctionAsync(
-            "() => Array.from(document.styleSheets).some(_ => _.href && _.href.includes('scry-sidecar'))");
+            """
+            () => Array
+                .from(document.styleSheets)
+                .some(_ => _.href && _.href.includes('scry-sidecar'))
+            """);
 
         // How many answers have arrived by now, and how long ago, differ run to run — as do the event
         // clock times, the test server's port, and the header values. Pin them so the capture is of

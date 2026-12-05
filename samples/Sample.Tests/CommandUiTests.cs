@@ -104,7 +104,11 @@ public class CommandUiTests :
         await Row(page, name).Locator(".rename").ClickAsync();
         await Assertions.Expect(page.Locator("[data-testid=pending-work] li[data-status=pending]")).ToHaveCountAsync(1, new() {Timeout = 15_000});
         await page.WaitForFunctionAsync(
-            "() => Array.from(document.styleSheets).some(_ => _.href && _.href.includes('scry-commands'))");
+            """
+            () => Array
+                .from(document.styleSheets)
+                .some(_ => _.href && _.href.includes('scry-commands'))
+            """);
 
         // How long it has been running differs run to run, as does the row's id; pin both so the
         // capture is of the panel.

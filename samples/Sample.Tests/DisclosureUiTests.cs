@@ -358,7 +358,18 @@ public class DisclosureUiTests :
         await Answered(page, "events");
 
         // In place of the click a browser would turn into a save.
-        await page.EvaluateAsync("() => { window.saved = []; window.disclosure.save = async (name, blob) => window.saved.push({ name, type: blob.type, text: await blob.text() }); }");
+        await page.EvaluateAsync(
+            """
+            () => {
+                window.saved = [];
+                window.disclosure.save = async (name, blob) =>
+                    window.saved.push({
+                        name,
+                        type: blob.type,
+                        text: await blob.text()
+                    });
+            }
+            """);
         await page.Locator("[data-testid='export-csv']").ClickAsync();
         await page.WaitForFunctionAsync("() => window.saved.length === 1");
         await page.Locator("[data-testid='export-json']").ClickAsync();

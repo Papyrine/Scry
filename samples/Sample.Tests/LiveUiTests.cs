@@ -118,6 +118,9 @@ public class LiveUiTests :
 
     static Task<IJSHandle> Becomes(IPage page, string selector, decimal expected) =>
         page.WaitForFunctionAsync(
-            "([selector, expected]) => parseFloat(document.querySelector(selector)?.innerText) === expected",
+            """
+            ([selector, expected]) =>
+                parseFloat(document.querySelector(selector)?.innerText) === expected
+            """,
             new object[] {selector, (double)expected});
 }

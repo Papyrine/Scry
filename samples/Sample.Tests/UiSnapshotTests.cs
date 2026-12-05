@@ -536,9 +536,16 @@ public class UiSnapshotTests :
         await opened.GotoAsync(shared);
         await opened.WaitForSelectorAsync(".monaco-editor", 90);
         await opened.WaitForFunctionAsync(
-            "() => monaco.editor.getEditors().length > 0 && monaco.editor.getEditors()[0].getValue().length > 0",
+            """
+            () =>
+                monaco.editor.getEditors().length > 0 &&
+                monaco.editor.getEditors()[0].getValue().length > 0
+            """,
             null,
-            new() {Timeout = 30_000});
+            new()
+            {
+                Timeout = 30_000
+            });
 
         var restored = await opened.EvaluateAsync<string>("() => monaco.editor.getEditors()[0].getValue()");
         await Assert.That(restored).IsEqualTo(query);
@@ -595,9 +602,16 @@ public class UiSnapshotTests :
         await opened.GotoAsync(shared);
         await opened.WaitForSelectorAsync("main[data-ready]", 90);
         await opened.WaitForFunctionAsync(
-            "() => monaco.editor.getEditors().length > 0 && monaco.editor.getEditors()[0].getValue().length > 0",
+            """
+            () =>
+                monaco.editor.getEditors().length > 0 &&
+                monaco.editor.getEditors()[0].getValue().length > 0
+            """,
             null,
-            new() {Timeout = 30_000});
+            new()
+            {
+                Timeout = 30_000
+            });
 
         var restored = await opened.EvaluateAsync<string>("() => monaco.editor.getEditors()[0].getValue()");
         var wire = await opened.Locator("[data-testid='wire']").CountAsync();
@@ -620,9 +634,16 @@ public class UiSnapshotTests :
         await page.GotoAsync($"{BaseUrl}/scry/#q=!!!not-base64!!!");
         await page.WaitForSelectorAsync(".monaco-editor", 90);
         await page.WaitForFunctionAsync(
-            "() => monaco.editor.getEditors().length > 0 && monaco.editor.getEditors()[0].getValue().length > 0",
+            """
+            () =>
+                monaco.editor.getEditors().length > 0 &&
+                monaco.editor.getEditors()[0].getValue().length > 0
+            """,
             null,
-            new() {Timeout = 30_000});
+            new()
+            {
+                Timeout = 30_000
+            });
 
         var value = await page.EvaluateAsync<string>("() => monaco.editor.getEditors()[0].getValue()");
 
@@ -1695,7 +1716,10 @@ public class UiSnapshotTests :
 
     static Task<IJSHandle> WaitForEditorAsync(IPage page, string expected) =>
         page.WaitForFunctionAsync(
-            "expected => monaco.editor.getEditors()[0].getValue().replace(/\\r\\n/g, '\\n') === expected",
+            """
+            expected =>
+                monaco.editor.getEditors()[0].getValue().replace(/\r\n/g, '\n') === expected
+            """,
             expected,
             new() {Timeout = 30_000});
 
