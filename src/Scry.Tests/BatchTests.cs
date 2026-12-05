@@ -230,22 +230,40 @@ public class BatchTests
     {
         await using var context = TestContext.CreateSeeded();
         var client = BatchingClientFor(context);
+        ScryRequestException? refusal = null;
+
+        // begin-snippet: batchRejectedEntry
         var batch = client.Batch();
 
-        // "Missing" is not an allow-listed source, so this entry is rejected while the other answers.
-        var rejected = client.Source<Employee>("Missing")
+        var accepted = client.Source<Employee>("Employee")
             .InBatch(batch)
             .CountAsync();
-        var accepted = client.Source<Employee>("Employee")
+
+        // "Missing" is not an allow-listed source, so the server rejects this entry.
+        var rejected = client.Source<Employee>("Missing")
             .InBatch(batch)
             .CountAsync();
 
         await batch.SendAsync();
 
-        var exception = (await Assert.ThrowsExactlyAsync<ScryRequestException>(async () => await rejected))!;
-        await Assert.That(exception.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
-        await Assert.That(exception.Body).Contains("Unknown source 'Missing'");
-        await Assert.That(await accepted).IsGreaterThan(0);
+        // Answered.
+        var count = await accepted;
+
+        try
+        {
+            await rejected;
+        }
+        catch (ScryRequestException exception)
+        {
+            // The same exception the query would have thrown if it had been sent alone.
+            refusal = exception;
+        }
+        // end-snippet
+
+        await Assert.That(count).IsGreaterThan(0);
+        await Assert.That(refusal).IsNotNull();
+        await Assert.That(refusal!.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+        await Assert.That(refusal.Body).Contains("Unknown source 'Missing'");
     }
 
     [Test]
@@ -337,10 +355,18 @@ public class BatchTests
         await Assert.That(exception.Message).Contains("does not batch");
     }
 
-    static ScryClient BatchingClientFor(TestContext context) =>
-        new(
-            (request, _) => Task.FromResult(SharedProcessor.Instance.Execute(request, context)),
-            batchTransport: (request, _) => Task.FromResult(SharedProcessor.Instance.ExecuteBatch(request, context)));
+    static ScryClient BatchingClientFor(TestContext context)
+    {
+        var processor = SharedProcessor.Instance;
+
+        // begin-snippet: customBatchTransport
+        var client = new ScryClient(
+            (request, _) => Task.FromResult(processor.Execute(request, context)),
+            batchTransport: (request, _) => Task.FromResult(processor.ExecuteBatch(request, context)));
+        // end-snippet
+
+        return client;
+    }
 
     static ScryProcessor Processor(Action<ScryOptions> extra) =>
         ScryProcessor.Create<TestContext>(

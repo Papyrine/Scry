@@ -4,6 +4,30 @@ Most pages run several queries when they load. A dashboard, for example, opens w
 
 Batching is a **transport concern, not a query operator**. It leaves no trace in the wire request, and the server handles each entry exactly as if it had arrived alone: same validation, same [row policies](policies.md), same [audit trail](observability.md). The only difference is how many requests carry the queries.
 
+```mermaid
+sequenceDiagram
+    participant App
+    participant Client as ScryClient
+    participant Server
+    participant Db as Database
+
+    App->>Client: a list, a count and a lookup, each InBatch
+    Client-->>App: a task per query, not yet complete
+    App->>Client: SendAsync
+    Client->>Server: POST {pattern}/batch with the three requests
+    loop each entry, in order, on one DbContext
+        Note over Server: validation and row policies,<br/>as if the entry had arrived alone
+        alt accepted
+            Server->>Db: the entry's query
+            Db-->>Server: rows
+        else rejected
+            Note over Server: the entry's slot holds the error
+        end
+    end
+    Server-->>Client: one result per entry
+    Client-->>App: each task completes with its result,<br/>or faults with its own exception
+```
+
 
 ## Writing one
 
@@ -46,16 +70,37 @@ A batch is a client-side collector. It is used once, from the thread that builds
 
 Each entry is validated, filtered by policies, and executed on its own, so if one is rejected, the others are still answered:
 
+<!-- snippet: batchRejectedEntry -->
+<a id='snippet-batchRejectedEntry'></a>
 ```cs
 var batch = client.Batch();
-var good = Query.Employee.InBatch(batch).CountAsync();
-var bad = Query.Employee.InBatch(batch).Where(_ => /* something the server refuses */).ToListAsync();
+
+var accepted = client.Source<Employee>("Employee")
+    .InBatch(batch)
+    .CountAsync();
+
+// "Missing" is not an allow-listed source, so the server rejects this entry.
+var rejected = client.Source<Employee>("Missing")
+    .InBatch(batch)
+    .CountAsync();
 
 await batch.SendAsync();
 
-var count = await good;      // answered
-var rows = await bad;        // throws, exactly as it would have unbatched
+// Answered.
+var count = await accepted;
+
+try
+{
+    await rejected;
+}
+catch (ScryRequestException exception)
+{
+    // The same exception the query would have thrown if it had been sent alone.
+    refusal = exception;
+}
 ```
+<sup><a href='/src/Scry.Tests/BatchTests.cs#L235-L261' title='Snippet source file'>snippet source</a> | <a href='#snippet-batchRejectedEntry' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 A rejected entry faults its own task with the same exception the query would have thrown if sent alone: `ScryRequestException`, `ScryStaleClientException` when the rejection is attributed to [schema drift](schema-versioning.md), or `ScryPermissionException` when a [row policy denied it](policies.md#what-a-denied-row-produces). Code that already handles a failed query needs no separate handling for a batched one. A denial of one entry's rows has no effect on another entry, so the rest are answered as usual.
 
@@ -91,10 +136,14 @@ Batching is available on any client built by `ScryClient.ForHttp`, which posts t
 
 A [custom transport](server.md#hosting-without-the-http-endpoint) supplies its own batch transport, or has none. With none, `Batch()` throws, rather than sending the queries one at a time and calling that a batch:
 
+<!-- snippet: customBatchTransport -->
+<a id='snippet-customBatchTransport'></a>
 ```cs
 var client = new ScryClient(
-    (request, cancel) => /* single */,
-    batchTransport: (request, cancel) => Task.FromResult(processor.ExecuteBatch(request, db)));
+    (request, _) => Task.FromResult(processor.Execute(request, context)),
+    batchTransport: (request, _) => Task.FromResult(processor.ExecuteBatch(request, context)));
 ```
+<sup><a href='/src/Scry.Tests/BatchTests.cs#L362-L366' title='Snippet source file'>snippet source</a> | <a href='#snippet-customBatchTransport' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 `ScryProcessor.ExecuteBatch` is the server-side entry point, and is part of the same choke point as `Execute`. So a host without HTTP gets batching, validation, policies, and telemetry on the same terms.
