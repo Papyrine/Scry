@@ -1,8 +1,8 @@
 # Client hosts
 
-On the client side, Scry is an `HttpClient` and a generated entry point. Nothing in it depends on a browser, a UI framework,
-or a hosting model, so the same LINQ runs from a Blazor WebAssembly page, a WPF or Windows Forms window, a console tool, or a
-background service.
+The Scry client sends LINQ queries over an `HttpClient`, using query types generated from the server's model. Any .NET app
+that can make HTTP requests can use it, so the same query runs in a Blazor WebAssembly page, a WPF or Windows Forms window, a
+console tool, or a background service.
 
 Every client project needs the same things, covered in [Getting started](getting-started.md) and
 [Source generator](source-generator.md):
@@ -31,8 +31,11 @@ The rest of this page covers what differs between hosts.
 
 ### Without a container
 
-`ScryClient.ForHttp` takes an `HttpClient` and the endpoint passed to [`MapScry`](server.md). A console tool needs nothing
-else:
+`ScryClient.ForHttp` takes an `HttpClient` and an endpoint. The endpoint is the path the server passed to
+[`MapScry`](server.md#mapping-the-endpoint). The sample server calls `app.MapScry("/api/query")`, so the sample clients use
+`"/api/query"`. The `HttpClient` resolves that path against its `BaseAddress`, and the client builds its other routes from
+it, such as `/api/query/batch` for a [batch](batching.md) and `/api/query/subscribe` for a [live query](live-queries.md).
+`AddScryClient`, below, takes the same endpoint. A console tool needs nothing else:
 
 <!-- snippet: consoleClientSetup -->
 <a id='snippet-consoleClientSetup'></a>
@@ -46,8 +49,7 @@ var query = new ScryQuery(ScryClient.ForHttp(http, "/api/query"));
 <sup><a href='/samples/Sample.ConsoleClient/Program.cs#L19-L25' title='Snippet source file'>snippet source</a> | <a href='#snippet-consoleClientSetup' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The generated `ScryQuery` takes a `ScryClient` in its constructor, so no container is needed. This is also how the F# tests
-build a client against an in-process server.
+The generated `ScryQuery` takes a `ScryClient` in its constructor, so no container is needed.
 
 
 ### Through IHttpClientFactory
