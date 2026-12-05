@@ -1,6 +1,6 @@
 # Batching
 
-A page load rarely needs only one query. A dashboard opens with a list, a count, and a lookup. Each is a separate `POST`, and for a remote client on a real network the round-trips take most of the time; the queries themselves were never the slow part. A batch sends them together.
+Most pages run several queries when they load. A dashboard, for example, opens with a list, a count, and a lookup. Each query is a separate `POST`. For a remote client on a real network, those round-trips take longer than running the queries. A batch sends all of them in one request.
 
 Batching is a **transport concern, not a query operator**. It leaves no trace in the wire request, and the server handles each entry exactly as if it had arrived alone: same validation, same [row policies](policies.md), same [audit trail](observability.md). The only difference is how many requests carry the queries.
 
