@@ -1,6 +1,6 @@
 # Performance
 
-This page measures what it costs, in allocations and time, for the server to prepare a request and write a response, and for the client to read one.
+This page measures the time and memory allocations three pieces of work take: the server preparing a request, the server writing a response, and the client reading one.
 
 The server and the client each have two ways of doing the same work. The server can shape a result into dictionaries, serialize them into a `JsonElement`, and then serialize the envelope around it a second time. Or it can write the rows directly from the projected values into the response buffer, for a single query or for every entry of a batch. The client can decode a response body to a string and read the payload through a `JsonElement`, or it can read the UTF-8 bytes exactly as they arrived. Each pair produces identical bytes and identical results. The only difference is what each spends to get there.
 
