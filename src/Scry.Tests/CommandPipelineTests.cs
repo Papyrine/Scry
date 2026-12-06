@@ -10,7 +10,15 @@ public class CommandPipelineTests
     {
         await using var host = await CommandHost.Start("CommandInline");
 
-        var receipts = await host.Send("CreateShift", new {name = "Late", day = "2026-03-05", perks = new[] {"Gym"}});
+        var receipts = await host.Send("CreateShift", new
+        {
+            name = "Late",
+            day = "2026-03-05",
+            perks = new[]
+            {
+                "Gym"
+            }
+        });
 
         await Assert.That(receipts).Count().IsEqualTo(1);
         var receipt = receipts[0];
@@ -31,7 +39,11 @@ public class CommandPipelineTests
         await using var scope = host.Services.CreateAsyncScope();
 
         await using var receipts = host.Processor
-            .SendCommand(CommandHost.Request("RenameShift", new {id = 1, name = "Night"}), reading, scope.ServiceProvider, new HeaderDictionary())
+            .SendCommand(CommandHost.Request("RenameShift", new
+            {
+                id = 1,
+                name = "Night"
+            }), reading, scope.ServiceProvider, new HeaderDictionary())
             .GetAsyncEnumerator();
 
         await Assert.That(await receipts.MoveNextAsync()).IsTrue();
@@ -51,7 +63,11 @@ public class CommandPipelineTests
     {
         await using var host = await CommandHost.Start("CommandSaves");
 
-        var receipts = await host.Send("RenameShift", new {id = 1, name = "Night"});
+        var receipts = await host.Send("RenameShift", new
+        {
+            id = 1,
+            name = "Night"
+        });
 
         using (Assert.Multiple())
         {
@@ -66,7 +82,11 @@ public class CommandPipelineTests
         await using var host = await CommandHost.Start("CommandSkipsSaving");
         host.Script.SkipSaving = true;
 
-        var receipts = await host.Send("RenameShift", new {id = 1, name = "Night"});
+        var receipts = await host.Send("RenameShift", new
+        {
+            id = 1,
+            name = "Night"
+        });
 
         using (Assert.Multiple())
         {
@@ -81,7 +101,11 @@ public class CommandPipelineTests
         await using var host = await CommandHost.Start("CommandShowsItsFailure");
         host.Script.Throw = new ScryCommandException("That name is taken.");
 
-        var receipt = (await host.Send("RenameShift", new {id = 1, name = "Night"})).Single();
+        var receipt = (await host.Send("RenameShift", new
+        {
+            id = 1,
+            name = "Night"
+        })).Single();
 
         using (Assert.Multiple())
         {
@@ -99,7 +123,11 @@ public class CommandPipelineTests
         await using var host = await CommandHost.Start("CommandHidesItsFailure");
         host.Script.Throw = new InvalidOperationException("Connection string: Server=secret");
 
-        var receipt = (await host.Send("RenameShift", new {id = 1, name = "Night"})).Single();
+        var receipt = (await host.Send("RenameShift", new
+        {
+            id = 1,
+            name = "Night"
+        })).Single();
 
         using (Assert.Multiple())
         {
@@ -115,14 +143,20 @@ public class CommandPipelineTests
     {
         await using var host = await CommandHost.Start("CommandContext");
 
-        await host.Send("SealContract", new {contractId = 1}, caller: "alice");
+        await host.Send("SealContract", new
+        {
+            contractId = 1
+        }, caller: "alice");
 
         var (command, caller, keys) = host.Script.Seen.Single();
         using (Assert.Multiple())
         {
             await Assert.That(command).IsEqualTo("SealContract");
             await Assert.That(caller).IsEqualTo("alice");
-            await Assert.That(keys).IsEquivalentTo(new object[] {1}, CollectionOrdering.Matching);
+            await Assert.That(keys).IsEquivalentTo(new object[]
+            {
+                1
+            }, CollectionOrdering.Matching);
         }
     }
 
@@ -131,7 +165,9 @@ public class CommandPipelineTests
     {
         await using var host = await CommandHost.Start("CommandUnknown");
 
-        var exception = await Assert.ThrowsExactlyAsync<ScryValidationException>(() => host.Send("Teleport", new { }));
+        var exception = await Assert.ThrowsExactlyAsync<ScryValidationException>(() => host.Send("Teleport", new
+        {
+        }));
 
         await Assert.That(exception!.Message).IsEqualTo("Unknown command 'Teleport'.");
     }
@@ -143,7 +179,11 @@ public class CommandPipelineTests
     {
         await using var host = await CommandHost.Start("CommandIgnoredMember");
 
-        var exception = await Assert.ThrowsExactlyAsync<ScryValidationException>(() => host.Send("SealContract", new {contractId = 1, sealedBy = "mallory"}));
+        var exception = await Assert.ThrowsExactlyAsync<ScryValidationException>(() => host.Send("SealContract", new
+        {
+            contractId = 1,
+            sealedBy = "mallory"
+        }));
 
         await Assert.That(exception!.Message).IsEqualTo("The payload of command 'SealContract' carries 'sealedBy', which the command does not have.");
     }
@@ -153,7 +193,9 @@ public class CommandPipelineTests
     {
         await using var host = await CommandHost.Start("CommandMissingKey");
 
-        var exception = await Assert.ThrowsExactlyAsync<ScryValidationException>(() => host.Send("SealContract", new { }));
+        var exception = await Assert.ThrowsExactlyAsync<ScryValidationException>(() => host.Send("SealContract", new
+        {
+        }));
 
         await Assert.That(exception!.Message).IsEqualTo("The payload of command 'SealContract' is missing 'contractId'.");
     }
@@ -163,7 +205,15 @@ public class CommandPipelineTests
     {
         await using var host = await CommandHost.Start("CommandEnumByNumber");
 
-        var exception = await Assert.ThrowsExactlyAsync<ScryValidationException>(() => host.Send("CreateShift", new {name = "Late", day = "2026-03-05", perks = new[] {1}}));
+        var exception = await Assert.ThrowsExactlyAsync<ScryValidationException>(() => host.Send("CreateShift", new
+        {
+            name = "Late",
+            day = "2026-03-05",
+            perks = new[]
+            {
+                1
+            }
+        }));
 
         await Assert.That(exception!.Message).StartsWith("The payload of command 'CreateShift' is not valid at '$.perks");
     }
@@ -175,7 +225,15 @@ public class CommandPipelineTests
     {
         await using var host = await CommandHost.Start("CommandEnumByCase");
 
-        var exception = await Assert.ThrowsExactlyAsync<ScryValidationException>(() => host.Send("CreateShift", new {name = "Late", day = "2026-03-05", perks = new[] {"gym"}}));
+        var exception = await Assert.ThrowsExactlyAsync<ScryValidationException>(() => host.Send("CreateShift", new
+        {
+            name = "Late",
+            day = "2026-03-05",
+            perks = new[]
+            {
+                "gym"
+            }
+        }));
 
         await Assert.That(exception!.Message).StartsWith("The payload of command 'CreateShift' is not valid at '$.perks");
     }
@@ -185,7 +243,10 @@ public class CommandPipelineTests
     {
         await using var host = await CommandHost.Start("CommandNotAnObject");
 
-        var exception = await Assert.ThrowsExactlyAsync<ScryValidationException>(() => host.Send("SealContract", new[] {1}));
+        var exception = await Assert.ThrowsExactlyAsync<ScryValidationException>(() => host.Send("SealContract", new[]
+        {
+            1
+        }));
 
         await Assert.That(exception!.Message).IsEqualTo("The payload of command 'SealContract' must be a JSON object.");
     }
@@ -193,9 +254,15 @@ public class CommandPipelineTests
     [Test]
     public async Task ACallerThePolicyRefusesOutrightIsDenied()
     {
-        await using var host = await CommandHost.Start("CommandDenied", register: _ => _.AddSingleton(new CommandGate {Open = false}));
+        await using var host = await CommandHost.Start("CommandDenied", register: _ => _.AddSingleton(new CommandGate
+        {
+            Open = false
+        }));
 
-        var exception = await Assert.ThrowsExactlyAsync<ScryPermissionException>(() => host.Send("SealContract", new {contractId = 1}));
+        var exception = await Assert.ThrowsExactlyAsync<ScryPermissionException>(() => host.Send("SealContract", new
+        {
+            contractId = 1
+        }));
 
         using (Assert.Multiple())
         {
@@ -212,9 +279,15 @@ public class CommandPipelineTests
         await using var host = await CommandHost.Start(
             "CommandDeniedWithDefault",
             _ => _.DefaultRefusal = "Ask the office.",
-            _ => _.AddSingleton(new CommandGate {Open = false}));
+            _ => _.AddSingleton(new CommandGate
+            {
+                Open = false
+            }));
 
-        var exception = await Assert.ThrowsExactlyAsync<ScryPermissionException>(() => host.Send("SealContract", new {contractId = 1}));
+        var exception = await Assert.ThrowsExactlyAsync<ScryPermissionException>(() => host.Send("SealContract", new
+        {
+            contractId = 1
+        }));
 
         await Assert.That(exception!.Message).IsEqualTo("Ask the office.");
     }
@@ -225,9 +298,16 @@ public class CommandPipelineTests
     [Test]
     public async Task ADeniedCallerIsRefusedBeforeItsPayloadIsRead()
     {
-        await using var host = await CommandHost.Start("CommandDeniedBeforeBinding", register: _ => _.AddSingleton(new CommandGate {Open = false}));
+        await using var host = await CommandHost.Start("CommandDeniedBeforeBinding", register: _ => _.AddSingleton(new CommandGate
+        {
+            Open = false
+        }));
 
-        var exception = await Assert.ThrowsExactlyAsync<ScryPermissionException>(() => host.Send("SealContract", new {contractId = 1, sealedBy = "mallory"}));
+        var exception = await Assert.ThrowsExactlyAsync<ScryPermissionException>(() => host.Send("SealContract", new
+        {
+            contractId = 1,
+            sealedBy = "mallory"
+        }));
 
         using (Assert.Multiple())
         {
@@ -244,8 +324,14 @@ public class CommandPipelineTests
     {
         await using var host = await CommandHost.Start("CommandRowDenied");
 
-        var denied = await Assert.ThrowsExactlyAsync<ScryCommandNotFoundException>(() => host.Send("SealContract", new {contractId = UnsealedContractsPolicy.SealedId}));
-        var missing = await Assert.ThrowsExactlyAsync<ScryCommandNotFoundException>(() => host.Send("SealContract", new {contractId = 999}));
+        var denied = await Assert.ThrowsExactlyAsync<ScryCommandNotFoundException>(() => host.Send("SealContract", new
+        {
+            contractId = UnsealedContractsPolicy.SealedId
+        }));
+        var missing = await Assert.ThrowsExactlyAsync<ScryCommandNotFoundException>(() => host.Send("SealContract", new
+        {
+            contractId = 999
+        }));
 
         using (Assert.Multiple())
         {
@@ -265,14 +351,23 @@ public class CommandPipelineTests
         await using var mine = Call(host, contract: 1);
         await using var theirs = Call(host, contract: 2);
 
-        var refused = await Assert.ThrowsExactlyAsync<ScryCommandNotFoundException>(() => host.Send("SealContract", new {contractId = 1}, services: theirs.ServiceProvider));
-        var receipts = await host.Send("SealContract", new {contractId = 1}, services: mine.ServiceProvider);
+        var refused = await Assert.ThrowsExactlyAsync<ScryCommandNotFoundException>(() => host.Send("SealContract", new
+        {
+            contractId = 1
+        }, services: theirs.ServiceProvider));
+        var receipts = await host.Send("SealContract", new
+        {
+            contractId = 1
+        }, services: mine.ServiceProvider);
 
         using (Assert.Multiple())
         {
             await Assert.That(refused!.Message).IsEqualTo(ScryCommandNotFoundException.TargetMessage);
             await Assert.That(receipts[^1].Status).IsEqualTo(CommandStatus.Completed);
-            await Assert.That(host.Script.Seen.Single().Keys).IsEquivalentTo(new object[] {1}, CollectionOrdering.Matching);
+            await Assert.That(host.Script.Seen.Single().Keys).IsEquivalentTo(new object[]
+            {
+                1
+            }, CollectionOrdering.Matching);
         }
     }
 
@@ -280,10 +375,16 @@ public class CommandPipelineTests
     [Test]
     public async Task ACallerAPolicyRefusesWithAReasonIsToldIt()
     {
-        await using var host = await CommandHost.Start("CommandRefusedWithReason", register: _ => _.AddSingleton(new CommandGate {Open = false}));
+        await using var host = await CommandHost.Start("CommandRefusedWithReason", register: _ => _.AddSingleton(new CommandGate
+        {
+            Open = false
+        }));
         var early = await ShiftId(host, "Early");
 
-        var exception = await Assert.ThrowsExactlyAsync<ScryPermissionException>(() => host.Send("CloseShift", new {id = early}));
+        var exception = await Assert.ThrowsExactlyAsync<ScryPermissionException>(() => host.Send("CloseShift", new
+        {
+            id = early
+        }));
 
         using (Assert.Multiple())
         {
@@ -303,9 +404,18 @@ public class CommandPipelineTests
         var late = await AddShift(host, "Late");
         var unnamed = await AddShift(host, "");
 
-        var pastMidnight = await Assert.ThrowsExactlyAsync<ScryCommandRefusedException>(() => host.Send("CloseShift", new {id = late}));
-        var noName = await Assert.ThrowsExactlyAsync<ScryCommandRefusedException>(() => host.Send("CloseShift", new {id = unnamed}));
-        var missing = await Assert.ThrowsExactlyAsync<ScryCommandNotFoundException>(() => host.Send("CloseShift", new {id = 999}));
+        var pastMidnight = await Assert.ThrowsExactlyAsync<ScryCommandRefusedException>(() => host.Send("CloseShift", new
+        {
+            id = late
+        }));
+        var noName = await Assert.ThrowsExactlyAsync<ScryCommandRefusedException>(() => host.Send("CloseShift", new
+        {
+            id = unnamed
+        }));
+        var missing = await Assert.ThrowsExactlyAsync<ScryCommandNotFoundException>(() => host.Send("CloseShift", new
+        {
+            id = 999
+        }));
 
         using (Assert.Multiple())
         {
@@ -323,7 +433,10 @@ public class CommandPipelineTests
         await using var host = await CommandHost.Start("CommandRowAllowedWithReasons");
         var early = await ShiftId(host, "Early");
 
-        var receipts = await host.Send("CloseShift", new {id = early});
+        var receipts = await host.Send("CloseShift", new
+        {
+            id = early
+        });
 
         await Assert.That(receipts[^1].Status).IsEqualTo(CommandStatus.Completed);
     }
@@ -335,7 +448,11 @@ public class CommandPipelineTests
     {
         await using var host = await CommandHost.Start("CommandPayloadRefused");
 
-        var exception = await Assert.ThrowsExactlyAsync<ScryPermissionException>(() => host.Send("CreateShift", new {name = "Early", day = "2026-03-05"}));
+        var exception = await Assert.ThrowsExactlyAsync<ScryPermissionException>(() => host.Send("CreateShift", new
+        {
+            name = "Early",
+            day = "2026-03-05"
+        }));
 
         using (Assert.Multiple())
         {
@@ -351,7 +468,11 @@ public class CommandPipelineTests
     {
         await using var host = await CommandHost.Start("CommandPayloadAllowed");
 
-        var receipts = await host.Send("CreateShift", new {name = "Night", day = "2026-03-05"});
+        var receipts = await host.Send("CreateShift", new
+        {
+            name = "Night",
+            day = "2026-03-05"
+        });
 
         await Assert.That(receipts[^1].Status).IsEqualTo(CommandStatus.Completed);
     }
@@ -366,9 +487,18 @@ public class CommandPipelineTests
         var early = await ShiftId(host, "Early");
         var late = await AddShift(host, "Late");
 
-        await Assert.ThrowsExactlyAsync<ScryCommandNotFoundException>(() => host.Send("CloseShift", new {id = 999}));
-        await Assert.ThrowsExactlyAsync<ScryCommandRefusedException>(() => host.Send("CloseShift", new {id = late}));
-        await host.Send("CloseShift", new {id = early});
+        await Assert.ThrowsExactlyAsync<ScryCommandNotFoundException>(() => host.Send("CloseShift", new
+        {
+            id = 999
+        }));
+        await Assert.ThrowsExactlyAsync<ScryCommandRefusedException>(() => host.Send("CloseShift", new
+        {
+            id = late
+        }));
+        await host.Send("CloseShift", new
+        {
+            id = early
+        });
 
         await Assert.That(seen.Ids).IsEquivalentTo([early], CollectionOrdering.Matching);
     }
@@ -381,10 +511,16 @@ public class CommandPipelineTests
             "CommandPayloadAfterCaller",
             register: _ => _
                 .AddSingleton<PayloadsSeen>()
-                .AddSingleton(new CommandGate {Open = false}));
+                .AddSingleton(new CommandGate
+                {
+                    Open = false
+                }));
         var early = await ShiftId(host, "Early");
 
-        await Assert.ThrowsExactlyAsync<ScryPermissionException>(() => host.Send("CloseShift", new {id = early}));
+        await Assert.ThrowsExactlyAsync<ScryPermissionException>(() => host.Send("CloseShift", new
+        {
+            id = early
+        }));
 
         await Assert.That(host.Services.GetRequiredService<PayloadsSeen>().Ids).IsEmpty();
     }
@@ -446,9 +582,15 @@ public class CommandPipelineTests
     {
         await using var host = await CommandHost.Start("CommandDuplicateId");
         var id = Guid.NewGuid();
-        await host.Send("SealContract", new {contractId = 1}, id: id);
+        await host.Send("SealContract", new
+        {
+            contractId = 1
+        }, id: id);
 
-        var exception = await Assert.ThrowsExactlyAsync<ScryValidationException>(() => host.Send("SealContract", new {contractId = 1}, id: id));
+        var exception = await Assert.ThrowsExactlyAsync<ScryValidationException>(() => host.Send("SealContract", new
+        {
+            contractId = 1
+        }, id: id));
 
         await Assert.That(exception!.Message).Contains("has already been sent");
     }
@@ -464,9 +606,15 @@ public class CommandPipelineTests
                 _.CommandSyncWindow = TimeSpan.Zero;
             });
         host.Script.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        await Assert.That((await FirstReceipt(host, "SealContract", new {contractId = 1})).Status).IsEqualTo(CommandStatus.Pending);
+        await Assert.That((await FirstReceipt(host, "SealContract", new
+        {
+            contractId = 1
+        })).Status).IsEqualTo(CommandStatus.Pending);
 
-        var exception = await Assert.ThrowsExactlyAsync<ScryCommandLimitException>(() => FirstReceipt(host, "SealContract", new {contractId = 1}));
+        var exception = await Assert.ThrowsExactlyAsync<ScryCommandLimitException>(() => FirstReceipt(host, "SealContract", new
+        {
+            contractId = 1
+        }));
 
         host.Script.Gate.SetResult();
         await Assert.That(exception!.PerCaller).IsFalse();
@@ -485,9 +633,15 @@ public class CommandPipelineTests
                 _.CommandSyncWindow = TimeSpan.Zero;
             });
         host.Script.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        await FirstReceipt(host, "SealContract", new {contractId = 1}, "alice");
+        await FirstReceipt(host, "SealContract", new
+        {
+            contractId = 1
+        }, "alice");
 
-        var refused = await Assert.ThrowsExactlyAsync<ScryCommandLimitException>(() => FirstReceipt(host, "SealContract", new {contractId = 999}, "alice"));
+        var refused = await Assert.ThrowsExactlyAsync<ScryCommandLimitException>(() => FirstReceipt(host, "SealContract", new
+        {
+            contractId = 999
+        }, "alice"));
 
         host.Script.Gate.SetResult();
         await Assert.That(refused!.PerCaller).IsTrue();
@@ -504,10 +658,19 @@ public class CommandPipelineTests
                 _.CommandSyncWindow = TimeSpan.Zero;
             });
         host.Script.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        await Assert.That((await FirstReceipt(host, "SealContract", new {contractId = 1}, "alice")).Status).IsEqualTo(CommandStatus.Pending);
+        await Assert.That((await FirstReceipt(host, "SealContract", new
+        {
+            contractId = 1
+        }, "alice")).Status).IsEqualTo(CommandStatus.Pending);
 
-        var refused = await Assert.ThrowsExactlyAsync<ScryCommandLimitException>(() => FirstReceipt(host, "SealContract", new {contractId = 1}, "alice"));
-        var other = await FirstReceipt(host, "SealContract", new {contractId = 1}, "bob");
+        var refused = await Assert.ThrowsExactlyAsync<ScryCommandLimitException>(() => FirstReceipt(host, "SealContract", new
+        {
+            contractId = 1
+        }, "alice"));
+        var other = await FirstReceipt(host, "SealContract", new
+        {
+            contractId = 1
+        }, "bob");
 
         host.Script.Gate.SetResult();
         using (Assert.Multiple())
@@ -525,7 +688,10 @@ public class CommandPipelineTests
         await using var host = await CommandHost.Start("CommandReceipt", _ => _.CommandSyncWindow = TimeSpan.Zero);
         host.Script.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var id = Guid.NewGuid();
-        await Assert.That((await FirstReceipt(host, "SealContract", new {contractId = 1}, "alice", id)).Status).IsEqualTo(CommandStatus.Pending);
+        await Assert.That((await FirstReceipt(host, "SealContract", new
+        {
+            contractId = 1
+        }, "alice", id)).Status).IsEqualTo(CommandStatus.Pending);
 
         var stranger = await Assert.ThrowsExactlyAsync<ScryCommandNotFoundException>(() => Receipts(host.Processor.Receipt(id, host.Services, "bob")));
         var unknown = await Assert.ThrowsExactlyAsync<ScryCommandNotFoundException>(() => Receipts(host.Processor.Receipt(Guid.NewGuid(), host.Services, "alice")));
@@ -553,7 +719,11 @@ public class CommandPipelineTests
             await using var reading = host.Database.NewDbContext();
             await using var scope = host.Services.CreateAsyncScope();
             await using var receipts = host.Processor
-                .SendCommand(CommandHost.Request("RenameShift", new {id = 1, name = "Night"}, id), reading, scope.ServiceProvider, new HeaderDictionary(), cancel: leaving.Token)
+                .SendCommand(CommandHost.Request("RenameShift", new
+                {
+                    id = 1,
+                    name = "Night"
+                }, id), reading, scope.ServiceProvider, new HeaderDictionary(), cancel: leaving.Token)
                 .GetAsyncEnumerator(leaving.Token);
             await Assert.That(await receipts.MoveNextAsync()).IsTrue();
             await leaving.CancelAsync();
@@ -583,7 +753,10 @@ public class CommandPipelineTests
         });
 
         // A handler that saves nothing: the notification is the pipeline's, not the interceptor's.
-        await host.Send("SealContract", new {contractId = 1});
+        await host.Send("SealContract", new
+        {
+            contractId = 1
+        });
 
         ScryChange[] snapshot;
         lock (changes)
@@ -608,7 +781,10 @@ public class CommandPipelineTests
             }
         });
 
-        await host.Send("SealContract", new {contractId = 1});
+        await host.Send("SealContract", new
+        {
+            contractId = 1
+        });
 
         ScryChange[] snapshot;
         lock (changes)
@@ -626,7 +802,11 @@ public class CommandPipelineTests
     {
         await using var host = await CommandHost.Start("CommandAudited", _ => _.CommandSyncWindow = TimeSpan.Zero);
         host.Script.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        var sending = host.Send("RenameShift", new {id = 1, name = "Night"});
+        var sending = host.Send("RenameShift", new
+        {
+            id = 1,
+            name = "Night"
+        });
         await WaitFor(() => host.Audited.Count == 1);
 
         host.Script.Gate.SetResult();
@@ -650,7 +830,11 @@ public class CommandPipelineTests
         await using var host = await CommandHost.Start("CommandLeftInWindow");
         host.Script.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         using var leaving = new CancelSource();
-        var sending = host.Send("RenameShift", new {id = 1, name = "Night"}, cancel: leaving.Token);
+        var sending = host.Send("RenameShift", new
+        {
+            id = 1,
+            name = "Night"
+        }, cancel: leaving.Token);
         await WaitFor(() => !host.Script.Seen.IsEmpty);
         await leaving.CancelAsync();
         // Not leaving's token: it is already cancelled, so the wait would throw whatever sending did.
@@ -706,7 +890,11 @@ public class CommandPipelineTests
             _ => _.AddSingleton<IScryAuditor, ThrowingOnFinish>());
         host.Script.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var id = Guid.NewGuid();
-        var sending = host.Send("RenameShift", new {id = 1, name = "Night"}, id: id);
+        var sending = host.Send("RenameShift", new
+        {
+            id = 1,
+            name = "Night"
+        }, id: id);
         await WaitFor(() => !host.Script.Seen.IsEmpty);
 
         host.Script.Gate.SetResult();
@@ -749,7 +937,10 @@ public class CommandPipelineTests
     {
         await using var host = await CommandHost.Start("CommandRefusalAudited");
 
-        await Assert.ThrowsExactlyAsync<ScryCommandNotFoundException>(() => host.Send("SealContract", new {contractId = 999}));
+        await Assert.ThrowsExactlyAsync<ScryCommandNotFoundException>(() => host.Send("SealContract", new
+        {
+            contractId = 999
+        }));
 
         var entry = host.Audited.Single();
         using (Assert.Multiple())
@@ -765,7 +956,13 @@ public class CommandPipelineTests
     {
         await using var host = await CommandHost.Start("CommandCapabilities");
         await using var reading = host.Database.NewDbContext();
-        await using var closed = new ServiceCollection().AddSingleton(new CommandGate {Open = false}).AddSingleton(new Archivist {Allowed = true}).BuildServiceProvider();
+        await using var closed = new ServiceCollection().AddSingleton(new CommandGate
+        {
+            Open = false
+        }).AddSingleton(new Archivist
+        {
+            Allowed = true
+        }).BuildServiceProvider();
 
         var open = host.Processor.Capabilities(reading, host.Services, new HeaderDictionary());
         var shut = host.Processor.Capabilities(reading, closed, new HeaderDictionary());
@@ -786,16 +983,23 @@ public class CommandPipelineTests
     {
         await using var host = await CommandHost.Start("CommandCapabilitiesWhyNot");
         await using var reading = host.Database.NewDbContext();
-        await using var closed = new ServiceCollection().AddSingleton(new CommandGate {Open = false}).AddSingleton(new Archivist {Allowed = true}).BuildServiceProvider();
+        await using var closed = new ServiceCollection().AddSingleton(new CommandGate
+        {
+            Open = false
+        }).AddSingleton(new Archivist
+        {
+            Allowed = true
+        }).BuildServiceProvider();
 
         var shut = host.Processor.Capabilities(reading, closed, new HeaderDictionary());
 
-        await Assert.That(shut.Refused!).IsEquivalentTo(
-            [
-                new CommandRefusal("CloseShift", CloseShiftPolicy.Shut),
-                new CommandRefusal("SealContract", "Not permitted.")
-            ],
-            CollectionOrdering.Matching);
+        await Assert.That(shut.Refused!)
+            .IsEquivalentTo<IReadOnlyList<CommandRefusal>, CommandRefusal>(
+                [
+                    new("CloseShift", CloseShiftPolicy.Shut),
+                    new("SealContract", "Not permitted.")
+                ],
+                CollectionOrdering.Matching);
     }
 
     [Test]
@@ -803,7 +1007,13 @@ public class CommandPipelineTests
     {
         await using var host = await CommandHost.Start("CommandDefaultRefusal", _ => _.DefaultRefusal = "Ask the office.");
         await using var reading = host.Database.NewDbContext();
-        await using var closed = new ServiceCollection().AddSingleton(new CommandGate {Open = false}).AddSingleton(new Archivist {Allowed = true}).BuildServiceProvider();
+        await using var closed = new ServiceCollection().AddSingleton(new CommandGate
+        {
+            Open = false
+        }).AddSingleton(new Archivist
+        {
+            Allowed = true
+        }).BuildServiceProvider();
 
         var shut = host.Processor.Capabilities(reading, closed, new HeaderDictionary());
 
@@ -817,7 +1027,10 @@ public class CommandPipelineTests
 
         var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () =>
         {
-            await foreach (var _ in SharedProcessor.Instance.SendCommand(CommandHost.Request("SealContract", new {contractId = 1}), context))
+            await foreach (var _ in SharedProcessor.Instance.SendCommand(CommandHost.Request("SealContract", new
+                           {
+                               contractId = 1
+                           }), context))
             {
             }
         });
@@ -835,7 +1048,11 @@ public class CommandPipelineTests
         await Assert.That(await answers.MoveNextAsync().AsTask().WaitAsync(patience)).IsTrue();
         await Assert.That(answers.Current).IsEquivalentTo(["Early"], CollectionOrdering.Matching);
 
-        await host.Send("RenameShift", new {id = 1, name = "Night"});
+        await host.Send("RenameShift", new
+        {
+            id = 1,
+            name = "Night"
+        });
 
         await Assert.That(await answers.MoveNextAsync().AsTask().WaitAsync(patience)).IsTrue();
         await Assert.That(answers.Current).IsEquivalentTo(["Night"], CollectionOrdering.Matching);
@@ -851,7 +1068,11 @@ public class CommandPipelineTests
         await using var answers = LiveShiftNames(host).GetAsyncEnumerator();
         await Assert.That(await answers.MoveNextAsync().AsTask().WaitAsync(patience)).IsTrue();
 
-        await host.Send("RenameShift", new {id = 1, name = "Night"});
+        await host.Send("RenameShift", new
+        {
+            id = 1,
+            name = "Night"
+        });
 
         await Assert.That(await answers.MoveNextAsync().AsTask().WaitAsync(patience)).IsTrue();
         await Assert.That(answers.Current).IsEquivalentTo(["Night"], CollectionOrdering.Matching);
@@ -897,14 +1118,20 @@ public class CommandPipelineTests
         var dispatcher = host.Services.GetRequiredService<ClaimsEverything>();
         dispatcher.Processor = host.Processor;
 
-        var receipt = (await host.Send("SealContract", new {contractId = 1}, caller: "alice")).Single();
+        var receipt = (await host.Send("SealContract", new
+        {
+            contractId = 1
+        }, caller: "alice")).Single();
 
         using (Assert.Multiple())
         {
             await Assert.That(receipt.Status).IsEqualTo(CommandStatus.Completed);
             await Assert.That(host.Script.Seen).IsEmpty();
             await Assert.That(dispatcher.Envelopes.Single().Caller).IsEqualTo("alice");
-            await Assert.That(dispatcher.Envelopes.Single().Keys).IsEquivalentTo(new object[] {1}, CollectionOrdering.Matching);
+            await Assert.That(dispatcher.Envelopes.Single().Keys).IsEquivalentTo(new object[]
+            {
+                1
+            }, CollectionOrdering.Matching);
             await Assert.That(((Seal) dispatcher.Envelopes.Single().Command).ContractId).IsEqualTo(1);
         }
     }
@@ -922,7 +1149,10 @@ public class CommandPipelineTests
 
     static async IAsyncEnumerable<IReadOnlyList<string>> Names(ScryClient client)
     {
-        await foreach (var rows in client.Source<Shift>("Shift", ["Name"]).OrderBy(_ => _.Id).Select(_ => new {_.Name}).Live())
+        await foreach (var rows in client.Source<Shift>("Shift", ["Name"]).OrderBy(_ => _.Id).Select(_ => new
+                       {
+                           _.Name
+                       }).Live())
         {
             yield return [.. rows.Select(_ => _.Name)];
         }

@@ -221,7 +221,7 @@ public class MaskTests
             .Select(_ => new
             {
                 _.Name,
-                Count = _.Timesheets.Count,
+                _.Timesheets.Count,
                 Hours = _.Timesheets.Sum(_ => _.Hours),
                 Billed = _.Timesheets.Select(_ => _.Hours).ToList()
             })

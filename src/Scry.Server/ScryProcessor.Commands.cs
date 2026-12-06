@@ -229,10 +229,10 @@ public sealed partial class ScryProcessor
             {
                 var decision = command switch
                 {
-                    {Available: false} => new CallerDecision(false, null),
-                    {ReadOnly: not null} when readOnly is not null => new CallerDecision(false, readOnly),
+                    {Available: false} => new(false, null),
+                    {ReadOnly: not null} when readOnly is not null => new(false, readOnly),
                     {Policy: { } policy} => CommandPolicy.Caller(policy, command.ClrType, context),
-                    _ => new CallerDecision(true, null)
+                    _ => new(true, null)
                 };
                 decided.Add((command.Name, decision));
             }

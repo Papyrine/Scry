@@ -1,7 +1,6 @@
 // Linked into Scry.Server and Scry.Describe, so the server's description of an enum and the one written
 // at build time from the model's metadata order its values by one rule.
 
-using System.Globalization;
 
 /// <summary>
 /// The order an enum's values are described in: by value read as unsigned, as <c>Enum.GetNames</c>

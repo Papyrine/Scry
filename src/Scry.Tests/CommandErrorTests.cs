@@ -248,7 +248,7 @@ public class CommandErrorTests
         errors.ThrowIfAny();
         errors.Add(_ => _.Day, "Not that day.");
         var exception = await Assert.That(() => errors.ThrowIfAny()).ThrowsExactly<ScryCommandException>();
-        await Assert.That(exception!.Errors.Single()).IsEqualTo(new CommandError("Not that day.") {Member = "Day"});
+        await Assert.That(exception!.Errors.Single()).IsEqualTo(new("Not that day.") {Member = "Day"});
     }
 
     [Test]

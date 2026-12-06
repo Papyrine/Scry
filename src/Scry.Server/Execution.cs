@@ -34,7 +34,7 @@ static class Execution
         await provider.ExecuteAsync<Task<T>>(call, cancel);
 
     /// <summary>Reads every row of the query a call over <paramref name="query"/> describes.</summary>
-    public static object? ReadRows(IQueryable query, MethodCallExpression call)
+    public static object ReadRows(IQueryable query, MethodCallExpression call)
     {
         var list = new List<object?>();
         foreach (var row in QueryComposition.Compose(query, call))

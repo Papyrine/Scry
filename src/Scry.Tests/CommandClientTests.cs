@@ -338,7 +338,7 @@ public class CommandClientTests
         using (Assert.Multiple())
         {
             await Assert.That(outcome.Error).IsEqualTo("Not renamed.");
-            await Assert.That(outcome.Errors.Single()).IsEqualTo(new CommandError("Taken.") {Member = "Name"});
+            await Assert.That(outcome.Errors.Single()).IsEqualTo(new("Taken.") {Member = "Name"});
         }
     }
 
@@ -481,14 +481,17 @@ public class CommandClientTests
         await using var held = new HeldReceipts();
         var stub = new CommandStub(held.Step());
         var client = stub.Client();
-        using var stopping = new CancelSource();
+        // The token is the sender's, and ends with the sending: nothing after the cancel can use it.
+        using (var stopping = new CancelSource())
+        {
+            var sending = client.SendCommandAsync(Rename, stopping.Token);
+            await Until(() => stub.Requests.Count == 1);
+            await stopping.CancelAsync();
 
-        var sending = client.SendCommandAsync(Rename, stopping.Token);
-        await Until(() => stub.Requests.Count == 1);
-        await stopping.CancelAsync();
+            var exception = await Assert.ThrowsAsync<OperationCanceledException>(() => sending);
+            await Assert.That(exception!.CancellationToken).IsEqualTo(stopping.Token);
+        }
 
-        var exception = await Assert.ThrowsAsync<OperationCanceledException>(() => sending);
-        await Assert.That(exception!.CancellationToken).IsEqualTo(stopping.Token);
         var listed = client.PendingWork.Items.Single();
 
         await held.Send(CommandStub.Result(CommandStatus.Completed));
@@ -504,12 +507,15 @@ public class CommandClientTests
         await using var held = new HeldReceipts();
         var stub = new CommandStub(held.Step());
         var client = stub.Client();
-        using var stopping = new CancelSource();
+        // The token is the sender's, and ends with the sending: nothing after the cancel can use it.
+        using (var stopping = new CancelSource())
+        {
+            var sending = client.SendCommandAsync(Rename, stopping.Token);
+            await Until(() => stub.Requests.Count == 1);
+            await stopping.CancelAsync();
+            await Assert.ThrowsAsync<OperationCanceledException>(() => sending);
+        }
 
-        var sending = client.SendCommandAsync(Rename, stopping.Token);
-        await Until(() => stub.Requests.Count == 1);
-        await stopping.CancelAsync();
-        await Assert.ThrowsAsync<OperationCanceledException>(() => sending);
         var listed = client.PendingWork.Items.Single();
 
         await held.Send(CommandStub.Error(ScryErrorCode.CommandLimit, "Too many commands."));
@@ -529,12 +535,15 @@ public class CommandClientTests
         var held = new HeldReceipts();
         var stub = new CommandStub(held.Step());
         var client = stub.Client();
-        using var stopping = new CancelSource();
+        // The token is the sender's, and ends with the sending: nothing after the cancel can use it.
+        using (var stopping = new CancelSource())
+        {
+            var sending = client.SendCommandAsync(Rename, stopping.Token);
+            await Until(() => stub.Requests.Count == 1);
+            await stopping.CancelAsync();
+            await Assert.ThrowsAsync<OperationCanceledException>(() => sending);
+        }
 
-        var sending = client.SendCommandAsync(Rename, stopping.Token);
-        await Until(() => stub.Requests.Count == 1);
-        await stopping.CancelAsync();
-        await Assert.ThrowsAsync<OperationCanceledException>(() => sending);
         var listed = client.PendingWork.Items.Single();
 
         await held.DisposeAsync();

@@ -858,7 +858,6 @@ public sealed class CommandGate
 /// </summary>
 public sealed class RotaFreeze
 {
-    string? reason;
     int reads;
 
     public string? Reason
@@ -866,9 +865,9 @@ public sealed class RotaFreeze
         get
         {
             Interlocked.Increment(ref reads);
-            return reason;
+            return field;
         }
-        set => reason = value;
+        set;
     }
 
     public int Reads => Volatile.Read(ref reads);

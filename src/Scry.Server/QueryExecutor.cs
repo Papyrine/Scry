@@ -1413,9 +1413,9 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
             var reason = CapabilityContext.InlineReason(reasons, parameter, builder.ReasonValue);
             var marked = Expression.Condition(
                 CapabilityContext.Inline(rows.Rows, parameter),
-                CapabilityContext.Fixed(AllowedMark),
+                CapabilityContext.Fixed(allowedMark),
                 Expression.Add(
-                    CapabilityContext.Fixed(RefusedMark),
+                    CapabilityContext.Fixed(refusedMark),
                     reason,
                     typeof(string).GetMethod(nameof(string.Concat), [typeof(string), typeof(string)])));
             query = ApplySelectTyped(query, Expression.Lambda(marked, parameter));
@@ -1424,8 +1424,8 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
             return read switch
             {
                 null => CommandTarget.NotFound,
-                AllowedMark => CommandTarget.Allowed,
-                _ => new(Found: true, Reason: read[RefusedMark.Length..])
+                allowedMark => CommandTarget.Allowed,
+                _ => new(Found: true, Reason: read[refusedMark.Length..])
             };
         }
 
@@ -1445,8 +1445,8 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         return CommandTarget.NotFound;
     }
 
-    const string AllowedMark = "+";
-    const string RefusedMark = "-";
+    const string allowedMark = "+";
+    const string refusedMark = "-";
 
     /// <summary>
     /// Translates a command policy's row condition over its target once, without running it — what
