@@ -16,6 +16,7 @@ public sealed class ScryPermissionException(string message) :
     /// <summary>The message a denied query carries, on either side of the wire.</summary>
     public const string DeniedMessage = "The query was denied by a server policy.";
 
-    /// <summary>The message a command denied outright carries — the caller may not send it at all.</summary>
+    /// <summary>What a command denied outright carried before a refusal with no reason read as the server's <c>ScryOptions.DefaultRefusal</c>.</summary>
+    [Obsolete("A command denied outright now carries its policy's reason, or ScryOptions.DefaultRefusal where it gave none. Compare a refusal by its ScryErrorCode, not its message.")]
     public const string CommandDeniedMessage = "The command was denied by a server policy.";
 }

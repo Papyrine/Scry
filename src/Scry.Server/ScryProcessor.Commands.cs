@@ -1,5 +1,3 @@
-using Microsoft.Extensions.Hosting;
-
 namespace Scry;
 
 public sealed partial class ScryProcessor
@@ -40,8 +38,11 @@ public sealed partial class ScryProcessor
     /// <remarks>
     /// Everything a command can be refused for throws from the first <c>MoveNextAsync</c>, before anything
     /// is dispatched — a malformed payload or unknown command as <see cref="ScryValidationException"/>, a
+    /// server its <see cref="IReadOnlyPolicy"/> says is read-only as <see cref="ScryReadOnlyException"/>, a
     /// caller the policy refuses outright as <see cref="ScryPermissionException"/>, a target that is not
-    /// there for the caller as <see cref="ScryCommandNotFoundException"/>, one command too many as
+    /// there for the caller as <see cref="ScryCommandNotFoundException"/>, a target the caller can read
+    /// and a policy that says why refuses as <see cref="ScryCommandRefusedException"/>, a payload an
+    /// <see cref="ICommandPayloadPolicy{TCommand}"/> refuses as <see cref="ScryPermissionException"/>, one command too many as
     /// <see cref="ScryCommandLimitException"/> — so a transport can answer each with a status.
     /// </remarks>
     public async IAsyncEnumerable<CommandReceipt> SendCommand(
@@ -61,7 +62,22 @@ public sealed partial class ScryProcessor
         }
         catch (Exception exception)
         {
-            Refused(request, exception, started, activity, services);
+            // A refusal that shows values of its row was put on record before it is told, as an answer
+            // is: released once the auditors have had it, and withdrawn where one failed.
+            var recorded = (exception as ScryCommandRefusedException)?.Disclosure;
+            try
+            {
+                Refused(request, exception, started, activity, services);
+                recorded?.Released();
+            }
+            finally
+            {
+                if (recorded is not null)
+                {
+                    await recorded.DisposeAsync();
+                }
+            }
+
             throw;
         }
 
@@ -178,19 +194,64 @@ public sealed partial class ScryProcessor
     /// </summary>
     public CommandCapabilities Capabilities(DbContext data, IServiceProvider services, IHeaderDictionary requestHeaders, string? caller)
     {
-        // Commands off: nothing is served, so there is nothing to send.
-        if (options.MaxPendingCommands <= 0)
+        // Commands off and no capability: nothing to decide.
+        var servesCommands = options.MaxPendingCommands > 0;
+        if (!servesCommands &&
+            !schema.Capabilities.Any())
         {
             return CommandCapabilities.Create([], schema.Stamp);
         }
 
         var context = new ScryPolicyContext(services, data, requestHeaders, new HeaderDictionary());
-        var allowed = schema.Commands
-            .Where(_ => _.Available &&
-                        (_.Policy is null || CommandPolicy.Allow(_.Policy, _.ClrType, context)))
-            .Select(_ => _.Name)
-            .ToList();
-        var capabilities = CommandCapabilities.Create(allowed, schema.Stamp);
+        var decided = new List<(string Name, CallerDecision Decision)>();
+
+        // Commands off: none is served, so none is listed, sendable or refused — and there is nothing for
+        // the server to be read-only about.
+        string? readOnly = null;
+        if (servesCommands)
+        {
+            // Asked once, as a query asks it: one answer for every command it decides.
+            if (options.ReadOnlyPolicy is { } gate)
+            {
+                readOnly = ReadOnlyPolicy.Reason(gate, context);
+            }
+
+            foreach (var command in schema.Commands)
+            {
+                var decision = command switch
+                {
+                    {Available: false} => new CallerDecision(false, null),
+                    {ReadOnly: not null} when readOnly is not null => new CallerDecision(false, readOnly),
+                    {Policy: { } policy} => CommandPolicy.Caller(policy, command.ClrType, context),
+                    _ => new CallerDecision(true, null)
+                };
+                decided.Add((command.Name, decision));
+            }
+        }
+
+        // A capability is decided whether commands are on or not: it sends nothing.
+        foreach (var capability in schema.Capabilities)
+        {
+            decided.Add((capability.Name, CapabilityPolicy.Caller(capability.Policy, capability.ClrType, context)));
+        }
+
+        var allowed = new List<string>();
+        var refused = new List<CommandRefusal>();
+
+        // One list in name order: a capability and a command share one set of names.
+        foreach (var (name, decision) in decided.OrderBy(_ => _.Name, StringComparer.Ordinal))
+        {
+            if (decision.Allowed)
+            {
+                allowed.Add(name);
+            }
+            else
+            {
+                refused.Add(new(name, Shown(decision.Reason ?? options.DefaultRefusal)));
+            }
+        }
+
+        var capabilities = CommandCapabilities.Create(allowed, schema.Stamp, refused, readOnly);
         if (disclosure is null)
         {
             return capabilities;
@@ -287,18 +348,44 @@ public sealed partial class ScryProcessor
     public bool FailCommand(Guid id, string message) =>
         Fail(id, message, failure: null);
 
-    bool Fail(Guid id, string message, Exception? failure)
-    {
-        var shown = message.Length <= ScryCommandException.MaxMessageLength
-            ? message
-            : string.Concat(message.AsSpan(0, ScryCommandException.MaxMessageLength), "…");
-        return tracker.Finish(
+    bool Fail(Guid id, string message, Exception? failure, IReadOnlyList<CommandError>? errors = null) =>
+        tracker.Finish(
             id,
             CommandReceipt.Create(id, CommandStatus.Failed) with
             {
-                Error = shown
+                Error = Shown(message),
+                Errors = errors
             },
             failure) is not null;
+
+    // A handler's own failure, with its errors where it gave some. One naming a member the sender never
+    // set is a mistake in the handler, answered as any other mistake is: with the fixed message, the real
+    // reason kept for the audit trail.
+    void FailWith(CommandMeta meta, Guid id, ScryCommandException exception)
+    {
+        IReadOnlyList<CommandError>? errors;
+        try
+        {
+            errors = CommandErrors.Checked(meta, exception.Errors, $"The handler of '{meta.Name}'");
+        }
+        catch (InvalidOperationException mistake)
+        {
+            Fail(id, "Command execution failed.", new InvalidOperationException(mistake.Message, exception));
+            return;
+        }
+
+        Fail(id, exception.Message, exception, errors);
+    }
+
+    // A message a client is shown, cut to the length a client is shown.
+    static string Shown(string message)
+    {
+        if (message.Length <= ScryCommandException.MaxMessageLength)
+        {
+            return message;
+        }
+
+        return string.Concat(message.AsSpan(0, ScryCommandException.MaxMessageLength), "…");
     }
 
     // Everything before a command is in flight: read, bound, authorized, its target found, accepted and
@@ -334,16 +421,27 @@ public sealed partial class ScryProcessor
                 throw new ScryValidationException($"Command '{meta.Name}' is not available on this server.");
             }
 
+            // A server that takes no commands right now says so to every caller alike, before anything
+            // about the caller or the command is asked: nothing is told but what everyone is told.
+            var context = new ScryPolicyContext(services, data, requestHeaders, new HeaderDictionary());
+            if (meta.ReadOnly is { } gate &&
+                ReadOnlyPolicy.Reason(gate, context) is { } readOnly)
+            {
+                throw new ScryReadOnlyException(readOnly);
+            }
+
             tracker.EnsureRoom(caller);
 
             // The policy is asked before the payload is read, as it says it is: a caller it refuses is
             // told so and nothing else — not what the binder would have made of its payload, which a
             // denied caller has no business learning, and which would cost a bind per attempt.
-            var context = new ScryPolicyContext(services, data, requestHeaders, new HeaderDictionary());
             if (meta.Policy is { } policy &&
-                !CommandPolicy.Allow(policy, meta.ClrType, context))
+                CommandPolicy.Caller(policy, meta.ClrType, context) is {Allowed: false} refused)
             {
-                throw new ScryPermissionException(ScryPermissionException.CommandDeniedMessage);
+                // A reason is about the caller, written by the host: told as written. A plain policy
+                // gives none, so it is told the server's default, as WhyNot{Command} and the
+                // capabilities read already said it.
+                throw new ScryPermissionException(Shown(refused.Reason ?? options.DefaultRefusal));
             }
 
             var command = binder.Bind(meta, request.Payload);
@@ -351,19 +449,59 @@ public sealed partial class ScryProcessor
             if (meta.Target is not null)
             {
                 var values = meta.TargetKeys.Select(_ => _.Payload.GetValue(command)).ToList();
-                var rows = meta.Policy is { } rowsPolicy ? CommandPolicy.Rows(rowsPolicy, meta.ClrType, context) : null;
+                RowDecision? rows;
+                if (meta.Policy is { } rowsPolicy)
+                {
+                    rows = CommandPolicy.RowsAndReasons(rowsPolicy, meta.ClrType, context);
+                }
+                else
+                {
+                    rows = null;
+                }
                 var scope = new CallScope(services, requestHeaders, new HeaderDictionary());
 
-                // One query and one answer: a row that is not there, one a policy hides, and one the
-                // command's own policy denies are all the same not-found, so a caller probing keys learns
-                // nothing about rows it may not see.
-                if (values.Any(_ => _ is null) ||
-                    !await executor.CommandTargetExistsAsync(meta, values!, rows, data, scope, cancel))
+                // One query and one answer: a row that is not there, one a policy hides, and one a plain
+                // command policy denies are all the same not-found, so a caller probing keys learns
+                // nothing about rows it may not see. A policy that says why is told only about a row the
+                // caller can read, which its reason tells nothing new about.
+                var target = values.Any(_ => _ is null)
+                    ? CommandTarget.NotFound
+                    : await executor.CommandTargetAsync(meta, values!, rows, data, scope, cancel);
+                if (!target.Found)
                 {
                     throw new ScryCommandNotFoundException(ScryCommandNotFoundException.TargetMessage);
                 }
 
+                if (target.Reason is { } reason)
+                {
+                    var shown = Shown(reason);
+                    throw new ScryCommandRefusedException(shown)
+                    {
+                        Disclosure = await DiscloseRefusal(request, meta, rows!, values, shown, caller, data, services, cancel)
+                    };
+                }
+
                 keys = values!;
+            }
+
+            // What the command carries is decided last, here at the edge where the caller's identity is:
+            // a target that is not there, or one the caller may not act on, was refused above, so a payload
+            // rule never sees one, and nothing is accepted until it has answered.
+            if (meta.Policy is { } payloadPolicy &&
+                await CommandPolicy.Payload(payloadPolicy, meta.ClrType, command, context, cancel) is { } payloadReason)
+            {
+                throw new ScryPermissionException(Shown(payloadReason));
+            }
+
+            // Whether what it carries is valid, asked once the caller may send it at all: so a validator
+            // reading the database never tells a refused caller whether a name is taken.
+            if (meta.Validators.Count > 0 &&
+                await CommandValidation.Run(meta, command, context, cancel) is { } invalid)
+            {
+                throw new ScryValidationException(CommandErrors.Refusal(meta, invalid))
+                {
+                    Errors = invalid
+                };
             }
 
             var record = tracker.Accept(request, meta, caller);
@@ -391,8 +529,11 @@ public sealed partial class ScryProcessor
 
             return record;
         }
+        // A payload that broke the command's own rules is what a person typed, not what the client was
+        // generated against: told as the errors it is.
         catch (ScryValidationException exception)
-            when (drifted)
+            when (drifted &&
+                  exception.Errors is null)
         {
             throw new ScryValidationException($"{exception.Message} The request's schema stamp does not match this server's model, so the client was generated against a different model surface — regenerate the client.")
             {
@@ -486,7 +627,7 @@ public sealed partial class ScryProcessor
         }
         catch (ScryCommandException exception)
         {
-            Fail(envelope.Id, exception.Message, exception);
+            FailWith(meta, envelope.Id, exception);
         }
         catch (OperationCanceledException exception)
             when (stopping.IsCancellationRequested)
@@ -570,6 +711,8 @@ public sealed partial class ScryProcessor
             ScryValidationException => ("rejected", ScryQueryOutcome.Rejected),
             ScryPermissionException => ("denied", ScryQueryOutcome.Denied),
             ScryCommandNotFoundException => ("not_found", ScryQueryOutcome.Rejected),
+            ScryCommandRefusedException => ("refused", ScryQueryOutcome.Denied),
+            ScryReadOnlyException => ("read_only", ScryQueryOutcome.Denied),
             ScryCommandLimitException => ("limited", ScryQueryOutcome.Rejected),
             OperationCanceledException => ("canceled", ScryQueryOutcome.Canceled),
             _ => ("failed", ScryQueryOutcome.Failed)
@@ -668,21 +811,59 @@ public sealed partial class ScryProcessor
     public void ProbeCommandPolicies(DbContext data, IServiceProvider services)
     {
         var context = new ScryPolicyContext(services, data);
+
+        // What a reason showing a value of its row reads it through, so a member no query may read
+        // fails the deployment too. No mask is asked: a masked value is read as hidden, which translates
+        // as the shown one does.
+        var reasons = new ExpressionBuilder(schema, options);
         foreach (var command in schema.Commands)
         {
             if (command is not {Available: true, Policy: { } policy, PolicyRows: not null} ||
-                CommandPolicy.Rows(policy, command.ClrType, context) is not { } rows)
+                CommandPolicy.RowsAndReasons(policy, command.ClrType, context) is not { } rows)
             {
                 continue;
             }
 
+            Showable(reasons, command.Target!, rows, $"Command policy '{policy.Name}' answers '{command.Name}'");
             try
             {
-                QueryExecutor.ProbeCommandRows(command, rows, data, services);
+                QueryExecutor.ProbeCommandRows(command.Target!, rows, data, services, reasons.ReasonValue);
             }
             catch (Exception exception)
             {
                 throw new($"Command policy '{policy.Name}' answers '{command.Name}' with rows EF cannot translate: {exception.Message}", exception);
+            }
+        }
+
+        foreach (var capability in schema.Capabilities)
+        {
+            if (capability is not {Target: { } target, PolicyRows: not null} ||
+                CapabilityPolicy.RowsAndReasons(capability.Policy, capability.ClrType, context) is not { } rows)
+            {
+                continue;
+            }
+
+            Showable(reasons, target, rows, $"Capability policy '{capability.Policy.Name}' answers '{capability.Name}'");
+            try
+            {
+                QueryExecutor.ProbeCommandRows(target, rows, data, services, reasons.ReasonValue);
+            }
+            catch (Exception exception)
+            {
+                throw new($"Capability policy '{capability.Policy.Name}' answers '{capability.Name}' with rows EF cannot translate: {exception.Message}", exception);
+            }
+        }
+    }
+
+    // Every member of the row a policy's reasons show is one a query of the row may read: checked
+    // before translating, so the deployment is told which member, not that EF failed.
+    static void Showable(ExpressionBuilder reasons, ScrySource target, RowDecision rows, string policy)
+    {
+        foreach (var read in rows.Reads)
+        {
+            if (reasons.ReasonMember(target.ClrType, read) is null)
+            {
+                throw new($"{policy} with a refusal that cannot be shown. {reasons.Unshowable(target.ClrType, read)}");
             }
         }
     }

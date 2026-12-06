@@ -11,7 +11,8 @@
 /// <c>capabilities</c> decides a capability member for the call; where it is omitted a capability reads
 /// as false, which is the answer that grants nothing. <c>disclosure</c> is told what each member was
 /// read for and which rows a projection reaches, where the disclosure audit is on; where it is off
-/// there is none, and nothing is told.
+/// there is none, and nothing is told. <c>masks</c> decides where each masked member is shown for the
+/// call; where it is omitted a masked member is shown nowhere, the answer that discloses nothing.
 /// </remarks>
 [SuppressMessage("Performance", "CA1822:Mark members as static")]
 sealed class ExpressionBuilder(
@@ -20,7 +21,8 @@ sealed class ExpressionBuilder(
     Func<string, IQueryable>? sources = null,
     NavigationPolicy? navigations = null,
     CapabilityContext? capabilities = null,
-    DisclosurePlanner? disclosure = null)
+    DisclosurePlanner? disclosure = null,
+    MaskContext? masks = null)
 {
     // Says what members are read for from here until Leave is handed what this returns. Build
     // re-enters itself — an aggregate builds a predicate, a projection leaf builds an aggregate — so
@@ -586,23 +588,112 @@ sealed class ExpressionBuilder(
         disclosure?.Leaf(row, meta, member);
         if (member.Kind == MemberKind.Capability)
         {
-            return Capability(member, row);
+            // Returned: a refusal that shows a value of the row hands it back with the row.
+            var outer = Enter(ScryDisclosureFieldUse.Returned);
+            var capability = Capability(member, row);
+            Leave(outer);
+            return capability;
         }
 
-        return Expression.Property(row, member.ClrProperty);
+        var value = Expression.Property(row, member.ClrProperty);
+        if (member.Masked)
+        {
+            return ShownOnly(value, Visible(member, row));
+        }
+
+        return value;
     }
 
-    // A capability's value for the row an expression reads. Without a context to decide it — a context
-    // that cannot ask a policy — it reads as false, which grants nothing.
-    Expression Capability(Member member, Expression owner)
+    // Where a masked member is shown, for the row an expression reads. Without a context to ask its
+    // policy — a context that cannot — it is shown nowhere, which discloses nothing.
+    Expression Visible(Member member, Expression owner)
     {
-        if (capabilities is null)
+        if (masks is null)
         {
             return CapabilityContext.Fixed(false);
         }
 
-        return capabilities.Evaluate(member, owner);
+        return masks.Visible(member, owner);
     }
+
+    // A value read only where it is shown, and as null everywhere else: a value type widened to carry
+    // the null, as one read through a policy is.
+    static Expression ShownOnly(Expression value, Expression shown) =>
+        Masking.ShownOnly(Widened(value), shown);
+
+    // A collection's elements only where it is shown, and none everywhere else. The condition is the
+    // row's, not the element's, so a count of it is zero and a test of it false where it is hidden.
+    static Expression ShownOnly(Expression collection, Type element, Expression shown) =>
+        Expression.Call(
+            QueryComposition.Close(enumerableWhere, element),
+            collection,
+            Expression.Lambda(shown, Expression.Parameter(element, "_")));
+
+    static Expression? Both(Expression? first, Expression? second)
+    {
+        if (first is null)
+        {
+            return second;
+        }
+
+        if (second is null)
+        {
+            return first;
+        }
+
+        return Expression.AndAlso(first, second);
+    }
+
+    // A capability's value for the row an expression reads. Without a context to decide it — a context
+    // that cannot ask a policy — it reads as false, which grants nothing, and its refusal as the default.
+    Expression Capability(Member member, Expression owner)
+    {
+        if (capabilities is null)
+        {
+            if (member.IsRefusal)
+            {
+                return CapabilityContext.Fixed(options.DefaultRefusal);
+            }
+
+            return CapabilityContext.Fixed(false);
+        }
+
+        return capabilities.Evaluate(member, owner, ReasonValue);
+    }
+
+    /// <summary>
+    /// A value of the row a refusal's reason shows, read as a query of that member would read it:
+    /// allow-listed, under its mask, and told to the disclosure audit as read for whatever the refusal
+    /// is read for. A member no query of the row may read is the policy's mistake, not the caller's, so
+    /// it fails the call as the server's own.
+    /// </summary>
+    public Expression ReasonValue(Expression owner, PropertyInfo property)
+    {
+        if (ReasonMember(owner.Type, property) is not { } member)
+        {
+            // Not an InvalidOperationException, which Build reads as the client's expression failing.
+            throw new(Unshowable(owner.Type, property));
+        }
+
+        return BuildMemberAccess(owner, [member.Name]);
+    }
+
+    /// <summary>The member of a row of <paramref name="owner"/> a reason shows, or null where no query of the row may read it.</summary>
+    public Member? ReasonMember(Type owner, PropertyInfo property)
+    {
+        if (schema.TryGetType(owner, out var meta) &&
+            meta.TryGetMember(property.Name, out var member) &&
+            member.Kind == MemberKind.Scalar)
+        {
+            return member;
+        }
+
+        return null;
+    }
+
+    /// <summary>Why a reason may not show <paramref name="property"/> of a row of <paramref name="owner"/>.</summary>
+    public string Unshowable(Type owner, PropertyInfo property) =>
+        $"A refusal reason shows '{property.Name}' of '{schema.WireName(owner)}', which no query of it may read. A reason shows only members of its row that a query of the row could return.";
 
     /// <summary>
     /// Builds a join's result selector <c>(TOuter, TInner) =&gt; object[]</c>, plus the shape describing
@@ -881,7 +972,8 @@ sealed class ExpressionBuilder(
         List<bool>? binary = null,
         bool policied = false,
         List<bool>? leftOut = null,
-        List<IReadOnlyList<string>?>? elements = null)
+        List<IReadOnlyList<string>?>? elements = null,
+        Expression? shown = null)
     {
         foreach (var member in projection.Members)
         {
@@ -892,14 +984,25 @@ sealed class ExpressionBuilder(
                 // vocabulary a predicate is built from, rooted at whatever part of the row this
                 // projection level describes. Under a navigation read through a policy the row it
                 // describes may be absent, so a value-typed leaf is widened to carry that null,
-                // exactly as a flat path through the same navigation is.
+                // exactly as a flat path through the same navigation is. Under a masked navigation
+                // the row is shown only where the mask allows, and every leaf read off it with it.
                 case NodeValue value:
                     var before = LeftOutSeen;
                     var returning = Enter(ScryDisclosureFieldUse.Returned);
                     var leaf = Build(value.Node, root, null);
                     Leave(returning);
                     leftOut?.Add(LeftOutSeen > before);
-                    leaves.Add(policied ? Widened(leaf) : leaf);
+                    if (policied)
+                    {
+                        leaf = Widened(leaf);
+                    }
+
+                    if (shown is not null)
+                    {
+                        leaf = ShownOnly(leaf, shown);
+                    }
+
+                    leaves.Add(leaf);
                     shape.Add(jsonPath);
                     binary?.Add(value.Node is MemberNode memberNode && IsBinaryPath(memberNode.Path, root.Type));
                     elements?.Add(null);
@@ -907,9 +1010,9 @@ sealed class ExpressionBuilder(
 
                 case NestedValue nested:
                     var stepping = Enter(ScryDisclosureFieldUse.Traversed);
-                    var navTarget = BuildMemberAccess(root, nested.Path, out var throughPolicy);
+                    var navTarget = BuildMemberAccess(root, nested.Path, out var throughPolicy, out var throughMask);
                     Leave(stepping);
-                    Flatten(nested.Projection, navTarget, jsonPath, leaves, shape, binary, policied || throughPolicy, leftOut, elements);
+                    Flatten(nested.Projection, navTarget, jsonPath, leaves, shape, binary, policied || throughPolicy, leftOut, elements, Both(shown, throughMask));
                     break;
 
                 // A collection the row holds, returned as a list in the slot: the elements the
@@ -922,7 +1025,7 @@ sealed class ExpressionBuilder(
                     }
 
                     var opening = LeftOutSeen;
-                    leaves.Add(BuildCollection(collection, root, out var names));
+                    leaves.Add(BuildCollection(collection, root, out var names, shown));
                     leftOut?.Add(LeftOutSeen > opening);
                     shape.Add(jsonPath);
                     binary?.Add(false);
@@ -939,9 +1042,10 @@ sealed class ExpressionBuilder(
     /// Rebinds a projected collection onto the <see cref="Enumerable"/> calls EF translates into a
     /// correlated subquery whose rows come back as a list: the collection, narrowed by its predicate,
     /// with each element selected as one value or as one <c>object[]</c> of values, whose member
-    /// names <paramref name="names"/> carries for the writer.
+    /// names <paramref name="names"/> carries for the writer. Under a masked navigation, <paramref name="shown"/>
+    /// is where it is shown, and the collection holds no elements anywhere else.
     /// </summary>
-    Expression BuildCollection(CollectionValue collection, Expression row, out IReadOnlyList<string>? names)
+    Expression BuildCollection(CollectionValue collection, Expression row, out IReadOnlyList<string>? names, Expression? shown = null)
     {
         // The collection's own name is traversed, as a nested object's navigation is: what is returned
         // is read off its elements, below.
@@ -951,6 +1055,15 @@ sealed class ExpressionBuilder(
         var of = disclosure?.LastElement ?? default;
         var element = Schema.CollectionElement(source.Type) ??
                       throw new ScryValidationException($"'{string.Join('.', collection.Path)}' is not a collection.");
+
+        // Read off the row as the column itself, before anything narrows it: a masked collection is
+        // narrowed already, by the path.
+        var column = source is MemberExpression;
+        if (shown is not null)
+        {
+            source = ShownOnly(source, element, shown);
+            column = false;
+        }
 
         if (collection.Predicate is { } filter)
         {
@@ -962,8 +1075,9 @@ sealed class ExpressionBuilder(
 
         // A collection of values returned whole is the column itself: EF projects a primitive
         // collection as it is, where a Select of each element back to itself over one faults in its
-        // shaper.
-        if (collection.Predicate is null &&
+        // shaper. One narrowed by a mask is no longer the column, and is selected as a filtered one is.
+        if (column &&
+            collection.Predicate is null &&
             collection.Projection is null &&
             collection.Selector is ElementNode)
         {
@@ -1517,12 +1631,34 @@ sealed class ExpressionBuilder(
     // off what it returns — a nested projection — and has to widen those the same way.
     Expression BuildMemberAccess(Expression root, IReadOnlyList<string> path, out bool policied)
     {
+        var expression = BuildMemberAccess(root, path, out policied, out var shown);
+
+        // Only a nested projection reads on past the navigation a path ends at, and it holds what it
+        // reads there to the mask itself. The validator lets a navigation end no other path.
+        if (shown is not null)
+        {
+            throw new ScryValidationException($"'{string.Join('.', path)}' passes a masked navigation, and is read only through a nested projection.");
+        }
+
+        return expression;
+    }
+
+    // Also says, for a path ending at a navigation, the condition the row it reaches is shown under
+    // where it passed a masked member: a nested projection holds everything it reads off that row to it.
+    // A path ending anywhere else is returned masked already, and says null.
+    Expression BuildMemberAccess(Expression root, IReadOnlyList<string> path, out bool policied, out Expression? shown)
+    {
         var expression = root;
         var origin = disclosure?.Start(root) ?? default;
 
         // Whether the path stepped into a source whose rows are policy-filtered. Such a step can yield
         // no row where a plain navigation would have yielded one, which is what the widening below is for.
         policied = false;
+
+        // Where everything the path has reached so far is shown: every masked member it stepped onto
+        // holds only where its own policy shows it, and what is read beyond one is read through it.
+        shown = null;
+        Member? last = null;
         for (var index = 0; index < path.Count; index++)
         {
             var segment = path[index];
@@ -1542,6 +1678,7 @@ sealed class ExpressionBuilder(
                 expression = Expression.Property(expression, NullableValue(expression.Type));
             }
 
+            var owner = expression;
             expression = Step(expression, ownerType, member, ref policied);
 
             // Told after the step, so that what follows a navigation is named against the row it
@@ -1550,6 +1687,18 @@ sealed class ExpressionBuilder(
             {
                 origin = disclosure.Step(origin, ownerType, meta, member, expression, index == path.Count - 1);
             }
+
+            if (member.Masked)
+            {
+                var visible = Visible(member, owner);
+                shown = Both(shown, visible);
+                if (disclosure is not null)
+                {
+                    origin = disclosure.Masked(origin, expression, visible);
+                }
+            }
+
+            last = member;
         }
 
         // A policied traversal yields SQL NULL for a row the policy hides, so a non-nullable value read
@@ -1559,7 +1708,28 @@ sealed class ExpressionBuilder(
         {
             var widened = Widened(expression);
             disclosure?.Same(expression, widened);
-            return widened;
+            expression = widened;
+        }
+
+        // Every read of a masked member is of the masked value — a filter, an ordering, a group key, a
+        // fold — so none can say anything a returned value would not. A row reached through one is
+        // handed back as it is, for the nested projection reading on to mask each read it makes.
+        if (shown is not null &&
+            last!.Kind != MemberKind.Navigation)
+        {
+            Expression masked;
+            if (last.Element is { } element)
+            {
+                masked = ShownOnly(expression, element, shown);
+            }
+            else
+            {
+                masked = ShownOnly(expression, shown);
+            }
+
+            disclosure?.Same(expression, masked);
+            expression = masked;
+            shown = null;
         }
 
         return expression;

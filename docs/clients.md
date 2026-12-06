@@ -1,8 +1,8 @@
 # Client hosts
 
-On the client side, Scry is an `HttpClient` and a generated entry point. Nothing in it depends on a browser, a UI framework,
-or a hosting model, so the same LINQ runs from a Blazor WebAssembly page, a WPF or Windows Forms window, a console tool, or a
-background service.
+The Scry client sends LINQ queries over an `HttpClient`, using query types generated from the server's model. Any .NET app
+that can make HTTP requests can use it, so the same query runs in a Blazor WebAssembly page, a WPF or Windows Forms window, a
+console tool, or a background service.
 
 Every client project needs the same things, covered in [Getting started](getting-started.md) and
 [Source generator](source-generator.md):
@@ -21,7 +21,7 @@ against a client generated elsewhere, such as a test project over a client's mod
 that hosts its Blazor client, never imports it, so neither set of names is ambiguous there.
 
 The client's target framework is independent of the model's. A `net11.0-windows` WPF project reads the same `net11.0` model
-DLL as a Blazor project. The framework in that path is the **model's**, not the client's.
+DLL as a Blazor project. The framework folder in the `<ScryModelDll>` path is the **model's**, not the client's.
 
 The rest of this page covers what differs between hosts.
 
@@ -31,8 +31,11 @@ The rest of this page covers what differs between hosts.
 
 ### Without a container
 
-`ScryClient.ForHttp` takes an `HttpClient` and the endpoint passed to [`MapScry`](server.md). A console tool needs nothing
-else:
+`ScryClient.ForHttp` takes an `HttpClient` and an endpoint. The endpoint is the path the server passed to
+[`MapScry`](server.md#mapping-the-endpoint). The sample server calls `app.MapScry("/api/query")`, so the sample clients use
+`"/api/query"`. The `HttpClient` resolves that path against its `BaseAddress`, and the client builds its other routes from
+it, such as `/api/query/batch` for a [batch](batching.md) and `/api/query/subscribe` for a [live query](live-queries.md).
+`AddScryClient`, below, takes the same endpoint. A console tool needs nothing else:
 
 <!-- snippet: consoleClientSetup -->
 <a id='snippet-consoleClientSetup'></a>
@@ -46,13 +49,12 @@ var query = new ScryQuery(ScryClient.ForHttp(http, "/api/query"));
 <sup><a href='/samples/Sample.ConsoleClient/Program.cs#L19-L25' title='Snippet source file'>snippet source</a> | <a href='#snippet-consoleClientSetup' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The generated `ScryQuery` takes a `ScryClient` in its constructor, so no container is needed. This is also how the F# tests
-build a client against an in-process server.
+The generated `ScryQuery` takes a `ScryClient` in its constructor, so no container is needed.
 
 
 ### Through IHttpClientFactory
 
-An app that already has a container should register a named `HttpClient` for Scry. This keeps Scry's base address and any
+An app that uses a container should register a named `HttpClient` for Scry. This keeps Scry's base address and any
 handlers added to it (an auth `DelegatingHandler`, a retry policy, the [304 cache handler](caching.md)) separate from every
 other call the app makes:
 
@@ -87,8 +89,8 @@ there is exactly one, backed by the browser and already pointing at the app's ow
 The public `ScryClient` constructor takes transport delegates, so a client can run against an in-process processor with no
 HTTP at all. See [hosting without HTTP](server.md). Besides the query delegates, it takes three for
 [commands](commands.md): `commandTransport` (sends a command and returns its receipts), `receiptTransport` (requests a
-command's receipts again by its id) and `capabilitiesTransport` (returns which commands the caller may send). Without them,
-sending a command throws a `NotSupportedException` that says what to supply, and `Can` returns `false`.
+command's receipts again by its id) and `capabilitiesTransport` (returns which commands the caller may send and which
+[capabilities](capabilities.md) it has). Without them, sending a command throws a `NotSupportedException` that says what to supply, and `Can` returns `false`.
 
 
 ## Lifetime
@@ -157,7 +159,7 @@ the same request as the C# client. See [TypeScript](typescript.md).
 
 ## The samples
 
-`/samples` contains one server and seven clients for it. Each client runs the same query, and each consumes it
+`/samples` contains the seven clients below. Each client runs the same query, and each consumes it
 [live](live-queries.md#consuming-one) in the way that suits its host:
 
 | Project | Shape | Live | Commands |

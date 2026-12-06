@@ -63,6 +63,7 @@ sealed class CommandHost :
         {
             options.AddPocoSource<Holiday>(_ => Holiday.Seed());
             options.MaxPendingCommands = 100;
+            options.AllowIgnoringQueryFilters();
             options.CommandSyncWindow = TimeSpan.FromSeconds(5);
             options.MaxSubscriptions = 10;
             options.SubscriptionThrottle = TimeSpan.Zero;
@@ -85,10 +86,15 @@ sealed class CommandHost :
         var collection = new ServiceCollection()
             .AddSingleton(script)
             .AddSingleton<RecordingAuditor>()
+            .AddSingleton(new Archivist {Allowed = true})
             .AddSingleton<IScryAuditor>(_ => _.GetRequiredService<RecordingAuditor>())
             .AddScoped(_ => new TestContext(contextOptions))
             .AddScoped<ICommandHandler<Seal>, SealHandler>()
             .AddScoped<ICommandHandler<RenameShift>, RenameShiftHandler>()
+            .AddScoped<ICommandHandler<CloseShift>, CloseShiftHandler>()
+            .AddScoped<ICommandHandler<RestoreNotice>, RestoreNoticeHandler>()
+            .AddScoped<ICommandHandler<ThawRota>, ThawRotaHandler>()
+            .AddScoped<ICommandHandler<SubmitReport>, SubmitReportHandler>()
             .AddScoped<ICommandHandler<CreateShift, ShiftCreated>, CreateShiftHandler>();
         register?.Invoke(collection);
         return new(database, processor, collection.BuildServiceProvider(), script);
@@ -192,6 +198,54 @@ sealed class RenameShiftHandler(CommandScript script, TestContext data) :
         }
 
         data.Shifts.Single(_ => _.Id == command.Id).Name = command.Name;
+    }
+}
+
+sealed class CloseShiftHandler(CommandScript script) :
+    ICommandHandler<CloseShift>
+{
+    public Task Handle(CloseShift command, ScryCommandContext context, Cancel cancel) =>
+        script.Run("CloseShift", context, cancel);
+}
+
+// Brings the notice back, finding it past the filter that hides it, as the command's row was found.
+sealed class RestoreNoticeHandler(CommandScript script, TestContext data) :
+    ICommandHandler<RestoreNotice>
+{
+    public async Task Handle(RestoreNotice command, ScryCommandContext context, Cancel cancel)
+    {
+        await script.Run("RestoreNotice", context, cancel);
+        // begin-snippet: restoreNoticeHandler
+        // Named in full: Scry's IgnoreQueryFilters, for a query a client writes, has the same name.
+        EntityFrameworkQueryableExtensions
+            .IgnoreQueryFilters(data.Notices)
+            .Single(_ => _.Id == command.Id)
+            .Deleted = false;
+        // end-snippet
+    }
+}
+
+sealed class SubmitReportHandler(CommandScript script, TestContext data) :
+    ICommandHandler<SubmitReport>
+{
+    public async Task Handle(SubmitReport command, ScryCommandContext context, Cancel cancel)
+    {
+        await script.Run("SubmitReport", context, cancel);
+        data.Reports.Single(_ => _.Id == command.Id).Submitted = true;
+    }
+}
+
+// Thaws the rota, where the call's services hold one to thaw.
+sealed class ThawRotaHandler(CommandScript script, IServiceProvider services) :
+    ICommandHandler<ThawRota>
+{
+    public async Task Handle(ThawRota command, ScryCommandContext context, Cancel cancel)
+    {
+        await script.Run("ThawRota", context, cancel);
+        if (services.GetService<RotaFreeze>() is { } freeze)
+        {
+            freeze.Reason = null;
+        }
     }
 }
 

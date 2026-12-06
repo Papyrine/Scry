@@ -59,7 +59,12 @@ public class CommandClientTests
         var stub = new CommandStub(CommandStub.Json(CommandStatus.Completed, new {id = 7}));
         var client = stub.Client();
 
-        var outcome = await client.SendCommandAsync<CreateThing, ThingCreated>(new() {Name = "New"});
+        var outcome = await client
+            .SendCommandAsync<CreateThing, ThingCreated>(
+                new()
+                {
+                    Name = "New"
+                });
 
         await Assert.That(outcome.Value.Id).IsEqualTo(7);
         await Assert.That((await outcome.Completion).Value.Id).IsEqualTo(7);
@@ -252,6 +257,138 @@ public class CommandClientTests
         }
     }
 
+    // A row the caller could read, refused with a reason: the screen enabled the button from an answer
+    // that has since moved, so it is a race lost too, and the outcome carries the policy's reason.
+    [Test]
+    public async Task ARowRefusedWithAReasonIsAFailedOutcome()
+    {
+        var stub = new CommandStub(CommandStub.Refusal(HttpStatusCode.Conflict, ScryErrorCode.Refused, "It runs past midnight."));
+        var client = stub.Client();
+
+        var outcome = await client.SendCommandAsync(Rename);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Failed);
+            await Assert.That(outcome.Error).IsEqualTo("It runs past midnight.");
+        }
+    }
+
+    // The server went read-only after the screen enabled the button: a race lost to whoever flipped the
+    // switch, so an outcome carrying the reason, and what every command reads as is asked again.
+    [Test]
+    public async Task AServerGoneReadOnlyIsAFailedOutcomeAndIsAskedAgain()
+    {
+        const string frozen = "The rota is frozen while it is published.";
+        var stub = new CommandStub(CommandStub.Refusal(HttpStatusCode.Conflict, ScryErrorCode.ReadOnly, frozen))
+        {
+            Capabilities = () => CommandStub.CapabilitiesOf([], [new("RenameThing", frozen)], frozen)
+        };
+        var client = stub.Client();
+        var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.CapabilitiesChanged += () => changed.TrySetResult();
+
+        var outcome = await client.SendCommandAsync(Rename);
+        await changed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Failed);
+            await Assert.That(outcome.Error).IsEqualTo(frozen);
+            await Assert.That(client.ReadOnly).IsEqualTo(frozen);
+            await Assert.That(client.WhyNot("RenameThing")).IsEqualTo(frozen);
+        }
+    }
+
+    // What a person typed broke the command's rules: an outcome to show beside the form's fields, not a
+    // refusal for a developer, and nothing ran.
+    [Test]
+    public async Task AnInvalidPayloadIsAFailedOutcomeCarryingItsErrors()
+    {
+        CommandError[] errors =
+        [
+            new("Too long.")
+            {
+                Member = "Name"
+            },
+            new("Pick one.")
+        ];
+        var stub = new CommandStub(CommandStub.Refusal(HttpStatusCode.BadRequest, ScryErrorCode.InvalidPayload, "The payload of command 'RenameThing' is not valid: Too long. Pick one.", errors));
+        var client = stub.Client();
+
+        var outcome = await client.SendCommandAsync(Rename);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Failed);
+            await Assert.That(outcome.Error).IsEqualTo("The payload of command 'RenameThing' is not valid: Too long. Pick one.");
+            await Assert.That(outcome.Errors).IsEquivalentTo(errors, CollectionOrdering.Matching);
+            await Assert.That(client.PendingWork.Items).IsEmpty();
+        }
+    }
+
+    [Test]
+    public async Task AFailedCommandCarriesItsHandlersErrors()
+    {
+        var stub = new CommandStub(CommandStub.Json(CommandStatus.Failed, error: "Not renamed.", errors: [new("Taken.") {Member = "Name"}]));
+        var client = stub.Client();
+
+        var outcome = await client.SendCommandAsync(Rename);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(outcome.Error).IsEqualTo("Not renamed.");
+            await Assert.That(outcome.Errors.Single()).IsEqualTo(new CommandError("Taken.") {Member = "Name"});
+        }
+    }
+
+    [Test]
+    public async Task ACompletedCommandHasNoErrors()
+    {
+        var stub = new CommandStub(CommandStub.Json(CommandStatus.Completed));
+        var client = stub.Client();
+
+        var outcome = await client.SendCommandAsync(Rename);
+
+        await Assert.That(outcome.Errors).IsEmpty();
+    }
+
+    // A caller-wide refusal still throws, and the policy's reason is the exception's message.
+    [Test]
+    public async Task ADenialWithAReasonCarriesIt()
+    {
+        var stub = new CommandStub(CommandStub.Refusal(HttpStatusCode.Forbidden, ScryErrorCode.Forbidden, "Shifts are closed by the rota today."));
+
+        var exception = await Assert.ThrowsExactlyAsync<ScryPermissionException>(() => stub.Client().SendCommandAsync(Rename));
+
+        await Assert.That(exception!.Message).IsEqualTo("Shifts are closed by the rota today.");
+    }
+
+    // Why not is read with what may be sent, and moves with it: null for a command the caller may send,
+    // and for one the server has not answered about yet.
+    [Test]
+    public async Task WhyNotIsReadWithTheCapabilities()
+    {
+        var stub = new CommandStub(CommandStub.Refusal(HttpStatusCode.Forbidden, ScryErrorCode.Forbidden))
+        {
+            Capabilities = () => CommandStub.CapabilitiesOf(["RenameThing"], [new("DeleteThing", "Only the owner may delete it.")])
+        };
+        var client = stub.Client();
+        await client.Ready;
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(client.WhyNot("RenameThing")).IsNull();
+            await Assert.That(client.WhyNot("DeleteThing")).IsEqualTo("Only the owner may delete it.");
+            await Assert.That(client.WhyNot("NoSuchThing")).IsNull();
+        }
+
+        stub.Capabilities = () => CommandStub.CapabilitiesOf([], [new("RenameThing", "Locked."), new("DeleteThing", "Only the owner may delete it.")]);
+        await Assert.ThrowsExactlyAsync<ScryPermissionException>(() => client.SendCommandAsync(Rename));
+
+        await Until(() => client.WhyNot("RenameThing") == "Locked.");
+    }
+
     [Test]
     [Arguments(HttpStatusCode.BadRequest, ScryErrorCode.Validation)]
     [Arguments(HttpStatusCode.BadRequest, ScryErrorCode.WireFormat)]
@@ -427,7 +564,11 @@ public class CommandClientTests
             Reconnect = new Immediately()
         };
 
-        var outcome = await client.SendCommandAsync<CreateThing, ThingCreated>(new() {Name = "New"});
+        var outcome = await client.SendCommandAsync<CreateThing, ThingCreated>(
+            new()
+            {
+                Name = "New"
+            });
 
         using (Assert.Multiple())
         {

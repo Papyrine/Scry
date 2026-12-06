@@ -12,6 +12,7 @@
   -->
   <ItemGroup>
     <PackageReference Include="TUnit" />
+    <PackageReference Include="Verify.TUnit" />
     <PackageReference Include="ProjectDefaults" PrivateAssets="all" />
     <ProjectReference Include="..\Scry.Explorer.Core\Scry.Explorer.Core.csproj" />
     <ProjectReference Include="..\Scry.Client\Scry.Client.csproj" />

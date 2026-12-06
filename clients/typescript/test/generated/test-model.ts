@@ -148,6 +148,27 @@ export interface AssetRow {
   name: string;
 }
 
+/** Board, as a query reads it. */
+export interface BoardQuery {
+  readonly id: scry.Expr<number>;
+  readonly name: scry.Expr<string>;
+  readonly archived: scry.Expr<boolean>;
+  readonly private: scry.Expr<boolean>;
+  readonly notices: scry.Collection<NoticeQuery, NoticeRow>;
+  readonly canPin: scry.Expr<boolean>;
+  readonly whyNotPin: scry.Expr<string | null>;
+}
+
+/** Board, as a row comes back from a query that projects nothing. */
+export interface BoardRow {
+  id: number;
+  name: string;
+  archived: boolean;
+  private: boolean;
+  canPin: boolean;
+  whyNotPin: string | null;
+}
+
 /** Building, as a query reads it. */
 export interface BuildingQuery extends AssetQuery {
   readonly floors: scry.Expr<number>;
@@ -180,6 +201,7 @@ export interface ContractQuery {
   readonly name: scry.Expr<string>;
   readonly document: scry.AttachmentMember;
   readonly canSealContract: scry.Expr<boolean>;
+  readonly whyNotSealContract: scry.Expr<string | null>;
 }
 
 /** Contract, as a row comes back from a query that projects nothing. */
@@ -188,6 +210,7 @@ export interface ContractRow {
   name: string;
   document: scry.Attachment;
   canSealContract: boolean;
+  whyNotSealContract: string | null;
 }
 
 /** Department, as a query reads it. */
@@ -243,6 +266,31 @@ export interface EmployeeRow {
   managerId: number | null;
   departmentId: number;
   avatar: Uint8Array;
+}
+
+/** Engagement, as a query reads it. */
+export interface EngagementQuery {
+  readonly id: scry.Expr<number>;
+  readonly name: scry.Expr<string>;
+  readonly agency: scry.Expr<string>;
+  readonly rate: scry.Expr<scry.Decimal | null>;
+  readonly bankAccount: scry.Expr<string>;
+  readonly departmentId: scry.Expr<number | null>;
+  readonly department: scry.Optional<DepartmentQuery>;
+  readonly timesheets: scry.Collection<TimesheetQuery, TimesheetRow>;
+  readonly allowances: scry.Collection<scry.Expr<string>>;
+  readonly grade: scry.Expr<number | null>;
+}
+
+/** Engagement, as a row comes back from a query that projects nothing. */
+export interface EngagementRow {
+  id: number;
+  name: string;
+  agency: string;
+  rate: scry.Decimal | null;
+  bankAccount: string;
+  departmentId: number | null;
+  grade: number | null;
 }
 
 /** Fleet, as a query reads it. */
@@ -312,6 +360,27 @@ export interface MachineRow {
   id: number;
   name: string;
   fleetId: number;
+}
+
+/** Notice, as a query reads it. */
+export interface NoticeQuery {
+  readonly id: scry.Expr<number>;
+  readonly title: scry.Expr<string>;
+  readonly deleted: scry.Expr<boolean>;
+  readonly boardId: scry.Expr<number | null>;
+  readonly board: scry.Optional<BoardQuery>;
+  readonly canRestoreNotice: scry.Expr<boolean>;
+  readonly whyNotRestoreNotice: scry.Expr<string | null>;
+}
+
+/** Notice, as a row comes back from a query that projects nothing. */
+export interface NoticeRow {
+  id: number;
+  title: string;
+  deleted: boolean;
+  boardId: number | null;
+  canRestoreNotice: boolean;
+  whyNotRestoreNotice: string | null;
 }
 
 /** Order, as a query reads it. */
@@ -419,6 +488,32 @@ export interface RegionSummaryRow {
   total: scry.Decimal;
 }
 
+/** Report, as a query reads it. */
+export interface ReportQuery {
+  readonly id: scry.Expr<number>;
+  readonly title: scry.Expr<string>;
+  readonly scope: scry.Expr<string>;
+  readonly currentState: scry.Expr<string>;
+  readonly outlook: scry.Expr<string>;
+  readonly submitted: scry.Expr<boolean>;
+  readonly reviewer: scry.Expr<string>;
+  readonly canSubmitReport: scry.Expr<boolean>;
+  readonly whyNotSubmitReport: scry.Expr<string | null>;
+}
+
+/** Report, as a row comes back from a query that projects nothing. */
+export interface ReportRow {
+  id: number;
+  title: string;
+  scope: string;
+  currentState: string;
+  outlook: string;
+  submitted: boolean;
+  reviewer: string;
+  canSubmitReport: boolean;
+  whyNotSubmitReport: string | null;
+}
+
 /** SalesRegion, as a query reads it. */
 export interface SalesRegionQuery {
   readonly id: scry.Expr<number>;
@@ -440,7 +535,10 @@ export interface ShiftQuery {
   readonly start: scry.Expr<scry.TimeOnly>;
   readonly stamped: scry.Expr<scry.DateTimeOffset>;
   readonly signature: scry.Expr<Uint8Array>;
+  readonly canCloseShift: scry.Expr<boolean>;
+  readonly whyNotCloseShift: scry.Expr<string | null>;
   readonly canRenameShift: scry.Expr<boolean>;
+  readonly whyNotRenameShift: scry.Expr<string | null>;
 }
 
 /** Shift, as a row comes back from a query that projects nothing. */
@@ -452,7 +550,10 @@ export interface ShiftRow {
   start: scry.TimeOnly;
   stamped: scry.DateTimeOffset;
   signature: Uint8Array;
+  canCloseShift: boolean;
+  whyNotCloseShift: string | null;
   canRenameShift: boolean;
+  whyNotRenameShift: string | null;
 }
 
 /** SignedContract, as a query reads it. */
@@ -500,6 +601,20 @@ export interface TicketRow {
   token: scry.Guid;
 }
 
+/** Timesheet, as a query reads it. */
+export interface TimesheetQuery {
+  readonly id: scry.Expr<number>;
+  readonly engagementId: scry.Expr<number>;
+  readonly hours: scry.Expr<scry.Decimal>;
+}
+
+/** Timesheet, as a row comes back from a query that projects nothing. */
+export interface TimesheetRow {
+  id: number;
+  engagementId: number;
+  hours: scry.Decimal;
+}
+
 /** Vehicle, as a query reads it. */
 export interface VehicleQuery extends AssetQuery {
   readonly wheels: scry.Expr<number>;
@@ -538,17 +653,20 @@ export interface YardRow extends FleetRow {
 export interface Sources {
   readonly announcement: scry.SourceTypes<AnnouncementQuery, AnnouncementRow>;
   readonly asset: scry.SourceTypes<AssetQuery, AssetRow>;
+  readonly board: scry.SourceTypes<BoardQuery, BoardRow>;
   readonly building: scry.SourceTypes<BuildingQuery, BuildingRow>;
   readonly callback: scry.SourceTypes<CallbackQuery, CallbackRow>;
   readonly contract: scry.SourceTypes<ContractQuery, ContractRow>;
   readonly department: scry.SourceTypes<DepartmentQuery, DepartmentRow>;
   readonly departmentHeadcount: scry.SourceTypes<DepartmentHeadcountQuery, DepartmentHeadcountRow>;
   readonly employee: scry.SourceTypes<EmployeeQuery, EmployeeRow>;
+  readonly engagement: scry.SourceTypes<EngagementQuery, EngagementRow>;
   readonly fleet: scry.SourceTypes<FleetQuery, FleetRow>;
   readonly heavyPress: scry.SourceTypes<HeavyPressQuery, HeavyPressRow>;
   readonly holiday: scry.SourceTypes<HolidayQuery, HolidayRow>;
   readonly invoice: scry.SourceTypes<InvoiceQuery, InvoiceRow>;
   readonly machine: scry.SourceTypes<MachineQuery, MachineRow>;
+  readonly notice: scry.SourceTypes<NoticeQuery, NoticeRow>;
   readonly order: scry.SourceTypes<OrderQuery, OrderRow>;
   readonly orderLine: scry.SourceTypes<OrderLineQuery, OrderLineRow>;
   readonly post: scry.SourceTypes<PostQuery, PostRow>;
@@ -557,12 +675,19 @@ export interface Sources {
   readonly region: scry.SourceTypes<SalesRegionQuery, SalesRegionRow>;
   /** @deprecated */
   readonly regionSummary: scry.SourceTypes<RegionSummaryQuery, RegionSummaryRow>;
+  readonly report: scry.SourceTypes<ReportQuery, ReportRow>;
   readonly shift: scry.SourceTypes<ShiftQuery, ShiftRow>;
   readonly signedContract: scry.SourceTypes<SignedContractQuery, SignedContractRow>;
   readonly sitting: scry.SourceTypes<SittingQuery, SittingRow>;
   readonly ticket: scry.SourceTypes<TicketQuery, TicketRow>;
+  readonly timesheet: scry.SourceTypes<TimesheetQuery, TimesheetRow>;
   readonly vehicle: scry.SourceTypes<VehicleQuery, VehicleRow>;
   readonly yard: scry.SourceTypes<YardQuery, YardRow>;
+}
+
+/** What the CloseShift command is sent with. */
+export interface CloseShiftCommand {
+  id: number;
 }
 
 /** What the CreateShift command is sent with. */
@@ -586,17 +711,37 @@ export interface RenameShiftCommand {
   name: string;
 }
 
+/** What the RestoreNotice command is sent with. */
+export interface RestoreNoticeCommand {
+  id: number;
+}
+
 /** What the SealContract command is sent with. */
 export interface SealContractCommand {
   contractId: number;
 }
 
-/** Every command a client may send, by the name it is sent under. */
+/** What the SubmitReport command is sent with. */
+export interface SubmitReportCommand {
+  id: number;
+}
+
+/** What the ThawRota command is sent with. */
+export interface ThawRotaCommand {
+}
+
+/** Every command a client may send, and every capability it reads, by the name it travels under. */
 export interface Commands {
+  readonly closeShift: scry.CommandTypes<CloseShiftCommand, void>;
   readonly createShift: scry.CommandTypes<CreateShiftCommand, ShiftCreated>;
   /** @deprecated Shifts are renamed through the rota. */
   readonly renameShift: scry.CommandTypes<RenameShiftCommand, void>;
+  readonly restoreNotice: scry.CommandTypes<RestoreNoticeCommand, void>;
   readonly sealContract: scry.CommandTypes<SealContractCommand, void>;
+  readonly submitReport: scry.CommandTypes<SubmitReportCommand, void>;
+  readonly thawRota: scry.CommandTypes<ThawRotaCommand, void>;
+  readonly pin: scry.CapabilityType;
+  readonly viewArchive: scry.CapabilityType;
 }
 
 /**
@@ -617,6 +762,11 @@ export const schema = {
       "name": "Asset",
       "kind": "Entity",
       "model": "AssetQueryModel"
+    },
+    "board": {
+      "name": "Board",
+      "kind": "Entity",
+      "model": "BoardQueryModel"
     },
     "building": {
       "name": "Building",
@@ -648,6 +798,11 @@ export const schema = {
       "kind": "Entity",
       "model": "EmployeeQueryModel"
     },
+    "engagement": {
+      "name": "Engagement",
+      "kind": "Entity",
+      "model": "EngagementQueryModel"
+    },
     "fleet": {
       "name": "Fleet",
       "kind": "Entity",
@@ -672,6 +827,11 @@ export const schema = {
       "name": "Machine",
       "kind": "Entity",
       "model": "MachineQueryModel"
+    },
+    "notice": {
+      "name": "Notice",
+      "kind": "Entity",
+      "model": "NoticeQueryModel"
     },
     "order": {
       "name": "Order",
@@ -709,6 +869,11 @@ export const schema = {
       "model": "RegionSummaryQueryModel",
       "obsolete": ""
     },
+    "report": {
+      "name": "Report",
+      "kind": "Entity",
+      "model": "ReportQueryModel"
+    },
     "shift": {
       "name": "Shift",
       "kind": "Entity",
@@ -728,6 +893,11 @@ export const schema = {
       "name": "Ticket",
       "kind": "Entity",
       "model": "TicketQueryModel"
+    },
+    "timesheet": {
+      "name": "Timesheet",
+      "kind": "Entity",
+      "model": "TimesheetQueryModel"
     },
     "vehicle": {
       "name": "Vehicle",
@@ -819,6 +989,87 @@ export const schema = {
         }
       }
     },
+    "BoardQueryModel": {
+      "defaultProjection": [
+        "Id",
+        "Name",
+        "Archived",
+        "Private",
+        "CanPin",
+        "WhyNotPin"
+      ],
+      "members": {
+        "archived": {
+          "name": "Archived",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "bool"
+            },
+            "nullable": false
+          }
+        },
+        "canPin": {
+          "name": "CanPin",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "bool"
+            },
+            "nullable": false
+          },
+          "capability": "Pin"
+        },
+        "id": {
+          "name": "Id",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "int"
+            },
+            "nullable": false
+          }
+        },
+        "name": {
+          "name": "Name",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": false
+          }
+        },
+        "notices": {
+          "name": "Notices",
+          "shape": {
+            "kind": "rows",
+            "model": "NoticeQueryModel"
+          }
+        },
+        "private": {
+          "name": "Private",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "bool"
+            },
+            "nullable": false
+          }
+        },
+        "whyNotPin": {
+          "name": "WhyNotPin",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": true
+          },
+          "capability": "Pin"
+        }
+      }
+    },
     "BuildingQueryModel": {
       "base": "AssetQueryModel",
       "defaultProjection": [
@@ -896,7 +1147,8 @@ export const schema = {
       "defaultProjection": [
         "Id",
         "Name",
-        "CanSealContract"
+        "CanSealContract",
+        "WhyNotSealContract"
       ],
       "members": {
         "canSealContract": {
@@ -936,6 +1188,17 @@ export const schema = {
             },
             "nullable": false
           }
+        },
+        "whyNotSealContract": {
+          "name": "WhyNotSealContract",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": true
+          },
+          "capability": "SealContract"
         }
       }
     },
@@ -1122,6 +1385,113 @@ export const schema = {
           "shape": {
             "kind": "navigation",
             "model": "WorkstationQueryModel"
+          }
+        }
+      }
+    },
+    "EngagementQueryModel": {
+      "defaultProjection": [
+        "Id",
+        "Name",
+        "Agency",
+        "Rate",
+        "BankAccount",
+        "DepartmentId",
+        "Grade"
+      ],
+      "members": {
+        "agency": {
+          "name": "Agency",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": false
+          }
+        },
+        "allowances": {
+          "name": "Allowances",
+          "shape": {
+            "kind": "values",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": false
+          }
+        },
+        "bankAccount": {
+          "name": "BankAccount",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": false
+          }
+        },
+        "department": {
+          "name": "Department",
+          "shape": {
+            "kind": "navigation",
+            "model": "DepartmentQueryModel"
+          }
+        },
+        "departmentId": {
+          "name": "DepartmentId",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "int"
+            },
+            "nullable": true
+          }
+        },
+        "grade": {
+          "name": "Grade",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "int"
+            },
+            "nullable": true
+          }
+        },
+        "id": {
+          "name": "Id",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "int"
+            },
+            "nullable": false
+          }
+        },
+        "name": {
+          "name": "Name",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": false
+          }
+        },
+        "rate": {
+          "name": "Rate",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "decimal"
+            },
+            "nullable": true
+          }
+        },
+        "timesheets": {
+          "name": "Timesheets",
+          "shape": {
+            "kind": "rows",
+            "model": "TimesheetQueryModel"
           }
         }
       }
@@ -1329,6 +1699,87 @@ export const schema = {
             },
             "nullable": false
           }
+        }
+      }
+    },
+    "NoticeQueryModel": {
+      "defaultProjection": [
+        "Id",
+        "Title",
+        "Deleted",
+        "BoardId",
+        "CanRestoreNotice",
+        "WhyNotRestoreNotice"
+      ],
+      "members": {
+        "board": {
+          "name": "Board",
+          "shape": {
+            "kind": "navigation",
+            "model": "BoardQueryModel"
+          }
+        },
+        "boardId": {
+          "name": "BoardId",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "int"
+            },
+            "nullable": true
+          }
+        },
+        "canRestoreNotice": {
+          "name": "CanRestoreNotice",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "bool"
+            },
+            "nullable": false
+          },
+          "capability": "RestoreNotice"
+        },
+        "deleted": {
+          "name": "Deleted",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "bool"
+            },
+            "nullable": false
+          }
+        },
+        "id": {
+          "name": "Id",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "int"
+            },
+            "nullable": false
+          }
+        },
+        "title": {
+          "name": "Title",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": false
+          }
+        },
+        "whyNotRestoreNotice": {
+          "name": "WhyNotRestoreNotice",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": true
+          },
+          "capability": "RestoreNotice"
         }
       }
     },
@@ -1673,6 +2124,113 @@ export const schema = {
         }
       }
     },
+    "ReportQueryModel": {
+      "defaultProjection": [
+        "Id",
+        "Title",
+        "Scope",
+        "CurrentState",
+        "Outlook",
+        "Submitted",
+        "Reviewer",
+        "CanSubmitReport",
+        "WhyNotSubmitReport"
+      ],
+      "members": {
+        "canSubmitReport": {
+          "name": "CanSubmitReport",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "bool"
+            },
+            "nullable": false
+          },
+          "capability": "SubmitReport"
+        },
+        "currentState": {
+          "name": "CurrentState",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": false
+          }
+        },
+        "id": {
+          "name": "Id",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "int"
+            },
+            "nullable": false
+          }
+        },
+        "outlook": {
+          "name": "Outlook",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": false
+          }
+        },
+        "reviewer": {
+          "name": "Reviewer",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": false
+          }
+        },
+        "scope": {
+          "name": "Scope",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": false
+          }
+        },
+        "submitted": {
+          "name": "Submitted",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "bool"
+            },
+            "nullable": false
+          }
+        },
+        "title": {
+          "name": "Title",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": false
+          }
+        },
+        "whyNotSubmitReport": {
+          "name": "WhyNotSubmitReport",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": true
+          },
+          "capability": "SubmitReport"
+        }
+      }
+    },
     "SalesRegionQueryModel": {
       "defaultProjection": [
         "Id",
@@ -1710,9 +2268,23 @@ export const schema = {
         "Start",
         "Stamped",
         "Signature",
-        "CanRenameShift"
+        "CanCloseShift",
+        "WhyNotCloseShift",
+        "CanRenameShift",
+        "WhyNotRenameShift"
       ],
       "members": {
+        "canCloseShift": {
+          "name": "CanCloseShift",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "bool"
+            },
+            "nullable": false
+          },
+          "capability": "CloseShift"
+        },
         "canRenameShift": {
           "name": "CanRenameShift",
           "shape": {
@@ -1793,6 +2365,28 @@ export const schema = {
             },
             "nullable": false
           }
+        },
+        "whyNotCloseShift": {
+          "name": "WhyNotCloseShift",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": true
+          },
+          "capability": "CloseShift"
+        },
+        "whyNotRenameShift": {
+          "name": "WhyNotRenameShift",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": true
+          },
+          "capability": "RenameShift"
         }
       }
     },
@@ -1805,6 +2399,7 @@ export const schema = {
         "Id",
         "Name",
         "CanSealContract",
+        "WhyNotSealContract",
         "Signer"
       ],
       "members": {
@@ -1935,6 +2530,45 @@ export const schema = {
             "kind": "value",
             "value": {
               "scalar": "Guid"
+            },
+            "nullable": false
+          }
+        }
+      }
+    },
+    "TimesheetQueryModel": {
+      "defaultProjection": [
+        "Id",
+        "EngagementId",
+        "Hours"
+      ],
+      "members": {
+        "engagementId": {
+          "name": "EngagementId",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "int"
+            },
+            "nullable": false
+          }
+        },
+        "hours": {
+          "name": "Hours",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "decimal"
+            },
+            "nullable": false
+          }
+        },
+        "id": {
+          "name": "Id",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "int"
             },
             "nullable": false
           }
@@ -2249,6 +2883,25 @@ export const schema = {
     }
   },
   "commands": {
+    "closeShift": {
+      "name": "CloseShift",
+      "target": "Shift",
+      "keys": [
+        "Id"
+      ],
+      "payload": {
+        "id": {
+          "name": "Id",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "int"
+            },
+            "nullable": false
+          }
+        }
+      }
+    },
     "createShift": {
       "name": "CreateShift",
       "payload": {
@@ -2329,6 +2982,25 @@ export const schema = {
       },
       "obsolete": "Shifts are renamed through the rota."
     },
+    "restoreNotice": {
+      "name": "RestoreNotice",
+      "target": "Notice",
+      "keys": [
+        "Id"
+      ],
+      "payload": {
+        "id": {
+          "name": "Id",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "int"
+            },
+            "nullable": false
+          }
+        }
+      }
+    },
     "sealContract": {
       "name": "SealContract",
       "target": "Contract",
@@ -2347,6 +3019,38 @@ export const schema = {
           }
         }
       }
+    },
+    "submitReport": {
+      "name": "SubmitReport",
+      "target": "Report",
+      "keys": [
+        "Id"
+      ],
+      "payload": {
+        "id": {
+          "name": "Id",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "int"
+            },
+            "nullable": false
+          }
+        }
+      }
+    },
+    "thawRota": {
+      "name": "ThawRota",
+      "payload": {}
+    }
+  },
+  "capabilities": {
+    "pin": {
+      "name": "Pin",
+      "target": "Board"
+    },
+    "viewArchive": {
+      "name": "ViewArchive"
     }
   }
 } as const satisfies scry.ScrySchema;

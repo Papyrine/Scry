@@ -38,6 +38,14 @@ sealed partial class Schema
             }
         }
 
+        foreach (var (registered, validators) in options.CommandValidators)
+        {
+            if (found.All(_ => _.Type != registered))
+            {
+                throw new($"Command validator '{validators[0].Name}' is registered for '{registered.Name}', which carries no [Command]. Opt the class in, or remove the registration.");
+            }
+        }
+
         foreach (var meta in schema.types.Values)
         {
             if (meta.Members.Values.FirstOrDefault(_ => _.Property?.HasAttribute<CommandIgnoreAttribute>() == true) is { } ignored)
@@ -113,11 +121,29 @@ sealed partial class Schema
                 }
             }
 
+            if (attribute.IgnoreQueryFilters)
+            {
+                if (target is null)
+                {
+                    throw new($"'{type.Name}' asks to find its row past the query filters, but it is untargeted, so it reads no row. Remove IgnoreQueryFilters, or give it a target.");
+                }
+
+                // Asked only of a host that serves commands: one with them off sends none, so a model
+                // shared with a host that does is no reason for this one to fail.
+                if (options.QueryFilters is null &&
+                    options.MaxPendingCommands > 0)
+                {
+                    throw new($"'{type.Name}' finds its row past the query filters, but this host lifts none. Call ScryOptions.AllowIgnoringQueryFilters — naming the filters to lift, as \"SoftDelete\", where the model has others a command must not see past.");
+                }
+            }
+
             Member? capability = null;
+            Member? refusal = null;
             if (target is not null)
             {
                 capability = Member.Capability(name);
-                AddCapability(schema, target.ClrType, capability, type);
+                refusal = Member.Refusal(name);
+                AddCapability(schema, target.ClrType, [capability, refusal], type);
             }
 
             schema.commands[name] = new(name, type)
@@ -129,7 +155,11 @@ sealed partial class Schema
                 ResultProperties = resultProperties,
                 Policy = policy,
                 PolicyRows = rows,
+                Validators = options.CommandValidators.GetValueOrDefault(type) ?? [],
                 Capability = capability,
+                Refusal = refusal,
+                IgnoresQueryFilters = attribute.IgnoreQueryFilters,
+                ReadOnly = attribute.WhileReadOnly ? null : options.ReadOnlyPolicy,
                 Obsolete = ObsoleteOf(type),
 
                 // A server with commands off accepts none, so none reads as sendable — on the facade or
@@ -138,8 +168,12 @@ sealed partial class Schema
             };
         }
 
-        EnsureGeneratedNamesDistinct(schema, results.Keys);
+        schema.resultNames = [.. results.Keys];
     }
+
+    // The result classes the commands answer with, by name: read again by the name check, which runs once
+    // the capabilities are in too.
+    List<string> resultNames = [];
 
     // What the server binds a payload into has to be something it can create: a class, not abstract,
     // not generic, with a public constructor taking nothing. Mirrors the generator's SCRY017.
@@ -319,27 +353,33 @@ sealed partial class Schema
     }
 
     /// <summary>
-    /// Adds a command's capability to its target and every type deriving from it — reflection reports a
-    /// base's members on its subclasses, and a capability is a member like any other there — refusing a
-    /// name one of them already answers to.
+    /// Adds a command's capability and refusal to its target and every type deriving from it — reflection
+    /// reports a base's members on its subclasses, and a capability is a member like any other there —
+    /// refusing a name one of them already answers to.
     /// </summary>
-    static void AddCapability(Schema schema, Type target, Member capability, Type command)
+    static void AddCapability(Schema schema, Type target, IReadOnlyList<Member> members, Type declaring, string kind = "command")
     {
         var metas = schema.types.Values
             .Where(_ => target.IsAssignableFrom(_.ClrType))
             .ToList();
         foreach (var meta in metas)
         {
-            if (meta.Members.ContainsKey(capability.Name) ||
-                meta.PreviousNames.ContainsKey(capability.Name))
+            foreach (var member in members)
             {
-                throw new($"'{command.Name}' would add '{capability.Name}' to '{meta.ClrType.Name}', which already answers to that name. Rename the member, or give the command a different Name.");
+                if (meta.Members.ContainsKey(member.Name) ||
+                    meta.PreviousNames.ContainsKey(member.Name))
+                {
+                    throw new($"'{declaring.Name}' would add '{member.Name}' to '{meta.ClrType.Name}', which already answers to that name. Rename the member, or give the {kind} a different Name.");
+                }
             }
         }
 
         foreach (var meta in metas)
         {
-            meta.Members[capability.Name] = capability;
+            foreach (var member in members)
+            {
+                meta.Members[member.Name] = member;
+            }
         }
     }
 
@@ -347,11 +387,12 @@ sealed partial class Schema
     /// Refuses a name the generated client would declare twice — every command, result class, query
     /// model and enum is a class in one namespace, and the facade declares a method and a <c>Can</c>
     /// property per command beside the field it holds its client in. Mirrors the generator's SCRY011,
-    /// and checks nothing for a model with no commands, which it declares nothing new for.
+    /// and checks nothing for a model with no commands or capabilities, which it declares nothing new for.
     /// </summary>
-    static void EnsureGeneratedNamesDistinct(Schema schema, IEnumerable<string> results)
+    static void EnsureGeneratedNamesDistinct(Schema schema)
     {
-        if (schema.commands.Count == 0)
+        if (schema.commands.Count == 0 &&
+            schema.capabilities.Count == 0)
         {
             return;
         }
@@ -379,7 +420,7 @@ sealed partial class Schema
             Declare(types, enumeration.Name, "an enum");
         }
 
-        foreach (var result in results)
+        foreach (var result in schema.resultNames)
         {
             Declare(types, result, "a result class");
         }
@@ -389,13 +430,21 @@ sealed partial class Schema
             Declare(types, command.Name, $"the command '{command.ClrType.Name}'");
             Declare(members, command.Name, $"the facade method for '{command.ClrType.Name}'");
             Declare(members, $"Can{command.Name}", $"the facade capability for '{command.ClrType.Name}'");
+            Declare(members, $"WhyNot{command.Name}", $"the facade refusal for '{command.ClrType.Name}'");
+        }
+
+        // A capability emits no class, only its two facade members.
+        foreach (var capability in schema.capabilities.Values)
+        {
+            Declare(members, $"Can{capability.Name}", $"the facade capability for '{capability.ClrType.Name}'");
+            Declare(members, $"WhyNot{capability.Name}", $"the facade refusal for '{capability.ClrType.Name}'");
         }
 
         static void Declare(Dictionary<string, string> declared, string name, string what)
         {
             if (!declared.TryAdd(name, what))
             {
-                throw new($"The name '{name}' would be generated twice: as {declared[name]} and as {what}. Every command, result class, query model and enum is emitted into the generated client's namespace, and every command adds a method and a 'Can' property to the facade, so each needs a name of its own. Set [Command(Name = \"...\")] on the command, or rename one of the two.");
+                throw new($"The name '{name}' would be generated twice: as {declared[name]} and as {what}. Every command, result class, query model and enum is emitted into the generated client's namespace, and every command and capability adds a 'Can' property and a 'WhyNot' property to the facade, so each needs a name of its own. Set Name on the [Command] or [Capability], or rename one of the two.");
             }
         }
     }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createScry, encodeQuery, eq, formFor, gt, not, serializeRequest } from "../src/index.ts";
+import { createScry, encodeQuery, eq, formFor, gt, isIn, not, serializeRequest } from "../src/index.ts";
 import type { QueryRequest } from "../src/wire.ts";
 import { schema, type Sources } from "./generated/test-model.ts";
 import corpus from "../../../src/Scry.Tests/TypeScript/requests.verified.json" with { type: "json" };
@@ -88,6 +88,33 @@ test("an attachment travels as nothing, and is returned only beside its row's ke
 
 test("a projected name starting with $ is refused, as the server would", () => {
   assert.throws(() => scry.employee.select(_ => ({ $scry: _.name })), /'\$scry' starts with '\$'/);
+});
+
+test("ignoreQueryFilters() is written once, first, wherever it is called", async () => {
+  const first = await capture(() => scry.notice.ignoreQueryFilters().where(_ => _.deleted).count());
+  const later = await capture(() => scry.notice.where(_ => _.deleted).ignoreQueryFilters().ignoreQueryFilters().count());
+  assert.deepEqual(first.pipeline[0], { $type: "ignoreQueryFilters" });
+  assert.equal(serializeRequest(later), serializeRequest(first));
+});
+
+test("ignoreQueryFilters() on a join's other side, or a membership test's source, is refused", () => {
+  assert.throws(() => scry.notice.join(scry.board.ignoreQueryFilters(), _ => _.boardId, _ => _.id, (outer, inner) => ({ title: outer.title, board: inner.name })), /not supported on the inner side of a join/);
+  assert.throws(() => scry.notice.where(_ => isIn(_.boardId, scry.board.ignoreQueryFilters(), _ => _.id)), /not supported on a source a value is looked up in/);
+});
+
+test("ignoreQueryFilters() as the docs write it lifts the filters for the whole query", async () => {
+  const request = await capture(async () => {
+    // begin-snippet: typescriptIgnoreQueryFilters
+    const deleted = await scry.notice
+      .ignoreQueryFilters()
+      .where(_ => _.deleted)
+      .select(_ => ({ title: _.title }))
+      .toList();
+    // end-snippet
+    return deleted;
+  });
+
+  assert.deepEqual(request.pipeline[0], { $type: "ignoreQueryFilters" });
 });
 
 test("not() negates rather than JavaScript's !", async () => {

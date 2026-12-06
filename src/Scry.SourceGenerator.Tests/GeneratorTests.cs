@@ -632,6 +632,36 @@
         return Verify(RunGenerator(model));
     }
 
+    // [Masked] and [Masked<TPolicy>] are two attribute types in metadata, the second reached through its
+    // instantiation rather than by name, and either widens a value type to its nullable. Which policy
+    // decides is the server's business.
+    [Test]
+    public async Task MaskedWidensAValueTypeEitherWay()
+    {
+        const string model = """
+            using Scry;
+
+            namespace Sample.Model;
+
+            [Queryable]
+            public class Employee
+            {
+                public int Id { get; set; }
+                [Masked] public int Grade { get; set; }
+                [Masked<SalaryPolicy>] public decimal Salary { get; set; }
+            }
+
+            public sealed class SalaryPolicy;
+            """;
+
+        var generated = string.Join('\n', await GeneratedSources(model));
+        using (Assert.Multiple())
+        {
+            await Assert.That(generated).Contains("public int? Grade { get; init; }");
+            await Assert.That(generated).Contains("public decimal? Salary { get; init; }");
+        }
+    }
+
     static async Task<string> Stamp(string modelSource) =>
         (await GeneratedSources(modelSource))
             .SelectMany(_ => _.Split('\n'))

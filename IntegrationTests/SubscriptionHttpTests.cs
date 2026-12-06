@@ -798,7 +798,9 @@ public class SubscriptionHttpTests
             {
                 app.UseAuthentication();
                 app.UseAuthorization();
+                // begin-snippet: requireAuthorization
                 app.MapScry("/api/query").RequireAuthorization("Reader");
+                // end-snippet
             }
             else
             {

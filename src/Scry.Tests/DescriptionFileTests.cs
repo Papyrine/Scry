@@ -1,7 +1,4 @@
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// The description a host writes for a client generated at build time: the document the explorer
@@ -16,7 +13,9 @@ public class DescriptionFileTests
         using var root = new TemporaryDirectory();
         await using var app = await Host(root.Path, Environments.Development);
 
+        // begin-snippet: describeAtStartup
         app.WriteScryDescription("client/scry.description.json");
+        // end-snippet
 
         var written = await File.ReadAllTextAsync(Path.Combine(root.Path, "client", "scry.description.json"));
         var processor = app.Services.GetRequiredService<ScryProcessor>();

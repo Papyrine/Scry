@@ -17,6 +17,7 @@ sealed class Member
         Target = Element ?? Nullable.GetUnderlyingType(type) ?? type;
         BinaryTransfer = property?.HasAttribute<BinaryTransferAttribute>() == true;
         Sensitive = property?.HasAttribute<SensitiveAttribute>() == true;
+        Masked = property?.AttributesOf<IMasked>().Any() == true;
         ContentType = property?.GetCustomAttribute<AttachmentAttribute>(inherit: true)?.ContentType;
         DeclaredNotNull = property is not null && DeclaresNotNull(property);
     }
@@ -41,11 +42,25 @@ sealed class Member
     public bool DeclaredNotNull { get; }
 
     /// <summary>
-    /// The capability a targeted command adds to its target: <c>Can{command}</c>, a <c>bool</c> backed
-    /// by no property, which the server computes from the command's policy.
+    /// The capability a targeted command or capability adds to its target: <c>Can{command}</c>, a <c>bool</c> backed
+    /// by no property, which the server computes from its policy.
     /// </summary>
     public static Member Capability(string command) =>
         new($"Can{command}", property: null, MemberKind.Capability, typeof(bool), command);
+
+    /// <summary>
+    /// The refusal a targeted command adds to its target beside its capability:
+    /// <c>WhyNot{command}</c>, a <c>string</c> backed by no property — null where the caller may send the
+    /// command against the row, and the reason it may not otherwise.
+    /// </summary>
+    public static Member Refusal(string command) =>
+        new($"WhyNot{command}", property: null, MemberKind.Capability, typeof(string), command);
+
+    /// <summary>
+    /// Whether this is a command's refusal rather than its capability: both are computed, and both are
+    /// <see cref="MemberKind.Capability"/>, told apart by what they read as.
+    /// </summary>
+    public bool IsRefusal => Kind == MemberKind.Capability && Type == typeof(string);
 
     public string Name { get; }
 
@@ -101,6 +116,19 @@ sealed class Member
     /// (<c>Schema.EnsureStatedInModel</c>). The type-level attribute stays declared-only on both sides.
     /// </remarks>
     public bool Sensitive { get; }
+
+    /// <summary>
+    /// Whether the model marks this member <c>[Masked]</c>: shown only where its mask policy allows, and
+    /// read as null — no row, no elements — everywhere else a query reads it. Read through the override
+    /// chain, as <see cref="Sensitive"/> is, since it changes what the generator emits.
+    /// </summary>
+    public bool Masked { get; }
+
+    /// <summary>
+    /// The mask policy deciding where a masked member is shown, and the type it is written against: set
+    /// at startup, which refuses a masked member left with none. Null on any other member.
+    /// </summary>
+    public MaskRule? Mask { get; set; }
 
     /// <summary>
     /// What an <c>[Attachment]</c> member's bytes are, as declared by the attribute: the media type

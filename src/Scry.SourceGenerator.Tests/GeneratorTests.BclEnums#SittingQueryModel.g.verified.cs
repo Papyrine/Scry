@@ -5,7 +5,7 @@
 namespace Scry.Generated;
 
 /// <summary>Client query model for the 'Sitting' entity source.</summary>
-[global::Scry.ScryModel("Sitting", "Id", "Stage", "DayOfWeek", "Recess", "Clock", "Status", "Retry", "CanReschedule")]
+[global::Scry.ScryModel("Sitting", "Id", "Stage", "DayOfWeek", "Recess", "Clock", "Status", "Retry", "CanReschedule", "WhyNotReschedule")]
 public class SittingQueryModel
 {
     public int Id { get; init; }
@@ -18,4 +18,6 @@ public class SittingQueryModel
     public global::System.Collections.Generic.IReadOnlyList<global::System.DayOfWeek> Alternates { get; init; } = null!;
     /// <summary>Whether this caller may send 'Reschedule' against this row, as the server's policy for it decides.</summary>
     public bool CanReschedule { get; init; }
+    /// <summary>Why this caller may not send 'Reschedule' against this row, as the server's policy for it says: null where it may.</summary>
+    public string? WhyNotReschedule { get; init; }
 }

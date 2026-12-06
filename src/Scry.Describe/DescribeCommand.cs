@@ -76,9 +76,10 @@ static class DescribeCommand
         var extract = MetadataModelReader.Read(full);
         if (extract.Sources.Length == 0 &&
             extract.Commands.Length == 0 &&
+            extract.Capabilities.Length == 0 &&
             extract.Error is null)
         {
-            error.WriteLine($"{model} declares nothing a client could use: no [Queryable] type and no [Command].");
+            error.WriteLine($"{model} declares nothing a client could use: no [Queryable] type, no [Command] and no [Capability].");
             return 1;
         }
 

@@ -47,4 +47,11 @@ readonly record struct CallScope(
     /// audit on. Null otherwise, which is the one check every write site makes.
     /// </summary>
     public DisclosureCapture? Disclosure { get; init; }
+
+    /// <summary>
+    /// The query filters every source this call reads is read past: set for a query that asked with
+    /// <c>IgnoreQueryFilters</c> and was allowed, and for a command finding its row past them. Null for
+    /// every other call, which reads through the model's filters.
+    /// </summary>
+    public QueryFilterAllowance? LiftedFilters { get; init; }
 }

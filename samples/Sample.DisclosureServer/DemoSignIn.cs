@@ -102,7 +102,7 @@ static class DemoSignIn
         }
 
         var links = string.Join(" · ", Names.Select(_ => $"<a href=\"/demo/sign-in?as={_}\">{_}</a>"));
-        return $$"""
+        return $"""
                  <!DOCTYPE html>
                  <html lang="en">
                  <head>
@@ -112,16 +112,16 @@ static class DemoSignIn
                  </head>
                  <body>
                      <h1>Scry disclosure sample</h1>
-                     <p>You are {{who}}.</p>
+                     <p>You are {who}.</p>
                      <p>
-                         Be somebody: {{links}}.
+                         Be somebody: {links}.
                          <small>A demonstration of having a name, not of signing in. There is no password.</small>
                      </p>
                      <ol>
                          <li><a href="/scry">Ask something</a> in the query explorer. Whatever is answered is recorded under your name before it is sent.</li>
-                         <li>Ask <a href="{{orders}}">how many orders there are</a> by URL, then reload it. The first answer is recorded as sent. The reload is answered from the copy your browser kept, with a <code>304</code>, and that is recorded as a confirmation.</li>
-                         <li>Ask for <a href="{{holidays}}">the holidays</a>. The sample leaves the calendar out of the record, so nothing is recorded and nobody has to be signed in.</li>
-                         <li>Become <a href="/demo/sign-in?as={{Reviewer}}">{{Reviewer}}</a> and <a href="/scry-disclosures/">see who was sent what</a>. Reading the record is recorded too.</li>
+                         <li>Ask <a href="{orders}">how many orders there are</a> by URL, then reload it. The first answer is recorded as sent. The reload is answered from the copy your browser kept, with a <code>304</code>, and that is recorded as a confirmation.</li>
+                         <li>Ask for <a href="{holidays}">the holidays</a>. The sample leaves the calendar out of the record, so nothing is recorded and nobody has to be signed in.</li>
+                         <li>Become <a href="/demo/sign-in?as={Reviewer}">{Reviewer}</a> and <a href="/scry-disclosures/">see who was sent what</a>. Reading the record is recorded too.</li>
                      </ol>
                  </body>
                  </html>

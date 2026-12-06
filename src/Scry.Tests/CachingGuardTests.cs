@@ -68,7 +68,7 @@ public class CachingGuardTests
 
         using (Assert.Multiple())
         {
-            await Assert.That(contract.Why).Contains("capability decided by a command policy");
+            await Assert.That(contract.Why).Contains("capability decided by a policy");
             await Assert.That(contract.Hint).IsNull();
         }
     }

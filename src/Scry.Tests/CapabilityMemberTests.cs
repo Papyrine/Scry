@@ -228,6 +228,7 @@ public class CapabilityMemberTests
         {
             options.AddPocoSource<Holiday>(_ => Holiday.Seed());
             options.MaxPendingCommands = 10;
+            options.AllowIgnoringQueryFilters();
             options.MaxSubscriptions = 10;
             options.SubscriptionThrottle = TimeSpan.Zero;
             options.SubscriptionPollInterval = null;
@@ -265,6 +266,161 @@ public class CapabilityMemberTests
         await Assert.That(answers.Current.Select(_ => _.CanSealContract)).IsEquivalentTo([false], CollectionOrdering.Matching);
     }
 
+    public class ReasonedShiftModel
+    {
+        public int Id { get; init; }
+        public string Name { get; init; } = null!;
+        public bool CanCloseShift { get; init; }
+        public string? WhyNotCloseShift { get; init; }
+        public string? WhyNotRenameShift { get; init; }
+    }
+
+    public class ReasonedContractModel
+    {
+        public int Id { get; init; }
+        public bool CanSealContract { get; init; }
+        public string? WhyNotSealContract { get; init; }
+    }
+
+    static string[] reasonedShiftMembers = ["Id", "Name", "CanCloseShift", "WhyNotCloseShift", "WhyNotRenameShift"];
+    static string[] reasonedContractMembers = ["Id", "CanSealContract", "WhyNotSealContract"];
+
+    // A row the policy refuses reads the reason it gives that row, and a row it allows reads null —
+    // exactly where the capability reads true. A command with no policy refuses nothing.
+    [Test]
+    public async Task ARefusedRowReadsItsReason()
+    {
+        await using var context = TestContext.CreateSeeded();
+
+        var rows = await Client(context)
+            .Source<ReasonedShiftModel>("Shift", reasonedShiftMembers)
+            .OrderBy(_ => _.Name)
+            .ToListAsync();
+
+        (string, bool, string?, string?)[] expected = [("Early", true, null, null), ("Late", false, CloseShiftPolicy.PastMidnight, null)];
+
+        await Assert.That(rows.Select(_ => (_.Name, _.CanCloseShift, _.WhyNotCloseShift, _.WhyNotRenameShift)))
+            .IsEquivalentTo(expected, CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task ACommandWideRefusalReadsItsReasonEverywhere()
+    {
+        await using var context = TestContext.CreateSeeded();
+        await using var services = new ServiceCollection()
+            .AddSingleton(new CommandGate {Open = false})
+            .BuildServiceProvider();
+
+        var rows = await Client(context, services)
+            .Source<ReasonedShiftModel>("Shift", reasonedShiftMembers)
+            .Select(_ => new {_.WhyNotCloseShift})
+            .ToListAsync();
+
+        await Assert.That(rows.Select(_ => _.WhyNotCloseShift)).IsNotEmpty().And.All(_ => _ == CloseShiftPolicy.Shut);
+    }
+
+    // A plain policy gives no reason, so a row it refuses reads the server's default line.
+    [Test]
+    public async Task APlainPolicysRefusalReadsTheDefault()
+    {
+        await using var context = TestContext.CreateSeeded();
+
+        var rows = await Client(context)
+            .Source<ReasonedContractModel>("Contract", reasonedContractMembers)
+            .OrderBy(_ => _.Id)
+            .ToListAsync();
+
+        (int, bool, string?)[] expected = [(1, true, null), (2, true, null), (UnsealedContractsPolicy.SealedId, false, "Not permitted.")];
+
+        await Assert.That(rows.Select(_ => (_.Id, _.CanSealContract, _.WhyNotSealContract)))
+            .IsEquivalentTo(expected, CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task TheDefaultIsTheServersToSay()
+    {
+        await using var context = TestContext.CreateSeeded();
+        var processor = ScryProcessor.Create<TestContext>(options =>
+        {
+            options.AddPocoSource<Holiday>(_ => Holiday.Seed());
+            options.MaxPendingCommands = 10;
+            options.AllowIgnoringQueryFilters();
+            options.DefaultRefusal = "Ask the office.";
+        });
+        var client = new ScryClient((request, _) => Task.FromResult(processor.Execute(request, context, EmptyServices.Instance)));
+
+        var rows = await client
+            .Source<ReasonedContractModel>("Contract", reasonedContractMembers)
+            .Where(_ => _.WhyNotSealContract != null)
+            .Select(_ => new {_.WhyNotSealContract})
+            .ToListAsync();
+
+        await Assert.That(rows.Select(_ => _.WhyNotSealContract))
+            .IsEquivalentTo<IEnumerable<string?>, string?>(["Ask the office."], CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task AWhereReadsTheReason()
+    {
+        await using var context = TestContext.CreateSeeded();
+
+        var names = await Client(context)
+            .Source<ReasonedShiftModel>("Shift", reasonedShiftMembers)
+            .Where(_ => _.WhyNotCloseShift == CloseShiftPolicy.PastMidnight)
+            .Select(_ => new {_.Name})
+            .ToListAsync();
+
+        await Assert.That(names.Select(_ => _.Name)).IsEquivalentTo(["Late"], CollectionOrdering.Matching);
+    }
+
+    // The reasons are bound as parameters, as the row condition's literals are, never written into the SQL.
+    [Test]
+    public async Task TheReasonsAreBound()
+    {
+        await using var context = TestContext.CreateSeeded();
+        var request = Translator()
+            .Source<ReasonedShiftModel>("Shift", reasonedShiftMembers)
+            .Select(_ => new {_.WhyNotCloseShift})
+            .ToScryRequest();
+
+        var sql = commandsOn.ToQueryString(request, context, EmptyServices.Instance);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(sql).Contains("CASE");
+            await Assert.That(sql).DoesNotContain("THEN N'");
+        }
+    }
+
+    // With commands off nothing can be sent, and every row says so in the server's default line.
+    [Test]
+    public async Task WithCommandsOffEveryRowReadsTheDefault()
+    {
+        await using var context = TestContext.CreateSeeded();
+        var client = new ScryClient((request, _) => Task.FromResult(SharedProcessor.Instance.Execute(request, context, EmptyServices.Instance)));
+
+        var rows = await client
+            .Source<ReasonedShiftModel>("Shift", reasonedShiftMembers)
+            .ToListAsync();
+
+        await Assert.That(rows.Select(_ => _.WhyNotCloseShift)).IsNotEmpty().And.All(_ => _ == "Not permitted.");
+    }
+
+    [Test]
+    public async Task TheReasonIsDescribedAsANullableString()
+    {
+        var shift = SharedProcessor.Instance.Describe().Types.Single(_ => _.Model == "ShiftQueryModel");
+        var reason = shift.Members.Single(_ => _.Name == "WhyNotCloseShift");
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(reason.TypeDisplay).IsEqualTo("string?");
+            await Assert.That(reason.IsCapability).IsTrue();
+            await Assert.That(reason.Command).IsEqualTo("CloseShift");
+            await Assert.That(reason.NeedsNullDefault).IsFalse();
+        }
+    }
+
     static TimeSpan patience = TimeSpan.FromSeconds(20);
 
     static ScryClient Client(TestContext context, IServiceProvider? services = null) =>
@@ -276,6 +432,7 @@ public class CapabilityMemberTests
         {
             options.AddPocoSource<Holiday>(_ => Holiday.Seed());
             options.MaxPendingCommands = 10;
+            options.AllowIgnoringQueryFilters();
         });
 
     [Test]

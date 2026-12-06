@@ -279,6 +279,22 @@ public class McpTests
         await Assert.That(Error(result).Code).IsEqualTo(ScryErrorCode.NotFound);
     }
 
+    // An agent is told what its payload got wrong, member by member, so it can send it again corrected.
+    [Test]
+    public async Task AnInvalidPayloadTellsTheAgentWhatWasWrong()
+    {
+        await using var server = await Server.Start(database, ScryMcpAccess.ReadWrite, _ => _.AddCommandValidator<RenameLedger, CommandHubTests.LedgerNameValidator>());
+        await using var client = await server.Connect();
+
+        var error = Error(await SendCommand(client, "RenameLedger", """{"id":1,"name":"x"}"""));
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(error.Code).IsEqualTo(ScryErrorCode.InvalidPayload);
+            await Assert.That(error.Errors!.Single()).IsEqualTo(new CommandError(CommandHubTests.LedgerNameValidator.Message) {Member = "Name"});
+        }
+    }
+
     [Test]
     public async Task AnUnknownCommandIsAValidationError()
     {

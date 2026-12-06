@@ -178,7 +178,8 @@ public static class ScrySignalRClient
             ScryJson.SerializeToUtf8(
                 new ScryError(marker.Error ?? "The server gave no reason.")
                 {
-                    Code = marker.Code ?? ScryErrorCode.Unknown
+                    Code = marker.Code ?? ScryErrorCode.Unknown,
+                    Errors = marker.Errors
                 }));
     }
 }

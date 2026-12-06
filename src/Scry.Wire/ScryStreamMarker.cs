@@ -24,6 +24,12 @@ public sealed record ScryStreamMarker
     public ScryErrorCode? Code { get; init; }
 
     /// <summary>
+    /// What was wrong with a command's payload, on a <see cref="ScryErrorCode.InvalidPayload"/> marker
+    /// only: what <see cref="ScryError.Errors"/> carries on the same refusal over HTTP.
+    /// </summary>
+    public IReadOnlyList<CommandError>? Errors { get; init; }
+
+    /// <summary>
     /// Renamed enum values, on the opening marker only and only when the request's stamp differs from
     /// the server's — the same rule a single response follows, so rows read identically either way.
     /// </summary>

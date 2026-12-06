@@ -102,7 +102,7 @@ public class GroupJoinTests
         await using var context = TestContext.CreateSeeded();
         var client = ClientFor(context);
 
-        // Ticket carries [ReturnableWith(OpenTicketsOnlyPolicy)]. Counting the group must not become a
+        // Ticket carries [ReturnableWith<OpenTicketsOnlyPolicy>]. Counting the group must not become a
         // way to observe how many rows the policy hides.
         var rows = await client.Source<Employee>("Employee")
             .GroupJoin(

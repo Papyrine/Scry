@@ -1,6 +1,4 @@
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.Logging;
+
 
 // RenameShift is deprecated in the test model, to exercise a deprecated command; its handler still
 // has to name it.
@@ -11,7 +9,10 @@ public partial class TypeScriptFixtureTests
     /// <summary>
     /// What the command endpoints answer, as it arrives: a command decided at once, one that failed,
     /// one refused, one whose target is not there, one that went pending and streamed its outcome, the
-    /// same command asked for again by its id, an id nobody sent, and the capabilities read.
+    /// same command asked for again by its id, an id nobody sent, the capabilities read, a command its
+    /// policy refuses against the row with a reason, the capabilities read by a caller the policies
+    /// refuse outright, a payload breaking the command's own rules, a command that failed saying what was
+    /// wrong, member by member, and a command and the capabilities read while the server is read-only.
     /// </summary>
     /// <remarks>
     /// Each command is sent under an id fixed here, so a receipt's id is the request's and nothing is
@@ -42,12 +43,39 @@ public partial class TypeScriptFixtureTests
             var refused = Command("CreateShift", 3, new {day = new Date(2026, 3, 4), name = "Night", perks = new List<Perks>(), colour = "red"});
             var absent = Command("SealContract", 4, new {contractId = 999});
             var pending = Command("RenameShift", 5, new {id = 1, name = "Slow"});
+            var refusedRow = Command("CloseShift", 6, new {id = 2});
+            var invalid = Command("CreateShift", 7, new {day = new Date(2026, 3, 4), name = "", perks = new List<Perks>()});
+            var faulted = Command("CreateShift", 8, new {day = new Date(2026, 3, 4), name = "Evening", perks = new List<Perks> {Perks.Gym, Perks.None}});
+            var frozen = Command("CreateShift", 9, new {day = new Date(2026, 3, 4), name = "Night", perks = new List<Perks>()});
 
             var answeredAtOnce = await Send(http, "A command answered at once, with its result", HttpMethod.Post, "/api/query/command", created);
 
             script.Fail = "The rota is locked this week.";
             var failed = await Send(http, "A command that failed", HttpMethod.Post, "/api/query/command", renamed);
             script.Fail = null;
+
+            script.Fail = "Not booked.";
+            script.Errors =
+            [
+                new("'None' cannot be listed beside other perks.")
+                {
+                    Member = "Perks",
+                    Index = 1
+                },
+                new("That name is kept for the night roster.")
+                {
+                    Member = "Name"
+                },
+                new("Shifts are booked through the rota this week.")
+            ];
+            var failedSaying = await Send(http, "A command that failed, saying what was wrong", HttpMethod.Post, "/api/query/command", faulted);
+            script.Fail = null;
+            script.Errors = null;
+
+            script.Frozen = "The rota is frozen while it is published.";
+            var readOnly = await Send(http, "A command sent while the server is read-only", HttpMethod.Post, "/api/query/command", frozen);
+            var readOnlyCapabilities = await Send(http, "What a caller may send while the server is read-only", HttpMethod.Get, "/api/query/capabilities", null);
+            script.Frozen = null;
 
             Exchange[] exchanges =
             [
@@ -58,7 +86,13 @@ public partial class TypeScriptFixtureTests
                 await Pending(http, script, "A command going pending, then its outcome", pending),
                 await Send(http, "A command asked for again by its id", HttpMethod.Get, $"/api/query/command/{Id(5)}", null),
                 await Send(http, "An id nobody sent", HttpMethod.Get, $"/api/query/command/{Id(99)}", null),
-                await Send(http, "What a caller may send", HttpMethod.Get, "/api/query/capabilities", null)
+                await Send(http, "What a caller may send", HttpMethod.Get, "/api/query/capabilities", null),
+                await Send(http, "A command its policy refuses against the row, with why", HttpMethod.Post, "/api/query/command", refusedRow),
+                await Shut(http, script, "What a caller the policies refuse may send, and why not"),
+                await Send(http, "A command whose payload breaks its rules", HttpMethod.Post, "/api/query/command", invalid),
+                failedSaying,
+                readOnly,
+                readOnlyCapabilities
             ];
 
             var json = Document(writer =>
@@ -83,6 +117,19 @@ public partial class TypeScriptFixtureTests
         }
     }
 
+    static async Task<Exchange> Shut(HttpClient http, FixtureCommandScript script, string name)
+    {
+        script.Shut = true;
+        try
+        {
+            return await Send(http, name, HttpMethod.Get, "/api/query/capabilities", null);
+        }
+        finally
+        {
+            script.Shut = false;
+        }
+    }
+
     static Guid Id(int value) =>
         new($"00000000-0000-0000-0000-{value:D12}");
 
@@ -99,12 +146,20 @@ public partial class TypeScriptFixtureTests
             .AddSingleton(script)
             .AddScoped<ICommandHandler<Seal>, FixtureSealHandler>()
             .AddScoped<ICommandHandler<RenameShift>, FixtureRenameShiftHandler>()
+            .AddScoped<ICommandHandler<CloseShift>, FixtureCloseShiftHandler>()
+            .AddScoped<ICommandHandler<RestoreNotice>, FixtureRestoreNoticeHandler>()
+            .AddScoped<ICommandHandler<ThawRota>, FixtureThawRotaHandler>()
+            .AddScoped<ICommandHandler<SubmitReport>, FixtureSubmitReportHandler>()
+            .AddScoped(_ => new CommandGate {Open = !_.GetRequiredService<FixtureCommandScript>().Shut})
+            .AddScoped(_ => new RotaFreeze {Reason = _.GetRequiredService<FixtureCommandScript>().Frozen})
             .AddScoped<ICommandHandler<CreateShift, ShiftCreated>, FixtureCreateShiftHandler>();
         builder.Services.AddScry<TestContext>(options =>
         {
             options.AddPocoSource<Holiday>(_ => Holiday.Seed());
             options.AllowUnmappedSources = true;
             options.MaxPendingCommands = 10;
+            options.AllowIgnoringQueryFilters();
+            options.UseReadOnlyPolicy<RotaFreezePolicy>();
             options.CommandSyncWindow = TimeSpan.FromMilliseconds(200);
         });
 
@@ -153,6 +208,15 @@ sealed class FixtureCommandScript
 
     public string? Fail { get; set; }
 
+    /// <summary>What a failure says was wrong, member by member, beside <see cref="Fail"/>.</summary>
+    public IReadOnlyList<CommandError>? Errors { get; set; }
+
+    /// <summary>Shuts every command policy that reads a <see cref="CommandGate"/>, for the capabilities read that says why not.</summary>
+    public bool Shut { get; set; }
+
+    /// <summary>Why the rota is frozen, which makes the server read-only, or null where it is not.</summary>
+    public string? Frozen { get; set; }
+
     public async Task Run(Cancel cancel)
     {
         if (Gate is { } gate)
@@ -162,7 +226,7 @@ sealed class FixtureCommandScript
 
         if (Fail is { } message)
         {
-            throw new ScryCommandException(message);
+            throw new ScryCommandException(message, Errors ?? []);
         }
     }
 }
@@ -178,6 +242,34 @@ sealed class FixtureRenameShiftHandler(FixtureCommandScript script) :
     ICommandHandler<RenameShift>
 {
     public Task Handle(RenameShift command, ScryCommandContext context, Cancel cancel) =>
+        script.Run(cancel);
+}
+
+sealed class FixtureCloseShiftHandler(FixtureCommandScript script) :
+    ICommandHandler<CloseShift>
+{
+    public Task Handle(CloseShift command, ScryCommandContext context, Cancel cancel) =>
+        script.Run(cancel);
+}
+
+sealed class FixtureRestoreNoticeHandler(FixtureCommandScript script) :
+    ICommandHandler<RestoreNotice>
+{
+    public Task Handle(RestoreNotice command, ScryCommandContext context, Cancel cancel) =>
+        script.Run(cancel);
+}
+
+sealed class FixtureThawRotaHandler(FixtureCommandScript script) :
+    ICommandHandler<ThawRota>
+{
+    public Task Handle(ThawRota command, ScryCommandContext context, Cancel cancel) =>
+        script.Run(cancel);
+}
+
+sealed class FixtureSubmitReportHandler(FixtureCommandScript script) :
+    ICommandHandler<SubmitReport>
+{
+    public Task Handle(SubmitReport command, ScryCommandContext context, Cancel cancel) =>
         script.Run(cancel);
 }
 

@@ -156,6 +156,18 @@
     "response": "{\"version\":2,\"kind\":\"List\",\"payload\":[{\"name\":\"Alice\"}]}"
   },
   {
+    "group": "Filtering",
+    "csharp": "_ => _.Source<Notice>(\"Notice\").IgnoreQueryFilters().Where(_ => _.Deleted).Select(_ => new TitleRow(_.Title)).ToListAsync()",
+    "request": "{\"version\":1,\"root\":\"Notice\",\"pipeline\":[{\"$type\":\"ignoreQueryFilters\"},{\"$type\":\"where\",\"predicate\":{\"$type\":\"member\",\"path\":\"Deleted\"}},{\"$type\":\"select\",\"projection\":{\"members\":[\"Title\"]}}]}",
+    "response": "{\"version\":2,\"kind\":\"List\",\"payload\":[{\"title\":\"Fire drill\"}]}"
+  },
+  {
+    "group": "Filtering",
+    "csharp": "_ => _.Source<Notice>(\"Notice\").Where(_ => _.Deleted).IgnoreQueryFilters().Select(_ => new TitleRow(_.Title)).ToListAsync()",
+    "request": "{\"version\":1,\"root\":\"Notice\",\"pipeline\":[{\"$type\":\"ignoreQueryFilters\"},{\"$type\":\"where\",\"predicate\":{\"$type\":\"member\",\"path\":\"Deleted\"}},{\"$type\":\"select\",\"projection\":{\"members\":[\"Title\"]}}]}",
+    "response": "{\"version\":2,\"kind\":\"List\",\"payload\":[{\"title\":\"Fire drill\"}]}"
+  },
+  {
     "group": "Ordering",
     "csharp": "_ => _.Source<Employee>(\"Employee\").OrderBy(_ => _.Name).Select(_ => new NameRow(_.Name)).ToListAsync()",
     "request": "{\"version\":1,\"root\":\"Employee\",\"pipeline\":[{\"$type\":\"orderBy\",\"key\":{\"$type\":\"member\",\"path\":\"Name\"},\"descending\":false},{\"$type\":\"select\",\"projection\":{\"members\":[\"Name\"]}}]}",

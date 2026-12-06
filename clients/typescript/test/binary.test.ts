@@ -125,7 +125,7 @@ test("a part carrying more than it declared, or a body with no JSON part, is not
 });
 
 // A list of contracts as the server answers one projected by default, keys and all.
-const contracts = JSON.stringify({ version: 2, kind: "List", payload: [{ id: 1, name: "Lease", canSealContract: true }, { id: 2, name: "Draft", canSealContract: true }] });
+const contracts = JSON.stringify({ version: 2, kind: "List", payload: [{ id: 1, name: "Lease", canSealContract: true, whyNotSealContract: null }, { id: 2, name: "Draft", canSealContract: true, whyNotSealContract: null }] });
 
 test("a row returned whole carries a handle for each attachment, which fetches the bytes by the row's key", async () => {
   for (const projected of ["model", "server"] as const) {

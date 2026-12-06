@@ -117,7 +117,7 @@ public class SetOperationTests
         await using var context = TestContext.CreateSeeded();
         var client = ClientFor(context);
 
-        // Ticket carries [ReturnableWith(OpenTicketsOnlyPolicy)], hiding the closed one. Combining must
+        // Ticket carries [ReturnableWith<OpenTicketsOnlyPolicy>], hiding the closed one. Combining must
         // not become a way to read it.
         var rows = await client.Source<Department>("Department")
             .Select(_ => new Label(_.Name, _.Id))

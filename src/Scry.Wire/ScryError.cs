@@ -36,4 +36,12 @@ public sealed record ScryError(string Error)
     /// </remarks>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool RequiresBody { get; init; }
+
+    /// <summary>
+    /// What was wrong with a command's payload, one error at a time, on a
+    /// <see cref="ScryErrorCode.InvalidPayload"/> refusal: each the command's own rule that the payload
+    /// broke, naming the member it is about where it is about one. <see cref="Error"/> says all of them
+    /// at once. Null on every other answer.
+    /// </summary>
+    public IReadOnlyList<CommandError>? Errors { get; init; }
 }

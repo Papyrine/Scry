@@ -16,8 +16,11 @@ static class MetadataModelReader
     const string binaryTransferAttribute = "Scry.BinaryTransferAttribute";
     const string keyAttribute = "System.ComponentModel.DataAnnotations.KeyAttribute";
     const string sensitiveAttribute = "Scry.SensitiveAttribute";
+    const string maskedAttribute = "Scry.MaskedAttribute";
+    const string maskedWithPolicyAttribute = "Scry.MaskedAttribute`1";
     const string flagsAttribute = "System.FlagsAttribute";
     const string commandAttribute = "Scry.CommandAttribute";
+    const string capabilityAttribute = "Scry.CapabilityAttribute";
     const string nullableAttribute = "System.Runtime.CompilerServices.NullableAttribute";
     const string nullableContextAttribute = "System.Runtime.CompilerServices.NullableContextAttribute";
     const string commandIgnoreAttribute = "Scry.CommandIgnoreAttribute";
@@ -62,6 +65,7 @@ static class MetadataModelReader
             var conflicts = ImmutableArray.CreateBuilder<string>();
             var generics = ImmutableArray.CreateBuilder<string>();
             var commandTypes = new List<TypeDefinition>();
+            var capabilityTypes = new List<TypeDefinition>();
             foreach (var handle in reader.TypeDefinitions)
             {
                 var type = reader.GetTypeDefinition(handle);
@@ -78,6 +82,10 @@ static class MetadataModelReader
                     else if (HasAttribute(reader, type.GetCustomAttributes(), commandAttribute))
                     {
                         commandTypes.Add(type);
+                    }
+                    else if (HasAttribute(reader, type.GetCustomAttributes(), capabilityAttribute))
+                    {
+                        capabilityTypes.Add(type);
                     }
 
                     continue;
@@ -120,6 +128,7 @@ static class MetadataModelReader
             }
 
             var catalog = ReadCommands(reader, commandTypes, decoder, sources, discoveredByFullName, enums);
+            var capabilities = ReadCapabilities(reader, capabilityTypes, decoder, sources, discoveredByFullName, catalog.Commands);
             return new(
                 null,
                 new(DeriveKeys(WithoutInheritedMembers(sources))),
@@ -127,8 +136,9 @@ static class MetadataModelReader
                 new(conflicts.ToImmutable()),
                 new(catalog.Commands),
                 new(catalog.Results),
-                new(catalog.Problems),
-                new(generics.ToImmutable()));
+                new([.. catalog.Problems, .. capabilities.Problems]),
+                new(generics.ToImmutable()),
+                new(capabilities.Capabilities));
         }
         catch (Exception exception)
         {
@@ -256,6 +266,133 @@ static class MetadataModelReader
             [.. commands.OrderBy(_ => _.Name, StringComparer.Ordinal)],
             [.. results.Values.Select(_ => _.Info).OrderBy(_ => _.Name, StringComparer.Ordinal)],
             problems.ToImmutable());
+    }
+
+    /// <summary>
+    /// Reads every <c>[Capability]</c> class: its name and target. A targeted one's two members are added
+    /// to its target, as a command's are. Every way one is misdeclared is recorded as a problem — the
+    /// server refuses the same model at startup.
+    /// </summary>
+    /// <remarks>
+    /// Must stay in lockstep with <c>Schema.BuildCapabilities</c>. Run after the commands, whose names a
+    /// capability may not take, and before <see cref="WithoutInheritedMembers"/>, as they are.
+    /// </remarks>
+    static (ImmutableArray<CapabilityInfo> Capabilities, ImmutableArray<CommandProblem> Problems) ReadCapabilities(
+        MetadataReader reader,
+        List<TypeDefinition> capabilityTypes,
+        SignatureDecoder decoder,
+        ImmutableArray<SourceInfo>.Builder sources,
+        Dictionary<string, Discovered> discovered,
+        ImmutableArray<CommandInfo> commands)
+    {
+        var problems = ImmutableArray.CreateBuilder<CommandProblem>();
+        var capabilities = new List<CapabilityInfo>();
+        var ordered = capabilityTypes
+            .Select(_ => (Type: _, Arguments: CapabilityArguments(reader, _, decoder)))
+            .OrderBy(_ => _.Arguments.Name ?? reader.GetString(_.Type.Name), StringComparer.Ordinal)
+            .ToList();
+        foreach (var (type, arguments) in ordered)
+        {
+            var clrName = reader.GetString(type.Name);
+            var name = arguments.Name ?? clrName;
+            if (!CSharpIdentifier.IsValid(name))
+            {
+                problems.Add(
+                    new(
+                        "SCRY021",
+                        $"The capability name '{name}' on '{clrName}' cannot be written as a C# member name, so the facade's 'Can' and 'WhyNot' properties cannot be generated. Set [Capability(Name = \"...\")] to a plain identifier that is not a reserved keyword."));
+                continue;
+            }
+
+            var command = commands.FirstOrDefault(_ => _.Name == name);
+            if (command.Name is not null)
+            {
+                problems.Add(
+                    new(
+                        "SCRY011",
+                        $"The capability '{clrName}' and the command '{command.ClrName}' are both named '{name}'. A capability and a command share one set of names — each adds 'Can{name}' and 'WhyNot{name}' to the facade — so set a distinct Name on one of them."));
+                continue;
+            }
+
+            var claimed = capabilities.FirstOrDefault(_ => _.Name == name);
+            if (claimed.Name is not null)
+            {
+                problems.Add(
+                    new(
+                        "SCRY011",
+                        $"Two capabilities are named '{name}': '{claimed.ClrName}' and '{clrName}'. Set a distinct [Capability(Name = \"...\")] on one of them."));
+                continue;
+            }
+
+            string? target = null;
+            if (arguments.Target is { } targetName)
+            {
+                if (!discovered.TryGetValue(targetName, out var entry) ||
+                    entry.Kind != SourceKind.Entity)
+                {
+                    problems.Add(
+                        new(
+                            "SCRY020",
+                            $"'{clrName}' is a capability decided for '{SimpleName(targetName)}', which is not a [Queryable] entity. A targeted capability is decided row by row, as a targeted command is, so its target has to be an opted-in entity."));
+                    continue;
+                }
+
+                var source = ByModel(sources)[entry.ModelName];
+                if (!AddCapability(sources, source, name, clrName, problems, "capability"))
+                {
+                    continue;
+                }
+
+                target = entry.SourceName;
+            }
+
+            capabilities.Add(new(name, clrName, target, ObsoleteOf(reader, type.GetCustomAttributes(), decoder)));
+        }
+
+        return ([.. capabilities.OrderBy(_ => _.Name, StringComparer.Ordinal)], problems.ToImmutable());
+    }
+
+    /// <summary>
+    /// The <c>[Capability]</c> attribute's arguments: the name override and the target's full name. Any the
+    /// attribute does not carry — or a blob that cannot be read — is null.
+    /// </summary>
+    static (string? Name, string? Target) CapabilityArguments(MetadataReader reader, TypeDefinition type, SignatureDecoder decoder)
+    {
+        foreach (var handle in type.GetCustomAttributes())
+        {
+            var attribute = reader.GetCustomAttribute(handle);
+            if (AttributeTypeName(reader, attribute) != capabilityAttribute)
+            {
+                continue;
+            }
+
+            try
+            {
+                var value = attribute.DecodeValue(decoder);
+                string? target = null;
+                if (value.FixedArguments is [{Value: SerializedTypeDecoded {FullName: { } targetName}} _])
+                {
+                    target = targetName;
+                }
+
+                string? name = null;
+                foreach (var argument in value.NamedArguments)
+                {
+                    if (argument is {Name: "Name", Value: string configured} &&
+                        !string.IsNullOrWhiteSpace(configured))
+                    {
+                        name = configured;
+                    }
+                }
+
+                return (name, target);
+            }
+            catch (BadImageFormatException)
+            {
+            }
+        }
+
+        return (null, null);
     }
 
     static Dictionary<string, SourceInfo> ByModel(ImmutableArray<SourceInfo>.Builder sources)
@@ -756,30 +893,42 @@ static class MetadataModelReader
     }
 
     /// <summary>
-    /// Adds <c>Can{Command}</c> to the target's declared members, or records why it cannot be added: a
-    /// member of that name on the target, a base of it, or a model deriving from it.
+    /// Adds <c>Can{Command}</c> and <c>WhyNot{Command}</c> to the target's declared members, or records
+    /// why they cannot be added: a member of either name on the target, a base of it, or a model deriving
+    /// from it.
     /// </summary>
     static bool AddCapability(
         ImmutableArray<SourceInfo>.Builder sources,
         SourceInfo target,
         string command,
         string clrName,
-        ImmutableArray<CommandProblem>.Builder problems)
+        ImmutableArray<CommandProblem>.Builder problems,
+        string kind = "command")
     {
-        var capability = $"Can{command}";
+        // A refusal reads as a string that is null where the command is allowed, and is spelled with the
+        // '?' a reference type's display otherwise leaves out: the generated member is nullable, and the
+        // server describes it the same way.
+        PropertyInfo[] added =
+        [
+            new($"Can{command}", "bool", NeedsNullDefault: false, Capability: command),
+            new($"WhyNot{command}", "string?", NeedsNullDefault: false, Capability: command)
+        ];
         var byModel = ByModel(sources);
         var current = byModel[target.ModelName];
-        var collides = Inherited(current, byModel).Any(_ => _.Name == capability) ||
-                       sources.Any(_ => _.ModelName != target.ModelName &&
-                                        DerivesFrom(_, target.ModelName, byModel) &&
-                                        _.Properties.Any(property => property.Name == capability));
-        if (collides)
+        foreach (var member in added)
         {
-            problems.Add(
-                new(
-                    "SCRY016",
-                    $"'{clrName}' would add '{capability}' to '{target.ClrName}', which already has a member of that name. Rename the member, or give the command a different Name."));
-            return false;
+            var collides = Inherited(current, byModel).Any(_ => _.Name == member.Name) ||
+                           sources.Any(_ => _.ModelName != target.ModelName &&
+                                            DerivesFrom(_, target.ModelName, byModel) &&
+                                            _.Properties.Any(property => property.Name == member.Name));
+            if (collides)
+            {
+                problems.Add(
+                    new(
+                        "SCRY016",
+                        $"'{clrName}' would add '{member.Name}' to '{target.ClrName}', which already has a member of that name. Rename the member, or give the {kind} a different Name."));
+                return false;
+            }
         }
 
         for (var i = 0; i < sources.Count; i++)
@@ -791,7 +940,7 @@ static class MetadataModelReader
 
             sources[i] = current with
             {
-                Properties = [with(current.Properties.Array.Add(new(capability, "bool", NeedsNullDefault: false, Capability: command)))]
+                Properties = [with(current.Properties.Array.AddRange(added))]
             };
             break;
         }
@@ -982,6 +1131,12 @@ static class MetadataModelReader
             }
 
             var info = classified ?? new("", "", NeedsNullDefault: false);
+            if (HasAttribute(reader, attributes, maskedAttribute) ||
+                HasAttribute(reader, attributes, maskedWithPolicyAttribute))
+            {
+                info = Masked(info);
+            }
+
             properties.Add(
                 info with
                 {
@@ -996,6 +1151,26 @@ static class MetadataModelReader
         }
 
         return properties.ToImmutable();
+    }
+
+    // A [Masked] member reads as null wherever its policy hides it, so a value type that is never null
+    // is generated as its nullable, to hold that null. A reference, a navigation and a collection can
+    // already say there is nothing, and are generated as they are. Mirrors Schema.DescribeShape.
+    static PropertyInfo Masked(PropertyInfo info)
+    {
+        if (info.IsNavigation ||
+            info.IsCollection ||
+            info.NeedsNullDefault ||
+            info.TypeDisplay.Length == 0 ||
+            info.TypeDisplay[^1] == '?')
+        {
+            return info;
+        }
+
+        return info with
+        {
+            TypeDisplay = info.TypeDisplay + "?"
+        };
     }
 
     // A member an opted-in base already declares is the base model's, inherited by the derived model
@@ -1301,7 +1476,19 @@ static class MetadataModelReader
                     // A command alone is not a source, and is read apart from them.
                     (optIns ??= []).Add("[Command]");
                     break;
+                case capabilityAttribute:
+                    // Counted for the same reason, and so a type that is both a command and a capability
+                    // is refused too, though neither is a source.
+                    (optIns ??= []).Add("[Capability]");
+                    break;
             }
+        }
+
+        if (optIns is {Count: > 1} &&
+            found is null)
+        {
+            conflict = string.Join(" and ", optIns);
+            return false;
         }
 
         if (found is not { } sourceKind)
@@ -1564,9 +1751,29 @@ static class MetadataModelReader
             HandleKind.MethodDefinition =>
                 TypeName(reader, reader.GetMethodDefinition((MethodDefinitionHandle)attribute.Constructor).GetDeclaringType()),
             HandleKind.MemberReference =>
-                TypeName(reader, reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent),
+                ConstructorTypeName(reader, reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent),
             _ => null
         };
+
+    // A generic attribute's constructor belongs to its instantiation, [Masked<PayPolicy>] to
+    // MaskedAttribute`1<PayPolicy>, so it is named by the generic type it instantiates, arity included.
+    static string? ConstructorTypeName(MetadataReader reader, EntityHandle parent)
+    {
+        if (parent.Kind != HandleKind.TypeSpecification)
+        {
+            return TypeName(reader, parent);
+        }
+
+        var signature = reader.GetBlobReader(reader.GetTypeSpecification((TypeSpecificationHandle)parent).Signature);
+        if (signature.ReadSignatureTypeCode() != SignatureTypeCode.GenericTypeInstance)
+        {
+            return null;
+        }
+
+        // The instantiated type's kind, class or value type, which naming it does not need.
+        signature.ReadSignatureTypeCode();
+        return TypeName(reader, signature.ReadTypeHandle());
+    }
 
     static string? TypeName(MetadataReader reader, EntityHandle handle)
     {

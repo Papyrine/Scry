@@ -74,6 +74,10 @@ export function corpusCases(scry: Scry<Sources>): Record<string, () => Promise<u
     () => scry.employee.where(_ => contains(ignoringCase(_.name), "LIC")).select(_ => ({ name: _.name })).toList(),
   [`_ => _.Source<Employee>("Employee").Where(_ => _.Name.Equals("Alice", StringComparison.Ordinal)).Select(_ => new NameRow(_.Name)).ToListAsync()`]:
     () => scry.employee.where(_ => eq(matchingCase(_.name), "Alice")).select(_ => ({ name: _.name })).toList(),
+  [`_ => _.Source<Notice>("Notice").IgnoreQueryFilters().Where(_ => _.Deleted).Select(_ => new TitleRow(_.Title)).ToListAsync()`]:
+    () => scry.notice.ignoreQueryFilters().where(_ => _.deleted).select(_ => ({ title: _.title })).toList(),
+  [`_ => _.Source<Notice>("Notice").Where(_ => _.Deleted).IgnoreQueryFilters().Select(_ => new TitleRow(_.Title)).ToListAsync()`]:
+    () => scry.notice.where(_ => _.deleted).ignoreQueryFilters().select(_ => ({ title: _.title })).toList(),
 
   // Ordering.
   [`_ => _.Source<Employee>("Employee").OrderBy(_ => _.Name).Select(_ => new NameRow(_.Name)).ToListAsync()`]:

@@ -34,7 +34,8 @@ static class SchemaStamp
         List<(string Model, string? Base, List<(string Name, string Type)> Members)> types,
         List<(string Name, string Underlying, bool Flags, List<(string Name, string Value)> Members)> enums,
         List<(string Name, string? Target, List<(string Name, string Type)> Members)>? commands = null,
-        List<(string Name, List<(string Name, string Type)> Members)>? results = null)
+        List<(string Name, List<(string Name, string Type)> Members)>? results = null,
+        List<(string Name, string? Target)>? capabilities = null)
     {
         var builder = new StringBuilder();
         // Versions the canonical form itself, so a future change to what is hashed cannot silently
@@ -90,6 +91,18 @@ static class SchemaStamp
             {
                 builder.Append($"result {name}\n");
                 AppendMembers(builder, members);
+            }
+        }
+
+        // After the results, and only where there are some, for the reason commands are: a model with
+        // none stamps as it did before them. A targeted one's members are hashed with its target's too;
+        // this line is what the facade's members are generated from.
+        if (capabilities is not null)
+        {
+            capabilities.Sort((left, right) => string.CompareOrdinal(left.Name, right.Name));
+            foreach (var (name, target) in capabilities)
+            {
+                builder.Append(target is null ? $"capability {name}\n" : $"capability {name} : {target}\n");
             }
         }
 

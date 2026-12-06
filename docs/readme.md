@@ -19,10 +19,17 @@ Type-safe, serializable LINQ from a client to a server-side EF Core model.
 | [Paging](paging.md) | The `ToPageAsync` page envelope and its limits, offset paging, and keyset paging with sealed cursors. |
 | [Batching](batching.md) | Sending several queries as one request, and what stays per-entry. |
 | [Live queries](live-queries.md) | A query whose result is sent again whenever it changes, read as a stream, a callback or an observable. Also what signals a change, backplanes, SignalR, and the limits. |
-| [Commands](commands.md) | Writes: `[Command]` classes sent through `Query.Commands`, handlers and policies, the per-row `Can*` member, commands that take longer to finish, and carrying commands over a message bus. |
+| [Commands](commands.md) | Writes: declaring and sending `[Command]` classes, the handlers and policies that decide them, the per-row `Can*` members, and commands carried over a message bus. |
+| [Commands over NServiceBus](commands-nservicebus.md) | Sending commands to a worker endpoint over NServiceBus, the worker's reply, and how the reply is sent with the worker's change event. |
+| [Commands over MassTransit](commands-masstransit.md) | Publishing commands to MassTransit consumers, and how a consumer's success or fault completes them. |
+| [Commands over Rebus](commands-rebus.md) | Sending commands to Rebus handlers, and the reply sent inside each message's transaction. |
+| [Commands over Wolverine](commands-wolverine.md) | Sending commands to Wolverine handlers, the middleware that responds, and the error policy that reports a failure. |
 | [MCP](mcp.md) | Serving the schema, queries and optionally commands to an AI agent over the Model Context Protocol: off, read, or read-write. |
 | [Server](server.md) | `AddScry`, `MapScry`, `ScryOptions`, limits, POCO sources, hosting without HTTP, error handling. |
 | [Row policies](policies.md) | `IReturnablePolicy<T>` for tenant scoping, soft delete, and row-level security. |
+| [Masked members](masking.md) | `[Masked]` and `IMaskPolicy<T>`: a member whose value only the callers and rows a policy allows can read. Everyone else reads null. |
+| [Capabilities](capabilities.md) | `[Capability]` and `ICapabilityPolicy<T>`: something a caller may or may not do that is not a command, read by the client as a command's capability is, for the caller and row by row. |
+| [Query filters](query-filters.md) | `IgnoreQueryFilters()`: reading past the model's query filters, such as soft delete, where the host allows it and for the callers it allows; and commands that restore a hidden row. |
 | [Attachments](attachments.md) | `[Attachment]`: a binary member fetched on demand by row key, not returned by the query. |
 | [Observability](observability.md) | The traces, metrics, and per-query audit hook the server emits. |
 | [Disclosure audit](disclosure-audit.md) | A record of everything the server sent to each caller: what is captured, the guarantee, the stores, and the explorer that reads the record back. |
@@ -43,24 +50,12 @@ Type-safe, serializable LINQ from a client to a server-side EF Core model.
 4. The LINQ is captured and **serialized to a restricted query AST**.
 5. The server **deserializes, re-validates against the allow-list at runtime, rebinds to the real EF types, executes**, and returns the projected rows.
 
-```
-Sample.Model (EF Core + [Queryable])
-   │
-   │  built DLL, read as metadata via <ScryModelDll>     ┌──────────────────────────┐
-   ├─────────────────────────────────────────────────────▶ Scry.SourceGenerator     │
-   │                                                     │ EmployeeQueryModel.g.cs  │
-   │                                                     │ ScryEnums.g.cs           │
-   │                                                     │ ScryQuery.g.cs           │
-   │                                                     └────────────┬─────────────┘
-   │                                                                  │
-   │                                            any client (ordinary LINQ): Blazor WASM,
-   │                                            WPF, Windows Forms, console, a service
-   │                                                                  │
-   │                                          QueryRequest (JSON AST) │ GET|POST /api/query
-   │                                                                  ▼
-   └─────────────────────────────────────────────────────▶ Sample.WebServer
-      referenced normally                                  validate → policy → rebind
-                                                           → EF Core → project → JSON
+```mermaid
+flowchart TD
+    M["Sample.Model<br/>EF Core + [Queryable]"] -- "built DLL, read as metadata<br/>through ScryModelDll" --> G["Scry.SourceGenerator<br/>EmployeeQueryModel.g.cs<br/>ScryEnums.g.cs<br/>ScryQuery.g.cs"]
+    G --> C["Any client, writing ordinary LINQ:<br/>Blazor WASM, WPF, Windows Forms,<br/>console, a service"]
+    C -- "QueryRequest (JSON AST)<br/>GET or POST /api/query" --> S["Sample.WebServer<br/>validate, apply policies, rebind,<br/>run on EF Core, project to JSON"]
+    M -- "referenced normally" --> S
 ```
 
 
@@ -81,10 +76,10 @@ Sample.Model (EF Core + [Queryable])
 | [Scry.Server.Mcp](https://nuget.org/packages/Scry.Server.Mcp/) | Opt-in: the query surface, and optionally commands, served to AI agents over MCP. |
 | [Scry.Server.Redis](https://nuget.org/packages/Scry.Server.Redis/) | Opt-in: carries live-query change notifications between server nodes over Redis pub/sub. |
 | [Scry.Server.MessagePipe](https://nuget.org/packages/Scry.Server.MessagePipe/) | Opt-in: the same over MessagePipe's distributed pub/sub, with any transport behind it. |
-| [Scry.Server.NServiceBus](https://nuget.org/packages/Scry.Server.NServiceBus/) | Opt-in: the same over NServiceBus, including changes saved by a worker endpoint's handlers. Also carries commands to a worker and completes them when the worker replies. |
-| [Scry.Server.MassTransit](https://nuget.org/packages/Scry.Server.MassTransit/) | Opt-in: carries commands over MassTransit. |
-| [Scry.Server.Rebus](https://nuget.org/packages/Scry.Server.Rebus/) | Opt-in: carries commands over Rebus. |
-| [Scry.Server.Wolverine](https://nuget.org/packages/Scry.Server.Wolverine/) | Opt-in: carries commands over Wolverine. |
+| [Scry.Server.NServiceBus](https://nuget.org/packages/Scry.Server.NServiceBus/) | Opt-in: the same over NServiceBus, including changes saved by a worker endpoint's handlers. Also carries [commands](commands-nservicebus.md) to a worker and completes them when the worker replies. |
+| [Scry.Server.MassTransit](https://nuget.org/packages/Scry.Server.MassTransit/) | Opt-in: carries [commands](commands-masstransit.md) over MassTransit. |
+| [Scry.Server.Rebus](https://nuget.org/packages/Scry.Server.Rebus/) | Opt-in: carries [commands](commands-rebus.md) over Rebus. |
+| [Scry.Server.Wolverine](https://nuget.org/packages/Scry.Server.Wolverine/) | Opt-in: carries [commands](commands-wolverine.md) over Wolverine. |
 | [Scry.Server.Disclosure.SqlServer](https://nuget.org/packages/Scry.Server.Disclosure.SqlServer/) | Opt-in: stores the [disclosure audit](disclosure-audit.md), a record of everything the server sent to each caller, in SQL Server. |
 | [Scry.Server.Disclosure.Explorer](https://nuget.org/packages/Scry.Server.Disclosure.Explorer/) | Opt-in: a browser explorer for that record, for anyone who has to find out who saw what. |
 

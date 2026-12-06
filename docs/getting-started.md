@@ -1,6 +1,6 @@
 # Getting started
 
-A Scry solution has three projects:
+A solution that uses Scry has three projects:
 
 | Project | References | Role |
 | --- | --- | --- |
@@ -159,10 +159,10 @@ services
         _.Mcp = ScryMcpAccess.ReadWrite;
     });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L59-L117' title='Snippet source file'>snippet source</a> | <a href='#snippet-serverRegistration' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L59-L119' title='Snippet source file'>snippet source</a> | <a href='#snippet-serverRegistration' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`AddScry<TContext>` scans `typeof(TContext).Assembly` once at startup, builds the allow-list schema, and registers it as a singleton along with the `ScryProcessor`.
+`AddScry<TContext>` scans the model assembly once at startup (`ScryOptions.ModelAssembly`, which defaults to the assembly that declares `TContext`), builds the allow-list schema, and registers it as a singleton along with the `ScryProcessor`.
 
 `AddPocoSource` supplies the rows for a `[QueryablePoco]` type, which has no table for the server to read. See [POCO sources](server.md#poco-sources) for the fixed and per-request forms.
 
@@ -173,10 +173,10 @@ Then map the endpoint:
 ```cs
 app.MapScry("/api/query");
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L138-L140' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScry' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L140-L142' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScry' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-This maps a single HTTP endpoint that accepts a serialized query and returns the projected rows. It accepts `POST`, with the query as the body, and `GET`, with the query [in the URL](wire-format.md#the-url-form) so that the response can be cached and revalidated. See [Server](server.md) for all options, and [Row policies](policies.md) for row-level filtering.
+This maps the query endpoint, which accepts a serialized query and returns the projected rows, along with the `/stream`, `/batch` and `/attachment` endpoints beside it. The query endpoint accepts `POST`, with the query as the body, and `GET`, with the query [in the URL](wire-format.md#the-url-form) so that the response can be cached and revalidated. See [Server](server.md) for all options, and [Row policies](policies.md) for row-level filtering.
 
 
 ## 3. The client

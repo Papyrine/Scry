@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using System.ComponentModel.DataAnnotations;
+using Microsoft.EntityFrameworkCore;
 
 // begin-snippet: previousNamesEnumValue
 public enum Status
@@ -185,6 +186,197 @@ public class Callback
     public string Url { get; set; } = "";
     public HttpStatusCode Status { get; set; }
     public HttpStatusCode? Retry { get; set; }
+}
+
+/// <summary>
+/// A contractor's engagement through an agency, whose pay a caller reads only for the agency its
+/// <see cref="PayDesk"/> holds: every kind of member masked — a value, a reference, a navigation, a
+/// collection of rows and a collection of values — by one policy.
+/// </summary>
+[Queryable]
+public class Engagement
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public string Agency { get; set; } = "";
+
+    // begin-snippet: maskedMembers
+    [Masked<PayPolicy>]
+    public decimal Rate { get; set; }
+
+    [Masked<PayPolicy>]
+    public string? BankAccount { get; set; }
+    // end-snippet
+
+    public int? DepartmentId { get; set; }
+
+    [Masked<PayPolicy>]
+    public Department? Department { get; set; }
+
+    [Masked<PayPolicy>]
+    [QueryableCollection]
+    public List<Timesheet> Timesheets { get; set; } = [];
+
+    [Masked<PayPolicy>]
+    [QueryableCollection]
+    public List<string> Allowances { get; set; } = [];
+
+    // Masked like the others, unless a host attaches OpenGradePolicy in place of the attribute's.
+    [Masked<PayPolicy>]
+    public int Grade { get; set; }
+}
+
+/// <summary>A week's hours billed against an <see cref="Engagement"/>.</summary>
+[Queryable]
+public class Timesheet
+{
+    public int Id { get; set; }
+    public int EngagementId { get; set; }
+    public decimal Hours { get; set; }
+}
+
+/// <summary>
+/// The agency whose pay a caller may read, which a test puts in the call's services as an app puts the
+/// caller's own grants there: what <see cref="PayPolicy"/> decides from.
+/// </summary>
+public sealed class PayDesk
+{
+    public string Agency { get; init; } = "";
+}
+
+/// <summary>
+/// A notice board, which is archived rather than deleted, and may be private: two filters the model
+/// declares by name, so a host can lift the one and keep the other.
+/// </summary>
+[Queryable]
+public class Board
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public bool Archived { get; set; }
+    public bool Private { get; set; }
+
+    [QueryableCollection]
+    public List<Notice> Notices { get; set; } = [];
+}
+
+/// <summary>
+/// A notice, soft deleted: the model's unnamed filter hides a deleted one from every query that does
+/// not lift it. Its board is optional, so a notice on a board the board's filters hide still reads, with
+/// no board.
+/// </summary>
+[Queryable]
+public class Notice
+{
+    public int Id { get; set; }
+    public string Title { get; set; } = "";
+    public bool Deleted { get; set; }
+    public int? BoardId { get; set; }
+    public Board? Board { get; set; }
+}
+
+/// <summary>Brings a deleted notice back, so its row is one the model's filter hides.</summary>
+// begin-snippet: restoreCommand
+[Command(typeof(Notice), IgnoreQueryFilters = true)]
+public class RestoreNotice
+{
+    public int Id { get; set; }
+}
+// end-snippet
+
+/// <summary>
+/// Whether the caller may read what the model's query filters hide, which a test puts in the call's
+/// services as an app puts the caller's own grants there: what <see cref="ArchivistPolicy"/> decides from.
+/// </summary>
+public sealed class Archivist
+{
+    public bool Allowed { get; init; }
+}
+
+// begin-snippet: queryFilterPolicy
+public sealed class ArchivistPolicy :
+    IQueryFilterPolicy
+{
+    public bool Allow(ScryPolicyContext context) =>
+        context.Services.GetService<Archivist>()?.Allowed == true;
+}
+// end-snippet
+
+// begin-snippet: untargetedCapability
+[Capability(Policy = typeof(ViewArchivePolicy))]
+public class ViewArchive;
+
+public sealed class ViewArchivePolicy :
+    ICapabilityPolicy<ViewArchive>
+{
+    public string? Refuse(ScryPolicyContext context)
+    {
+        if (context.Services.GetService<Archivist>()?.Allowed == true)
+        {
+            return null;
+        }
+
+        return "Only an archivist may view the archive.";
+    }
+}
+// end-snippet
+
+// begin-snippet: targetedCapability
+[Capability(typeof(Board), Policy = typeof(PinPolicy))]
+public class Pin;
+// end-snippet
+
+// begin-snippet: targetedCapabilityPolicy
+public sealed class PinPolicy :
+    ICapabilityPolicy<Pin, Board>
+{
+    public string? Refuse(ScryPolicyContext context)
+    {
+        if (context.Services.GetService<Archivist>()?.Allowed == true)
+        {
+            return null;
+        }
+
+        return "Only an archivist may pin a board.";
+    }
+
+    public Expression<Func<Board, string?>> RefuseRow(ScryPolicyContext context) =>
+        _ => _.Archived
+            ? "An archived board cannot be pinned."
+            : _.Private
+                ? "A private board cannot be pinned."
+                : null;
+}
+// end-snippet
+
+// begin-snippet: maskPolicy
+public sealed class PayPolicy :
+    IMaskPolicy<Engagement>
+{
+    // A caller with no desk reads no pay at all; one with a desk reads the pay of its own agency's
+    // engagements, the agency captured into the expression so it is bound for this call.
+    public Expression<Func<Engagement, bool>> Visible(ScryPolicyContext context)
+    {
+        if (context.Services.GetService<PayDesk>() is not { } desk)
+        {
+            return _ => false;
+        }
+
+        var agency = desk.Agency;
+        return _ => _.Agency == agency;
+    }
+}
+// end-snippet
+
+/// <summary>
+/// Shows <see cref="Engagement.Grade"/> to every caller, where a host attaches it in place of the
+/// attribute's policy.
+/// </summary>
+public sealed class OpenGradePolicy :
+    IMaskPolicy<Engagement>
+{
+    public Expression<Func<Engagement, bool>> Visible(ScryPolicyContext context) =>
+        _ => true;
 }
 
 /// <summary>
@@ -478,7 +670,7 @@ public class OrderLine
 /// </summary>
 [Queryable]
 [PreviousNames("Issue")]
-[ReturnableWith(typeof(OpenTicketsOnlyPolicy))]
+[ReturnableWith<OpenTicketsOnlyPolicy>]
 public class Ticket
 {
     public int Id { get; set; }
@@ -585,7 +777,7 @@ public sealed class PublishedHolidaysOnlyPolicy :
 /// Nothing else queries these, so the rows stay predictable.
 /// </summary>
 [Queryable]
-[ReturnableWith(typeof(PublishedPostsOnlyPolicy))]
+[ReturnableWith<PublishedPostsOnlyPolicy>]
 public class Post
 {
     public int Id { get; set; }
@@ -594,7 +786,7 @@ public class Post
 }
 
 [Queryable]
-[ReturnableWith(typeof(PinnedAnnouncementsOnlyPolicy))]
+[ReturnableWith<PinnedAnnouncementsOnlyPolicy>]
 public class Announcement : Post
 {
     public bool Pinned { get; set; }
@@ -609,7 +801,7 @@ public class Announcement : Post
 /// </summary>
 // begin-snippet: attachmentMember
 [Queryable]
-[AttachmentWith(typeof(UnsealedContractsPolicy))]
+[AttachmentWith<UnsealedContractsPolicy>]
 public class Contract
 {
     public int Id { get; set; }
@@ -655,6 +847,43 @@ public sealed class CommandGate
 }
 
 /// <summary>
+/// Whether the rota is frozen, and why: a switch a test puts in the call's services, as a host keeps its
+/// read-only switch where every call can read it. Counts how often it is read.
+/// </summary>
+public sealed class RotaFreeze
+{
+    string? reason;
+    int reads;
+
+    public string? Reason
+    {
+        get
+        {
+            Interlocked.Increment(ref reads);
+            return reason;
+        }
+        set => reason = value;
+    }
+
+    public int Reads => Volatile.Read(ref reads);
+}
+
+// begin-snippet: readOnlyPolicy
+public sealed class RotaFreezePolicy :
+    IReadOnlyPolicy
+{
+    public string? ReadOnly(ScryPolicyContext context) =>
+        context.Services.GetService<RotaFreeze>()?.Reason;
+}
+// end-snippet
+
+/// <summary>Thaws the rota: the one command sent while it is frozen.</summary>
+// begin-snippet: whileReadOnly
+[Command(WhileReadOnly = true)]
+public class ThawRota;
+// end-snippet
+
+/// <summary>
 /// The one contract a caller may seal, which a test puts in the call's services as an app puts the
 /// caller's own grants there: what <see cref="SealPolicy"/> decides its rows from.
 /// </summary>
@@ -694,13 +923,207 @@ public class RenameShift
     public string Name { get; set; } = "";
 }
 
+/// <summary>
+/// A targeted command whose policy says why: the caller-wide refusal and the row refusals each carry a
+/// reason, so a refused row reads its reason and a send against one is told it.
+/// </summary>
+[Command(typeof(Shift), Policy = typeof(CloseShiftPolicy))]
+public class CloseShift
+{
+    public int Id { get; set; }
+}
+
+// begin-snippet: commandReasons
+public sealed partial class CloseShiftPolicy :
+    ICommandReasons<CloseShift, Shift>
+{
+    public const string Shut = "Shifts are closed by the rota today.";
+    public const string PastMidnight = "It runs past midnight.";
+    public const string Unnamed = "It has no name.";
+
+    public string? Refuse(ScryPolicyContext context)
+    {
+        if (context.Services.GetService<CommandGate>()?.Open ?? true)
+        {
+            return null;
+        }
+
+        return Shut;
+    }
+
+    // One reason a literal, the other a local the policy worked out first: both are values the row
+    // cannot have written.
+    public Expression<Func<Shift, string?>> RefuseRow(ScryPolicyContext context)
+    {
+        var unnamed = Unnamed;
+        return _ => _.Name == "Late" ? PastMidnight : _.Name == "" ? unnamed : null;
+    }
+
+}
+// end-snippet
+
+// The same policy decides the payload too, which is asked only once the row is found and allowed: a
+// test counts what it is shown.
+public sealed partial class CloseShiftPolicy :
+    ICommandPayloadPolicy<CloseShift>
+{
+    public ValueTask<string?> Refuse(CloseShift command, ScryPolicyContext context, Cancel cancel)
+    {
+        context.Services.GetService<PayloadsSeen>()?.Ids.Enqueue(command.Id);
+        return ValueTask.FromResult<string?>(null);
+    }
+}
+
+/// <summary>
+/// A report filled in section by section and submitted for review: what a refusal listing the sections
+/// still blank, and one naming the report, are about. Who reviews it is masked.
+/// </summary>
+[Queryable]
+public class Report
+{
+    public int Id { get; set; }
+    public string Title { get; set; } = "";
+    public string? Scope { get; set; }
+    public string? CurrentState { get; set; }
+    public string? Outlook { get; set; }
+    public bool Submitted { get; set; }
+
+    [Masked<ReviewerPolicy>]
+    public string? Reviewer { get; set; }
+
+    // Kept from every query, so from every reason too.
+    [QueryIgnore]
+    public string? Notes { get; set; }
+}
+
+/// <summary>Submits a report for review, which its policy refuses with reasons built from the row.</summary>
+[Command(typeof(Report), Policy = typeof(SubmitReportPolicy))]
+public class SubmitReport
+{
+    public int Id { get; set; }
+}
+
+// begin-snippet: rowBuiltReasons
+public sealed class SubmitReportPolicy :
+    ICommandReasons<SubmitReport, Report>
+{
+    public string? Refuse(ScryPolicyContext context) =>
+        null;
+
+    public Expression<Func<Report, string?>> RefuseRow(ScryPolicyContext context) =>
+        _ => _.Submitted
+            ? "'" + _.Title + "' has been submitted already."
+            : ScryReasons.List(
+                "Complete the following before submitting: ",
+                ", ",
+                _.Scope == null ? "Scope" : null,
+                _.CurrentState == null ? "Current state" : null,
+                _.Outlook == null ? "Outlook" : null);
+}
+// end-snippet
+
+/// <summary>
+/// Whether the caller may see who reviews a report, which a test puts in the call's services as an app
+/// puts the caller's own grants there: what <see cref="ReviewerPolicy"/> decides from.
+/// </summary>
+public sealed class ReviewDesk
+{
+    public bool Allowed { get; set; }
+}
+
+public sealed class ReviewerPolicy :
+    IMaskPolicy<Report>
+{
+    public Expression<Func<Report, bool>> Visible(ScryPolicyContext context)
+    {
+        if (context.Services.GetService<ReviewDesk>()?.Allowed == true)
+        {
+            return _ => true;
+        }
+
+        return _ => false;
+    }
+}
+
 /// <summary>An untargeted command answering with a result, carrying an enum list and a date.</summary>
-[Command(Result = typeof(ShiftCreated))]
+// begin-snippet: commandDataAnnotations
+[Command(Result = typeof(ShiftCreated), Policy = typeof(CreateShiftPolicy))]
 public class CreateShift
 {
+    [StringLength(40, MinimumLength = 1)]
     public string Name { get; set; } = "";
+
     public Date Day { get; set; }
     public List<Perks> Perks { get; set; } = [];
+}
+// end-snippet
+
+/// <summary>
+/// What a person booking a shift can get wrong that the class's DataAnnotations cannot say: registered
+/// by the tests that exercise it.
+/// </summary>
+// begin-snippet: commandValidator
+public sealed class CreateShiftValidator :
+    ICommandValidator<CreateShift>
+{
+    public async ValueTask Validate(CreateShift command, ScryCommandErrors<CreateShift> errors, ScryPolicyContext context, Cancel cancel)
+    {
+        if (command.Day.DayOfWeek == DayOfWeek.Sunday)
+        {
+            errors.Add(_ => _.Day, "No shift is worked on a Sunday.");
+        }
+
+        for (var index = 0; index < command.Perks.Count; index++)
+        {
+            if (command.Perks[index] == Perks.None &&
+                command.Perks.Count > 1)
+            {
+                errors.Add(_ => _.Perks, index, "'None' cannot be listed beside other perks.");
+            }
+        }
+
+        var day = command.Day;
+        var full = await EntityFrameworkQueryableExtensions.CountAsync(
+            context.Db.Set<Shift>(),
+            _ => _.Day == day,
+            cancel) >= 3;
+        if (full)
+        {
+            errors.Add("That day already has every shift it can take.");
+        }
+    }
+}
+// end-snippet
+
+/// <summary>
+/// Decides from the payload alone, reading the database: a shift may not take a name another already
+/// has. Implements no other rule, so every caller may send it, and every capability says so.
+/// </summary>
+// begin-snippet: commandPayloadPolicy
+public sealed class CreateShiftPolicy :
+    ICommandPayloadPolicy<CreateShift>
+{
+    public async ValueTask<string?> Refuse(CreateShift command, ScryPolicyContext context, Cancel cancel)
+    {
+        var name = command.Name;
+        var taken = await EntityFrameworkQueryableExtensions.AnyAsync(
+            context.Db.Set<Shift>(),
+            _ => _.Name == name,
+            cancel);
+        if (taken)
+        {
+            return $"A shift is already named '{name}'.";
+        }
+
+        return null;
+    }
+}
+// end-snippet
+
+/// <summary>Every payload <see cref="CloseShiftPolicy"/>'s payload rule was asked about, where a test registers one.</summary>
+public sealed class PayloadsSeen
+{
+    public ConcurrentQueue<int> Ids { get; } = new();
 }
 
 public class ShiftCreated
@@ -870,6 +1293,11 @@ public sealed class TestContext(DbContextOptions<TestContext> options) :
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<Sitting> Sittings => Set<Sitting>();
     public DbSet<Callback> Callbacks => Set<Callback>();
+    public DbSet<Engagement> Engagements => Set<Engagement>();
+    public DbSet<Timesheet> Timesheets => Set<Timesheet>();
+    public DbSet<Board> Boards => Set<Board>();
+    public DbSet<Notice> Notices => Set<Notice>();
+    public DbSet<Report> Reports => Set<Report>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder builder) =>
         builder.Properties<decimal>().HavePrecision(18, 2);
@@ -915,6 +1343,14 @@ public sealed class TestContext(DbContextOptions<TestContext> options) :
             .HasMany(_ => _.Machines)
             .WithOne()
             .HasForeignKey(_ => _.FleetId);
+
+        // begin-snippet: queryFilters
+        builder.Entity<Notice>()
+            .HasQueryFilter(_ => !_.Deleted);
+        builder.Entity<Board>()
+            .HasQueryFilter("Archive", _ => !_.Archived)
+            .HasQueryFilter("Privacy", _ => !_.Private);
+        // end-snippet
     }
 
     static SqlInstance<TestContext> sqlInstance = null!;
@@ -1247,6 +1683,59 @@ public sealed class TestContext(DbContextOptions<TestContext> options) :
                 Retry = null
             });
 
+        // Two agencies, so a caller holding one reads half the pay. Linus has no department, no bank
+        // account and no timesheets, so a hidden value and an absent one are both seen.
+        context.Engagements.AddRange(
+            new()
+            {
+                Name = "Ada",
+                Agency = "Acme",
+                Rate = 120.50m,
+                BankAccount = "111",
+                Department = engineering,
+                Timesheets =
+                [
+                    new()
+                    {
+                        Hours = 8
+                    },
+                    new()
+                    {
+                        Hours = 7.5m
+                    }
+                ],
+                Allowances = ["Travel", "Meals"],
+                Grade = 3
+            },
+            new()
+            {
+                Name = "Grace",
+                Agency = "Bolt",
+                Rate = 95,
+                BankAccount = "222",
+                Department = sales,
+                Timesheets =
+                [
+                    new()
+                    {
+                        Hours = 6
+                    }
+                ],
+                Allowances = ["Phone"],
+                Grade = 2
+            },
+            new()
+            {
+                Name = "Linus",
+                Agency = "Acme",
+                Rate = 80,
+                BankAccount = null,
+                Department = null,
+                Timesheets = [],
+                Allowances = [],
+                Grade = 1
+            });
+
         context.Assets.AddRange(
             new Vehicle
             {
@@ -1408,6 +1897,45 @@ public sealed class TestContext(DbContextOptions<TestContext> options) :
                 Id = UnsealedContractsPolicy.SealedId,
                 Name = "Sealed",
                 Document = [0x44]
+            });
+
+        // One board each filter hides, and one none does, which holds a live notice and a deleted one.
+        var lobby = new Board
+        {
+            Name = "Lobby"
+        };
+        var attic = new Board
+        {
+            Name = "Attic",
+            Archived = true
+        };
+        var staff = new Board
+        {
+            Name = "Staff",
+            Private = true
+        };
+        context.Boards.AddRange(lobby, attic, staff);
+        context.Notices.AddRange(
+            new()
+            {
+                Title = "Welcome",
+                Board = lobby
+            },
+            new()
+            {
+                Title = "Fire drill",
+                Board = lobby,
+                Deleted = true
+            },
+            new()
+            {
+                Title = "Old rota",
+                Board = attic
+            },
+            new()
+            {
+                Title = "Pay rise",
+                Board = staff
             });
 
         context.SaveChanges();

@@ -1,7 +1,4 @@
-﻿using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Net.Http.Headers;
-
-namespace Scry;
+﻿namespace Scry;
 
 /// <summary>Registration and endpoint wiring for the Scry server.</summary>
 public static partial class ScryServiceExtensions
@@ -146,6 +143,7 @@ public static partial class ScryServiceExtensions
     public static IEndpointConventionBuilder MapScry(this IEndpointRouteBuilder endpoints, string pattern)
     {
         ScryOptions options;
+        bool hasCapabilities;
 
         // Validate the annotations against the live EF model once, at startup, where a model exists.
         // A misapplied [Queryable]/[QueryableComplex] fails loudly here rather than obscurely per-query.
@@ -155,6 +153,7 @@ public static partial class ScryServiceExtensions
             var processor = scope.ServiceProvider.GetRequiredService<ScryProcessor>();
             processor.EnsureReady(endpoints.ServiceProvider);
             RefuseUnscopedCaching(options, processor);
+            hasCapabilities = processor.HasCapabilities;
         }
 
         // One call, every transport of the same query surface: streaming reads it a row at a time and
@@ -201,11 +200,18 @@ public static partial class ScryServiceExtensions
         // Commands: the one write surface, mapped only where the deployment said how many it will have in
         // flight — a server serves writes because it asked to. In the same list as the rest, so whatever
         // guards a query guards a write, and whatever guards a command guards asking for it again.
+        var root = pattern.TrimEnd('/');
         if (options.MaxPendingCommands > 0)
         {
-            var root = pattern.TrimEnd('/');
             builders.Add(endpoints.MapPost($"{root}/{ScryCommandProtocol.Route}", HandleCommand));
             builders.Add(endpoints.MapGet($"{root}/{ScryCommandProtocol.Route}/{{id:guid}}", HandleReceipt));
+        }
+
+        // What the caller may do: the commands where they are served, and the capabilities — which send
+        // nothing, so are read where commands are off too.
+        if (options.MaxPendingCommands > 0 ||
+            hasCapabilities)
+        {
             builders.Add(endpoints.MapGet($"{root}/{ScryCommandProtocol.CapabilitiesRoute}", HandleCapabilities));
         }
 
@@ -223,17 +229,27 @@ public static partial class ScryServiceExtensions
     /// Loud here rather than silent there: caching is opt-in, so a host that asked for it is told
     /// exactly what else to set.
     /// </remarks>
-    static void RefuseUnscopedCaching(ScryOptions options, ScryProcessor processor)
+    internal static void RefuseUnscopedCaching(ScryOptions options, ScryProcessor processor)
     {
         if (options.QueryFreshness is null ||
-            options.CacheScope is not null ||
-            processor.CallerDependentSources.FirstOrDefault() is not { Source: { } source } dependence)
+            options.CacheScope is not null)
         {
             return;
         }
 
-        var hint = dependence.Hint is null ? "" : $" {dependence.Hint}";
-        throw new($"'{source}' {dependence.Why} — and a cached response identified by a URL does not say who that was. Set ScryOptions.CacheScope to what such a response belongs to (a tenant, a principal), or leave ScryOptions.QueryFreshness unset to answer nothing conditionally.{hint}");
+        const string remedy = "Set ScryOptions.CacheScope to what such a response belongs to (a tenant, a principal), or leave ScryOptions.QueryFreshness unset to answer nothing conditionally.";
+        if (processor.CallerDependentSources.FirstOrDefault() is { Source: { } source } dependence)
+        {
+            var hint = dependence.Hint is null ? "" : $" {dependence.Hint}";
+            throw new($"'{source}' {dependence.Why} — and a cached response identified by a URL does not say who that was. {remedy}{hint}");
+        }
+
+        // A caller the policy refuses is answered 403 when it asks the server, but a response cached
+        // for one it allowed is handed to the next identity by a cache that never asks.
+        if (options.QueryFilters is {Policy: { } policy})
+        {
+            throw new($"Query filter policy '{policy.Name}' decides per caller whether a query may lift the query filters — and a cached response identified by a URL does not say who asked. {remedy}");
+        }
     }
 
     sealed class Endpoints(IReadOnlyList<IEndpointConventionBuilder> builders) :
@@ -885,7 +901,8 @@ public static partial class ScryServiceExtensions
         int status,
         string message,
         ScryErrorCode code,
-        bool requiresBody = false)
+        bool requiresBody = false,
+        IReadOnlyList<CommandError>? errors = null)
     {
         var response = context.Response;
         response.StatusCode = status;
@@ -898,7 +915,8 @@ public static partial class ScryServiceExtensions
             new ScryError(message)
             {
                 Code = code,
-                RequiresBody = requiresBody
+                RequiresBody = requiresBody,
+                Errors = errors
             },
             ScryJson.Options,
             context.RequestAborted);

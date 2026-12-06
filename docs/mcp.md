@@ -31,7 +31,7 @@ MCP is off by default. It has three settings:
 /// </remarks>
 public ScryMcpAccess Mcp { get; set; }
 ```
-<sup><a href='/src/Scry.Server/ScryOptions.cs#L291-L304' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsMcp' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/ScryOptions.cs#L302-L315' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsMcp' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Register the MCP server beside `AddScry`:
@@ -100,7 +100,7 @@ The sample does all three, at `/mcp`:
 ```cs
 app.MapScryMcp("/mcp");
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L160-L162' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScryMcpSample' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L162-L164' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScryMcpSample' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -222,11 +222,11 @@ Ask the agent a question the data can answer, such as *"Which active employees a
 
 | Tool | Access | Does |
 | --- | --- | --- |
-| `describe_schema` | `Read` | Returns the [introspection](explorer.md#introspection) document: sources, types and members, enums and, under `ReadWrite`, commands. Under `Read` the command payloads are left out, so an agent that cannot write is not shown what a write would look like. The `Can{Command}` capability members stay on their targets, because a read-only agent can query them like any other member. |
+| `describe_schema` | `Read` | Returns the [introspection](explorer.md#introspection) document: sources, types and members, enums and, under `ReadWrite`, commands. Under `Read` the commands are left out entirely, so an agent that cannot write is not shown what a write would look like. The `Can{Command}` capability members stay on their targets, because a read-only agent can query them like any other member. |
 | `query` | `Read` | Takes `root` (a source name) and `pipeline` (the operators, written as in the [wire format](wire-format.md)). Returns the query's response: `kind`, `payload`, `stamp`. |
 | `send_command` | `ReadWrite` | Takes `command` and `payload`. Returns the command's receipt: `Completed` with its `result`, `Failed` with its `error`, or `Pending` with the `id` to check on later. |
 | `command_receipt` | `ReadWrite` | Takes that `id` and returns the receipt in its current state. Only the caller that sent the command gets an answer. |
-| `capabilities` | `ReadWrite` | Returns the commands this caller's policies allow at all. |
+| `capabilities` | `ReadWrite` | Returns the commands this caller's policies allow at all, and the [capabilities](capabilities.md) it has, in one list by name. Also says whether the server is read-only, and why. |
 
 Every tool carries MCP's annotations: the read tools are marked read-only, and `send_command` is marked as one that writes.
 
@@ -262,7 +262,7 @@ The agent never sends a version or a schema stamp. It writes against the server 
 A rejected call returns an MCP tool error (`isError: true`). Its text is the same `ScryError` an HTTP endpoint returns, with `error` and `code`:
 
 - A query rejected because of its shape gets an error that names the problem, such as an unknown operator (`WireFormat`) or a member off the allow-list (`Validation`). This lets an agent read the error, fix the query and try again.
-- A command is rejected the same way the command endpoint rejects it: `Forbidden`, `NotFound` (the same answer for a target that is absent, hidden or denied), `CommandLimit`, `PayloadTooLarge`.
+- A command is rejected the same way the command endpoint rejects it: `Forbidden`, `NotFound` (the same answer for a target that is absent, hidden or denied), `Refused` (a row a policy refuses, with its reason), `InvalidPayload`, `ReadOnly`, `CommandLimit` and `PayloadTooLarge`.
 - Any other failure returns the fixed text `"Query execution failed."` or `"Command dispatch failed."`, and the real exception goes to the audit trail.
 
 
@@ -275,19 +275,21 @@ The server is stateless. Each tool call is a separate HTTP request, handled in t
 - a scoped service that a middleware fills from the user and a row policy reads
 - `ScryOptions.Caller`, which identifies who sent a command and who may ask about it again
 
-Where the [disclosure audit](disclosure-audit.md) is on, it records an agent's answers under that same caller: the schema the agent read, and each query's rows.
-
-With a hub, a filter has to fill that scoped service for each call. Over MCP nothing needs adapting.
+To require a signed-in caller for every tool:
 
 ```cs
 app.MapScryMcp("/mcp").RequireAuthorization();
 ```
+
+A [SignalR hub](live-queries.md#over-signalr-instead-of-http) needs a hub filter to fill that scoped service on every call. MCP needs nothing extra, because each tool call is its own HTTP request.
+
+Where the [disclosure audit](disclosure-audit.md) is on, it records an agent's answers under that same caller: the schema the agent read, and each query's rows.
 
 MCP's own authorization is OAuth with bearer tokens. Prefer that to a cookie: a browser never attaches a bearer token on another site's behalf.
 
 
 ## What it does not do
 
-- **Live queries, streams, batches, attachments.** An agent sends a question and reads one answer. `take` or `page` limits how much comes back, and `MaxPageSize` caps it in any case.
+- **Live queries, streams, batches, attachments.** An agent sends a question and reads one answer. `take` or `page` limits how much comes back, and `MaxPageSize` caps the count either one asks for. A query with neither returns every row its policies allow, so set [`MaxResponseBytes`](server.md#response-size) to cap the size of any one answer.
 - **C#.** The [explorer](explorer.md) compiles LINQ in the browser. The MCP transport accepts only the JSON AST, because compiling an agent's snippet on the server would run code of the agent's choosing in the server's process, before any check. See [Security](security.md#ai-agents-over-mcp).
 - **Anything beyond the allow-list.** An agent sees only what `describe_schema` lists, filtered by the same row policies as its user.

@@ -1,8 +1,14 @@
 # Debug sidecar
 
-`Scry.Client` ships an opt-in debug sidecar for Blazor apps. It is the only part of the client that is tied to a
-host: the sidecar is a Razor component, so a WPF, Windows Forms or console client has no equivalent. Everything
-else in `Scry.Client` works the same in every host, as [Client hosts](clients.md) explains. The panel opens on the right of the running page and lists every Scry exchange the app has made. For each one it shows the wire request, decoded and pretty-printed (including GET URLs, whose `q=` parameter is otherwise an opaque base64url blob), the response, pretty-printed, and the request and response headers. A [live query](live-queries.md) is listed as a session, with its connections under it and every event that came back.
+`Scry.Client` ships an opt-in debug sidecar for Blazor apps. The sidecar is a Razor component, so a WPF, Windows Forms or console client has no equivalent. So is the client's [`ScryPendingWork`](commands.md#a-command-that-takes-longer) panel. Everything else in `Scry.Client` works the same in every host, as [Client hosts](clients.md) explains.
+
+The panel opens on the right of the running page and lists every Scry exchange the app has made. For each one it shows:
+
+- the wire request, decoded and pretty-printed, including a GET URL's `q=` parameter, which is otherwise an opaque base64url string
+- the response, pretty-printed
+- the request and response headers
+
+A [live query](live-queries.md) is listed as a session, with its connections under it and every event that came back.
 
 <img src="../samples/Sample.Tests/UiScreenshotTests.SampleSidecar.verified.png" border="1" alt="The sidecar open over the sample app: the captured exchanges, queries and attachment fetches alike, and one query's decoded request, response, and headers">
 
@@ -120,17 +126,23 @@ Override the shortcut where <kbd>Alt</kbd>+<kbd>Q</kbd> clashes with a browser, 
 builder.Services.AddScrySidecar(_ => _.ToggleButton = ScrySidecarOptions.Never);
 ```
 
-`ToggleButton` is a predicate over the app's services, so its result can depend on the current context. For example, to show the button only to a signed-in developer:
+`ToggleButton` is a predicate over the app's services, so its result can depend on the current context. This test shows the button only to a developer. It reads a stand-in for the signed-in user, and an app reads its `AuthenticationStateProvider` from `services` the same way:
 
+<!-- snippet: sidecarTogglePredicate -->
+<a id='snippet-sidecarTogglePredicate'></a>
 ```cs
-builder.Services.AddScrySidecar(
-    _ => _.ToggleButton = async services =>
+var options = new ScrySidecarOptions
+{
+    ToggleButton = async services =>
     {
-        var provider = services.GetRequiredService<AuthenticationStateProvider>();
-        var state = await provider.GetAuthenticationStateAsync();
-        return state.User.IsInRole("developer");
-    });
+        var user = services.GetRequiredService<FakeCurrentUser>();
+        await Task.Yield();
+        return user.IsDeveloper;
+    }
+};
 ```
+<sup><a href='/samples/Sample.Tests/SidecarComponentTests.cs#L43-L53' title='Snippet source file'>snippet source</a> | <a href='#snippet-sidecarTogglePredicate' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 The predicate is evaluated once, when the panel first loads. If the result should change during a session, for example when a user signs in after the app has started, put the condition in the markup instead. Render `<ScrySidecar />` inside the condition (an `<AuthorizeView>`, for example). The component is then created and removed along with the condition, and evaluates everything again each time it is created.
 
@@ -140,7 +152,7 @@ The predicate is evaluated once, when the panel first loads. If the result shoul
 - **Queries and batches** are recorded whole: the decoded request, the pretty-printed response, and both header sets. Their bodies are safe to buffer because the client buffers them itself.
 - **Streams** are recorded as status and headers only. A streamed result is meant to be read a row at a time, and buffering it for display would stall the read.
 - **Live queries** are recorded as one entry each, with every event that came back, however many connections it took to keep the live query open. A [live query](live-queries.md)'s response has no end to buffer up to, so the sidecar reads it as it arrives instead; see [Live queries](#live-queries) below.
-- **Commands** are recorded as one entry each, named after the command: the request, and the receipt if the server answered at once. For a command answered with a stream of receipts, only the headers are recorded, since the client reads the stream above the handler. Asking about the command again by its id adds to the same row. Where the store observes the client, the row shows the state the client reported: sent, pending, completed, failed or unknown. The capabilities request is listed as a command exchange that is not about any one command.
+- **Commands** are recorded as one entry each, named after the command: the request, and the receipt if the server answered at once. For a command answered with a stream of receipts, only the headers are recorded, since the client reads the stream above the handler. Asking about the command again by its id adds to the same row. If the app passes its client to `ScrySidecarStore.Observe` ([described below](#live-queries-the-sidecar-cannot-see)), the row shows the state the client reported: sent, pending, completed, failed or unknown. The capabilities request is listed as a command exchange that is not about any one command.
 - **Attachments** are recorded as status, headers and the *request* body. The content itself is never cached. The **Download** action re-sends the captured request and hands the fresh bytes to the browser, so the server's policies check every download again. Supply `DownloadClient` when that request needs the app's handler pipeline (for an auth header, for example).
 - **Sensitive constants are shown.** A query that compares a `[Sensitive]` member with a constant is sent as a POST body, and the panel shows bodies. The sidecar shows the app's own traffic in as much detail as browser devtools, so add it only to builds where opening the network tab would be equally acceptable.
 

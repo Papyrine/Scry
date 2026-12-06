@@ -989,3 +989,55 @@ _ => _.Source<Employee>("Employee").Where(_ => _.Name.Equals("Alice", StringComp
     }
   ]
 }
+
+_ => _.Source<Notice>("Notice").IgnoreQueryFilters().Where(_ => _.Deleted).Select(_ => new TitleRow(_.Title)).ToListAsync()
+{
+  "version": 1,
+  "root": "Notice",
+  "pipeline": [
+    {
+      "$type": "ignoreQueryFilters"
+    },
+    {
+      "$type": "where",
+      "predicate": {
+        "$type": "member",
+        "path": "Deleted"
+      }
+    },
+    {
+      "$type": "select",
+      "projection": {
+        "members": [
+          "Title"
+        ]
+      }
+    }
+  ]
+}
+
+_ => _.Source<Notice>("Notice").Where(_ => _.Deleted).IgnoreQueryFilters().Select(_ => new TitleRow(_.Title)).ToListAsync()
+{
+  "version": 1,
+  "root": "Notice",
+  "pipeline": [
+    {
+      "$type": "ignoreQueryFilters"
+    },
+    {
+      "$type": "where",
+      "predicate": {
+        "$type": "member",
+        "path": "Deleted"
+      }
+    },
+    {
+      "$type": "select",
+      "projection": {
+        "members": [
+          "Title"
+        ]
+      }
+    }
+  ]
+}

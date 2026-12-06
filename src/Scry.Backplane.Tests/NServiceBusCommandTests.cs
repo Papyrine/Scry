@@ -410,6 +410,7 @@ public sealed class ShipParcelHandler(ScryChanges changes) :
     }
 }
 
+// begin-snippet: nServiceBusResult
 public sealed class WeighParcelHandler :
     IHandleMessages<WeighParcel>
 {
@@ -424,3 +425,4 @@ public sealed class WeighParcelHandler :
         return Task.CompletedTask;
     }
 }
+// end-snippet

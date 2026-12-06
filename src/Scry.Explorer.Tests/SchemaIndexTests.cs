@@ -134,8 +134,9 @@ public class SchemaIndexTests
     // A starter query has to be one the server will run, which is more than "it compiles": a
     // projection carries scalars and objects projected into navigations, and nothing else.
     [Test]
-    public async Task BuildsAStarterQueryOverScalarsAndNavigations() =>
-        await Assert.That(Build().StarterQuery(Build().SourceFor("EmployeeQueryModel")!)).IsEqualTo(
+    public Task BuildsAStarterQueryOverScalarsAndNavigations() =>
+        Verify(Build().StarterQuery(Build().SourceFor("EmployeeQueryModel")!))
+            .Snapshot(
                 """
                 Query.Employee
                     .Select(_ =>
@@ -168,8 +169,9 @@ public class SchemaIndexTests
     // Missing that produced a query the editor compiled and the server rejected with "Projection
     // member must reference a scalar value."
     [Test]
-    public async Task LeavesACollectionOfValuesOutOfAStarterQuery() =>
-        await Assert.That(Build().StarterQuery(Build().SourceFor("OrderQueryModel")!)).IsEqualTo(
+    public Task LeavesACollectionOfValuesOutOfAStarterQuery() =>
+        Verify(Build().StarterQuery(Build().SourceFor("OrderQueryModel")!))
+            .Snapshot(
                 """
                 Query.Order
                     .Select(_ =>
@@ -194,8 +196,9 @@ public class SchemaIndexTests
     }
 
     [Test]
-    public async Task LeavesACollectionOfRowsOutOfAStarterQuery() =>
-        await Assert.That(Build().StarterQuery(Build().SourceFor("DepartmentQueryModel")!)).IsEqualTo(
+    public Task LeavesACollectionOfRowsOutOfAStarterQuery() =>
+        Verify(Build().StarterQuery(Build().SourceFor("DepartmentQueryModel")!))
+            .Snapshot(
                 """
                 Query.Department
                     .Select(_ =>
@@ -214,7 +217,7 @@ public class SchemaIndexTests
 
     // One level, so a self-navigation terminates rather than recurring.
     [Test]
-    public async Task NestsOnlyOneLevel()
+    public Task NestsOnlyOneLevel()
     {
         var index = new SchemaIndex(
             new(
@@ -233,7 +236,8 @@ public class SchemaIndexTests
                 SchemaStamp = "one-level"
             });
 
-        await Assert.That(index.StarterQuery(index.Sources[0])).IsEqualTo(
+        return Verify(index.StarterQuery(index.Sources[0]))
+            .Snapshot(
                 """
                 Query.Employee
                     .Select(_ =>
@@ -294,6 +298,21 @@ public class SchemaIndexTests
         }
     }
 
+    // A capability member answers for a command or for a [Capability], and is badged as the one it is.
+    [Test]
+    public async Task TellsACapabilityFromACommand()
+    {
+        var index = Commanded();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(index.Capability("Pin")!.Target).IsEqualTo("Depot");
+            await Assert.That(index.Capability("Audit")!.Target).IsNull();
+            await Assert.That(index.Capability("Retire")).IsNull();
+            await Assert.That(index.Capability(null)).IsNull();
+        }
+    }
+
     // A capability projects like any bool, but it is the command's policy run per row — a cost a
     // suggested query should not open with.
     [Test]
@@ -332,11 +351,27 @@ public class SchemaIndexTests
                         }
                     ]),
                     new("VehicleQueryModel", [new("Wheels", "int", false, false)]) {Base = "AssetQueryModel"},
-                    new("DepotQueryModel", [new("Id", "int", false, false)])
+                    new("DepotQueryModel",
+                    [
+                        new("Id", "int", false, false),
+                        new("CanPin", "bool", false, false)
+                        {
+                            IsCapability = true,
+                            Command = "Pin"
+                        }
+                    ])
                 ],
                 [])
             {
                 SchemaStamp = "commanded",
+                Capabilities =
+                [
+                    new("Audit"),
+                    new("Pin")
+                    {
+                        Target = "Depot"
+                    }
+                ],
                 Commands =
                 [
                     new("Order", [new("Name", "string", true, false)])

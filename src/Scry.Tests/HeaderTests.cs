@@ -36,11 +36,13 @@ public class HeaderTests
                 return Scalar(1);
             });
 
+        // begin-snippet: clientHeadersInChain
         await client.Source<Employee>("Employee", ["Name"])
             .WithHeader("X-Correlation", "first")
             .Where(_ => _.Active)
             .WithHeader("X-Correlation", "second")
             .CountAsync();
+        // end-snippet
 
         await Assert.That(sent).IsEquivalentTo(["first", "second"], CollectionOrdering.Matching);
     }
@@ -92,10 +94,12 @@ public class HeaderTests
                 return response;
             });
 
+        // begin-snippet: clientResponseHeaders
         string? trace = null;
         await client.Source<Employee>("Employee", ["Name"])
             .OnResponseHeaders(_ => trace = _.GetValues("X-Trace").Single())
             .CountAsync();
+        // end-snippet
 
         await Assert.That(trace).IsEqualTo("trace-1");
     }
@@ -166,6 +170,7 @@ public class HeaderTests
                 new SelectOp(new([new("Name", new NodeValue(new MemberNode(["Name"])))]))
             ]);
 
+        // begin-snippet: executeWithHeaders
         var requestHeaders = new HeaderDictionary {["X-Department"] = "Sales"};
         var responseHeaders = new HeaderDictionary();
 
@@ -175,6 +180,7 @@ public class HeaderTests
             EmptyProvider.Instance,
             requestHeaders,
             responseHeaders);
+        // end-snippet
 
         // Only the Sales employees, so the policy read the header rather than ignoring it.
         await Assert.That(ScryJson.Serialize(response)).Contains("Bob").And.Contains("Carol");

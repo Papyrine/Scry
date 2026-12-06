@@ -1,5 +1,3 @@
-using Sample.Model;
-
 /// <summary>
 /// The 304 exchange the sample wires up: Delta's database timestamp and the client's query fingerprint
 /// combined into an ETag, and what happens on the next identical query. See /docs/caching.md.

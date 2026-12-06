@@ -31,7 +31,12 @@ public class DisclosureUiTests :
         await Explore(page, "row?source=Employee&key=1");
         await Answered(page, "row-results");
 
-        var sent = page.Locator("[data-testid='row-table'] tbody tr").Filter(new() {HasText = "ann.rows"});
+        var sent = page.Locator("[data-testid='row-table'] tbody tr")
+            .Filter(
+                new()
+                {
+                    HasText = "ann.rows"
+                });
         await Assertions.Expect(sent).ToHaveCountAsync(2);
         await Assertions.Expect(sent.Locator(".chip.sensitive")).ToHaveTextAsync("Employee.Password");
         await Assertions.Expect(page.Locator("[data-testid='row-heading']")).ToHaveTextAsync("Employee[1]");
@@ -78,7 +83,12 @@ public class DisclosureUiTests :
         await Become(page, Reviewer);
         await Explore(page, "row?source=Employee&key=1");
         await Answered(page, "row-results");
-        var sent = page.Locator("[data-testid='row-table'] tbody tr").Filter(new() {HasText = "cat.opens"});
+        var sent = page.Locator("[data-testid='row-table'] tbody tr")
+            .Filter(
+                new()
+                {
+                    HasText = "cat.opens"
+                });
         await Assertions.Expect(sent).ToHaveCountAsync(1);
         await sent.Locator("[data-testid='open-event']").ClickAsync();
         await Answered(page, "event-view");
@@ -89,11 +99,22 @@ public class DisclosureUiTests :
         await Assertions.Expect(page.Locator("[data-testid='event-outcome']")).ToContainTextAsync("Released, with 2 units sent");
         await Assertions.Expect(page.Locator("[data-testid='event-payload']")).ToContainTextAsync("\"name\": \"Alice\"");
         await Assertions.Expect(page.Locator("[data-testid='event-request']")).ToContainTextAsync("\"root\": \"Employee\"");
-        await Assertions.Expect(page.Locator("[data-testid='event-fields'] tbody tr").Filter(new() {HasText = "Employee.Password"})).ToContainTextAsync("sensitive");
+        await Assertions.Expect(page.Locator("[data-testid='event-fields'] tbody tr")
+            .Filter(
+                new()
+                {
+                    HasText = "Employee.Password"
+                }))
+            .ToContainTextAsync("sensitive");
         await Assertions.Expect(page.Locator("[data-testid='event-recorded']")).ToContainTextAsync("auditor is now among those who received its rows");
 
         // The unit that carried Alice names her row, and the department it was read through.
-        var alice = page.Locator("[data-testid='event-units'] tbody tr").Filter(new() {HasText = "\"name\":\"Alice\""});
+        var alice = page.Locator("[data-testid='event-units'] tbody tr")
+            .Filter(
+                new()
+                {
+                    HasText = "\"name\":\"Alice\""
+                });
         await Assertions.Expect(alice.Locator("[data-testid='unit-row']")).ToHaveTextAsync(["Employee[1]", "Department[1]"]);
 
         // That the answer was opened is in the record before it was shown; the list reads it once
@@ -101,7 +122,12 @@ public class DisclosureUiTests :
         await Host.Settled();
         await page.GoBackAsync();
         await Answered(page, "row-results");
-        var shown = page.Locator("[data-testid='row-table'] tbody tr.reviewed").Filter(new() {HasText = "the answer sent to cat.opens"});
+        var shown = page.Locator("[data-testid='row-table'] tbody tr.reviewed")
+            .Filter(
+                new()
+                {
+                    HasText = "the answer sent to cat.opens"
+                });
         await Assertions.Expect(shown).ToHaveCountAsync(1);
         await Assertions.Expect(shown).ToContainTextAsync("auditor, reading the record");
     }
@@ -220,7 +246,14 @@ public class DisclosureUiTests :
         await Assertions.Expect(page.Locator("[data-testid='verdict']")).ToHaveTextAsync("No. The record does not say fay.member was ever sent Employee.Password.");
 
         // The member the model marks sensitive is offered as one.
-        await Assertions.Expect(page.Locator("[data-testid='member-name'] option").Filter(new() {HasText = "Password"})).ToHaveTextAsync("Password (sensitive)");
+        await Assertions.Expect(
+                page.Locator("[data-testid='member-name'] option")
+                    .Filter(
+                        new()
+                        {
+                            HasText = "Password"
+                        }))
+            .ToHaveTextAsync("Password (sensitive)");
     }
 
     // How the record stands: what it holds, that nothing is waiting, that its chain still follows —
@@ -243,7 +276,15 @@ public class DisclosureUiTests :
 
         await Assertions.Expect(page.Locator("[data-testid='title']")).ToHaveTextAsync("The record");
         await Assertions.Expect(page.Locator("[data-testid='status-events']")).Not.ToHaveTextAsync("0");
-        await Assertions.Expect(page.Locator("[data-testid='reviews'] tbody tr").Filter(new() {HasText = "What a caller received"}).First).ToContainTextAsync("auditor");
+        await Assertions.Expect(
+            page.Locator("[data-testid='reviews'] tbody tr")
+                .Filter(
+                    new()
+                    {
+                        HasText = "What a caller received"
+                    })
+                .First)
+            .ToContainTextAsync("auditor");
 
         await page.Locator("[data-testid='verify']").ClickAsync();
         await Assertions.Expect(page.Locator("[data-testid='status-check']")).ToContainTextAsync("links, each following from the one before", patient);
@@ -264,7 +305,12 @@ public class DisclosureUiTests :
         await Become(page, Reviewer);
         await Explore(page, "row?source=Department&key=2");
         await Answered(page, "row-results");
-        var sent = page.Locator("[data-testid='row-table'] tbody tr").Filter(new() {HasText = "hal.erase"});
+        var sent = page.Locator("[data-testid='row-table'] tbody tr")
+            .Filter(
+                new()
+                {
+                    HasText = "hal.erase"
+                });
         await Assertions.Expect(sent).ToHaveCountAsync(1);
 
         // Not until the key has been typed again.
@@ -283,8 +329,20 @@ public class DisclosureUiTests :
         await sent.Locator("[data-testid='open-event']").ClickAsync();
         await Answered(page, "event-view");
         var units = page.Locator("[data-testid='event-units'] tbody tr");
-        await Assertions.Expect(units.Filter(new() {HasText = "Department[2]"})).ToContainTextAsync("(erased, was");
-        await Assertions.Expect(units.Filter(new() {HasText = "Department[1]"})).ToContainTextAsync("\"name\":\"Engineering\"");
+        await Assertions.Expect(
+            units.Filter(
+                new()
+                {
+                    HasText = "Department[2]"
+                }))
+            .ToContainTextAsync("(erased, was");
+        await Assertions.Expect(
+            units.Filter(
+                new()
+                {
+                    HasText = "Department[1]"
+                }))
+            .ToContainTextAsync("\"name\":\"Engineering\"");
         await Assertions.Expect(page.Locator("[data-testid='event-payload']")).ToContainTextAsync("\"$erased\": true");
     }
 
@@ -300,7 +358,18 @@ public class DisclosureUiTests :
         await Answered(page, "events");
 
         // In place of the click a browser would turn into a save.
-        await page.EvaluateAsync("() => { window.saved = []; window.disclosure.save = async (name, blob) => window.saved.push({ name, type: blob.type, text: await blob.text() }); }");
+        await page.EvaluateAsync(
+            """
+            () => {
+                window.saved = [];
+                window.disclosure.save = async (name, blob) =>
+                    window.saved.push({
+                        name,
+                        type: blob.type,
+                        text: await blob.text()
+                    });
+            }
+            """);
         await page.Locator("[data-testid='export-csv']").ClickAsync();
         await page.WaitForFunctionAsync("() => window.saved.length === 1");
         await page.Locator("[data-testid='export-json']").ClickAsync();

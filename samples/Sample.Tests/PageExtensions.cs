@@ -89,7 +89,11 @@ static class PageExtensions
     public static async Task SelectOutputTabAsync(this IPage page, string tab)
     {
         var button = page.Locator($"[data-testid='output-tab-{tab}']");
-        await button.WaitForAsync(new() {Timeout = 60_000});
+        await button.WaitForAsync(
+            new()
+            {
+                Timeout = 60_000
+            });
         await button.ClickAsync();
     }
 

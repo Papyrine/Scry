@@ -13,6 +13,11 @@
       "model": "AssetQueryModel"
     },
     {
+      "name": "Board",
+      "kind": "Entity",
+      "model": "BoardQueryModel"
+    },
+    {
       "name": "Building",
       "kind": "Entity",
       "model": "BuildingQueryModel"
@@ -43,6 +48,11 @@
       "model": "EmployeeQueryModel"
     },
     {
+      "name": "Engagement",
+      "kind": "Entity",
+      "model": "EngagementQueryModel"
+    },
+    {
       "name": "Fleet",
       "kind": "Entity",
       "model": "FleetQueryModel"
@@ -66,6 +76,11 @@
       "name": "Machine",
       "kind": "Entity",
       "model": "MachineQueryModel"
+    },
+    {
+      "name": "Notice",
+      "kind": "Entity",
+      "model": "NoticeQueryModel"
     },
     {
       "name": "Order",
@@ -104,6 +119,11 @@
       "obsolete": ""
     },
     {
+      "name": "Report",
+      "kind": "Entity",
+      "model": "ReportQueryModel"
+    },
+    {
       "name": "Shift",
       "kind": "Entity",
       "model": "ShiftQueryModel"
@@ -122,6 +142,11 @@
       "name": "Ticket",
       "kind": "Entity",
       "model": "TicketQueryModel"
+    },
+    {
+      "name": "Timesheet",
+      "kind": "Entity",
+      "model": "TimesheetQueryModel"
     },
     {
       "name": "Vehicle",
@@ -196,6 +221,73 @@
       "declared": [
         "Id",
         "Name"
+      ]
+    },
+    {
+      "model": "BoardQueryModel",
+      "members": [
+        {
+          "name": "Archived",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "CanPin",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "Pin"
+        },
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Name",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Notices",
+          "typeDisplay": "global::System.Collections.Generic.IReadOnlyList\u003CNoticeQueryModel\u003E",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": true
+        },
+        {
+          "name": "Private",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "WhyNotPin",
+          "typeDisplay": "string?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "Pin"
+        }
+      ],
+      "declared": [
+        "Id",
+        "Name",
+        "Archived",
+        "Private",
+        "Notices",
+        "CanPin",
+        "WhyNotPin"
       ]
     },
     {
@@ -287,6 +379,15 @@
           "needsNullDefault": true,
           "isNavigation": false,
           "isCollection": false
+        },
+        {
+          "name": "WhyNotSealContract",
+          "typeDisplay": "string?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "SealContract"
         }
       ],
       "keys": [
@@ -296,7 +397,8 @@
         "Id",
         "Name",
         "Document",
-        "CanSealContract"
+        "CanSealContract",
+        "WhyNotSealContract"
       ]
     },
     {
@@ -456,6 +558,93 @@
         "Address",
         "PreviousAddresses",
         "Workstation"
+      ]
+    },
+    {
+      "model": "EngagementQueryModel",
+      "members": [
+        {
+          "name": "Agency",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Allowances",
+          "typeDisplay": "global::System.Collections.Generic.IReadOnlyList\u003Cstring\u003E",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": true
+        },
+        {
+          "name": "BankAccount",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Department",
+          "typeDisplay": "DepartmentQueryModel?",
+          "needsNullDefault": false,
+          "isNavigation": true,
+          "isCollection": false
+        },
+        {
+          "name": "DepartmentId",
+          "typeDisplay": "int?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Grade",
+          "typeDisplay": "int?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Name",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Rate",
+          "typeDisplay": "decimal?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Timesheets",
+          "typeDisplay": "global::System.Collections.Generic.IReadOnlyList\u003CTimesheetQueryModel\u003E",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": true
+        }
+      ],
+      "declared": [
+        "Id",
+        "Name",
+        "Agency",
+        "Rate",
+        "BankAccount",
+        "DepartmentId",
+        "Department",
+        "Timesheets",
+        "Allowances",
+        "Grade"
       ]
     },
     {
@@ -621,6 +810,73 @@
         "Id",
         "Name",
         "FleetId"
+      ]
+    },
+    {
+      "model": "NoticeQueryModel",
+      "members": [
+        {
+          "name": "Board",
+          "typeDisplay": "BoardQueryModel?",
+          "needsNullDefault": false,
+          "isNavigation": true,
+          "isCollection": false
+        },
+        {
+          "name": "BoardId",
+          "typeDisplay": "int?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "CanRestoreNotice",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "RestoreNotice"
+        },
+        {
+          "name": "Deleted",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Title",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "WhyNotRestoreNotice",
+          "typeDisplay": "string?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "RestoreNotice"
+        }
+      ],
+      "declared": [
+        "Id",
+        "Title",
+        "Deleted",
+        "BoardId",
+        "Board",
+        "CanRestoreNotice",
+        "WhyNotRestoreNotice"
       ]
     },
     {
@@ -893,6 +1149,89 @@
       ]
     },
     {
+      "model": "ReportQueryModel",
+      "members": [
+        {
+          "name": "CanSubmitReport",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "SubmitReport"
+        },
+        {
+          "name": "CurrentState",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Outlook",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Reviewer",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Scope",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Submitted",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Title",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "WhyNotSubmitReport",
+          "typeDisplay": "string?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "SubmitReport"
+        }
+      ],
+      "declared": [
+        "Id",
+        "Title",
+        "Scope",
+        "CurrentState",
+        "Outlook",
+        "Submitted",
+        "Reviewer",
+        "CanSubmitReport",
+        "WhyNotSubmitReport"
+      ]
+    },
+    {
       "model": "SalesRegionQueryModel",
       "members": [
         {
@@ -918,6 +1257,15 @@
     {
       "model": "ShiftQueryModel",
       "members": [
+        {
+          "name": "CanCloseShift",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "CloseShift"
+        },
         {
           "name": "CanRenameShift",
           "typeDisplay": "bool",
@@ -975,6 +1323,24 @@
           "needsNullDefault": false,
           "isNavigation": false,
           "isCollection": false
+        },
+        {
+          "name": "WhyNotCloseShift",
+          "typeDisplay": "string?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "CloseShift"
+        },
+        {
+          "name": "WhyNotRenameShift",
+          "typeDisplay": "string?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "RenameShift"
         }
       ],
       "declared": [
@@ -985,7 +1351,10 @@
         "Start",
         "Stamped",
         "Signature",
-        "CanRenameShift"
+        "CanCloseShift",
+        "WhyNotCloseShift",
+        "CanRenameShift",
+        "WhyNotRenameShift"
       ]
     },
     {
@@ -1102,6 +1471,37 @@
       ]
     },
     {
+      "model": "TimesheetQueryModel",
+      "members": [
+        {
+          "name": "EngagementId",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Hours",
+          "typeDisplay": "decimal",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "declared": [
+        "Id",
+        "EngagementId",
+        "Hours"
+      ]
+    },
+    {
       "model": "VehicleQueryModel",
       "members": [
         {
@@ -1214,6 +1614,22 @@
   ],
   "commands": [
     {
+      "name": "CloseShift",
+      "properties": [
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "target": "Shift",
+      "keys": [
+        "Id"
+      ]
+    },
+    {
       "name": "CreateShift",
       "properties": [
         {
@@ -1276,6 +1692,22 @@
       "obsolete": "Shifts are renamed through the rota."
     },
     {
+      "name": "RestoreNotice",
+      "properties": [
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "target": "Notice",
+      "keys": [
+        "Id"
+      ]
+    },
+    {
       "name": "SealContract",
       "properties": [
         {
@@ -1290,6 +1722,35 @@
       "keys": [
         "ContractId"
       ]
+    },
+    {
+      "name": "SubmitReport",
+      "properties": [
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "target": "Report",
+      "keys": [
+        "Id"
+      ]
+    },
+    {
+      "name": "ThawRota",
+      "properties": []
+    }
+  ],
+  "capabilities": [
+    {
+      "name": "Pin",
+      "target": "Board"
+    },
+    {
+      "name": "ViewArchive"
     }
   ],
   "queryEndpoint": "/api/query",

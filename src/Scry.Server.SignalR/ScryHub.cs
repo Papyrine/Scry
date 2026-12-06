@@ -301,18 +301,14 @@ public class ScryHub(ScryProcessor processor, ScryOptions options, IServiceProvi
     }
 
     /// <summary>
-    /// The commands this caller may send, as the capabilities endpoint answers. With commands off that
-    /// is none, as an HTTP host's unmapped route says: a client is told, rather than left with nothing
-    /// known. A policy that threw is a coded marker, as every other method answers one, rather than a
-    /// hub error the client could not tell from a dropped connection.
+    /// The commands this caller may send and the capabilities it has, as the capabilities endpoint
+    /// answers. With commands off and no capability that is nothing, as an HTTP host's unmapped route
+    /// says: a client is told, rather than left with nothing known. A policy that threw is a coded
+    /// marker, as every other method answers one, rather than a hub error the client could not tell from
+    /// a dropped connection.
     /// </summary>
     public string Capabilities()
     {
-        if (options.MaxPendingCommands <= 0)
-        {
-            return ScryJson.Serialize(CommandCapabilities.Create([], processor.SchemaStamp));
-        }
-
         try
         {
             return ScryJson.Serialize(processor.Capabilities(Data, services, RequestHeaders, Caller));
@@ -453,19 +449,22 @@ public class ScryHub(ScryProcessor processor, ScryOptions options, IServiceProvi
     static string CommandFailure(Exception exception, bool drifted) =>
         exception switch
         {
-            ScryValidationException validation => Failure(validation.Message, ErrorCodes.Classify(validation)),
+            ScryValidationException validation => Failure(validation.Message, ErrorCodes.Classify(validation), validation.Errors),
             ScryPermissionException permission => Failure(permission.Message, ScryErrorCode.Forbidden),
             ScryCommandNotFoundException notFound => Failure(notFound.Message, ScryErrorCode.NotFound),
+            ScryCommandRefusedException refused => Failure(refused.Message, ScryErrorCode.Refused),
+            ScryReadOnlyException readOnly => Failure(readOnly.Message, ScryErrorCode.ReadOnly),
             ScryCommandLimitException limit => Failure(limit.Message, ScryErrorCode.CommandLimit),
             _ => Failure("Command dispatch failed.", ErrorCodes.Failed(drifted))
         };
 
-    static string Failure(string message, ScryErrorCode code) =>
+    static string Failure(string message, ScryErrorCode code, IReadOnlyList<CommandError>? errors = null) =>
         ScryJson.Serialize(
             new ScryStreamMarker
             {
                 Kind = ScryStream.Error,
                 Error = message,
-                Code = code
+                Code = code,
+                Errors = errors
             });
 }

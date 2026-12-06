@@ -6,7 +6,7 @@
 // server would not accept never ran, so sending it throws, as a query the server refuses does. The
 // same rules as the C# client's ScryClient.Commands.
 
-import { CommandRequest, CommandStatus as ReceiptStatus } from "../wire.ts";
+import { CommandRequest, CommandStatus as ReceiptStatus, type CommandError } from "../wire.ts";
 import type { CommandInfo } from "../runtime/schema.ts";
 import type * as scry from "../runtime/types.ts";
 import { camelCase } from "../runtime/naming.ts";
@@ -14,7 +14,7 @@ import { ScryNotServedError, ScryPermissionError, ScryRequestError, ScryWireErro
 import { serializeCommand } from "../request/json.ts";
 import { parseJson, type Json } from "../response/json.ts";
 import { Decoder, valuePlan, type Plan, type PlanMember } from "../response/decode.ts";
-import { isObject } from "../response/refusal.ts";
+import { commandErrorsIn, isObject } from "../response/refusal.ts";
 import { backoff, wait, type RetryPolicy } from "../query/live.ts";
 import { clientOf, type Answer, type ClientState, type Transport } from "../query/query.ts";
 import type { Plain } from "../query/operators.ts";
@@ -42,12 +42,27 @@ export interface CompletedOutcome<R> extends Sent<R> {
 }
 
 /**
- * Accepted and then not done: the handler refused or failed, or the target was gone by the time the
- * command arrived. The reason is the one the server chose to show.
+ * Not done: the handler refused or failed, the target was gone by the time the command arrived, or the
+ * payload broke the command's own rules and nothing ran. The reason is the one the server chose to show.
  */
 export interface FailedOutcome<R> extends Sent<R> {
   readonly status: "Failed";
+  /** Everything that was wrong, in one message: shown where nothing finer is. */
   readonly error: string;
+  /** What was wrong, error by error, where the server said: empty where `error` says all there is. */
+  readonly errors: readonly OutcomeError[];
+}
+
+/**
+ * One thing wrong with a command, for a form to show beside the field it is about, or above them all
+ * where it is about none.
+ */
+export interface OutcomeError {
+  readonly message: string;
+  /** The payload member it is about, by the name the payload is written with here: `name`, not `Name`. */
+  readonly member?: string;
+  /** The element of a list member it is about, counted from zero. */
+  readonly index?: number;
 }
 
 /**
@@ -146,9 +161,10 @@ type Written<T> =
  */
 export type PayloadInput<P> = { [K in keyof P]: Written<P[K]> };
 
-/** One function per command, by its TypeScript name. */
+/** One function per command, by its TypeScript name. A capability is read, never sent, so has none. */
 export type Senders<C> = {
-  readonly [K in keyof C]: (payload: PayloadInput<PayloadOf<C[K]>>, options?: SendOptions) => Promise<CommandOutcome<ResultOf<C[K]>>>;
+  readonly [K in keyof C as C[K] extends scry.CommandTypes<unknown, unknown> ? K : never]:
+    (payload: PayloadInput<PayloadOf<C[K]>>, options?: SendOptions) => Promise<CommandOutcome<ResultOf<C[K]>>>;
 };
 
 interface Request {
@@ -162,6 +178,7 @@ interface Receipt {
   readonly status: (typeof ReceiptStatus)[number];
   readonly result: Json | undefined;
   readonly error: string | undefined;
+  readonly errors: readonly CommandError[] | undefined;
 }
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
@@ -178,6 +195,8 @@ export class ScryCommands<C> {
   readonly #closing = new AbortController();
   readonly #following = new Set<Promise<unknown>>();
   #capabilities: ReadonlySet<string> | undefined;
+  #refused: ReadonlyMap<string, string> = new Map();
+  #readOnly: string | undefined;
   #first: Promise<void> | undefined;
   readonly #capabilityListeners = new Set<() => void>();
   readonly #pending: Mutable<PendingCommand>[] = [];
@@ -202,19 +221,60 @@ export class ScryCommands<C> {
   }
 
   /**
-   * Whether this caller may send the command at all, as the server last said. Advisory: the server
-   * decides again on every command, and a targeted command's rows are decided by the `can{Command}`
-   * member its target carries. False until the server has answered, which the first call starts.
+   * Whether this caller may send the command at all, or holds the capability, as the server last said.
+   * Advisory: the server decides again on every command, and a targeted one's rows are decided by the
+   * `can{Name}` member its target carries. False until the server has answered, which the first call
+   * starts.
    */
   can(command: keyof C & string): boolean {
     const known = this.#capabilities;
-    const name = this.#client.schema.commands[command]?.name;
+    const name = this.#nameOf(command);
     if (known === undefined) {
       void this.ready;
       return false;
     }
 
     return name !== undefined && known.has(name);
+  }
+
+  /**
+   * Why this caller may not send the command at all, or does not hold the capability, as the server
+   * last said: the reason its policy gave, or the server's default where it gave none. Undefined where
+   * the caller may, and until the server has answered, which the first call starts. A targeted one's
+   * rows say why not apart from this, by the `whyNot{Name}` member its target carries.
+   */
+  whyNot(command: keyof C & string): string | undefined {
+    const name = this.#nameOf(command);
+    if (this.#capabilities === undefined) {
+      void this.ready;
+      return undefined;
+    }
+
+    if (name === undefined) {
+      return undefined;
+    }
+
+    return this.#refused.get(name);
+  }
+
+  /**
+   * Why the server takes no commands right now, as it last said: the reason its host's read-only policy
+   * gave. Undefined where it takes them, and until it has answered, which the first read starts. Every
+   * command it refuses for it reads the same reason from `whyNot`, and a row's `whyNot{Name}` too; this
+   * is the one place to read it for the server as a whole, as a banner would. A command refused for it
+   * is a failed outcome, after which the client reads this again.
+   */
+  get readOnly(): string | undefined {
+    if (this.#capabilities === undefined) {
+      void this.ready;
+    }
+
+    return this.#readOnly;
+  }
+
+  // A command and a capability never share a name, which the server and the generator both refuse.
+  #nameOf(command: string): string | undefined {
+    return this.#client.schema.commands[command]?.name ?? this.#client.schema.capabilities?.[command]?.name;
   }
 
   /** Settles once the server has first said what this caller may send, or could not be asked. Never rejects. */
@@ -315,11 +375,18 @@ export class ScryCommands<C> {
       done(receipts);
       this.#closing.signal.removeEventListener("abort", close);
 
-      // A target that was not there when the command arrived is a race lost to whoever removed it: an
-      // outcome to show, where every other failure before an answer is a refusal of the request itself.
+      // A target that was not there when the command arrived is a race lost to whoever removed it, and
+      // one the server refused with a reason a race lost to whoever changed it: an outcome to show, where
+      // every other failure before an answer is a refusal of the request itself. So is a server that went
+      // read-only after the screen was drawn, which moves what every command reads as.
+      // A payload breaking the command's own rules is what a person typed, with errors saying which field.
       if (error instanceof ScryRequestError &&
-          error.code === "NotFound") {
-        return final(request, { status: "Failed", error: error.message });
+          (error.code === "NotFound" || error.code === "Refused" || error.code === "InvalidPayload" || error.code === "ReadOnly")) {
+        if (error.code === "ReadOnly") {
+          void this.#readCapabilities(undefined).catch(() => {});
+        }
+
+        return final(request, { status: "Failed", error: error.message, errors: outcomeErrors(request.info, error.errors) });
       }
 
       // What this caller may do has moved since it was last read, or the button would not have been
@@ -465,7 +532,7 @@ export class ScryCommands<C> {
       error = json["error"];
     }
 
-    return { status: json["status"] as Receipt["status"], result: json["result"], error };
+    return { status: json["status"] as Receipt["status"], result: json["result"], error, errors: commandErrorsIn(json["errors"]) };
   }
 
   #finished(request: Request, receipt: Receipt): FinalOutcome<unknown> {
@@ -473,7 +540,7 @@ export class ScryCommands<C> {
       return final(request, { status: "Completed", result: this.#result(request.info, receipt.result) });
     }
 
-    return final(request, { status: "Failed", error: receipt.error ?? "The command failed." });
+    return final(request, { status: "Failed", error: receipt.error ?? "The command failed.", errors: outcomeErrors(request.info, receipt.errors) });
   }
 
   // Read as the description says the result is, a member the server left out as null.
@@ -548,16 +615,39 @@ export class ScryCommands<C> {
       this.#client.observe(json["stamp"]);
     }
 
-    this.#setCapabilities(json["commands"].filter(_ => typeof _ === "string"));
+    // Written by the server only where something is refused.
+    const refused = new Map<string, string>();
+    const reasons = json["refused"];
+    if (Array.isArray(reasons)) {
+      for (const entry of reasons) {
+        if (isObject(entry) &&
+            typeof entry["command"] === "string" &&
+            typeof entry["reason"] === "string" &&
+            !refused.has(entry["command"])) {
+          refused.set(entry["command"], entry["reason"]);
+        }
+      }
+    }
+
+    // Written by the server only while it is read-only.
+    const readOnly = typeof json["readOnly"] === "string" ? json["readOnly"] : undefined;
+    this.#setCapabilities(json["commands"].filter(_ => typeof _ === "string"), refused, readOnly);
   }
 
-  #setCapabilities(commands: readonly string[]): void {
+  #setCapabilities(commands: readonly string[], refused: ReadonlyMap<string, string> = new Map(), readOnly?: string): void {
     const next = new Set(commands);
     const previous = this.#capabilities;
+    const previousRefused = this.#refused;
+    const previousReadOnly = this.#readOnly;
     this.#capabilities = next;
+    this.#refused = refused;
+    this.#readOnly = readOnly;
     if (previous !== undefined &&
+        previousReadOnly === readOnly &&
         previous.size === next.size &&
-        [...next].every(_ => previous.has(_))) {
+        [...next].every(_ => previous.has(_)) &&
+        previousRefused.size === refused.size &&
+        [...refused].every(([name, reason]) => previousRefused.get(name) === reason)) {
       return;
     }
 
@@ -675,7 +765,27 @@ function done(receipts: AsyncIterator<unknown> | undefined): void {
 
 type Decided =
   | { readonly status: "Completed"; readonly result: unknown }
-  | { readonly status: "Failed" | "Unknown"; readonly error: string };
+  | { readonly status: "Failed"; readonly error: string; readonly errors: readonly OutcomeError[] }
+  | { readonly status: "Unknown"; readonly error: string };
+
+// Each error's member by the name this client writes the payload with, found in the description by the
+// server's name; one the description does not have, from a server newer than the client, keeps the
+// server's.
+function outcomeErrors(info: CommandInfo, errors: readonly CommandError[] | undefined): readonly OutcomeError[] {
+  if (errors === undefined) {
+    return [];
+  }
+
+  return errors.map(_ => {
+    const member = _.member;
+    if (member === undefined) {
+      return _;
+    }
+
+    const key = Object.entries(info.payload).find(([, payload]) => payload.name === member)?.[0] ?? member;
+    return { ..._, member: key };
+  });
+}
 
 function final(request: Request, decided: Decided): FinalOutcome<unknown> {
   const outcome = { command: request.info.name, id: request.id, ...decided } as Mutable<FinalOutcome<unknown>>;

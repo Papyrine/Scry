@@ -186,30 +186,38 @@ sealed class CommandBinder
 
     // The class's own rules — [Required], [Range], [StringLength] — over what the client set. A property
     // behind [CommandIgnore] is the server's to fill after this, so it is not asked.
+    // Each broken rule is an error about the property it is on, so a form can show it beside that field;
+    // the refusal's message says them all, for a client that shows only that.
     static void Validate(CommandMeta meta, object command)
     {
-        var results = new List<ValidationResult>();
+        var errors = new List<CommandError>();
         foreach (var property in meta.Payload)
         {
+            var results = new List<ValidationResult>();
             var context = new ValidationContext(command)
             {
                 MemberName = property.Name
             };
             Validator.TryValidateProperty(property.GetValue(command), context, results);
+            foreach (var result in results)
+            {
+                errors.Add(
+                    new(result.ErrorMessage ?? $"'{property.Name}' is not valid.")
+                    {
+                        Member = property.Name
+                    });
+            }
         }
 
-        if (results.Count == 0)
+        if (CommandErrors.Checked(meta, errors, "A DataAnnotations rule") is not { } invalid)
         {
             return;
         }
 
-        var message = $"The payload of command '{meta.Name}' is not valid: {string.Join(' ', results.Select(_ => _.ErrorMessage))}";
-        if (message.Length > 1024)
+        throw new ScryValidationException(CommandErrors.Refusal(meta, invalid))
         {
-            message = $"{message[..1024]}…";
-        }
-
-        throw new ScryValidationException(message);
+            Errors = invalid
+        };
     }
 
     /// <summary>

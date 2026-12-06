@@ -238,7 +238,12 @@ public class DisclosureExternalTests
         var external = new ScryExternalDisclosures(new ScryMemoryDisclosureStore(), Settings());
 
         await Assert.ThrowsExactlyAsync<ArgumentException>(
-            () => external.RecordAsync(new() {Recipient = " ", Units = []}).AsTask());
+            () => external.RecordAsync(
+                new()
+                {
+                    Recipient = " ",
+                    Units = []
+                }).AsTask());
     }
 
     [Test]

@@ -1,5 +1,3 @@
-using Microsoft.Extensions.Hosting;
-
 namespace Scry;
 
 public static partial class ScryServiceExtensions

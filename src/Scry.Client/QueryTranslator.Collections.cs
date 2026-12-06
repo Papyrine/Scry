@@ -339,6 +339,10 @@ sealed partial class QueryTranslator
                         : new BinaryNode(BinaryOp.AndAlso, clause, predicate);
                     break;
 
+                case nameof(ScryQueryableExtensions.IgnoreQueryFilters) when IsIgnoreQueryFilters(inner):
+                    throw new NotSupportedException(
+                        "IgnoreQueryFilters is not supported on the source of a membership test: it applies to the whole query, so call it on the outer query.");
+
                 default:
                     throw new NotSupportedException(
                         "The source of a membership test may only carry a Where and a Select of one value.");

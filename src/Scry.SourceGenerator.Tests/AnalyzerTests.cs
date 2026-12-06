@@ -242,6 +242,22 @@ public class AnalyzerTests
         await Assert.That(Analyze(queries)).IsEmpty();
     }
 
+    // IgnoreQueryFilters is declared beside the terminals, so it is passed over as they are; what is
+    // pinned is that the operators written after it are still checked.
+    [Test]
+    public async Task IgnoringQueryFiltersIsClean()
+    {
+        await Assert.That(
+                Analyze(
+                    """
+                    await Query.Order.IgnoreQueryFilters().Where(_ => _.Amount > 0).ToListAsync();
+                    await Query.Order.Where(_ => _.Amount > 0).IgnoreQueryFilters().CountAsync();
+                    """))
+            .IsEmpty();
+        await Assert.That(Analyze("await Query.Order.IgnoreQueryFilters().SkipWhile(_ => _.Amount > 0).ToListAsync();"))
+            .Contains("SkipWhile");
+    }
+
     [Test]
     public Task UnorderedReverse() =>
         Verify(
@@ -725,6 +741,7 @@ public class AnalyzerTests
                 public static IAsyncEnumerable<T> ToAsyncEnumerable<T>(this IQueryable<T> source) => null!;
                 public static IAsyncEnumerable<IReadOnlyList<T>> Live<T>(this IQueryable<T> source) => null!;
                 public static IAsyncEnumerable<int> LiveCount<T>(this IQueryable<T> source) => null!;
+                public static IQueryable<T> IgnoreQueryFilters<T>(this IQueryable<T> source) => source;
                 public static Task<T[]> ToArrayAsync<T>(this IQueryable<T> source) => null!;
                 public static Task<T> FirstAsync<T>(this IQueryable<T> source, Expression<Func<T, bool>> predicate) => null!;
                 public static Task<bool> AnyAsync<T>(this IQueryable<T> source) => null!;

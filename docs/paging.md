@@ -66,6 +66,31 @@ The client's ordering is not enough on its own. `OrderBy(_ => _.Created)` is not
 3. **The cursor.** The server encodes the ordering-key tuple (including the appended primary key) of the last returned row into an opaque, sealed token (see [Cursor format](#cursor-format)).
 4. **Resume.** On the next call the server decodes the cursor and adds a **lexicographic seek predicate** over the ordering keys, then re-runs the identical pipeline.
 
+Here are two pages of 20 rows, from the first request to the second:
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Server
+    participant Db as Database
+
+    Client->>Server: ToPageAsync(20)
+    Note over Server: appends the primary key<br/>to the ordering
+    Server->>Db: the ordered query, for 21 rows
+    Db-->>Server: up to 21 rows
+    Note over Server: seals the last row's keys<br/>and a stamp of the ordering
+    Server-->>Client: 20 rows, HasMore, Cursor
+    Client->>Server: ToPageAsync(20, cursor)
+    Note over Server: decrypts the cursor and<br/>compares the ordering stamp
+    alt the cursor does not decrypt, or the stamp differs
+        Server-->>Client: 400
+    else valid
+        Server->>Db: the same query, plus the seek predicate
+        Db-->>Server: up to 21 rows
+        Server-->>Client: the next 20 rows, HasMore, Cursor
+    end
+```
+
 For an ascending `a`, a descending `b` and the tiebreaker `pk`, the seek predicate is:
 
 ```
@@ -83,7 +108,7 @@ A correct keyset seek needs a **total order over non-null, comparable keys**. Th
 
 1. The source has a **key** to break ties with. For an entity, that is its primary key. For a [`[QueryablePoco]`](annotations.md), it is the key derived the same way as for an attachment: a `[Key]` member, or one named `Id` or `{Type}Id`, which has to be unique among the rows the host supplies. A view has no key.
 2. The client supplied **≥ 1 `OrderBy`**, and it is the **trailing** restricting operator: no `Where`, `Skip`, or `Take` comes after it. (A `Skip` or `Take` anywhere means the client intends offset paging.)
-3. Every client ordering key is a **single-segment scalar member** that is **non-nullable**. For an entity, nullability is what EF reports. For a POCO, it is what the CLR declaration says: a value type that is not `Nullable<T>`, or a reference type that the nullable annotations declare not null.
+3. Every client ordering key is a **single-segment scalar member** that is **non-nullable** and not [masked](masking.md), since a masked member reads as null wherever it is hidden. For an entity, nullability is what EF reports. For a POCO, it is what the CLR declaration says: a value type that is not `Nullable<T>`, or a reference type that the nullable annotations declare not null.
 
 When a query is not seek-safe, the response falls back to offset paging: `Cursor` is null and the caller moves forward with `Skip`. A cursor passed to a query that is not seek-safe is rejected with a `400`. This deliberately avoids the correctness problems of seeking over NULL ordering and navigation paths, where a naive `>`/`<` seek would skip or duplicate rows, while still covering the common case: filter, then sort by stable columns.
 
@@ -114,7 +139,7 @@ Paging is governed by these `ScryOptions` settings:
 
 ## Wire format
 
-Paging is **additive** on the wire. The wire version is unchanged, and older clients and the existing terminals are unaffected. Paging adds one terminal operator and one result kind to [wire-format.md](wire-format.md):
+Paging adds one terminal operator and one result kind to the [wire format](wire-format.md):
 
 
 ### Request — a `page` terminal
@@ -127,7 +152,7 @@ The `page` terminal carries the requested page `size` (omitted for the server de
   "root": "Employee",
   "pipeline": [
     { "$type": "orderBy", "key": { "$type": "member", "path": "Created" }, "descending": false },
-    { "$type": "page", "size": 20, "cursor": "eyJrZXlzIjpb...w9.Ab3f..." }
+    { "$type": "page", "size": 20, "cursor": "q3T9mB0xZk7RvQ2c..." }
   ]
 }
 ```
@@ -135,18 +160,31 @@ The `page` terminal carries the requested page `size` (omitted for the server de
 
 ### Response — a page envelope (`Page` kind)
 
-A `page` terminal returns the `Page` result kind, whose payload is a `ScryPage` envelope rather than a bare row array. `List` (from `ToListAsync`) is unchanged.
+A `page` terminal returns the `Page` result kind, whose payload is a `ScryPage` envelope rather than a bare row array. `ToListAsync` returns the `List` kind, whose payload is the bare array. Here is the first page of two employees, ordered by name:
 
-```json
+<!-- snippet: ExecutionTests.PagedFirstPageReportsMore.verified.txt -->
+<a id='snippet-ExecutionTests.PagedFirstPageReportsMore.verified.txt'></a>
+```txt
 {
-  "version": 1,
+  "version": 2,
   "kind": "Page",
   "payload": {
-    "items": [ { "name": "Alice", "created": "2026-01-04" } ],
-    "hasMore": true
-  }
+    "items": [
+      {
+        "name": "Aaron"
+      },
+      {
+        "name": "Alice"
+      }
+    ],
+    "hasMore": true,
+    "cursor": "{scrubbed cursor}"
+  },
+  "stamp": "{scrubbed stamp}"
 }
 ```
+<sup><a href='/src/Scry.Tests/ExecutionTests.PagedFirstPageReportsMore.verified.txt#L1-L17' title='Snippet source file'>snippet source</a> | <a href='#snippet-ExecutionTests.PagedFirstPageReportsMore.verified.txt' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 | Field | Meaning |
 | --- | --- |
@@ -194,7 +232,7 @@ An `Invalid paging cursor.` `400` is not always the client's fault. Besides a ge
 
 If the same redeploy also changed the model, the rejection also carries the [stale-client marker](schema-versioning.md#when-the-break-arrives) and reaches the client as `ScryStaleClientException`. An app that already handles that exception shows its reload prompt instead, with no paging-specific work. The plain `400` is the case that needs a path to retry from the first page.
 
-The one rejection that *is* the client's own fault has a different message. `does not match the query's ordering` means the sort changed between pages (see [Cursor invalidation](#cursor-invalidation)). Requesting the first page again still fixes it, but the cause is in the caller rather than the deployment. A cursor issued before ordering stamps existed is reported as `Invalid paging cursor.`, and the same retry handles it.
+The one rejection that *is* the client's own fault has a different message. `does not match the query's ordering` means the sort changed between pages (see [Cursor invalidation](#cursor-invalidation)). Requesting the first page again still fixes it, but the cause is in the caller rather than the deployment. A cursor with no ordering stamp is reported as `Invalid paging cursor.`, and the same retry handles it.
 
 
 ## Scope

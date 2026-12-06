@@ -39,8 +39,26 @@ sealed class CommandMeta(string name, Type clrType)
     /// </summary>
     public Type? PolicyRows { get; init; }
 
+    /// <summary>The validators asked about the command's payload before it is accepted, in the order registered.</summary>
+    public IReadOnlyList<Type> Validators { get; init; } = [];
+
     /// <summary>The capability the command adds to its target, or null for an untargeted command.</summary>
     public Member? Capability { get; init; }
+
+    /// <summary>The refusal the command adds to its target beside its capability, or null for an untargeted command.</summary>
+    public Member? Refusal { get; init; }
+
+    /// <summary>
+    /// Whether the command's row is found past the query filters the host lets queries lift, as
+    /// <c>[Command(IgnoreQueryFilters = true)]</c> asks.
+    /// </summary>
+    public bool IgnoresQueryFilters { get; init; }
+
+    /// <summary>
+    /// The host's read-only policy, asked before anything else about the command, or null where none is:
+    /// the host set none, or the command is marked <c>[Command(WhileReadOnly = true)]</c>.
+    /// </summary>
+    public Type? ReadOnly { get; init; }
 
     /// <summary>The deprecation the class declares with <c>[Obsolete]</c>, in introspection's form.</summary>
     public string? Obsolete { get; init; }

@@ -72,6 +72,22 @@ sealed class QueryValidator(Schema schema, ScryOptions options)
 
             switch (op)
             {
+                // A flag on the whole query rather than a step in it: EF applies it to every source the
+                // query reads, so it has one place, which keeps two spellings of one query from being
+                // two requests to a cache.
+                case IgnoreQueryFiltersOp:
+                    if (i != 0)
+                    {
+                        throw Reject("IgnoreQueryFilters applies to the whole query, so it is written once, first in the pipeline.");
+                    }
+
+                    if (options.QueryFilters is null)
+                    {
+                        throw Reject("This server lifts no query filters, so IgnoreQueryFilters is not allowed.");
+                    }
+
+                    break;
+
                 case WhereOp where:
                     sawOuterFilter = true;
                     EnsureNotProjected(sawSelect, "Where");
@@ -1015,6 +1031,9 @@ sealed class QueryValidator(Schema schema, ScryOptions options)
 
                     stage = 3;
                     break;
+
+                case IgnoreQueryFiltersOp:
+                    throw Reject($"IgnoreQueryFilters is not allowed on {side}: it applies to the whole query, so it is written first in the outer pipeline.");
 
                 default:
                     throw Reject(

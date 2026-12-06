@@ -122,6 +122,33 @@ test("a command the handler failed is an outcome carrying the reason the server 
   assert.equal(outcome.status, "Failed");
   assert.equal(outcome.status === "Failed" && outcome.error, "The rota is locked this week.");
   assert.throws(() => resultOf(outcome), (error: unknown) => error instanceof ScryCommandFailedError && error.outcome === outcome);
+  assert.deepEqual(outcome.status === "Failed" && outcome.errors, []);
+});
+
+test("a command that failed saying what was wrong carries each error, by the member this client writes", async () => {
+  const { commands } = client(() => answer("A command that failed, saying what was wrong"));
+
+  const outcome = await commands.send.createShift({ day: "2026-03-04", name: "Evening", perks: ["Gym", "None"] });
+
+  assert.equal(outcome.status, "Failed");
+  assert.equal(outcome.status === "Failed" && outcome.error, "Not booked.");
+  assert.deepEqual(outcome.status === "Failed" && outcome.errors, [
+    { message: "'None' cannot be listed beside other perks.", member: "perks", index: 1 },
+    { message: "That name is kept for the night roster.", member: "name" },
+    { message: "Shifts are booked through the rota this week." }
+  ]);
+});
+
+test("a payload breaking the command's own rules is a failed outcome carrying its errors, not a refusal", async () => {
+  const { commands } = client(() => answer("A command whose payload breaks its rules"));
+
+  const outcome = await commands.send.createShift({ day: "2026-03-04", name: "", perks: [] });
+
+  assert.equal(outcome.status, "Failed");
+  assert.match(outcome.status === "Failed" ? outcome.error : "", /^The payload of command 'CreateShift' is not valid: /);
+  assert.deepEqual(outcome.status === "Failed" && outcome.errors, [
+    { message: "The field Name must be a string with a minimum length of 1 and a maximum length of 40.", member: "name" }
+  ]);
 });
 
 test("a command the server would not accept throws, as a refused query does", async () => {
@@ -138,6 +165,14 @@ test("a target gone by the time the command arrived is a race lost, not a refusa
   const outcome = await commands.send.sealContract({ contractId: 999 });
 
   assert.deepEqual({ status: outcome.status, error: outcome.status === "Failed" && outcome.error }, { status: "Failed", error: "The command's target was not found." });
+});
+
+test("a row its policy refuses with a reason is a race lost too, the outcome carrying the reason", async () => {
+  const { commands } = client(() => answer("A command its policy refuses against the row, with why"));
+
+  const outcome = await commands.send.closeShift({ id: 2 });
+
+  assert.deepEqual({ status: outcome.status, error: outcome.status === "Failed" && outcome.error }, { status: "Failed", error: "It runs past midnight." });
 });
 
 test("a command answered pending and then decided within the wait is its outcome", async () => {
@@ -269,6 +304,44 @@ test("what a caller may send is false until the server has said, then what it sa
   assert.equal(told, 1);
 });
 
+test("why not is read with what may be sent: the policy's reason, the server's default, or nothing", async () => {
+  const { commands } = client(() => answer("What a caller the policies refuse may send, and why not"));
+
+  assert.equal(commands.whyNot("closeShift"), undefined);
+  await commands.ready;
+
+  assert.deepEqual(
+    [commands.whyNot("closeShift"), commands.whyNot("sealContract"), commands.whyNot("renameShift")],
+    ["Shifts are closed by the rota today.", "Not permitted.", undefined]);
+  assert.deepEqual([commands.can("closeShift"), commands.can("renameShift")], [false, true]);
+});
+
+test("a capability is read as a command is, by its own name, and has nothing to send", async () => {
+  const { commands } = client(() => answer("What a caller may send"));
+
+  await commands.ready;
+
+  assert.deepEqual([commands.can("pin"), commands.can("viewArchive")], [false, false]);
+  assert.deepEqual(
+    [commands.whyNot("pin"), commands.whyNot("viewArchive")],
+    ["Only an archivist may pin a board.", "Only an archivist may view the archive."]);
+  assert.equal("pin" in commands.send, false);
+});
+
+test("a change in why not alone is a change in what may be sent", async () => {
+  let shut = false;
+  const { commands } = client(() => answer(shut ? "What a caller the policies refuse may send, and why not" : "What a caller may send"));
+  let told = 0;
+  commands.onCapabilitiesChanged(() => told++);
+  await commands.ready;
+
+  shut = true;
+  await commands.refreshCapabilities();
+
+  assert.equal(told, 2);
+  assert.equal(commands.whyNot("sealContract"), "Not permitted.");
+});
+
 test("a server with commands off allows nothing", async () => {
   const { commands } = client(() => new Response("", { status: 404 }));
 
@@ -280,7 +353,7 @@ test("a server with commands off allows nothing", async () => {
 test("a denial throws, and asks again what the caller may send", async () => {
   const { commands, seen } = client(request => {
     if (request.method === "POST") {
-      return new Response(JSON.stringify({ error: "The command was denied by a server policy.", code: "Forbidden" }), { status: 403, headers: { "Content-Type": "application/json" } });
+      return new Response(JSON.stringify({ error: "Not permitted.", code: "Forbidden" }), { status: 403, headers: { "Content-Type": "application/json" } });
     }
 
     return answer("What a caller may send");
@@ -290,6 +363,43 @@ test("a denial throws, and asks again what the caller may send", async () => {
   await new Promise(resolve => setImmediate(resolve));
 
   assert.deepEqual(seen.map(_ => _.url), [`${endpoint}/command`, `${endpoint}/capabilities`]);
+});
+
+test("a server gone read-only is a failed outcome carrying why, and asks again what the caller may send", async () => {
+  const { commands, seen } = client(request => answer(request.method === "POST"
+    ? "A command sent while the server is read-only"
+    : "What a caller may send while the server is read-only"));
+  let told = 0;
+  commands.onCapabilitiesChanged(() => told++);
+
+  const outcome = await commands.send.createShift({ day: "2026-03-04", name: "Night", perks: [] });
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.deepEqual({ status: outcome.status, error: outcome.status === "Failed" && outcome.error }, { status: "Failed", error: "The rota is frozen while it is published." });
+  assert.deepEqual(seen.map(_ => _.url), [`${endpoint}/command`, `${endpoint}/capabilities`]);
+  assert.equal(told, 1);
+  assert.equal(commands.readOnly, "The rota is frozen while it is published.");
+});
+
+test("why the server takes no commands is read with what may be sent, and every command it stops says the same", async () => {
+  let frozen = true;
+  const { commands } = client(() => answer(frozen ? "What a caller may send while the server is read-only" : "What a caller may send"));
+  let told = 0;
+  commands.onCapabilitiesChanged(() => told++);
+
+  assert.equal(commands.readOnly, undefined);
+  await commands.ready;
+
+  assert.equal(commands.readOnly, "The rota is frozen while it is published.");
+  assert.deepEqual(
+    [commands.can("createShift"), commands.can("thawRota"), commands.whyNot("createShift"), commands.whyNot("thawRota")],
+    [false, true, "The rota is frozen while it is published.", undefined]);
+
+  frozen = false;
+  await commands.refreshCapabilities();
+
+  assert.equal(commands.readOnly, undefined);
+  assert.equal(told, 2);
 });
 
 test("a payload carrying what the command does not have, or a null it cannot hold, is refused before it is sent", async () => {

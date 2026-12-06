@@ -39,7 +39,14 @@ public class DisclosureScreenshotTests :
         await Become(page, Reviewer);
         await Explore(page, "row?source=Employee&key=1");
         await Answered(page, "row-results");
-        await page.Locator("[data-testid='row-table'] tbody tr").Filter(new() {HasText = "Employee.Password"}).Locator("[data-testid='open-event']").ClickAsync();
+        await page.Locator("[data-testid='row-table'] tbody tr")
+            .Filter(
+                new()
+                {
+                    HasText = "Employee.Password"
+                })
+            .Locator("[data-testid='open-event']")
+            .ClickAsync();
         await Answered(page, "event-view");
         var failures = new List<Exception>();
         await Capture(page, "Event", failures, "[data-testid='event-id']", "[data-testid='event-stamp']");

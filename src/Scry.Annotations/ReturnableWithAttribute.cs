@@ -1,15 +1,21 @@
 namespace Scry;
 
 /// <summary>
-/// Attaches a server-side row/instance policy to a queryable type. The named type must implement
-/// <c>IReturnablePolicy&lt;T&gt;</c> and is resolved and applied by the server before any client
-/// predicate, so client filters can only narrow the already-authorized set. Client-irrelevant.
+/// Attaches a server-side row/instance policy to a queryable type. The policy is resolved and applied
+/// by the server before any client predicate, so client filters can only narrow the
+/// already-authorized set. Client-irrelevant.
 /// </summary>
+/// <typeparam name="TPolicy">
+/// The policy, an <c>IReturnablePolicy&lt;T&gt;</c> for this type or one of its bases. The attribute
+/// cannot constrain it, since that interface is the server's, so a type that is not one is refused at
+/// startup.
+/// </typeparam>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct)]
-public sealed class ReturnableWithAttribute(Type policy) :
-    Attribute
+public sealed class ReturnableWithAttribute<TPolicy> :
+    Attribute,
+    IReturnableWith
 {
-    public Type Policy { get; } = policy;
+    Type IReturnableWith.Policy => typeof(TPolicy);
 
     /// <summary>What a row this policy denies produces where the query returns a single row.</summary>
     public DeniedRowMode RootSingle { get; set; }

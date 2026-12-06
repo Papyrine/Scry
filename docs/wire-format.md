@@ -30,7 +30,7 @@ None of this is visible on the wire. Reflection reads the same attributes and pr
 
 There is no API for supplying custom `JsonSerializerOptions`, and that is deliberate.
 
-**There is no single place to configure them.** Unlike a normal ASP.NET application, there is no single deployment that holds both ends. The client is built separately, against a model DLL by path, and shipped somewhere else: a browser, a desktop app on someone's machine, another service, or a third party's codebase. Any option would have to be set identically on both sides, out of band, with nothing to check that it was. `version` catches a mismatched wire *format*, but it cannot catch a client whose naming policy differs from the server's. That mismatch fails as an unexplained parse error or, worse, as a request the server reads as empty.
+**There is no single place to configure them.** Unlike a normal ASP.NET application, there is no single deployment that holds both ends. The client is built separately, against a model DLL by path, and shipped somewhere else: a browser, a desktop app on someone's machine, another service, or a third party's codebase. Any option would have to be set identically on both sides, out of band, with nothing to check that it was. `version` catches a mismatched wire *format*, but it cannot catch a client whose naming policy differs from the server's. That mismatch fails as an unexplained parse error.
 
 **Several of the options are part of the security model, not a preference.** Fail-closed deserialization keeps the node vocabulary *closed*, and a closed vocabulary is what lets the server validate every request exhaustively (see the [security model](security.md)). Options supplied from outside could carry `UnmappedMemberHandling.Skip`, a custom `TypeInfoResolver`, a `ReferenceHandler`, or a converter that brings back a type the AST does not name. Each of those reopens the vocabulary. And if a setting can disable an invariant, sooner or later someone debugging a `400` will disable it.
 
@@ -110,6 +110,8 @@ The server reads a request strictly, so that each query has exactly one byte str
 
 Breaking any of these rules is a `400` that names the rule.
 
+Property names are the one exception. The server matches them without regard to case (`ScryJson` sets `PropertyNameCaseInsensitive`), so `"Version"` reads the same as `"version"`. A client that writes the camelCase names this page shows sends one spelling, and both shipped clients do.
+
 ### The URL form
 
 A request can be sent in one of two ways, and the JSON above is identical in both. As a body:
@@ -131,18 +133,18 @@ GET {pattern}?q=eyJ2ZXJzaW9uIjoxLCJyb290IjoiRW1wbG95ZWUi...
 | --- | --- |
 | Parameter | `q` (`QueryUrl.Parameter`) |
 | Encoding | base64url of the UTF-8 JSON, unpadded (`QueryUrl.Encode`) |
-| Limit | `QueryUrl.MaxLength` — 4096 encoded characters |
-| Over the limit | sent as a body instead; both endpoints stay mapped |
+| Limit | `ScryOptions.QueryUrlLimit`, by default `QueryUrl.MaxLength` (4096 encoded characters). Every response carries it in the `Scry-Url-Limit` header. |
+| Over the limit | sent as a body instead |
 
-`MapScry` maps `GET` and `POST` on the same pattern to the same handler, so the two forms differ only in transport: same validation, same allow-list, same policies, same response. The form is not a property of the query. A client can send either, and the server accepts both.
+`MapScry` maps `GET` and `POST` on the same pattern to the same handler, so the two forms differ only in transport: same validation, same allow-list, same policies, same response. The form is not a property of the query. A client can send either, and the server accepts both. A `QueryUrlLimit` of `0` is the exception: `MapScry` then maps no `GET` route, and the client sends every query as a body. [Which transport a query gets](caching.md#which-transport-a-query-gets) shows how the client chooses between the two forms.
 
 The URL form exists because a cache decides what it can store from the method and the URL, before it looks at anything else. No cache between the client and the server stores a `POST`, and a request body is never part of a cache key. A `GET` with the query in its URL is an ordinary cacheable request, so [conditional requests](caching.md) work without either end implementing them by hand.
 
-On a `GET`, the request goes in the URL rather than in a body, for two reasons. Both are about what survives the trip. First, a browser will not send a body on a `GET` at all: the Fetch standard forbids it, which rules a body out for a WASM client and for the explorer. A desktop or console client is not bound by that rule, but the second reason applies everywhere, so every host uses the URL form. Second, an intermediary is allowed to drop the body of a `GET`. The request still looks well-formed (same method, same URL) but has nothing to execute, so the server returns 400, and the client cannot tell that apart from a rejection it caused itself. A URL always survives every hop.
+A `GET` carries the request in its URL rather than in a body, for two reasons. First, a browser does not send a body on a `GET`: the Fetch standard forbids it, which rules a body out for a WASM client and for the explorer. Second, any intermediary may drop the body of a `GET`. The server then receives a well-formed request (same method, same URL) with nothing to execute and returns 400, which the client cannot tell apart from a rejection it caused itself. The second reason applies to desktop and console clients too, so every client uses the URL form. A URL survives every hop.
 
 The JSON is base64url-encoded rather than percent-encoded because length is the binding constraint: percent-encoding inflates JSON by about 1.84×, while base64url costs 1.33×. base64url also has no reserved characters, so the server reads exactly what the client wrote.
 
-A URL, however, is logged by every hop it passes through, and appears in the `Referer` of the page's next request, constants included. A query whose constants are sensitive in themselves should be sent as a `POST`, whatever its length.
+A URL, however, is logged by every hop it passes through, and appears in the `Referer` of the page's next request, constants included. Mark a member [`[Sensitive]`](annotations.md#sensitive), and the client sends any query that compares it with a constant as a body, whatever its length. A server that marks a member the client was generated before refuses the URL with [`requiresBody`](#error-responses), and the client sends the same request again as a body.
 
 Decoding fails closed, like the rest of the wire: a `q` that is missing, is not base64url, or does not parse as a request is a 400, never a partial query.
 
@@ -175,25 +177,35 @@ Decoding fails closed, like the rest of the wire: a `q` that is missing, is not 
 [JsonDerivedType(typeof(LastOp), "last")]
 [JsonDerivedType(typeof(AggregateOp), "aggregate")]
 [JsonDerivedType(typeof(PageOp), "page")]
+[JsonDerivedType(typeof(IgnoreQueryFiltersOp), "ignoreQueryFilters")]
 public closed record QueryOp;
 ```
-<sup><a href='/src/Scry.Wire/Operators/QueryOp.cs#L8-L33' title='Snippet source file'>snippet source</a> | <a href='#snippet-wireOperators' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Wire/Operators/QueryOp.cs#L8-L34' title='Snippet source file'>snippet source</a> | <a href='#snippet-wireOperators' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 | `$type` | Payload | Meaning |
 | --- | --- | --- |
-| `where` | `predicate: Node` | Filter. |
+| `where` | `predicate: Node` | Filter. After `groupBy` it filters the groups. |
 | `orderBy` | `key: Node`, `descending: bool` | Primary ordering. |
 | `thenBy` | `key: Node`, `descending: bool` | Secondary ordering. Must follow `orderBy`. |
-| `skip` | `count: int` | Skip elements. |
-| `take` | `count: int` | Take at most `count`, capped by `MaxPageSize`. |
-| `groupBy` | `keys: Node[]` | Group. Exactly one key is supported. |
-| `select` | `projection: Projection` | Project to the requested shape. |
-| `count` | — | Terminal, scalar. |
-| `any` | `predicate: Node?` | Terminal, scalar. |
-| `first` | `orDefault: bool`, `predicate: Node?` | Terminal, single. |
-| `single` | `orDefault: bool`, `predicate: Node?` | Terminal, single. |
-| `page` | `size: int?`, `cursor: string?` | Terminal, page. A bounded page of rows. A null `size` uses `DefaultPageSize`, and `size` is capped by `MaxPageSize`. `cursor` resumes after a previous page (keyset). See [Paging](paging.md). |
+| `skip` | `count: int` | Skips `count` rows. Needs an ordering before it. |
+| `take` | `count: int` | Takes at most `count` rows. Needs an ordering before it. A `count` above `MaxPageSize` is rejected. |
+| `select` | `projection: Projection` | Projects to the requested shape. At most one. |
+| `selectMany` | `path: string` or `string[]` | Replaces the row with the elements of a `[QueryableCollection]`. At most one. |
+| `ofType` | `type: string` | Narrows to a derived source, named as `root` names one. |
+| `groupBy` | `keys: Node[]` | Groups by one to eight keys. Must be followed by `select`. |
+| `distinct` | — | Deduplicates the projected rows. |
+| `reverse` | — | Inverts the ordering. Must follow `orderBy`. |
+| `join` | `root`, `kind`, `outerKey`, `innerKey`, `result`, optional `innerPredicate` or `innerOps` | Joins a second source. See [`join`](#join). |
+| `set` | `kind`, `root`, `projection`, optional `predicate` or `operandOps` | Combines the projected rows with a second source. See [`set`](#set). |
+| `count` / `longCount` | optional `predicate: Node` | Terminal, scalar. |
+| `any` | optional `predicate: Node` | Terminal, scalar. |
+| `all` | `predicate: Node` | Terminal, scalar. |
+| `first` / `single` | `orDefault: bool`, optional `predicate: Node` | Terminal, single. |
+| `last` | `orDefault: bool`, optional `predicate: Node` | Terminal, single. Needs an ordering before it. |
+| `aggregate` | `function`, `selector: Node` | Terminal, scalar. Folds the whole sequence with `Sum`, `Average`, `Min` or `Max`. Comes before any `groupBy` or `select`. |
+| `page` | `size: int?`, `cursor: string?` | Terminal, page. A bounded page of rows. Needs an ordering before it. A null `size` uses `DefaultPageSize`, capped at `MaxPageSize`, and a `size` above `MaxPageSize` is rejected. `cursor` resumes after a previous page (keyset). See [Paging](paging.md). |
+| `ignoreQueryFilters` | — | Reads past the model's query filters, for the whole query. First in the pipeline, at most once, and never in a side pipeline. Refused unless the host allows it, and as a 403 for a caller its policy refuses. See [Query filters](query-filters.md). |
 
 A pipeline has at most one terminal, and nothing can follow it.
 
@@ -249,6 +261,105 @@ whose rows it deduplicates (if not already written), a terminal (but not `All`, 
 page), and, over a flat projection of up to eight members, an `OrderBy` naming one of them, with `Skip`
 and `Take` over the resulting order. A filter after it would describe the rows that went into it, and
 paging without an ordering would slice an order the deduplication never defined.<!-- endInclude -->
+
+
+### `join`
+
+```json
+{
+  "$type": "join",
+  "root": "Department",
+  "kind": "Inner",
+  "outerKey": { "$type": "member", "path": "DepartmentId" },
+  "innerKey": { "$type": "member", "path": "Id" },
+  "result": [
+    { "name": "Employee", "side": "Outer", "path": "Name" },
+    { "name": "Department", "side": "Inner", "path": "Name" }
+  ]
+}
+```
+
+<!-- snippet: wireJoinKinds -->
+<a id='snippet-wireJoinKinds'></a>
+```cs
+/// <summary>Which rows a join keeps.</summary>
+public enum JoinKind
+{
+    /// <summary>Only rows with a match on both sides.</summary>
+    Inner,
+
+    /// <summary>Every outer row, with nulls where the inner side has no match.</summary>
+    Left,
+
+    /// <summary>Every inner row, with nulls where the outer side has no match.</summary>
+    Right,
+
+    /// <summary>
+    /// Every outer row, paired with the matching inner rows as a group. The group is only ever
+    /// aggregated — a projected group would make the response nested.
+    /// </summary>
+    Group
+}
+```
+<sup><a href='/src/Scry.Wire/JoinKind.cs#L3-L22' title='Snippet source file'>snippet source</a> | <a href='#snippet-wireJoinKinds' title='Start of snippet'>anchor</a></sup>
+<a id='snippet-wireJoinKinds-1'></a>
+```cs
+/// <summary>Which side of a join a projected member reads from.</summary>
+public enum JoinSide
+{
+    Outer,
+    Inner
+}
+```
+<sup><a href='/src/Scry.Wire/JoinSide.cs#L3-L10' title='Snippet source file'>snippet source</a> | <a href='#snippet-wireJoinKinds-1' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+`root` names the second source, which the server resolves through the same allow-list as the request's own root. `kind` is `Inner`, `Left`, `Right` or `Group`, for LINQ's `Join`, `LeftJoin`, `RightJoin` and `GroupJoin`. `outerKey` and `innerKey` are scalar expressions, each read against its own side. A composite key is a [`compositeKey`](#compositekey) on both sides, with the same number of parts.
+
+A join has its own projection, `result`, rather than a following `select`. Each member names the `side` it reads and a `path` on that side. In a `Group` join, an inner member carries an `aggregate` instead, written without `$type` and with an empty `path`, because the group can only be folded. Only `count`, `longCount`, `any`, `first` and `single` can follow a `join`.
+
+The inner side can be filtered in one of two ways, never both. `innerPredicate` is a single filter. `innerOps` is a side pipeline: `where` operators, then an `orderBy` with any `thenBy`, bounded by `skip`, `take` or both. A request with `innerOps` needs wire version 2.
+
+
+### `set`
+
+```json
+{
+  "$type": "set",
+  "kind": "Union",
+  "root": "OrderLine",
+  "projection": {
+    "members": [
+      { "name": "Region", "value": { "$type": "node", "node": { "$type": "member", "path": "Sku" } } },
+      { "name": "Amount", "value": { "$type": "node", "node": { "$type": "member", "path": "Price" } } }
+    ]
+  }
+}
+```
+
+<!-- snippet: wireSetKinds -->
+<a id='snippet-wireSetKinds'></a>
+```cs
+/// <summary>How two sequences are combined.</summary>
+public enum SetKind
+{
+    /// <summary>Rows of either side, deduplicated.</summary>
+    Union,
+
+    /// <summary>Rows of either side, keeping duplicates.</summary>
+    Concat,
+
+    /// <summary>Rows on both sides.</summary>
+    Intersect,
+
+    /// <summary>Rows on the first side that are not on the second.</summary>
+    Except
+}
+```
+<sup><a href='/src/Scry.Wire/Operators/SetKind.cs#L3-L19' title='Snippet source file'>snippet source</a> | <a href='#snippet-wireSetKinds' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+A `set` follows the query's `select` and combines its rows with the rows of the source `root`. `projection` is the second side's own projection. It must list the same member names, in the same order, as the first side's, and both must be flat lists of at most eight members. The second side can be filtered with `predicate`, or with `operandOps`, a side pipeline under the same rules as a join's `innerOps`, which also needs wire version 2. Only `count`, `longCount` and `any` can follow a `set`.
 
 
 ## Expressions
@@ -629,6 +740,111 @@ public enum KnownFunction
 There is no free-form method name anywhere in the format. This enum is the complete set of behaviour a client can request.
 
 
+### `conditional`
+
+```json
+{
+  "$type": "conditional",
+  "test": {
+    "$type": "binary",
+    "op": "Equal",
+    "left": { "$type": "member", "path": "Region" },
+    "right": { "$type": "const", "value": "North", "tag": "String" }
+  },
+  "ifTrue": { "$type": "const", "value": "N", "tag": "String" },
+  "ifFalse": { "$type": "const", "value": "S", "tag": "String" }
+}
+```
+
+C#'s `?:`. `test` is a boolean expression. `ifTrue` and `ifFalse` must have the same type, which the server checks when it rebinds the expression.
+
+
+### `collate`
+
+```json
+{ "$type": "collate", "target": { "$type": "member", "path": "Name" }, "match": "CaseInsensitive" }
+```
+
+<!-- snippet: wireStringMatch -->
+<a id='snippet-wireStringMatch'></a>
+```cs
+/// <summary>
+/// How a string comparison should treat case. The client names the intent, never a
+/// collation: a collation cannot be parameterized and would reach the SQL as text,
+/// so which one implements each intent is the server's to configure.
+/// </summary>
+public enum StringMatch
+{
+    CaseSensitive,
+    CaseInsensitive
+}
+```
+<sup><a href='/src/Scry.Wire/StringMatch.cs#L3-L14' title='Snippet source file'>snippet source</a> | <a href='#snippet-wireStringMatch' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Asks for a case sensitivity on a text value. The `StringComparison` overloads of `Contains`, `StartsWith`, `EndsWith` and `Equals` produce it, wrapped around the text they compare, such as the `target` of a `StringContains` call. The request names only the sensitivity. The collation that implements it is server configuration (`CaseSensitiveCollation` and `CaseInsensitiveCollation`), and a server with no collation for the requested `match` rejects the request.
+
+
+### `subquery`
+
+```json
+{
+  "$type": "subquery",
+  "path": "Lines",
+  "function": "Any",
+  "predicate": {
+    "$type": "binary",
+    "op": "Equal",
+    "left": { "$type": "member", "path": "Price" },
+    "right": { "$type": "const", "value": "25", "tag": "Decimal" }
+  }
+}
+```
+
+<!-- snippet: wireSubqueryFunctions -->
+<a id='snippet-wireSubqueryFunctions'></a>
+```cs
+/// <summary>
+/// The questions a client may ask about an exposed collection navigation. Every one folds the
+/// collection to a single value — there is no function here that returns its rows.
+/// </summary>
+public enum SubqueryFn
+{
+    Any,
+    All,
+    Count,
+    Sum,
+    Average,
+    Min,
+    Max
+}
+```
+<sup><a href='/src/Scry.Wire/SubqueryFn.cs#L3-L18' title='Snippet source file'>snippet source</a> | <a href='#snippet-wireSubqueryFunctions' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+A question about a collection on the row, which the database answers with a correlated subquery. `path` names a `[QueryableCollection]` or a collection of values. The optional `predicate` filters the elements, and `selector` is the value that `Sum`, `Average`, `Min` and `Max` fold. Both read the collection's element, against the element type's own allow-list, or through [`element`](#element) for a collection of values. The result is always a scalar. A `subquery` cannot contain another `subquery` or an `inSource`.
+
+
+### `inSource`
+
+```json
+{
+  "$type": "inSource",
+  "value": { "$type": "member", "path": "DepartmentId" },
+  "root": "Department",
+  "selector": { "$type": "member", "path": "Id" },
+  "predicate": {
+    "$type": "binary",
+    "op": "Equal",
+    "left": { "$type": "member", "path": "Name" },
+    "right": { "$type": "const", "value": "Sales", "tag": "String" }
+  }
+}
+```
+
+Tests whether `value`, read from the row, is among the `selector` values of the source `root`. The database runs it as SQL's `IN (SELECT …)`. The server resolves `root` through the allow-list and applies that source's row policies before the test. The optional `predicate` filters the other source. `selector` and `predicate` read the other source, against its own allow-list. An `inSource` cannot contain a `subquery` or another `inSource`.
+
+
 ### `aggregate`
 
 ```json
@@ -663,7 +879,15 @@ public enum AggregateFn
 <sup><a href='/src/Scry.Wire/AggregateFn.cs#L3-L25' title='Snippet source file'>snippet source</a> | <a href='#snippet-wireAggregates' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`selector` is omitted for `Count`. An aggregate is valid **only** as a projection member in a `select` that follows a `groupBy`.
+`selector` is the value folded. A plain `Count` omits it, and every other function requires it. Three optional fields shape the fold:
+
+| Field | Written in C# as | Meaning |
+| --- | --- | --- |
+| `predicate: Node` | `_.Where(pred).Sum(…)`, or `_.Count(pred)` | Folds only the rows that match. |
+| `distinct: bool` | `_.Select(sel).Distinct().Count()` | Folds only the distinct selected values. Needs a `selector`, `Count` included. Omitted when false. |
+| `separator: string` | `string.Join(", ", _.Select(sel))` | Required by `Join`, and refused by every other function. `Join` takes no `predicate` or `distinct`. |
+
+A request that uses `predicate` or `distinct` needs wire version 2. An `aggregate` node is valid in the `select` or `where` that follows a `groupBy`, and as the `aggregate` of a `Group` join's inner member. The `aggregate` operator folds a whole sequence instead, and carries only `function` and `selector`.
 
 
 ### `groupKey`
@@ -674,7 +898,22 @@ public enum AggregateFn
 
 The key the query grouped by. It can be read in the `select` or `where` that follows the `groupBy`, and is rejected anywhere else. `index` selects the part of a composite key, and is zero for a single key.
 
-A key that is a plain member is referred to by its own `member` node instead, and the server matches that path back to the key's position. So existing clients' grouped requests did not change when this node was added. `groupKey` is for keys that have no path, such as a key computed from an expression. For those, the only way to refer to the key is by its position among the query's keys.
+A key that is a plain member is referred to by its own `member` node instead, and the server matches that path back to the key's position. `groupKey` is for keys that have no path, such as a key computed from an expression. For those, the only way to refer to the key is by its position among the query's keys.
+
+
+### `compositeKey`
+
+```json
+{
+  "$type": "compositeKey",
+  "parts": [
+    { "$type": "member", "path": "Region" },
+    { "$type": "member", "path": "Grade" }
+  ]
+}
+```
+
+A join key of several parts, written in C# as `new {_.Region, _.Grade}`. It is valid only as a [`join`](#join)'s `outerKey` and `innerKey`. Both keys must be composite, with the same number of parts, from two to eight. The parts pair by position, and a part cannot itself be composite.
 
 
 ## Projections
@@ -776,7 +1015,7 @@ public sealed partial record QueryResponse(
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "kind": "List",
   "payload": [ { "name": "Alice", "status": "FullTime" } ],
   "stamp": "9PcWs1g22NAOclcT"
@@ -792,13 +1031,13 @@ public sealed partial record QueryResponse(
 
 The client checks that `kind` matches the terminal it sent and throws `ScryWireException` if it does not.
 
-`stamp` is the server's [schema stamp](#schema-stamp), included in **every** successful response. A client compares it with its own stamp to notice that the model has drifted. Over HTTP the same value is also sent as the `Scry-Schema-Stamp` header, which covers *error* responses too, where there is no body to read it from. Every other transport (SignalR, gRPC, in-process) uses the body, so [drift detection](schema-versioning.md#detecting-a-stale-client) does not depend on HTTP.
+`stamp` is the server's [schema stamp](#schema-stamp), included in **every** successful response. A client compares it with its own stamp to notice that the model has drifted. Over HTTP the same value is also sent as the `Scry-Schema-Stamp` header, which covers *error* responses too, where there is no body to read it from. Every other transport, such as the SignalR hub or a host that calls `ScryProcessor` directly, uses the body, so [drift detection](schema-versioning.md#detecting-a-stale-client) does not depend on HTTP.
 
 `enumAliases` is optional and **additive**. It appears only when the request's schema stamp differs from the server's and the model declares enum value renames with `[PreviousNames]` ([Annotations](annotations.md#renaming)). Each entry maps the name a value is serialized under in the payload to the names the value was previously exposed under:
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "kind": "List",
   "payload": [ { "name": "Carol", "status": "Contractor" } ],
   "enumAliases": [ { "enumName": "Status", "valueName": "Contractor", "previousNames": [ "Freelancer" ] } ]
@@ -809,7 +1048,7 @@ The payload itself always uses the **current** name. The aliases are a translati
 
 **A response declares its length when it can.** The server writes the envelope into a buffer. If the whole envelope fits under the server's [`ResponseSpillThreshold`](server.md#response-size) (64 KB by default), it is sent as one body with a `Content-Length`. A larger result is sent as it is written instead, without a length: the response is chunked, and its status was committed before the last row was read.
 
-This is the same trade-off that the closing marker described below exists for, but here it comes from the transport rather than from the format. Past the threshold, a failure can no longer become a `400` or a `500`, so the response is truncated instead. A truncated response can never be mistaken for a complete one, though. The envelope's closing `stamp` is written only after the last row, and the host does not write a valid ending for it: HTTP/1.1 closes the connection with no terminating chunk, and HTTP/2 resets the stream. A reader must treat a body that ends early as a failure, exactly as it must treat a stream that ends without its marker. A response with [binary parts](#binary-transfer) is never sent early, whatever the threshold, because its parts have to come before the JSON that references them.
+Past the threshold, the status is already sent, so a later failure cannot become a `400` or a `500`. The server cuts the response short instead, and a reader can always tell. The envelope's closing `stamp` is written only after the last row, and the host ends a cut response abnormally: HTTP/1.1 closes the connection with no terminating chunk, and HTTP/2 resets the stream. A reader must treat a body that ends early as a failure. [Streamed results](#streamed-results) have the same problem, and solve it with a closing marker. A response with [binary parts](#binary-transfer) is never sent early, whatever the threshold, because its parts have to come before the JSON that references them.
 
 
 ### Error responses
@@ -823,8 +1062,9 @@ A request that does not produce a result gets a `ScryError` instead, with the st
 | Field | Meaning |
 | --- | --- |
 | `error` | What was rejected, or the fixed execution-failure message for a `500`. Written for a person to read. Capped at 1024 characters, since a rejection often quotes the client's own text back to it. |
-| `code` | The category of the endpoint's response: one of `WireFormat`, `Validation`, `StaleClient`, `Forbidden`, `UnsupportedMedia`, `ExecutionFailed`, `SubscriptionLimit`, and for [commands](#commands) `NotFound`, `PayloadTooLarge` and `CommandLimit`. A client branches on this field. The endpoint always writes it, so a body without one came from somewhere else, such as a proxy. |
+| `code` | The category of the endpoint's response: one of `WireFormat`, `Validation`, `StaleClient`, `Forbidden`, `UnsupportedMedia`, `ExecutionFailed`, `SubscriptionLimit`, and for [commands](#commands) `NotFound`, `PayloadTooLarge`, `CommandLimit`, `Refused`, `InvalidPayload` and `ReadOnly`. A client branches on this field. The endpoint always writes it, so a body without one came from somewhere else, such as a proxy. |
 | `requiresBody` | Optional. `true` only when the query was refused because it arrived as a URL and compares a `[Sensitive]` member with a constant. It is separate from `code`: it tells the client what to do next (resend the same request in a body), and can come with any rejection code. Omitted when false. |
+| `errors` | Optional. With `InvalidPayload`, each `CommandError` the command's payload broke: a `message`, and where it applies a `member` and an `index`. See [Commands](#commands). |
 
 The codes are deliberately coarse. A code names the category of the response, never which member or which rule was involved. So a code reveals nothing that the status and the fixed message do not already reveal, which is why the fixed `500` body can include one.
 
@@ -836,7 +1076,7 @@ There is no error envelope for a failure found *after* the response has started:
 A request sent to the [`…/stream` endpoint](server.md#mapping-the-endpoint) gets a newline-delimited JSON response (`application/x-ndjson`) instead: one JSON value per line, with a marker line before and after the rows.
 
 ```
-{"$scry":"begin","version":1,"stamp":"WsQ9hxzDNvqFuufg"}
+{"$scry":"begin","version":2,"stamp":"WsQ9hxzDNvqFuufg"}
 {"name":"Aaron","status":"FullTime"}
 {"name":"Alice","status":"FullTime"}
 {"$scry":"end"}
@@ -862,7 +1102,7 @@ A request sent to the [`…/subscribe` endpoint](server.md#mapping-the-endpoint)
 ```
 event: result
 id: 3q2-7wEJk1xP…
-data: {"version":1,"kind":"list","payload":[…],"stamp":"WsQ9hxzDNvqFuufg"}
+data: {"version":2,"kind":"List","payload":[…],"stamp":"WsQ9hxzDNvqFuufg"}
 
 event: ping
 data:
@@ -881,7 +1121,7 @@ data: {"reconnect":true,"reason":"lifetime"}
 
 **Every event has a `data:` line**, including the two events with no content. A reader built on a platform's own event-stream parser never sees an event without one, so a heartbeat written as a bare `event:` line would not keep the connection open.
 
-**When the server closes a stream, it sends exactly one of `error` and `end`.** A stream that stops with neither was cut off. A reader must treat it like a [stream without its closing marker](#streamed-results): as a transport failure, and send the request again. The new request's `Last-Event-ID` carries the `id` of the last `result` received.
+**When the server closes a stream, it sends exactly one of `error` and `end`.** A stream that stops with neither was cut off. A reader must treat it like a [stream without its closing marker](#streamed-results): as a transport failure, and send the request again. The new request's `Last-Event-ID` carries the `id` of the last `result` received. [When the connection ends](live-queries.md#when-the-connection-ends) shows how the client reconnects.
 
 The server runs the query for the first answer before it commits the response, so every reason to refuse a request still produces [an ordinary status with an ordinary body](#error-responses). One code belongs to this endpoint alone: `SubscriptionLimit`, with a `503` when the server already has as many live queries as it allows, and a `429` when the caller does.
 
@@ -955,32 +1195,52 @@ public sealed record CommandReceipt(int Version, Guid Id, CommandStatus Status)
     /// </summary>
     public string? Error { get; init; }
 
+    /// <summary>
+    /// What a failed command's handler said was wrong, one error at a time, each naming the payload
+    /// member it is about where it is about one. Null where it said nothing more than
+    /// <see cref="Error"/>, which still says all of it.
+    /// </summary>
+    public IReadOnlyList<CommandError>? Errors { get; init; }
+
     /// <summary>The server's schema stamp, as every response carries it.</summary>
     public string? Stamp { get; init; }
 }
 ```
-<sup><a href='/src/Scry.Wire/CommandReceipt.cs#L12-L31' title='Snippet source file'>snippet source</a> | <a href='#snippet-wireCommandReceipt' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Wire/CommandReceipt.cs#L12-L38' title='Snippet source file'>snippet source</a> | <a href='#snippet-wireCommandReceipt' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 | `status` | Means |
 | --- | --- |
 | `Pending` | Accepted and still being handled. The outcome follows. |
 | `Completed` | Handled. For a command that has a result, `result` contains what the handler returned. |
-| `Failed` | Accepted, then not completed. `error` contains the handler's own message if it provided one, and otherwise a fixed text. |
+| `Failed` | Accepted, then not completed. `error` contains the handler's own message if it provided one, and otherwise a fixed text. `errors`, where the handler gave some, lists what was wrong one `CommandError` at a time (see [Saying what was wrong](commands.md#saying-what-was-wrong)). |
 
-If a command completes or fails within the server's sync window, the response is its final receipt, as `application/json`. Otherwise the response is `200 text/event-stream`, framed like a [live query's](#live-queries) events: a `result` event whose data is the `Pending` receipt, sent at once; a `result` whose data is the final receipt, sent when the command finishes; then the end of the stream. `ping` and `end` work as they do for a live query. There is no event `id` and no `Last-Event-ID`: requesting the command again returns the current receipt, which is already idempotent. A stream that closes before the final receipt, with neither `error` nor `end`, was cut off.
+If a command completes or fails within the server's sync window, the response is its final receipt, as `application/json`. Otherwise the response is `200 text/event-stream`, framed like a [live query's](#live-queries) events: a `result` event whose data is the `Pending` receipt, sent at once; a `result` whose data is the final receipt, sent when the command finishes; then the end of the stream. `ping` and `end` work as they do for a live query. There is no event `id` and no `Last-Event-ID`: requesting the command again returns the current receipt, which is already idempotent. A stream that closes before the final receipt, with neither `error` nor `end`, was cut off. [A command that takes longer](commands.md#a-command-that-takes-longer) shows the exchange from the client's side.
 
-**Requesting a command again.** For the caller that sent the command, `GET …/command/{id}` returns exactly what the command's own response would have: the final receipt, or the stream while the command is still running. For any other caller, and for an id this node does not have, it returns a `404` with the same body as for an unknown id.
+**Requesting a command again.** For the caller that sent the command, `GET …/command/{id}` returns exactly what the command's own response would have: the final receipt, or the stream while the command is still running. For any other caller, and for an id this node does not hold, it returns a `404`. The two cases have the same body.
 
-**Capabilities.** `GET …/capabilities` returns `CommandCapabilities`: `version`, `commands` (the names of the commands this caller's policies allow), and `stamp`. It is advisory, and sent as `no-store`.
+**Capabilities.** `GET …/capabilities` returns `CommandCapabilities`:
+
+| Field | Meaning |
+| --- | --- |
+| `version` | The command request version. |
+| `commands` | The names of the commands, and of the [capabilities](capabilities.md), that this caller's policies allow. Commands and capabilities are listed together, in name order. |
+| `stamp` | The server's schema stamp. |
+| `refused` | Each name the caller's policies refuse, with its reason. Omitted when nothing is refused. |
+| `readOnly` | Why the server takes no commands right now, as its [read-only policy](commands.md#a-server-that-takes-no-commands) says. Omitted while it takes them. |
+
+The document is advisory, and sent as `no-store`. A host with capabilities maps it even with commands off, and then lists the capabilities alone.
 
 Every reason to refuse a command is checked before the response is committed, so each refusal is an [ordinary status](#error-responses):
 
 | Status | `code` | For |
 | --- | --- | --- |
 | `400` | `WireFormat`, `Validation`, `StaleClient` | A body that cannot be read, an unknown command, a payload that does not bind |
+| `400` | `InvalidPayload` | A payload that breaks the command's DataAnnotations or a validator's rules. The body's `errors` lists each `CommandError`, naming the payload member it is about by the command class's property name, where it names one. Over a hub the `error` marker carries the same `errors` |
 | `403` | `Forbidden` | A caller the command's policy refuses outright |
 | `404` | `NotFound` | A target that is absent, hidden, or refused by the command's row policy — one answer for all three |
+| `409` | `Refused` | A target the caller can read, refused by a policy that says why. The `error` is the reason |
+| `409` | `ReadOnly` | A server its read-only policy says takes no commands right now. The `error` is the reason, and the same for every caller |
 | `413` | `PayloadTooLarge` | A body past `MaxCommandBytes` |
 | `415` | `UnsupportedMedia` | A body that is not `application/json` |
 | `503` / `429` | `CommandLimit` | The server, or the caller, already has as many commands in flight as allowed. Both carry `Retry-After` |
@@ -996,7 +1256,7 @@ A request sent to the [`…/batch` endpoint](server.md#mapping-the-endpoint) con
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "queries": [
     { "version": 1, "root": "Employee", "pipeline": [ { "$type": "count" } ] },
     { "version": 1, "root": "Department", "pipeline": [ { "$type": "count" } ] }
@@ -1008,10 +1268,10 @@ The response has one result per entry, in the same order as the entries, and is 
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "stamp": "WsQ9hxzDNvqFuufg",
   "results": [
-    { "response": { "version": 1, "kind": "Scalar", "payload": 4 } },
+    { "response": { "version": 2, "kind": "Scalar", "payload": 4 } },
     { "error": "Unknown source 'Secret'.", "status": 400, "code": "Validation" }
   ]
 }
@@ -1070,7 +1330,7 @@ In place of each diverted value, the JSON contains a **placeholder**:
 
 **Every part comes before the JSON document that references it**, and `n` indexes that document's parts, from 0, in the order they were written. So a reader that resolves placeholders while parsing the JSON already has the parts it needs. For each endpoint:
 
-* **Single**: the sections are the binary parts in the order they were encountered, then one `application/json` section with the ordinary response envelope. Indices span the whole response. The projection plan decides, before the first row is read, whether the response *can* be sent before it is complete: a plan with a binary slot is always held until the response is complete. The framing itself still depends on the data, so a plan that could divert values but produced no part comes back as plain JSON. A stream decides both from the plan, so it would still be wrapped in multipart.
+* **Single**: the sections are the binary parts in the order they were encountered, then one `application/json` section with the ordinary response envelope. Indices span the whole response. A response whose projection plan has a binary slot is held until it is complete, whatever the spill threshold. Whether it is sent as multipart depends on the data: if no value was diverted, the response is plain JSON. A stream, below, decides its framing from the plan alone.
 * **Batch**: one flat multipart for the whole batch, with the parts numbered across all entries in the order they were encountered, and the batch envelope last. There is no nested multipart. A batch commits to its framing before its first entry runs, but only entry *n*'s own plan shows whether entry *n* diverts values. So a batch on a model with any `[BinaryTransfer]` member anywhere is held until it is complete. A batch on a model with none can be sent between entries, but never in the middle of one: an entry that fails partway through its rows is still reported as that entry's own result, and that result could not replace rows already sent.
 * **Stream**: each row line is the document that references parts, and indices restart after every row. Sections of `application/x-ndjson` lines (markers and rows, exactly the [streamed format](#streamed-results)) alternate with each row's parts, and every part arrives in the run of sections immediately before its row's line. So a reader holds at most one row's parts at a time. The projection plan decides before the first byte whether the stream is wrapped in multipart at all, so a result whose binary values are all null still arrives as multipart.
 
@@ -1079,7 +1339,7 @@ Binary parts have `Content-Type: application/octet-stream` and an advisory `Cont
 
 ## Attachment retrieval
 
-A query never returns a `byte[]` marked `[Attachment]` ([Annotations](annotations.md#attachment)), either inline or as a part. The client fetches it afterwards, by row key, from a separate endpoint: `POST {pattern}/attachment`. `MapScry` maps it alongside the query, stream, and batch endpoints, so one authorization convention covers all four.
+A query never returns a `byte[]` marked `[Attachment]` ([Annotations](annotations.md#attachment)), either inline or as a part. The client fetches it afterwards, by row key, from a separate endpoint: `POST {pattern}/attachment`. `MapScry` maps it alongside the query, stream, and batch endpoints, so one authorization convention covers every endpoint `MapScry` maps.
 
 This adds nothing to the query vocabulary. No operator, node, or function changed, and the wire version stayed the same: an attachment member is absent from every response, and a request that names one is rejected. The request below is a separate shape with its own version.
 
@@ -1194,14 +1454,14 @@ public static class WireFormat
 
 The `ScryJson` options, the `$type` discriminator strings, and the enum member names are all part of the contract. Changing any of them is a wire break.
 
-**Adding** to the vocabulary (a new operator, node type, or function) does not bump the version. A request that uses only the older vocabulary stays byte-identical, so it keeps working against an older server; bumping the version would break those requests for no reason. A request that does use a new operator reaches an older server as an unknown `$type`, and deserialization fails closed instead of partly understanding it. That is the same guarantee the version check gives, reached from the other direction. Removing or renaming any of them is still a break, and would bump the version. A new member on an existing operator or node is different: an older server would ignore it and answer another query, so a request that uses one is stamped with the version that introduced it. That is what version 2 is: a side pipeline on a join or set operation, and an aggregate's filter or `Distinct`.
+**Adding** to the vocabulary (a new operator, node type, or function) does not bump the version. A request that uses only the older vocabulary stays byte-identical, so it keeps working against an older server; bumping the version would break those requests for no reason. A request that does use a new operator reaches an older server as an unknown `$type`, and deserialization fails closed instead of partly understanding it. That is the same guarantee the version check gives, reached from the other direction. Removing or renaming any of them is still a break, and would bump the version. A new member on an existing operator or node is different. This server refuses a member it does not name, but an older server could skip the member and answer a different query, so a request that uses one is stamped with the version that introduced it. That is what version 2 is: a side pipeline on a join or set operation, and an aggregate's filter or `Distinct`.
 
 
 ## Schema stamp
 
 `version` covers the *format*. The **schema stamp** covers the *model* — the allow-listed surface a client was generated against.
 
-The stamp is a SHA-256 hash of a canonical description of the queryable surface, truncated to 96 bits and base64url-encoded into a 16-character string. The description lists sources with their kinds, query-model types with their members and type displays, re-emitted enums with their values, and commands with their payloads, keys and results, with each list sorted ordinally. The generator computes the stamp from the model DLL's metadata and bakes it into the generated `ScryQuery` as `SchemaStamp`. The server computes it from the real model by reflection. Both sides compile the same source code, so equal surfaces produce equal stamps.
+The stamp is a SHA-256 hash of a canonical description of the queryable surface, truncated to 96 bits and base64url-encoded into a 16-character string. The description lists sources with their kinds, query-model types with their members and type displays, re-emitted enums with their values, commands with their payloads, keys and results, and capabilities with their targets, with each list sorted ordinally. The generator computes the stamp from the model DLL's metadata and bakes it into the generated `ScryQuery` as `SchemaStamp`. The server computes it from the real model by reflection. Both sides compile the same source code, so equal surfaces produce equal stamps.
 
 Truncation is safe because the stamp is a **fingerprint, not a security boundary**. Nothing trusts it: every request is validated again against the real schema, whatever stamp it carries, so a forged stamp gains an attacker nothing except suppressing their own reload prompt. Stamps are also only ever compared in pairs, one client's against one server's, so the birthday bound does not apply. The chance that two genuinely different surfaces collide is 2⁻⁹⁶, and the cost if they did would be a missed reload prompt.
 

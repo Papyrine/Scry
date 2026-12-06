@@ -90,7 +90,9 @@ public class PocoHierarchyTests
     static ScryProcessor Build(params Action<ScryOptions>[] extras) =>
         ScryProcessor.Create<TestContext>(options =>
         {
+            // begin-snippet: pocoSourceItems
             options.AddPocoSource(PublicHoliday.SeedWithPublic());
+            // end-snippet
             foreach (var extra in extras)
             {
                 extra(options);

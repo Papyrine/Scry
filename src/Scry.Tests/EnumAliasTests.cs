@@ -28,7 +28,9 @@ public class EnumAliasTests
         await using var context = TestContext.CreateSeeded();
 
         var request = QueryRequest.Create("Employee", [new CountOp()], "stamp-from-an-older-model");
+        // begin-snippet: processorExecute
         var response = SharedProcessor.Instance.Execute(request, context);
+        // end-snippet
 
         var alias = response.EnumAliases!.Single();
         using (Assert.Multiple())

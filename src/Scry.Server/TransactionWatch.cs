@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using AmbientTransaction = System.Transactions.Transaction;
 
 /// <summary>
@@ -70,7 +69,7 @@ static class TransactionWatch
             held = ambients.GetValue(ambient, _ => new(changes));
             ambient.TransactionCompleted += (_, completed) =>
             {
-                if (completed.Transaction?.TransactionInformation.Status == System.Transactions.TransactionStatus.Committed)
+                if (completed.Transaction?.TransactionInformation.Status == TransactionStatus.Committed)
                 {
                     held.Flush();
                 }

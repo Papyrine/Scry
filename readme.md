@@ -115,10 +115,10 @@ Queries never write. Writes are [commands](docs/commands.md). A command is a cla
 | [Scry.Server.Mcp](https://nuget.org/packages/Scry.Server.Mcp/) | Opt-in: the query surface, and optionally [commands](docs/commands.md), served to AI agents over [MCP](docs/mcp.md). |
 | [Scry.Server.Redis](https://nuget.org/packages/Scry.Server.Redis/) | Opt-in: carries live-query change notifications between server nodes over Redis pub/sub. |
 | [Scry.Server.MessagePipe](https://nuget.org/packages/Scry.Server.MessagePipe/) | Opt-in: the same over [MessagePipe](https://github.com/Cysharp/MessagePipe)'s distributed pub/sub. |
-| [Scry.Server.NServiceBus](https://nuget.org/packages/Scry.Server.NServiceBus/) | Opt-in: the same over [NServiceBus](https://docs.particular.net/nservicebus/), including changes saved by a worker endpoint's handlers. Also carries [commands](docs/commands.md) to a worker, and answers each one when the worker replies. |
-| [Scry.Server.MassTransit](https://nuget.org/packages/Scry.Server.MassTransit/) | Opt-in: [commands](docs/commands.md) carried over [MassTransit](https://masstransit.io/). |
-| [Scry.Server.Rebus](https://nuget.org/packages/Scry.Server.Rebus/) | Opt-in: [commands](docs/commands.md) carried over [Rebus](https://github.com/rebus-org/Rebus). |
-| [Scry.Server.Wolverine](https://nuget.org/packages/Scry.Server.Wolverine/) | Opt-in: [commands](docs/commands.md) carried over [Wolverine](https://wolverinefx.net/). |
+| [Scry.Server.NServiceBus](https://nuget.org/packages/Scry.Server.NServiceBus/) | Opt-in: the same over [NServiceBus](https://docs.particular.net/nservicebus/), including changes saved by a worker endpoint's handlers. Also carries [commands](docs/commands-nservicebus.md) to a worker, and answers each one when the worker replies. |
+| [Scry.Server.MassTransit](https://nuget.org/packages/Scry.Server.MassTransit/) | Opt-in: [commands](docs/commands-masstransit.md) carried over [MassTransit](https://masstransit.io/). |
+| [Scry.Server.Rebus](https://nuget.org/packages/Scry.Server.Rebus/) | Opt-in: [commands](docs/commands-rebus.md) carried over [Rebus](https://github.com/rebus-org/Rebus). |
+| [Scry.Server.Wolverine](https://nuget.org/packages/Scry.Server.Wolverine/) | Opt-in: [commands](docs/commands-wolverine.md) carried over [Wolverine](https://wolverinefx.net/). |
 | [Scry.Server.Disclosure.SqlServer](https://nuget.org/packages/Scry.Server.Disclosure.SqlServer/) | Opt-in: stores the [disclosure audit](docs/disclosure-audit.md), a record of everything the server sent to each caller, in SQL Server. |
 | [Scry.Server.Disclosure.Explorer](https://nuget.org/packages/Scry.Server.Disclosure.Explorer/) | Opt-in: a browser explorer over that record, for anyone who has to find out who saw what. |
 
@@ -232,7 +232,7 @@ services
         _.Mcp = ScryMcpAccess.ReadWrite;
     });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L59-L117' title='Snippet source file'>snippet source</a> | <a href='#snippet-serverRegistration' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L59-L119' title='Snippet source file'>snippet source</a> | <a href='#snippet-serverRegistration' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `AddPocoSource` supplies the rows for a `[QueryablePoco]` type — see [POCO sources](docs/server.md#poco-sources).
@@ -242,7 +242,7 @@ services
 ```cs
 app.MapScry("/api/query");
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L138-L140' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScry' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L140-L142' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScry' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Point the client at the model by path — no reference:
@@ -298,7 +298,12 @@ Then send a command and read its outcome:
 ```cs
 static async Task<int> Reprice(ScryQuery query, int id)
 {
-    var outcome = await query.Commands.RepriceOrder(new() {Id = id});
+    var outcome = await query.Commands
+        .RepriceOrder(
+            new()
+            {
+                Id = id
+            });
     if (outcome.Status == ScryCommandStatus.Pending)
     {
         Console.WriteLine($"Order {id} is being repriced…");
@@ -319,7 +324,7 @@ static async Task<int> Reprice(ScryQuery query, int id)
     }
 }
 ```
-<sup><a href='/samples/Sample.ConsoleClient/Program.cs#L108-L131' title='Snippet source file'>snippet source</a> | <a href='#snippet-consoleCommand' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.ConsoleClient/Program.cs#L108-L136' title='Snippet source file'>snippet source</a> | <a href='#snippet-consoleCommand' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -486,6 +491,9 @@ The audit is off until a server is given somewhere to write the record. That rec
 - [Writing queries](docs/querying.md)
 - [Server](docs/server.md)
 - [Row policies](docs/policies.md)
+- [Masked members](docs/masking.md)
+- [Query filters](docs/query-filters.md)
+- [Capabilities](docs/capabilities.md)
 - [Attachments](docs/attachments.md)
 - [Batching](docs/batching.md)
 - [Live queries](docs/live-queries.md)

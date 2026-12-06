@@ -172,7 +172,7 @@ public class EmployeeQueryModel
 <sup><a href='/src/Scry.SourceGenerator.Tests/GeneratorTests.EntitiesViewPocoAndEnum%23EmployeeQueryModel.g.verified.cs#L1-L18' title='Snippet source file'>snippet source</a> | <a href='#snippet-GeneratorTests.EntitiesViewPocoAndEnum#EmployeeQueryModel.g.verified.cs' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Note what is *absent*: `Salary` is `[QueryIgnore]`, and `Department`/`DepartmentId` appear only if `Department` is itself opted in.
+Note what is *absent*: `Salary` is `[QueryIgnore]`. A navigation appears only if the type it reaches is itself opted in.
 
 Properties are `init`-only. A reference navigation is emitted as a nullable reference to the *other query model*, so `e.Manager!.Name` type-checks and traverses. A non-nullable `string` gets ` = null!;` to satisfy nullable analysis.
 
@@ -279,7 +279,10 @@ services.AddScoped<ScryQuery>();
 | an `enum` declared in the model | the enum name, its members with their values, its underlying type, and `[Flags]`, re-emitted into `ScryEnums.g.cs` |
 | `DayOfWeek`, `DateTimeKind`, `HttpStatusCode` | `global::System.X` (`global::System.Net.HttpStatusCode`), not re-emitted: every client already has them ([BCL enums](annotations.md#scalars)) |
 | another opted-in type | `{Type}QueryModel?` |
+| a [`[QueryableCollection]`](annotations.md#collections) of an opted-in type, or of values | `global::System.Collections.Generic.IReadOnlyList<T>` (with ` = null!;`), where `T` is `{Type}QueryModel` or the value's type |
+| a `byte[]` marked [`[Attachment]`](attachments.md) | `global::Scry.ScryAttachment` (with ` = null!;`) |
 | a nullable value type | the above with `?` |
+| a value type marked [`[Masked]`](masking.md) | the above with `?`, since a hidden value reads as null |
 | anything else | omitted |
 
 
@@ -288,10 +291,26 @@ services.AddScoped<ScryQuery>();
 | ID | Severity | Meaning |
 | --- | --- | --- |
 | `SCRY001` | Error | Failed to read the Scry model assembly. The message carries the underlying reason. |
-| `SCRY002` | Error | Two queryable types resolve to the same source name. |
+| `SCRY002` | Error | Two queryable types resolve to the same source name, or to the same query model name. |
 | `SCRY003` | Error | A source name cannot be written as a C# property name. |
+| `SCRY004` | Error | An [`[Attachment]`](annotations.md#attachment) is not a `byte[]` member. |
+| `SCRY005` | Error | An [`[Attachment]`](annotations.md#attachment) is on a type that is not a `[Queryable]` entity. |
+| `SCRY006` | Error | An [`[Attachment]`](annotations.md#attachment) is combined with `[BinaryTransfer]`. |
+| `SCRY007` | Error | A type with an [`[Attachment]`](annotations.md#attachment) has no key the generator can derive. |
+| `SCRY008` | Error | A type carries more than one opt-in attribute ([Annotations](annotations.md)). |
+| `SCRY009` | Error | A targeted [command](commands.md#declaring-a-command) targets a type that is not a `[Queryable]` entity. |
+| `SCRY010` | Error | A targeted [command](commands.md#declaring-a-command) does not carry its target's key: the target has no derivable key, or the command has no key property of the key's type, or it has two. |
+| `SCRY011` | Error | A generated name is used twice: by two commands, two capabilities, a command and a capability, two result classes, or a command named `client`. |
+| `SCRY012` | Error | A [command](commands.md#declaring-a-command) name cannot be written as a C# member name. |
+| `SCRY013` | Error | A command property carries `[QueryIgnore]`. Use [`[CommandIgnore]`](annotations.md#commandignore) instead. |
+| `SCRY014` | Error | A command property's type cannot be sent. A payload property is a scalar, a model enum, a `byte[]`, a nullable of those, or a list of them. |
+| `SCRY015` | Error | A command's [result](annotations.md#command) is not declared in the model assembly, is generic, or has a property a result cannot carry. |
+| `SCRY016` | Error | The `Can{Name}` or `WhyNot{Name}` member that a command or [capability](capabilities.md) adds to its target collides with a member the target already has. |
+| `SCRY017` | Error | A `[Command]` class is abstract, generic, a struct, or has no public parameterless constructor. |
 | `SCRY018` | Error | A generic type opts in. |
 | `SCRY019` | Error | An enum or a result class is named with a reserved keyword. |
+| `SCRY020` | Error | A targeted [capability](capabilities.md#declaring-a-capability) targets a type that is not a `[Queryable]` entity. |
+| `SCRY021` | Error | A [capability](capabilities.md#declaring-a-capability) name cannot be written as a C# member name. |
 
 `SCRY001` is reported when the DLL exists but cannot be parsed (because it is corrupt, truncated, or not a managed assembly), and when the path is relative. The shipped targets prevent the second case by resolving the path against the project. `SCRY001` also reports the problems the reader finds while walking the model. One is two enums reachable from the surface with the same type name. The other is a `new` member of a derived opted-in type that hides an inherited member of a different type: the derived model inherits the base's member, so the two sides would read one name as two types. The server rejects both at startup.
 
@@ -301,7 +320,7 @@ services.AddScoped<ScryQuery>();
 
 `SCRY003` does the same for source names that are not valid identifiers. The entry point exposes each source as a property, and a name that cannot be written as a property name would emit a `ScryQuery` that does not parse. The server rejects the same names at startup, so the mistake is caught whichever side is built first. `SCRY003` also covers the names `ScryQuery` already uses for its own members (`SchemaStamp`, `client`, `Commands` where the model declares commands, and `ScryQuery` itself). Only the generator rejects those, since they clash with nothing on the server.
 
-`SCRY019` applies the same rule to the types the generator emits under the model's own names: enums, and the result classes of commands. Each is declared in `Scry.Generated` with the name the model gives it, and a reserved keyword cannot be written as a type name. Like a source name, such a type is rejected rather than escaped with `@`. Every member typed as the enum carries the enum's name on both sides, so a prefix that the server's description does not carry would change the schema stamp. A member or an enum value named with a keyword is different: it is escaped ([Naming a source](annotations.md#naming-a-source)). A command named `client` is rejected as `SCRY011`, like a duplicate name. The `ScryCommands` facade sends every command through a field named `client`, and a method called `client` would shadow that field.
+`SCRY019` applies the same rule to the types the generator emits under the model's own names: enums, and the result classes of commands. Each is declared in `Scry.Generated` with the name the model gives it, and a reserved keyword cannot be written as a type name. Like a source name, such a type is rejected rather than escaped with `@`. Escaping would not work: the server's description writes the enum's name without the `@`, so the generated name, and with it the schema stamp, would not match the server's. A member or an enum value named with a keyword is different: it is escaped ([Naming a source](annotations.md#naming-a-source)). A command named `client` is rejected as `SCRY011`, like a duplicate name. The `ScryCommands` facade sends every command through a field named `client`, and a method called `client` would shadow that field.
 
 The `SCRY1xx` diagnostics come from the **LINQ analyzer**, which is packed in the same assembly and needs no separate reference. It reports queries that the closed operator set cannot express, at the call site instead of at translation time — see [LINQ coverage](linq-coverage.md#reported-at-compile-time).
 
@@ -322,7 +341,7 @@ An empty `ScryModelDll` is not an error. A project can reference `Scry.Client` w
 
 **A source is missing from `ScryQuery`.** The type is not opted in. Add `[Queryable]`, `[QueryableView]`, or `[QueryablePoco]` — see [Annotations](annotations.md).
 
-**A property is missing from a query model.** It is `[QueryIgnore]`d, has no public instance getter, or its type is neither a scalar nor another opted-in type. Collection navigations are always omitted.
+**A property is missing from a query model.** It is `[QueryIgnore]`d, has no public instance getter, or its type is neither a scalar nor another opted-in type. A collection navigation is omitted unless it is marked [`[QueryableCollection]`](annotations.md#collections).
 
 **Generated code is stale after changing the model.** The stamp exists to prevent this, so first confirm that the model project actually rebuilt. In Rider or Visual Studio the analyzer host caches generator assemblies, and a restart clears the cache. The generator's `AssemblyVersion` follows the package version, so that an upgraded package gets a distinct identity instead of the host running a cached, outdated generator.
 

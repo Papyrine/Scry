@@ -28,10 +28,12 @@ public class CollectionProjectionTests
         await using var context = TestContext.CreateSeeded();
         var client = ClientFor(context);
 
+        // begin-snippet: clientProjectedCollection
         var rows = await client.Source<Order>("Order")
             .OrderBy(_ => _.Id)
             .Select(_ => new SkuRow(_.Region, _.Lines.Select(l => l.Sku).ToList()))
             .ToListAsync();
+        // end-snippet
 
         await Verify(rows);
     }
@@ -42,10 +44,12 @@ public class CollectionProjectionTests
         await using var context = TestContext.CreateSeeded();
         var client = ClientFor(context);
 
+        // begin-snippet: clientProjectedValues
         var rows = await client.Source<Order>("Order")
             .OrderBy(_ => _.Id)
             .Select(_ => new {_.Region, Tags = _.Tags.ToList()})
             .ToListAsync();
+        // end-snippet
 
         await Verify(rows);
     }
@@ -84,12 +88,14 @@ public class CollectionProjectionTests
         await using var context = TestContext.CreateSeeded();
         var client = ClientFor(context);
 
+        // begin-snippet: clientProjectedObjects
         var rows = await client.Source<Order>("Order")
             .OrderBy(_ => _.Id)
             .Select(_ => new LinesRow(
                 _.Region,
                 _.Lines.Where(l => l.Quantity > 1).Select(l => new LineRow(l.Sku, l.Price)).ToList()))
             .ToListAsync();
+        // end-snippet
 
         await Verify(rows);
     }

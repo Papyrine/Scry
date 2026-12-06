@@ -10,8 +10,9 @@ static class AttachmentPolicy
     /// <summary>
     /// The type a policy authorizes — the <c>T</c> of the one <see cref="IAttachmentPolicy{T}"/> it
     /// implements. Anything else is a configuration mistake and throws, which <c>Schema.Build</c>
-    /// turns into a startup failure: <c>[AttachmentWith]</c> takes a bare <see cref="Type"/> and
-    /// cannot be checked by the compiler.
+    /// turns into a startup failure: <c>[AttachmentWith&lt;TPolicy&gt;]</c> cannot constrain its type
+    /// argument, since Scry.Annotations does not reference this interface, so the compiler cannot
+    /// check it.
     /// </summary>
     public static Type EntityType(Type policyType) =>
         Describe(policyType).Entity;

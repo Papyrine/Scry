@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// A client value must reach the database as a bound parameter, not written into the statement. The

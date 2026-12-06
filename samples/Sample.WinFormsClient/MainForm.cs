@@ -191,7 +191,13 @@ sealed class MainForm : Form
 
         try
         {
-            var outcome = await query.Commands.RenameEmployee(new() {Id = row.Id, Name = renameTo.Text});
+            var outcome = await query.Commands
+                .RenameEmployee(
+                    new()
+                    {
+                        Id = row.Id,
+                        Name = renameTo.Text
+                    });
             status.Text = outcome.Status switch
             {
                 ScryCommandStatus.Completed => $"Renamed {row.Name} to {renameTo.Text}.",
@@ -199,7 +205,11 @@ sealed class MainForm : Form
                 _ => outcome.Error
             };
         }
-        catch (Exception exception) when (exception is HttpRequestException or ScryRequestException or ScryPermissionException)
+        catch (Exception exception)
+            when (exception is
+                      HttpRequestException or
+                      ScryRequestException or
+                      ScryPermissionException)
         {
             status.Text = exception.Message;
         }

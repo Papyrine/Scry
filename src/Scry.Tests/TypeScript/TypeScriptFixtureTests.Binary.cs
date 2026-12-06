@@ -1,5 +1,3 @@
-using Microsoft.AspNetCore.TestHost;
-
 public partial class TypeScriptFixtureTests
 {
     /// <summary>

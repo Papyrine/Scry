@@ -203,9 +203,11 @@ static class ScryMcpTools
         exception switch
         {
             ScryWireException wire => Refuse(wire.Message, ScryErrorCode.WireFormat),
-            ScryValidationException validation => Refuse(validation.Message, ErrorCodes.Classify(validation)),
+            ScryValidationException validation => Refuse(validation.Message, ErrorCodes.Classify(validation), validation.Errors),
             ScryPermissionException permission => Refuse(permission.Message, ScryErrorCode.Forbidden),
             ScryCommandNotFoundException notFound => Refuse(notFound.Message, ScryErrorCode.NotFound),
+            ScryCommandRefusedException refused => Refuse(refused.Message, ScryErrorCode.Refused),
+            ScryReadOnlyException readOnly => Refuse(readOnly.Message, ScryErrorCode.ReadOnly),
             ScryCommandLimitException limit => Refuse(limit.Message, ScryErrorCode.CommandLimit),
             _ => Refuse("Command dispatch failed.", ScryErrorCode.ExecutionFailed)
         };
@@ -216,7 +218,7 @@ static class ScryMcpTools
             Content = [new TextContentBlock { Text = json }]
         };
 
-    static CallToolResult Refuse(string message, ScryErrorCode code) =>
+    static CallToolResult Refuse(string message, ScryErrorCode code, IReadOnlyList<CommandError>? errors = null) =>
         new()
         {
             IsError = true,
@@ -227,7 +229,8 @@ static class ScryMcpTools
                     Text = ScryJson.Serialize(
                         new ScryError(message)
                         {
-                            Code = code
+                            Code = code,
+                            Errors = errors
                         })
                 }
             ]

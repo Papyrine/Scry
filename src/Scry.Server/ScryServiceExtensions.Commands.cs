@@ -145,7 +145,7 @@ public static partial class ScryServiceExtensions
         }
         catch (ScryValidationException exception)
         {
-            await WriteError(context, StatusCodes.Status400BadRequest, exception.Message, ErrorCodes.Classify(exception));
+            await WriteError(context, StatusCodes.Status400BadRequest, exception.Message, ErrorCodes.Classify(exception), errors: exception.Errors);
         }
         catch (ScryPermissionException exception)
         {
@@ -154,6 +154,14 @@ public static partial class ScryServiceExtensions
         catch (ScryCommandNotFoundException exception)
         {
             await WriteError(context, StatusCodes.Status404NotFound, exception.Message, ScryErrorCode.NotFound);
+        }
+        catch (ScryCommandRefusedException exception)
+        {
+            await WriteError(context, StatusCodes.Status409Conflict, exception.Message, ScryErrorCode.Refused);
+        }
+        catch (ScryReadOnlyException exception)
+        {
+            await WriteError(context, StatusCodes.Status409Conflict, exception.Message, ScryErrorCode.ReadOnly);
         }
         catch (ScryCommandLimitException exception)
         {

@@ -200,6 +200,7 @@ function operator(op: QueryOp): string {
     case "groupBy":
       return object<typeof op>({ $type: quote(op.$type), keys: array(op.keys, node) });
     case "distinct":
+    case "ignoreQueryFilters":
     case "reverse":
       return object<typeof op>({ $type: quote(op.$type) });
     case "join":

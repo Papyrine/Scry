@@ -92,7 +92,9 @@
                 // varies by what the caller is allowed to see, and QueryFreshness only watches the
                 // database — so a grant changing outside it would move nothing, and a cache holding
                 // the old rows would go on answering with rows the caller has since lost.
+                // begin-snippet: grantsCacheScope
                 _.CacheScope = _ => $"sample-{_.RequestServices.GetRequiredService<RegionGrants>().Version}";
+                // end-snippet
 
                 // begin-snippet: liveQueryRegistration
                 // Live queries: the /live pages. Off until a server says how many it will hold open,

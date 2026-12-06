@@ -13,6 +13,11 @@
       Model: AssetQueryModel
     },
     {
+      Name: Board,
+      Kind: Entity,
+      Model: BoardQueryModel
+    },
+    {
       Name: Building,
       Kind: Entity,
       Model: BuildingQueryModel
@@ -43,6 +48,11 @@
       Model: EmployeeQueryModel
     },
     {
+      Name: Engagement,
+      Kind: Entity,
+      Model: EngagementQueryModel
+    },
+    {
       Name: Fleet,
       Kind: Entity,
       Model: FleetQueryModel
@@ -66,6 +76,11 @@
       Name: Machine,
       Kind: Entity,
       Model: MachineQueryModel
+    },
+    {
+      Name: Notice,
+      Kind: Entity,
+      Model: NoticeQueryModel
     },
     {
       Name: Order,
@@ -104,6 +119,11 @@
       Obsolete: 
     },
     {
+      Name: Report,
+      Kind: Entity,
+      Model: ReportQueryModel
+    },
+    {
       Name: Shift,
       Kind: Entity,
       Model: ShiftQueryModel
@@ -122,6 +142,11 @@
       Name: Ticket,
       Kind: Entity,
       Model: TicketQueryModel
+    },
+    {
+      Name: Timesheet,
+      Kind: Entity,
+      Model: TimesheetQueryModel
     },
     {
       Name: Vehicle,
@@ -212,6 +237,93 @@
       Declared: [
         Id,
         Name
+      ],
+      IsSensitive: false
+    },
+    {
+      Model: BoardQueryModel,
+      Members: [
+        {
+          Name: Archived,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: CanPin,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: Pin
+        },
+        {
+          Name: Id,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Name,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Notices,
+          TypeDisplay: global::System.Collections.Generic.IReadOnlyList<NoticeQueryModel>,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: true,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Private,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: WhyNotPin,
+          TypeDisplay: string?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: Pin
+        }
+      ],
+      Declared: [
+        Id,
+        Name,
+        Archived,
+        Private,
+        Notices,
+        CanPin,
+        WhyNotPin
       ],
       IsSensitive: false
     },
@@ -331,6 +443,17 @@
           IsAttachment: false,
           IsSensitive: false,
           IsCapability: false
+        },
+        {
+          Name: WhyNotSealContract,
+          TypeDisplay: string?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: SealContract
         }
       ],
       Keys: [
@@ -340,7 +463,8 @@
         Id,
         Name,
         Document,
-        CanSealContract
+        CanSealContract,
+        WhyNotSealContract
       ],
       IsSensitive: false
     },
@@ -553,6 +677,124 @@
         Address,
         PreviousAddresses,
         Workstation
+      ],
+      IsSensitive: false
+    },
+    {
+      Model: EngagementQueryModel,
+      Members: [
+        {
+          Name: Agency,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Allowances,
+          TypeDisplay: global::System.Collections.Generic.IReadOnlyList<string>,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: true,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: BankAccount,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Department,
+          TypeDisplay: DepartmentQueryModel?,
+          NeedsNullDefault: false,
+          IsNavigation: true,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: DepartmentId,
+          TypeDisplay: int?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Grade,
+          TypeDisplay: int?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Id,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Name,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Rate,
+          TypeDisplay: decimal?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Timesheets,
+          TypeDisplay: global::System.Collections.Generic.IReadOnlyList<TimesheetQueryModel>,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: true,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        }
+      ],
+      Declared: [
+        Id,
+        Name,
+        Agency,
+        Rate,
+        BankAccount,
+        DepartmentId,
+        Department,
+        Timesheets,
+        Allowances,
+        Grade
       ],
       IsSensitive: false
     },
@@ -770,6 +1012,93 @@
         Id,
         Name,
         FleetId
+      ],
+      IsSensitive: false
+    },
+    {
+      Model: NoticeQueryModel,
+      Members: [
+        {
+          Name: Board,
+          TypeDisplay: BoardQueryModel?,
+          NeedsNullDefault: false,
+          IsNavigation: true,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: BoardId,
+          TypeDisplay: int?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: CanRestoreNotice,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: RestoreNotice
+        },
+        {
+          Name: Deleted,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Id,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Title,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: WhyNotRestoreNotice,
+          TypeDisplay: string?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: RestoreNotice
+        }
+      ],
+      Declared: [
+        Id,
+        Title,
+        Deleted,
+        BoardId,
+        Board,
+        CanRestoreNotice,
+        WhyNotRestoreNotice
       ],
       IsSensitive: false
     },
@@ -1133,6 +1462,115 @@
       IsSensitive: false
     },
     {
+      Model: ReportQueryModel,
+      Members: [
+        {
+          Name: CanSubmitReport,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: SubmitReport
+        },
+        {
+          Name: CurrentState,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Id,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Outlook,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Reviewer,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Scope,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Submitted,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Title,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: WhyNotSubmitReport,
+          TypeDisplay: string?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: SubmitReport
+        }
+      ],
+      Declared: [
+        Id,
+        Title,
+        Scope,
+        CurrentState,
+        Outlook,
+        Submitted,
+        Reviewer,
+        CanSubmitReport,
+        WhyNotSubmitReport
+      ],
+      IsSensitive: false
+    },
+    {
       Model: SalesRegionQueryModel,
       Members: [
         {
@@ -1165,6 +1603,17 @@
     {
       Model: ShiftQueryModel,
       Members: [
+        {
+          Name: CanCloseShift,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: CloseShift
+        },
         {
           Name: CanRenameShift,
           TypeDisplay: bool,
@@ -1245,6 +1694,28 @@
           IsAttachment: false,
           IsSensitive: false,
           IsCapability: false
+        },
+        {
+          Name: WhyNotCloseShift,
+          TypeDisplay: string?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: CloseShift
+        },
+        {
+          Name: WhyNotRenameShift,
+          TypeDisplay: string?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: RenameShift
         }
       ],
       Declared: [
@@ -1255,7 +1726,10 @@
         Start,
         Stamped,
         Signature,
-        CanRenameShift
+        CanCloseShift,
+        WhyNotCloseShift,
+        CanRenameShift,
+        WhyNotRenameShift
       ],
       IsSensitive: false
     },
@@ -1409,6 +1883,47 @@
       IsSensitive: false
     },
     {
+      Model: TimesheetQueryModel,
+      Members: [
+        {
+          Name: EngagementId,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Hours,
+          TypeDisplay: decimal,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Id,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        }
+      ],
+      Declared: [
+        Id,
+        EngagementId,
+        Hours
+      ],
+      IsSensitive: false
+    },
+    {
       Model: VehicleQueryModel,
       Members: [
         {
@@ -1539,6 +2054,25 @@
   ],
   Commands: [
     {
+      Name: CloseShift,
+      Properties: [
+        {
+          Name: Id,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        }
+      ],
+      Target: Shift,
+      Keys: [
+        Id
+      ]
+    },
+    {
       Name: CreateShift,
       Properties: [
         {
@@ -1619,6 +2153,25 @@
       Obsolete: Shifts are renamed through the rota.
     },
     {
+      Name: RestoreNotice,
+      Properties: [
+        {
+          Name: Id,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        }
+      ],
+      Target: Notice,
+      Keys: [
+        Id
+      ]
+    },
+    {
       Name: SealContract,
       Properties: [
         {
@@ -1636,10 +2189,41 @@
       Keys: [
         ContractId
       ]
+    },
+    {
+      Name: SubmitReport,
+      Properties: [
+        {
+          Name: Id,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        }
+      ],
+      Target: Report,
+      Keys: [
+        Id
+      ]
+    },
+    {
+      Name: ThawRota
+    }
+  ],
+  Capabilities: [
+    {
+      Name: Pin,
+      Target: Board
+    },
+    {
+      Name: ViewArchive
     }
   ],
   QueryEndpoint: /api/query,
   QueryUrlLimit: 4096,
   SqlPreview: false,
-  SchemaStamp: 9oaNXxdznoihumz8
+  SchemaStamp: kzvmbIHB4sMmmIMC
 }

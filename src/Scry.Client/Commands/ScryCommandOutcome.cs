@@ -18,6 +18,7 @@ public class ScryCommandOutcome
         ScryCommandStatus status,
         JsonElement? result,
         string? error,
+        IReadOnlyList<CommandError>? errors,
         ScryPendingCommand? pending)
     {
         Command = command;
@@ -25,18 +26,19 @@ public class ScryCommandOutcome
         Status = status;
         Result = result;
         Error = error;
+        Errors = errors ?? [];
         Pending = pending;
     }
 
-    internal static ScryCommandOutcome Final(string command, Guid id, ScryCommandStatus status, JsonElement? result, string? error)
+    internal static ScryCommandOutcome Final(string command, Guid id, ScryCommandStatus status, JsonElement? result, string? error, IReadOnlyList<CommandError>? errors = null)
     {
-        var outcome = new ScryCommandOutcome(command, id, status, result, error, pending: null);
+        var outcome = new ScryCommandOutcome(command, id, status, result, error, errors, pending: null);
         outcome.Completion = Task.FromResult(outcome);
         return outcome;
     }
 
     internal static ScryCommandOutcome InFlight(string command, Guid id, ScryPendingCommand pending, Task<ScryCommandOutcome> completion) =>
-        new(command, id, ScryCommandStatus.Pending, result: null, error: null, pending)
+        new(command, id, ScryCommandStatus.Pending, result: null, error: null, errors: null, pending)
         {
             Completion = completion
         };
@@ -61,6 +63,15 @@ public class ScryCommandOutcome
     /// message it chose to show, or as a fixed one: nothing internal leaves the server this way.
     /// </summary>
     public string? Error { get; }
+
+    /// <summary>
+    /// What was wrong, error by error, on a failed command where the server said: each a rule the
+    /// payload broke, or something its handler found, naming the payload member it is about — by the
+    /// command class's own property name, as <c>nameof</c> gives it — where it is about one, and the
+    /// element of a list member where it is about one of those. Empty where <see cref="Error"/> says all
+    /// there is, which it always does in full.
+    /// </summary>
+    public IReadOnlyList<CommandError> Errors { get; }
 
     /// <summary>
     /// The command's entry in <see cref="ScryClient.PendingWork"/>, on a <see cref="ScryCommandStatus.Pending"/>
@@ -112,7 +123,7 @@ public sealed class ScryCommandOutcome<TResult> :
     bool read;
 
     ScryCommandOutcome(ScryCommandOutcome outcome) :
-        base(outcome.Command, outcome.Id, outcome.Status, outcome.Result, outcome.Error, outcome.Pending)
+        base(outcome.Command, outcome.Id, outcome.Status, outcome.Result, outcome.Error, outcome.Errors, outcome.Pending)
     {
     }
 

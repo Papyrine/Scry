@@ -3,7 +3,6 @@ namespace Scry;
 /// <summary>Wires MassTransit up as what carries commands from Scry servers to the consumers that handle them.</summary>
 public static class ScryMassTransitExtensions
 {
-    // begin-snippet: useMassTransitCommands
     /// <summary>
     /// On a Scry server: publishes the commands <paramref name="configure"/> names over MassTransit,
     /// with their id and caller as headers, and finishes each when its consumer says how it ended.
@@ -30,7 +29,7 @@ public static class ScryMassTransitExtensions
     /// <remarks>
     /// A fault is how a failure is told, so a worker's bus must publish them, which it does unless
     /// told not to. One that does not leaves a failed command to be failed by the server's own
-    /// retention, as "No completion was received", when <c>CommandRetention</c> has passed.
+    /// retention, as "No completion was received", when twelve times <c>CommandRetention</c> has passed.
     /// </remarks>
     public static IBusRegistrationConfigurator AddScryCommandCompletions(this IBusRegistrationConfigurator configurator)
     {
@@ -75,5 +74,4 @@ public static class ScryMassTransitExtensions
         context.SetScryResult(result);
         context.GetPayload<CommandResult>().Rows = ScryDisclosureRow.Serialize(rows);
     }
-    // end-snippet
 }

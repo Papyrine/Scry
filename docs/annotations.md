@@ -1,6 +1,6 @@
 # Annotations
 
-`Scry.Annotations` (namespace `Scry`, targeting `net11.0`) contains the attributes that define the allow-list. They are applied to the **server** model. Both the source generator and the server runtime read the same attributes and derive the same surface from them.
+`Scry.Annotations` contains the attributes that define the allow-list. They are applied to the **server** EF model. Both the source generator and the server runtime read the same attributes and derive the same surface from them.
 
 The model is **default-deny**: a type without any of the opt-in attributes is invisible to clients, and a request that names it is rejected as an unknown source. A type opts in with exactly one of them. A type with two is rejected by the generator (`SCRY008`) and at server startup, since otherwise the two sides would classify it differently.
 
@@ -12,11 +12,16 @@ The model is **default-deny**: a type without any of the opt-in attributes is in
 | `[QueryableComplex]` | class, struct | Opts an EF complex type (e.g. a JSON-mapped value object) in as a traversable member type, not a root source. |
 | `[QueryableCollection]` | property | Opts a collection in for aggregation, flattening, and projection as a list one level deep. |
 | `[QueryIgnore]` | property, field | Excludes a member from an opted-in type. |
+| `[Sensitive]` | property, class, struct | Keeps a member queryable, but keeps its values out of URLs and caches. |
+| `[Masked]`, `[Masked<TPolicy>]` | property | Shows a member's values only to the callers, and on the rows, that a mask policy allows. |
 | `[PreviousNames("...")]` | class, struct, property, field | Keeps accepting the names a source, member, or enum value was previously exposed under. |
-| `[ReturnableWith(typeof(TPolicy))]` | class, struct | Attaches a server-side row policy, and optionally sets [what a denied row produces](policies.md#what-a-denied-row-produces). |
+| `[ReturnableWith<TPolicy>]` | class, struct | Attaches a server-side row policy, and optionally sets [what a denied row produces](policies.md#what-a-denied-row-produces). |
 | `[BinaryTransfer]` | property, field | Sends a `byte[]` as a raw multipart part instead of base64. |
 | `[Attachment]` | property, field | Makes a `byte[]` a claim check: never returned by a query, fetched on demand by row key. The optional `ContentType` sets the media type of the bytes. |
-| `[AttachmentWith(typeof(TPolicy))]` | class, struct | Attaches the check that authorizes this type's attachments. Required when the type exposes an attachment. |
+| `[AttachmentWith<TPolicy>]` | class, struct | Attaches the check that authorizes this type's attachments. Required when the type exposes an attachment. |
+| `[Command]` | class | Declares a command: a write a client sends, bound into this class on the server. |
+| `[CommandIgnore]` | property | Keeps a command property out of the payload, so the server fills it. |
+| `[Capability]` | class | Declares something a caller may or may not do that is not a command. |
 
 
 ## `[Queryable]`
@@ -94,16 +99,16 @@ public class Building : Asset
     public int Floors { get; set; }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L231-L250' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableHierarchy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L423-L442' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableHierarchy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-This is default-deny applied to the hierarchy: adding a subclass to the model exposes nothing until the subclass is annotated. A type that is not opted in is unreachable: it has no wire name, its members cannot be read, and no query can narrow to it. Its own descendants stay reachable if they opted in, because the link to a base type skips over types that did not opt in.
+This is default-deny applied to the hierarchy: adding a subclass to the model exposes nothing until the subclass is annotated. A type that is not opted in is unreachable: it has no wire name, its members cannot be read, and no query can narrow to it. Its own descendants stay reachable if they opted in, because a derived type's base, as clients see it, is its nearest ancestor that opted in.
 
 The members of a base that did not opt in are handled differently. When the base is in the model assembly, every opted-in type that derives from it exposes the base's members as its own, as if it declared them: reflection reads inherited members, and the generator reads the base's metadata the same way. This also works for a generic base, read with the type arguments the derived type supplies. `Order : Entity<int>` exposes `Entity`'s `Id` as an `int`, and a base that passes its own type parameter on to its base passes on the argument it was given. The generator cannot read a base in another assembly, generic or not, so a member inherited from one is refused at startup rather than exposed to a client that could never see it.
 
 An override counts as one member, described by its most derived declaration. It carries the attributes of every declaration it overrides, as reflection's inherited-attribute lookup reads them. That includes the declaration on an opted-in base, so a member hidden on the base stays hidden on every type that derives from it. A member that hides another with `new`, virtual or not, overrides nothing. It is a new member and carries none of the attributes of the member it hides. Below an *opted-in* base, however, the derived query model inherits the base's member instead of declaring its own. So hiding a member with one of a different type, such as `new string Code` over the base's `int Code`, is refused at startup: the client would read the base's type while the server returns the derived type's.
 
-The generator can merge only the declarations in the model assembly. So an override of a member declared in another assembly must repeat any `[QueryIgnore]`, `[Sensitive]`, `[Attachment]`, `[QueryableCollection]`, `[Key]` or `[CommandIgnore]` on that declaration. If it does not, the server refuses to start, with an error naming the attribute to repeat. This is refused rather than ignored on purpose: each of these attributes restricts something, and ignoring one would expose what its author meant to hide. The alternative is to hide the member by overriding it with `[QueryIgnore]`; the attributes on the other assembly's declaration are then not read at all.
+The generator can merge only the declarations in the model assembly. So an override of a member declared in another assembly must repeat any `[QueryIgnore]`, `[Sensitive]`, `[Masked]`, `[Attachment]`, `[QueryableCollection]`, `[Key]` or `[CommandIgnore]` on that declaration. If it does not, the server refuses to start, with an error naming the attribute to repeat. This is refused rather than ignored on purpose: each of these attributes restricts something, and ignoring one would expose what its author meant to hide. The alternative is to hide the member by overriding it with `[QueryIgnore]`; the attributes on the other assembly's declaration are then not read at all.
 
 A generic type cannot opt in itself, because a client cannot name its members until its type parameters are filled in. The generator rejects one (`SCRY018`), and so does the server. The types that derive from it opt in instead.
 
@@ -114,9 +119,7 @@ A [`[ReturnableWith]`](#returnablewith) policy *is* inherited, on purpose: a sub
 
 ## Naming a source
 
-The source name is part of the **wire contract**. Without a fixed name, renaming the CLR type would change the `root` of every request and break clients that are already deployed. So all three opt-in attributes take a `Name` that separates the two:
-
-`Name` keeps the wire name fixed when the CLR type is renamed. It does not help when the **wire name itself** has to change; for that, see [Renaming](#renaming).
+The source name is part of the **wire contract**. Without a fixed name, renaming the CLR type would change the `root` of every request and break clients that are already deployed. So `[Queryable]`, `[QueryableView]` and `[QueryablePoco]` each take a `Name`, which keeps the wire name fixed when the CLR type is renamed:
 
 <!-- snippet: namedSource -->
 <a id='snippet-namedSource'></a>
@@ -134,8 +137,10 @@ public class SalesRegion
     public string Name { get; set; } = "";
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L494-L507' title='Snippet source file'>snippet source</a> | <a href='#snippet-namedSource' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L686-L699' title='Snippet source file'>snippet source</a> | <a href='#snippet-namedSource' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
+
+`Name` does not help when the **wire name itself** has to change; for that, see [Renaming](#renaming).
 
 The generated entry point uses the configured name, while the **model class name is still derived from the CLR type**:
 
@@ -242,7 +247,7 @@ On a member:
 [PreviousNames("FullName")]
 public string Name { get; set; } = "";
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L41-L45' title='Snippet source file'>snippet source</a> | <a href='#snippet-previousNamesMember' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L42-L46' title='Snippet source file'>snippet source</a> | <a href='#snippet-previousNamesMember' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 On an enum value:
@@ -261,7 +266,7 @@ public enum Status
     Contractor
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L3-L14' title='Snippet source file'>snippet source</a> | <a href='#snippet-previousNamesEnumValue' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L4-L15' title='Snippet source file'>snippet source</a> | <a href='#snippet-previousNamesEnumValue' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `[PreviousNames]` is deliberately **server-side only**. Generated clients never send a previous name, and previous names are excluded from introspection and from the [schema stamp](wire-format.md#schema-stamp). So a rename still changes the stamp and is still reported as drift. That is the intent: the stale client is detected and prompted to reload ([Schema versioning](schema-versioning.md#detecting-a-stale-client)) while its in-flight queries keep succeeding, rather than failing first and being diagnosed afterwards.
@@ -434,7 +439,7 @@ services
         _.Mcp = ScryMcpAccess.ReadWrite;
     });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L59-L117' title='Snippet source file'>snippet source</a> | <a href='#snippet-serverRegistration' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L59-L119' title='Snippet source file'>snippet source</a> | <a href='#snippet-serverRegistration' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The registered sequence is wrapped with `AsQueryable()`, so the pipeline runs in memory over LINQ to<!-- include: poco-in-memory. path: /docs/includes/poco-in-memory.include.md -->
@@ -470,7 +475,7 @@ public class Address
     public string Zip { get; set; } = "";
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L194-L205' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableComplex' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L386-L397' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableComplex' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 paired with the usual EF mapping on the owning entity:
@@ -482,10 +487,10 @@ builder.Entity<Employee>()
     .ComplexProperty(_ => _.Address)
     .ToJson();
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L880-L884' title='Snippet source file'>snippet source</a> | <a href='#snippet-complexToJson' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1308-L1312' title='Snippet source file'>snippet source</a> | <a href='#snippet-complexToJson' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A complex type is **not a root source**: it produces no property on the generated `ScryQuery` and no server resolver. It can be reached only by navigating into it from an opted-in entity, view or POCO, for example `Employee.Address.City`. Its members follow the same exposure rules as any other type's (`[QueryIgnore]` still hides `Zip`), and the path depth is limited by `MaxNavigationDepth`, as for any navigation. Scry does not depend on how EF stores the type, whether as a JSON column or as separate columns: the server rebinds the member path onto EF, which translates it either way.
+A complex type is **not a root source**: it produces no property on the generated `ScryQuery` and no server resolver. It can be reached only by navigating into it from an opted-in entity, view or POCO, for example `Employee.Address.City`. Its members follow the same exposure rules as any other type's (`[QueryIgnore]` still hides the `Zip` property), and the path depth is limited by `MaxNavigationDepth`, as for any navigation. Scry does not depend on how EF stores the type, whether as a JSON column or as separate columns: the server rebinds the member path onto EF, which translates it either way.
 
 Because it is a member type rather than a source, `[QueryableComplex]` takes no `Name`.
 
@@ -500,7 +505,7 @@ A complex type can also be used as a **collection**, a JSON array of value objec
 [QueryableCollection]
 public List<Address> PreviousAddresses { get; set; } = [];
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L71-L77' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableComplexCollection' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L72-L78' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableComplexCollection' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: complexCollectionToJson -->
@@ -510,7 +515,7 @@ builder.Entity<Employee>()
     .ComplexCollection(_ => _.PreviousAddresses)
     .ToJson();
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L886-L890' title='Snippet source file'>snippet source</a> | <a href='#snippet-complexCollectionToJson' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1314-L1318' title='Snippet source file'>snippet source</a> | <a href='#snippet-complexCollectionToJson' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 To a client, a collection of a complex type looks the same as a collection of a source: the array can be aggregated and flattened exactly like a collection of entities, and the wire request is identical to one over a collection navigation. Because a complex type is never a source, it cannot have a [row policy](policies.md). Attaching one is refused at startup rather than silently ignored, since a policy that cannot run would look like protection it does not give:
@@ -563,7 +568,7 @@ The member appears in the result when the result contains one of its values. A `
 
 The [audit trail](observability.md#the-audit-hook) is the one place where the constant is written on purpose. An `IScryAuditor` receives the request as sent, flagged `Sensitive`, because the auditor belongs to the host and its purpose is to read the query. An auditor that forwards entries somewhere such a value must not go can use the flag to redact or drop them.
 
-The client chooses whether to send a query as a URL or as a body, and the server enforces the rule. A client generated before the member was marked reads its own model, finds nothing sensitive, and sends the query as a URL. The server refuses it with a flag, and the client responds by sending the same request again as a body. This costs one extra round trip and needs no code change.
+The client chooses whether to send a query as a URL or as a body, and the server enforces the rule. A client generated before the member was marked reads its own model, finds nothing sensitive, and sends the query as a URL. The server refuses it with a flag, and the client responds by sending the same request again as a body. This costs one extra round trip and needs no code change. [Which transport a query gets](caching.md#which-transport-a-query-gets) shows this retry beside the client's other choices.
 
 The refusal cannot undo the first leak, since every hop logged the URL before the request reached the server. What it does ensure is that the answer is never cached under that URL, and that a client that gets it wrong finds out: it is refused, sends the request again as a body, and reports itself stale, because marking a member changes the schema stamp. The second rule needs no cooperation from the client at all.
 
@@ -574,6 +579,25 @@ Marking a member **changes the [schema stamp](schema-versioning.md)**, unlike [`
 Fields are not a valid target. Nothing in Scry reads fields (the generator and the server both read properties), so the attribute on a field would look like protection while doing nothing.
 
 A refusal message says only what to do, never which member is sensitive. Naming the member would answer "which of these columns is the sensitive one?" for anyone who sent the query. See [Caching](caching.md#the-sharp-edges).
+
+
+## `[Masked]`
+
+<!-- snippet: maskedMembers -->
+<a id='snippet-maskedMembers'></a>
+```cs
+[Masked<PayPolicy>]
+public decimal Rate { get; set; }
+
+[Masked<PayPolicy>]
+public string? BankAccount { get; set; }
+```
+<sup><a href='/src/Scry.Tests/TestModel.cs#L203-L209' title='Snippet source file'>snippet source</a> | <a href='#snippet-maskedMembers' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Marks a member that only some callers may read, on only some rows, as an `IMaskPolicy<T>` decides. Where the policy does not show it, the member reads as null (a navigation as no row, a collection as no elements) wherever a query reads it, so a filter or an aggregate over it says nothing a returned value would not. [`[QueryIgnore]`](#queryignore) hides a member from everyone; `[Masked]` hides its values from every caller its policy does not show them to.
+
+A non-nullable value type, such as `decimal`, is generated as its nullable form (`decimal?`), so it can hold the null that a hidden value reads as. Marking one therefore **changes the [schema stamp](schema-versioning.md)**. A bare `[Masked]` names no policy, and the host attaches one in code. The host can attach a policy only to a member the model marks. A key, an attachment and a complex member cannot be masked. See [Masked members](masking.md).
 
 
 ## `[BinaryTransfer]`
@@ -587,10 +611,10 @@ A refusal message says only what to do, never which member is sensitive. Naming 
 [Sensitive]
 public byte[] Avatar { get; set; } = [];
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L59-L65' title='Snippet source file'>snippet source</a> | <a href='#snippet-binaryTransferMember' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L60-L66' title='Snippet source file'>snippet source</a> | <a href='#snippet-binaryTransferMember' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A `byte[]` member's values are normally sent as base64 strings inside the JSON payload, which adds 33% to their size and an encode and decode on each end. `[BinaryTransfer]` opts a member out of that: over HTTP, its values are sent as raw `multipart/mixed` parts next to the JSON, on all three endpoints. See [Binary transfer](wire-format.md#binary-transfer) for the format.
+A `byte[]` member's values are normally sent as base64 strings inside the JSON payload, which adds 33% to their size and an encode and decode on each end. `[BinaryTransfer]` opts a member out of that: over HTTP, its values are sent as raw `multipart/mixed` parts next to the JSON, on the query, stream and batch endpoints. See [Binary transfer](wire-format.md#binary-transfer) for the format.
 
 It is a transfer encoding, not a shape change:
 
@@ -607,7 +631,7 @@ Only a `byte[]` member exposed to clients can carry it. On anything else, it fai
 <a id='snippet-attachmentMember'></a>
 ```cs
 [Queryable]
-[AttachmentWith(typeof(UnsealedContractsPolicy))]
+[AttachmentWith<UnsealedContractsPolicy>]
 public class Contract
 {
     public int Id { get; set; }
@@ -619,7 +643,7 @@ public class Contract
     public byte[]? Document { get; set; }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L610-L623' title='Snippet source file'>snippet source</a> | <a href='#snippet-attachmentMember' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L802-L815' title='Snippet source file'>snippet source</a> | <a href='#snippet-attachmentMember' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `[Attachment]` is the other way to expose a `byte[]`, with the opposite trade-off from `[BinaryTransfer]`: the query never reads the value at all. Instead, the client gets a handle containing the row's key, and exchanges it for the bytes with a second request if and when it needs them. See [Attachments](attachments.md).
@@ -650,12 +674,7 @@ The constraints are checked twice, by the generator when it builds the client's 
 
 ## `[AttachmentWith]`
 
-```cs
-[AttachmentWith(typeof(EmployeePhotoPolicy))]
-public class Employee { ... }
-```
-
-Names the `IAttachmentPolicy<T>` that authorizes this type's `[Attachment]` members. Like `[ReturnableWith]`, it is server-only and inherited: a subclass cannot drop the check its base carries. `ScryOptions.AddAttachmentPolicy<TEntity, TPolicy>()` does the same in code, and takes precedence over the attribute on the same type.
+Names the `IAttachmentPolicy<T>` that authorizes this type's `[Attachment]` members. The `Contract` class in the [`[Attachment]`](#attachment) example above names its check this way. Like `[ReturnableWith]`, it is server-only and inherited: a subclass cannot drop the check its base carries. `ScryOptions.AddAttachmentPolicy<TEntity, TPolicy>()` does the same in code, and takes precedence over the attribute on the same type.
 
 Unlike row policies, a type has exactly one attachment check. The check is a yes/no decision rather than a filter, so the nearest declaration decides; combining several would only raise the question of what a disagreement means. Row policies still apply as well; see [Attachments](attachments.md#security).
 
@@ -672,14 +691,14 @@ Unlike row policies, a type has exactly one attachment check. The check is a yes
 [Obsolete("Counts open roles too; use the Region rollup.")]
 public int Headcount { get; set; }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L518-L523' title='Snippet source file'>snippet source</a> | <a href='#snippet-obsoleteMember' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L710-L715' title='Snippet source file'>snippet source</a> | <a href='#snippet-obsoleteMember' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The client never references the model assembly, so on its own a deprecation would not reach the client. Instead, the generator copies it onto the generated query model, the member, and the `ScryQuery` entry point, so a query that uses a deprecated source or member gets a warning where it is written.
 
 A member that overrides a deprecated member is deprecated too, as in C#, where a use of an override binds to the declaration it overrides. The nearest deprecation along the override chain is the one copied. A type's deprecation applies only to that type: a type that derives from a deprecated type is not deprecated unless it is marked itself.
 
-This gives the deprecation window that `[QueryIgnore]` has no room for. Use the two in sequence:
+`[Obsolete]` warns clients for a while before `[QueryIgnore]` removes the member. Use the two in sequence:
 
 | | Server behaviour | Client behaviour |
 | --- | --- | --- |
@@ -697,10 +716,33 @@ The [explorer](explorer.md) shows the same deprecations: it rebuilds the models 
 
 ## `[ReturnableWith]`
 
+<!-- snippet: returnableWithAttribute -->
+<a id='snippet-returnableWithAttribute'></a>
 ```cs
-[ReturnableWith(typeof(ActiveOnlyPolicy))]
-public class Employee { ... }
+[Queryable]
+[ReturnableWith<VisiblePeopleOnlyPolicy>]
+[AttachmentWith<PhotoPolicy>]
+public class Person
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+
+    [Attachment(ContentType = "image/png")]
+    public byte[]? Photo { get; set; }
+
+    // The other half of the pair: an attachment declaring nothing, served as bytes and nothing said
+    // about them.
+    [Attachment]
+    public byte[]? Resume { get; set; }
+
+    public bool Visible { get; set; }
+
+    public int? ManagerId { get; set; }
+    public Person? Manager { get; set; }
+}
 ```
+<sup><a href='/IntegrationTests/AttachmentTests.cs#L458-L480' title='Snippet source file'>snippet source</a> | <a href='#snippet-returnableWithAttribute' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 Names an `IReturnablePolicy<T>` implementation that the server applies to the source **before** any client operator. It is server-only: the generator ignores it and the client never sees it. See [Row policies](policies.md).
 
@@ -709,19 +751,81 @@ A policy registered in code via `ScryOptions.AddPolicy<TEntity, TPolicy>()` take
 
 ## `[Command]`
 
+<!-- snippet: commandMessages -->
+<a id='snippet-commandMessages'></a>
 ```cs
+/// <summary>Deletes one employee — an inactive one, by the sample's policy.</summary>
 [Command(typeof(Employee))]
-public class DeleteEmployee { public int Id { get; set; } }
+public class DeleteEmployee
+{
+    public int Id { get; set; }
+}
+
+/// <summary>Renames one employee. A name containing "slow" takes a while, to show a command going pending.</summary>
+[Command(typeof(Employee))]
+public class RenameEmployee
+{
+    public int Id { get; set; }
+
+    [StringLength(100, MinimumLength = 1)]
+    public string Name { get; set; } = "";
+}
+
+/// <summary>Deactivates or reactivates one employee: what makes a row deletable, and deletable again.</summary>
+[Command(typeof(Employee))]
+public class SetEmployeeActive
+{
+    public int Id { get; set; }
+    public bool Active { get; set; }
+}
+
+/// <summary>Hires an employee, answering with the new row's id.</summary>
+[Command(Result = typeof(EmployeeCreated))]
+public class CreateEmployee
+{
+    [StringLength(100, MinimumLength = 1)]
+    public string Name { get; set; } = "";
+
+    public int DepartmentId { get; set; }
+    public Status Status { get; set; }
+}
+
+public class EmployeeCreated
+{
+    public int Id { get; set; }
+}
 ```
+<sup><a href='/samples/Sample.Model/Commands/EmployeeCommands.cs#L3-L44' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandMessages' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 Declares a [command](commands.md): a write that the client sends through the generated `Query.Commands` and that the server binds into this class. Its public read-write properties are its payload: scalars, enums, `byte[]`, nullable versions of those, and lists of those. The payload includes properties inherited from a base in the model assembly, generic or not, in the same way as a source's members ([Inheritance](#inheritance)).
 
-- The type, if given, is the source the command acts on. The command carries that source's key in a property named like the key member or `{Target}{Key}`. The target's query model gets a `bool` capability member, `Can{Command}`, computed from the command's policy.
+- The type, if given, is the source the command acts on. The command carries that source's key in a property named like the key member or `{Target}{Key}`. The target's query model gets two members computed from the command's policy: a `bool` named `Can{Command}`, and a `string?` named `WhyNot{Command}` that holds the reason when the answer is no.
 - `Name` renames the command on the wire.
 - `Result` names the class the command returns. It must be declared in the model assembly and must not be generic, open or closed; the generator rejects a generic one (`SCRY015`), and so does the server. It may derive from a generic base.
 - `Policy` names an `ICommandPolicy<TCommand>` or `ICommandPolicy<TCommand, TEntity>`. Like `[ReturnableWith]`, it is server-only: the generator ignores it. `ScryOptions.AddCommandPolicy` takes precedence over it.
 
 A command class is not a source: it adds nothing to the query surface, and a type cannot be both a command and a source.
+
+
+## `[Capability]`
+
+<!-- snippet: targetedCapability -->
+<a id='snippet-targetedCapability'></a>
+```cs
+[Capability(typeof(Board), Policy = typeof(PinPolicy))]
+public class Pin;
+```
+<sup><a href='/src/Scry.Tests/TestModel.cs#L324-L327' title='Snippet source file'>snippet source</a> | <a href='#snippet-targetedCapability' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Declares a [capability](capabilities.md): something a caller may or may not do that is not a command. The client reads it the same way as a command's capability, but never sends it. Only the class name matters: Scry reads none of its members.
+
+- The type, if given, is the entity the capability is decided for, row by row. Its query model gets `Can{Capability}` and `WhyNot{Capability}`, as a targeted command's does.
+- `Name` renames the capability. A capability and a command share one set of names.
+- `Policy` names an `ICapabilityPolicy<TCapability>` or `ICapabilityPolicy<TCapability, TEntity>`. It is server-only, and `ScryOptions.AddCapabilityPolicy` takes precedence over it. A capability with neither refuses to start.
+
+A capability class is not a source and not a command, and a type cannot be more than one of the three.
 
 
 ## `[CommandIgnore]`
@@ -790,7 +894,7 @@ A property whose type is a collection of another opted-in type is a **collection
 [QueryableCollection]
 public List<OrderLine> Lines { get; set; } = [];
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L427-L432' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableCollection' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L619-L624' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableCollection' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 An exposed collection is **aggregable, and projectable one level deep**. A client can query it with `Any`, `All`, `Count`, `Sum`, `Average`, `Min` or `Max`, which the database runs as a correlated subquery and which can appear anywhere a value can. The client can also return its elements as a list inside the row, each element either one value or one flat object of values. A collection can never be traversed in a member path, ordered by, or nested any deeper than that one list. See [subqueries](querying.md#collection-subqueries) and [projected collections](querying.md#projected-collections).
@@ -818,7 +922,7 @@ public List<string> Tags { get; set; } = [];
 [QueryableCollection]
 public List<int> Scores { get; set; } = [];
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L434-L443' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryablePrimitiveCollection' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L626-L635' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryablePrimitiveCollection' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It is opted in the same way and supports the same operations. The one difference is that its elements are values with no members, so a query reads the element *itself*: `_.Tags.Contains("urgent")`, `_.Tags.Any(tag => tag.StartsWith("ex"))`, `_.Scores.Sum()`. See [collections of values](querying.md#collections-of-values).

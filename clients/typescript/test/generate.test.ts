@@ -33,8 +33,8 @@ test("a query projecting nothing projects a base's scalars first, then its own, 
 });
 
 test("a query projecting nothing projects no navigation, collection or attachment", () => {
-  // Contract carries an attachment, Document, between Name and its capability.
-  assert.deepEqual(schema.models.ContractQueryModel.defaultProjection, ["Id", "Name", "CanSealContract"]);
+  // Contract carries an attachment, Document, between Name and its capability and refusal reason.
+  assert.deepEqual(schema.models.ContractQueryModel.defaultProjection, ["Id", "Name", "CanSealContract", "WhyNotSealContract"]);
 });
 
 test("a member is described under its TypeScript name, with the name it travels under", () => {

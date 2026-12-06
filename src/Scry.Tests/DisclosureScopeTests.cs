@@ -53,7 +53,9 @@ public class DisclosureScopeTests
             configure: _ =>
             {
                 _.Caller = _ => null;
+                // begin-snippet: disclosureExcludeSource
                 _.Exclude<Department>();
+                // end-snippet
             });
 
         await Disclosures.Buffered(processor, DepartmentNames());
@@ -685,7 +687,9 @@ public class DisclosureScopeTests
             configure: _ =>
             {
                 _.Caller = _ => null;
+                // begin-snippet: disclosureExcludeMember
                 _.Exclude<Employee>(_ => _.Name);
+                // end-snippet
             });
 
         await Disclosures.Buffered(processor, EmployeeNames());

@@ -18,6 +18,13 @@ public sealed record ScryIntrospection(
     /// <summary>The commands a client may send, ordered by name. Empty for a model that declares none.</summary>
     public IReadOnlyList<ScryCommandInfo> Commands { get; init; } = [];
 
+    /// <summary>
+    /// The capabilities a client reads but never sends, ordered by name. Null for a model that declares
+    /// none, and then not written, so such a model describes itself as it did before capabilities.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ScryCapabilityInfo>? Capabilities { get; init; }
+
     /// <summary>The query endpoint the explorer sends translated requests to (set by the explorer host).</summary>
     public string QueryEndpoint { get; init; } = "/api/query";
 

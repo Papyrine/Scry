@@ -176,6 +176,9 @@ sealed partial class QueryTranslator
                 case TakeOp when stage is 1 or 2:
                     stage = 3;
                     break;
+                case IgnoreQueryFiltersOp:
+                    throw new NotSupportedException(
+                        $"IgnoreQueryFilters is not supported on {side}: it applies to the whole query, so call it on the outer query.");
                 default:
                     throw new NotSupportedException(
                         $"'{op.GetType().Name.Replace("Op", "")}' is not supported on {side} — only filters, and an ordering bounded by Skip or Take, cross over, in that order.");

@@ -242,9 +242,9 @@ public class QueryBuilderTests
         await Assert.That(Write(Read(snippet))).IsEqualTo(QueryPrinter.Format(snippet));
 
     [Test]
-    public async Task WritesTheLayoutTheExplorerUses() =>
-        await Assert.That(Write(Read("Query.Item.Where(_ => _.Active).Select(_ => new { _.Id, _.Name })")))
-            .IsEqualTo(
+    public Task WritesTheLayoutTheExplorerUses() =>
+        Verify(Write(Read("Query.Item.Where(_ => _.Active).Select(_ => new { _.Id, _.Name })")))
+            .Snapshot(
                 """
                 Query.Item
                     .Where(_ => _.Active)
@@ -285,9 +285,9 @@ public class QueryBuilderTests
             .Contains("_.Flag == false");
 
     [Test]
-    public async Task KeepsTheAwaitAndTheSemicolon() =>
-        await Assert.That(Write(Read("await Query.Item.CountAsync();")))
-            .IsEqualTo(
+    public Task KeepsTheAwaitAndTheSemicolon() =>
+        Verify(Write(Read("await Query.Item.CountAsync();")))
+            .Snapshot(
                 """
                 await Query.Item
                     .CountAsync();

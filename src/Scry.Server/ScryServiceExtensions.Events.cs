@@ -1,7 +1,3 @@
-using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Http.Features;
-using Microsoft.Extensions.Hosting;
-
 namespace Scry;
 
 // The server-sent-events framing every held response shares — a live query's answers and a pending

@@ -19,6 +19,7 @@ namespace Scry;
 /// this — <c>ScryOptions.ChangeProbe</c> reads that instead, and the database is the backplane.
 /// </para>
 /// </remarks>
+// begin-snippet: changeBackplaneInterface
 public interface IScryChangeBackplane
 {
     /// <summary>Tells every other node what this one wrote.</summary>
@@ -30,3 +31,4 @@ public interface IScryChangeBackplane
     /// </summary>
     ValueTask<IAsyncDisposable> SubscribeAsync(Func<ScryChange, Cancel, ValueTask> handler, Cancel cancel);
 }
+// end-snippet

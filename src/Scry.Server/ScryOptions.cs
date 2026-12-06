@@ -1,6 +1,4 @@
-﻿using Microsoft.Extensions.DependencyInjection.Extensions;
-
-namespace Scry;
+﻿namespace Scry;
 
 /// <summary>
 /// Configures the server-side query executor: which model to expose, in-memory POCO sources,
@@ -268,6 +266,19 @@ public sealed class ScryOptions(Type contextType)
     public int MaxPendingCommandsPerCaller { get; set; } = 20;
 
     /// <summary>
+    /// What a refusal reads as where the policy that refused gave no reason: a plain
+    /// <see cref="ICommandPolicy{TCommand}"/>, a command that is not available, or one a query reads
+    /// with no policy context to ask. It is the message of the 403 a plain policy's caller-wide
+    /// refusal answers with, too. Default "Not permitted.".
+    /// </summary>
+    /// <remarks>
+    /// Keeps <c>WhyNot{Command}</c> null exactly where <c>Can{Command}</c> is true, whichever kind of
+    /// policy decided. A policy that says why, <see cref="ICommandReasons{TCommand}"/>, is shown as it
+    /// says.
+    /// </remarks>
+    public string DefaultRefusal { get; set; } = "Not permitted.";
+
+    /// <summary>
     /// How long a command is waited for before it is answered as pending. Default one second. A command
     /// finishing inside it is answered with its outcome in one response; one that does not is answered
     /// with a stream: pending at once, then the outcome when it lands.
@@ -417,8 +428,7 @@ public sealed class ScryOptions(Type contextType)
     /// </para>
     /// <para>
     /// The token invalidates every query at once — anything written moves it, so one write empties the
-    /// whole cache. That is the right default and the reason this suits a read-heavy database and does
-    /// not suit a write-heavy one.
+    /// whole cache. That is why this suits a read-heavy database and not a write-heavy one.
     /// </para>
     /// </remarks>
     public Func<HttpContext, Cancel, ValueTask<string?>>? QueryFreshness { get; set; }
@@ -725,6 +735,82 @@ public sealed class ScryOptions(Type contextType)
         where TPolicy : IAttachmentPolicy<TEntity> =>
         AttachmentPolicies[typeof(TEntity)] = typeof(TPolicy);
 
+    internal Dictionary<(Type Entity, string Member), Type> MaskPolicies { get; } = [];
+
+    /// <summary>
+    /// Attaches the mask policy deciding where each named <c>[Masked]</c> member of
+    /// <typeparamref name="TEntity"/> is shown, replacing any policy its attribute names. For a host
+    /// whose model does not reference the policy, which reads the caller. Naming a member the model does
+    /// not mark <c>[Masked]</c> is refused at startup: the marking is what generates a client with room
+    /// for the null a masked member reads as.
+    /// </summary>
+    public void AddMaskPolicy<TEntity, TPolicy>(params Expression<Func<TEntity, object?>>[] members)
+        where TPolicy : IMaskPolicy<TEntity>
+    {
+        if (members.Length == 0)
+        {
+            throw new ArgumentException($"A mask policy for '{typeof(TEntity).Name}' names at least one member it decides, as _ => _.Salary.");
+        }
+
+        foreach (var member in members)
+        {
+            MaskPolicies[(typeof(TEntity), ScryDisclosureOptions.Member(member, "A masked member").Name)] = typeof(TPolicy);
+        }
+    }
+
+    internal QueryFilterAllowance? QueryFilters { get; private set; }
+
+    /// <summary>
+    /// Lets a query lift the model's query filters with <c>IgnoreQueryFilters()</c>, for every caller,
+    /// so it reads the rows they hide — the soft-deleted ones, typically — beside the rest. Without
+    /// this a query asking to is refused.
+    /// </summary>
+    /// <param name="filters">
+    /// The keys of the filters lifted, as the model declares them with <c>HasQueryFilter("SoftDelete", ...)</c>;
+    /// the others stay. Name none to lift every filter, unnamed ones too — only for a model whose filters
+    /// decide nothing about who may read a row, since row policies are what still apply.
+    /// </param>
+    /// <remarks>
+    /// The same filters are lifted to find the row of a command marked
+    /// <c>[Command(IgnoreQueryFilters = true)]</c>. Calling this again replaces what an earlier call allowed.
+    /// </remarks>
+    public void AllowIgnoringQueryFilters(params string[] filters) =>
+        QueryFilters = QueryFilterAllowance.Of(filters, policy: null);
+
+    /// <summary>
+    /// Lets a query lift the model's query filters with <c>IgnoreQueryFilters()</c>, for the callers
+    /// <typeparamref name="TPolicy"/> allows: a query from any other caller asking to is refused, as a 403.
+    /// </summary>
+    /// <param name="filters">
+    /// The keys of the filters lifted, as the model declares them with <c>HasQueryFilter("SoftDelete", ...)</c>;
+    /// the others stay. Name none to lift every filter, unnamed ones too.
+    /// </param>
+    /// <remarks>
+    /// Whether a query is answered then depends on who asked, so a host answering conditionally
+    /// (<see cref="QueryFreshness"/>) has to set <see cref="CacheScope"/>. Calling this again replaces
+    /// what an earlier call allowed.
+    /// </remarks>
+    public void AllowIgnoringQueryFilters<TPolicy>(params string[] filters)
+        where TPolicy : IQueryFilterPolicy =>
+        QueryFilters = QueryFilterAllowance.Of(filters, typeof(TPolicy));
+
+    internal Type? ReadOnlyPolicy { get; private set; }
+
+    /// <summary>
+    /// Puts every command behind <typeparamref name="TPolicy"/>, which says whether the server takes
+    /// commands right now: while it answers a reason, a command is refused with it, as a 409 coded
+    /// <see cref="ScryErrorCode.ReadOnly"/>, and reads as refused with it in the capabilities a caller
+    /// is told and on every row's <c>Can{Command}</c> and <c>WhyNot{Command}</c>. A command marked
+    /// <c>[Command(WhileReadOnly = true)]</c> is decided as at any other time.
+    /// </summary>
+    /// <remarks>
+    /// Queries are answered as at any other time: a command is the only way to write through Scry. A
+    /// command already accepted runs to its end. Calling this again replaces the earlier policy.
+    /// </remarks>
+    public void UseReadOnlyPolicy<TPolicy>()
+        where TPolicy : IReadOnlyPolicy =>
+        ReadOnlyPolicy = typeof(TPolicy);
+
     internal Dictionary<Type, Type> CommandPolicies { get; } = [];
 
     /// <summary>
@@ -736,4 +822,47 @@ public sealed class ScryOptions(Type contextType)
     public void AddCommandPolicy<TCommand, TPolicy>()
         where TPolicy : ICommandPolicy<TCommand> =>
         CommandPolicies[typeof(TCommand)] = typeof(TPolicy);
+
+    /// <summary>
+    /// Attaches a policy that decides from what the command carries
+    /// (<see cref="ICommandPayloadPolicy{TCommand}"/>) and from nothing else, replacing any
+    /// <c>[Command(Policy = ...)]</c> on the command. A policy implementing both interfaces may be
+    /// attached with either method; a command has one policy.
+    /// </summary>
+    public void AddCommandPayloadPolicy<TCommand, TPolicy>()
+        where TPolicy : ICommandPayloadPolicy<TCommand> =>
+        CommandPolicies[typeof(TCommand)] = typeof(TPolicy);
+
+    internal Dictionary<Type, List<Type>> CommandValidators { get; } = [];
+
+    /// <summary>
+    /// Adds a validator saying what is wrong with a command's payload, member by member, before anything
+    /// runs. A command may have several, asked in the order added, and the sender is told every error any
+    /// of them found. Adding one already added changes nothing.
+    /// </summary>
+    public void AddCommandValidator<TCommand, TValidator>()
+        where TValidator : ICommandValidator<TCommand>
+    {
+        if (!CommandValidators.TryGetValue(typeof(TCommand), out var validators))
+        {
+            validators = [];
+            CommandValidators[typeof(TCommand)] = validators;
+        }
+
+        if (!validators.Contains(typeof(TValidator)))
+        {
+            validators.Add(typeof(TValidator));
+        }
+    }
+
+    internal Dictionary<Type, Type> CapabilityPolicies { get; } = [];
+
+    /// <summary>
+    /// Attaches the policy deciding a capability — and, where it also implements
+    /// <see cref="ICapabilityPolicy{TCapability, TEntity}"/>, for which rows — replacing any
+    /// <c>[Capability(Policy = ...)]</c> on it. A capability with no policy refuses to start.
+    /// </summary>
+    public void AddCapabilityPolicy<TCapability, TPolicy>()
+        where TPolicy : ICapabilityPolicy<TCapability> =>
+        CapabilityPolicies[typeof(TCapability)] = typeof(TPolicy);
 }

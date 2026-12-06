@@ -1,4 +1,5 @@
 ﻿global using System.Buffers;
+global using System.Buffers.Binary;
 global using System.Buffers.Text;
 global using System.Diagnostics;
 global using System.Diagnostics.Metrics;
@@ -18,4 +19,12 @@ global using System.ComponentModel.DataAnnotations;
 global using System.ComponentModel;
 global using System.Diagnostics.CodeAnalysis;
 global using System.Net;
+global using System.Transactions;
+global using Microsoft.AspNetCore.Authentication;
+global using Microsoft.AspNetCore.Http.Features;
+global using Microsoft.EntityFrameworkCore.Diagnostics;
 global using Microsoft.EntityFrameworkCore.Metadata;
+global using Microsoft.Extensions.DependencyInjection.Extensions;
+global using Microsoft.Extensions.Hosting;
+global using Microsoft.Net.Http.Headers;
+global using Microsoft.Win32.SafeHandles;

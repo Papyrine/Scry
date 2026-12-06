@@ -37,9 +37,10 @@ request was sent with, how many rows came back, and how long the request took:
 200 · GET · 3 rows · 34 ms
 ```
 
-The `GET` needs a word of explanation. A short request is sent [in the URL and a long one in a
-body](wire-format.md), depending on the limit the server publishes. Nothing else shows which of the
-two a given query used.
+The method shows how the query was sent. A query goes [in the URL](wire-format.md) as a `GET`,
+unless it is longer than the limit the server publishes or compares a [sensitive](annotations.md)
+member against a constant. Then it goes in a body as a `POST`. Nothing else on screen shows which of
+the two a query used.
 
 Every divider between panes can be dragged, and double-clicking a divider restores its default
 position. Dragging the side pane (schema, history or builder) or the wire strip almost shut closes it,
@@ -90,20 +91,20 @@ shorter part, would be harder to read if they were buried between two nested obj
 
 Two kinds of member never appear, because a projection cannot return them. A collection can be
 aggregated but neither traversed nor projected, and an [attachment](attachments.md) has no value in a
-result at all. Both are published with their navigation flag set to *false*, so the explorer has to
-recognise each one by its own flag.
+result at all.
 
 Two more kinds are left out by choice. A [sensitive](annotations.md) member can be projected, and the
 response is then marked `no-store`, but a suggested query should not put a password on screen by
-default. A `byte[]` is bulk data however it is sent, which makes a poor start for a query. This one is
-detected by its declared type rather than by a flag, because the contract has no flag for it:
-[`[BinaryTransfer]`](wire-format.md#binary-transfer) deliberately leaves the queryable surface
-unchanged. That is all the attribute promises, and it is why adding an attachment changes the schema
-stamp but diverting a `byte[]` does not.
+default. A `byte[]` is bulk data however it is sent, which makes a poor start for a query. It is
+detected by its declared type, because introspection has no flag for
+[`[BinaryTransfer]`](wire-format.md#binary-transfer): the attribute changes how a value is sent, not
+what a query can read.
 
-A query can still name any of the four itself; only the suggested query leaves them out.
+A query can still name a collection, a sensitive member or a `byte[]` itself; only the suggested
+query leaves them out. An attachment is different: no query reads one, and the server rejects a query
+that names it.
 
-A [command](commands.md)'s capability member, such as `CanDeleteEmployee` on `Employee`, is listed with a `command` badge naming its command, and can be projected like any `bool`. The suggested query leaves it out too: the server computes it from a policy for every row, and a query should take on that cost only by naming the member.
+A [command](commands.md)'s capability member, such as `CanDeleteEmployee` on `Employee`, is listed with a `command` badge naming its command, and can be projected like any `bool`. A [capability](capabilities.md)'s is listed the same way with a `capability` badge. The suggested query leaves it out too: the server computes it from a policy for every row, and a query should take on that cost only by naming the member.
 
 The root page lists the model's commands under **Commands**, each with its payload's properties, the source it targets (if any) and its result class (if any). A model's page lists the commands that target it. The explorer only runs queries: an application sends a command through `Query.Commands`, so the list is there for reading.
 
@@ -202,7 +203,7 @@ app.MapScryExplorer(_ =>
     _.EnableGuard = _ => true;
 });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L222-L230' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapExplorer' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L224-L232' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapExplorer' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 | Option | Default | Meaning |
@@ -212,16 +213,21 @@ app.MapScryExplorer(_ =>
 | `EnableGuard` | `DevelopmentOnly` | Decides, per request, whether the explorer is reachable. |
 | `EnableSqlPreview` | `DevelopmentOnly` | Decides, per request, whether the [SQL preview](#sql-preview) is available. Separate from `EnableGuard` on purpose. |
 
-To expose it outside Development, replace the guard with a custom check:
+To expose it outside Development, replace the guard with a custom check. The disclosure sample opens the explorer to any signed-in user:
 
+<!-- snippet: mapExplorerGuard -->
+<a id='snippet-mapExplorerGuard'></a>
 ```cs
-app.MapScryExplorer(options =>
+// Something to ask with. Open to anybody with a name, since what it asks goes through the
+// same endpoint, policies and record as any other client's.
+app.MapScryExplorer(_ =>
 {
-    options.Route = "/scry";
-    options.QueryEndpoint = "/api/query";
-    options.EnableGuard = _ => _.User.IsInRole("admin");
+    _.Route = "/scry";
+    _.EnableGuard = _ => _.User.Identity?.IsAuthenticated == true;
 });
 ```
+<sup><a href='/samples/Sample.DisclosureServer/Program.cs#L111-L119' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapExplorerGuard' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 When the guard returns false, every explorer route returns **404**, not 403, so a disabled explorer cannot be told apart from one that was never mapped.
 
@@ -259,7 +265,7 @@ matches both the name and the query text. The history belongs to this browser al
 to the server. *Clear* removes everything except the favorites, because a lost favorite is the one
 thing that cannot be recovered.
 
-**Keep it.** The tabs, the pane sizes, the theme and the history are stored in this browser. They are saved as they change and once more when the page closes, so an edit made a moment before a reload survives it. A result is not kept: it describes the data at one moment, and restoring it could show something that is no longer true. Two explorer windows on the same origin share the storage. A tab opened in one window appears in the other the next time that window saves, so neither window overwrites the other's tabs. *Clear data*, in the settings, deletes all of it and resets the shell to its defaults.
+**Keep it.** The tabs, the pane sizes, the theme and the history are stored in this browser. They are saved as they change and once more when the page closes, so an edit made a moment before a reload survives it. A result is not kept, as [Layout](#layout) explains. Two explorer windows on the same origin share the storage. Before a window saves, it adds any tabs another window has saved since, so neither window overwrites the other's tabs. *Clear data*, in the settings, deletes all of it and resets the shell to its defaults.
 
 **Share a link.** *Share* puts the query in the URL and copies the link. The query goes in the **fragment** (`/scry/#q=…`), which browsers never send to the server, so a shared query cannot end up in an access log, a proxy trace or a referrer header. Opening the link loads the query into the editor. A fragment that does not decode is ignored, and the explorer opens with its sample query instead of an error.
 
@@ -271,7 +277,7 @@ thing that cannot be recovered.
 
 The column appears only where each row can be identified: the source has to declare an attachment, and the result has to include the key the attachment is fetched by. A query that projected the key away gets no column. Neither does a query that used `Distinct`, `GroupBy`, `SelectMany`, a join or a set operator, since each of these changes what a row *is*. This matches the queries a generated client refuses to bind an attachment for. The fetch is authorized separately, whatever the query did, by the member's [`IAttachmentPolicy`](attachments.md#security) and the source's [row policies](policies.md). So the link grants no extra access: it saves writing the request, not the permission to make it.
 
-**Read a binary member.** A [`[BinaryTransfer]`](annotations.md) `byte[]` is not sent inside the JSON payload. The server sends it as a raw multipart part and leaves a `{"$bin":n}` placeholder where the value was ([Binary transfer](wire-format.md#binary-transfer)). The explorer reassembles the response and puts the parts back in as base64. So a diverted member shows in the table, exports and copies exactly as the same `byte[]` would without the attribute, which is all the attribute promises. A part over 64 KiB is the exception: it shows as `[binary: n bytes]` rather than as base64, since otherwise the browser would hold several copies of it to render text nobody can read. The *Response* pane shows the reassembled envelope, not the multipart body that arrived.
+**Read a binary member.** A [`[BinaryTransfer]`](annotations.md) `byte[]` is not sent inside the JSON payload. The server sends it as a raw multipart part and leaves a `{"$bin":n}` placeholder where the value was ([Binary transfer](wire-format.md#binary-transfer)). The explorer reassembles the response and puts the parts back in as base64. So a `[BinaryTransfer]` member shows in the table, exports and copies exactly as the same `byte[]` would without the attribute. A part over 64 KiB is the exception: it shows as `[binary: n bytes]` rather than as base64, since otherwise the browser would hold several copies of it to render text nobody can read. The *Response* pane shows the reassembled envelope, not the multipart body that arrived.
 
 **Format it.** *Format* rewrites the query in the style shown above: one operator per line, then the
 projection with one member per line. A line is broken only where the break means something. The chain
@@ -370,6 +376,11 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
       Model: AssetQueryModel
     },
     {
+      Name: Board,
+      Kind: Entity,
+      Model: BoardQueryModel
+    },
+    {
       Name: Building,
       Kind: Entity,
       Model: BuildingQueryModel
@@ -400,6 +411,11 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
       Model: EmployeeQueryModel
     },
     {
+      Name: Engagement,
+      Kind: Entity,
+      Model: EngagementQueryModel
+    },
+    {
       Name: Fleet,
       Kind: Entity,
       Model: FleetQueryModel
@@ -423,6 +439,11 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
       Name: Machine,
       Kind: Entity,
       Model: MachineQueryModel
+    },
+    {
+      Name: Notice,
+      Kind: Entity,
+      Model: NoticeQueryModel
     },
     {
       Name: Order,
@@ -461,6 +482,11 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
       Obsolete: 
     },
     {
+      Name: Report,
+      Kind: Entity,
+      Model: ReportQueryModel
+    },
+    {
       Name: Shift,
       Kind: Entity,
       Model: ShiftQueryModel
@@ -479,6 +505,11 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
       Name: Ticket,
       Kind: Entity,
       Model: TicketQueryModel
+    },
+    {
+      Name: Timesheet,
+      Kind: Entity,
+      Model: TimesheetQueryModel
     },
     {
       Name: Vehicle,
@@ -569,6 +600,93 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
       Declared: [
         Id,
         Name
+      ],
+      IsSensitive: false
+    },
+    {
+      Model: BoardQueryModel,
+      Members: [
+        {
+          Name: Archived,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: CanPin,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: Pin
+        },
+        {
+          Name: Id,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Name,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Notices,
+          TypeDisplay: global::System.Collections.Generic.IReadOnlyList<NoticeQueryModel>,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: true,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Private,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: WhyNotPin,
+          TypeDisplay: string?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: Pin
+        }
+      ],
+      Declared: [
+        Id,
+        Name,
+        Archived,
+        Private,
+        Notices,
+        CanPin,
+        WhyNotPin
       ],
       IsSensitive: false
     },
@@ -688,6 +806,17 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
           IsAttachment: false,
           IsSensitive: false,
           IsCapability: false
+        },
+        {
+          Name: WhyNotSealContract,
+          TypeDisplay: string?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: SealContract
         }
       ],
       Keys: [
@@ -697,7 +826,8 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
         Id,
         Name,
         Document,
-        CanSealContract
+        CanSealContract,
+        WhyNotSealContract
       ],
       IsSensitive: false
     },
@@ -910,6 +1040,124 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
         Address,
         PreviousAddresses,
         Workstation
+      ],
+      IsSensitive: false
+    },
+    {
+      Model: EngagementQueryModel,
+      Members: [
+        {
+          Name: Agency,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Allowances,
+          TypeDisplay: global::System.Collections.Generic.IReadOnlyList<string>,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: true,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: BankAccount,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Department,
+          TypeDisplay: DepartmentQueryModel?,
+          NeedsNullDefault: false,
+          IsNavigation: true,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: DepartmentId,
+          TypeDisplay: int?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Grade,
+          TypeDisplay: int?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Id,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Name,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Rate,
+          TypeDisplay: decimal?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Timesheets,
+          TypeDisplay: global::System.Collections.Generic.IReadOnlyList<TimesheetQueryModel>,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: true,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        }
+      ],
+      Declared: [
+        Id,
+        Name,
+        Agency,
+        Rate,
+        BankAccount,
+        DepartmentId,
+        Department,
+        Timesheets,
+        Allowances,
+        Grade
       ],
       IsSensitive: false
     },
@@ -1127,6 +1375,93 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
         Id,
         Name,
         FleetId
+      ],
+      IsSensitive: false
+    },
+    {
+      Model: NoticeQueryModel,
+      Members: [
+        {
+          Name: Board,
+          TypeDisplay: BoardQueryModel?,
+          NeedsNullDefault: false,
+          IsNavigation: true,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: BoardId,
+          TypeDisplay: int?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: CanRestoreNotice,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: RestoreNotice
+        },
+        {
+          Name: Deleted,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Id,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Title,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: WhyNotRestoreNotice,
+          TypeDisplay: string?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: RestoreNotice
+        }
+      ],
+      Declared: [
+        Id,
+        Title,
+        Deleted,
+        BoardId,
+        Board,
+        CanRestoreNotice,
+        WhyNotRestoreNotice
       ],
       IsSensitive: false
     },
@@ -1490,6 +1825,115 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
       IsSensitive: false
     },
     {
+      Model: ReportQueryModel,
+      Members: [
+        {
+          Name: CanSubmitReport,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: SubmitReport
+        },
+        {
+          Name: CurrentState,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Id,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Outlook,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Reviewer,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Scope,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Submitted,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Title,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: WhyNotSubmitReport,
+          TypeDisplay: string?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: SubmitReport
+        }
+      ],
+      Declared: [
+        Id,
+        Title,
+        Scope,
+        CurrentState,
+        Outlook,
+        Submitted,
+        Reviewer,
+        CanSubmitReport,
+        WhyNotSubmitReport
+      ],
+      IsSensitive: false
+    },
+    {
       Model: SalesRegionQueryModel,
       Members: [
         {
@@ -1522,6 +1966,17 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
     {
       Model: ShiftQueryModel,
       Members: [
+        {
+          Name: CanCloseShift,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: CloseShift
+        },
         {
           Name: CanRenameShift,
           TypeDisplay: bool,
@@ -1602,6 +2057,28 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
           IsAttachment: false,
           IsSensitive: false,
           IsCapability: false
+        },
+        {
+          Name: WhyNotCloseShift,
+          TypeDisplay: string?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: CloseShift
+        },
+        {
+          Name: WhyNotRenameShift,
+          TypeDisplay: string?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: true,
+          Command: RenameShift
         }
       ],
       Declared: [
@@ -1612,7 +2089,10 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
         Start,
         Stamped,
         Signature,
-        CanRenameShift
+        CanCloseShift,
+        WhyNotCloseShift,
+        CanRenameShift,
+        WhyNotRenameShift
       ],
       IsSensitive: false
     },
@@ -1766,6 +2246,47 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
       IsSensitive: false
     },
     {
+      Model: TimesheetQueryModel,
+      Members: [
+        {
+          Name: EngagementId,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Hours,
+          TypeDisplay: decimal,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        },
+        {
+          Name: Id,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        }
+      ],
+      Declared: [
+        Id,
+        EngagementId,
+        Hours
+      ],
+      IsSensitive: false
+    },
+    {
       Model: VehicleQueryModel,
       Members: [
         {
@@ -1896,6 +2417,25 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
   ],
   Commands: [
     {
+      Name: CloseShift,
+      Properties: [
+        {
+          Name: Id,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        }
+      ],
+      Target: Shift,
+      Keys: [
+        Id
+      ]
+    },
+    {
       Name: CreateShift,
       Properties: [
         {
@@ -1976,6 +2516,25 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
       Obsolete: Shifts are renamed through the rota.
     },
     {
+      Name: RestoreNotice,
+      Properties: [
+        {
+          Name: Id,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        }
+      ],
+      Target: Notice,
+      Keys: [
+        Id
+      ]
+    },
+    {
       Name: SealContract,
       Properties: [
         {
@@ -1993,15 +2552,46 @@ The UI reads the schema from `{Route}/introspect` on load. The same guard applie
       Keys: [
         ContractId
       ]
+    },
+    {
+      Name: SubmitReport,
+      Properties: [
+        {
+          Name: Id,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsCapability: false
+        }
+      ],
+      Target: Report,
+      Keys: [
+        Id
+      ]
+    },
+    {
+      Name: ThawRota
+    }
+  ],
+  Capabilities: [
+    {
+      Name: Pin,
+      Target: Board
+    },
+    {
+      Name: ViewArchive
     }
   ],
   QueryEndpoint: /api/query,
   QueryUrlLimit: 4096,
   SqlPreview: false,
-  SchemaStamp: 9oaNXxdznoihumz8
+  SchemaStamp: kzvmbIHB4sMmmIMC
 }
 ```
-<sup><a href='/src/Scry.Tests/IntrospectionTests.Describe.verified.txt#L1-L1645' title='Snippet source file'>snippet source</a> | <a href='#snippet-IntrospectionTests.Describe.verified.txt' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/IntrospectionTests.Describe.verified.txt#L1-L2229' title='Snippet source file'>snippet source</a> | <a href='#snippet-IntrospectionTests.Describe.verified.txt' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The contract carries only what tooling needs: source names and kinds, the generated model names, member names with the exact C# type spelling the source generator would emit, and the re-emitted enums. It carries **no** policies, resolvers, connection details, or CLR internals.
@@ -2011,7 +2601,7 @@ Because `TypeDisplay` matches what the generator emits exactly, the explorer can
 <img src="../samples/Sample.Tests/UiScreenshotTests.ExplorerIntelliSense.verified.png" border="1" alt="Monaco's completion dropdown listing the allow-listed Employee members">
 
 
-The list offers `Active`, `Department`, `Manager`, `Name` and `Status`, but not `Salary`, which is marked `[QueryIgnore]` and so never reaches the introspection contract.
+The dropdown opens after `Query.Employee.Where(_ => _.`. Its first rows are `Active`, the three `Can…` capability members, `Created`, `Department`, `DepartmentId`, the `Equals`, `GetHashCode` and `GetType` that every object has, `Id` and `Manager`, and the other members follow below them. `Salary` is never in the list, because it is marked `[QueryIgnore]` and so never reaches the introspection contract.
 
 The same contract can be produced programmatically:
 
@@ -2022,7 +2612,7 @@ var introspection = processor.Describe();
 
 ## How it works
 
-Everything except two HTTP calls happens **in the browser**. The schema is fetched once, and the model is synthesized and compiled with Roslyn locally. Apart from that fetch, the only request to the server is a wire request that has already been translated. It goes to the same endpoint any client sends to, as a URL or a body by the same rule a client uses.
+Compiling and translating happen **in the browser**. The explorer fetches the schema once, then synthesizes the model and compiles it with Roslyn locally. A run sends one request: the wire request, already translated, to the same endpoint any client sends to, as a URL or a body by the same rule a client uses. *Show SQL* sends the same wire request to `{Route}/sql` instead, and a *fetch* link calls the attachment endpoint.
 
 ```mermaid
 sequenceDiagram
@@ -2042,7 +2632,7 @@ sequenceDiagram
     UI->>Exec: user's LINQ snippet
     Note over Exec: compile, run against a capturing client,<br/>ToScryRequest (production translation)
     Exec-->>UI: serialized wire request
-    UI->>Server: GET {QueryEndpoint}?q= (POST when oversized)
+    UI->>Server: GET {QueryEndpoint}?q= (POST when too long or sensitive)
     Note over Server: validated like any other request
     Server-->>UI: rows + raw response
 ```
@@ -2051,7 +2641,7 @@ sequenceDiagram
 2. `ModelSynthesizer` turns that contract into the same C# the design-time generator would emit: the enums, one query model per type, and a `ScryQuery` facade.
 3. `RoslynWorkspace` compiles that source in the browser, once. It wraps the user's snippet in a method body, with the variable declarations first and the query as the return value. So the C# completion service offers members, and the diagnostics are real compiler diagnostics. Every completion, diagnostic pass and hover is an edit to that one compilation, not a separate build.
 4. `SnippetExecutor` compiles the same snippet against the models. The models are compiled once per schema, so each run compiles only the snippet. It runs the snippet against a capturing client to build the LINQ expression tree, and calls the production `ToScryRequest`. So the wire request shown comes from exactly the same translation the real client performs.
-5. The request is sent to `QueryEndpoint`, [as a URL](wire-format.md#the-url-form) if it fits in one and as a body if it does not, the same choice `ScryClient` makes. The server validates it like any other request.
+5. The request is sent to `QueryEndpoint` [as a URL](wire-format.md#the-url-form) if it fits in one and compares no sensitive member against a constant, and as a body otherwise, the same choice `ScryClient` makes. The server validates it like any other request.
 
 A trailing terminal (`.ToListAsync()`, `.FirstAsync()`, `.CountAsync()`, `.ToPageAsync()`, or a plain `.ToList()`) is recognised and becomes the wire request's terminal operator. A terminal that the client expands into other operators is expanded the same way: `.MaxByAsync(…)` becomes the ordering and a `First`, `.ElementAtAsync(…)` a `Skip` and a `First`, and `.ToAsyncEnumerable()` the same request as a list. A snippet that does not parse is refused, rather than running the part of it that did parse.
 
@@ -2064,7 +2654,15 @@ The UI is published and embedded as manifest resources inside the `Scry.Server.E
 
 Every asset is served with an `ETag` from its content hash and `Cache-Control: no-cache`, so a browser revalidates it on each visit. An unchanged asset gets a 304, so the Roslyn bundle is not downloaded again. After an upgrade the browser gets the new bytes, instead of a cached copy that fails the boot manifest's integrity check.
 
-The host page is served with a `Content-Security-Policy`. Every source it allows is the explorer's own origin, plus only what the page cannot run without: `'wasm-unsafe-eval'` for the .NET runtime, inline styles and `blob:` workers for Monaco, and the page's own two inline scripts, which are allowed by hash. The page is built once per mapping: the base href is written in, the scripts are hashed from that same text, and the bytes get their `ETag`. So the hashes match the page as served. A nonce would have to be generated into the page for every response, and every revalidation would then be a full download. `connect-src` is the origin alone unless `QueryEndpoint` names another origin, which is then added. `frame-ancestors 'self'` stops another origin from showing the page in a frame. Only the document carries the policy; the assets it loads are covered by the page's policy. The explorer sets the header rather than appending to it, so a policy set earlier in the app's own pipeline is replaced. A policy added *after* it, by a reverse proxy for example, is a second `Content-Security-Policy` header, and a browser enforces both. The effective policy is their intersection, so a second policy that does not list the page's script hashes stops the explorer from booting, however permissive the explorer's own policy is.
+The host page is served with a `Content-Security-Policy`. Only the page carries it, and it also covers the assets the page loads. Every source it allows is the explorer's own origin, plus only what the page cannot run without:
+
+- `'wasm-unsafe-eval'` for the .NET runtime.
+- Inline styles and `blob:` workers for Monaco.
+- The page's own two inline scripts, allowed by hash. The page is built once per mapping: the base href is written in, the scripts are hashed from that same text, and the bytes get their `ETag`, so the hashes match the page as served. A nonce would have to be generated into the page for every response, and every revalidation would then be a full download.
+- `connect-src` is the origin alone, unless `QueryEndpoint` names another origin, which is then added.
+- `frame-ancestors 'self'` stops another origin from showing the page in a frame.
+
+The explorer sets the header rather than appending to it, so it replaces a policy set earlier in the app's own pipeline. A policy added *after* it, by a reverse proxy for example, is a second `Content-Security-Policy` header, and a browser enforces both. The effective policy is their intersection, so a second policy that does not list the page's script hashes stops the explorer from booting, however permissive the explorer's own policy is.
 
 The explorer reveals the complete queryable schema, so leaving it mapped in production publishes that schema to anyone who passes the guard. The Development-only default is deliberate. The [SQL preview](#sql-preview) reveals more than the schema does, and keeps a Development-only default of its own even when the explorer itself is opened up.
 
@@ -2079,9 +2677,9 @@ dotnet test --solution samples/Scry.Samples.slnx --treenode-filter "/*/*/UiScree
 
 Accepting the received file republishes the image: move `*.received.png` over `*.verified.png`, or accept it from the Verify diff tool. The fixture is `[Category("Browser")]` so that a run can leave it out. Pixel output depends on the environment, so expect a first run on a new OS or CI image to need its baselines seeded again.
 
-These two use their own widths instead of the fixture's default. A shell divided into a rail, a schema pane, an editor and an output column needs a minimum width. Below it, the capture shows the shell squeezed to fit rather than the layout itself. So the run capture is **1400** wide, at the cost of some softening when a doc renderer scales it down. The IntelliSense capture is **1200** wide, and first moves the schema pane and most of the output column out of the way, through the same stored pane sizes the shell restores from. Otherwise, once those panes took their share, the editor would be narrower than the suggest widget, and neither pane is what that image is about. The run capture's query is broken across lines so it can be read in full without a horizontal scrollbar over it.
+These three use their own widths instead of the fixture's default. A shell divided into a rail, a schema pane, an editor and an output column needs a minimum width. Below it, the capture shows the shell squeezed to fit rather than the layout itself. So the run and query builder captures are **1400** wide, at the cost of some softening when a doc renderer scales them down. The IntelliSense capture is **1200** wide, and first moves the schema pane and most of the output column out of the way, through the same stored pane sizes the shell restores from. Otherwise, once those panes took their share, the editor would be narrower than the suggest widget, and neither pane is what that image is about. The run capture's query is broken across lines so it can be read in full without a horizontal scrollbar over it.
 
-Two things in Monaco change on their own and would make two identical runs differ by a column of pixels, so both are settled before the capture: the caret is pinned solid, and the test waits for the scrollbar to fade out.
+Two things in Monaco change on their own and would make two identical runs differ by a column of pixels, so both are settled before the capture: the caret is pinned solid, and the test removes the fade from Monaco's scrollbars, so every scrollbar is already in its final state.
 
 The shell fills the viewport and scrolls inside its panes, so these are viewport captures, not full-page ones: there is nothing below the fold to stitch on.
 

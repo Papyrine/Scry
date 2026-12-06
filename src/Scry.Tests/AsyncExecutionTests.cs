@@ -173,10 +173,12 @@ public class AsyncExecutionTests
         ScryProcessor.Create<TestContext>(options =>
         {
             options.AddPocoSource<Holiday>(_ => Holiday.Seed());
+            // begin-snippet: deniedRowError
             options.AddPolicy<Employee, ActiveOnlyPolicy>(new()
             {
                 RootList = DeniedRowMode.Error
             });
+            // end-snippet
         });
 
     // The shared seed, read through a context that reports how each command was run.

@@ -53,7 +53,6 @@ public static class ScryNServiceBusExtensions
     }
     // end-snippet
 
-    // begin-snippet: useNServiceBusCommands
     /// <summary>
     /// On a Scry server: sends the commands it claims over NServiceBus, through the host's
     /// <see cref="IMessageSession"/> and routed by the endpoint's own routing, and finishes each when
@@ -120,7 +119,6 @@ public static class ScryNServiceBusExtensions
         context.SetScryResult(result);
         context.Extensions.Get<CommandResult>().Rows = ScryDisclosureRow.Serialize(rows);
     }
-    // end-snippet
 
     static NServiceBusChangeBackplane Create(IServiceProvider services) =>
         new(services, services.GetRequiredService<ChangeRelay>());

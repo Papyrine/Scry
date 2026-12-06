@@ -1,0 +1,31 @@
+﻿{
+  Sensitive: false,
+  Fields: [
+    Department.Name: Returned,
+    Engagement.Department: Traversed,
+    Engagement.Name: Returned,
+    Engagement.Name: Read,
+    Engagement.Rate: Returned
+  ],
+  Units: [
+    {
+      Content: {"name":"Ada","rate":120.50,"department":"Engineering"},
+      Rows: [
+        Engagement[2],
+        Department[1] via Department
+      ]
+    },
+    {
+      Content: {"name":"Grace","rate":null,"department":null},
+      Rows: [
+        Engagement[3]
+      ]
+    },
+    {
+      Content: {"name":"Linus","rate":80.00,"department":null},
+      Rows: [
+        Engagement[1]
+      ]
+    }
+  ]
+}

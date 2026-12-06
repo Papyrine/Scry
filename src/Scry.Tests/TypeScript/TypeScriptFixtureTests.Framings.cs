@@ -1,7 +1,3 @@
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.Logging;
-
 public partial class TypeScriptFixtureTests
 {
     // The headers a client reads off a response. Everything else a host adds is the host's.

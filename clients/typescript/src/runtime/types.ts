@@ -191,3 +191,8 @@ export interface CommandTypes<P, R> {
   readonly payload: P;
   readonly result: R;
 }
+
+/** A capability: read with `can` and `whyNot` as a command is, and never sent. */
+export interface CapabilityType {
+  readonly capability: true;
+}

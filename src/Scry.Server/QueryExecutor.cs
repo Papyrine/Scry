@@ -480,6 +480,25 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
             EnsureCachedFreshness = !buildOnly
         };
 
+        var policyContext = new ScryPolicyContext(scope.Services, db, scope.RequestHeaders, scope.ResponseHeaders);
+
+        // Decided before anything is resolved, so every source the query reads — the root, a side, a
+        // policied navigation's target, a probe — is read past the same filters. The validator has
+        // already refused the operator on a host that allows no lifting.
+        if (request.Pipeline is [IgnoreQueryFiltersOp, ..])
+        {
+            var allowance = options.QueryFilters!;
+            if (!allowance.Allows(policyContext))
+            {
+                throw new ScryPermissionException("This caller may not lift the query filters.");
+            }
+
+            scope = scope with
+            {
+                LiftedFilters = allowance
+            };
+        }
+
         // Built per request so a node that reads another source resolves it the same way the root was
         // resolved — through the schema, and policy-filtered — rather than reaching a DbSet directly.
         // The same resolution backs a traversal into a policied source, which is read through its
@@ -518,10 +537,12 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
                 },
                 buildOnly ? null : probes),
             // Decides each command's capability once for this call, however often the query reads it.
-            new(schema, new(scope.Services, db, scope.RequestHeaders, scope.ResponseHeaders)),
-            planner);
+            new(schema, policyContext, options.DefaultRefusal),
+            planner,
+            // Asks each mask policy once for this call, however many members it decides.
+            new(policyContext));
 
-        var query = source.Resolve(db, scope.Services);
+        var query = Resolve(source, db, scope);
         query = ApplyPolicy(query, source, db, scope);
         // How much of the policy chain the query already carries, so narrowing to a subclass applies
         // only what that subclass adds rather than repeating its base's.
@@ -674,6 +695,9 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
                     break;
                 case SelectOp projection:
                     select = projection;
+                    break;
+                // Already applied, to every source the query reads, before the walk began.
+                case IgnoreQueryFiltersOp:
                     break;
                 default:
                     terminal = op;
@@ -927,7 +951,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         }
 
         var innerType = innerSource.ClrType;
-        var inner = ApplyPolicy(innerSource.Resolve(db, scope.Services), innerSource, db, scope);
+        var inner = ApplyPolicy(Resolve(innerSource, db, scope), innerSource, db, scope);
 
         if (join.InnerOps is { } innerOps)
         {
@@ -1049,6 +1073,20 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         }
     }
 
+    // A source's rows as this call reads them: past the query filters it lifts, where it lifts any.
+    // Every source a call reads is resolved here, so a side read as a query of its own — a probe, a
+    // membership list — is lifted as the query it answers for is.
+    static IQueryable Resolve(ScrySource source, DbContext db, CallScope scope)
+    {
+        var query = source.Resolve(db, scope.Services);
+        if (scope.LiftedFilters is { } lifted)
+        {
+            return lifted.Lift(query);
+        }
+
+        return query;
+    }
+
     IQueryable ResolveSource(string name, DbContext db, CallScope scope, Func<PolicyUse, bool>? include = null)
     {
         if (!schema.TryGetSource(name, out var source))
@@ -1056,7 +1094,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
             throw new ScryValidationException($"Unknown source '{name}'.");
         }
 
-        return ApplyPolicy(source.Resolve(db, scope.Services), source, db, scope, include);
+        return ApplyPolicy(Resolve(source, db, scope), source, db, scope, include);
     }
 
     /// <summary>
@@ -1266,43 +1304,92 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
     /// target's policies — the rows a query of it would return — and the command's own row condition.
     /// One query and one answer, so a row that is absent, hidden, or denied all read as not there.
     /// </summary>
-    public async ValueTask<bool> CommandTargetExistsAsync(
+    public async ValueTask<CommandTarget> CommandTargetAsync(
         CommandMeta meta,
         IReadOnlyList<object> keys,
-        LambdaExpression? rows,
+        RowDecision? rows,
         DbContext db,
         CallScope scope,
         Cancel cancel)
     {
         // A command's row is read as a query's would be, so the policies deciding it answer from
-        // decisions as current as a query's.
-        scope = scope with {EnsureCachedFreshness = true};
+        // decisions as current as a query's. A restore's row is one a query filter hides, so it is
+        // found past the filters the host lets be lifted — through the same row policies.
+        scope = scope with
+        {
+            EnsureCachedFreshness = true,
+            LiftedFilters = meta.IgnoresQueryFilters ? options.QueryFilters : null
+        };
 
         var target = meta.Target!;
         var query = ResolveSource(target.Name, db, scope);
         var parameter = Expression.Parameter(target.ClrType, "_");
         var predicate = KeyPredicate(parameter, meta.TargetKeys.Select(_ => _.Key).ToList(), keys);
+        if (rows is {Reasons: { } reasons})
+        {
+            // The row the source lets the caller read, and what the policy says of it, in one read: no
+            // row is not found; a row it gives no reason for is allowed; one it gives a reason for is
+            // refused with it. Marked rather than read as a bare string, which could not tell a row the
+            // policy allows from no row at all.
+            query = Apply(query, "Where", Expression.Lambda(predicate, parameter));
+
+            // A value of the row the reason shows is read as a query reads it, so under its mask: the
+            // reason told here is the one the row's WhyNot{Command} reads.
+            var policyContext = new ScryPolicyContext(scope.Services, db, scope.RequestHeaders, scope.ResponseHeaders);
+            var builder = new ExpressionBuilder(schema, options, masks: new(policyContext));
+            var reason = CapabilityContext.InlineReason(reasons, parameter, builder.ReasonValue);
+            var marked = Expression.Condition(
+                CapabilityContext.Inline(rows.Rows, parameter),
+                CapabilityContext.Fixed(AllowedMark),
+                Expression.Add(
+                    CapabilityContext.Fixed(RefusedMark),
+                    reason,
+                    typeof(string).GetMethod(nameof(string.Concat), [typeof(string), typeof(string)])));
+            query = ApplySelectTyped(query, Expression.Lambda(marked, parameter));
+            await scope.Cached.RefreshAsync(cancel);
+            var read = (string?) await Execution.RunAsync(query, QueryComposition.Call("FirstOrDefault", [typeof(string)], query.Expression), cancel);
+            return read switch
+            {
+                null => CommandTarget.NotFound,
+                AllowedMark => CommandTarget.Allowed,
+                _ => new(Found: true, Reason: read[RefusedMark.Length..])
+            };
+        }
+
         if (rows is not null)
         {
-            predicate = Expression.AndAlso(predicate, CapabilityContext.Inline(rows, parameter));
+            predicate = Expression.AndAlso(predicate, CapabilityContext.Inline(rows.Rows, parameter));
         }
 
         query = Apply(query, "Where", Expression.Lambda(predicate, parameter));
         await scope.Cached.RefreshAsync(cancel);
         var found = await Execution.RunAsync(query, QueryComposition.Call("Any", [target.ClrType], query.Expression), cancel);
-        return found is true;
+        if (found is true)
+        {
+            return CommandTarget.Allowed;
+        }
+
+        return CommandTarget.NotFound;
     }
+
+    const string AllowedMark = "+";
+    const string RefusedMark = "-";
 
     /// <summary>
     /// Translates a command policy's row condition over its target once, without running it — what
     /// the startup probe asks, so one EF cannot translate fails the deployment instead of a caller.
     /// </summary>
-    public static void ProbeCommandRows(CommandMeta meta, LambdaExpression rows, DbContext db, IServiceProvider services)
+    public static void ProbeCommandRows(ScrySource target, RowDecision rows, DbContext db, IServiceProvider services, Func<Expression, PropertyInfo, Expression> read)
     {
-        var target = meta.Target!;
         var query = target.Resolve(db, services);
         var parameter = Expression.Parameter(target.ClrType, "_");
-        query = Apply(query, "Where", Expression.Lambda(CapabilityContext.Inline(rows, parameter), parameter));
+        query = Apply(query, "Where", Expression.Lambda(CapabilityContext.Inline(rows.Rows, parameter), parameter));
+        if (rows.Reasons is { } reasons)
+        {
+            // Read as a query reads the refusal: the reason chosen per row, in the projection.
+            query = ApplySelectTyped(query, Expression.Lambda(CapabilityContext.InlineReason(reasons, parameter, read), parameter));
+        }
+
         _ = query.ToQueryString();
     }
 
@@ -1434,7 +1521,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
 
         IQueryable Side(Func<PolicyUse, bool>? include)
         {
-            var side = ApplyPolicy(source.Resolve(db, scope.Services), source, db, scope, include);
+            var side = ApplyPolicy(Resolve(source, db, scope), source, db, scope, include);
             if (narrow is null)
             {
                 return side;
@@ -1498,7 +1585,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
     /// </summary>
     static IQueryable ProbeRoot(ScrySource source, ProbeSteps steps, Func<PolicyUse, bool>? include, DbContext db, CallScope scope)
     {
-        var query = ApplyPolicy(source.Resolve(db, scope.Services), source, db, scope, include);
+        var query = ApplyPolicy(Resolve(source, db, scope), source, db, scope, include);
         foreach (var step in steps.Recorded)
         {
             if (step.Where is { } predicate)
@@ -1808,9 +1895,12 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         // over a key the seek predicate cannot compare would be issued whole and fault on its return.
         foreach (var (key, _) in orderings)
         {
+            // A masked member reads as null where it is hidden, whatever its column says, so it is no
+            // total order to seek over.
             if (key is not MemberNode { Path: [var single] } ||
                 !meta.Members.TryGetValue(single, out var ordered) ||
                 ordered.Kind != MemberKind.Scalar ||
+                ordered.Masked ||
                 !(poco ? ordered.DeclaredNotNull : IsNonNullableScalar(db, elementType, single)) ||
                 !ExpressionBuilder.CanSeek(ordered.Type))
             {

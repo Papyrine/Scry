@@ -198,7 +198,7 @@ public class ExecutionTests
     [Test]
     public async Task ReturnableWithAttributeScopesRows()
     {
-        // Ticket carries [ReturnableWith(typeof(OpenTicketsOnlyPolicy))] and no programmatic policy is
+        // Ticket carries [ReturnableWith<OpenTicketsOnlyPolicy>] and no programmatic policy is
         // registered, so the attribute-declared policy must scope the result to open tickets.
         var request = QueryRequest.Create("Ticket", [new OrderByOp(new MemberNode(["Name"]), false)]);
 

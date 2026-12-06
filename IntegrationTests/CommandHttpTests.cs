@@ -221,7 +221,7 @@ public class CommandHttpTests
         using (Assert.Multiple())
         {
             await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
-            await Assert.That(error.Error).IsEqualTo(ScryPermissionException.CommandDeniedMessage);
+            await Assert.That(error.Error).IsEqualTo("Not permitted.");
             await Assert.That(error.Code).IsEqualTo(ScryErrorCode.Forbidden);
         }
     }

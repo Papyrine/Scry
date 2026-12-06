@@ -85,13 +85,6 @@ static class ScryServer
     }
 }
 
-/// <summary>What every bus's handler of <see cref="Parcels.WeighParcel"/> says its result was made from.</summary>
-static class Weighing
-{
-    public static ScryDisclosureRow Row(int grams) =>
-        new("Parcel", [grams]);
-}
-
 /// <summary>What each bus's handler saw of the headers a command carried, by the label it was sent with.</summary>
 static class Seen
 {

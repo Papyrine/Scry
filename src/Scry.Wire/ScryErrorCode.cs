@@ -86,5 +86,28 @@ public enum ScryErrorCode
     /// A command was refused because the server, or this caller's share of it, already has as many in
     /// flight as it allows. Nothing ran, so sending it again later is safe.
     /// </summary>
-    CommandLimit
+    CommandLimit,
+
+    /// <summary>
+    /// A targeted command was refused for a row the caller can read, by a policy that says why: the
+    /// error is the reason, for a person to read. Nothing ran. A client generated from the server's
+    /// model reports it as a failed outcome, as it does a target that is gone.
+    /// </summary>
+    Refused,
+
+    /// <summary>
+    /// A command's payload broke the command's own rules — its DataAnnotations, or a validator the host
+    /// registered — and <see cref="ScryError.Errors"/> says which, member by member. Nothing ran. Unlike
+    /// <see cref="Validation"/>, which a generated client cannot cause, this is what a person typed: a
+    /// client generated from the server's model reports it as a failed outcome carrying the errors.
+    /// </summary>
+    InvalidPayload,
+
+    /// <summary>
+    /// A command was refused because the server is read-only right now, as its host's read-only policy
+    /// says: the error is the reason, for a person to read. Nothing ran, and nothing about the command
+    /// was wrong. A client generated from the server's model reports it as a failed outcome, and reads
+    /// what the caller may do again.
+    /// </summary>
+    ReadOnly
 }

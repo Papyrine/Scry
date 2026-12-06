@@ -106,6 +106,88 @@
       "Scry-Schema-Stamp": "{stamp}",
       "Scry-Url-Limit": "4096"
     },
-    "body": "{\"version\":1,\"commands\":[\"CreateShift\",\"RenameShift\",\"SealContract\"],\"stamp\":\"{stamp}\"}"
+    "body": "{\"version\":1,\"commands\":[\"CloseShift\",\"CreateShift\",\"RenameShift\",\"RestoreNotice\",\"SealContract\",\"SubmitReport\",\"ThawRota\"],\"stamp\":\"{stamp}\",\"refused\":[{\"command\":\"Pin\",\"reason\":\"Only an archivist may pin a board.\"},{\"command\":\"ViewArchive\",\"reason\":\"Only an archivist may view the archive.\"}]}"
+  },
+  {
+    "name": "A command its policy refuses against the row, with why",
+    "method": "POST",
+    "path": "/api/query/command",
+    "requestBody": "{\"version\":1,\"command\":\"CloseShift\",\"id\":\"00000000-0000-0000-0000-000000000006\",\"payload\":{\"id\":2}}",
+    "status": 409,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Scry-Schema-Stamp": "{stamp}",
+      "Scry-Url-Limit": "4096"
+    },
+    "body": "{\"error\":\"It runs past midnight.\",\"code\":\"Refused\"}"
+  },
+  {
+    "name": "What a caller the policies refuse may send, and why not",
+    "method": "GET",
+    "path": "/api/query/capabilities",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "Scry-Schema-Stamp": "{stamp}",
+      "Scry-Url-Limit": "4096"
+    },
+    "body": "{\"version\":1,\"commands\":[\"CreateShift\",\"RenameShift\",\"RestoreNotice\",\"SubmitReport\",\"ThawRota\"],\"stamp\":\"{stamp}\",\"refused\":[{\"command\":\"CloseShift\",\"reason\":\"Shifts are closed by the rota today.\"},{\"command\":\"Pin\",\"reason\":\"Only an archivist may pin a board.\"},{\"command\":\"SealContract\",\"reason\":\"Not permitted.\"},{\"command\":\"ViewArchive\",\"reason\":\"Only an archivist may view the archive.\"}]}"
+  },
+  {
+    "name": "A command whose payload breaks its rules",
+    "method": "POST",
+    "path": "/api/query/command",
+    "requestBody": "{\"version\":1,\"command\":\"CreateShift\",\"id\":\"00000000-0000-0000-0000-000000000007\",\"payload\":{\"day\":\"2026-03-04\",\"name\":\"\",\"perks\":[]}}",
+    "status": 400,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Scry-Schema-Stamp": "{stamp}",
+      "Scry-Url-Limit": "4096"
+    },
+    "body": "{\"error\":\"The payload of command \\u0027CreateShift\\u0027 is not valid: The field Name must be a string with a minimum length of 1 and a maximum length of 40.\",\"code\":\"InvalidPayload\",\"errors\":[{\"message\":\"The field Name must be a string with a minimum length of 1 and a maximum length of 40.\",\"member\":\"Name\"}]}"
+  },
+  {
+    "name": "A command that failed, saying what was wrong",
+    "method": "POST",
+    "path": "/api/query/command",
+    "requestBody": "{\"version\":1,\"command\":\"CreateShift\",\"id\":\"00000000-0000-0000-0000-000000000008\",\"payload\":{\"day\":\"2026-03-04\",\"name\":\"Evening\",\"perks\":[\"Gym\",\"None\"]}}",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "Scry-Schema-Stamp": "{stamp}",
+      "Scry-Url-Limit": "4096"
+    },
+    "body": "{\"version\":1,\"id\":\"00000000-0000-0000-0000-000000000008\",\"status\":\"Failed\",\"error\":\"Not booked.\",\"errors\":[{\"message\":\"\\u0027None\\u0027 cannot be listed beside other perks.\",\"member\":\"Perks\",\"index\":1},{\"message\":\"That name is kept for the night roster.\",\"member\":\"Name\"},{\"message\":\"Shifts are booked through the rota this week.\"}],\"stamp\":\"{stamp}\"}"
+  },
+  {
+    "name": "A command sent while the server is read-only",
+    "method": "POST",
+    "path": "/api/query/command",
+    "requestBody": "{\"version\":1,\"command\":\"CreateShift\",\"id\":\"00000000-0000-0000-0000-000000000009\",\"payload\":{\"day\":\"2026-03-04\",\"name\":\"Night\",\"perks\":[]}}",
+    "status": 409,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Scry-Schema-Stamp": "{stamp}",
+      "Scry-Url-Limit": "4096"
+    },
+    "body": "{\"error\":\"The rota is frozen while it is published.\",\"code\":\"ReadOnly\"}"
+  },
+  {
+    "name": "What a caller may send while the server is read-only",
+    "method": "GET",
+    "path": "/api/query/capabilities",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "Scry-Schema-Stamp": "{stamp}",
+      "Scry-Url-Limit": "4096"
+    },
+    "body": "{\"version\":1,\"commands\":[\"ThawRota\"],\"stamp\":\"{stamp}\",\"refused\":[{\"command\":\"CloseShift\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"CreateShift\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"Pin\",\"reason\":\"Only an archivist may pin a board.\"},{\"command\":\"RenameShift\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"RestoreNotice\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"SealContract\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"SubmitReport\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"ViewArchive\",\"reason\":\"Only an archivist may view the archive.\"}],\"readOnly\":\"The rota is frozen while it is published.\"}"
   }
 ]

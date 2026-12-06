@@ -40,4 +40,12 @@ public sealed class ScryValidationException(string message) :
     /// request in a body rather than failing.
     /// </summary>
     public bool RequiresBody { get; init; }
+
+    /// <summary>
+    /// What was wrong with a command's payload, member by member, where it broke the command's own
+    /// rules: its DataAnnotations, or an <see cref="ICommandValidator{TCommand}"/>. Reported as
+    /// <see cref="ScryErrorCode.InvalidPayload"/>, carrying these, in place of
+    /// <see cref="ScryErrorCode.Validation"/>. Null for every other rejection.
+    /// </summary>
+    public IReadOnlyList<CommandError>? Errors { get; init; }
 }

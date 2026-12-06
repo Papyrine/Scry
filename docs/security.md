@@ -20,6 +20,23 @@ Not assumed:
 
 ## Layers
 
+A request meets the layers below in this order. The allow-list is built once, at startup, and the validator checks every request against it:
+
+```mermaid
+flowchart TD
+    R["A request as JSON,<br/>in a body or a URL"] --> J{"Reads as the closed AST?<br/>layer 2"}
+    J -- No --> W["400 WireFormat"]
+    J -- Yes --> V{"Passes the allow-list<br/>and the limits?<br/>layers 1, 3 and 6"}
+    V -- No --> F["400 Validation"]
+    V -- Yes --> P["Applies the row policies<br/>before any client operator<br/>layer 5"]
+    P --> B["Rebinds the client's operators<br/>onto the schema's types,<br/>with constants as parameters<br/>layer 4"]
+    B -- "A constant that does not parse" --> F
+    B -- "A denied row, where the policy says Error" --> D["403 Forbidden"]
+    B --> X{Runs the query}
+    X -- "A provider error" --> E["500 with the fixed message<br/>layer 7"]
+    X -- Rows --> OK["200 with the projected rows"]
+```
+
 
 ### 1. Default-deny allow-list
 
@@ -27,7 +44,7 @@ A type is invisible unless it carries `[Queryable]`, `[QueryableView]`, `[Querya
 
 Adding an entity to the `DbContext` does not expose it. Adding a property to an exposed entity does expose it. This is the one case where the default is open, which is why the exposed surface should be reviewed whenever the model changes.
 
-**Collection navigations are the exception**: they stay invisible, even on an exposed type, until the *member itself* carries `[QueryableCollection]`. Adding one to a model therefore never widens the surface by accident. An exposed collection is **aggregable, and projectable one level deep**. A client can apply `Any`, `All`, `Count`, `Sum`, `Average`, `Min`, or `Max` to it, which runs as a correlated subquery and returns a scalar. Or it can return the collection's elements as a list in a top-level projection member, where each element is one value or one flat object of the values the element's allow-list exposes. A list cannot contain a list, a subquery or a membership test, so each projected collection costs one correlated subquery and the cost never compounds. The size of a row is then bounded by the response budget rather than by the page size, and a host accepts that trade-off when it opts the collection in. Inside the subquery, the element type's own allow-list applies, a `[QueryIgnore]`d member stays hidden, and a subquery cannot appear inside another subquery or inside a membership test against another source.
+**Collection navigations are the exception**: they stay invisible, even on an exposed type, until the *member itself* carries `[QueryableCollection]`. Adding one to a model therefore never widens the surface by accident. An exposed collection is **aggregable, and projectable one level deep**. A client can apply `Any`, `All`, `Count`, `Sum`, `Average`, `Min`, or `Max` to it, which runs as a correlated subquery and returns a scalar. Or it can return the collection's elements as a list in a top-level projection member, where each element is one value or one flat object of the values the element's allow-list exposes. A list cannot contain a list, a subquery or a membership test, so each projected collection costs one correlated subquery and the cost never compounds. The page size does not limit how large such a row can be. Only [`MaxResponseBytes`](server.md#response-size) does, and it is unset by default. A host accepts that trade-off when it opts the collection in. Inside the subquery, the element type's own allow-list applies, a `[QueryIgnore]`d member stays hidden, and a subquery cannot appear inside another subquery or inside a membership test against another source.
 
 A collection whose element type carries a [row policy](policies.md) is **read through that policy**, in the same way that a reference navigation into a policied type is [rewritten](policies.md#reached-through-a-navigation) to read through it. The policy's own queryable filters the correlated subquery, so an aggregate never counts a row the policy hides, and a projected collection never returns one. A hidden row reached through a navigation reads as null. If the policy sets `CollectionNavigation = DeniedCollectionMode.Refuse`, exposing such a collection fails at startup instead. A `[QueryableComplex]` type that carries a policy is refused at startup too: it has no source of its own for a policy to filter, so the policy could never run.
 
@@ -68,9 +85,10 @@ The wire format has no node for an arbitrary method call, no node for raw SQL, a
 [JsonDerivedType(typeof(LastOp), "last")]
 [JsonDerivedType(typeof(AggregateOp), "aggregate")]
 [JsonDerivedType(typeof(PageOp), "page")]
+[JsonDerivedType(typeof(IgnoreQueryFiltersOp), "ignoreQueryFilters")]
 public closed record QueryOp;
 ```
-<sup><a href='/src/Scry.Wire/Operators/QueryOp.cs#L8-L33' title='Snippet source file'>snippet source</a> | <a href='#snippet-wireOperators' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Wire/Operators/QueryOp.cs#L8-L34' title='Snippet source file'>snippet source</a> | <a href='#snippet-wireOperators' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: wireExpressions -->
@@ -321,7 +339,7 @@ The server rebuilds the allow-list at startup from the real model assembly, inde
 - A property that is not allow-listed on the type reached so far.
 - Traversal through a non-navigation member (`Name.Length`).
 - A wire version newer than the server understands.
-- An ill-formed pipeline: `ThenBy` without `OrderBy`, an operator after a terminal, more than one `GroupBy` or `Select`, `Where`/`OrderBy` after `GroupBy` or `Select`, `GroupBy` without a following `Select`, a terminal predicate after a `Select`.
+- An ill-formed pipeline, such as `ThenBy` without `OrderBy`, an operator after a terminal, more than one `GroupBy` or `Select`, a `Where` after `Select`, an `OrderBy`, `Skip` or `Take` after `GroupBy`, `GroupBy` without a following `Select`, or a terminal predicate after a `Select`. A `Where` after `GroupBy` is allowed: it filters the groups, and reads only the key and aggregates. [Ordering rules](querying.md#ordering-rules) shows every legal ordering.
 - An aggregate outside a grouped `Select`, or a grouped projection referencing a non-key member.
 - An empty projection, or a projection leaf that is not a scalar.
 - Any resource limit overrun.
@@ -389,6 +407,14 @@ A [cached row policy](policies.md#when-the-decision-is-too-expensive-for-sql) ma
 Decisions are made over the raw source, not through the source's other policies, so one caller's view is never baked into a decision that other callers read. The other policies still apply to the query itself.
 
 An [`IAttachmentPolicy<T>`](attachments.md#security) applies the same idea to a value that no query returns. The server refuses to start if a source exposes an `[Attachment]` without one. The fetch endpoint is reached by row key rather than through a composed query, so the allow-list, which guards everything else, does not cover it. The row is still resolved through its source's row policies, so both kinds of policy apply, and a refusal looks exactly like a row that never existed.
+
+#### Masked members
+
+`[QueryIgnore]` decides a column for everyone. A [masked member](masking.md) is decided per caller and per row, by an `IMaskPolicy<T>` whose condition is read in the database. Where it does not hold, the member reads as null: a navigation as no row, a collection as no elements. The rewrite is made where every rooted member path is rebound, so it holds in a predicate, an ordering, a group or join key, a membership test and an aggregate, as well as in a projection leaf. A filter cannot be run once per guess to read a masked value a bit at a time, because the filter reads the masked value too. A condition the database cannot call true hides the member, so the mask fails closed, and a context that cannot ask the policy shows it nowhere. Only the model can mark a member as masked. A host can change the policy of a marked member, but it cannot mask an unmarked one, because the client is generated to expect a null only where the model marks the member. A key, an attachment and a complex member cannot be masked, and a marked member with no policy refuses to start.
+
+#### Query filters
+
+An EF query filter is applied to every query EF composes, so it holds wherever a query reads its type: a navigation, a collection, a join's other side. A client can ask to [read past the filters](query-filters.md) with the `ignoreQueryFilters` operator, and the server lifts nothing until its host calls `AllowIgnoringQueryFilters`, refusing the operator otherwise. The host names which filters may be lifted, or lifts every one by naming none. A name that no filter in the model declares stops the server from starting, because EF would accept that name and lift nothing. An `IQueryFilterPolicy` decides which callers may lift them, asked on every query that does. A caller it refuses has the query refused as a 403 rather than answered without the hidden rows. Lifting reaches only the model's filters: row policies, masks and command policies apply as before, so a filter is for rows an admin may ask to see, and a policy is for rows no client may. A command marked `IgnoreQueryFilters` finds its row past the same filters, through the target's row policies and its own policy.
 
 
 ### 6. Resource limits
@@ -538,7 +564,7 @@ public int QueryUrlLimit { get; set; } = QueryUrl.MaxLength;
 /// </remarks>
 public double? LimitWatchFraction { get; set; }
 ```
-<sup><a href='/src/Scry.Server/ScryOptions.cs#L11-L153' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsLimits' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/ScryOptions.cs#L9-L151' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsLimits' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 These limit the work a single request can ask for: how many rows, how deep a join chain, how long a pipeline, how deeply an expression nests, and how wide a projection is. A join's inner side and a set operand each carry a pipeline of their own, held to the same length.
@@ -609,7 +635,7 @@ What is new is that the server decides when to answer, so it has to be shown tha
 - **An answer is compared before it is sent.** A write the caller may not see does not change the rows the caller is allowed to see, so nothing is sent. The timing of an answer therefore reveals no more than sending the query again would have.
 - **Heartbeats are sent on a fixed schedule**, from a separate task. A run that found nothing to send cannot delay one, so a late heartbeat does not signal that something the caller cannot see was written.
 - **Change signals name entities, never rows.** Anyone who can write to a [backplane](live-queries.md#more-than-one-server) can make live queries run again. That costs only what the throttle allows, and does nothing else.
-- **A failure after the first answer is reported as it would have been with a status code**: in full if the client caused it, and otherwise as the fixed `"Query execution failed."`.
+- **A failure after the first answer carries the message an ordinary error response would**: the full message if the client caused it, and otherwise the fixed `"Query execution failed."`.
 
 A live query relies on three things for longer than a one-off query does, and each is bounded:
 
@@ -626,11 +652,15 @@ A [command](commands.md) is a write. It is held to the same rules as a query, pl
 
 - **Bound into the server's class.** The payload arrives as JSON and is bound into the server's own command class, through only the properties the server allows. Unknown members are rejected, `[CommandIgnore]` properties are never read, enums are bound by name only, nesting depth is bounded, nulls are rejected where the server's class disallows them, and DataAnnotations are checked. The command's name is looked up among the server's commands, and nothing the client claims about its own class is trusted.
 - **One response for any target the caller may not act on.** A targeted command's row is checked with one query that combines the source's row policies with the command's own. A row that does not exist, a row the source hides, and a row the command's policy refuses all get the same `404` with the same body, so a caller probing keys learns nothing about rows it may not see.
+- **A reason says nothing a query would not.** A policy that says why (`ICommandReasons`) answers a refused row it lets the caller read with `409` and its reason, which the row's `WhyNot*` member already shows. Rows the source hides still get the `404`. Every reason a row expression can give is made of string literals and values captured before the expression was written. The one exception is a string member of the row itself, as a piece of a joined reason. Such a member is read as a query of it would be: allow-listed, under its mask, and recorded by the disclosure audit. It is never read through a navigation, and never as a reason of its own, so a mask cannot decide whether a row is refused. This is checked whenever the policy is asked, so no reason can carry text from a row the caller may not read.
+- **The payload is decided where the caller connected, after the target.** An `ICommandPayloadPolicy` is asked at the server the caller reached, where the caller's identity is, and only after the target has been found and allowed. So it never sees a row the caller may not act on, and a command carried over a bus has already been decided when its handler receives it. Its refusal is a `403`, and nothing is accepted until it has answered.
 - **A refusal is decided before anything runs.** Every reason a command can be refused (malformed, unknown, denied, a missing target, one too many) is decided before the command is dispatched and before the response is committed. So each refusal is an ordinary status code, and nothing has run.
 - **An outcome is returned again only to its caller.** A command that is in flight, or that finished within `CommandRetention`, can be requested again by its id. The answer goes only to the caller that sent the command, as identified by `ScryOptions.Caller`. Any other caller, and any id this node does not hold, gets the same not-found response.
-- **Capabilities are advisory.** The facade's `Can*` and each row's `Can*` member decide what a screen enables. The server decides again on every command, whatever the screen showed.
-- **Off by default.** With `MaxPendingCommands` at zero, no command route is mapped and every capability reads `false`. A server with commands on refuses to start while any command the model declares is not routed anywhere.
+- **Capabilities are advisory.** The facade's `Can*` and each row's `Can*` member decide what a screen enables. The server decides again on every command, whatever the screen showed. A [capability](capabilities.md) that is not a command enforces nothing at all: whatever it allows is checked where it happens. Its reasons are held to a command's rules, and its row members are computed after the target's row policies.
+- **Off by default.** With `MaxPendingCommands` at zero, no command route is mapped and every command's `Can*` member reads `false`. A capability that is not a command is still decided, and `…/capabilities` stays mapped for it. A server with commands on refuses to start while any command the model declares is not routed anywhere.
 - **A handler's failure is contained.** The caller sees only what a handler throws as `ScryCommandException`. Any other exception is reported as the fixed `"Command execution failed."`, and the real exception goes to the audit trail, as it does for a query.
+- **The read-only switch tells every caller the same.** A [read-only server](commands.md#a-server-that-takes-no-commands) refuses a command before its policy or its payload is looked at, so the refusal says nothing about the caller or the command. It closes commands only: what a query may read is decided as at any other time.
+- **An error names only what the sender set.** A [command's errors](commands.md#saying-what-was-wrong) name a payload member or none, checked as they are answered: one naming a server-filled property, or anything else outside the payload, is reported as the fixed failure. A validator runs only after the caller and the payload policy have allowed the command, so a validator that reads the database cannot tell a refused caller whether a name is taken.
 
 A write over a [SignalR hub](live-queries.md#over-signalr-instead-of-http) lacks a protection that a write over HTTP has. Over HTTP, a cross-site form cannot declare the JSON content type the endpoint requires; a hub has no such content type, and a WebSocket handshake is not subject to CORS. A hub that authenticates by cookie should keep that cookie at `SameSite=Lax` or `Strict`, or check the handshake's `Origin`. A hub that authenticates by bearer token is not exposed, because a browser never attaches one on another site's behalf. A hub call also has no request of its own, so a policy that reads the caller has to read it from a scoped service that a hub filter fills, not from `IHttpContextAccessor`.
 
@@ -675,18 +705,19 @@ What the audit leaves to the host:
 
 **Authentication and authorization.** Scry has no notion of a user. Put it on the endpoint:
 
+<!-- snippet: requireAuthorization -->
+<a id='snippet-requireAuthorization'></a>
 ```cs
-app.MapScry("/api/query")
-    .RequireAuthorization("Reader");
+app.MapScry("/api/query").RequireAuthorization("Reader");
 ```
+<sup><a href='/IntegrationTests/SubscriptionHttpTests.cs#L801-L803' title='Snippet source file'>snippet source</a> | <a href='#snippet-requireAuthorization' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 **Rate limiting and cost control.** The limits bound the *shape* of a query, not its cost. An allow-listed query over a large unindexed table is still expensive, and `MaxPageSize` caps an explicit `Take` rather than implicitly paging an unbounded query. Apply ASP.NET Core rate limiting, a command timeout, and the usual database-side controls. Rate limiting counts a [live query](live-queries.md) as the one request it is, however many runs follow. The most load it can put on the database is bounded by `MaxSubscriptions` and `SubscriptionThrottle`, not by a rate limiter, and is driven by other callers' writes.
 
-**Bound how long a slow reader can hold a connection.** A response larger than [`ResponseSpillThreshold`](server.md#response-size) is written out as it is read, so it keeps a connection *and* its database read open for as long as the client takes to read it. That exposure is not new. `…/stream` has always had it, and `MapScry` maps every endpoint together precisely so that they all have the same exposure, instead of one endpoint being protected while its neighbours are not. But it now applies to `ToListAsync` as well, which `MaxStreamRows` does not bound. Set the threshold to zero to hold every response whole, as before, at the cost of holding an unbounded result in memory. Set [`MaxResponseBytes`](server.md#response-size) to bound how much any one response can carry, which the threshold never does. The same change brought an improvement: such a result is no longer held in memory *twice*, as rows and as serialized bytes.
+**Bound how long a slow reader can hold a connection.** A response larger than [`ResponseSpillThreshold`](server.md#response-size) is written out as it is read, so it keeps a connection *and* its database read open for as long as the client takes to read it. `…/stream` has the same exposure, and `MapScry` maps every endpoint together so that they all share it, instead of one endpoint being protected while its neighbours are not. It applies to `ToListAsync` too, which `MaxStreamRows` does not bound. Set the threshold to zero to hold every response whole, at the cost of holding an unbounded result in memory. Set [`MaxResponseBytes`](server.md#response-size) to bound how much any one response can carry, which the threshold never does. A result written out as it is read is not held in memory *twice*, as rows and as serialized bytes.
 
 **Retry, order, or deduplicate commands.** Resending a refused command is up to the caller. A command whose outcome is `Unknown` may have run. Nothing orders two commands carried over a bus. A client that must not apply a command twice should say so in the command, with an idempotency key its handler checks, rather than relying on the transport.
-
-**Column-level authorization per user.** `[QueryIgnore]` is static: a column is exposed or it is not. There is no per-caller column masking. Expose a view containing only the permitted columns instead.
 
 **Trusting a request header.** A row policy can read the call's headers from `ScryPolicyContext.RequestHeaders`, and the client can attach headers [per query](querying.md#headers). The client chooses every one of them, so they are all attacker-controlled. A policy that scopes rows by `X-Tenant` scopes nothing, because an attacker can send a different `X-Tenant`. Headers are hints only: correlation ids, trace ids, a client build. Identity and tenancy come from the authenticated principal, resolved through `context.Services`.
 
@@ -704,11 +735,13 @@ app.MapScry("/api/query")
 - [ ] Every `[Queryable]` type is intended to be client-readable, and its exposed properties have been reviewed.
 - [ ] Sensitive columns carry `[QueryIgnore]`, including newly added ones.
 - [ ] Multi-tenant sources have a row policy.
+- [ ] A column only some callers may read is `[Masked]` with a policy that decides by the authenticated principal, not merely one that returns true, and not left to the client to blank out.
+- [ ] Where queries may lift the model's query filters, every filter that decides who may read a row (a tenant, a visibility rule) is left out of the names `AllowIgnoringQueryFilters` is given, or is a row policy instead. Naming none lifts every filter.
 - [ ] A policy meant to cover a hierarchy is attached to the base, not only to a subclass, because a policy does not filter upwards.
 - [ ] Every `[Attachment]` has a policy that authorizes the caller, not merely one that returns true.
 - [ ] No row policy scopes rows by a request header, since the client chooses those. Nor does a cached policy's `ScopeKey`, which selects a whole set of decisions.
 - [ ] Every position set to `DeniedRowMode.Error` is one where revealing that hidden rows exist is acceptable. Hiding is the default because it discloses nothing.
-- [ ] Every `[QueryableCollection]` opted into `DeniedCollectionMode.Hide` is one whose aggregates are meant to be answerable at all.
+- [ ] Every `[QueryableCollection]` of a policied type, left at the default `DeniedCollectionMode.Hide`, is one whose aggregates are meant to be answerable at all.
 - [ ] Every grant change that a cached row policy would decide differently calls `InvalidateRows` or `InvalidateScope`, because nothing else can detect it.
 - [ ] Where conditional requests are on, everything a cached policy's decisions depend on is in `CacheScope`. Invalidating the policy does not change an `ETag`, so a caller holding one gets a `304` for rows it no longer has access to.
 - [ ] The query endpoint requires authentication/authorization.

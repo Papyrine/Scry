@@ -159,35 +159,37 @@ public class RebusCommandTests
             server.Dispose();
         }
     }
+}
 
-    public sealed class ShipParcelHandler :
-        IHandleMessages<ShipParcel>
+public sealed class ShipParcelHandler :
+    IHandleMessages<ShipParcel>
+{
+    public Task Handle(ShipParcel message)
     {
-        public Task Handle(ShipParcel message)
+        var headers = MessageContext.Current.Headers;
+        Seen.Add(message.Label, headers.GetValueOrDefault(ScryCommandHeaders.CommandId), headers.GetValueOrDefault(ScryCommandHeaders.Caller));
+        if (message.Fail)
         {
-            var headers = MessageContext.Current.Headers;
-            Seen.Add(message.Label, headers.GetValueOrDefault(ScryCommandHeaders.CommandId), headers.GetValueOrDefault(ScryCommandHeaders.Caller));
-            if (message.Fail)
-            {
-                throw new InvalidOperationException("The parcel could not be shipped.");
-            }
-
-            return Task.CompletedTask;
+            throw new InvalidOperationException("The parcel could not be shipped.");
         }
-    }
 
-    public sealed class WeighParcelHandler :
-        IHandleMessages<WeighParcel>
-    {
-        public Task Handle(WeighParcel message)
-        {
-            MessageContext.Current.SetScryResult(
-                new Weighed
-                {
-                    Grams = message.Grams * 2
-                },
-                Weighing.Row(message.Grams));
-            return Task.CompletedTask;
-        }
+        return Task.CompletedTask;
     }
 }
+
+// begin-snippet: rebusResult
+public sealed class WeighParcelHandler :
+    IHandleMessages<WeighParcel>
+{
+    public Task Handle(WeighParcel message)
+    {
+        MessageContext.Current.SetScryResult(
+            new Weighed
+            {
+                Grams = message.Grams * 2
+            },
+            new ScryDisclosureRow("Parcel", [message.Grams]));
+        return Task.CompletedTask;
+    }
+}
+// end-snippet

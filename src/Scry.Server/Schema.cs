@@ -84,14 +84,15 @@ sealed partial class Schema
 
     /// <summary>
     /// The sources whose rows may depend on who asked, each with why: one carrying a row or
-    /// attachment policy, one carrying a capability a command policy decides, and a POCO source
-    /// supplied by a factory, which is given the request's services. Ordered by name so a startup
-    /// message names the same one every run.
+    /// attachment policy, one carrying a capability a command policy decides, one that can read a
+    /// masked member, and a POCO source supplied by a factory, which is given the request's services.
+    /// Ordered by name so a startup message names the same one every run.
     /// </summary>
     internal IEnumerable<CallerDependence> CallerDependentSources
     {
         get
         {
+            var masked = ReachingMasks();
             foreach (var source in sources.Values.OrderBy(_ => _.Name, StringComparer.Ordinal))
             {
                 if (source.Policies.Count > 0 ||
@@ -101,7 +102,11 @@ sealed partial class Schema
                 }
                 else if (CarriesPoliciedCapability(source))
                 {
-                    yield return new(source.Name, "carries a capability decided by a command policy, so its rows depend on who asked", Hint: null);
+                    yield return new(source.Name, "carries a capability decided by a policy, so its rows depend on who asked", Hint: null);
+                }
+                else if (masked.Contains(source.ClrType))
+                {
+                    yield return new(source.Name, "reads a masked member, whose value depends on who asked", Hint: null);
                 }
                 else if (source.FactorySupplied)
                 {
@@ -118,11 +123,14 @@ sealed partial class Schema
     // the policy's Rows read against the row where it has them — so the same row reads differently
     // for two callers, with nothing in the URL to say which asked. One with no policy is true for
     // everyone, and asks nothing of the caller.
+    // A capability not tied to a command always has a policy, so always carries the caller. So does one
+    // the host's read-only policy decides first, which may answer by who asked as any policy may.
     bool CarriesPoliciedCapability(ScrySource source) =>
         types[source.ClrType].Members.Values
             .Any(_ => _.Kind == MemberKind.Capability &&
-                      commands.TryGetValue(_.Command!, out var command) &&
-                      command.Policy is not null);
+                      (capabilities.ContainsKey(_.Command!) ||
+                       commands.TryGetValue(_.Command!, out var command) &&
+                       (command.Policy is not null || command.ReadOnly is not null)));
 
     /// <summary>
     /// Maps an enum value name off the wire to its current name, translating one a client was
@@ -184,7 +192,8 @@ sealed partial class Schema
         {
             SchemaStamp = Stamp,
             QueryUrlLimit = options.QueryUrlLimit,
-            Commands = commandInfos
+            Commands = commandInfos,
+            Capabilities = DescribeCapabilities()
         };
     }
 
@@ -212,7 +221,8 @@ sealed partial class Schema
                 .OfType<ScryResultInfo>()
                 .DistinctBy(_ => _.Name, StringComparer.Ordinal)
                 .Select(_ => (_.Name, _.Properties.Select(_ => (_.Name, _.TypeDisplay)).ToList()))
-                .ToList());
+                .ToList(),
+            Capabilities.Select(_ => (_.Name, _.Target?.Name)).ToList());
     }
 
     /// <summary>
@@ -386,10 +396,12 @@ sealed partial class Schema
     static ScryMemberInfo DescribeMember(Member member, DescribedEnums enums)
     {
         // A capability is backed by no property, so it has no deprecation or sensitivity of its own to
-        // publish — only the command it answers for. Mirrors the generator's capability member.
+        // publish — only the command it answers for. Mirrors the generator's capability and refusal
+        // members: a refusal reads as a string that is null where the command is allowed.
         if (member.Kind == MemberKind.Capability)
         {
-            return new(member.Name, "bool", NeedsNullDefault: false, IsNavigation: false)
+            var display = member.IsRefusal ? "string?" : "bool";
+            return new(member.Name, display, NeedsNullDefault: false, IsNavigation: false)
             {
                 IsCapability = true,
                 Command = member.Command
@@ -444,7 +456,19 @@ sealed partial class Schema
 
         // A non-nullable reference-type scalar needs ' = null!;' to satisfy nullable analysis, matching
         // the generator.
-        return new(member.Name, shape, NeedsNullDefault: shape is "string" or "byte[]", IsNavigation: false);
+        var reference = shape is "string" or "byte[]";
+
+        // A masked value reads as null wherever its policy hides it, so one of a value type that is
+        // never null is described as its nullable, to hold that null. Mirrors
+        // MetadataModelReader.Masked.
+        if (member.Masked &&
+            !reference &&
+            !shape.EndsWith('?'))
+        {
+            shape += "?";
+        }
+
+        return new(member.Name, shape, NeedsNullDefault: reference, IsNavigation: false);
     }
 
     /// <summary>
@@ -652,7 +676,7 @@ sealed partial class Schema
                 // run, whether the type is reached by traversal or aggregated as a [QueryableCollection]
                 // of it. The equivalent mistake on a collection of entities is refused below; that check
                 // can never fire for a complex element, because a complex type is never in `discovered`.
-                if (type.HasAttribute<ReturnableWithAttribute>(inherit: false) ||
+                if (type.Declared<IReturnableWith>() is not null ||
                     options.Policies.ContainsKey(type))
                 {
                     throw new($"'{type.Name}' is [QueryableComplex] and carries a row policy, which cannot apply: a policy filters a source, and a complex type is a member type with no source of its own. Filter on the type that owns it instead.");
@@ -771,6 +795,12 @@ sealed partial class Schema
         // source and is bound to its key — and which add their capability members to the types above
         // before anything describes, stamps, or walks them.
         BuildCommands(schema, options);
+
+        // Pass 2c': the capabilities, which add their members the same way and share the commands' names.
+        BuildCapabilities(schema, options);
+
+        // Pass 2d: the policy behind each masked member, which needs every type's members and keys.
+        BuildMasks(schema, options);
 
         // A model read from the wrong assembly finds nothing to refuse, and would start serving an empty
         // schema: every query an unknown source, every client stale. The usual cause is annotated types
@@ -1189,9 +1219,14 @@ sealed partial class Schema
             (optIns ??= []).Add("[Command]");
         }
 
+        if (type.HasAttribute<CapabilityAttribute>(inherit: false))
+        {
+            (optIns ??= []).Add("[Capability]");
+        }
+
         if (optIns is {Count: > 1})
         {
-            throw new($"'{type.Name}' carries {string.Join(" and ", optIns)}. A type opts in as exactly one of [Queryable], [QueryableView], [QueryablePoco], [QueryableComplex], or [Command].");
+            throw new($"'{type.Name}' carries {string.Join(" and ", optIns)}. A type opts in as exactly one of [Queryable], [QueryableView], [QueryablePoco], [QueryableComplex], [Command], or [Capability].");
         }
     }
 
@@ -1522,7 +1557,7 @@ sealed partial class Schema
             return new(registered.Policy, registered.Handling);
         }
 
-        if (type.GetCustomAttribute<ReturnableWithAttribute>(inherit: false) is not { } attribute)
+        if (type.Declared<IReturnableWith>() is not { } attribute)
         {
             return null;
         }
@@ -1628,7 +1663,7 @@ sealed partial class Schema
         for (var candidate = type; candidate is not null; candidate = candidate.BaseType)
         {
             var policy = options.AttachmentPolicies.GetValueOrDefault(candidate) ??
-                         candidate.GetCustomAttribute<AttachmentWithAttribute>(inherit: false)?.Policy;
+                         candidate.Declared<IAttachmentWith>()?.Policy;
             if (policy is null)
             {
                 continue;
@@ -1645,7 +1680,7 @@ sealed partial class Schema
         }
 
         throw new(
-            $"'{type.Name}.{attachment.Name}' is an [Attachment], but '{type.Name}' has no attachment policy. An attachment is fetched by row key through an endpoint of its own, so it stays unreadable until something authorizes it: add [AttachmentWith(typeof(...))] or ScryOptions.AddAttachmentPolicy, implementing IAttachmentPolicy<{type.Name}>.");
+            $"'{type.Name}.{attachment.Name}' is an [Attachment], but '{type.Name}' has no attachment policy. An attachment is fetched by row key through an endpoint of its own, so it stays unreadable until something authorizes it: add [AttachmentWith<...>] or ScryOptions.AddAttachmentPolicy, implementing IAttachmentPolicy<{type.Name}>.");
     }
 
     /// <summary>
@@ -1830,13 +1865,15 @@ sealed partial class Schema
 
     // The attributes that change what a client is told about a member, beyond [QueryIgnore], which is
     // read through Carries where it decides exposure. [BinaryTransfer] only changes how a value travels,
-    // [PreviousNames] is an alias the server alone answers to, and [Obsolete] is not inherited.
+    // [PreviousNames] is an alias the server alone answers to, and [Obsolete] is not inherited. [Masked]
+    // stands for both of its forms (Defines).
     static Type[] describingAttributes =
     [
         typeof(SensitiveAttribute),
         typeof(AttachmentAttribute),
         typeof(QueryableCollectionAttribute),
-        typeof(KeyAttribute)
+        typeof(KeyAttribute),
+        typeof(MaskedAttribute)
     ];
 
     /// <summary>
@@ -1867,7 +1904,7 @@ sealed partial class Schema
     {
         if (property.DeclaringType is not { } declaring ||
             declaring.Assembly != type.Assembly ||
-            !Attribute.IsDefined(property, attribute, inherit: true))
+            !Defines(property, attribute, inherit: true))
         {
             return;
         }
@@ -1875,7 +1912,7 @@ sealed partial class Schema
         PropertyInfo? foreign = null;
         foreach (var declaration in Declarations(property))
         {
-            if (!Attribute.IsDefined(declaration, attribute, inherit: false))
+            if (!Defines(declaration, attribute, inherit: false))
             {
                 continue;
             }
@@ -1895,6 +1932,18 @@ sealed partial class Schema
 
         var name = attribute.Name[..^nameof(Attribute).Length];
         throw new($"'{type.Name}.{property.Name}' overrides '{foreignType.Name}.{property.Name}' in assembly '{foreignType.Assembly.GetName().Name}', which carries [{name}]. The server reads an attribute through every declaration a member overrides, but a client is generated from the model assembly's metadata alone, so it could never see this one, and every client would report itself stale. Repeat [{name}] on the override in '{declaring.Name}', to state it where both sides can read it.");
+    }
+
+    // Whether a property carries an attribute. [Masked] and [Masked<TPolicy>] are two attribute types,
+    // which the generator reads as one mark, so either is asked about as [Masked].
+    static bool Defines(PropertyInfo property, Type attribute, bool inherit)
+    {
+        if (attribute == typeof(MaskedAttribute))
+        {
+            return property.AttributesOf<IMasked>(inherit).Any();
+        }
+
+        return Attribute.IsDefined(property, attribute, inherit);
     }
 
     // The declarations a property overrides, nearest first and itself included: the chain reflection's

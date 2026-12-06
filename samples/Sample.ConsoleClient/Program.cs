@@ -108,7 +108,12 @@ class Program
     // begin-snippet: consoleCommand
     static async Task<int> Reprice(ScryQuery query, int id)
     {
-        var outcome = await query.Commands.RepriceOrder(new() {Id = id});
+        var outcome = await query.Commands
+            .RepriceOrder(
+                new()
+                {
+                    Id = id
+                });
         if (outcome.Status == ScryCommandStatus.Pending)
         {
             Console.WriteLine($"Order {id} is being repriced…");

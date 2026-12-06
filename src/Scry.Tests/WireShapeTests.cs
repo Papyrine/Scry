@@ -24,6 +24,8 @@ public partial class WireShapeTests
     // ReSharper disable NotAccessedPositionalProperty.Local
     record NameRow(string Name);
 
+    record TitleRow(string Title);
+
     record OrderRow(string Region, decimal Amount);
 
     record LineRow(string Sku, int Quantity);
@@ -81,7 +83,11 @@ public partial class WireShapeTests
             // A comparison asking for a case sensitivity names the intent; the collation implementing
             // it is the server's, so no request can put a collation of its own choosing into the SQL.
             await Wire(_ => _.Source<Employee>("Employee").Where(_ => _.Name.Contains("LIC", StringComparison.OrdinalIgnoreCase)).Select(_ => new NameRow(_.Name)).ToListAsync()),
-            await Wire(_ => _.Source<Employee>("Employee").Where(_ => _.Name.Equals("Alice", StringComparison.Ordinal)).Select(_ => new NameRow(_.Name)).ToListAsync())
+            await Wire(_ => _.Source<Employee>("Employee").Where(_ => _.Name.Equals("Alice", StringComparison.Ordinal)).Select(_ => new NameRow(_.Name)).ToListAsync()),
+            // Lifting the model's query filters is said of the whole query, so it is written first
+            // wherever the query says it: these two send the same bytes.
+            await Wire(_ => _.Source<Notice>("Notice").IgnoreQueryFilters().Where(_ => _.Deleted).Select(_ => new TitleRow(_.Title)).ToListAsync()),
+            await Wire(_ => _.Source<Notice>("Notice").Where(_ => _.Deleted).IgnoreQueryFilters().Select(_ => new TitleRow(_.Title)).ToListAsync())
         ];
     }
 

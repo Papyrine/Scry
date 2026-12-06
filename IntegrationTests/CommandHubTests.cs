@@ -98,6 +98,64 @@ public class CommandHubTests
         }
     }
 
+    // A validator's errors cross the hub as they cross HTTP, and arrive as the same failed outcome.
+    [Test]
+    public async Task AnInvalidPayloadIsAFailedOutcomeAsItIsOverHttp()
+    {
+        await using var server = await Server.Start(database, configure: _ => _.AddCommandValidator<RenameLedger, LedgerNameValidator>());
+
+        var outcome = await server.Client.SendCommandAsync(new RenameLedgerRequest {Id = 1, Name = "x"});
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Failed);
+            await Assert.That(outcome.Errors.Single()).IsEqualTo(new CommandError(LedgerNameValidator.Message) {Member = "Name"});
+        }
+    }
+
+    public sealed class LedgerNameValidator :
+        ICommandValidator<RenameLedger>
+    {
+        public const string Message = "A ledger's name is at least two letters.";
+
+        public ValueTask Validate(RenameLedger command, ScryCommandErrors<RenameLedger> errors, ScryPolicyContext context, Cancel cancel)
+        {
+            if (command.Name.Length < 2)
+            {
+                errors.Add(_ => _.Name, Message);
+            }
+
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    // A read-only server's refusal crosses the hub coded as it is over HTTP, so it arrives as the same
+    // failed outcome, and the capabilities read over the hub says why for the server as a whole.
+    [Test]
+    public async Task AReadOnlyServerIsAFailedOutcomeAsItIsOverHttp()
+    {
+        await using var server = await Server.Start(database, configure: _ => _.UseReadOnlyPolicy<ClosedBooksPolicy>());
+
+        var outcome = await server.Client.SendCommandAsync(new RenameLedgerRequest {Id = 1, Name = "Renamed"});
+        await server.Client.RefreshCapabilitiesAsync();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Failed);
+            await Assert.That(outcome.Error).IsEqualTo(ClosedBooksPolicy.Reason);
+            await Assert.That(server.Client.ReadOnly).IsEqualTo(ClosedBooksPolicy.Reason);
+        }
+    }
+
+    public sealed class ClosedBooksPolicy :
+        IReadOnlyPolicy
+    {
+        public const string Reason = "The books are closed for the year.";
+
+        public string? ReadOnly(ScryPolicyContext context) =>
+            Reason;
+    }
+
     [Test]
     public async Task AnUnknownCommandIsRejectedAsItIsOverHttp()
     {

@@ -53,4 +53,19 @@ public sealed class CommandAttribute :
     /// implement <c>ICommandPolicy&lt;TCommand, TEntity&gt;</c>. Client-irrelevant.
     /// </summary>
     public Type? Policy { get; set; }
+
+    /// <summary>
+    /// Finds a targeted command's row past the model's query filters — a restore, whose row a
+    /// soft-delete filter hides. Only the filters the host lets queries lift are lifted, so a host that
+    /// lifts none refuses to start; the row is still read through the target's row policies and the
+    /// command's own. Client-irrelevant.
+    /// </summary>
+    public bool IgnoreQueryFilters { get; set; }
+
+    /// <summary>
+    /// Lets the command be sent while the host's read-only policy says the server is read-only: the one
+    /// that makes it writable again, or one whose writes the switch is not about. Decided then as at any
+    /// other time, by its own policy. Client-irrelevant.
+    /// </summary>
+    public bool WhileReadOnly { get; set; }
 }

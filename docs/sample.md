@@ -61,7 +61,7 @@ empty assembly, so the samples solution still builds there.
 
 ## The model
 
-The model has four sources, which between them cover every kind:
+The model has eight sources: six entities, a view, and a POCO. These four show each kind:
 
 <!-- snippet: queryableEntity -->
 <a id='snippet-queryableEntity'></a>
@@ -267,7 +267,7 @@ services
         _.Mcp = ScryMcpAccess.ReadWrite;
     });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L59-L117' title='Snippet source file'>snippet source</a> | <a href='#snippet-serverRegistration' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L59-L119' title='Snippet source file'>snippet source</a> | <a href='#snippet-serverRegistration' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `Holiday` has no table, so its rows are registered explicitly; see [POCO sources](server.md#poco-sources). `MaxPageSize` is lowered from the default of 1000 to 200.
@@ -277,7 +277,7 @@ services
 ```cs
 app.MapScry("/api/query");
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L138-L140' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScry' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L140-L142' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScry' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: mapExplorer -->
@@ -291,14 +291,14 @@ app.MapScryExplorer(_ =>
     _.EnableGuard = _ => true;
 });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L222-L230' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapExplorer' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L224-L232' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapExplorer' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The sample always exposes the explorer, so it can be browsed in any environment. A real app should leave the default Development-only guard in place, or replace it with an authorization check; see [Query explorer](explorer.md).
 
-The server also returns `304 Not Modified` for a repeated query, using [Delta](https://github.com/SimonCropp/Delta) as the freshness source behind the ETag. This takes two settings inside `AddScry`, shown in the registration above.
+The server also returns `304 Not Modified` for a repeated query, using [Delta](https://github.com/SimonCropp/Delta) as the freshness source behind the ETag. `UseDeltaFreshness` and `CacheScope`, in the registration above, turn it on.
 
-The client half is a `DelegatingHandler` in `Sample.WebClient`. It resends the request with `If-None-Match`, and on a 304 rebuilds the response from what it kept last time. Neither half is part of Scry; [Caching and 304](caching.md) explains both.
+The client half is a `DelegatingHandler` in `Sample.WebClient`. When the app repeats a query, the handler adds `If-None-Match` with the ETag it kept, and on a 304 rebuilds the response from what it kept last time. Delta is a separate library, and the handler is sample code rather than part of Scry. [Caching and 304](caching.md) explains both halves.
 
 
 ## The client
@@ -433,7 +433,7 @@ fullTimers = await Query
 <!-- endSnippet -->
 
 
-## The photos, which the queries never carry
+## Photos as attachments
 
 `Employee.Photo` is an [`[Attachment]`](attachments.md). No query reads it. Instead, each row comes back with a handle that carries the row's key. So the projection has to include `Id` next to the photo, because that is the key used to fetch the bytes. Leaving it out is a build error, not a runtime error.
 
@@ -545,7 +545,7 @@ public sealed class RegionAccessPolicy(RegionGrants grants) :
 <sup><a href='/samples/Sample.WebServer/RegionAccessPolicy.cs#L1-L26' title='Snippet source file'>snippet source</a> | <a href='#snippet-cachedRowPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-So the policy runs in C# rather than in SQL, and the server caches its decisions. The query the server runs contains a membership test over the keys this caller is allowed to see. That is why the LINQ on the page is the same as it would be for any other source: nothing in it shows that the policy is cached.
+So the policy runs in C# rather than in SQL, and the server caches its decisions. The server adds a membership test over the keys this caller is allowed to see to the query it runs. The LINQ on the page is the same as it would be for any other source, and nothing in it shows that the policy is cached.
 
 The `/permissions` page makes the caching visible, since a cache that works looks exactly like no cache at all. It shows how many times the expensive decision has actually run, and has three buttons:
 
@@ -580,7 +580,7 @@ app.MapPost(
         return Results.NoContent();
     });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L183-L203' title='Snippet source file'>snippet source</a> | <a href='#snippet-cachedPolicyReadThrough' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L185-L205' title='Snippet source file'>snippet source</a> | <a href='#snippet-cachedPolicyReadThrough' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Revoking a region has to tell the cache, or the change never reaches a query at all:
@@ -600,18 +600,22 @@ app.MapPost(
         return Results.NoContent();
     });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L169-L181' title='Snippet source file'>snippet source</a> | <a href='#snippet-invalidateCachedPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L171-L183' title='Snippet source file'>snippet source</a> | <a href='#snippet-invalidateCachedPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `Order.Revision` is marked `[QueryIgnore]`: a version column is server machinery, not part of the query surface, so clients never see it. `Sample.Tests\CachedPolicyPageTests.cs` drives the page and asserts those three counts, so a test checks the table above.
 
-### It interacts with conditional requests, and the interaction bites
+### Cached policies and 304 responses
 
 This sample also has [304s](caching.md) turned on, and the two features conflict unless the host accounts for it. Revoking a grant writes nothing to the database, so Delta's freshness token cannot change. A caller holding an `ETag` gets a `304`, the query never runs, and the caller keeps showing rows it no longer has access to, however promptly `InvalidateScope` was called. So the grants version is part of the cache scope:
 
+<!-- snippet: grantsCacheScope -->
+<a id='snippet-grantsCacheScope'></a>
 ```cs
 _.CacheScope = _ => $"sample-{_.RequestServices.GetRequiredService<RegionGrants>().Version}";
 ```
+<sup><a href='/samples/Sample.WebServer/Program.cs#L95-L97' title='Snippet source file'>snippet source</a> | <a href='#snippet-grantsCacheScope' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 `ConditionalQueryTests.RevokingAGrantInvalidatesTheEtagWithoutAWrite` tests this, and fails without that version. The page also requests its own rows with `Cache-Control: no-cache`, because on a 304 the server decides *nothing*, so the counter would never change.
 
@@ -660,7 +664,7 @@ dotnet run --project samples/Sample.ConsoleClient -- --live --server http://loca
 dotnet run --project samples/Sample.ConsoleClient -- --reprice 1 --server http://localhost:5101
 ```
 
-The server forwards `RepriceOrder` to the worker instead of handling it, and the worker's reply completes it. The first console prints the table again, for a row written by a process that hosts no Scry endpoint, and the second prints the outcome. `NServiceBusSampleTests` runs the same exchange in-process.
+The server forwards `RepriceOrder` to the worker instead of handling it, and the worker's reply completes it. The first console prints the table again, for a row written by a process that hosts no Scry endpoint, and the second prints the outcome. `NServiceBusSampleTests` runs the same exchange in-process. [Writes made by another process](live-queries.md#writes-made-by-another-process) explains how the worker's write reaches the live query.
 
 `Sample.RedisServer` and `Sample.MessagePipeServer` need Redis running on `localhost:6379`. Start one instance on `:5101`, and a second on `:5102` with the printed command. Watch the first, and send `--reprice 1 --server http://localhost:5102` to the second. These servers turn the poll off, so any change that arrives must have come over the backplane. A real deployment leaves the poll on.
 
@@ -679,7 +683,14 @@ The **Commands** link opens a live table of employees, with a button for each [c
 | **Rename** to a name containing "slow" | The handler takes five seconds, longer than the server's sync window and the client's wait, so the pending-work panel opens and tracks the command until it completes. |
 | **Hire** | `CreateEmployee`, which returns the new row's id through the typed outcome. |
 
-Each of the other clients shows a different aspect. The console client's `--reprice` prints the outcome, and awaits `Completion` when the outcome is `Pending`. The Windows Forms client renames the selected row and lists `PendingWork`, whose change notifications arrive on the UI thread. The WPF client binds its Rename button to an `ICommand` whose `CanExecute` combines the facade's `CanRenameEmployee` with whether a row is selected, and raises `CanExecuteChanged` again on `CapabilitiesChanged`. The F# client renames an employee, and hires one through the typed outcome.
+Each of the other clients shows a different aspect:
+
+| Client | What it shows |
+| --- | --- |
+| Console | `--reprice` prints the outcome, and awaits `Completion` when the outcome is `Pending`. |
+| Windows Forms | Renames the selected row and lists `PendingWork`, whose change notifications arrive on the UI thread. |
+| WPF | Binds its Rename button to an `ICommand`. `CanExecute` combines the facade's `CanRenameEmployee` with whether a row is selected, and the window raises `CanExecuteChanged` again on `CapabilitiesChanged`. |
+| F# | Renames an employee, and hires one through the typed outcome. |
 
 <!-- snippet: winFormsCommand -->
 <a id='snippet-winFormsCommand'></a>
@@ -694,7 +705,13 @@ async Task RenameSelected()
 
     try
     {
-        var outcome = await query.Commands.RenameEmployee(new() {Id = row.Id, Name = renameTo.Text});
+        var outcome = await query.Commands
+            .RenameEmployee(
+                new()
+                {
+                    Id = row.Id,
+                    Name = renameTo.Text
+                });
         status.Text = outcome.Status switch
         {
             ScryCommandStatus.Completed => $"Renamed {row.Name} to {renameTo.Text}.",
@@ -702,7 +719,11 @@ async Task RenameSelected()
             _ => outcome.Error
         };
     }
-    catch (Exception exception) when (exception is HttpRequestException or ScryRequestException or ScryPermissionException)
+    catch (Exception exception)
+        when (exception is
+                  HttpRequestException or
+                  ScryRequestException or
+                  ScryPermissionException)
     {
         status.Text = exception.Message;
     }
@@ -724,7 +745,7 @@ static string Describe(ScryPendingCommand item)
     return line;
 }
 ```
-<sup><a href='/samples/Sample.WinFormsClient/MainForm.cs#L183-L223' title='Snippet source file'>snippet source</a> | <a href='#snippet-winFormsCommand' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WinFormsClient/MainForm.cs#L183-L233' title='Snippet source file'>snippet source</a> | <a href='#snippet-winFormsCommand' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: wpfCommand -->
@@ -755,7 +776,13 @@ sealed class RenameEmployeeCommand(
 
         try
         {
-            var outcome = await query.Commands.RenameEmployee(new() {Id = row.Id, Name = name()});
+            var outcome = await query.Commands
+                .RenameEmployee(
+                    new()
+                    {
+                        Id = row.Id,
+                        Name = name()
+                    });
             report(
                 outcome.Status switch
                 {
@@ -774,7 +801,7 @@ sealed class RenameEmployeeCommand(
         CanExecuteChanged?.Invoke(this, EventArgs.Empty);
 }
 ```
-<sup><a href='/samples/Sample.WpfClient/MainWindow.xaml.cs#L114-L158' title='Snippet source file'>snippet source</a> | <a href='#snippet-wpfCommand' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WpfClient/MainWindow.xaml.cs#L114-L164' title='Snippet source file'>snippet source</a> | <a href='#snippet-wpfCommand' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -914,7 +941,7 @@ app.MapScryDisclosureExplorer(_ =>
     _.EnableErase = DemoSignIn.IsReviewer;
 });
 ```
-<sup><a href='/samples/Sample.DisclosureServer/Program.cs#L119-L131' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapDisclosureExplorer' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.DisclosureServer/Program.cs#L121-L133' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapDisclosureExplorer' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It is separate from `Sample.WebServer` so that the record contains only what was requested from this host, and so that the larger sample runs without recording anything.

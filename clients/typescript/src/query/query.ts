@@ -195,6 +195,13 @@ export interface Final<R> {
   /** The request a list of the rows sends, without sending it. */
   toRequest(): QueryRequest;
   /**
+   * Reads the rows the server's query filters hide (the soft-deleted ones, typically) as well as the
+   * rest. It applies to the whole query wherever it is written, so the request carries it first. The
+   * server lifts only the filters its host allows, for the callers it allows, and refuses any other
+   * caller's query rather than answering it without them. Never on a query used as another's side.
+   */
+  ignoreQueryFilters(): this;
+  /**
    * Sends a header with this query's request alone, beside the transport's own. Nothing of it enters
    * the request, so the query is the same bytes with it or without; and whatever a client sends, the
    * server reads as the client's word, never as an authorization.
@@ -718,6 +725,16 @@ class Query {
 
   except(other: unknown): Query {
     return this.#combine("Except", other);
+  }
+
+  // A flag on the whole query rather than a step in it, so it goes first wherever it is written, as
+  // the C# client puts it: one query, one request's bytes.
+  ignoreQueryFilters(): Query {
+    if (this.#state.ops[0]?.$type === "ignoreQueryFilters") {
+      return this;
+    }
+
+    return new Query({ ...this.#state, ops: [{ $type: "ignoreQueryFilters" }, ...this.#state.ops] });
   }
 
   // Headers, which are the transport's and never the request's.
@@ -1398,6 +1415,7 @@ function joinMembers(value: unknown, kind: JoinOp["kind"]): [JoinMember[], boole
 // The other side of a join or a set operation: its filters cross as one predicate every server reads,
 // and anything more as a pipeline of its own: Where* [OrderBy ThenBy* (Skip [Take] | Take)].
 function sidePipeline(ops: readonly QueryOp[], side: string): { predicate?: Node; ops?: QueryOp[] } {
+  refuseLifting(ops, side);
   if (ops.every(_ => _.$type === "where")) {
     let predicate: Node | undefined;
     for (const op of ops) {
@@ -1454,10 +1472,18 @@ function sidePipeline(ops: readonly QueryOp[], side: string): { predicate?: Node
   return { ops: [...ops] };
 }
 
+// Lifting the filters is the whole query's to ask, so a side asking would be asking for its outer query.
+function refuseLifting(ops: readonly QueryOp[], side: string): void {
+  if (ops.some(_ => _.$type === "ignoreQueryFilters")) {
+    throw new Error(`ignoreQueryFilters() is not supported on ${side}: it applies to the whole query, so call it on the outer query.`);
+  }
+}
+
 /** A value a source holds where its filter does, as a set to look a value up in. */
 export function inSource(value: Expression, sourceQuery: unknown, selector: (_: never) => unknown): Expression {
   const source = asQuery(sourceQuery, "The source a value is looked up in");
   const { model, ops, root, client } = source.state;
+  refuseLifting(ops, "a source a value is looked up in");
   if (model === undefined ||
       ops.some(_ => _.$type !== "where")) {
     throw new Error("The source a value is looked up in carries filters only.");

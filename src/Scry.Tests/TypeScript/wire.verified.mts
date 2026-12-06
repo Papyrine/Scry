@@ -331,6 +331,9 @@ export const ScryErrorCode = [
   "NotFound",
   "PayloadTooLarge",
   "CommandLimit",
+  "Refused",
+  "InvalidPayload",
+  "ReadOnly",
 ] as const;
 export type ScryErrorCode = (typeof ScryErrorCode)[number];
 
@@ -450,6 +453,14 @@ export interface CommandCapabilities {
   version: number;
   commands: string[];
   stamp?: string;
+  refused?: CommandRefusal[];
+  readOnly?: string;
+}
+
+export interface CommandError {
+  message: string;
+  member?: string;
+  index?: number;
 }
 
 export interface CommandReceipt {
@@ -458,7 +469,13 @@ export interface CommandReceipt {
   status: CommandStatus;
   result?: unknown;
   error?: string;
+  errors?: CommandError[];
   stamp?: string;
+}
+
+export interface CommandRefusal {
+  command: string;
+  reason: string;
 }
 
 export interface CommandRequest {
@@ -520,6 +537,10 @@ export interface GroupByOp {
 export interface GroupKeyNode {
   $type: "groupKey";
   index: number;
+}
+
+export interface IgnoreQueryFiltersOp {
+  $type: "ignoreQueryFilters";
 }
 
 export interface InSourceNode {
@@ -681,7 +702,8 @@ export type QueryOp =
   | SingleOp
   | LastOp
   | AggregateOp
-  | PageOp;
+  | PageOp
+  | IgnoreQueryFiltersOp;
 export const QueryOpTypes = [
   "where",
   "orderBy",
@@ -705,6 +727,7 @@ export const QueryOpTypes = [
   "last",
   "aggregate",
   "page",
+  "ignoreQueryFilters",
 ] as const;
 
 export interface QueryRequest {
@@ -724,6 +747,12 @@ export interface QueryResponse {
 
 export interface ReverseOp {
   $type: "reverse";
+}
+
+export interface ScryCapabilityInfo {
+  name: string;
+  target?: string;
+  obsolete?: string;
 }
 
 export interface ScryCommandInfo {
@@ -747,6 +776,7 @@ export interface ScryError {
   error: string;
   code?: ScryErrorCode;
   requiresBody?: boolean;
+  errors?: CommandError[];
 }
 
 export interface ScryIntrospection {
@@ -756,6 +786,7 @@ export interface ScryIntrospection {
   types: ScryTypeInfo[];
   enums: ScryEnumInfo[];
   commands: ScryCommandInfo[];
+  capabilities?: ScryCapabilityInfo[];
   queryEndpoint: string;
   queryUrlLimit: number;
   sqlPreview: boolean;
@@ -805,6 +836,7 @@ export interface ScryStreamMarker {
   stamp?: string;
   error?: string;
   code?: ScryErrorCode;
+  errors?: CommandError[];
   enumAliases?: EnumAlias[];
 }
 
