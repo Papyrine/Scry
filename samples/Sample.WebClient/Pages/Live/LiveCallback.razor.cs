@@ -40,7 +40,7 @@ public partial class LiveCallback
                 },
                 Failed);
 
-        // Any terminal can be live. This one is a second subscription of its own, and the server
+        // A count can be live too. This one is a second subscription of its own, and the server
         // sends it a number rather than the rows.
         counting = Query
             .Order

@@ -141,6 +141,10 @@ public class StartupRefusalTests
         "has no wire name",
         DisplayName = "a previous name on a type that is not a source")]
     [Arguments(
+        "[Queryable] public class A { public int Id { get; set; } } [Command] [PreviousNames(\"Old\")] public class Close { }",
+        "set Name in its attribute to the old name",
+        DisplayName = "a previous name on a command")]
+    [Arguments(
         "public class Plain { public int Id { get; set; } }",
         "Nothing in assembly",
         DisplayName = "a model assembly with nothing opted in")]

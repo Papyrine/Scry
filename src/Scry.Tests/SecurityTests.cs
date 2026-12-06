@@ -151,6 +151,27 @@ public class SecurityTests
     public Task RejectsThenByWithoutOrderBy() =>
         AssertRejected(QueryRequest.Create("Employee", [new ThenByOp(new MemberNode(["Name"]), false)]));
 
+    // No client writes these, but a hand-written request can, and the executor has no ordered query
+    // to extend after any of them: the validator refuses them rather than the execution failing.
+    [Test]
+    public async Task RejectsThenByNotDirectlyAfterAnOrdering()
+    {
+        var name = new MemberNode(["Name"]);
+        QueryOp[] between =
+        [
+            new WhereOp(new MemberNode(["Active"])),
+            new SkipOp(1),
+            new TakeOp(1),
+            new ReverseOp()
+        ];
+        foreach (var op in between)
+        {
+            await AssertRejected(
+                QueryRequest.Create("Employee", [new OrderByOp(name, false), op, new ThenByOp(name, false)]),
+                reason: "ThenBy must directly follow");
+        }
+    }
+
     [Test]
     public Task RejectsOperatorAfterTerminal() =>
         AssertRejected(QueryRequest.Create("Employee", [new CountOp(), new TakeOp(5)]));
@@ -735,6 +756,24 @@ public class SecurityTests
         }
     }
 
+    // A request that does not parse is refused with the reader's message, which can quote the
+    // client's text too: an enum name it does not know, here.
+    [Test]
+    public async Task AWireRefusalEchoingALongClientStringIsBounded()
+    {
+        var huge = new string('x', 100_000);
+        var json = """{"version":1,"root":"Employee","pipeline":[{"$type":"where","predicate":{"$type":"binary","op":"HUGE","left":{"$type":"member","path":"Id"},"right":{"$type":"member","path":"Id"}}}]}"""
+            .Replace("HUGE", huge);
+
+        var exception = Assert.ThrowsExactly<ScryWireException>(() => ScryJson.DeserializeRequest(json));
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(exception.Message.Length).IsEqualTo(ScryWireException.MaxMessageLength + 1);
+            await Assert.That(exception.Message).EndsWith("…");
+        }
+    }
+
     // The narrowing messages go through the same naming: a renamed root is named as the wire knows it.
     [Test]
     public async Task RejectionOnANarrowingNamesTheWireName()
@@ -788,6 +827,7 @@ public class SecurityTests
     [Arguments("""[{"$type":"join","root":"Department","kind":999,"outerKey":{"$type":"member","path":"DepartmentId"},"innerKey":{"$type":"member","path":"Id"},"result":[{"name":"Name","side":"Outer","path":"Name"}]}]""", "Join kind")]
     [Arguments("""[{"$type":"join","root":"Department","kind":"Inner","outerKey":{"$type":"member","path":"DepartmentId"},"innerKey":{"$type":"member","path":"Id"},"result":[{"name":"Name","side":999,"path":"Name"}]}]""", "Join side")]
     [Arguments("""[{"$type":"groupBy","keys":[{"$type":"member","path":"Name"}]},{"$type":"select","projection":{"members":[{"name":"C","value":{"$type":"node","node":{"$type":"aggregate","function":999,"selector":{"$type":"member","path":"Id"}}}}]}}]""", "Aggregate function")]
+    [Arguments("""[{"$type":"aggregate","function":999,"selector":{"$type":"member","path":"Id"}}]""", "Aggregate function")]
     public Task RejectsAnUndefinedEnumValue(string pipeline, string what)
     {
         var request = ScryJson.DeserializeRequest($$"""{"version":1,"root":"Employee","pipeline":{{pipeline}}}""");

@@ -18,7 +18,8 @@ namespace Benchmarks;
 /// hundred answers of a thousand rows, each one row different from the one before, which is what a
 /// live query leaves behind. <c>Small</c> is ten thousand answers of one row each.
 /// <para>
-/// This is the one benchmark here with a database in it: LocalDB's default instance, in a database
+/// This and <see cref="DisclosureScaleBenchmarks"/> are the benchmarks here with a database in them.
+/// This one uses LocalDB's default instance, in a database
 /// named after the record and after the tables the store makes, so that a run against another layout
 /// of them fills its own. A record is filled once and found again by every later run. What filling it
 /// took and what it weighs are written beside the results, in the system's temporary directory, as

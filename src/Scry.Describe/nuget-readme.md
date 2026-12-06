@@ -2,11 +2,11 @@
 
 A .NET tool that writes a [Scry](https://github.com/Papyrine/Scry) server's description from its model DLL, with no server running. The description is the document the query explorer's introspection endpoint serves, and the [TypeScript client](https://www.npmjs.com/package/scry-client) generates its model from it.
 
-Install it in the server's repository as a local tool, at the version of the server's Scry packages:
+Install it in the server's repository as a local tool, at the version of the server's Scry packages (in place of `<version>`):
 
 ```bash
 dotnet new tool-manifest
-dotnet tool install Scry.Describe
+dotnet tool install Scry.Describe --version <version>
 ```
 
 Then run it after the model compiles, for example from a target in the server's project:

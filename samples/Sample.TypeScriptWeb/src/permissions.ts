@@ -16,7 +16,6 @@ let first: number | undefined;
 // 304, which is the point of one, but a 304 is the server deciding nothing, and deciding is what this
 // page shows. The header is this query's alone and never part of the request, which stays the same
 // bytes.
-// begin-snippet: typescriptWebNoCache
 async function showOrders(): Promise<void> {
   const orders = await scry.order
     .withHeader("Cache-Control", "no-cache")
@@ -28,7 +27,6 @@ async function showOrders(): Promise<void> {
   first = orders[0]?.id;
   fill("orders", orders.map(_ => [_.region, _.amount]));
 }
-// end-snippet
 
 // The sample's own record of the grants and of how many decisions the policy has made: nothing of
 // Scry's, which never says whether it decided.

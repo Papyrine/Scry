@@ -15,6 +15,9 @@ static class ScryMcpTools
 
         yield return Create(nameof(DescribeSchema), "describe_schema", ScryMcpGrammar.DescribeSchema, readOnly: true);
         yield return Create(nameof(Query), "query", ScryMcpGrammar.Query, readOnly: true);
+        // A capability sends nothing, so an agent that may only read is told which it has, as
+        // describe_schema lists them; the commands are left out of the answer with the rest of writing.
+        yield return Create(nameof(Capabilities), "capabilities", ScryMcpGrammar.Capabilities(access), readOnly: true);
         if (access != ScryMcpAccess.ReadWrite)
         {
             yield break;
@@ -22,7 +25,6 @@ static class ScryMcpTools
 
         yield return Create(nameof(SendCommand), "send_command", ScryMcpGrammar.SendCommand, readOnly: false);
         yield return Create(nameof(CommandReceipt), "command_receipt", ScryMcpGrammar.CommandReceipt, readOnly: true);
-        yield return Create(nameof(Capabilities), "capabilities", ScryMcpGrammar.Capabilities, readOnly: true);
     }
 
     static McpServerTool Create(string method, string name, string description, bool readOnly) =>
@@ -64,6 +66,7 @@ static class ScryMcpTools
         Cancel cancel)
     {
         var request = Request.From(services);
+        var started = Stopwatch.GetTimestamp();
         QueryRequest parsed;
         try
         {
@@ -71,6 +74,8 @@ static class ScryMcpTools
         }
         catch (ScryWireException exception)
         {
+            // Never reaches the processor, so it is metered here, as the HTTP endpoint meters it.
+            QueryRecorder.Malformed(Stopwatch.GetElapsedTime(started));
             return Refuse(exception.Message, ScryErrorCode.WireFormat);
         }
 
@@ -145,7 +150,8 @@ static class ScryMcpTools
     static CallToolResult Capabilities(IServiceProvider services)
     {
         var request = Request.From(services);
-        return Answer(ScryJson.Serialize(request.Processor.Capabilities(request.Data, request.Services, request.Headers, request.Caller)));
+        var withCommands = request.Options.Mcp == ScryMcpAccess.ReadWrite;
+        return Answer(ScryJson.Serialize(request.Processor.Capabilities(request.Data, request.Services, request.Headers, request.Caller, withCommands)));
     }
 
     // The receipt as it stands: final where the command finished within the sync window, otherwise the

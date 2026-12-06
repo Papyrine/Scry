@@ -22,7 +22,7 @@ static class SupportedLinq
     /// Where the reasoning for every rule lives. Attached to each diagnostic as its help link, so the
     /// "why" is written once rather than restated in a message that has no room for it.
     /// </summary>
-    public const string Docs = "https://github.com/SimonCropp/Scry/blob/main/docs/linq-coverage.md";
+    public const string Docs = "https://github.com/Papyrine/Scry/blob/main/docs/linq-coverage.md";
 
     /// <summary>
     /// The composing operators, and how many arguments each carries in the <c>Queryable</c> static

@@ -1,6 +1,5 @@
 ﻿namespace Scry;
 
-// begin-snippet: wireJoinKinds
 /// <summary>Which rows a join keeps.</summary>
 public enum JoinKind
 {
@@ -19,4 +18,3 @@ public enum JoinKind
     /// </summary>
     Group
 }
-// end-snippet

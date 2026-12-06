@@ -22,6 +22,19 @@ public class PolicyResolutionTests
         }
     }
 
+    // A mask policy is asked on the first query reading its member, so one that cannot be built would
+    // otherwise be a 500 there.
+    [Test]
+    public async Task AMaskPolicyNeitherRegisteredNorConstructibleIsRefusedAtStartup()
+    {
+        var processor = Build(_ => _.AddMaskPolicy<Engagement, NeedsAClockMaskPolicy>(_ => _.Grade));
+        var services = new ServiceCollection().BuildServiceProvider();
+
+        var exception = Assert.ThrowsExactly<Exception>(() => processor.EnsurePoliciesResolvable(services));
+
+        await Assert.That(exception.Message).StartsWith("Mask policy 'NeedsAClockMaskPolicy' on 'Engagement.Grade' cannot be constructed");
+    }
+
     // The startup probe runs every policy a traversal reaches once, with empty headers and no
     // principal. One that cannot answer under those conditions fails startup naming itself, which is
     // the moment to either give it a default or clear ProbePoliciedNavigations.
@@ -60,6 +73,17 @@ public class PolicyResolutionTests
             options.AddPocoSource<Holiday>(_ => Holiday.Seed());
             extra(options);
         });
+}
+
+/// <summary>Never attached by default. Needs a clock from the container, and has no parameterless constructor.</summary>
+public sealed class NeedsAClockMaskPolicy(TimeProvider clock) :
+    IMaskPolicy<Engagement>
+{
+    public Expression<Func<Engagement, bool>> Visible(ScryPolicyContext context)
+    {
+        var now = clock.GetUtcNow();
+        return _ => now.Year > 2000;
+    }
 }
 
 /// <summary>Never attached by default. Cannot answer without a principal, which the startup probe has none of.</summary>

@@ -22,7 +22,17 @@ static class ScryMcpGrammar
 
                 Writes are commands, listed under `commands` in the schema. Send one with `send_command`.
                 A command may answer `Pending`; ask for its outcome with `command_receipt`. `capabilities`
-                says which commands this caller may send at all.
+                says which commands this caller may send at all, and which of the schema's capabilities it
+                has.
+                """);
+        }
+        else
+        {
+            builder.Append(
+                """
+
+
+                `capabilities` says which of the capabilities the schema lists this caller has.
                 """);
         }
 
@@ -35,8 +45,10 @@ static class ScryMcpGrammar
 
           `root` is a source name from `describe_schema`. `pipeline` is an array of operators, each an object
           with a `$type`, applied in order. At most one terminal operator (count, longCount, any, all, first,
-          single, last, aggregate, page) and it must be last; without one the rows are answered as a list, capped by the
-          server's page size — use `take` or `page` to bound it.
+          single, last, aggregate, page) and it must be last; without one the rows are answered as a list of every
+          row the policies allow, so bound it with `take` or `page`. A `take` or page size above the server's
+          maximum page size is refused, not reduced. A first, single or last that matched no row answers a
+          null payload, and a single that matched more than one answers a null payload and `"multiple": true`.
 
           Operators ($type: payload):
             where: predicate  |  orderBy / thenBy: key, descending  |  skip / take: count
@@ -92,7 +104,7 @@ static class ScryMcpGrammar
         """
         Describes everything this server will answer: the sources a query may start from, each type's
         members (with their types, and which are navigations or collections), the enums and their values,
-        and the commands. Call this before writing a query.
+        the capabilities, and the commands where this agent may write. Call this before writing a query.
         """;
 
     public const string SendCommand =
@@ -108,12 +120,26 @@ static class ScryMcpGrammar
         while it is still being handled, then `Completed` or `Failed`.
         """;
 
-    public const string Capabilities =
-        """
-        Lists the commands this caller may send at all. Advisory: a command is decided again when it is sent,
-        and one aimed at a row can still be refused for that row. While the server takes no commands, its
-        `readOnly` says why.
-        """;
+    public static string Capabilities(ScryMcpAccess access)
+    {
+        if (access != ScryMcpAccess.ReadWrite)
+        {
+            return
+                """
+                Lists the capabilities `describe_schema` names that this caller has at all, under `commands`,
+                and why it lacks each of the others, under `refused`. Advisory: one aimed at a row can still be
+                refused for that row, as the row's `Can` member for it says.
+                """;
+        }
+
+        return
+            """
+            Lists the commands this caller may send at all, and the capabilities `describe_schema` names that it
+            has, in one list by name under `commands`; `refused` says why it lacks each of the others.
+            Advisory: a command is decided again when it is sent, and one aimed at a row can still be refused
+            for that row. While the server takes no commands, its `readOnly` says why.
+            """;
+    }
 
     // What the aggregate terminal folds by: every aggregate but the two it does not carry — a count has
     // its own operator, and joining text is a grouped aggregate only.

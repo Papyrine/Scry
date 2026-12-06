@@ -8,7 +8,8 @@ module Commands =
     // begin-snippet: fsharpCommand
     /// A command from F#: the generated class, its properties set in the constructor call, sent through
     /// the generated facade. The outcome is a Task like any other — Completed where the server decided
-    /// it within its sync window, Pending with its Completion to await where it did not.
+    /// it within the client's CommandWait (three seconds by default), Pending with its Completion to
+    /// await where it did not.
     let rename (query: ScryQuery) (id: int) (name: string) =
         query.Commands.RenameEmployee(RenameEmployee(Id = id, Name = name))
 

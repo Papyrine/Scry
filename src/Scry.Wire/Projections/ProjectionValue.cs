@@ -1,6 +1,5 @@
 namespace Scry;
 
-// begin-snippet: wireProjectionValues
 /// <summary>
 /// The value of a projection member. The set is closed, so a projection member is an expression, a
 /// nested projection or a projected collection, and can be nothing else.
@@ -20,4 +19,3 @@ public sealed record NestedValue(
     [property: JsonConverter(typeof(PathConverter))] IReadOnlyList<string> Path,
     Projection Projection) :
     ProjectionValue;
-// end-snippet

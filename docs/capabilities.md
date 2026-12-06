@@ -1,6 +1,8 @@
 # Capabilities
 
-A [command](commands.md#what-a-caller-may-do) tells a screen whether its button can be pressed. `Query.Commands.CanCreateEmployee` says whether the caller may create an employee at all. `CanDeleteEmployee` is a member of every `Employee` row and says whether the caller may delete that row. Some of what a screen enables is not a command. A caller may or may not open the archive, impersonate an access group, or pin a board to the front page. The server enforces each of these wherever it happens, and the client needs only to know whether to show it. A capability is that question without the command: declared on the model, decided by a policy on the server, and read by the client exactly as a command's capability is.
+A capability is something a caller may or may not do that is not a command: open the archive, impersonate an access group, pin a board to the front page. The server enforces each of these wherever it happens, and the client needs only to know whether to show it. A capability is declared on the model, decided by a policy on the server, and read by the client to decide what a screen shows.
+
+It is read exactly as a [command's capability](commands.md#what-a-caller-may-do) is. There, `Query.Commands.CanCreateEmployee` says whether the caller may create an employee at all, and `CanDeleteEmployee`, a member of every `Employee` row, whether the caller may delete that row. A capability is the same question without the command.
 
 
 ## Declaring a capability
@@ -45,7 +47,14 @@ public class Pin;
 - **`Policy`** names the policy that decides it. A host can attach one instead (see [Replacing the policy](#replacing-the-policy)). A capability with neither refuses to start, since nothing would decide it.
 - **The target** must be an opted-in entity. A view or a POCO source has no row the database can decide for, so either refuses to start.
 
-A capability and a command share one set of names. The server refuses to start if two capabilities have the same name, if a capability has the same name as a command, if a capability would add a member its target already has, or if a class carries both `[Command]` and `[Capability]`. The generator reports each of these at build time, and also a target that is not an entity, and generates no client for such a model. Only the server can find a missing policy, because the generator never reads policies.
+A capability and a command share one set of names. The server refuses to start where:
+
+- two capabilities have the same name;
+- a capability has the same name as a command;
+- a capability would add a member its target already has;
+- a class carries both `[Command]` and `[Capability]`.
+
+The generator reports each of these at build time, and also a target that is not an entity, and generates no client for such a model. Only the server can find a missing policy, because the generator never reads policies.
 
 
 ## Writing the policy
@@ -85,7 +94,7 @@ public interface ICapabilityPolicy<TCapability, TEntity> :
 <sup><a href='/src/Scry.Server/ICapabilityPolicy.cs#L15-L44' title='Snippet source file'>snippet source</a> | <a href='#snippet-capabilityPolicyInterface' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`Refuse` is the caller-wide rule. It returns null where the caller has the capability, and otherwise the reason the caller is shown. `RefuseRow`, for a targeted capability, is the per-row rule: an expression run in the database, which returns null for a row the caller has it for and the reason for each row it does not.
+`Refuse` is the caller-wide rule. It returns null where the caller has the capability, and otherwise the reason the caller is shown. A targeted capability's policy also implements `RefuseRow`, the per-row rule the interface's comments above describe. This one refuses every caller but an archivist, and then every archived or private board:
 
 <!-- snippet: targetedCapabilityPolicy -->
 <a id='snippet-targetedCapabilityPolicy'></a>
@@ -114,14 +123,14 @@ public sealed class PinPolicy :
 <sup><a href='/src/Scry.Tests/TestModel.cs#L329-L350' title='Snippet source file'>snippet source</a> | <a href='#snippet-targetedCapabilityPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The policy is resolved from the request's services where it was registered, and constructed otherwise. It is asked once per call, however many rows read it. `RefuseRow` is asked only where `Refuse` answered null: a caller refused outright is refused on every row, for that reason.
+The policy is resolved from the request's services where it was registered, and constructed otherwise. It is asked once per call, however many rows read it.
 
-Every reason in `RefuseRow` is held to the rules a [command's](commands.md#saying-why) are. It is made of string literals and values the policy worked out first, chosen between with `?:`, joined with `+`, or listed with `ScryReasons.List`. As a piece of a joined reason, it may also show a string member of the row: `"'" + _.Name + "' is archived."`. The server reads such a member the way a query reads it: allow-listed, under its [mask](masking.md), and recorded by the [disclosure audit](disclosure-audit.md). The condition that picks a reason may read any member a row condition may read. A reason that breaks the rules, such as one reading through a navigation, is refused whenever the policy is asked, and at startup where the server probes its policies (`ProbePoliciedNavigations`).
+Every reason in `RefuseRow` is held to the rules a [command's](command-policies.md#saying-why) are, which the interface's remarks above list. The server reads a row member that a reason shows the way a query reads it: allow-listed, under its [mask](masking.md), and recorded by the [disclosure audit](disclosure-audit.md). The condition that picks a reason may read any member a row condition may read. A reason that breaks the rules, such as one reading through a navigation, is refused whenever the policy is asked, and at startup where the server probes its policies (`ProbePoliciedNavigations`).
 
 
 ## Reading it
 
-An untargeted capability is read through the generated facade, beside the commands: `Query.Commands.CanViewArchive` and `Query.Commands.WhyNotViewArchive`, or `Client.Can("ViewArchive")` and `Client.WhyNot("ViewArchive")`. Both are read from the same capabilities response as the commands' are, so they behave the same way. Each is `false` (or `null`) until the server has answered, `Client.Ready` completes when it has, and `CapabilitiesChanged` is raised when either changes.
+An untargeted capability is read through the generated facade, beside the commands: `Query.Commands.CanViewArchive` and `Query.Commands.WhyNotViewArchive`, or `Client.Can("ViewArchive")` and `Client.WhyNot("ViewArchive")`. Both are read from the same capabilities response as the commands' are, so they behave the same way. Each is `false` (or `null`) until the server has answered, `Client.Ready` completes when it has, and `CapabilitiesChanged` is raised when either changes. The client asks again only after a command is refused with a `403` or as read-only, and when `Client.RefreshCapabilitiesAsync()` is called, so a screen that sends no command calls it to learn that a capability has moved.
 
 A targeted capability is read there too, as whether the caller has it at all, and its target's query model also gains `CanPin` and `WhyNotPin`, decided row by row:
 
@@ -152,25 +161,25 @@ In [TypeScript](typescript.md), `commands.can("viewArchive")` and `commands.whyN
 static ScryProcessor replaced = ScryProcessor.Create<TestContext>(
     options =>
     {
-        options.AddPocoSource<Holiday>(_ => Holiday.Seed());
+        options.AddPocoSource(Holiday.Seed());
         options.AddCapabilityPolicy<Pin, NoPinning>();
     });
 ```
 <sup><a href='/src/Scry.Tests/CapabilityTests.cs#L26-L33' title='Snippet source file'>snippet source</a> | <a href='#snippet-addCapabilityPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The policy has to implement `ICapabilityPolicy<TCapability>` for the capability it is registered for. A row policy for an untargeted capability, or for an entity other than the capability's target, refuses to start. So does a registration for a class that carries no `[Capability]`.
+The policy has to implement `ICapabilityPolicy<TCapability>` for the capability it is registered for. A targeted policy (`ICapabilityPolicy<TCapability, TEntity>`) for an untargeted capability, or one written for an entity other than the capability's target, refuses to start. So does a registration for a class that carries no `[Capability]`.
 
 
 ## Commands off
 
-A client sends a command to the server, but it never sends a capability. It only asks whether the caller has one. So capabilities work whether or not commands are turned on. A host that declares capabilities but leaves `MaxPendingCommands` at zero still maps `GET {pattern}/capabilities`, which returns only the capabilities, and leaves the command routes unmapped. Over [SignalR](live-queries.md#over-signalr-instead-of-http) the hub's capabilities method returns the same. For the same reason a [read-only server](commands.md#a-server-that-takes-no-commands) leaves capabilities as they are: the switch stops commands, and a capability is decided by its policy alone. If the action behind a capability writes data, its policy has to check the read-only switch itself.
+A client sends a command to the server, but it never sends a capability. It only asks whether the caller has one. So capabilities work whether or not commands are turned on. A host that declares capabilities but leaves `MaxPendingCommands` at zero still maps `GET {pattern}/capabilities`, which returns only the capabilities, and leaves the command routes unmapped. Over [SignalR](live-queries.md#over-signalr-instead-of-http) the hub's capabilities method returns the same. For the same reason a [read-only server](command-policies.md#a-server-that-takes-no-commands) leaves capabilities as they are: the switch stops commands, and a capability is decided by its policy alone. If the action behind a capability writes data, its policy has to check the read-only switch itself.
 
 
 ## What it changes
 
 - **The schema stamp.** Adding, removing or renaming a capability, or changing its target, changes the [stamp](schema-versioning.md), since a targeted one adds two members to its target's query model.
-- **Caching.** A targeted capability's rows depend on who asked, so its target is caller-dependent, and a host serving it with `QueryFreshness` must set `CacheScope`. See [Caching](caching.md).
+- **Caching.** A targeted capability's rows depend on who asked, so its target is caller-dependent, and a host serving it with `QueryFreshness` must set `CacheScope`. See [When `CacheScope` is required](caching.md#when-cachescope-is-required).
 - **Introspection.** The description lists each capability by name, with its target, so the [explorer](explorer.md) and the [TypeScript](typescript.md) generator see the same surface the C# generator does.
 
 

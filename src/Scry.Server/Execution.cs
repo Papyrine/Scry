@@ -33,6 +33,46 @@ static class Execution
     static async ValueTask<object?> RunTyped<T>(IAsyncQueryProvider provider, Expression call, Cancel cancel) =>
         await provider.ExecuteAsync<Task<T>>(call, cancel);
 
+    /// <summary>Reads every row of the query a call over <paramref name="query"/> describes.</summary>
+    public static object? ReadRows(IQueryable query, MethodCallExpression call)
+    {
+        var list = new List<object?>();
+        foreach (var row in QueryComposition.Compose(query, call))
+        {
+            list.Add(row);
+        }
+
+        return list;
+    }
+
+    /// <summary>The same, asynchronously where the provider can be.</summary>
+    public static ValueTask<object?> ReadRowsAsync(IQueryable query, MethodCallExpression call, Cancel cancel)
+    {
+        var rows = QueryComposition.Compose(query, call);
+        return readers.GetOrAdd(rows.ElementType, Reader)(rows, cancel);
+    }
+
+    // One closed reader per row type, since a provider enumerates asynchronously only as the typed
+    // sequence.
+    static ConcurrentDictionary<Type, Func<IQueryable, Cancel, ValueTask<object?>>> readers = new();
+
+    static Func<IQueryable, Cancel, ValueTask<object?>> Reader(Type row) =>
+        typeof(Execution)
+            .GetMethod(nameof(ReadTyped), BindingFlags.NonPublic | BindingFlags.Static)!
+            .MakeGenericMethod(row)
+            .CreateDelegate<Func<IQueryable, Cancel, ValueTask<object?>>>();
+
+    static async ValueTask<object?> ReadTyped<T>(IQueryable rows, Cancel cancel)
+    {
+        var list = new List<object?>();
+        foreach (var row in await ReadAsync((IQueryable<T>)rows, cancel))
+        {
+            list.Add(row);
+        }
+
+        return list;
+    }
+
     /// <summary>Reads every row, asynchronously where the provider can be.</summary>
     public static async ValueTask<List<T>> ReadAsync<T>(IQueryable<T> rows, Cancel cancel)
     {

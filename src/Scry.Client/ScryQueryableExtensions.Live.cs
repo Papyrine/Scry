@@ -5,7 +5,6 @@ namespace Scry.Linq;
 // private to it.
 public static partial class ScryQueryableExtensions
 {
-    // begin-snippet: liveTerminals
     /// <summary>
     /// The query's rows, now and again whenever they change. Each answer is the whole current result.
     /// </summary>
@@ -65,7 +64,6 @@ public static partial class ScryQueryableExtensions
     /// <summary>The only row matching <paramref name="predicate"/>, or default, now and again whenever that changes.</summary>
     public static ScryLiveQuery<T?> LiveSingleOrDefault<T>(this IQueryable<T> source, Expression<Func<T, bool>> predicate) =>
         LiveSingle(source, new SingleOp(OrDefault: true, Predicate(predicate)));
-    // end-snippet
 
     static ScryLiveQuery<TValue> LiveScalar<T, TValue>(IQueryable<T> source, QueryOp terminal) =>
         Open<T, TValue>(
@@ -94,7 +92,7 @@ public static partial class ScryQueryableExtensions
             response =>
             {
                 EnsureKind(response, ResultKind.Single);
-                if (response.Payload.ValueKind == JsonValueKind.Null)
+                if (!Picked(response, terminal))
                 {
                     return default;
                 }

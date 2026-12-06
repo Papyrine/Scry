@@ -6,7 +6,6 @@
 /// </summary>
 public sealed class ScryOptions(Type contextType)
 {
-    // begin-snippet: scryOptionsLimits
     /// <summary>Maximum number of rows a single query may request via <c>Take</c>. Default 1000.</summary>
     public int MaxPageSize { get; set; } = 1000;
 
@@ -148,7 +147,6 @@ public sealed class ScryOptions(Type contextType)
     /// </para>
     /// </remarks>
     public double? LimitWatchFraction { get; set; }
-    // end-snippet
 
     // begin-snippet: scryOptionsSubscriptions
     /// <summary>
@@ -214,17 +212,22 @@ public sealed class ScryOptions(Type contextType)
     /// </remarks>
     public TimeSpan? SubscriptionPollInterval { get; set; } = TimeSpan.FromSeconds(30);
 
-    /// <summary>How often an idle live query is sent a heartbeat. Default fifteen seconds.</summary>
+    /// <summary>
+    /// How often an idle live query over HTTP is sent a heartbeat. Default fifteen seconds. A hub
+    /// relies on SignalR's keep-alive instead.
+    /// </summary>
     public TimeSpan SubscriptionHeartbeat { get; set; } = TimeSpan.FromSeconds(15);
 
     /// <summary>
-    /// How long one live query's connection may last before the server ends it and the client asks
-    /// again. Default thirty minutes; null ends it only when the authentication ticket expires.
+    /// How long one live query may run before the server ends it and the client asks again. Default
+    /// thirty minutes; null ends it only when the authentication ticket expires.
     /// </summary>
     /// <remarks>
-    /// Authorization is decided once per request, and a live query is one request. Ending it is what
-    /// makes a caller prove who they are again — so this, or the ticket's expiry where that is sooner,
-    /// bounds how long a revoked caller keeps receiving answers.
+    /// Authorization is decided once per request, and a live query over HTTP is one request. Ending it
+    /// is what makes a caller prove who they are again — so this, or the ticket's expiry where that is
+    /// sooner, bounds how long a revoked caller keeps receiving answers. A hub ends a live query here
+    /// too, but asks again over the same connection, which is not authenticated again: over a hub,
+    /// the ticket's expiry alone is that bound.
     /// </remarks>
     public TimeSpan? SubscriptionLifetime { get; set; } = TimeSpan.FromMinutes(30);
 
@@ -299,7 +302,6 @@ public sealed class ScryOptions(Type contextType)
     public int MaxCommandBytes { get; set; } = 64 * 1024;
     // end-snippet
 
-    // begin-snippet: scryOptionsMcp
     /// <summary>
     /// What an AI agent may do over MCP, where Scry.Server.Mcp is mapped. Default
     /// <see cref="ScryMcpAccess.Off"/>, which maps no MCP route at all.
@@ -312,7 +314,6 @@ public sealed class ScryOptions(Type contextType)
     /// the limits and the audit.
     /// </remarks>
     public ScryMcpAccess Mcp { get; set; }
-    // end-snippet
 
     /// <summary>
     /// The disclosure audit's settings, or null — the default — where it is off. Set by
@@ -440,10 +441,12 @@ public sealed class ScryOptions(Type contextType)
     /// </summary>
     /// <remarks>
     /// Without it, two callers asking the same question share an <c>ETag</c> — and a cache that holds
-    /// one caller's rows will hand them to the next. A server with a row or attachment policy, or a
-    /// POCO source supplied by a factory, therefore has to set this before <see cref="QueryFreshness"/>
-    /// is honoured; <c>MapScry</c> refuses to start otherwise, since the alternative is a leak that
-    /// only shows up in production.
+    /// one caller's rows will hand them to the next. A server whose answers can depend on the caller
+    /// therefore has to set this before <see cref="QueryFreshness"/> is honoured: one with a row,
+    /// attachment or mask policy, a policy-decided capability member, a POCO source supplied by a
+    /// factory, or a policy deciding who may lift query filters (the full list is in
+    /// /docs/caching.md). <c>MapScry</c> refuses to start otherwise, since the alternative is a leak
+    /// that only shows up in production.
     /// </remarks>
     public Func<HttpContext, string?>? CacheScope { get; set; }
 
@@ -642,7 +645,8 @@ public sealed class ScryOptions(Type contextType)
     /// <summary>
     /// The most rows one caller may be allowed by a cached policy before a query is refused rather than
     /// run. Null for no limit. Every allowed key travels to the database with each query, so this is
-    /// what turns an allow-list that quietly grew unbounded into a message rather than a slow query.
+    /// what turns an allow-list that quietly grew unbounded into a failed query rather than a slow one.
+    /// The caller gets the ordinary 500; the message naming the policy and the count is the server's.
     /// </summary>
     public int? MaxCachedPolicyKeys { get; set; }
 

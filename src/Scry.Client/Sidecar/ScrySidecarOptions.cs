@@ -7,7 +7,6 @@ namespace Scry;
 /// </summary>
 public sealed class ScrySidecarOptions
 {
-    // begin-snippet: sidecarOptions
     /// <summary>
     /// Whether exchanges are captured and the panel responds to its shortcut. On by default —
     /// turn it off for builds where a query log over the wire traffic is unwanted.
@@ -72,7 +71,6 @@ public sealed class ScrySidecarOptions
     /// one when the fetch needs the app's handler pipeline (an auth header, say).
     /// </summary>
     public Func<IServiceProvider, HttpClient>? DownloadClient { get; set; }
-    // end-snippet
 
     /// <summary>Shows the toggle button to everyone. The default.</summary>
     public static ValueTask<bool> Always(IServiceProvider services) =>

@@ -174,14 +174,41 @@ public class ScryHub(ScryProcessor processor, ScryOptions options, IServiceProvi
     }
 
     /// <summary>
-    /// Answers one query, and again whenever its answer changes, until the client stops the stream or
-    /// the connection goes. Each item is a complete response; a failure is a closing marker.
+    /// Answers one query, and again whenever its answer changes, until the client stops the stream, the
+    /// connection goes, or the subscription reaches its lifetime. Each item is a complete response; a
+    /// failure is a closing marker.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// At <see cref="ScryOptions.SubscriptionLifetime"/> the stream ends, and the client asks
+    /// again over the same connection: a new invocation, with a new scope, so nothing a policy resolved
+    /// for the old one outlives it.
+    /// </para>
+    /// <para>
+    /// Who the caller is was decided once, when the connection was opened, and asking again over the
+    /// same connection does not decide it again. So when the ticket that opened the connection expires,
+    /// the connection is aborted rather than the stream ended, and the client has to connect afresh,
+    /// authenticated as any new connection is.
+    /// </para>
+    /// </remarks>
     public async IAsyncEnumerable<string> Subscribe(string request, [EnumeratorCancellation] Cancel cancel)
     {
         if (Parse(request, out var parsed) is { } malformed)
         {
             yield return malformed;
+            yield break;
+        }
+
+        var (due, expired) = Deadline();
+        if (Passed(due))
+        {
+            // Nothing is run for a caller whose ticket has already lapsed, nor asked again in a loop
+            // where the lifetime is zero: the client's own delay bounds what comes next.
+            if (expired)
+            {
+                Context.Abort();
+            }
+
             yield break;
         }
 
@@ -198,6 +225,17 @@ public class ScryHub(ScryProcessor processor, ScryOptions options, IServiceProvi
 
         var drifted = Drifted(parsed);
         string? failure = null;
+        var ended = false;
+        using var ending = CancelSource.CreateLinkedTokenSource(cancel);
+        if (due is { } at)
+        {
+            var wait = at - DateTimeOffset.UtcNow;
+            if (wait < longestTimer)
+            {
+                ending.CancelAfter(wait < TimeSpan.Zero ? TimeSpan.Zero : wait);
+            }
+        }
+
         await using var answers = processor
             .SubscribeBuffered(
                 parsed,
@@ -209,8 +247,8 @@ public class ScryHub(ScryProcessor processor, ScryOptions options, IServiceProvi
                 // so that one caller's subscriptions are one count whichever way they were opened.
                 // Recorded under the same name.
                 Caller,
-                cancel)
-            .GetAsyncEnumerator(cancel);
+                ending.Token)
+            .GetAsyncEnumerator(ending.Token);
         while (true)
         {
             try
@@ -221,9 +259,15 @@ public class ScryHub(ScryProcessor processor, ScryOptions options, IServiceProvi
                 }
             }
             catch (Exception exception)
-                when (!cancel.IsCancellationRequested)
+                when (!ending.IsCancellationRequested)
             {
                 failure = Failure(exception, drifted);
+            }
+            catch (Exception)
+                when (!cancel.IsCancellationRequested)
+            {
+                // The deadline, not the client: whatever the run was doing when it passed is abandoned.
+                ended = true;
             }
 
             if (failure is not null)
@@ -232,9 +276,47 @@ public class ScryHub(ScryProcessor processor, ScryOptions options, IServiceProvi
                 yield break;
             }
 
+            if (ended)
+            {
+                if (expired)
+                {
+                    Context.Abort();
+                }
+
+                yield break;
+            }
+
             yield return Encoding.UTF8.GetString(answers.Current.Json.Span);
         }
     }
+
+    // The longest wait a cancellation timer takes. A lifetime past it, about seven weeks, is one no
+    // connection is expected to see out, and is treated as none.
+    static TimeSpan longestTimer = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
+
+    /// <summary>
+    /// When this subscription has to end: the configured lifetime from now, or the expiry of the
+    /// ticket that authenticated the connection where that is sooner — as the HTTP endpoint decides it,
+    /// from the feature the authentication middleware left on the request that opened the connection.
+    /// </summary>
+    (DateTimeOffset? At, bool Expired) Deadline()
+    {
+        var lifetime = options.SubscriptionLifetime is { } span
+            ? DateTimeOffset.UtcNow + span
+            : (DateTimeOffset?)null;
+        var ticket = Context.GetHttpContext()?.Features.Get<IAuthenticateResultFeature>()?.AuthenticateResult?.Properties?.ExpiresUtc;
+        if (ticket is { } expires &&
+            (lifetime is null || expires < lifetime))
+        {
+            return (expires, true);
+        }
+
+        return (lifetime, false);
+    }
+
+    static bool Passed(DateTimeOffset? deadline) =>
+        deadline is { } due &&
+        DateTimeOffset.UtcNow >= due;
 
     /// <summary>
     /// Sends one command, answering with its receipts: the final one alone where it finished within the
@@ -407,6 +489,7 @@ public class ScryHub(ScryProcessor processor, ScryOptions options, IServiceProvi
     // Null when the request was read; otherwise what to answer instead.
     static string? Parse(string request, out QueryRequest parsed)
     {
+        var started = Stopwatch.GetTimestamp();
         try
         {
             parsed = ScryJson.DeserializeRequest(request);
@@ -414,6 +497,8 @@ public class ScryHub(ScryProcessor processor, ScryOptions options, IServiceProvi
         }
         catch (ScryWireException exception)
         {
+            // Never reaches the processor, so it is metered here, as the HTTP endpoint meters it.
+            QueryRecorder.Malformed(Stopwatch.GetElapsedTime(started));
             parsed = null!;
             return Failure(exception.Message, ScryErrorCode.WireFormat);
         }

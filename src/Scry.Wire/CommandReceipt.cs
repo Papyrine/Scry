@@ -9,7 +9,6 @@ namespace Scry;
 /// The optional members are init properties rather than positional ones: the writer omits them when
 /// null, and a positional member is one the reader requires.
 /// </remarks>
-// begin-snippet: wireCommandReceipt
 public sealed record CommandReceipt(int Version, Guid Id, CommandStatus Status)
 {
     /// <summary>Creates a receipt stamped with <see cref="CommandRequest.CurrentVersion"/>.</summary>
@@ -35,4 +34,3 @@ public sealed record CommandReceipt(int Version, Guid Id, CommandStatus Status)
     /// <summary>The server's schema stamp, as every response carries it.</summary>
     public string? Stamp { get; init; }
 }
-// end-snippet

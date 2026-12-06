@@ -5,13 +5,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
-  <!-- begin-snippet: modelProjectReferences -->
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
     <ProjectReference Include="..\..\src\Scry.Annotations\Scry.Annotations.csproj" />
   </ItemGroup>
-  <!-- end-snippet -->
   <!-- Packed only by samples/Sample.ModelPackageClient/pack-model.ps1, at the version it derives from this
        assembly's content. A property of this project's own, so the projects it references keep theirs. -->
   <PropertyGroup Condition="'$(SampleModelPackageVersion)' != ''">

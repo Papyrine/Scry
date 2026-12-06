@@ -35,10 +35,11 @@ sealed class ResponseSpill(HttpContext context, int threshold) :
 
     /// <summary>
     /// Grants or withholds permission to drain, from what the projection plan says before any row is
-    /// read. Withheld by default, so a path that never asks stays fully buffered.
+    /// read. Withheld by default, so a path that never asks stays fully buffered, and never granted
+    /// under a threshold of zero or less, which holds every response whole.
     /// </summary>
     public void AllowSpill(bool value) =>
-        allowed = value;
+        allowed = value && threshold > 0;
 
     /// <summary>
     /// Whether the envelope has reached the threshold, counting <paramref name="pending"/> — the bytes

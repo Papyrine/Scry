@@ -5,7 +5,6 @@ public static class ScrySignalRExtensions
 {
     extension(IEndpointRouteBuilder endpoints)
     {
-        // begin-snippet: mapScryHub
         /// <summary>
         /// Maps <see cref="ScryHub"/> at <paramref name="pattern"/>. Needs <c>AddScry</c> and
         /// <c>AddSignalR</c>, and may be mapped beside <c>MapScry</c> or instead of it.
@@ -24,6 +23,13 @@ public static class ScrySignalRExtensions
         /// <c>Origin</c>. One that authenticates by bearer token is not exposed, since a browser never
         /// attaches one on another site's behalf.
         /// </para>
+        /// <para>
+        /// A hub connection is authenticated once, when it is opened, so the hub is mapped to close a
+        /// connection when the ticket that opened it expires
+        /// (<c>HttpConnectionDispatcherOptions.CloseOnAuthenticationExpiration</c>). A client then
+        /// connects afresh, authenticated as any new connection is — what a held HTTP response gets by
+        /// ending at the same moment.
+        /// </para>
         /// </remarks>
         public HubEndpointConventionBuilder MapScryHub(string pattern) =>
             endpoints.MapScryHub<ScryHub>(pattern);
@@ -35,9 +41,8 @@ public static class ScrySignalRExtensions
             endpoints.ServiceProvider
                 .GetRequiredService<ScryProcessor>()
                 .EnsureReady(endpoints.ServiceProvider);
-            return endpoints.MapHub<THub>(pattern);
+            return endpoints.MapHub<THub>(pattern, _ => _.CloseOnAuthenticationExpiration = true);
         }
     }
 
-    // end-snippet
 }

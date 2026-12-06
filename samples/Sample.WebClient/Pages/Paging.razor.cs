@@ -25,7 +25,7 @@ public partial class Paging
         {
             // begin-snippet: clientPaging
             // Offset paging: Skip to the start of the page, then take one page of rows. The response is
-            // a ScryPage — the rows plus HasMore, which the UI uses to enable or disable the Next button.
+            // a ScryPage: the rows, and HasMore, which says whether another page follows.
             page = await Query.Employee
                 .OrderBy(_ => _.Name)
                 .Skip(pageIndex * pageSize)

@@ -467,8 +467,7 @@ public class Person
     [Attachment(ContentType = "image/png")]
     public byte[]? Photo { get; set; }
 
-    // The other half of the pair: an attachment declaring nothing, served as bytes and nothing said
-    // about them.
+    // No content type declared, so a fetch is served as application/octet-stream.
     [Attachment]
     public byte[]? Resume { get; set; }
 

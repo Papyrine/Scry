@@ -227,26 +227,7 @@ sealed class CachedRowPolicyAdapter<TEntity, TKey, TVersion>(
 
         var settling = registration.Settling<Unsettled>(scopeKey);
         var known = current.Watermark as TVersion?;
-
-        // The store says where it last forgot the scope: a Cleared past the one last seen here is a
-        // forgetting since, whatever the host pended or primed after it. A store that does not carry
-        // Cleared leaves it zero, and the scope's shape is then all there is to go on — nothing
-        // known, nothing allowed, nothing pending, and a generation that moved — which is also how a
-        // scope any store has evicted reads, since what is read then is one reserved afresh.
-        var forgotten = current.Cleared > settling.Cleared ||
-                        (known is null &&
-                         settling.Generation != current.Generation &&
-                         current.AllowedKeys.Count == 0 &&
-                         current.PendingKeys.Count == 0);
-        if (forgotten)
-        {
-            // A scope the host forgot is read whole again, and what was decided of it is gone with it.
-            // Rows it invalidated are pending instead, and are decided again by their keys.
-            settling.Clear();
-        }
-
-        settling.Cleared = current.Cleared;
-        settling.Generation = current.Generation;
+        CatchUp(settling, current);
 
         var now = Stopwatch.GetTimestamp();
         var pending = current.PendingKeys.Count > 0
@@ -259,11 +240,14 @@ sealed class CachedRowPolicyAdapter<TEntity, TKey, TVersion>(
             var rowKey = readKey(row);
 
             // Rows above the watermark are read again until it passes them; one already decided at the
-            // version it still has is not decided again, unless the host has asked for it to be.
+            // version it still has is not decided again, unless the host has asked for it to be. Seen
+            // all the same: a primed row was decided without being read here, and the watermark can
+            // only pass a version a read has seen.
             if (settling.Decided.TryGetValue(rowKey, out var decided) &&
                 Comparer<TVersion>.Default.Compare(decided, read) == 0 &&
                 pending?.Contains(rowKey) != true)
             {
+                settling.Seen.TryAdd(read, now);
                 continue;
             }
 
@@ -292,6 +276,35 @@ sealed class CachedRowPolicyAdapter<TEntity, TKey, TVersion>(
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Brings what this node knows of a scope up to the store's state: emptied where the store has
+    /// forgotten the scope since this node last wrote it, then marked with the state now read.
+    /// </summary>
+    /// <remarks>
+    /// The store says where it last forgot the scope: a Cleared past the one last seen here is a
+    /// forgetting since, whatever the host pended or primed after it. A store that does not carry
+    /// Cleared leaves it zero, and the scope's shape is then all there is to go on — nothing known,
+    /// nothing allowed, nothing pending, and a generation that moved — which is also how a scope any
+    /// store has evicted reads, since what is read then is one reserved afresh.
+    /// </remarks>
+    static void CatchUp(Unsettled settling, CachedPolicyScope current)
+    {
+        var forgotten = current.Cleared > settling.Cleared ||
+                        (current.Watermark is null &&
+                         settling.Generation != current.Generation &&
+                         current.AllowedKeys.Count == 0 &&
+                         current.PendingKeys.Count == 0);
+        if (forgotten)
+        {
+            // A scope the host forgot is read whole again, and what was decided of it is gone with it.
+            // Rows it invalidated are pending instead, and are decided again by their keys.
+            settling.Clear();
+        }
+
+        settling.Cleared = current.Cleared;
+        settling.Generation = current.Generation;
     }
 
     // The highest version seen at least the settle window ago, which every writer that took a lower
@@ -369,16 +382,28 @@ sealed class CachedRowPolicyAdapter<TEntity, TKey, TVersion>(
             gate.Wait();
             try
             {
-                // No watermark and nothing resolved: these are rows the caller chose rather than every row
-                // up to a version, so neither claim would be true of anything but them. Applied under the
-                // generation read first, so a scope the host forgets meanwhile is not re-seeded with them.
-                var generation = (registration.Store.Get(registration.Name, scopeKey) ?? Reserve(scopeKey)).Generation;
+                var current = registration.Store.Get(registration.Name, scopeKey) ?? Reserve(scopeKey);
+
+                // Each row is recorded as decided at the version it has, as a refresh records what it
+                // decides, so the next read finds it answered and decides it only if it has changed
+                // since. Not as seen: the watermark may only pass a version a read of every row above
+                // it has seen, and these rows are the caller's choice rather than such a read.
+                var settling = registration.Settling<Unsettled>(scopeKey);
+                CatchUp(settling, current);
+                foreach (var row in primed)
+                {
+                    settling.Decided[readKey(row)] = readVersion(row);
+                }
+
+                // No watermark and nothing resolved, for the same reason. Applied under the generation
+                // read first, so a scope the host forgets meanwhile is not re-seeded with them; the
+                // next refresh then finds it forgotten, and forgets these records with it.
                 registration.Store.Apply(
                     registration.Name,
                     scopeKey,
                     new(Decide(policy, primed, scopeKey, context), Watermark: null, Resolved: [])
                     {
-                        Generation = generation
+                        Generation = current.Generation
                     });
             }
             finally

@@ -97,6 +97,28 @@ public class ResponseSpillTests
         await Assert.That(spill.ShouldDrain(0)).IsFalse();
     }
 
+    // Zero is the setting that holds every response whole, so it withholds the permission a path asks for.
+    [Test]
+    public async Task NeverDrainsUnderAThresholdOfZero()
+    {
+        var (context, body) = Context();
+        using var spill = new ResponseSpill(context, 0);
+        spill.AllowSpill(true);
+
+        Fill(spill.Output, 500);
+        var reached = spill.ShouldDrain(0);
+        await spill.DrainAsync();
+        await spill.CompleteAsync();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(reached).IsFalse();
+            await Assert.That(spill.Committed).IsFalse();
+            await Assert.That(context.Response.ContentLength).IsEqualTo(500);
+            await Assert.That(body.Length).IsEqualTo(500);
+        }
+    }
+
     [Test]
     public async Task CountsWhatTheJsonWriterIsStillHoldingTowardsTheThreshold()
     {

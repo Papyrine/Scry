@@ -31,6 +31,12 @@ function read(label: string): Promise<unknown> {
 for (const shape of answered) {
   test(`reads ${shape.csharp}`, async () => {
     answer = shape.response;
+    // A single over many rows is answered, with neither row, and the terminal throws as LINQ's does.
+    if (JSON.parse(shape.response).multiple === true) {
+      await assert.rejects(cases[shape.csharp]!(), /more than one element/);
+      return;
+    }
+
     await cases[shape.csharp]!();
   });
 }

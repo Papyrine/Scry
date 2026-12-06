@@ -104,6 +104,8 @@ export type Perks = (typeof Perks)[number];
 export const Priority = [
   "Low",
   "High",
+  "Critical",
+  "Urgent",
 ] as const;
 export type Priority = (typeof Priority)[number];
 
@@ -2858,11 +2860,15 @@ export const schema = {
     "Priority": {
       "values": [
         "Low",
-        "High"
+        "High",
+        "Critical",
+        "Urgent"
       ],
       "constants": [
         "0",
-        "1"
+        "1",
+        "-1",
+        "-1"
       ],
       "flags": false,
       "underlying": "int"

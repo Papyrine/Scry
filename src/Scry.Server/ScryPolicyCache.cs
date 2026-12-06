@@ -70,9 +70,10 @@ public sealed class ScryPolicyCache
     /// </summary>
     /// <remarks>
     /// The watermark does not move: these are rows chosen by the caller rather than every row up to a
-    /// version, so moving it would mark rows nobody has decided as already answered. They are decided
-    /// once more by the next read that passes their version, which costs one decision and keeps the
-    /// watermark meaning exactly one thing.
+    /// version, so moving it would mark rows nobody has decided as already answered. Instead each row
+    /// is remembered as decided at the version it has, and the next read decides it again only where
+    /// it has changed since. That memory is this node's: on a server of several nodes sharing a store,
+    /// another node's next read decides the rows once more.
     /// </remarks>
     public void Prime<TEntity>(string scopeKey, IEnumerable<TEntity> rows, ScryPolicyContext context)
         where TEntity : class =>

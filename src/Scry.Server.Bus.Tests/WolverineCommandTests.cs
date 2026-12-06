@@ -17,19 +17,23 @@ public class WolverineCommandTests
     // first message, one host at a time, so five hosts sending at once each waited out all five compiles.
     static IHost host = null!;
     static IHost pendingHost = null!;
+    static IHost noReplyHost = null!;
 
     [Before(Class)]
     public static async Task StartHosts()
     {
         host = await Start();
         pendingHost = await Start(window: TimeSpan.Zero);
+        noReplyHost = await Start(noReply: true);
     }
 
     [After(Class)]
     public static async Task StopHosts()
     {
+        await noReplyHost.StopAsync();
         await pendingHost.StopAsync();
         await host.StopAsync();
+        noReplyHost.Dispose();
         pendingHost.Dispose();
         host.Dispose();
     }
@@ -85,6 +89,33 @@ public class WolverineCommandTests
         }
     }
 
+    // A transport that carries no reply address: the completion is published, for the application's
+    // routing to carry back, rather than sent to a sender Wolverine cannot name.
+    [Test]
+    public async Task WithoutAReplyAddressTheCompletionIsPublished()
+    {
+        var receipts = await ScryServer.Send(noReplyHost.Services, "ShipParcel", new {label = "wolverine-no-reply"});
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(ShipParcelWolverineHandler.ReplyUriOf("wolverine-no-reply")).IsNull();
+            await Assert.That(receipts.Select(_ => _.Status)).IsEquivalentTo([CommandStatus.Completed], CollectionOrdering.Matching);
+        }
+    }
+
+    [Test]
+    public async Task WithoutAReplyAddressTheFailureIsPublished()
+    {
+        var receipts = await ScryServer.Send(noReplyHost.Services, "ShipParcel", new {label = "wolverine-no-reply-failing", fail = true});
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(ShipParcelWolverineHandler.ReplyUriOf("wolverine-no-reply-failing")).IsNull();
+            await Assert.That(receipts.Last().Status).IsEqualTo(CommandStatus.Failed);
+            await Assert.That(receipts.Last().Error).IsEqualTo("Command execution failed.");
+        }
+    }
+
     [Test]
     public async Task TheAdapterClaimsOnlyWhatItWasTold()
     {
@@ -107,7 +138,7 @@ public class WolverineCommandTests
         await Assert.That(exception.Message).Contains("claimed by");
     }
 
-    static async Task<IHost> Start(TimeSpan? window = null, bool second = false)
+    static async Task<IHost> Start(TimeSpan? window = null, bool second = false, bool noReply = false)
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Logging.ClearProviders();
@@ -122,6 +153,12 @@ public class WolverineCommandTests
                 _.AddScryCommandCompletions();
                 _.UseScryCommands();
                 _.Policies.OnAnyException().MoveToErrorQueue().AndScryFailure();
+                if (noReply)
+                {
+                    // Wolverine fills in the reply address after any outgoing rule, so it is taken off
+                    // on arrival instead: a transport that carries none, as the handler sees it.
+                    _.Policies.AddMiddleware(typeof(DropReplyAddress), chain => chain.MessageType == typeof(ShipParcel));
+                }
             });
         var host = builder.Build();
         await host.StartAsync();
@@ -129,11 +166,24 @@ public class WolverineCommandTests
     }
 }
 
+public static class DropReplyAddress
+{
+    public static void Before(Envelope envelope) =>
+        envelope.ReplyUri = null;
+}
+
 public static class ShipParcelWolverineHandler
 {
+    static ConcurrentDictionary<string, Uri?> replies = new();
+
+    // Where each message said its response was to go, by its label.
+    public static Uri? ReplyUriOf(string label) =>
+        replies[label];
+
     public static void Handle(ShipParcel message, Envelope envelope)
     {
         Seen.Add(message.Label, envelope.Headers.GetValueOrDefault(ScryCommandHeaders.CommandId), envelope.Headers.GetValueOrDefault(ScryCommandHeaders.Caller));
+        replies[message.Label] = envelope.ReplyUri;
         if (message.Fail)
         {
             throw new InvalidOperationException("The parcel could not be shipped.");

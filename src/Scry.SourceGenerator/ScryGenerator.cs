@@ -111,7 +111,7 @@ public class ScryGenerator :
     static DiagnosticDescriptor conflictingOptIn = new(
         "SCRY008",
         "A type opts in more than once",
-        "{0}. A type opts in as exactly one of [Queryable], [QueryableView], [QueryablePoco], [QueryableComplex], or [Command].",
+        "{0}. A type opts in as exactly one of [Queryable], [QueryableView], [QueryablePoco], [QueryableComplex], [Command], or [Capability].",
         "Scry",
         DiagnosticSeverity.Error,
         true);
@@ -132,26 +132,36 @@ public class ScryGenerator :
         DiagnosticSeverity.Error,
         true);
 
-    // The command diagnostics carry their whole message: the reader composes it, since only the reader
-    // knows which of a rule's several failures it met.
+    // The command and capability diagnostics carry their whole message: the reader composes it, since
+    // only the reader knows which of a rule's several failures it met. Each is a field of its own, as
+    // every other rule is, because release tracking finds a rule by its descriptor's field.
+    static DiagnosticDescriptor commandTargetNotEntity = new("SCRY009", "A command's target is not a queryable entity", "{0}", "Scry", DiagnosticSeverity.Error, true);
+    static DiagnosticDescriptor commandKeyNotBound = new("SCRY010", "A command's key is not bound", "{0}", "Scry", DiagnosticSeverity.Error, true);
+    static DiagnosticDescriptor generatedNameTwice = new("SCRY011", "A generated name is used twice", "{0}", "Scry", DiagnosticSeverity.Error, true);
+    static DiagnosticDescriptor invalidCommandName = new("SCRY012", "Scry command name cannot be a C# member name", "{0}", "Scry", DiagnosticSeverity.Error, true);
+    static DiagnosticDescriptor ignoredCommandProperty = new("SCRY013", "[QueryIgnore] on a command property", "{0}", "Scry", DiagnosticSeverity.Error, true);
+    static DiagnosticDescriptor uncarriableCommandProperty = new("SCRY014", "A command property is not a type a command can carry", "{0}", "Scry", DiagnosticSeverity.Error, true);
+    static DiagnosticDescriptor invalidCommandResult = new("SCRY015", "A command's result is not a class a result can be", "{0}", "Scry", DiagnosticSeverity.Error, true);
+    static DiagnosticDescriptor capabilityCollision = new("SCRY016", "A capability collides with a member of its target", "{0}", "Scry", DiagnosticSeverity.Error, true);
+    static DiagnosticDescriptor commandNotConcrete = new("SCRY017", "A command is not a concrete class", "{0}", "Scry", DiagnosticSeverity.Error, true);
+    static DiagnosticDescriptor capabilityTargetNotEntity = new("SCRY020", "A capability's target is not a queryable entity", "{0}", "Scry", DiagnosticSeverity.Error, true);
+    static DiagnosticDescriptor invalidCapabilityName = new("SCRY021", "Scry capability name cannot be a C# member name", "{0}", "Scry", DiagnosticSeverity.Error, true);
+
     static Dictionary<string, DiagnosticDescriptor> commandProblems = new[]
         {
-            Problem("SCRY009", "A command's target is not a queryable entity"),
-            Problem("SCRY010", "A command's key is not bound"),
-            Problem("SCRY011", "A generated name is used twice"),
-            Problem("SCRY012", "Scry command name cannot be a C# member name"),
-            Problem("SCRY013", "[QueryIgnore] on a command property"),
-            Problem("SCRY014", "A command property is not a type a command can carry"),
-            Problem("SCRY015", "A command's result is not a class a result can be"),
-            Problem("SCRY016", "A capability collides with a member of its target"),
-            Problem("SCRY017", "A command is not a concrete class"),
-            Problem("SCRY020", "A capability's target is not a queryable entity"),
-            Problem("SCRY021", "Scry capability name cannot be a C# member name")
+            commandTargetNotEntity,
+            commandKeyNotBound,
+            generatedNameTwice,
+            invalidCommandName,
+            ignoredCommandProperty,
+            uncarriableCommandProperty,
+            invalidCommandResult,
+            capabilityCollision,
+            commandNotConcrete,
+            capabilityTargetNotEntity,
+            invalidCapabilityName
         }
         .ToDictionary(_ => _.Id, StringComparer.Ordinal);
-
-    static DiagnosticDescriptor Problem(string id, string title) =>
-        new(id, title, "{0}", "Scry", DiagnosticSeverity.Error, true);
 
     static void Emit(SourceProductionContext context, ModelExtract extract)
     {

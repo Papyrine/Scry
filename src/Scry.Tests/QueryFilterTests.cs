@@ -30,7 +30,7 @@ public class QueryFilterTests
     static ScryProcessor liftingAll = ScryProcessor.Create<TestContext>(
         options =>
         {
-            options.AddPocoSource<Holiday>(_ => Holiday.Seed());
+            options.AddPocoSource(Holiday.Seed());
             options.AllowIgnoringQueryFilters();
         });
     // end-snippet
@@ -39,7 +39,7 @@ public class QueryFilterTests
     static ScryProcessor liftingArchive = ScryProcessor.Create<TestContext>(
         options =>
         {
-            options.AddPocoSource<Holiday>(_ => Holiday.Seed());
+            options.AddPocoSource(Holiday.Seed());
             options.AllowIgnoringQueryFilters<ArchivistPolicy>("Archive");
         });
     // end-snippet

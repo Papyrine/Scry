@@ -81,9 +81,11 @@ public sealed class LiveTransport :
         hub = new(client);
         // end-snippet
 
+        // begin-snippet: sidecarObserve
         // A hub carries its live queries on one socket that never reaches the sidecar's HTTP
         // handler, so this client is handed to the panel directly or they would not be listed.
         sidecar.Observe(client);
+        // end-snippet
     }
 
     public ValueTask DisposeAsync()

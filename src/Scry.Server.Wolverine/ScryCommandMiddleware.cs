@@ -25,15 +25,17 @@ public static class ScryCommandMiddleware
         results.TryGetValue(envelope, out var answer);
         results.Remove(envelope);
         return Respond(
-            context,
-            envelope,
-            new()
-            {
-                Id = id,
-                Succeeded = true,
-                Result = answer?.Json,
-                Rows = answer?.Rows
-            });
+                context,
+                envelope,
+                new()
+                {
+                    Id = id,
+                    Succeeded = true,
+                    Result = answer?.Json,
+                    Rows = answer?.Rows
+                },
+                context.RespondToSenderAsync)
+            .AsTask();
     }
 
     internal static void SetResult(Envelope envelope, string json, string? rows = null) =>
@@ -54,13 +56,16 @@ public static class ScryCommandMiddleware
 
         // The fixed text: what failed is in the error queue, with the exception that failed it, and a
         // caller is owed the fact rather than the stack.
-        await lifecycle.RespondToSenderAsync(
-            new WolverineCommandCompleted
+        await Respond(
+            lifecycle,
+            envelope,
+            new()
             {
                 Id = id,
                 Succeeded = false,
                 Error = "Command execution failed."
-            });
+            },
+            lifecycle.RespondToSenderAsync);
         await lifecycle.FlushOutgoingMessagesAsync();
     }
 
@@ -73,14 +78,10 @@ public static class ScryCommandMiddleware
     }
 
     // Back to the node that sent it, where the transport says who that was; published where it does
-    // not, for whatever the application routes completions to.
-    static Task Respond(IMessageContext context, Envelope envelope, WolverineCommandCompleted completion)
-    {
-        if (envelope.ReplyUri is null)
-        {
-            return context.PublishAsync(completion).AsTask();
-        }
-
-        return context.RespondToSenderAsync(completion).AsTask();
-    }
+    // not, for whatever the application routes completions to. Wolverine refuses to respond to a sender
+    // it has no address for, so both ways a command ends go through here.
+    static ValueTask Respond(IMessageBus bus, Envelope envelope, WolverineCommandCompleted completion, Func<object, ValueTask> toSender) =>
+        envelope.ReplyUri is null
+            ? bus.PublishAsync(completion)
+            : toSender(completion);
 }

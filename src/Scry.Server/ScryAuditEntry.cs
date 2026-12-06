@@ -16,7 +16,6 @@ namespace Scry;
 /// <param name="Duration">
 /// Validation through completion. For a stream this spans the whole read, not just query start-up.
 /// </param>
-// begin-snippet: auditEntry
 public sealed record ScryAuditEntry(
     QueryRequest? Request,
     ScryQueryOutcome Outcome,
@@ -122,4 +121,3 @@ public sealed record ScryAuditEntry(
     /// </summary>
     public Guid? Disclosure { get; init; }
 }
-// end-snippet

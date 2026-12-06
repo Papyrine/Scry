@@ -1098,6 +1098,11 @@ class Query {
       throw new ScryWireError(`The server answered a ${kind} query with ${JSON.stringify(envelope["kind"])}.`);
     }
 
+    // A single that matched more than one row, in either form: the server sends neither row.
+    if (envelope["multiple"] === true) {
+      throw new Error("The sequence contains more than one element.");
+    }
+
     const stamp = envelope["stamp"];
     if (typeof stamp === "string") {
       client.observe(stamp);

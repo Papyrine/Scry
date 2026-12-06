@@ -2027,11 +2027,15 @@
       Name: Priority,
       Values: [
         Low,
-        High
+        High,
+        Critical,
+        Urgent
       ],
       Constants: [
         0,
-        1
+        1,
+        -1,
+        -1
       ],
       IsFlags: false,
       Underlying: int
@@ -2225,5 +2229,5 @@
   QueryEndpoint: /api/query,
   QueryUrlLimit: 4096,
   SqlPreview: false,
-  SchemaStamp: kzvmbIHB4sMmmIMC
+  SchemaStamp: zAKMy-WGGp2kN0GG
 }

@@ -6,7 +6,8 @@ A model is often shipped as a NuGet package. One team owns the entities and thei
 flowchart LR
     M[Model project] -- pack --> P[Model package]
     P -- "ordinary reference" --> S["Server<br/>compiles against the model<br/>and runs it"]
-    P -- "ExcludeAssets=all" --> G["Source generator<br/>reads the DLL by path"]
+    P -- "restore<br/>ExcludeAssets=all" --> F["Package folder in the NuGet cache<br/>$(PkgSample_Model)"]
+    F -- "ScryModelDll" --> G["Source generator<br/>reads the DLL by path"]
     G -- "Scry.Generated" --> C["Client<br/>compiles against the<br/>generated types only"]
 ```
 
@@ -40,7 +41,7 @@ Each part of the reference does one job:
 - **`GeneratePathProperty="true"`**: restore defines `$(Pkg…)` as the package's folder in the NuGet cache. The property is named after the package, with each `.` replaced by `_`. Restore writes it to `obj/*.nuget.g.props`, which loads before the project body, so `ScryModelDll` can be built from it.
 - **`lib\net11.0`** is the framework the *model* targets (the build the server runs), not the client's framework.
 
-No project reference for build ordering is needed, because restore puts the DLL in place before anything builds. The generator reads the model again whenever the DLL's content changes ([Why the stamp](source-generator.md#why-the-stamp)), and a package's content changes only with its version.
+No project reference for build ordering is needed, because restore puts the DLL in place before anything builds. The generator reads the model again whenever the DLL's content changes ([Why the DLL is hashed](source-generator.md#why-the-dll-is-hashed)), and a package's content changes only with its version.
 
 With the `Scry.Client` package, that is the whole client setup. The sample also writes out the generator wiring, but only because it references `Scry.Client` as a project ([Project references instead of the package](source-generator.md#project-references-instead-of-the-package)).
 
@@ -70,7 +71,7 @@ A client is generated from one assembly, the DLL that `ScryModelDll` names. At s
 
 - **Every opted-in type, and the bases its members come from.** A base class the model declares is read whether or not it opted in, including generic ones: `Order : Entity<int>` exposes `Entity`'s `Id` as an `int`. A base class in another package is not read, so a member inherited from one is refused until it is hidden or declared in the model ([Inheritance](annotations.md#inheritance)).
 - **Every enum an exposed member uses, and every class a command returns as its result.**
-- **Every attribute an override needs.** A member that overrides one declared in another assembly must repeat any `[QueryIgnore]`, `[Sensitive]`, `[Attachment]`, `[QueryableCollection]`, `[Key]`, `[Masked]` or `[CommandIgnore]` that the original declaration carries.
+- **Every attribute an override needs.** A member that overrides one declared in another assembly must repeat each attribute that declaration carries from the list in [Inheritance](annotations.md#inheritance).
 
 `Scry.Annotations` targets `net11.0`, so a package that references it does too.
 

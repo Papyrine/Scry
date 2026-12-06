@@ -501,7 +501,7 @@ public partial class ScrySidecar :
             return null;
         }
 
-        return $"{route}/#q={QueryUrl.Encode(Encoding.UTF8.GetBytes(code))}";
+        return $"{route.TrimEnd('/')}/#q={QueryUrl.Encode(Encoding.UTF8.GetBytes(code))}";
     }
 
     /// <summary>

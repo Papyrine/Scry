@@ -226,11 +226,12 @@ public sealed partial class ScryProcessor
     }
 
     /// <summary>
-    /// Confirms every policy the schema will apply — row, attachment, and cached — can be built from
-    /// <paramref name="services"/> or from a parameterless constructor, throwing a directed error
-    /// otherwise. A policy is otherwise constructed on the first request that reaches its source,
-    /// where one DI cannot supply and reflection cannot construct is a 500 on every query of that
-    /// source after a startup that passed. Called once by <c>MapScry</c>; safe for any host.
+    /// Confirms every policy the schema will apply — row, attachment, cached, mask, query-filter,
+    /// read-only, command, validator and capability — can be built from <paramref name="services"/>
+    /// or from a parameterless constructor, throwing a directed error otherwise. A policy is otherwise
+    /// constructed on the first request that needs it, where one DI cannot supply and reflection cannot
+    /// construct is a 500 on every such request after a startup that passed. Called once by
+    /// <c>MapScry</c>; safe for any host.
     /// </summary>
     public void EnsurePoliciesResolvable(IServiceProvider services)
     {
@@ -253,6 +254,11 @@ public sealed partial class ScryProcessor
         foreach (var registration in schema.CachedPolicies)
         {
             EnsureResolvable(services, registration.Policy, "Cached row policy", registration.Entity.Name);
+        }
+
+        foreach (var (member, policy) in schema.MaskPolicies)
+        {
+            EnsureResolvable(services, policy, "Mask policy", member);
         }
 
         if (options.QueryFilters is {Policy: { } liftPolicy})

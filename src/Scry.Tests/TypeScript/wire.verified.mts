@@ -76,6 +76,10 @@ export const ScryStream = {
   Error: "error",
 } as const;
 
+export const ScryWireException = {
+  MaxMessageLength: 1024,
+} as const;
+
 export const WireFormat = {
   Version: 2,
   SchemaStampHeader: "Scry-Schema-Stamp",
@@ -743,6 +747,7 @@ export interface QueryResponse {
   payload: unknown;
   stamp?: string;
   enumAliases?: EnumAlias[];
+  multiple?: boolean;
 }
 
 export interface ReverseOp {

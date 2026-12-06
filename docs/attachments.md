@@ -50,10 +50,26 @@ public class Contract
     public byte[]? Document { get; set; }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L802-L815' title='Snippet source file'>snippet source</a> | <a href='#snippet-attachmentMember' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L808-L821' title='Snippet source file'>snippet source</a> | <a href='#snippet-attachmentMember' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The check that authorizes it:
+
+## The policy
+
+An attachment is the one thing a [row policy](policies.md) cannot cover, because its value is fetched by row key rather than returned by a query. So every attachment needs a check of its own, which decides whether the caller may fetch it:
+
+<!-- snippet: attachmentPolicyInterface -->
+<a id='snippet-attachmentPolicyInterface'></a>
+```cs
+public interface IAttachmentPolicy<T>
+{
+    bool Authorize(ScryAttachmentContext context);
+}
+```
+<sup><a href='/src/Scry.Server/IAttachmentPolicy.cs#L15-L20' title='Snippet source file'>snippet source</a> | <a href='#snippet-attachmentPolicyInterface' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+This one refuses one seeded row:
 
 <!-- snippet: attachmentPolicy -->
 <a id='snippet-attachmentPolicy'></a>
@@ -68,17 +84,43 @@ public sealed class UnsealedContractsPolicy :
         context.KeyValues is not [SealedId];
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1138-L1148' title='Snippet source file'>snippet source</a> | <a href='#snippet-attachmentPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1144-L1154' title='Snippet source file'>snippet source</a> | <a href='#snippet-attachmentPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The policy is registered by the attribute above, or in code:
+The policy is registered by the `[AttachmentWith<TPolicy>]` attribute on the model above, or in code:
 
 ```cs
 builder.Services.AddScry<SampleContext>(
     _ => _.AddAttachmentPolicy<Contract, UnsealedContractsPolicy>());
 ```
 
-If a source exposes an attachment with neither, the server **refuses to start**. The endpoint is addressed by row key, so without a policy it would hand out the attachment of any row whose key can be guessed. The query endpoint has a default-deny allow-list between the caller and the data, but the attachment endpoint has nothing else to refuse the request.
+Where a type has both, the one registered in code wins. If a source exposes an attachment with neither, the server **refuses to start**. The endpoint is addressed by row key, so without a policy it would hand out the attachment of any row whose key can be guessed. The query endpoint has a default-deny allow-list between the caller and the data, but the attachment endpoint has nothing else to refuse the request.
+
+A policy is inherited down the base chain exactly as a row policy is, so a subclass cannot drop the check its base carries.
+
+`Authorize` is handed a `ScryAttachmentContext`:
+
+| Member | Holds |
+| --- | --- |
+| `Services` | The request-scoped service provider, for the current user or tenant. |
+| `Db` | The active `DbContext`. |
+| `Member` | The attachment member being fetched, as the schema names it. |
+| `KeyValues` | The key the caller asked for, parsed into the key members' own types and ordered by member name. The row has not been read at this point and may not exist. A decision that needs the row itself reads it through `Db`. |
+| `RequestHeaders` | The headers the caller sent. The client chooses them, so they are hint data, never an authorization input. |
+| `ResponseHeaders` | The headers of the response being built. A write here reaches the client whatever the status, a `404` included, so a header written only when refusing tells a refusal apart from a missing row. |
+| `ContentType` | What this fetch is served as. It starts as the member's declared type, and assigning it overrides that for this fetch alone; see [Content type](#content-type). |
+
+### How it differs from a row policy
+
+| | Row policy | Attachment policy |
+| --- | --- | --- |
+| Shape | Narrows an `IQueryable<T>` | Returns yes or no |
+| How many apply | Every one in the chain, all narrowing | Exactly one: the nearest declaration |
+| Optional | Yes | No |
+
+Only one applies, rather than a chain, because the check is a decision, not a filter. Composing several would only raise the question of what a disagreement means.
+
+**Both still apply.** The fetch looks up its row through the policy-filtered source, so an attachment cannot be fetched from a row that a query could not have returned. The attachment check narrows what is already authorized, as a client filter does. A refusal by either returns the same `404` as a row that does not exist; see [Security](#security). [Which mechanism](policies.md#which-mechanism) compares it with the other kinds of policy.
 
 
 ## Querying
@@ -128,9 +170,11 @@ static async Task<string?> FaceAsync(ScryAttachment photo)
 <sup><a href='/samples/Sample.WebClient/Pages/Index.razor.cs#L166-L186' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientAttachmentOpen' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`OpenAsync` returns a `Stream`, or **null** when the stored value is null. The caller owns the stream and must dispose it. The response stays open until then, so a large value is streamed rather than loaded into memory all at once.
+`OpenAsync` returns a `Stream`, or **null** when the stored value is null. The caller owns the stream and must dispose it. The response stays open until then, so the client streams a large value rather than loading it into memory all at once. The server does not: it reads the whole value from the database before sending it, so each fetch holds one value in the server's memory.
 
 A handle contains only the source name, the member name, and the row's key, so it stays usable after the response it came from. A handle can be kept and opened much later. That grants no extra access, because every fetch is authorized again.
+
+The TypeScript client opens a handle with `open()`; see [Binary members and attachments](typescript.md#binary-members-and-attachments).
 
 
 ## Projections must carry the key
@@ -248,11 +292,11 @@ When the [query explorer](explorer.md#working-with-a-query) can identify a resul
 
 ## Observability
 
-An attachment fetch is audited like a query. Its [`ScryAuditEntry`](observability.md#the-audit-hook) has `Attachment` set instead of `Request`, and `Rows` is 1 when the value was returned and 0 when it was withheld. So a series of withheld fetches is visible, without recording which of the three refusals each one was. The activity is named `scry.attachment {source}`, and the duration histogram tags it `scry.result_kind: attachment`.
+An attachment fetch is audited like a query. Its [`ScryAuditEntry`](observability.md#the-audit-hook) has `Attachment` set instead of `Request`. A refused, absent or hidden row is still a successful outcome, with `Rows` of 0; a readable row has `Rows` of 1, whether its value was returned (`200`) or null (`204`). Nothing records which of the three refusals a withheld fetch was. The activity is named `scry.attachment {source}`, and both histograms tag it `scry.result_kind: attachment`.
 
-That is the signal worth alerting on. The attachment endpoint is addressed by row key, so a client trying key after key shows up as a series of `404`s.
+A client trying key after key is the signal worth alerting on, and it never shows as a failure, since every fetch it makes is a `success`. Each withheld fetch has `Rows` of 0 on its audit entry and `scry.rows` of 0 on its activity. The metrics' buckets cannot separate them: the first bucket of `scry.server.query.rows` runs up to 1, so it holds withheld and served fetches alike. The histogram's count minus its sum, under `scry.result_kind: attachment`, is the number withheld. Over HTTP, ASP.NET Core's own `http.server.request.duration` metric also counts the `404`s on the attachment route.
 
-When the [disclosure audit](disclosure-audit.md) is on, it records each fetch that returned a value: the row, the member, the content type, the length and a digest. The bytes themselves are kept only if the host asks for binary content to be kept.
+When the [disclosure audit](disclosure-audit.md) is on, it records each fetch that found its row: the row, the member, the content type, and the value by its length and digest, or as null for a `204`. A withheld fetch sent nothing, so it is not recorded. The bytes themselves are kept only where the host sets `StoreBinaryContent`.
 
 
 ## What attachments do not do
@@ -263,6 +307,6 @@ When the [disclosure audit](disclosure-audit.md) is on, it records each fetch th
 
 **Uploads.** Attachments are read-only, like every query. A write is a [command](commands.md). A command's payload holds scalars, enums, `byte[]` values and lists of them, up to `MaxCommandBytes` (64 KB by default), and never a stream. So a large upload needs an ordinary endpoint, or a command that carries the location where the bytes were stored.
 
-**A second copy of the allow-list.** An attachment member is hidden from queries and can be reached only through its own endpoint. It is not a back door into an unexposed column: the member is allow-listed like any other, and `[QueryIgnore]` still hides it completely.
+**Open a back door past the allow-list.** An attachment member is hidden from queries and can be reached only through its own endpoint. It is not a back door into an unexposed column: the member is allow-listed like any other, and `[QueryIgnore]` still hides it completely.
 
-**Cover a type EF does not map.** `[Queryable]` is allowed on a type with no `DbSet`, and the startup key check skips a type that is not in the EF model. So an attachment on such a type is caught only when a fetch reaches EF and fails, with a `500`.
+**Get checked at startup on a type EF does not map.** `[Queryable]` is allowed on a type with no `DbSet`, and the startup key check skips a type that is not in the EF model. So an attachment on such a type is caught only when a fetch reaches EF and fails, with a `500`.

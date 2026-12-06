@@ -40,7 +40,8 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         object? Value,
         object?[]? Row,
         ProjectionPlan? Plan,
-        BinaryPartCollector? Binary);
+        BinaryPartCollector? Binary,
+        bool Multiple = false);
 
     public QueryResponse Execute(QueryRequest request, DbContext db, CallScope scope)
     {
@@ -49,7 +50,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         var capture = scope.Disclosure?.Recording;
         if (plan.Fold is { } fold)
         {
-            return Materialize(Disclosed(fold.Finish(Execution.Run(fold.Query, fold.Call)), capture));
+            return Materialize(Disclosed(fold.Finish(fold.Run()), capture));
         }
 
         if (plan.Page is { } page)
@@ -80,7 +81,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         var capture = scope.Disclosure?.Recording;
         if (plan.Fold is { } fold)
         {
-            return Materialize(Disclosed(fold.Finish(await Execution.RunAsync(fold.Query, fold.Call, cancel)), capture));
+            return Materialize(Disclosed(fold.Finish(await fold.RunAsync(cancel)), capture));
         }
 
         if (plan.Page is { } page)
@@ -242,7 +243,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         // A terminal folded its rows away, so there is nothing to spill and permission stays withheld.
         if (plan.Fold is { } fold)
         {
-            var folded = fold.Finish(await Execution.RunAsync(fold.Query, fold.Call, cancel));
+            var folded = fold.Finish(await fold.RunAsync(cancel));
             capture?.Begin(Disclosure(folded.Kind));
             return (folded.Kind, ResponseWriter.WriteTerminal(output, folded, stamp, aliases, capture));
         }
@@ -396,10 +397,28 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
     /// <summary>
     /// A folding terminal, unrun: the call that answers it, over the query it folds. A scalar's call
     /// answers with the value; a single row's answers with the shaped <c>object[]</c> that
-    /// <paramref name="Plan"/> describes.
+    /// <paramref name="Plan"/> describes, or with the <see cref="DistinctRow"/> holding those values
+    /// where <paramref name="Deduplicated"/>. Where <paramref name="UpToTwo"/>, the call is a query
+    /// of at most two rows, read whole: what <c>Single</c> is answered from.
     /// </summary>
-    internal readonly record struct Fold(IQueryable Query, MethodCallExpression Call, ProjectionPlan? Plan, BinaryPartCollector? Binary)
+    internal readonly record struct Fold(
+        IQueryable Query,
+        MethodCallExpression Call,
+        ProjectionPlan? Plan,
+        BinaryPartCollector? Binary,
+        bool Deduplicated = false,
+        bool UpToTwo = false)
     {
+        public object? Run() =>
+            UpToTwo
+                ? Execution.ReadRows(Query, Call)
+                : Execution.Run(Query, Call);
+
+        public ValueTask<object?> RunAsync(Cancel cancel) =>
+            UpToTwo
+                ? Execution.ReadRowsAsync(Query, Call, cancel)
+                : Execution.RunAsync(Query, Call, cancel);
+
         public ResultKind Kind
         {
             get
@@ -417,7 +436,29 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         {
             if (Plan is { } plan)
             {
-                return Single((object?[]?)value, plan, Binary);
+                if (UpToTwo)
+                {
+                    // Two rows answer no row, and say so: nothing of either is sent.
+                    var rows = (List<object?>)value!;
+                    if (rows.Count > 1)
+                    {
+                        return Single(null, plan, Binary, multiple: true);
+                    }
+
+                    value = rows.Count == 0 ? null : rows[0];
+                }
+
+                if (value is null)
+                {
+                    return Single(null, plan, Binary);
+                }
+
+                if (Deduplicated)
+                {
+                    return Single(ExpressionBuilder.ReadDistinctRow(value), plan, Binary);
+                }
+
+                return Single((object?[])value, plan, Binary);
             }
 
             return Scalar(value);
@@ -613,6 +654,10 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
                     afterDistinct.Add(op);
                     break;
                 case OrderByOp orderBy:
+                    // A later OrderBy replaces the ordering before it, as LINQ and EF apply it, so a
+                    // cursor seeks over this one alone: seeking over both would go past rows by a key
+                    // they are no longer ordered by, and skip or repeat them.
+                    orderings.Clear();
                     orderings.Add((orderBy.Key, orderBy.Descending));
                     tailIsOrdered = true;
                     query = ApplyOrder(query, builder.BuildKeySelector(orderBy.Key, elementType), orderBy.Descending, then: false);
@@ -659,6 +704,9 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
 
                 case SelectManyOp flatten:
                     tailIsOrdered = false;
+                    // An ordering written before the flatten ordered the rows it consumed, not the
+                    // elements, so it is no key a cursor over the elements can seek by.
+                    orderings.Clear();
                     // The rows are the collection's from here on, not the root's.
                     probeSteps.Stop();
                     var (collection, child) = builder.BuildCollectionSelector(flatten.Path, elementType);
@@ -757,8 +805,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
                 CountOp => Folds(probes, joined, "Count"),
                 LongCountOp => Folds(probes, joined, "LongCount"),
                 AnyOp => Folds(probes, joined, "Any"),
-                FirstOp firstRow => Picks(probes, joined, firstRow.OrDefault ? "FirstOrDefault" : "First", joinPlan, scope.Binary),
-                SingleOp singleRow => Picks(probes, joined, singleRow.OrDefault ? "SingleOrDefault" : "Single", joinPlan, scope.Binary),
+                FirstOp or SingleOp => Picks(probes, joined, terminal, joinPlan, scope.Binary),
                 _ => Lists(probes, new(joined, joinPlan, Deduplicated: false, scope.Binary))
             };
         }
@@ -857,17 +904,15 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
                 };
             }
 
-            switch (terminal)
+            var rowPlan = new ProjectionPlan(selector, shape, binarySlots, builtLeftOut: leftOut);
+            return terminal switch
             {
-                case CountOp:
-                    return Folds(probes, deduped, "Count");
-                case LongCountOp:
-                    return Folds(probes, deduped, "LongCount");
-                case AnyOp:
-                    return Folds(probes, deduped, "Any");
-            }
-
-            return Lists(probes, new(deduped, new(selector, shape, binarySlots, builtLeftOut: leftOut), Deduplicated: true, scope.Binary));
+                CountOp => Folds(probes, deduped, "Count"),
+                LongCountOp => Folds(probes, deduped, "LongCount"),
+                AnyOp => Folds(probes, deduped, "Any"),
+                FirstOp or SingleOp or LastOp => Picks(probes, deduped, terminal, rowPlan, scope.Binary, deduplicated: true),
+                _ => Lists(probes, new(deduped, rowPlan, Deduplicated: true, scope.Binary))
+            };
         }
 
         // A grouped query's rows are its groups, so a terminal that counts or probes them folds the
@@ -914,9 +959,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
 
         return terminal switch
         {
-            FirstOp first => Picks(probes, projected, first.OrDefault ? "FirstOrDefault" : "First", plan, scope.Binary),
-            SingleOp single => Picks(probes, projected, single.OrDefault ? "SingleOrDefault" : "Single", plan, scope.Binary),
-            LastOp last => Picks(probes, projected, last.OrDefault ? "LastOrDefault" : "Last", plan, scope.Binary),
+            FirstOp or SingleOp or LastOp => Picks(probes, projected, terminal, plan, scope.Binary),
             _ => Lists(probes, new(projected, plan, Deduplicated: false, scope.Binary))
         };
     }
@@ -924,10 +967,40 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
     static Plan Folds(List<DeniedRowProbe> probes, IQueryable query, string method, params Expression[] arguments) =>
         new(probes, new Fold(query, QueryComposition.Call(method, [query.ElementType], [query.Expression, .. arguments]), null, null), null, null);
 
-    // The one-argument overload: the terminal's predicate, where it had one, was applied as a filter
-    // before this.
-    static Plan Picks(List<DeniedRowProbe> probes, IQueryable<object?[]> rows, string method, ProjectionPlan plan, BinaryPartCollector? binary) =>
-        new(probes, new Fold(rows, QueryComposition.Call(method, [typeof(object[])], rows.Expression), plan, binary), null, null);
+    /// <summary>
+    /// A terminal that picks one row. <c>First</c> and <c>Last</c> ask for the row or nothing, and
+    /// <c>Single</c> for up to two rows, whether or not the terminal is the <c>OrDefault</c> form — so no
+    /// pick faults in the provider, and an empty or crowded answer is an answer rather than a server
+    /// fault. What it means for the caller's terminal is the client's to say, as LINQ says it: a
+    /// <c>null</c> payload where the terminal wanted a row, and <c>multiple</c> where <c>Single</c>
+    /// found two.
+    /// </summary>
+    /// <remarks>
+    /// The one-argument overloads: the terminal's predicate, where it had one, was applied as a filter
+    /// before this. Deduplicated rows are <see cref="DistinctRow"/> records rather than shaped arrays.
+    /// </remarks>
+    static Plan Picks(List<DeniedRowProbe> probes, IQueryable rows, QueryOp terminal, ProjectionPlan plan, BinaryPartCollector? binary, bool deduplicated = false)
+    {
+        var type = rows.ElementType;
+        var call = terminal switch
+        {
+            SingleOp => QueryComposition.Call("Take", [type], InNoOrder(rows.Expression, type), Expression.Constant(2)),
+            LastOp => QueryComposition.Call("LastOrDefault", [type], rows.Expression),
+            _ => QueryComposition.Call("FirstOrDefault", [type], rows.Expression)
+        };
+        return new(probes, new Fold(rows, call, plan, binary, deduplicated, UpToTwo: terminal is SingleOp), null, null);
+    }
+
+    // EF Core refuses a Take with no ordering before it. Which two rows Single reads does not change its
+    // answer — none, one, or more than one — so the rows are ordered by a constant, which a relational
+    // provider writes as no particular order. A Skip before it is ordered already, and is kept in a
+    // subquery of its own.
+    static Expression InNoOrder(Expression rows, Type type) =>
+        QueryComposition.Call(
+            "OrderBy",
+            [type, typeof(int)],
+            rows,
+            Expression.Quote(Expression.Lambda(Expression.Constant(1), Expression.Parameter(type, "_"))));
 
     static Plan Lists(List<DeniedRowProbe> probes, RowSet rows) =>
         new(probes, null, null, rows);
@@ -1769,7 +1842,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         if (!seekSafe && page.Cursor is not null)
         {
             throw new ScryValidationException(
-                "Cursor paging requires an ordered query over an entity with non-nullable ordering keys.");
+                "Cursor paging requires a seek-safe query: a source with a key, ordered by non-nullable, unmasked members, with no Skip or Take, and no Where, OfType or Reverse after the ordering.");
         }
 
         // Stamped once the tiebreaker is known, so it describes the order actually seeked rather than
@@ -1938,8 +2011,8 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
     static Terminal Scalar(object? value) =>
         new(ResultKind.Scalar, value, Row: null, Plan: null, Binary: null);
 
-    static Terminal Single(object?[]? row, ProjectionPlan plan, BinaryPartCollector? binary) =>
-        new(ResultKind.Single, Value: null, row, plan, binary);
+    static Terminal Single(object?[]? row, ProjectionPlan plan, BinaryPartCollector? binary, bool multiple = false) =>
+        new(ResultKind.Single, Value: null, row, plan, binary, multiple);
 
     /// <summary>
     /// A terminal's response the general way: the value through the serializer, or the row shaped into
@@ -1962,7 +2035,10 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         var payload = terminal.Row is { } row
             ? JsonSerializer.SerializeToElement(Shape(row, terminal.Plan!, terminal.Binary), ScryJson.Options)
             : JsonSerializer.SerializeToElement<object?>(null);
-        return QueryResponse.Create(ResultKind.Single, payload);
+        return QueryResponse.Create(ResultKind.Single, payload) with
+        {
+            Multiple = terminal.Multiple ? true : null
+        };
     }
 
     static Dictionary<string, object?> Shape(object?[] row, ProjectionPlan plan, BinaryPartCollector? binary)

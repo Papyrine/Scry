@@ -43,7 +43,11 @@
             .ToScryRequest();
         // end-snippet
 
-        return Verify(request);
+        // The request as it is sent, indented for reading: the same members in the same order as the
+        // compact bytes on the wire, which the wire-format docs show as their worked example.
+        var json = System.Text.Json.Nodes.JsonNode.Parse(ScryJson.Serialize(request))!
+            .ToJsonString(new() { WriteIndented = true });
+        return Verify(json, "json");
     }
 
     [Test]
@@ -489,6 +493,70 @@
 
         // Status order is FullTime, PartTime, Contractor; the two full-timers (by Name) come first.
         string[] all = ["Aaron", "Alice", "Bob", "Carol"];
+        await Assert.That(names).IsEquivalentTo(all, CollectionOrdering.Matching);
+    }
+
+    // A later OrderBy replaces the one before it, so the cursor seeks over the later one alone. One
+    // that kept both would seek past Carol by her Status as well, and find no row after her.
+    [Test]
+    public async Task KeysetPagingSeeksOverTheLastOrderByAlone()
+    {
+        await using var context = TestContext.CreateSeeded();
+        var client = ClientFor(context);
+
+        IQueryable<EmployeeRow> Ordered() =>
+            client.Source<Employee>("Employee")
+                .OrderBy(_ => _.Status)
+                .OrderByDescending(_ => _.Name)
+                .Select(_ =>
+                    new EmployeeRow(
+                        _.Name,
+                        _.Status,
+                        _.Manager!.Name));
+
+        var names = new List<string>();
+        var page = await Ordered().ToPageAsync(1);
+        names.AddRange(page.Items.Select(_ => _.Name));
+        while (page.HasMore)
+        {
+            await Assert.That(page.Cursor).IsNotNull();
+            page = await Ordered().ToPageAsync(1, page.Cursor);
+            names.AddRange(page.Items.Select(_ => _.Name));
+        }
+
+        string[] all = ["Carol", "Bob", "Alice", "Aaron"];
+        await Assert.That(names).IsEquivalentTo(all, CollectionOrdering.Matching);
+    }
+
+    record MachineName(string Name);
+
+    // An ordering written before a SelectMany ordered the fleets, not their machines. Fleet and Machine
+    // both have a Name, so a cursor that kept the fleets' descending one would seek the machines back
+    // past it and repeat them.
+    [Test]
+    public async Task KeysetPagingAfterSelectManySeeksOverTheElementsOrdering()
+    {
+        await using var context = TestContext.CreateSeeded();
+        var client = ClientFor(context);
+
+        IQueryable<MachineName> Ordered() =>
+            client.Source<Fleet>("Fleet")
+                .OrderByDescending(_ => _.Name)
+                .SelectMany(_ => _.Machines)
+                .OrderBy(_ => _.Name)
+                .Select(_ => new MachineName(_.Name));
+
+        var names = new List<string>();
+        var page = await Ordered().ToPageAsync(2);
+        names.AddRange(page.Items.Select(_ => _.Name));
+        while (page.HasMore)
+        {
+            await Assert.That(page.Cursor).IsNotNull();
+            page = await Ordered().ToPageAsync(2, page.Cursor);
+            names.AddRange(page.Items.Select(_ => _.Name));
+        }
+
+        string[] all = ["Annex press", "Big press", "Depot press", "Drill", "Old press", "Small press"];
         await Assert.That(names).IsEquivalentTo(all, CollectionOrdering.Matching);
     }
 

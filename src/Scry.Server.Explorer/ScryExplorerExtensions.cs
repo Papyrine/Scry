@@ -167,12 +167,29 @@ public static class ScryExplorerExtensions
 
         var introspection = processor.Describe(context.RequestServices) with
         {
-            QueryEndpoint = options.QueryEndpoint,
+            QueryEndpoint = QueryEndpointUnder(options.QueryEndpoint, context.Request.PathBase.Value),
             // Advertised so the UI can offer the SQL pane only where it would work, rather than
             // showing a control that 404s.
             SqlPreview = options.EnableSqlPreview(context)
         };
         return Results.Content(ScryJson.Serialize(introspection), "application/json");
+    }
+
+    /// <summary>
+    /// The query endpoint as the page is to call it. A path from the application's root is written
+    /// under the prefix the host is reached by, as the page's own base href is: the page resolves it
+    /// against its origin, so without the prefix a host mounted under one would be asked at an address
+    /// nothing answers. An absolute URL, and a path relative to the page, are handed on as they are.
+    /// </summary>
+    internal static string QueryEndpointUnder(string endpoint, string? pathBase)
+    {
+        if (!endpoint.StartsWith('/') ||
+            endpoint.StartsWith("//", StringComparison.Ordinal))
+        {
+            return endpoint;
+        }
+
+        return (pathBase ?? "").TrimEnd('/') + endpoint;
     }
 
     /// <summary>

@@ -5,7 +5,6 @@ namespace Scry;
 /// and the primary key of the row holding it. Sent to the attachment endpoint, which answers with the
 /// raw bytes rather than a query response — an attachment is fetched, never queried.
 /// </summary>
-// begin-snippet: wireAttachmentRequest
 public sealed record AttachmentRequest(int Version, string Root, string Member, IReadOnlyList<AttachmentKey> Keys)
 {
     /// <summary>The current attachment request version. Versioned apart from the query wire, which this does not touch.</summary>
@@ -26,4 +25,3 @@ public sealed record AttachmentRequest(int Version, string Root, string Member, 
     public string? Stamp { get; init; }
 }
 
-// end-snippet

@@ -1,6 +1,5 @@
 namespace Scry;
 
-// begin-snippet: wireVersion
 /// <summary>Wire format version constants.</summary>
 public static class WireFormat
 {
@@ -23,7 +22,6 @@ public static class WireFormat
     /// Zero says this deployment maps no GET route at all. Part of the wire contract.
     /// </summary>
     public const string UrlLimitHeader = "Scry-Url-Limit";
-    // end-snippet
 
     /// <summary>
     /// The version a pipeline actually needs. A request is stamped with the lowest version that can

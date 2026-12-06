@@ -2,7 +2,7 @@
 
 Client-side LINQ provider for [Scry](https://github.com/Papyrine/Scry). Write ordinary LINQ against the source-generated query models; Scry captures it, serializes it to the query AST, and sends it to the server. The package has no EF dependency, so it stays small in a trimmed Blazor WebAssembly app and light in a WPF, Windows Forms, or console client.
 
-This package also contains the Scry source generator, so a client project needs only a `<ScryModelDll>` path to the server model's built DLL, never a reference to it.
+This package also contains the Scry source generator. A client project points it at the server model's built DLL with a `<ScryModelDll>` path, never a reference:
 
 <!-- snippet: clientModelPath -->
 <a id='snippet-clientModelPath'></a>
@@ -13,7 +13,13 @@ This package also contains the Scry source generator, so a client project needs 
 <sup><a href='/samples/Sample.WebClient/Sample.WebClient.csproj#L7-L10' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientModelPath' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-If the model ships as a NuGet package, `<ScryModelDll>` points at the DLL inside the package. The package is downloaded but never referenced. See [The model as a package](https://github.com/Papyrine/Scry/blob/main/docs/model-package.md).
+The model has to be built before the client compiles. Where the model is a project, add a reference to it that orders the build and adds no assembly:
+
+```xml
+<ProjectReference Include="..\Model\Model.csproj" ReferenceOutputAssembly="false" />
+```
+
+Without it, a clean build reads a missing or stale DLL. If the model ships as a NuGet package, `<ScryModelDll>` points at the DLL inside the package instead, and no ordering reference is needed. The package is downloaded but never referenced. See [The model as a package](https://github.com/Papyrine/Scry/blob/main/docs/model-package.md).
 
 Register the client over a **named** `HttpClient`, so that its base address, and any handlers later added to its pipeline, stay separate from every other call the application makes:
 
@@ -32,7 +38,7 @@ services.AddScoped<ScryQuery>();
 <sup><a href='/samples/Sample.WebClient/Program.cs#L14-L23' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientRegistration' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Blazor WebAssembly is the exception. It has a single `HttpClient`, which the browser backs and which already points at the app's own origin, so there is nothing to keep separate. The shorter overload also avoids pulling `Microsoft.Extensions.Http` into the app's download.
+Blazor WebAssembly is the exception. It has a single `HttpClient`, which the browser backs and which already points at the app's own origin, so there is nothing to keep separate. The shorter overload also avoids pulling `Microsoft.Extensions.Http` into the app's download. It suits only an app that adds no handler to Scry's requests, since the container's `HttpClient` has no handler pipeline: the debug sidecar and the 304 handler both need the named client above.
 
 <!-- snippet: clientWasmRegistration -->
 <a id='snippet-clientWasmRegistration'></a>

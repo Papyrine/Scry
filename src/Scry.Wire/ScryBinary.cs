@@ -14,7 +14,6 @@ namespace Scry;
 /// complete lines alternate with binary sections carrying the next row's parts, and indices reset
 /// after every line, so a reader holds at most one row's parts.
 /// </remarks>
-// begin-snippet: wireBinary
 public static class ScryBinary
 {
     /// <summary>The media type a binary-carrying response is served as.</summary>
@@ -35,4 +34,3 @@ public static class ScryBinary
     /// </summary>
     public const string BoundaryPrefix = "scry";
 }
-// end-snippet

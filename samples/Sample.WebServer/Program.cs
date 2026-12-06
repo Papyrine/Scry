@@ -62,7 +62,7 @@
             {
                 // Holiday is a [QueryablePoco]: it has no table, so the server supplies its rows. Every
                 // [QueryablePoco] type must be registered here or AddScry throws at startup.
-                _.AddPocoSource(_ => Holiday.Seed());
+                _.AddPocoSource(Holiday.Seed());
                 // Department.Handbook and Employee.Photo are [Attachment]s, and one exposed without a
                 // check is a startup failure. Registered here rather than by [AttachmentWith] because
                 // the model project references the annotations alone and has no server type to name.
@@ -71,16 +71,15 @@
                 _.MaxPageSize = 200;
 
                 // begin-snippet: addCachedPolicy
-                // A row policy whose decision is too slow to run per row in SQL, so it runs in C# and
-                // the server remembers what it answered. Revision is what tells it a row has changed
-                // and needs deciding again — see /docs/policies.md and the /permissions page.
+                // A row policy too slow to run per row in SQL: it runs in C#, and the server remembers
+                // what it answered. Revision tells it which rows changed and need deciding again.
                 _.AddCachedPolicy<Order, long, RegionAccessPolicy>(_ => _.Revision);
                 // end-snippet
 
-                // Repeat a query while nothing has been written and the answer is a 304 rather than a
-                // re-execution. Optional, and off until a freshness source says how to tell — see
-                // /docs/caching.md.
+                // begin-snippet: deltaFreshness
+                // Repeating a query while nothing has been written is answered 304 rather than run again.
                 _.UseDeltaFreshness<SampleContext>();
+                // end-snippet
 
                 // What a cached response belongs to. This server has sources whose answers depend on
                 // who asked — the row policy above, and Department.Handbook's attachment check — and
@@ -93,17 +92,16 @@
                 // database — so a grant changing outside it would move nothing, and a cache holding
                 // the old rows would go on answering with rows the caller has since lost.
                 // begin-snippet: grantsCacheScope
-                _.CacheScope = _ => $"sample-{_.RequestServices.GetRequiredService<RegionGrants>().Version}";
+                _.CacheScope = context => $"sample-{context.RequestServices.GetRequiredService<RegionGrants>().Version}";
                 // end-snippet
 
                 // begin-snippet: liveQueryRegistration
-                // Live queries: the /live pages. Off until a server says how many it will hold open,
-                // which is also what maps the route — see /docs/live-queries.md.
+                // Live queries are off until a server says how many it will hold open, which also
+                // maps the route.
                 _.MaxSubscriptions = 100;
 
-                // The interceptor above reports this server's own saves, at once and by entity. This
-                // watches the database's change marker for everything it cannot see: a bulk update,
-                // another node, a script run by hand.
+                // The change interceptor reports this server's own saves. This watches the database's
+                // change marker for what it cannot see: a bulk update, another node, a script.
                 _.UseDeltaChanges<SampleContext>();
                 // end-snippet
 
@@ -112,17 +110,23 @@
                 // /docs/commands.md.
                 _.UseSampleCommands();
 
-                // An AI agent's way in: the schema, queries and commands over MCP, at /mcp. Off
-                // until a server says what an agent may do — see /docs/mcp.md.
+                // begin-snippet: mcpAccessSample
+                // An AI agent's way in: the schema, queries and commands over MCP. Off until a server
+                // says what an agent may do.
                 _.Mcp = ScryMcpAccess.ReadWrite;
+                // end-snippet
             });
         // end-snippet
 
-        // For MapScryHub below. Scry.Server.SignalR needs nothing registered beyond SignalR itself.
+        // begin-snippet: addSignalRSample
+        // For MapScryHub. Scry.Server.SignalR needs nothing registered beyond SignalR itself.
         services.AddSignalR();
+        // end-snippet
 
-        // For MapScryMcp below.
+        // begin-snippet: addScryMcpSample
+        // For MapScryMcp.
         services.AddScryMcp();
+        // end-snippet
 
         // Scry's telemetry is dormant until something subscribes; opting in is one AddSource and one
         // AddMeter. See /docs/observability.md for the spans, instruments, and tags.
@@ -196,9 +200,7 @@
                     return Results.NotFound();
                 }
 
-                // Named explicitly: Scry's async terminals and EF's are both in scope here, and they are
-                // not the same method — this one has to run against the database.
-                order.Revision = await EntityFrameworkQueryableExtensions.MaxAsync(data.Orders, _ => _.Revision) + 1;
+                order.Revision = await data.Orders.MaxAsync(_ => _.Revision) + 1;
                 await data.SaveChangesAsync();
                 return Results.NoContent();
             });
@@ -215,7 +217,7 @@
             async (SampleContext data, ScryChanges changes) =>
             {
                 var orders = data.Orders;
-                await orders.ExecuteUpdateAsync(_ => _.SetProperty(_ => _.Amount, _ => _.Amount + 1));
+                await orders.ExecuteUpdateAsync(_ => _.SetProperty(order => order.Amount, order => order.Amount + 1));
                 changes.Notify<Order>();
                 return Results.NoContent();
             });
@@ -227,7 +229,7 @@
             _.Route = "/scry";
             // This sample always exposes the explorer. The default guard is Development-only — in a real
             // app, run in Development or set EnableGuard to your own check (e.g. an admin authorization).
-            _.EnableGuard = _ => true;
+            _.EnableGuard = context => true;
         });
         // end-snippet
         app.MapFallbackToFile("index.html");

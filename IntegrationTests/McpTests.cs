@@ -39,13 +39,17 @@ public class McpTests
 
         var tools = await client.ListToolsAsync();
         var schema = ScryJson.DeserializeIntrospection(Text(await client.CallToolAsync("describe_schema")));
+        var may = ScryJson.DeserializeCapabilities(Text(await client.CallToolAsync("capabilities")));
 
         using (Assert.Multiple())
         {
-            await Assert.That(tools.Select(_ => _.Name)).IsEquivalentTo(["describe_schema", "query"]);
+            await Assert.That(tools.Select(_ => _.Name)).IsEquivalentTo(["describe_schema", "query", "capabilities"]);
             await Assert.That(tools.All(_ => _.ProtocolTool.Annotations!.ReadOnlyHint == true)).IsTrue();
             await Assert.That(schema.Sources.Select(_ => _.Name)).Contains("Ledger");
             await Assert.That(schema.Commands).IsEmpty();
+            // The server takes commands, but an agent that may not send them is not told which it could.
+            await Assert.That(may.Commands).IsEmpty();
+            await Assert.That(may.Refused).IsNull();
             await Assert.That(client.ServerInstructions).Contains("describe_schema");
             await Assert.That(client.ServerInstructions).DoesNotContain("send_command");
         }
@@ -313,7 +317,7 @@ public class McpTests
 
         await Assert.ThrowsAsync(() => server.Connect());
         await using var client = await server.Connect("alice");
-        await Assert.That((await client.ListToolsAsync()).Count).IsEqualTo(2);
+        await Assert.That((await client.ListToolsAsync()).Count).IsEqualTo(3);
     }
 
     static Task<CallToolResult> Query(McpClient client, string root, string pipeline) =>

@@ -12,7 +12,8 @@ namespace Scry;
 
 public partial class App
 {
-    const string Sample = "Query.Employee.Where(_ => _.";
+    // What a fresh tab opens with: the default until the schema says which source to name.
+    string opening = OpeningQuery.Default;
 
     StandaloneCodeEditor editor = null!;
     RoslynWorkspace? workspace;
@@ -72,7 +73,7 @@ public partial class App
     const string WireFlexKey = "wireFlex";
 
     readonly HistoryStore history = new();
-    readonly TabStore tabs = new(Sample);
+    readonly TabStore tabs = new(OpeningQuery.Default);
 
     // The three splits, as the first pane's share of its container. Defaults chosen so the schema
     // reads without wrapping, the query and its output get half the width each, and the wire request
@@ -426,6 +427,7 @@ public partial class App
         {
             var json = await Http.GetStringAsync("introspect");
             introspection = ScryJson.DeserializeIntrospection(json);
+            await AdoptOpening();
             scryReferences = await SnippetExecutor.FetchReferencesAsync(Http);
             workspace = RoslynWorkspace.Create(ModelSynthesizer.Synthesize(introspection), scryReferences);
             await workspace.WarmAsync();
@@ -434,6 +436,38 @@ public partial class App
         catch (Exception exception)
         {
             error = exception.Message;
+        }
+    }
+
+    /// <summary>
+    /// Gives every tab still holding the default opening one that names a source this model has. Called
+    /// once the schema has arrived and once the editor has, as either can be last; doing nothing on a
+    /// model with an <c>Employee</c>, and on a second call.
+    /// </summary>
+    async Task AdoptOpening()
+    {
+        if (introspection is null ||
+            OpeningQuery.For(introspection) is not { } adopted ||
+            adopted == OpeningQuery.Default)
+        {
+            return;
+        }
+
+        opening = adopted;
+        foreach (var tab in tabs.Tabs)
+        {
+            if (tab.Query == OpeningQuery.Default)
+            {
+                tab.Query = adopted;
+            }
+        }
+
+        // The editor holds the active tab's live text, which a tab's stored query trails until the next
+        // switch: what it shows is what decides whether that tab was left untouched.
+        if (editorReady &&
+            await editor.GetValue() == OpeningQuery.Default)
+        {
+            await LoadQuery(adopted);
         }
     }
 
@@ -656,6 +690,7 @@ public partial class App
 
 
         await MoveCaretToEnd();
+        await AdoptOpening();
         await TryRegister();
     }
 

@@ -17,8 +17,9 @@ public enum ScryCommandStatus
     Completed,
 
     /// <summary>
-    /// Accepted and then not done — its handler refused or failed, or its target was gone by the time
-    /// it was sent — with the reason on <see cref="ScryCommandOutcome.Error"/>.
+    /// Not done — its handler refused or failed, or the server refused it for a reason a person can act
+    /// on: its target gone or its row refused, the server read-only, or its payload invalid — with the
+    /// reason on <see cref="ScryCommandOutcome.Error"/>. A command the server refused was never accepted.
     /// </summary>
     Failed,
 

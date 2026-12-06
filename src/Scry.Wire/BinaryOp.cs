@@ -1,6 +1,5 @@
 namespace Scry;
 
-// begin-snippet: wireBinaryOps
 /// <summary>Binary operators allowed in a predicate or projection expression.</summary>
 public enum BinaryOp
 {
@@ -26,4 +25,3 @@ public enum UnaryOp
     Not,
     Negate
 }
-// end-snippet

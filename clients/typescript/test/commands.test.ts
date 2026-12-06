@@ -283,6 +283,67 @@ test("closing stops following, and each command followed ends unknown", async ()
   await assert.rejects(() => commands.send.renameShift({ id: 1, name: "Again" }), /closed/);
 });
 
+// A send whose answer the test decides when to give, and the signal it was sent with, aborted once the
+// request is out: the server accepts a command before it answers, so aborting stops only the waiting.
+async function abortedBeforeTheAnswer() {
+  let respond: ((response: Response) => void) | undefined;
+  const { commands, seen } = client(() => new Promise<Response>(resolve => respond = resolve), { completedLinger: 0 });
+  const controller = new AbortController();
+  const sending = commands.send.renameShift({ id: 1, name: "Slow" }, { signal: controller.signal });
+  while (respond === undefined) {
+    await new Promise(resolve => setTimeout(resolve, 1));
+  }
+
+  controller.abort(new Error("Stopped waiting."));
+  await assert.rejects(sending, /Stopped waiting\./);
+  return { commands, seen, respond };
+}
+
+test("a send aborted before the server answers still reads the answer, and lists the command until its outcome lands", async () => {
+  const { commands, respond } = await abortedBeforeTheAnswer();
+
+  assert.deepEqual(commands.pending.map(_ => _.status), ["Pending"]);
+  const listed = commands.pending[0]!;
+  respond(answer("A command going pending, then its outcome"));
+  const final = await listed.completion;
+
+  assert.equal(final.status, "Completed");
+  assert.deepEqual(commands.pending, []);
+});
+
+test("a refusal that arrives after the send was aborted ends the listed command failed, with the server's reason", async () => {
+  const { commands, respond } = await abortedBeforeTheAnswer();
+
+  const listed = commands.pending[0]!;
+  respond(answer("A command refused"));
+  const final = await listed.completion;
+
+  assert.equal(final.status, "Failed");
+  assert.match(final.status === "Failed" ? final.error : "", /colour/);
+  assert.deepEqual(commands.pending.map(_ => _.status), ["Failed"]);
+});
+
+test("a connection cut before any answer, after the send was aborted, leaves it unknown whether it was accepted", async () => {
+  const { commands, respond } = await abortedBeforeTheAnswer();
+
+  const listed = commands.pending[0]!;
+  respond(new Response("", { headers: events }));
+  const final = await listed.completion;
+
+  assert.deepEqual(
+    { status: final.status, error: final.status === "Unknown" && final.error },
+    { status: "Unknown", error: "The command's connection ended before the server answered it, so whether it was accepted is unknown." });
+});
+
+test("a send whose signal has already aborted sends nothing", async () => {
+  const { commands, seen } = client(() => answer("A command going pending, then its outcome"));
+
+  await assert.rejects(() => commands.send.renameShift({ id: 1, name: "Slow" }, { signal: AbortSignal.abort(new Error("Stopped.")) }), /Stopped\./);
+
+  assert.equal(seen.length, 0);
+  assert.deepEqual(commands.pending, []);
+});
+
 test("a server not serving commands says so", async () => {
   const { commands } = client(() => new Response("", { status: 404 }));
 

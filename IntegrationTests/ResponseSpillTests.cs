@@ -180,10 +180,18 @@ public class ResponseSpillTests
         await using var app = await Start(0, () => Wide(600));
         using var http = app.GetTestClient();
 
-        using var response = await Send(http, listRequest);
+        // Headers-first, as AResponseThatFitsDeclaresItsLength reads them: a buffered body would be
+        // given a length by the client whether or not the server declared one.
+        using var response = await Send(http, listRequest, HttpCompletionOption.ResponseHeadersRead);
+        var declared = response.Content.Headers.ContentLength;
         var body = await response.Content.ReadAsByteArrayAsync();
 
-        await Assert.That(response.Content.Headers.ContentLength).IsEqualTo(body.Length);
+        using (Assert.Multiple())
+        {
+            await Assert.That(body.Length).IsGreaterThan(64 * 1024).Because("the default threshold would have spilled it");
+            await Assert.That(declared).IsEqualTo(body.Length);
+            await Assert.That(response.Headers.TransferEncodingChunked).IsNotEqualTo(true);
+        }
     }
 
     // Nothing has gone out, so a response past MaxResponseBytes is still a status with a body saying why.

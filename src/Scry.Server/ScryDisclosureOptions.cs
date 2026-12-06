@@ -5,7 +5,6 @@ namespace Scry;
 /// <see cref="ScryOptions.UseDisclosureAudit(IScryDisclosureSink, Action{ScryDisclosureOptions}?)"/>,
 /// which is also what turns the audit on.
 /// </summary>
-// begin-snippet: disclosureOptions
 public sealed class ScryDisclosureOptions
 {
     /// <summary>
@@ -78,7 +77,6 @@ public sealed class ScryDisclosureOptions
 
     /// <summary>The clock events are timed by. The system's by default.</summary>
     public TimeProvider Clock { get; set; } = TimeProvider.System;
-    // end-snippet
 
     /// <summary>
     /// Puts a journal file on this machine in front of the sink: an answer is accepted once its

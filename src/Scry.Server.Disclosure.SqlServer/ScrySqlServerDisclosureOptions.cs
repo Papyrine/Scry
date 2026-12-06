@@ -1,7 +1,6 @@
 namespace Scry;
 
 /// <summary>How the SQL Server disclosure store reaches its database, and what it does there.</summary>
-// begin-snippet: sqlServerDisclosureOptions
 public sealed class ScrySqlServerDisclosureOptions
 {
     /// <summary>
@@ -17,8 +16,15 @@ public sealed class ScrySqlServerDisclosureOptions
     /// Whether the store makes its schema and tables where they are missing, the first time it is
     /// used. On by default. Off, they are a deployment's to create, from
     /// <see cref="ScrySqlServerDisclosureStore.Script"/>, and the login the server runs as needs no
-    /// right to create anything.
+    /// right to create anything, as long as segments are neither rolled nor retired.
     /// </summary>
+    /// <remarks>
+    /// Rolling to a new segment (<see cref="RollAfter"/>, <see cref="RollAtBytes"/>,
+    /// <see cref="ScrySqlServerDisclosureStore.RollAsync"/>) creates a schema, its tables and the views
+    /// over every segment, and retiring one (<see cref="Keep"/>, <see cref="KeepFor"/>) drops a schema
+    /// and remakes the views, whatever this says. A login without those rights accepts answers, but
+    /// every round of moving them on fails, and the outbox grows.
+    /// </remarks>
     public bool CreateTables { get; set; } = true;
 
     /// <summary>
@@ -28,11 +34,15 @@ public sealed class ScrySqlServerDisclosureOptions
     public TimeSpan AcceptTimeout { get; set; } = TimeSpan.FromSeconds(15);
 
     /// <summary>
-    /// How long any other statement may run: a question asked of the record, the store's status, a
-    /// round of moving batches on. Default a minute. Apart from <see cref="AcceptTimeout"/>, which is
-    /// what an answer waits on and is kept short for that reason; a read of a large record on a busy
-    /// server is not something to fail for taking longer.
+    /// How long a reader's statement may run: a question asked of the record, the store's status.
+    /// Default a minute. Apart from <see cref="AcceptTimeout"/>, which is what an answer waits on and is
+    /// kept short for that reason; a read of a large record on a busy server is not something to fail
+    /// for taking longer.
     /// </summary>
+    /// <remarks>
+    /// The mover's own statements are not bounded by it: a round's copies and inserts, a roll's scan
+    /// and a retirement's drop run for as long as what they carry takes.
+    /// </remarks>
     public TimeSpan CommandTimeout { get; set; } = TimeSpan.FromMinutes(1);
 
     /// <summary>
@@ -169,4 +179,3 @@ public sealed class ScrySqlServerDisclosureOptions
     /// <summary>The clock erasures and checks are timed by. The system's by default.</summary>
     public TimeProvider Clock { get; set; } = TimeProvider.System;
 }
-// end-snippet

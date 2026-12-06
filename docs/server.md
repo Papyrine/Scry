@@ -5,67 +5,26 @@
 
 ## Registration
 
-<!-- snippet: serverRegistration -->
-<a id='snippet-serverRegistration'></a>
+<!-- snippet: minimalServerRegistration -->
+<a id='snippet-minimalServerRegistration'></a>
 ```cs
-services
-    .AddScry<SampleContext>(_ =>
-    {
-        // Holiday is a [QueryablePoco]: it has no table, so the server supplies its rows. Every
-        // [QueryablePoco] type must be registered here or AddScry throws at startup.
-        _.AddPocoSource(_ => Holiday.Seed());
-        // Department.Handbook and Employee.Photo are [Attachment]s, and one exposed without a
-        // check is a startup failure. Registered here rather than by [AttachmentWith] because
-        // the model project references the annotations alone and has no server type to name.
-        _.AddAttachmentPolicy<Department, HandbookPolicy>();
-        _.AddAttachmentPolicy<Employee, PhotoPolicy>();
-        _.MaxPageSize = 200;
+var services = builder.Services;
+services.AddDbContext<SampleContext>(_ => _.UseSqlServer(connectionString));
+services.AddScry<SampleContext>(_ =>
+{
+    // Holiday is a [QueryablePoco]: it has no table, so the server is given its rows.
+    _.AddPocoSource(Holiday.Seed());
 
-        // A row policy whose decision is too slow to run per row in SQL, so it runs in C# and
-        // the server remembers what it answered. Revision is what tells it a row has changed
-        // and needs deciding again — see /docs/policies.md and the /permissions page.
-        _.AddCachedPolicy<Order, long, RegionAccessPolicy>(_ => _.Revision);
-
-        // Repeat a query while nothing has been written and the answer is a 304 rather than a
-        // re-execution. Optional, and off until a freshness source says how to tell — see
-        // /docs/caching.md.
-        _.UseDeltaFreshness<SampleContext>();
-
-        // What a cached response belongs to. This server has sources whose answers depend on
-        // who asked — the row policy above, and Department.Handbook's attachment check — and
-        // MapScry refuses to start without this. The sample has no sign-in, so the caller
-        // half is a constant; a real app returns its tenant or its principal, and a client
-        // signing in as someone else is then never handed the previous one's rows.
-        //
-        // The grants version is the other half, and is the part worth copying. A response
-        // varies by what the caller is allowed to see, and QueryFreshness only watches the
-        // database — so a grant changing outside it would move nothing, and a cache holding
-        // the old rows would go on answering with rows the caller has since lost.
-        _.CacheScope = _ => $"sample-{_.RequestServices.GetRequiredService<RegionGrants>().Version}";
-
-        // Live queries: the /live pages. Off until a server says how many it will hold open,
-        // which is also what maps the route — see /docs/live-queries.md.
-        _.MaxSubscriptions = 100;
-
-        // The interceptor above reports this server's own saves, at once and by entity. This
-        // watches the database's change marker for everything it cannot see: a bulk update,
-        // another node, a script run by hand.
-        _.UseDeltaChanges<SampleContext>();
-
-        // Commands: the /commands page and the /live pages' Reprice. Off until a server says
-        // how many it will have in flight, which is also what maps the routes — see
-        // /docs/commands.md.
-        _.UseSampleCommands();
-
-        // An AI agent's way in: the schema, queries and commands over MCP, at /mcp. Off
-        // until a server says what an agent may do — see /docs/mcp.md.
-        _.Mcp = ScryMcpAccess.ReadWrite;
-    });
+    // Department.Handbook and Employee.Photo are [Attachment]s, and each needs a policy
+    // saying who may fetch it.
+    _.AddAttachmentPolicy<Department, HandbookPolicy>();
+    _.AddAttachmentPolicy<Employee, PhotoPolicy>();
+});
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L59-L119' title='Snippet source file'>snippet source</a> | <a href='#snippet-serverRegistration' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/MinimalRegistration.cs#L10-L25' title='Snippet source file'>snippet source</a> | <a href='#snippet-minimalServerRegistration' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`AddPocoSource` registers the data for a `[QueryablePoco]` type — see [POCO sources](#poco-sources) below. `MaxPageSize` is one of the [limits](#options).
+`AddPocoSource` registers the data for a `[QueryablePoco]` type — see [POCO sources](#poco-sources) below. An `[Attachment]` needs a policy, which `AddAttachmentPolicy` attaches — see [Attachments](attachments.md). Everything else is a feature turned on here when it is wanted; the [sample's registration](sample.md#the-server) turns most of them on, and [All options](#all-options) lists every setting.
 
 `AddScry<TContext>`:
 
@@ -75,44 +34,51 @@ services
 
 The `DbContext` itself is resolved per request from DI, so the usual `AddDbContext` scoping applies.
 
-These failures are reported at startup, not on the first request:
+A misconfiguration fails the startup, not the first request that meets it. Each refusal throws an exception naming the type, member or option at fault and what to do instead. `AddScry` (and `ScryProcessor.Create`) checks what the options and the model assembly show on their own. `EnsureReady`, which `MapScry`, `MapScryHub` and `MapScryMcp` run, checks the rest against the live EF model and the container, and `MapScry` adds the caching check. Every refusal, by kind:
 
-- A model assembly with nothing opted in. Without this check, a server reading the wrong assembly would serve no sources at all.
-- A `[QueryablePoco]` type with no registered data.
-- Two sources resolving to the same name.
-- An opted-in entity or view type that the context does not map. `MapScry` checks every source against the model, because otherwise introspection would advertise a source on which every query fails. Where one model assembly serves several contexts, set `options.AllowUnmappedSources`. A query naming a source this context lacks is then rejected as unknown rather than failing.
-- A row, attachment, or cached policy that neither DI nor a parameterless constructor can build.
+| Kind | Refused | Checked in |
+| --- | --- | --- |
+| Options | A limit outside its allowed values ([Limits](#limits)). A negative `SubscriptionThrottle` or `CommandSyncWindow`. A `SubscriptionPollInterval`, `SubscriptionHeartbeat`, `SubscriptionLifetime`, `ChangeProbeInterval` or `CommandRetention` of zero or less. A collation that is not a plain name ([Collations](#collations)). `Mcp` at `ReadWrite` with commands off, which `MapScryMcp` refuses ([MCP](mcp.md#turning-it-on)). | `AddScry` |
+| What the model opts in | Nothing, which usually means the wrong `ModelAssembly`. A `[QueryablePoco]` with no registered data ([POCO sources](#poco-sources)). A type carrying two opt-in attributes, and an opted-in generic type. Two sources, two commands or two capabilities with one name, or a capability named like a command. A name the generated client cannot hold: a source, command or capability name that is not a C# identifier, two opted-in types or two result classes with one class name, or any other name the client would generate twice, such as a `Can{X}` member its target already has. | `AddScry` |
+| Annotations | A member, enum, base or collection type the generator could not read ([Annotations](annotations.md#which-members-are-exposed)). A misused attribute, such as a `[PreviousNames]` that clashes with a current name or a `[BinaryTransfer]` on a member that is not a `byte[]`. A command class that cannot be created, or a payload or result property of a type a command cannot carry. A command or capability target that is not a `[Queryable]` entity, and a command target whose key cannot be derived or is not in the payload under exactly one name. `IgnoreQueryFilters` on an untargeted command, or on a host serving commands that lifts no filter ([`[Command]`](annotations.md#command)). | `AddScry` |
+| Policies, as attached | A policy written against a type the source does not derive from, or implementing its interface for no type or for several. A command policy or validator registered for a class with no `[Command]`, and a capability policy for one with no `[Capability]`. An attachment, a `[Masked]` member or a capability with no policy, and an `AddMaskPolicy` naming a member the model does not mark. A cached row policy on anything but an entity with a one-member key, or on two entities. A `[QueryableCollection]` whose element's policy refuses being read through a collection. | `AddScry` |
+| The live model | `[Queryable]` on an EF complex type, or `[QueryableComplex]` on an entity. An opted-in entity or view the context does not map, which introspection would advertise and every query of it would fail on. Where one model assembly serves several contexts, `AllowUnmappedSources` lets such a source through, and a query naming it is refused as an unknown source. A key derived from the annotations, for an attachment, a cached row policy or a command's target, that is not the key EF has. A filter named in `AllowIgnoringQueryFilters` that no entity declares. | `EnsureReady` |
+| Policies, as built | A policy that neither DI nor a parameterless constructor can build: row, attachment, cached, mask, query-filter, read-only, command, command validator or capability. Unless `ProbePoliciedNavigations` is off, a row policy that does not translate where a navigation reads it ([The startup probe](policies.md#the-startup-probe)), and a command or capability row rule that does not translate or whose reason shows a member no query may read. | `EnsureReady` |
+| Commands | With `MaxPendingCommands` set: a command that no dispatcher claims and no handler is registered for, one that two dispatchers claim, and a dispatcher added but not registered ([Dispatching to another bus](commands.md#dispatching-to-another-bus)). | `EnsureReady` |
+| Caching | A source whose rows depend on the caller, or a query-filter policy, on a server with `QueryFreshness` set and no `CacheScope` ([When `CacheScope` is required](caching.md#when-cachescope-is-required)). | `MapScry` |
+| Disclosure audit | A negative `StreamChunkBytes` or `RememberedQueries`, an `AddressKey` shorter than 16 bytes, or a blank `Node`. | `AddScry` |
+| | A source with nothing to name its rows by, and a key or version member left out of the record ([Keys and versions](disclosure-audit.md#keys-and-versions)). | `EnsureReady` |
 
 
 ## Mapping the endpoint
 
-<!-- snippet: mapScry -->
-<a id='snippet-mapScry'></a>
+<!-- snippet: minimalMapScry -->
+<a id='snippet-minimalMapScry'></a>
 ```cs
-app.MapScry("/api/query");
+// Behind the app's own authentication: Scry adds none.
+app.MapScry("/api/query").RequireAuthorization();
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L140-L142' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScry' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/MinimalRegistration.cs#L30-L33' title='Snippet source file'>snippet source</a> | <a href='#snippet-minimalMapScry' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The one call maps up to seven routes:
+The one call maps up to eight routes:
 
 | Route | Method | Request | Response |
 | --- | --- | --- | --- |
 | the pattern given | `GET` or `POST` | [`QueryRequest`](wire-format.md), [in the URL](wire-format.md#the-url-form) or in the body | one `QueryResponse` |
 | `…/stream` | `POST` | the same `QueryRequest` | [newline-delimited rows](wire-format.md#streamed-results), for [`ToAsyncEnumerable`](querying.md#streaming-rows) |
 | `…/batch` | `POST` | [`QueryBatchRequest`](wire-format.md#batched-queries) | one result per entry, for [batching](batching.md) |
+| `…/attachment` | `POST` | an [attachment request](wire-format.md#attachment-retrieval): source, member and row key | the value's bytes, for [attachments](attachments.md) |
 | `…/subscribe` | `POST` | the same `QueryRequest` | [server-sent events](wire-format.md#live-queries), each a whole `QueryResponse`, for [live queries](live-queries.md) — mapped only where `MaxSubscriptions` is set |
 | `…/command` | `POST` | [`CommandRequest`](wire-format.md#commands) | the command's receipt, or a stream of receipts for a command that takes longer, for [commands](commands.md) — mapped only where `MaxPendingCommands` is set |
 | `…/command/{id}` | `GET` | the command's id | the same response again, for the caller that sent the command |
 | `…/capabilities` | `GET` | nothing | the commands this caller may send, and the [capabilities](capabilities.md) it has — mapped only where `MaxPendingCommands` is set or the model declares a capability |
 
-(Plus `…/attachment`, which [attachments](attachments.md) covers. It is mapped here so that the same authorization convention applies to it.)
-
 The query pattern handles both methods with the same handler. A `GET` carries the request base64url-encoded in a `q` parameter instead of in a body, and everything after that (validation, the allow-list, policies, shaping) is identical. Clients use `GET` by default, because a response identified by a URL can be cached and revalidated by existing infrastructure, which a `POST` response never can; see [Caching](caching.md).
 
-Setting [`QueryUrlLimit`](#options) to `0` maps no `GET` route at all, and routing then rejects a `GET` with a `405` naming `POST`. A client learns the limit from every response and stops sending URLs once it is `0`. So it can get the `405` only before then: on its first queries, or after the limit is lowered while it is running.
+Setting [`QueryUrlLimit`](#limits) to `0` maps no `GET` route at all, and routing then rejects a `GET` with a `405` naming `POST`. A client learns the limit from every response and stops sending URLs once it is `0`. So it can get the `405` only before then: on its first queries, or after the limit is lowered while it is running.
 
-The routes are mapped together deliberately. Streaming reads the same query surface a row at a time, and batching sends several of its queries at once. Neither widens what can be queried, so turning them on separately would only invite deployments where one route is protected and the others are not. `MapScry` returns an `IEndpointConventionBuilder` covering **every** route it mapped, so the usual conventions are applied once:
+The routes are mapped together deliberately. Streaming reads the same query surface a row at a time, batching sends several of its queries at once, and the attachment route answers about rows of the same model. None widens what can be queried, so turning them on separately would only invite deployments where one route is protected and the others are not. `MapScry` returns an `IEndpointConventionBuilder` covering **every** route it mapped, so the usual conventions are applied once:
 
 ```cs
 app.MapScry("/api/query")
@@ -125,203 +91,79 @@ Authentication and authorization are **not** Scry's job — put them on the endp
 
 ## Options
 
-[Commands](commands.md#turning-commands-on) have their own options: `MaxPendingCommands`, which turns them on, and next to it the per-caller limit, the sync window, retention and the body limit.
+Every setting is a property or method of `ScryOptions`, set in the delegate `AddScry` takes. [All options](#all-options) lists each one with the page that documents it. This section covers the limits, the response size and the collations.
 
-<!-- snippet: scryOptionsLimits -->
-<a id='snippet-scryOptionsLimits'></a>
-```cs
-/// <summary>Maximum number of rows a single query may request via <c>Take</c>. Default 1000.</summary>
-public int MaxPageSize { get; set; } = 1000;
 
-/// <summary>
-/// Page size applied to a paged query (<c>ToPageAsync</c>) that does not request one. Bounds an
-/// otherwise-unbounded page; the effective size is always capped by <see cref="MaxPageSize"/>. Default 100.
-/// </summary>
-public int DefaultPageSize { get; set; } = 100;
+### Limits
 
-/// <summary>Maximum navigation-path length allowed in a member expression. Default 4.</summary>
-public int MaxNavigationDepth { get; set; } = 4;
+A limit bounds the work one request can ask for. The per-query limits are checked during validation, before any expression is rebound or executed, and a request over one is refused with a `400` that names the limit. `MaxStreamRows` and `MaxResponseBytes` are checked while the response is written. Startup refuses a value outside the allowed range; "not checked" means any value is accepted.
 
-/// <summary>
-/// Maximum number of operators in a query pipeline. The pipeline a join's inner side or a set
-/// operand carries is bounded by the same number. Default 32.
-/// </summary>
-public int MaxPipelineLength { get; set; } = 32;
+| Option | Bounds | Default | Allowed values |
+| --- | --- | --- | --- |
+| **Per query** | | | |
+| `MaxPageSize` | The rows one query may ask for: a `Take` count, a [page](paging.md) size, or a `Take` on a join's inner side or a set operand. A larger one is refused. It does not page a query that asks for no count. | 1000 | Not checked |
+| `DefaultPageSize` | The page size of a `ToPageAsync` that names none, capped at `MaxPageSize`. Refuses nothing. | 100 | Not checked |
+| `MaxNavigationDepth` | How many members a member path may step through, each step into a complex member included, and how deeply a projection may nest. | 4 | Not checked |
+| `MaxPipelineLength` | Operators in a pipeline, and in the pipeline a [join](querying.md#joins)'s inner side or a set operand carries. | 32 | Not checked |
+| `MaxExpressionDepth` | How deeply an expression may nest. | 32 | Not checked |
+| `MaxExpressionNodes` | Expression nodes in the whole request, counted across every predicate, key, selector and projection, a join's and a set operand's included. | 4096 | Not checked |
+| `MaxCorrelatedSubqueries` | Correlated subqueries in the whole request: every question about a collection, and every membership test against another source. | 64 | Not checked |
+| `MaxProjectionMembers` | Members one `Select` may name, nested members counted, and the members a join projects. A query with no `Select` is unaffected. | 256 | Not checked |
+| `MaxInValues` | Values in one client-supplied `Contains` set, which becomes a SQL `IN` list. | 1000 | Not checked |
+| **Per request** | | | |
+| `MaxBatchSize` | Queries in one [batch](batching.md). A batch over it is refused whole, before any entry runs. Every other per-query limit applies to each entry, so this is what stops one request from costing an arbitrary number of queries. | 20 | Not checked |
+| `MaxStreamRows` | Rows one [streamed](querying.md#streaming-rows) query may return. A stream that reaches it ends with an error marker rather than a short result. Like `MaxPageSize`, it does not bound a `ToListAsync`. | null (no limit) | Not checked |
+| `MaxResponseBytes` | The bytes one response may carry, its JSON and binary parts together; see [Response size](#response-size). | null (no limit) | null, or 1 or more |
+| `QueryUrlLimit` | The longest encoded query a client is asked to send [as a URL](caching.md#which-transport-a-query-gets), advertised on every response in `Scry-Url-Limit`. It refuses nothing: the request-line limit of the host and the proxies in front of it is what refuses a long URL. Zero maps no `GET` route. | 4096 | 0 or more |
+| `LimitWatchFraction` | Not a limit. A query that used at least this fraction of a limit is [reported to the auditors](observability.md#watching-the-limits). Refuses nothing. | null (reports nothing) | null, or more than 0 and at most 1 |
+| **Live queries** | | | |
+| `MaxSubscriptions` | [Live queries](live-queries.md#what-it-costs-and-what-bounds-it) held open at once. One past it is refused with a `503`. Zero maps no subscribe route. | 0 | 0 or more |
+| `MaxSubscriptionsPerCaller` | Live queries one caller, as `Caller` names it, may hold. One past it is refused with a `429`. | 20 | 1 or more |
+| `MaxSubscriptionBytes` | The largest answer a live query may hold. One that outgrows it ends the live query with a rejection saying so. | 1,048,576 (1 MB) | 1 or more |
+| `MaxConcurrentSubscriptionRuns` | Live queries running against the database at once. A run past it waits its turn; nothing is refused. | 8 | 1 or more |
+| **Commands** | | | |
+| `MaxPendingCommands` | [Commands](commands.md#turning-commands-on) accepted and not yet finished. One past it is refused with a `503`. Zero maps no command route. | 0 | 0 or more |
+| `MaxPendingCommandsPerCaller` | Commands one caller may have in flight. One past it is refused with a `429`. | 20 | 1 or more |
+| `MaxCommandBytes` | The largest command body read. A larger one is refused with a `413`. | 65,536 (64 KB) | 1 or more |
+| **Cached row policies** | | | |
+| `MaxCachedPolicyKeys` | Rows a [cached row policy](policies.md#cost-and-shape) may allow one caller. Every allowed key is sent with each query, so past it the query fails rather than slows. | null (no limit) | Not checked |
+| `MaxCachedPolicyRows` | Undecided rows one refresh of a cached row policy may read and decide. Past it the refresh is refused after counting, without reading the rows. | null (no limit) | Not checked |
 
-/// <summary>Maximum expression nesting depth in a predicate. Default 32.</summary>
-public int MaxExpressionDepth { get; set; } = 32;
+A query refused by either cached-policy limit fails with the ordinary `500` and its fixed message. The message naming the policy and the count reaches the [audit trail](observability.md#the-audit-hook), not the caller.
 
-/// <summary>
-/// Maximum number of expression nodes one request may carry, counted across every predicate,
-/// key, selector, and projection in it — the pipeline's own, a join's or set operand's, and
-/// what a subquery or aggregate reads. Default 4096.
-/// </summary>
-/// <remarks>
-/// Depth bounds how deeply an expression nests and width how many members a projection names;
-/// neither bounds a flat chain of thousands of comparisons in one predicate, which is one
-/// statement the provider has to compile. The count is shape exactly as the pipeline length is.
-/// </remarks>
-public int MaxExpressionNodes { get; set; } = 4096;
-
-/// <summary>
-/// Maximum number of correlated subqueries one request may carry: every question about a
-/// collection and every membership test against another source, wherever it appears. Default 64.
-/// </summary>
-/// <remarks>
-/// Each is a query the database runs per row. Nesting one inside another is refused outright;
-/// this bounds how many may sit side by side.
-/// </remarks>
-public int MaxCorrelatedSubqueries { get; set; } = 64;
-
-/// <summary>
-/// Maximum number of members a projection may name, nested members included, and the same for
-/// the members a join projects. Default 256.
-/// </summary>
-/// <remarks>
-/// Every member is an expression the provider compiles and a column the query returns, so the
-/// width of a projection is work a request asks for, exactly as the length of its pipeline is. A
-/// query writing no <c>Select</c> is unaffected: its projection is the model's own members.
-/// </remarks>
-public int MaxProjectionMembers { get; set; } = 256;
-
-/// <summary>
-/// Maximum number of values a client may supply to a set-membership test (<c>Contains</c>, which
-/// becomes a SQL <c>IN</c>). Default 1000.
-/// </summary>
-public int MaxInValues { get; set; } = 1000;
-
-/// <summary>
-/// Maximum number of queries one batch request may carry. Default 20.
-/// </summary>
-/// <remarks>
-/// A batch is a single request that costs more than one query, so this is the bound that keeps it
-/// from being an amplifier: every other limit here is per query and would otherwise apply to an
-/// arbitrary number of them. A batch over the limit is rejected whole, before any entry runs. The
-/// other such request is a live query, which has bounds of its own —
-/// <see cref="MaxSubscriptions"/> and the options beside it.
-/// </remarks>
-public int MaxBatchSize { get; set; } = 20;
-
-/// <summary>
-/// Maximum number of rows a streamed query may return, or null — the default — for no limit.
-/// </summary>
-/// <remarks>
-/// Null matches <c>ToListAsync</c>, which has never been bounded either: <see cref="MaxPageSize"/>
-/// caps <c>Take</c> and a page, not an unbounded enumeration. Nor is streaming the safer of the two
-/// server-side any longer — a list that outgrows <see cref="ResponseSpillThreshold"/> is written out
-/// as it is read, so neither holds its rows. What both hold is a connection and a response open for
-/// as long as the client reads, which is the reason to offer a bound at all. A stream that
-/// reaches the limit ends with an error marker rather than a short result, so a client cannot
-/// mistake truncation for the end of the data.
-/// </remarks>
-public int? MaxStreamRows { get; set; }
-
-/// <summary>
-/// The longest encoded query this deployment wants asked as a URL. Default 4096; zero maps no GET
-/// route at all, so every query travels as a body.
-/// </summary>
-/// <remarks>
-/// <para>
-/// Unlike the limits above this one rejects nothing — it is advertised rather than enforced,
-/// because the ceiling it describes is not this server's. What actually truncates or refuses a long
-/// URL is whichever hop is strictest: 8 KB on a whole request line is the common default for a
-/// server or a proxy, and the number here is the budget a client is asked to stay inside of so it
-/// never finds out where the real edge is. A request that arrives is answered whatever its length.
-/// </para>
-/// <para>
-/// It is a deployment setting rather than something the model declares, since the ingress in front
-/// of a server is a property of where it runs — one model can be hosted behind two of them.
-/// Clients learn it from <see cref="WireFormat.UrlLimitHeader"/>, carried on every response.
-/// </para>
-/// <para>
-/// Zero is the exception, and is enforced: it says a query may never appear in a URL here, which is
-/// a statement about this deployment rather than a guess about a length. <c>MapScry</c> honours it
-/// by not mapping the GET route, so routing answers such a request with a 405 naming POST and Scry
-/// never sees it. Setting it means giving up conditional requests — see /docs/caching.md.
-/// </para>
-/// </remarks>
-public int QueryUrlLimit { get; set; } = QueryUrl.MaxLength;
-
-/// <summary>
-/// Reports a query that used at least this fraction of a limit — <c>0.8</c> for eight tenths —
-/// to every registered <see cref="IScryAuditor"/>, as
-/// <see cref="ScryAuditEntry.ApproachedLimits"/>. Rejects nothing. Null, the default, reports
-/// nothing.
-/// </summary>
-/// <remarks>
-/// <para>
-/// A limit can only be tightened once it is known how close real traffic runs to it, and a limit
-/// that does nothing but reject never says: the queries that stayed inside it are exactly the
-/// ones it leaves no trace of. Set this, watch for a while, then tighten on what came back.
-/// </para>
-/// <para>
-/// It covers <see cref="MaxPipelineLength" />, <see cref="MaxExpressionNodes" />,
-/// <see cref="MaxCorrelatedSubqueries" />, <see cref="MaxPageSize" />,
-/// <see cref="MaxNavigationDepth" />, <see cref="MaxProjectionMembers" /> and
-/// <see cref="MaxInValues" />. Two are left out. <see cref="MaxBatchSize" />, because a batch that
-/// stays inside it is audited per entry rather than as a batch, so there is no entry of its own to
-/// report it on. And <see cref="MaxExpressionDepth" />, because what the validator compares is how
-/// many times it recursed rather than how deeply the request nests — a number this could only
-/// mirror by repeating the shape of that walk, and would then misreport the day the two drifted.
-/// </para>
-/// <para>
-/// It costs one extra walk of the request, paid only where it is set, only once an auditor is
-/// registered to read the result, and only for a query that was not rejected — a refused request
-/// is never measured, so this cannot be used to make refusing cost more than it does.
-/// </para>
-/// </remarks>
-public double? LimitWatchFraction { get; set; }
-```
-<sup><a href='/src/Scry.Server/ScryOptions.cs#L9-L151' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsLimits' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-Every limit except `MaxStreamRows` is enforced during validation, before any expression is rebound or executed. `MaxStreamRows` is enforced while the stream is written.
-
-| Option | Default | Rejects |
-| --- | --- | --- |
-| `MaxPageSize` | 1000 | `Take n` where `n` exceeds it. Note this caps an explicit `Take`; it does not implicitly page an unbounded query. |
-| `MaxNavigationDepth` | 4 | Member paths longer than the limit, and projection nesting deeper than it. |
-| `MaxPipelineLength` | 32 | Pipelines with more operators than the limit, including the pipeline a [join](querying.md#joins)'s inner side or a set operand carries. |
-| `MaxExpressionDepth` | 32 | Predicate/expression trees nested deeper than the limit. |
-| `MaxExpressionNodes` | 4096 | A request carrying more expression nodes than the limit, counted across every predicate, key, selector and projection in it. |
-| `MaxCorrelatedSubqueries` | 64 | A request carrying more correlated subqueries than the limit: every question about a collection, and every membership test against another source. |
-| `MaxProjectionMembers` | 256 | A `Select` naming more members than the limit, nested members counted, and a join projecting more. A query writing no `Select` is unaffected. |
-| `MaxInValues` | 1000 | `Contains` over a client-supplied set larger than the limit. Bounds the SQL `IN` list a single request can build. |
-| `MaxBatchSize` | 20 | A [batch](batching.md) carrying more queries than the limit. The batch is rejected whole, before any entry runs. Every other limit is per query, so this is what stops one request from costing an arbitrary number of queries. |
-| `MaxStreamRows` | unset | Nothing by default. Set it to cap a [streamed](querying.md#streaming-rows) result; a stream that reaches it ends with an error marker rather than a short result. Like `MaxPageSize`, it does not implicitly bound an unbounded query; it bounds only a query that is streamed. |
-
-`MaxCachedPolicyKeys` is a related option, but it does not limit anything in the client's request. It bounds how many rows a [cached row policy](policies.md#when-the-decision-is-too-expensive-for-sql) may allow one caller before a query is refused rather than run. Every allowed key is sent to the database with each query, so with this set, an allow-list that has quietly grown without bound produces an error message rather than a slow query. Unset by default.
-
-`CaseSensitiveCollation` and `CaseInsensitiveCollation` are capabilities, not limits. Both default to null, which rejects any request for that case sensitivity. Set them to collations the database has (`Latin1_General_CS_AS`, `Latin1_General_CI_AS` on SQL Server) to enable [case-sensitive matching](querying.md#operators-1). They are server settings because a collation is written into the SQL text rather than passed as a parameter. Accepting one from a request would be the only place an attacker-supplied string reached SQL as anything but a parameter.
-
-Treat them like a connection string: **trusted configuration, never a value taken from a request** or from anywhere a caller can influence. A request cannot carry a collation: the wire names a case sensitivity, and the server looks up the collation string here. So the only remaining risk is a deployment that sets the option from a source it does not control. Both are checked at startup and must be plain names (letters, digits, underscores). A provider does quote the name as well, but a provider can override that behaviour, so it is not a guarantee.
-
-Applying a collation also stops an index from being used. `WHERE col COLLATE X = @p` is not SARGable, so an index built under the column's own collation cannot be seeked, and the query falls back to a scan. Where a whole column should always be matched one way, setting the **column's** collation is faster and simpler than requesting it per query.
+The host sets three more limits that Scry relies on: the request body size, JSON nesting, and the URL length. [Resource limits](security.md#6-resource-limits) says what each is and what a deployment should set.
 
 
 ### Response size
 
-`ResponseSpillThreshold` is not one of the limits above: crossing it rejects nothing and limits nothing a client may request. It is the size in bytes above which a response is not held in memory whole. `MaxResponseBytes` is the related limit: the most a response may carry at all.
+`ResponseSpillThreshold` decides where a response is kept while it is written, and `MaxResponseBytes` limits how large it may be.
 
 | Option | Default | Does |
 | --- | --- | --- |
-| `ResponseSpillThreshold` | 65536 (64 KB) | Under it, a response is sent as one body with a `Content-Length`. Over it, the response is sent as it is written, so memory use is bounded by the threshold rather than by the size of the result. Zero holds every response whole. |
-| `MaxResponseBytes` | unset | Nothing by default. Set it to cap the size of one response: its JSON and its [binary transfer](wire-format.md#binary-transfer) parts together, counted as they are written. |
+| `ResponseSpillThreshold` | 65,536 (64 KB) | Under it, a response is held whole and sent as one body with a `Content-Length`. Over it, the response is sent as it is written, so memory use is bounded by the threshold rather than by the size of the result. Crossing it refuses nothing. Zero holds every response whole. |
+| `MaxResponseBytes` | null (no limit) | The most one response may carry: its JSON and its [binary transfer](wire-format.md#binary-transfer) parts together, counted as they are written. |
 
-`MaxPageSize` and `MaxProjectionMembers` limit how many rows and members a query requests, not how large each value is, so a thousand rows of `varbinary(max)` pass both. `MaxResponseBytes` limits their total size. What happens when a response reaches it depends on what has already been sent:
+Under the threshold, nothing is sent until the whole envelope is complete, so a failure partway through reading the rows still returns a `400` or a `500` with a body. Past it, the status has already been sent, so a failure can only cut the response short, and a reader can always tell a truncated response from a complete one ([Wire format](wire-format.md#response) says how). In exchange, an unbounded `ToListAsync` is not held in memory twice, as rows and as bytes, but it keeps a connection and its database read open for as long as the client takes to read it. `…/stream` has the same exposure, and it is the reason `MaxStreamRows` exists.
 
-- **Held whole** (under the threshold, or carrying binary parts, which are always held whole): the response is refused with a `400` that says why. A result with binary parts costs the server the most to hold, and it is also the one that can always be refused cleanly.
-- **Past the threshold:** the status has already been sent, so the response is truncated, as with any failure partway through a response.
+A result carrying binary transfer values is always held whole, whatever the threshold, because its raw parts have to come before the JSON that references them. For a single query, the projection plan decides this before the first row is read. A batch commits to one framing before its first entry runs, so it uses a coarser rule: if the model has any `[BinaryTransfer]` member anywhere, every batch is held whole.
+
+`MaxPageSize` and `MaxProjectionMembers` limit how many rows and members a query requests, not how large each value is, so a thousand rows of `varbinary(max)` pass both. `MaxResponseBytes` limits their total. What happens when a response reaches it depends on what has already been sent:
+
+- **Held whole** (under the threshold, or carrying binary parts): the response is refused with a `400` that says why. A result with binary parts costs the server the most to hold, and it is also the one that can always be refused cleanly.
+- **Past the threshold:** the response is cut short, as with any other failure once the status is sent.
 - **A stream** ends with an error marker, as it does when it reaches `MaxStreamRows`.
 - **A batch** counts the size of its entries, not the envelope around them. The entry that would cross the limit is refused, as that entry's own result. The entries before it are still answered, and the budget it would have used remains available to the entries after it.
 
-It limits the total that accumulates, not the size of a single value: the database returns a column whole, so a single value is already in memory before it can be measured. It applies to the HTTP endpoints, the SignalR hub and MCP. A live query's answer is limited by [`MaxSubscriptionBytes`](live-queries.md) instead. The `ScryProcessor` overloads that return a result as objects leave serializing it to their caller.
+It limits the total that accumulates, not the size of a single value: the database returns a column whole, so a single value is already in memory before it can be measured. It applies to the HTTP endpoints, the SignalR hub and MCP. A live query's answer is limited by [`MaxSubscriptionBytes`](#limits) instead. The `ScryProcessor` overloads that return a result as objects leave serializing it to their caller.
 
-Under the threshold, nothing is sent until the whole envelope is complete, so a failure partway through reading the rows still returns a `400` or a `500` with a body. Past the threshold, the status has already been sent, so a failure can only truncate the response. A reader can always tell a truncated response from a complete one; see [Wire format](wire-format.md#response) for why.
 
-A result carrying [binary transfer](wire-format.md#binary-transfer) values is always held whole, whatever the threshold, because its raw parts have to come before the JSON that references them. For a single query, the projection plan decides this before the first row is read. A batch commits to one framing before its first entry runs, so it uses a coarser rule: if the model has any `[BinaryTransfer]` member anywhere, every batch is held whole.
+### Collations
 
-Past the threshold, an unbounded `ToListAsync` is not held in memory twice, as rows and as bytes. The cost is that such a response keeps a connection and its database read open for as long as the client takes to read it. `…/stream` has the same exposure, and it is the reason `MaxStreamRows` exists.
+`CaseSensitiveCollation` and `CaseInsensitiveCollation` turn on [case-sensitive and case-insensitive matching](querying.md#case-sensitivity). Both default to null, which refuses any request for that case sensitivity. Set them to collations the database has: `Latin1_General_CS_AS` and `Latin1_General_CI_AS` on SQL Server.
+
+A collation is written into the SQL text, not passed as a parameter, so a request never carries one: the wire names a case sensitivity, and the server looks up the collation here. Treat both options like a connection string, as **trusted configuration** that nothing a caller sends can influence. As a second guard, startup refuses any value that is not a plain name (ASCII letters, digits and underscores, at most 128 characters). A provider quotes the name as well, but a provider can override that behaviour, so it is not relied on.
+
+Applying a collation also stops an index from being used. `WHERE col COLLATE X = @p` is not SARGable, so an index built under the column's own collation cannot be seeked, and the query falls back to a scan. Where a whole column should always be matched one way, setting the **column's** collation is faster than requesting it per query.
 
 
 ## POCO sources
@@ -351,7 +193,7 @@ options.AddPocoSource<Holiday>(services =>
 
 A POCO hierarchy is one collection of rows. A `[QueryablePoco]` derived from a registered one needs no registration of its own. It reads the rows of its nearest registered base, narrowed by type, which is exactly what `OfType` on the base reads. So a row policy on the base reaches the derived source either way. The server refuses to start only for a hierarchy with no registered type in it.
 
-A factory is given the request's services and may return different rows for different callers, so a source registered this way counts as one whose rows depend on the caller. With [`QueryFreshness`](caching.md) set, `MapScry` refuses to start until `CacheScope` defines who a cached response belongs to. Register data that is the same for every caller as the collection itself, which does not depend on the caller.
+A factory is given the request's services and may return different rows for different callers, so a source registered this way counts as one whose rows depend on the caller, and needs [`CacheScope`](caching.md#when-cachescope-is-required) where conditional requests are on. Register data that is the same for every caller as the collection itself, which does not depend on the caller.
 
 The registered sequence is wrapped with `AsQueryable()`, so the pipeline runs in memory over LINQ to<!-- include: poco-in-memory. path: /docs/includes/poco-in-memory.include.md -->
 Objects, with the same validation, shaping, and limits as a database source. Text operations run
@@ -362,18 +204,10 @@ database source, the answer does not depend on the request's culture.<!-- endInc
 
 ## Row policies
 
-<!-- snippet: addPolicy -->
-<a id='snippet-addPolicy'></a>
-```cs
-var response = Processor(_ => _.AddPolicy<Employee, ActiveOnlyPolicy>()).Execute(request, context);
-```
-<sup><a href='/src/Scry.Tests/ExecutionTests.cs#L192-L194' title='Snippet source file'>snippet source</a> | <a href='#snippet-addPolicy' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
 An `IReturnablePolicy<T>` is applied to the source before any client operator, so client filters can<!-- include: policy-ordering. path: /docs/includes/policy-ordering.include.md -->
 only narrow an already-authorized set.<!-- endInclude -->
 
-It overrides `[ReturnableWith]` on the same type. See [Row policies](policies.md).
+A policy is attached with `[ReturnableWith<TPolicy>]` on the model, or with `options.AddPolicy<TEntity, TPolicy>()`, which overrides the attribute on the same type. [Row policies](policies.md) covers writing and registering one, and [Which mechanism](policies.md#which-mechanism) compares it with masks, query filters, capabilities and the attachment and command policies.
 
 
 ## Hosting without the HTTP endpoint
@@ -423,11 +257,11 @@ This is the only way to pass headers, because they are not part of the [wire req
 
 `processor.Subscribe(request, dbContext, services, …)` is the [live query](live-queries.md) form. It returns an `IAsyncEnumerable<QueryResponse>` that a server-streaming call can return as it is. The limits on how many live queries may be open are enforced there, so every transport gets them.
 
-`processor.SendCommand(request, dbContext, services, requestHeaders, caller)` is the [command](commands.md) form. It validates, authorizes, checks the target and the limits, dispatches, and yields the receipts: either the final one alone, or a pending one followed by the final one. Each refusal throws before anything is dispatched. `Receipt(id, services, caller)` fetches a receipt again, and `Capabilities(...)` returns the commands a caller may send and the [capabilities](capabilities.md) it has. A dispatcher calls `CompleteCommand` or `FailCommand` when the other end reports how a command ended.
+`processor.SendCommand(request, dbContext, services, requestHeaders, caller)` is the [command](commands.md) form. It validates, authorizes, checks the target and the limits, dispatches, and yields the receipts: either the final one alone, or a pending one followed by the final one. Each refusal throws before anything is dispatched. `Receipt(id, services, caller)` fetches a receipt again, and `Capabilities(...)` returns the commands a caller may send and the [capabilities](capabilities.md) it has. An `ICommandDispatcher`, added with `options.AddDispatcher`, hands an accepted command to another bus or queue as a `CommandEnvelope`, and `CompleteCommand` or `FailCommand` finishes the command when the report of how it ended arrives ([Dispatching to another bus](commands.md#dispatching-to-another-bus)).
 
-A transport that carries requests across a process boundary passes the bytes it received to `ScryJson.DeserializeRequest`, rather than binding a `QueryRequest` with its own serializer. The settings that make the wire format fail closed (refusing an unknown member, a duplicated property, or a null array element) are in `ScryJson.Options`, not on the types. Such a transport also calls `processor.EnsureReady(services)` once at startup, which runs every check that `MapScry` runs. [Scry.Server.SignalR](live-queries.md#over-signalr-instead-of-http) is a transport built this way.
+A transport that carries requests across a process boundary passes the bytes it received to `ScryJson.DeserializeRequest`, rather than binding a `QueryRequest` with its own serializer. The settings that make the wire format fail closed (refusing an unknown member, a duplicated property, or a null array element) are in `ScryJson.Options`, not on the types. Such a transport also calls `processor.EnsureReady(services)` once at startup, which runs every check that `MapScry` runs except the `CacheScope` check, which concerns conditional `GET`s alone. [Scry.Server.SignalR](live-queries.md#over-signalr-instead-of-http) is a transport built this way.
 
-`processor.Describe()` returns the [introspection](explorer.md#introspection) contract. `app.WriteScryDescription(path)` writes it to a file when the host starts, in Development. The `Scry.Describe` tool writes the same description from the model DLL as a build step, without starting a host, so a client can be generated at build time rather than from a running server; see [TypeScript](typescript.md#generating-the-model).
+`processor.Describe()` returns the [introspection](introspection.md) contract. `app.WriteScryDescription(path)` writes it to a file when the host starts, in Development. The `Scry.Describe` tool writes the same description from the model DLL as a build step, without starting a host, so a client can be generated at build time rather than from a running server; see [TypeScript](typescript.md#generating-the-model).
 
 Because `ScryClient` takes any transport delegate, the same processor also supports an in-process client: the whole pipeline, from LINQ to rows, with no web host:
 
@@ -437,7 +271,7 @@ Because `ScryClient` takes any transport delegate, the same processor also suppo
 static ScryClient ClientFor(TestContext context) =>
     new((request, _) => Task.FromResult(SharedProcessor.Instance.Execute(request, context)));
 ```
-<sup><a href='/src/Scry.Tests/ClientRoundTripTests.cs#L604-L607' title='Snippet source file'>snippet source</a> | <a href='#snippet-inProcessClient' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/ClientRoundTripTests.cs#L672-L675' title='Snippet source file'>snippet source</a> | <a href='#snippet-inProcessClient' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -446,29 +280,43 @@ static ScryClient ClientFor(TestContext context) =>
 For each request the server, in order:
 
 1. **Validates** the whole AST against the schema and the limits. Any violation throws `ScryValidationException` and nothing else runs.
-2. **Resolves** the source — `DbContext.Set<T>()` for entities and views, the registered factory for POCOs.
-3. **Applies the row policy**, if the source has one.
-4. **Rebinds** each operator onto real CLR expression trees over the entity type. CLR types come only from the schema, never from the wire.
-5. **Executes** through the underlying provider — EF Core translates to SQL for entities and views.
-6. **Shapes** the result: a `Select` to `object[]` of the requested leaves, folded back into (possibly nested) JSON objects using the projection plan.
+2. **Asks the query-filter policy**, where the query lifts the model's [query filters](query-filters.md). A refusal is a `403`.
+3. **Resolves** the source: `DbContext.Set<T>()` for entities and views, with EF's query filters minus any lifted, and the registered factory for POCOs.
+4. **Applies the row policies**, if the source has any, base-most first.
+5. **Rebinds** each operator onto real CLR expression trees over the entity type. CLR types come only from the schema, never from the wire. Every member read goes through its [mask](masking.md), a navigation into a policied source through that source's policies, and a `Can{X}` or `WhyNot{X}` member through its policy.
+6. **Probes for denied rows**, where a policy is set to report them, and refuses with a `403` if it finds one. Before the probe, each [cached policy](policies.md#when-the-decision-is-too-expensive-for-sql) decides the rows it has not yet decided.
+7. **Executes** through the underlying provider — EF Core translates to SQL for entities and views.
+8. **Shapes** the result: a `Select` to `object[]` of the requested leaves, folded back into (possibly nested) JSON objects using the projection plan.
 
-The same steps, with the response each failure gets (see [Error handling](#error-handling)):
+[How they compose in a query](policies.md#how-they-compose-in-a-query) says what each policy step does. The flowchart below draws the same steps for one query sent to the query endpoint or `…/stream`, with the HTTP checks in front of them and the response each failure gets (see [Error handling](#error-handling)). A `GET` that the caller's copy still answers gets a `304` before any of it ([Caching](caching.md)), and a [batch](batching.md) answers a failed entry in that entry's own result:
 
 ```mermaid
 flowchart TD
-    R[A request] --> W{"Reads as the<br/>wire format?"}
+    R["A GET carrying q,<br/>or a POST with a body"] --> CT{"A POST body<br/>declared<br/>application/json?"}
+    CT -- No --> E0["415 UnsupportedMedia"]
+    CT -- "Yes, or a GET" --> W{"Reads as the<br/>wire format?"}
     W -- No --> E1["400 WireFormat"]
-    W -- Yes --> V{"Passes the schema<br/>and the limits?"}
+    W -- Yes --> V{"Passes the<br/>allow-list and<br/>the limits?"}
     V -- No --> E2["400 Validation"]
-    V -- Yes --> S["Resolves the source<br/>and applies its row policy"]
-    S --> B["Rebinds each operator<br/>onto CLR expression trees"]
-    B -- "A constant that does not parse" --> E2
-    B -- "A denied row, where the policy says Error" --> E3["403 Forbidden"]
-    B --> X["Executes through the provider"]
-    X -- "A provider error" --> E4["500 ExecutionFailed"]
-    X --> SH["Shapes the rows<br/>with the projection plan"]
-    SH --> OK["200 with the result"]
+    V -- Yes --> L{"Carries<br/>ignoreQueryFilters?"}
+    L -- Yes --> Q{"Query-filter<br/>policy allows<br/>the caller?"}
+    Q -- No --> E3["403 Forbidden"]
+    Q -- Yes --> S
+    L -- No --> S["Resolves the source,<br/>EF query filters<br/>less any lifted"]
+    S --> RP["Applies the row policies,<br/>base-most first"]
+    RP --> B["Rebinds each operator<br/>onto the model's<br/>CLR types"]
+    B -- "A constant that<br/>does not parse" --> E2
+    B --> P["Brings cached policies<br/>up to date, then probes<br/>for denied rows where<br/>a policy says Error"]
+    P -- "A denied row" --> E3
+    P -- "A cached-policy limit" --> E4["500 ExecutionFailed"]
+    P --> X["Executes through<br/>the provider, shaping<br/>each row with the<br/>projection plan"]
+    X -- "A provider error" --> E4
+    X -- "Past<br/>MaxResponseBytes" --> E2
+    X -- "Any failure, or past<br/>MaxStreamRows, once<br/>the status is sent" --> T["A stream ends with<br/>an error marker, and<br/>a spilled response<br/>is cut short"]
+    X --> OK["200 with the result"]
 ```
+
+The status is sent before the first row of a stream, and once a response passes [`ResponseSpillThreshold`](#response-size). A failure after that cannot change it: a stream ends with an error marker carrying the `code` the status would have had, and a response is cut short.
 
 Because the projection is applied inside the query, only the requested columns are read from the database.
 
@@ -483,43 +331,19 @@ Terminal handling:
 
 ## Error handling
 
-The endpoint maps each failure to a specific response:
+A failure is answered with a status and a JSON body carrying `error`, a message for a person, and `code`, which a client branches on. [Status codes](wire-format.md#status-codes) lists every status and `code` the endpoints answer with, including `StaleClient` and `requiresBody`, and [Errors](querying.md#errors) the exception a client throws for each.
 
-| Cause | Status | `code` | Body |
-| --- | --- | --- | --- |
-| A body not declared `application/json` | `415` | `UnsupportedMedia` | `{"error":"...","code":"UnsupportedMedia"}` |
-| Malformed JSON, unknown discriminator, wrong shape (`ScryWireException`) | `400` | `WireFormat` | `{"error":"...","code":"WireFormat"}` |
-| Allow-list or limit violation (`ScryValidationException`) | `400` | `Validation` | `{"error":"...","code":"Validation"}` |
-| A [row policy](policies.md) denied the rows (`ScryPermissionException`) | `403` | `Forbidden` | `{"error":"...","code":"Forbidden"}` |
-| More live queries than the server (`503`) or this caller's share of it (`429`) allows | `503` / `429` | `SubscriptionLimit` | `{"error":"...","code":"SubscriptionLimit"}` |
-| A command's target is absent, hidden, or refused by the command's row policy | `404` | `NotFound` | `{"error":"The command's target was not found.","code":"NotFound"}` |
-| A command's target the caller can read, refused by a policy that gives a reason (`ICommandReasons`) | `409` | `Refused` | `{"error":"<the reason>","code":"Refused"}` |
-| A command refused because the server is [read-only](commands.md#a-server-that-takes-no-commands) | `409` | `ReadOnly` | `{"error":"<the reason>","code":"ReadOnly"}` |
-| A command payload that breaks its DataAnnotations or a registered validator | `400` | `InvalidPayload` | `{"error":"...","code":"InvalidPayload","errors":[...]}` |
-| A command body past `MaxCommandBytes` | `413` | `PayloadTooLarge` | `{"error":"...","code":"PayloadTooLarge"}` |
-| More commands in flight than the server (`503`) or this caller's share of it (`429`) allows | `503` / `429` | `CommandLimit` | `{"error":"...","code":"CommandLimit"}` |
-| Anything else | `500` | `ExecutionFailed` | `{"error":"Query execution failed.","code":"ExecutionFailed"}` — `Command dispatch failed.` on the command route |
+What the server decides about what a caller is told:
 
-Clients branch on the `code`; the message is for a person. The code is deliberately coarser than the message. It identifies which of the endpoint's own responses this is, never which member or rule was involved. So it reveals nothing a caller could not already tell from the status, and it is as safe on the fixed `500` body as on a rejection. The status alone is not enough: a malformed query and an over-long `In` list are both `400`, and only one of them is worth a second look.
+- **A rejection names its rule.** A wire or validation failure (`400`) carries a message naming the property or rule it broke, which discloses nothing the allow-list does not already imply ([Contained errors](security.md#7-contained-errors)).
+- **A query's refusal says nothing about the policy.** A `403` from a row policy or a query-filter policy carries a fixed message. A command's carries the refusal its [policy](command-policies.md) gives.
+- **Anything else is a `500` with a fixed message.**
 
-When the request's [schema stamp](schema-versioning.md#the-two-version-axes) differs from the server's, the `400` and `500` bodies carry `"code":"StaleClient"` **instead of** `Validation` or `ExecutionFailed`. The failure is attributed to a client generated against an older model surface rather than to the query itself, and the client's remedy is the same either way. A malformed request (`ScryWireException`) is never attributed to a stale client, because it carries no usable stamp.
+A query's `500` carries the fixed message `Query execution failed.`. Stack traces, SQL and EF Core messages are never returned to the client. The only variable part is the `code`.<!-- singleLineInclude: error-500-body. path: /docs/includes/error-500-body.include.md -->
 
-When a request sent [as a URL](wire-format.md#the-url-form) is refused for comparing a [`[Sensitive]`](annotations.md#sensitive) member against a constant, the response body also carries `"requiresBody": true`. This is independent of the code: it says what to do next, not what went wrong. It can appear on a `StaleClient` rejection as well as on a `Validation` one, because a client generated before the member was marked is exactly the client that runs into it. Resending the request in a body is the fix either way, whether or not the client is also regenerated.
+On the command route the fixed message is `Command dispatch failed.`, and on the attachment route `Attachment fetch failed.`.
 
-The `500` message is fixed — `Query execution failed.` — and stack traces, SQL, and EF Core<!-- include: error-500-body. path: /docs/includes/error-500-body.include.md -->
-messages are never returned to the client. The only variable part is the `code`.<!-- endInclude -->
-
-Log them with the application's normal exception logging.
-
-On the client, the code determines the exception:
-
-| `code` | Exception |
-| --- | --- |
-| `StaleClient` | `ScryStaleClientException` — the same type the payload reader throws for an unknown enum value, so one catch covers every failure whose remedy is regenerating the client (or reloading the deployed app); see [Schema versioning](schema-versioning.md#detecting-a-stale-client) |
-| `Forbidden` | `ScryPermissionException` — retrying will not help, and only the caller knows what to tell a user |
-| anything else | `ScryRequestException`, carrying `StatusCode`, `Code`, and the raw `Body` |
-
-A response the endpoint did not write, such as a proxy's `502` or a gateway's `403`, carries no code, so the client throws a `ScryRequestException` with a `Code` of `Unknown`, and only the status to go on. Only the endpoint itself can report a denial.
+Scry writes no log of its own. The exception behind a `500` is caught, so it never reaches ASP.NET Core's exception handling or its logs. Its real message goes to every registered [`IScryAuditor`](observability.md#the-audit-hook), as the audit entry's `Error`, and to the query's activity as its error status. A host that wants failures in its log registers an auditor that writes `Failed` entries there.
 
 
 ## Result payloads
@@ -551,3 +375,93 @@ Responses are JSON with camelCased keys and enums as names:
 <!-- endSnippet -->
 
 `kind` is `List`, `Single`, or `Scalar`, matching the terminal that was used.
+
+
+## All options
+
+Every public member of `ScryOptions`, and the extension methods other packages add to it, with the page that documents each.
+
+### Sources and the model
+
+| Member | Does | Documented in |
+| --- | --- | --- |
+| `ModelAssembly` | The assembly read for opted-in types and commands. The context's own assembly by default. | [The model as a package](model-package.md#the-server) |
+| `AllowUnmappedSources` | Lets `MapScry` start with an opted-in entity or view type the context does not map; a query naming it is refused as an unknown source. Off by default. | [Registration](#registration) |
+| `AddPocoSource<T>(items)`, `AddPocoSource<T>(factory)` | Supplies the rows of a `[QueryablePoco]` type: a fixed collection, or a factory given the request's services. | [POCO sources](#poco-sources) |
+| `ProbePoliciedNavigations` | Whether startup translates each navigation into a row-policied source once, to prove the policy composes there. On by default. | [The startup probe](policies.md#the-startup-probe) |
+
+### Policies
+
+| Member | Does | Documented in |
+| --- | --- | --- |
+| `AddPolicy<TEntity, TPolicy>()`, `AddPolicy<TEntity, TPolicy>(handling)` | Attaches a row policy, replacing `[ReturnableWith]` on the same type. The second form says what a denied row produces. | [Registering a policy](policies.md#registering-a-policy) |
+| `AddCachedPolicy<TEntity, TVersion, TPolicy>(version, handling)` | Attaches a row policy decided one row at a time in C#, whose answers are remembered. | [When the decision is too expensive for SQL](policies.md#when-the-decision-is-too-expensive-for-sql) |
+| `CachedPolicyStore` | Where cached row policies keep their answers. In this process by default. | [Cost and shape](policies.md#cost-and-shape) |
+| `CachedPolicySettle` | How long a cached row policy waits after first reading a version before its watermark passes it. Thirty seconds by default. | [Keeping it current](policies.md#keeping-it-current) |
+| `MaxCachedPolicyKeys`, `MaxCachedPolicyRows` | Bound a cached row policy's allow-list per caller, and the rows one refresh decides. | [Limits](#limits) |
+| `AddAttachmentPolicy<TEntity, TPolicy>()` | Attaches the check for an entity's `[Attachment]` members, replacing `[AttachmentWith]`. | [Attachments](attachments.md#the-policy) |
+| `AddMaskPolicy<TEntity, TPolicy>(members)` | Attaches the policy deciding where the named `[Masked]` members are shown. | [Attaching the policy](masking.md#attaching-the-policy) |
+| `AllowIgnoringQueryFilters(filters)`, `AllowIgnoringQueryFilters<TPolicy>(filters)` | Lets a query lift the model's query filters, for every caller or for the callers the policy allows. | [Allowing it](query-filters.md#allowing-it) |
+| `AddCapabilityPolicy<TCapability, TPolicy>()` | Attaches the policy deciding a capability, replacing `[Capability(Policy = ...)]`. | [Replacing the policy](capabilities.md#replacing-the-policy) |
+
+### Requests and responses
+
+| Member | Does | Documented in |
+| --- | --- | --- |
+| `MaxPageSize`, `DefaultPageSize`, `MaxNavigationDepth`, `MaxPipelineLength`, `MaxExpressionDepth`, `MaxExpressionNodes`, `MaxCorrelatedSubqueries`, `MaxProjectionMembers`, `MaxInValues`, `MaxBatchSize`, `MaxStreamRows`, `MaxResponseBytes`, `QueryUrlLimit` | Bound what one request may ask for. | [Limits](#limits) |
+| `LimitWatchFraction` | Reports to the auditors a query that used at least this fraction of a limit. | [Watching the limits](observability.md#watching-the-limits) |
+| `ResponseSpillThreshold` | The size past which a response is sent as it is written. 64 KB by default. | [Response size](#response-size) |
+| `CaseSensitiveCollation`, `CaseInsensitiveCollation` | The collations that case-sensitive and case-insensitive matching use. Null refuses such a request. | [Collations](#collations) |
+
+### Caching and paging
+
+| Member | Does | Documented in |
+| --- | --- | --- |
+| `QueryFreshness` | What the rows are current as of. Set, a query asked as a URL gets an `ETag` and can be answered `304`. | [The server half](caching.md#the-server-half) |
+| `CacheScope` | Who a cached response belongs to. | [When `CacheScope` is required](caching.md#when-cachescope-is-required) |
+| `CursorKey` | The key paging cursors are sealed with, and `ETag`s signed with. A random per-process key when null. | [Paging](paging.md#limits) |
+
+### Live queries
+
+| Member | Does | Documented in |
+| --- | --- | --- |
+| `MaxSubscriptions`, `MaxSubscriptionsPerCaller`, `MaxSubscriptionBytes`, `MaxConcurrentSubscriptionRuns` | Bound live queries. Zero `MaxSubscriptions`, the default, maps no subscribe route. | [Limits](#limits) |
+| `SubscriptionThrottle` | The least time between two runs of one live query. One second by default. | [Turning it on](live-queries.md#turning-it-on) |
+| `SubscriptionPollInterval` | How often a live query runs whether or not a change was reported. Thirty seconds by default; null runs it only when told. | [Turning it on](live-queries.md#turning-it-on) |
+| `SubscriptionHeartbeat` | How often an idle live query is sent a heartbeat. Fifteen seconds by default. | [Turning it on](live-queries.md#turning-it-on) |
+| `SubscriptionLifetime` | How long one connection may last before the server ends it and the client asks again. Thirty minutes by default; null ends it when the authentication ticket expires. | [Turning it on](live-queries.md#turning-it-on) |
+| `ChangeProbe`, `ChangeProbeInterval` | A value that moves whenever the database is written, asked every interval (one second by default) while a live query is open. A change runs every live query again. | [What tells a live query to run again](live-queries.md#what-tells-a-live-query-to-run-again) |
+| `UseBackplane<TBackplane>()`, `UseBackplane(factory)`, `UseBackplane(factory, services)` | Carries change signals between the nodes of a deployment. | [More than one server](live-queries.md#more-than-one-server) |
+| `Caller` | Who is asking: what live queries and pending commands are counted against, what a command is handed and audited under, and whom the disclosure audit records. The authenticated name by default. | [Turning it on](live-queries.md#turning-it-on) |
+
+### Commands
+
+| Member | Does | Documented in |
+| --- | --- | --- |
+| `MaxPendingCommands`, `MaxPendingCommandsPerCaller`, `MaxCommandBytes` | Bound commands. Zero `MaxPendingCommands`, the default, maps no command route. | [Turning commands on](commands.md#turning-commands-on), [Limits](#limits) |
+| `CommandSyncWindow` | How long a command is waited for before it is answered as pending. One second by default. | [A command that takes longer](commands.md#a-command-that-takes-longer) |
+| `CommandRetention` | How long a finished command's outcome is kept for a caller asking again. A command still pending after twelve times this is failed. Five minutes by default. | [Turning commands on](commands.md#turning-commands-on) |
+| `DefaultRefusal` | What a refusal reads as where the policy that refused gave no reason. `"Not permitted."` by default. | [Command policies](command-policies.md) |
+| `AddCommandPolicy<TCommand, TPolicy>()` | Attaches the policy deciding who may send a command, and against which rows, replacing `[Command(Policy = ...)]`. | [Command policies](command-policies.md) |
+| `AddCommandPayloadPolicy<TCommand, TPolicy>()` | Attaches a policy that decides from what the command carries, replacing `[Command(Policy = ...)]`. A command has one policy. | [Command policies](command-policies.md) |
+| `AddCommandValidator<TCommand, TValidator>()` | Adds a validator that says what is wrong with a command's payload. | [Command policies](command-policies.md) |
+| `UseReadOnlyPolicy<TPolicy>()` | Puts every command not marked `WhileReadOnly` behind a policy that says whether the server takes commands right now. | [Command policies](command-policies.md) |
+| `AddDispatcher<TDispatcher>()`, `AddDispatcher<TDispatcher>(factory)` | Adds an `ICommandDispatcher`, which hands commands on to another bus or queue. Dispatchers are asked in the order added, and the first that claims a command carries it; a command none claims goes to its in-process handler. The factory form registers the dispatcher as a singleton. | [Dispatching to another bus](commands.md#dispatching-to-another-bus) |
+
+### Disclosure audit and MCP
+
+| Member | Does | Documented in |
+| --- | --- | --- |
+| `UseDisclosureAudit(sink, configure)`, and overloads taking a sink factory and services for it | Turns the disclosure audit on: every answer is recorded with the sink before it is sent, and an answer the sink does not accept is not sent. | [Disclosure audit](disclosure-audit.md) |
+| `Disclosure` | The audit's settings, set by `UseDisclosureAudit`. Null where the audit is off. | [Disclosure audit](disclosure-audit.md) |
+| `Mcp` | What an AI agent may do over MCP: `Off` (the default, which maps nothing), `Read` or `ReadWrite`. | [MCP](mcp.md#turning-it-on) |
+
+### From other packages
+
+| Member | Package | Does | Documented in |
+| --- | --- | --- | --- |
+| `UseDeltaFreshness<TContext>()` | Scry.Server.Delta | Sets `QueryFreshness` from the database's change marker. | [The freshness source](caching.md#the-freshness-source) |
+| `UseDeltaChanges<TContext>()` | Scry.Server.Delta | Sets `ChangeProbe` from the same marker. | [What tells a live query to run again](live-queries.md#what-tells-a-live-query-to-run-again) |
+| `UseRedisBackplane`, `UseMessagePipeBackplane`, `UseNServiceBusBackplane` | Scry.Server.Redis, Scry.Server.MessagePipe, Scry.Server.NServiceBus | A backplane over that transport. | [More than one server](live-queries.md#more-than-one-server) |
+| `UseNServiceBusCommands`, `UseMassTransitCommands`, `UseRebusCommands`, `UseWolverineCommands` | Scry.Server.NServiceBus, Scry.Server.MassTransit, Scry.Server.Rebus, Scry.Server.Wolverine | Carries commands over that bus. | [NServiceBus](commands-nservicebus.md), [MassTransit](commands-masstransit.md), [Rebus](commands-rebus.md), [Wolverine](commands-wolverine.md) |
+| `UseSqlServerDisclosureAudit(connectionString, store, configure)` | Scry.Server.Disclosure.SqlServer | The disclosure audit, with its record kept in SQL Server. | [Disclosure audit](disclosure-audit.md) |

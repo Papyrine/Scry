@@ -47,7 +47,6 @@ async function showCards(): Promise<void> {
 // end-snippet
 
 // Each handle fetches its bytes as a request of its own, and a blob of them is what an image shows.
-// begin-snippet: typescriptWebPhotos
 async function showPhotos(): Promise<void> {
   const employees = await scry.employee
     .orderBy(_ => _.id)
@@ -76,7 +75,6 @@ async function showPhotos(): Promise<void> {
     photos.append(figure);
   }
 }
-// end-snippet
 
 async function showRegions(): Promise<void> {
   const rows = await scry.order

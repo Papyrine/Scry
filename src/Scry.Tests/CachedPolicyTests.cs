@@ -347,7 +347,7 @@ public class CachedPolicyTests
     }
 
     [Test]
-    public async Task ForgettingAScopeAndThenPrimingARowDecidesEveryRowAgain()
+    public async Task ForgettingAScopeAndThenPrimingARowDecidesTheOtherRowsAgain()
     {
         await using var context = TestContext.CreateSeeded();
         var policy = new CountingRegionPolicy();
@@ -358,7 +358,8 @@ public class CachedPolicyTests
         await Assert.That(policy.Decisions).IsEqualTo(3);
 
         // One allowed row primed into the forgotten scope, so the scope read next has a key in it.
-        // The other north row is owed a decision as much as it was before the priming.
+        // The other two rows are owed a decision as much as they were before the priming; the primed
+        // one is not.
         var primed = context.Orders.First(_ => _.Region == "North");
         processor.PolicyCache.InvalidateScope<Order>(CountingRegionPolicy.Scope);
         processor.PolicyCache.Prime(CountingRegionPolicy.Scope, [primed], Context(context, policy));
@@ -370,7 +371,7 @@ public class CachedPolicyTests
 
         using (Assert.Multiple())
         {
-            await Assert.That(policy.Decisions).IsEqualTo(7);
+            await Assert.That(policy.Decisions).IsEqualTo(6);
             await Assert.That(rows.Select(_ => _.Region)).IsEquivalentTo(["North", "North"], CollectionOrdering.Matching);
         }
     }
@@ -417,7 +418,42 @@ public class CachedPolicyTests
             .Select(_ => new {_.Region})
             .ToListAsync();
 
-        await Assert.That(rows.Select(_ => _.Region)).IsEquivalentTo(["North", "North"], CollectionOrdering.Matching);
+        using (Assert.Multiple())
+        {
+            await Assert.That(policy.Decisions).IsEqualTo(3);
+            await Assert.That(rows.Select(_ => _.Region)).IsEquivalentTo(["North", "North"], CollectionOrdering.Matching);
+        }
+    }
+
+    // A primed row decided again after it changed: what is remembered is the version it was decided
+    // at, and a write moves that.
+    [Test]
+    public async Task APrimedRowThatChangesIsDecidedAgain()
+    {
+        await using var database = await TestContext.CreateIsolated("CachedPolicyPrimeChanged");
+        var policy = new CountingRegionPolicy();
+        var processor = Cached();
+        await Seed(database);
+
+        await using var context = database.NewDbContext();
+        var orders = context.Orders.ToList();
+        processor.PolicyCache.Prime(CountingRegionPolicy.Scope, orders, Context(context, policy));
+
+        // The test model's revision is the host's to move, as a rowversion would move itself.
+        var south = orders.Single(_ => _.Region == "South");
+        south.Region = "North";
+        south.Revision = 4;
+        await context.SaveChangesAsync();
+
+        var rows = await ClientFor(context, processor, policy).Source<Order>("Order")
+            .Select(_ => new {_.Region})
+            .ToListAsync();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(policy.Decisions).IsEqualTo(4);
+            await Assert.That(rows.Select(_ => _.Region)).IsEquivalentTo(["North", "North", "North"], CollectionOrdering.Matching);
+        }
     }
 
     [Test]

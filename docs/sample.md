@@ -5,16 +5,16 @@
 | Project | Role |
 | --- | --- |
 | `Sample.Model` | The EF Core model, with the allow-list attributes. The server references it, and the client points at it by path. |
-| `Sample.WebServer` | The ASP.NET Core host: the `DbContext`, `MapScry`, `MapScryExplorer`, and the Blazor host page. Every client below talks to this one back end. |
+| `Sample.WebServer` | The ASP.NET Core host: the `DbContext`, `MapScry` at `/api/query`, the SignalR hub at `/api/query-hub` (`MapScryHub`), MCP at `/mcp` (`MapScryMcp`), the query explorer at `/scry` (`MapScryExplorer`), and the Blazor host page. Every client below talks to this one back end, except the F# client, whose tests host a server of their own. |
 | `Sample.CommandHandlers` | The handlers and policies for the model's [commands](commands.md), and the single registration that every host with commands turned on uses. |
-| `Sample.WebClient` | A Blazor WebAssembly UI that writes LINQ against the generated models. |
+| `Sample.WebClient` | A Blazor WebAssembly UI that writes LINQ against the generated models. Its pages show queries and photos, offset and keyset paging (`/paging`, `/keyset`), the cached row policy (`/permissions`), live queries (`/live`) and commands (`/commands`). |
 | `Sample.ConsoleClient` | A console client that uses an `HttpClient`, `ScryClient.ForHttp` and the generated entry point, with no dependency injection container. |
 | `Sample.WpfClient` | A WPF client that binds the same queries to a `DataGrid`, with the client registered through `IHttpClientFactory`. |
 | `Sample.WinFormsClient` | A Windows Forms client with the same registration, which binds the queries to a `DataGridView`. |
 | `Sample.Tests` | Snapshot tests of the rendered UI, the wire traffic, and the explorer endpoint. |
 | `Sample.QueryModels` | A C# class library that contains the generator's output for the sample model, for use by clients in other languages. |
 | `Sample.FSharp` | An F# client that writes queries through `Sample.QueryModels`. See [F#](fsharp.md). |
-| `Sample.FSharp.Tests` | Runs the F# queries against the server, hosted in-process, and snapshots the requests and rows. |
+| `Sample.FSharp.Tests` | Runs the F# queries against a server it hosts in-process, registered from F# with the sample model and command handlers, and snapshots the requests and rows. |
 | `Sample.TypeScriptClient` | The console client's queries written in TypeScript, against a model generated from the server's introspection. It also fetches each employee's photo. It is a Node project, outside the solution. See [TypeScript](typescript.md). |
 | `Sample.TypeScriptWeb` | `Sample.WebClient`'s pages written in TypeScript and built with Vite: queries and photos, offset and keyset paging, the cached row policy, a live orders table read through a callback or a loop, and the commands page with its pending work. The Vite plugin generates the model. It is outside the solution. See [TypeScript](typescript.md#in-a-browser). |
 | `Sample.RedisServer`, `Sample.MessagePipeServer` | Each is a minimal server, meant to be run twice, with a [backplane](#live-queries-across-more-than-one-process) carrying changes from one node to the other. |
@@ -22,13 +22,57 @@
 | `Sample.DisclosureServer` | A host with the [disclosure audit](#a-record-of-what-was-sent) turned on. It keeps a record of everything it sends in SQL Server, and serves the explorer over that record. |
 | `Sample.ModelPackageClient` | The console client's first query, generated from `Sample.Model` packed as a NuGet package. It is outside the solution; see [The model as a package](#the-model-as-a-package). |
 
-The three desktop and console clients show that the client half is not tied to a browser.
-[Client hosts](clients.md) covers what each host needs and how they differ.
+The three desktop and console clients show that the client half is not tied to a browser. [Client hosts](clients.md) covers what each host needs and how they differ.
+
+How the projects are built is not in the diagram below:
+
+- Every server references `Sample.Model`, and so does the NServiceBus worker.
+- Every client is generated from it and never references it. The .NET clients read its DLL by path, or from the package for `Sample.ModelPackageClient`. `Sample.QueryModels` holds the generator's output for the F# client. The TypeScript clients read the description of the model that `Sample.WebServer`'s build writes.
+- `Sample.CommandHandlers` is referenced by every host with commands turned on: the web server, the Redis and MessagePipe servers, the NServiceBus server and the F# tests.
+
+The diagram shows which process calls which when the samples run. `Sample.Tests` is left out:
+
+```mermaid
+flowchart LR
+    subgraph clients ["Clients"]
+        webclient["Sample.WebClient<br/>Blazor WebAssembly,<br/>served by Sample.WebServer"]
+        console["Sample.ConsoleClient"]
+        desktop["Sample.WpfClient,<br/>Sample.WinFormsClient"]
+        typescript["Sample.TypeScriptClient,<br/>Sample.TypeScriptWeb"]
+        packaged["Sample.ModelPackageClient"]
+        browser["A browser on<br/>an explorer page"]
+    end
+    subgraph servers ["Servers"]
+        webserver["Sample.WebServer<br/>the one back end,<br/>a new database per launch"]
+        backplane["Sample.RedisServer or<br/>Sample.MessagePipeServer:<br/>two instances, one database,<br/>changes over Redis"]
+        nsb["Sample.NServiceBusServer"]
+        disclosure["Sample.DisclosureServer<br/>disclosure audit on"]
+    end
+    worker["Sample.NServiceBusWorker<br/>no Scry endpoint,<br/>the server's database"]
+    subgraph fstests ["Sample.FSharp.Tests"]
+        fsharp["Sample.FSharp<br/>F# client"]
+        fsserver["a server hosted<br/>in-process"]
+    end
+    webclient -->|"HTTP or SignalR"| webserver
+    console & desktop & typescript & packaged -->|"HTTP"| webserver
+    console -->|"HTTP, given --server"| backplane & nsb
+    browser -->|"the query explorer"| webserver
+    browser -->|"the disclosure explorer"| disclosure
+    nsb -->|"RepriceOrder and its reply,<br/>over NServiceBus"| worker
+    fsharp -->|"HTTP, in memory"| fsserver
+```
 
 
 ## Running it
 
-The sample uses SQL Server LocalDB, and creates and seeds the database on startup.
+Prerequisites:
+
+- The .NET 11 SDK.
+- SQL Server LocalDB. Every server sample, the F# tests and the integration tests build their database on LocalDB, which runs on Windows only, so none of them runs on another operating system.
+- Redis on `localhost:6379`, for the Redis and MessagePipe [backplane samples](#live-queries-across-more-than-one-process) only.
+- Node 23.6 or later, for the two TypeScript samples only.
+
+`Sample.WebServer` creates and seeds a fresh database each time it starts:
 
 ```bash
 dotnet run --project samples/Sample.WebServer
@@ -36,8 +80,7 @@ dotnet run --project samples/Sample.WebServer
 
 Then browse to the URL it prints. The query explorer is at `/scry`.
 
-The other clients talk to the same server over HTTP, so start it first and leave it running. If the
-server is not running, each client prints the command above instead of throwing an unhandled exception.
+The other clients talk to the same server over HTTP, so start it first and leave it running. If the server is not running, each client prints the command above instead of throwing an unhandled exception.
 
 ```bash
 dotnet run --project samples/Sample.ConsoleClient
@@ -55,57 +98,12 @@ dotnet run --project samples/Sample.WpfClient
 dotnet run --project samples/Sample.WinFormsClient
 ```
 
-The WPF and Windows Forms clients build only on Windows. On other operating systems they build as an
-empty assembly, so the samples solution still builds there.
+The WPF and Windows Forms clients build only on Windows. On other operating systems they build as an empty assembly, so the samples solution still builds there.
 
 
 ## The model
 
-The model has eight sources: six entities, a view, and a POCO. These four show each kind:
-
-<!-- snippet: queryableEntity -->
-<a id='snippet-queryableEntity'></a>
-```cs
-[Queryable]
-public class Employee
-{
-    public int Id { get; set; }
-    public string Name { get; set; } = "";
-    public Status Status { get; set; }
-    public bool Active { get; set; }
-    public DateOnly Created { get; set; }
-
-    public int? ManagerId { get; set; }
-    public Employee? Manager { get; set; }
-
-    public int DepartmentId { get; set; }
-    public Department? Department { get; set; }
-
-    // A claim check rather than a value: no query reads it, and what a client gets back is a handle
-    // carrying this row's key. A photo is the case the attribute exists for — bytes nothing wants on
-    // every row of every query, fetched by the one thing that actually wants to draw them. The check
-    // that authorizes the fetch is registered by the server; this project references the annotations
-    // alone, so [AttachmentWith] has no policy type to name here.
-    [Attachment(ContentType = "image/svg+xml")]
-    public byte[]? Photo { get; set; }
-
-    // Never exposed to clients.
-    [QueryIgnore]
-    public decimal Salary { get; set; }
-
-    // The other half of that pair: queryable, but never in a URL and never in a cache. [QueryIgnore]
-    // hides a member outright; [Sensitive] keeps it askable while refusing the two ways its value
-    // escapes — a query comparing it against a constant travels as a body rather than a URL, where the
-    // constant would land in every access log on the way, and a response projecting it is sent
-    // no-store, where a cacheable one would be written to the caller's disk.
-    [Sensitive]
-    public string Password { get; set; } = "";
-}
-```
-<sup><a href='/samples/Sample.Model/Entities/Employee.cs#L3-L39' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableEntity' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-`Salary` is marked `[QueryIgnore]`, so it is missing from the generated client model, and the server rejects a raw request that names it.
+The model has eight sources: six entities, a view, and a POCO. [Getting started](getting-started.md#1-the-model) shows the `DbContext` and `Employee`, an entity with navigations, a photo [attachment](attachments.md), an ignored `Salary` and a sensitive `Password`. Three more show an entity with a collection of values, the view, and the POCO:
 
 <!-- snippet: queryableOrder -->
 <a id='snippet-queryableOrder'></a>
@@ -182,31 +180,7 @@ public class Holiday
 <sup><a href='/samples/Sample.Model/Entities/Holiday.cs#L3-L30' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryablePoco' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`EmployeeSummary` is a keyless entity over a database view that the seed routine creates.
-
-<!-- snippet: dbContext -->
-<a id='snippet-dbContext'></a>
-```cs
-public DbSet<Department> Departments => Set<Department>();
-public DbSet<Employee> Employees => Set<Employee>();
-public DbSet<Order> Orders => Set<Order>();
-public DbSet<EmployeeSummary> EmployeeSummaries => Set<EmployeeSummary>();
-public DbSet<Asset> Assets => Set<Asset>();
-
-protected override void OnModelCreating(ModelBuilder builder)
-{
-    builder.Entity<EmployeeSummary>()
-        .HasNoKey()
-        .ToView("EmployeeSummary");
-
-    // Table-per-hierarchy: the derived types share the base table and are told apart by a
-    // discriminator, which is what OfType narrows on.
-    builder.Entity<Vehicle>();
-    builder.Entity<Building>();
-}
-```
-<sup><a href='/samples/Sample.Model/SampleContext.cs#L6-L24' title='Snippet source file'>snippet source</a> | <a href='#snippet-dbContext' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
+`EmployeeSummary` is a keyless entity over a database view that the seed routine creates, mapped with `HasNoKey().ToView(...)` in the `DbContext`. Of the other entities, `Vehicle` and `Building` derive from `Asset` and share its table, told apart by a discriminator, which is what `OfType` narrows on.
 
 ## The server
 
@@ -218,7 +192,7 @@ services
     {
         // Holiday is a [QueryablePoco]: it has no table, so the server supplies its rows. Every
         // [QueryablePoco] type must be registered here or AddScry throws at startup.
-        _.AddPocoSource(_ => Holiday.Seed());
+        _.AddPocoSource(Holiday.Seed());
         // Department.Handbook and Employee.Photo are [Attachment]s, and one exposed without a
         // check is a startup failure. Registered here rather than by [AttachmentWith] because
         // the model project references the annotations alone and has no server type to name.
@@ -226,14 +200,11 @@ services
         _.AddAttachmentPolicy<Employee, PhotoPolicy>();
         _.MaxPageSize = 200;
 
-        // A row policy whose decision is too slow to run per row in SQL, so it runs in C# and
-        // the server remembers what it answered. Revision is what tells it a row has changed
-        // and needs deciding again — see /docs/policies.md and the /permissions page.
+        // A row policy too slow to run per row in SQL: it runs in C#, and the server remembers
+        // what it answered. Revision tells it which rows changed and need deciding again.
         _.AddCachedPolicy<Order, long, RegionAccessPolicy>(_ => _.Revision);
 
-        // Repeat a query while nothing has been written and the answer is a 304 rather than a
-        // re-execution. Optional, and off until a freshness source says how to tell — see
-        // /docs/caching.md.
+        // Repeating a query while nothing has been written is answered 304 rather than run again.
         _.UseDeltaFreshness<SampleContext>();
 
         // What a cached response belongs to. This server has sources whose answers depend on
@@ -246,15 +217,14 @@ services
         // varies by what the caller is allowed to see, and QueryFreshness only watches the
         // database — so a grant changing outside it would move nothing, and a cache holding
         // the old rows would go on answering with rows the caller has since lost.
-        _.CacheScope = _ => $"sample-{_.RequestServices.GetRequiredService<RegionGrants>().Version}";
+        _.CacheScope = context => $"sample-{context.RequestServices.GetRequiredService<RegionGrants>().Version}";
 
-        // Live queries: the /live pages. Off until a server says how many it will hold open,
-        // which is also what maps the route — see /docs/live-queries.md.
+        // Live queries are off until a server says how many it will hold open, which also
+        // maps the route.
         _.MaxSubscriptions = 100;
 
-        // The interceptor above reports this server's own saves, at once and by entity. This
-        // watches the database's change marker for everything it cannot see: a bulk update,
-        // another node, a script run by hand.
+        // The change interceptor reports this server's own saves. This watches the database's
+        // change marker for what it cannot see: a bulk update, another node, a script.
         _.UseDeltaChanges<SampleContext>();
 
         // Commands: the /commands page and the /live pages' Reprice. Off until a server says
@@ -262,22 +232,22 @@ services
         // /docs/commands.md.
         _.UseSampleCommands();
 
-        // An AI agent's way in: the schema, queries and commands over MCP, at /mcp. Off
-        // until a server says what an agent may do — see /docs/mcp.md.
+        // An AI agent's way in: the schema, queries and commands over MCP. Off until a server
+        // says what an agent may do.
         _.Mcp = ScryMcpAccess.ReadWrite;
     });
 ```
 <sup><a href='/samples/Sample.WebServer/Program.cs#L59-L119' title='Snippet source file'>snippet source</a> | <a href='#snippet-serverRegistration' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`Holiday` has no table, so its rows are registered explicitly; see [POCO sources](server.md#poco-sources). `MaxPageSize` is lowered from the default of 1000 to 200.
+This is the full registration, with every feature the sample shows turned on. [Getting started](getting-started.md#2-the-server) shows the least a host of this model registers, and [POCO sources](server.md#poco-sources) covers `AddPocoSource`. `MaxPageSize` is lowered from the default of 1000 to 200.
 
 <!-- snippet: mapScry -->
 <a id='snippet-mapScry'></a>
 ```cs
 app.MapScry("/api/query");
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L140-L142' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScry' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L144-L146' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScry' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: mapExplorer -->
@@ -288,10 +258,10 @@ app.MapScryExplorer(_ =>
     _.Route = "/scry";
     // This sample always exposes the explorer. The default guard is Development-only — in a real
     // app, run in Development or set EnableGuard to your own check (e.g. an admin authorization).
-    _.EnableGuard = _ => true;
+    _.EnableGuard = context => true;
 });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L224-L232' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapExplorer' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L226-L234' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapExplorer' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The sample always exposes the explorer, so it can be browsed in any environment. A real app should leave the default Development-only guard in place, or replace it with an authorization check; see [Query explorer](explorer.md).
@@ -303,14 +273,7 @@ The client half is a `DelegatingHandler` in `Sample.WebClient`. When the app rep
 
 ## The client
 
-<!-- snippet: clientModelPath -->
-<a id='snippet-clientModelPath'></a>
-```csproj
-<!-- The server model, pointed at by path. NOT referenced. -->
-<ScryModelDll>$(MSBuildThisFileDirectory)..\Sample.Model\bin\$(Configuration)\net11.0\Sample.Model.dll</ScryModelDll>
-```
-<sup><a href='/samples/Sample.WebClient/Sample.WebClient.csproj#L7-L10' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientModelPath' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
+`Sample.WebClient` points at the model and registers its client as [Getting started](getting-started.md#3-the-client) shows. It references the Scry projects rather than the NuGet package, so it also writes out the generator wiring that `Scry.Client`'s `buildTransitive` targets would otherwise supply:
 
 <!-- snippet: clientGeneratorWiring -->
 <a id='snippet-clientGeneratorWiring'></a>
@@ -340,22 +303,7 @@ The client half is a `DelegatingHandler` in `Sample.WebClient`. When the app rep
 <sup><a href='/samples/Sample.WebClient/Sample.WebClient.csproj#L29-L51' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientGeneratorWiring' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The sample uses project references rather than the NuGet package, so it writes out the generator wiring that `Scry.Client`'s `buildTransitive` targets would normally supply. See [Source generator](source-generator.md).
-
-<!-- snippet: clientRegistration -->
-<a id='snippet-clientRegistration'></a>
-```cs
-var services = builder.Services;
-services.AddHttpClient(
-    "scry",
-    _ => _.BaseAddress = new(builder.HostEnvironment.BaseAddress));
-services.AddScryClient(
-    "/api/query",
-    _ => _.GetRequiredService<IHttpClientFactory>().CreateClient("scry"));
-services.AddScoped<ScryQuery>();
-```
-<sup><a href='/samples/Sample.WebClient/Program.cs#L14-L23' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientRegistration' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
+See [Project references instead of the package](source-generator.md#project-references-instead-of-the-package).
 
 
 ### The model as a package
@@ -375,34 +323,7 @@ Its build fails if the model, or the EF Core it depends on, ends up in the proje
 
 ## The queries
 
-The UI declares whatever shapes it wants:
-
-<!-- snippet: clientProjectionTypes -->
-<a id='snippet-clientProjectionTypes'></a>
-```cs
-record EmployeeRow(string Name, Status Status, string? Manager, string Department);
-
-record RegionSummary(string Region, decimal Total, int Count);
-```
-<sup><a href='/samples/Sample.WebClient/Pages/Index.razor.cs#L5-L9' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientProjectionTypes' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-A filter, an ordering, and a projection that reaches through two navigations:
-
-<!-- snippet: clientQuery -->
-<a id='snippet-clientQuery'></a>
-```cs
-employees = await Query
-    .Employee
-    .Where(_ => _.Active)
-    .OrderBy(_ => _.Name)
-    .Select(_ => new EmployeeRow(_.Name, _.Status, _.Manager!.Name, _.Department!.Name))
-    .ToListAsync();
-```
-<sup><a href='/samples/Sample.WebClient/Pages/Index.razor.cs#L82-L89' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientQuery' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-A group-by with aggregates:
+The home page's first query is the one in [Getting started](getting-started.md#4-write-a-query): a filter, an ordering, and a projection that reaches through two navigations, into the page's `EmployeeRow` record. A group-by with aggregates, into a `RegionSummary` record the page also declares:
 
 <!-- snippet: clientGroupBy -->
 <a id='snippet-clientGroupBy'></a>
@@ -573,14 +494,12 @@ app.MapPost(
             return Results.NotFound();
         }
 
-        // Named explicitly: Scry's async terminals and EF's are both in scope here, and they are
-        // not the same method — this one has to run against the database.
-        order.Revision = await EntityFrameworkQueryableExtensions.MaxAsync(data.Orders, _ => _.Revision) + 1;
+        order.Revision = await data.Orders.MaxAsync(_ => _.Revision) + 1;
         await data.SaveChangesAsync();
         return Results.NoContent();
     });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L185-L205' title='Snippet source file'>snippet source</a> | <a href='#snippet-cachedPolicyReadThrough' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L189-L207' title='Snippet source file'>snippet source</a> | <a href='#snippet-cachedPolicyReadThrough' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Revoking a region has to tell the cache, or the change never reaches a query at all:
@@ -600,7 +519,7 @@ app.MapPost(
         return Results.NoContent();
     });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L171-L183' title='Snippet source file'>snippet source</a> | <a href='#snippet-invalidateCachedPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L175-L187' title='Snippet source file'>snippet source</a> | <a href='#snippet-invalidateCachedPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `Order.Revision` is marked `[QueryIgnore]`: a version column is server machinery, not part of the query surface, so clients never see it. `Sample.Tests\CachedPolicyPageTests.cs` drives the page and asserts those three counts, so a test checks the table above.
@@ -612,9 +531,9 @@ This sample also has [304s](caching.md) turned on, and the two features conflict
 <!-- snippet: grantsCacheScope -->
 <a id='snippet-grantsCacheScope'></a>
 ```cs
-_.CacheScope = _ => $"sample-{_.RequestServices.GetRequiredService<RegionGrants>().Version}";
+_.CacheScope = context => $"sample-{context.RequestServices.GetRequiredService<RegionGrants>().Version}";
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L95-L97' title='Snippet source file'>snippet source</a> | <a href='#snippet-grantsCacheScope' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L94-L96' title='Snippet source file'>snippet source</a> | <a href='#snippet-grantsCacheScope' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `ConditionalQueryTests.RevokingAGrantInvalidatesTheEtagWithoutAWrite` tests this, and fails without that version. The page also requests its own rows with `Cache-Control: no-cache`, because on a 304 the server decides *nothing*, so the counter would never change.
@@ -622,9 +541,9 @@ _.CacheScope = _ => $"sample-{_.RequestServices.GetRequiredService<RegionGrants>
 
 ## Live queries
 
-The **Live** link opens four pages over one query (open orders, and a count of them). Each page consumes a [live query](live-queries.md) in a different way: a callback, an `await foreach`, an `IObservable<T>` with System.Reactive, and one subscription shared by two components through MessagePipe. `Scry.Client` references none of those libraries; the sample does.
+The **Live** link opens four pages over one query (the orders, and a count of them). Each page consumes a [live query](live-queries.md) in a different way: a callback, an `await foreach`, an `IObservable<T>` with System.Reactive, and one subscription shared by two components through MessagePipe. `Scry.Client` references none of those libraries; the sample does.
 
-<img src="/samples/Sample.Tests/UiScreenshotTests.SampleLive.verified.png" alt="The sample's live page: open orders, a count, the transport toggle and the two reprice buttons">
+<img src="/samples/Sample.Tests/UiScreenshotTests.SampleLive.verified.png" alt="The sample's live page: the orders, a count, the transport toggle and the two reprice buttons">
 
 Open a page in two tabs and press a button in one. Both tabs update, and neither reloads.
 
@@ -664,7 +583,7 @@ dotnet run --project samples/Sample.ConsoleClient -- --live --server http://loca
 dotnet run --project samples/Sample.ConsoleClient -- --reprice 1 --server http://localhost:5101
 ```
 
-The server forwards `RepriceOrder` to the worker instead of handling it, and the worker's reply completes it. The first console prints the table again, for a row written by a process that hosts no Scry endpoint, and the second prints the outcome. `NServiceBusSampleTests` runs the same exchange in-process. [Writes made by another process](live-queries.md#writes-made-by-another-process) explains how the worker's write reaches the live query.
+The server forwards `RepriceOrder` to the worker instead of handling it, and the worker's reply completes it. The first console prints the table again, for a row written by a process that hosts no Scry endpoint, and the second prints the outcome. `NServiceBusSampleTests` runs the same exchange in-process. [Changes from the worker](commands-nservicebus.md#changes-from-the-worker) explains how the worker's write reaches the live query.
 
 `Sample.RedisServer` and `Sample.MessagePipeServer` need Redis running on `localhost:6379`. Start one instance on `:5101`, and a second on `:5102` with the printed command. Watch the first, and send `--reprice 1 --server http://localhost:5102` to the second. These servers turn the poll off, so any change that arrives must have come over the backplane. A real deployment leaves the poll on.
 
@@ -807,7 +726,7 @@ sealed class RenameEmployeeCommand(
 
 ## What the traffic looks like
 
-`Sample.Tests` snapshots the actual HTTP exchange for the first query:
+`Sample.Tests` snapshots the actual HTTP exchange for the home page's first query, the active employees:
 
 <!-- snippet: WireFormatTests.EmployeeQueryWireFormat.verified.txt -->
 <a id='snippet-WireFormatTests.EmployeeQueryWireFormat.verified.txt'></a>
@@ -868,8 +787,9 @@ data: {"version":1,"id":"6e0f…","status":"Completed","stamp":"…"}
 services
     .AddScry<SampleContext>(_ =>
     {
-        // What the model needs before any server will start: see Sample.WebServer.
-        _.AddPocoSource(_ => Holiday.Seed());
+        // What the model needs before any server will start: the POCO's rows, and a check
+        // for each attachment.
+        _.AddPocoSource(Holiday.Seed());
         _.AddAttachmentPolicy<Department, SignedIn<Department>>();
         _.AddAttachmentPolicy<Employee, SignedIn<Employee>>();
 
@@ -908,16 +828,16 @@ services
         // using its copy again. Being told the copy still stands is a 304, and is recorded
         // before it is said. Nothing writes to this sample's rows once it has started, so an
         // answer stands for as long as the server does. A real host reads a change marker
-        // here, as Sample.WebServer does with Delta — and then keeps the record in a database
-        // of its own: Delta reads the database's log position, which every answer recorded
-        // beside the rows would move, so no recorded answer would ever be found unchanged.
+        // here, such as Delta's, and then keeps the record in a database of its own: Delta
+        // reads the database's log position, which every answer recorded beside the rows
+        // would move, so no recorded answer would ever be found unchanged.
         _.QueryFreshness = (_, _) => new(started);
 
         // Whose cache an answer belongs in: the caller's, since what is sent depends on who asks.
         _.CacheScope = _ => _.User.Identity?.Name;
     });
 ```
-<sup><a href='/samples/Sample.DisclosureServer/Program.cs#L52-L104' title='Snippet source file'>snippet source</a> | <a href='#snippet-sampleDisclosureAudit' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.DisclosureServer/Program.cs#L52-L105' title='Snippet source file'>snippet source</a> | <a href='#snippet-sampleDisclosureAudit' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 ```bash
@@ -941,7 +861,7 @@ app.MapScryDisclosureExplorer(_ =>
     _.EnableErase = DemoSignIn.IsReviewer;
 });
 ```
-<sup><a href='/samples/Sample.DisclosureServer/Program.cs#L121-L133' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapDisclosureExplorer' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.DisclosureServer/Program.cs#L122-L134' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapDisclosureExplorer' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It is separate from `Sample.WebServer` so that the record contains only what was requested from this host, and so that the larger sample runs without recording anything.

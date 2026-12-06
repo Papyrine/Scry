@@ -6,7 +6,6 @@ namespace Scry;
 /// </summary>
 public sealed class ScryDisclosureExplorerOptions
 {
-    // begin-snippet: disclosureExplorerOptions
     /// <summary>Sub-path the explorer is served under. Default <c>/scry-disclosures</c>.</summary>
     public string Route { get; set; } = "/scry-disclosures";
 
@@ -45,7 +44,6 @@ public sealed class ScryDisclosureExplorerOptions
     /// many and says that it was cut short.
     /// </summary>
     public int ExportLimit { get; set; } = 1000;
-    // end-snippet
 
     /// <summary>The default <see cref="EnableGuard"/>: open only in the Development environment.</summary>
     public static bool DevelopmentOnly(HttpContext context) =>

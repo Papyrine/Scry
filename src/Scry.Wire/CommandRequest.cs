@@ -9,7 +9,6 @@ namespace Scry;
 /// The payload is the command's properties as JSON, bound on the server into the server's own command
 /// type through the allow-listed properties alone — never the type the client says it sent.
 /// </remarks>
-// begin-snippet: wireCommandRequest
 public sealed record CommandRequest(int Version, string Command, Guid Id, JsonElement Payload)
 {
     /// <summary>The current command request version. Versioned apart from the query wire, which this does not touch.</summary>
@@ -29,4 +28,3 @@ public sealed record CommandRequest(int Version, string Command, Guid Id, JsonEl
     /// </summary>
     public string? Stamp { get; init; }
 }
-// end-snippet

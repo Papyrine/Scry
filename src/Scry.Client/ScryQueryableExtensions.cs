@@ -334,14 +334,15 @@ public static partial class ScryQueryableExtensions
 
     /// <summary>
     /// Executes the query and returns a bounded page using the server's default page size, plus
-    /// whether further rows exist. Advance to the next page with <c>Skip</c>.
+    /// whether further rows exist and the cursor the next page resumes from. The query must be ordered.
     /// </summary>
     public static Task<ScryPage<T>> ToPageAsync<T>(this IQueryable<T> source, Cancel cancel = default) =>
         Page(source, new(Size: null), cancel);
 
     /// <summary>
-    /// Executes the query and returns a page of at most <paramref name="pageSize"/> rows (capped by the
-    /// server's <c>MaxPageSize</c>), plus whether further rows exist. Advance with <c>Skip</c>.
+    /// Executes the query and returns a page of at most <paramref name="pageSize"/> rows, plus whether
+    /// further rows exist and the cursor the next page resumes from. A size above the server's
+    /// <c>MaxPageSize</c> is refused. The query must be ordered.
     /// </summary>
     public static Task<ScryPage<T>> ToPageAsync<T>(this IQueryable<T> source, int pageSize, Cancel cancel = default) =>
         Page(source, new(pageSize), cancel);
@@ -397,12 +398,38 @@ public static partial class ScryQueryableExtensions
         var (plan, pipeline) = Plan(source);
         var response = await Send(source, terminal, cancel, pipeline);
         EnsureKind(response, ResultKind.Single);
-        if (response.Payload.ValueKind == JsonValueKind.Null)
+        if (!Picked(response, terminal))
         {
             return default;
         }
 
         return AttachmentBinder.BindRow(Materialize<T>(source, response), plan, Client(source));
+    }
+
+    /// <summary>
+    /// Whether a picking terminal's answer carries a row, throwing where LINQ's terminal would: no row
+    /// where the terminal is not the OrDefault form, or more than one where it is <c>Single</c> in
+    /// either form. The server answers both as answers rather than failures, so the exception is the
+    /// one the same terminal throws over EF Core or in memory.
+    /// </summary>
+    static bool Picked(QueryResponse response, QueryOp terminal)
+    {
+        if (response.Multiple == true)
+        {
+            throw new InvalidOperationException("Sequence contains more than one element");
+        }
+
+        if (response.Payload.ValueKind != JsonValueKind.Null)
+        {
+            return true;
+        }
+
+        if (terminal is FirstOp {OrDefault: false} or SingleOp {OrDefault: false} or LastOp {OrDefault: false})
+        {
+            throw new InvalidOperationException("Sequence contains no elements");
+        }
+
+        return false;
     }
 
     /// <summary>

@@ -16,7 +16,7 @@ builder.Entity<Board>()
     .HasQueryFilter("Archive", _ => !_.Archived)
     .HasQueryFilter("Privacy", _ => !_.Private);
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1347-L1353' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryFilters' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1353-L1359' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryFilters' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A query asks for what they hide as well as the rest:
@@ -48,7 +48,7 @@ A server lifts nothing until its host says so. A query asking a server that lift
 static ScryProcessor liftingAll = ScryProcessor.Create<TestContext>(
     options =>
     {
-        options.AddPocoSource<Holiday>(_ => Holiday.Seed());
+        options.AddPocoSource(Holiday.Seed());
         options.AllowIgnoringQueryFilters();
     });
 ```
@@ -63,14 +63,16 @@ With names, only those filters are lifted, and the others stay. The type argumen
 static ScryProcessor liftingArchive = ScryProcessor.Create<TestContext>(
     options =>
     {
-        options.AddPocoSource<Holiday>(_ => Holiday.Seed());
+        options.AddPocoSource(Holiday.Seed());
         options.AllowIgnoringQueryFilters<ArchivistPolicy>("Archive");
     });
 ```
 <sup><a href='/src/Scry.Tests/QueryFilterTests.cs#L38-L45' title='Snippet source file'>snippet source</a> | <a href='#snippet-allowIgnoringNamedQueryFilters' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Name the filters to lift wherever the model has a filter that decides who may read a row, such as one scoping rows to a tenant. Naming none lifts every filter, the unnamed ones included, so it is only for a model whose filters are all about rows being deleted or archived. An unnamed filter is lifted only by naming none. A name no entity type of the context declares is refused at startup: EF lifts a key that no filter has without complaint, so a misspelt name would lift nothing, and every query asking for the hidden rows would be answered without them.
+Naming none lifts every filter, the unnamed ones included, and an unnamed filter is lifted only that way. So name the filters to lift wherever the model has one that decides who may read a row, such as a filter scoping rows to a tenant. Naming none is only for a model whose filters are all about rows being deleted or archived.
+
+A name that no entity type of the context declares is refused at startup. EF lifts a name that no filter has without complaint, so a misspelt name would lift nothing, and every query asking for the hidden rows would be answered without them.
 
 A policy decides which callers may lift the filters:
 
@@ -98,7 +100,13 @@ public sealed class ArchivistPolicy :
 <sup><a href='/src/Scry.Tests/TestModel.cs#L296-L303' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryFilterPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-It is asked on every query that lifts the filters, and only on those. A caller it refuses has the query refused, as a 403, rather than answered without the hidden rows, which the caller could not tell from there being none. It is taken from the request's services if it is registered there, and constructed otherwise, as a [row policy](policies.md#instantiation) is. It decides from the authenticated principal, never from a header. A [live query](live-queries.md) asks it on every run, so a grant taken away ends the subscription on its next run. With no policy, every caller may.
+How the policy is used:
+
+- **It is asked on every query that lifts the filters**, and only on those. With no policy, every caller may lift them.
+- **A caller it refuses has the query refused**, as a 403, rather than answered without the hidden rows, which the caller could not tell from there being none.
+- **It is built as a [row policy](policies.md#instantiation) is**: taken from the request's services if it is registered there, and constructed otherwise.
+- **It decides from the authenticated principal**, never from a header.
+- **A [live query](live-queries.md) asks it on every run**, so a grant taken away ends the subscription on its next run.
 
 The server decides a query that asks to lift the filters in this order:
 
@@ -137,9 +145,9 @@ public class RestoreNotice
 <sup><a href='/src/Scry.Tests/TestModel.cs#L279-L285' title='Snippet source file'>snippet source</a> | <a href='#snippet-restoreCommand' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Its row is found past the filters the host lets queries lift, and only those: a host lifting `"Archive"` alone finds no row a different filter hides, and returns not found. It is still found through the target's row policies, and decided by the command's own [policy](commands.md#policies). The query filter policy is not asked: the command's own policy decides who may send it.
+Its row is found past the filters the host lets queries lift, and only those: a host lifting `"Archive"` alone finds no row a different filter hides, and returns not found. It is still found through the target's row policies, and decided by the command's own [policy](command-policies.md). The query filter policy is not asked: the command's own policy decides who may send it.
 
-A host serving commands that has such a command and lifts nothing refuses to start. A host with commands off starts normally, so a host that only reads can share the model with one that serves the commands.
+A host serving commands that has such a command and lifts nothing refuses to start. A host with commands off starts normally, so a host that only reads can share the model with one that serves the commands. An untargeted command marked `IgnoreQueryFilters` refuses to start on every host, with commands on or off, since it reads no row for the filters to hide.
 
 The handler's context applies the filters, as every context does, so the handler has to call EF's `IgnoreQueryFilters()` itself to load the row. Scry's method for client queries has the same name, so a file that imports both namespaces calls EF's by its class name:
 
@@ -160,7 +168,7 @@ A command without `IgnoreQueryFilters = true` cannot find a row a filter hides. 
 
 ## What lifting changes
 
-- **Caching.** Where a policy decides who may lift the filters, whether a query is answered depends on who asked, and its URL does not say who that was. A server with `QueryFreshness` set needs [`CacheScope`](caching.md), and refuses to start without it.
+- **Caching.** Where a policy decides who may lift the filters, whether a query is answered depends on who asked, and its URL does not say who that was. A server with `QueryFreshness` set needs [`CacheScope`](caching.md#when-cachescope-is-required), and refuses to start without it.
 - **The statement.** A filter lifted is absent from the SQL. The [SQL preview](explorer.md) shows the statement as it runs.
 - **The disclosure audit.** The [record](disclosure-audit.md) holds what was sent, so the rows a lifted query returned are recorded as any others are.
 - **Agents.** An [MCP](mcp.md) agent sends the same operator, and is held to the same allowance and policy.

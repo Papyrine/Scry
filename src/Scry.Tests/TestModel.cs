@@ -578,8 +578,14 @@ public class Artwork : Asset
 /// </summary>
 public enum Priority
 {
-    Low,
-    High
+    // Declared out of value order, with a negative value, which an unsigned reading puts last, and with
+    // two members sharing one, declared out of name order. The server and the build-time description
+    // both order values by EnumOrder's rule, which ModelDescriptionTests compares. No row holds -1, so
+    // no response has to write a value that has two names.
+    High = 1,
+    Low = 0,
+    Urgent = -1,
+    Critical = -1
 }
 
 [Queryable]

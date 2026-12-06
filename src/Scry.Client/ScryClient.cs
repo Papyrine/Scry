@@ -273,7 +273,6 @@ public sealed partial class ScryClient
     public static bool RequiresBody(QueryRequest request) =>
         SensitiveWalk.Inspect(request, SensitiveModel.IsSensitive).InConstant;
 
-    // begin-snippet: scryClientApi
     /// <summary>
     /// Returns an <see cref="IQueryable{T}"/> backed by the named allow-listed source.
     /// <paramref name="defaultProjection"/> is the source's scalar member names, passed by the
@@ -286,7 +285,6 @@ public sealed partial class ScryClient
         SensitiveModel.Register(name, typeof(T));
         return new CaptureQueryable<T>(new(this, name, defaultProjection));
     }
-    // end-snippet
 
     /// <summary>
     /// Starts a batch: several queries collected on the client and sent as one request. Attach it to a

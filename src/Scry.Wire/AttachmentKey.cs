@@ -9,7 +9,6 @@
 /// Keys are positional, ordered by member name ordinal — the order the generator and the server both
 /// derive independently, since a composite key's declared order is not visible to the metadata reader.
 /// </remarks>
-// begin-snippet: wireAttachmentRequest
 public sealed record AttachmentKey(string? Value, ClrTypeTag Tag)
 {
     // The wire's constructor: only the members a request has to carry. The value may be absent, and
@@ -21,4 +20,3 @@ public sealed record AttachmentKey(string? Value, ClrTypeTag Tag)
     {
     }
 }
-// end-snippet

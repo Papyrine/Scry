@@ -472,9 +472,11 @@ public class CommandClientTests
         await Assert.That(stub.Requests).IsEmpty();
     }
 
-    // Before the server has answered, stopping abandons the request; the command may not have arrived.
+    // Before the server has answered, stopping stops the waiting and nothing else, as it does after: the
+    // server accepts a command before it answers, so the answer is still read and the command followed
+    // where anyone can see.
     [Test]
-    public async Task StoppingBeforeTheAnswerAbandonsTheRequest()
+    public async Task StoppingBeforeTheAnswerLeavesTheCommandInPendingWork()
     {
         await using var held = new HeldReceipts();
         var stub = new CommandStub(held.Step());
@@ -487,7 +489,74 @@ public class CommandClientTests
 
         var exception = await Assert.ThrowsAsync<OperationCanceledException>(() => sending);
         await Assert.That(exception!.CancellationToken).IsEqualTo(stopping.Token);
-        await Assert.That(client.PendingWork.Items).IsEmpty();
+        var listed = client.PendingWork.Items.Single();
+
+        await held.Send(CommandStub.Result(CommandStatus.Completed));
+
+        await Assert.That((await listed.Completion.WaitAsync(patience)).Status).IsEqualTo(ScryCommandStatus.Completed);
+    }
+
+    // A refusal that arrives after the sender stopped means the command never ran, and nobody was there
+    // to be thrown it: the listed command ends failed, with the server's reason.
+    [Test]
+    public async Task ARefusalAfterTheSenderStoppedEndsTheListedCommandFailed()
+    {
+        await using var held = new HeldReceipts();
+        var stub = new CommandStub(held.Step());
+        var client = stub.Client();
+        using var stopping = new CancelSource();
+
+        var sending = client.SendCommandAsync(Rename, stopping.Token);
+        await Until(() => stub.Requests.Count == 1);
+        await stopping.CancelAsync();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => sending);
+        var listed = client.PendingWork.Items.Single();
+
+        await held.Send(CommandStub.Error(ScryErrorCode.CommandLimit, "Too many commands."));
+
+        var final = await listed.Completion.WaitAsync(patience);
+        using (Assert.Multiple())
+        {
+            await Assert.That(final.Status).IsEqualTo(ScryCommandStatus.Failed);
+            await Assert.That(final.Error).IsEqualTo("Too many commands.");
+        }
+    }
+
+    // A connection cut before any answer leaves it unknown whether the server accepted the command.
+    [Test]
+    public async Task ACutAfterTheSenderStoppedLeavesTheOutcomeUnknown()
+    {
+        var held = new HeldReceipts();
+        var stub = new CommandStub(held.Step());
+        var client = stub.Client();
+        using var stopping = new CancelSource();
+
+        var sending = client.SendCommandAsync(Rename, stopping.Token);
+        await Until(() => stub.Requests.Count == 1);
+        await stopping.CancelAsync();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => sending);
+        var listed = client.PendingWork.Items.Single();
+
+        await held.DisposeAsync();
+
+        var final = await listed.Completion.WaitAsync(patience);
+        using (Assert.Multiple())
+        {
+            await Assert.That(final.Status).IsEqualTo(ScryCommandStatus.Unknown);
+            await Assert.That(final.Error).IsEqualTo("The command's connection ended before the server answered it, so whether it was accepted is unknown.");
+        }
+    }
+
+    [Test]
+    public async Task AlreadyStoppedSendsNothing()
+    {
+        var stub = new CommandStub();
+        using var stopping = new CancelSource();
+        await stopping.CancelAsync();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => stub.Client().SendCommandAsync(Rename, stopping.Token));
+
+        await Assert.That(stub.Requests).IsEmpty();
     }
 
     // After it, stopping stops the waiting and nothing else: the command is followed where anyone can see.

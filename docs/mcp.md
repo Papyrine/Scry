@@ -12,108 +12,79 @@ MCP is off by default. It has three settings:
 | `ScryOptions.Mcp` | Serves |
 | --- | --- |
 | `Off` (default) | Nothing. `MapScryMcp` maps no route. |
-| `Read` | `describe_schema` and `query`. |
-| `ReadWrite` | Those, plus `send_command`, `command_receipt` and `capabilities`. Needs [commands](commands.md) turned on (`MaxPendingCommands`); otherwise the server refuses to start. |
+| `Read` | `describe_schema`, `query` and `capabilities`. |
+| `ReadWrite` | Those, plus `send_command` and `command_receipt`. Needs [commands](commands.md) turned on (`MaxPendingCommands`); otherwise the server refuses to start. |
 
-<!-- snippet: scryOptionsMcp -->
-<a id='snippet-scryOptionsMcp'></a>
+Turning it on takes three lines. The sample sets the access in its Scry options:
+
+<!-- snippet: mcpAccessSample -->
+<a id='snippet-mcpAccessSample'></a>
 ```cs
-/// <summary>
-/// What an AI agent may do over MCP, where Scry.Server.Mcp is mapped. Default
-/// <see cref="ScryMcpAccess.Off"/>, which maps no MCP route at all.
-/// </summary>
-/// <remarks>
-/// <see cref="ScryMcpAccess.Read"/> serves the schema and queries;
-/// <see cref="ScryMcpAccess.ReadWrite"/> adds commands, and so needs
-/// <see cref="MaxPendingCommands"/> set, or the server refuses to start. Either way an agent is
-/// held to exactly what any other client is: the allow-list, validation, row and command policies,
-/// the limits and the audit.
-/// </remarks>
-public ScryMcpAccess Mcp { get; set; }
+// An AI agent's way in: the schema, queries and commands over MCP. Off until a server
+// says what an agent may do.
+_.Mcp = ScryMcpAccess.ReadWrite;
 ```
-<sup><a href='/src/Scry.Server/ScryOptions.cs#L302-L315' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsMcp' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L113-L117' title='Snippet source file'>snippet source</a> | <a href='#snippet-mcpAccessSample' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Register the MCP server beside `AddScry`:
+It registers the MCP server beside `AddScry`:
 
-<!-- snippet: addScryMcp -->
-<a id='snippet-addScryMcp'></a>
+<!-- snippet: addScryMcpSample -->
+<a id='snippet-addScryMcpSample'></a>
 ```cs
-/// <summary>
-/// Registers the MCP server <c>MapScryMcp</c> maps, serving the tools
-/// <see cref="ScryOptions.Mcp"/> allows. Needs <c>AddScry</c>.
-/// </summary>
-/// <remarks>
-/// The server is stateless: each tool call is an HTTP request of its own, answered in that request's
-/// scope, so a row policy reads the caller exactly as it does for <c>MapScry</c>.
-/// </remarks>
-public static IServiceCollection AddScryMcp(this IServiceCollection services)
-{
-    services.AddHttpContextAccessor();
-    services.AddSingleton<IConfigureOptions<McpServerOptions>, ConfigureScryMcp>();
-    services
-        .AddMcpServer()
-        .WithHttpTransport(_ => _.Stateless = true);
-    return services;
-}
+// For MapScryMcp.
+services.AddScryMcp();
 ```
-<sup><a href='/src/Scry.Server.Mcp/ScryMcpExtensions.cs#L6-L24' title='Snippet source file'>snippet source</a> | <a href='#snippet-addScryMcp' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L126-L129' title='Snippet source file'>snippet source</a> | <a href='#snippet-addScryMcpSample' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Then map its endpoint:
-
-<!-- snippet: mapScryMcp -->
-<a id='snippet-mapScryMcp'></a>
-```cs
-/// <summary>
-/// Maps the MCP endpoint at <paramref name="pattern"/>, where <see cref="ScryOptions.Mcp"/> is not
-/// <see cref="ScryMcpAccess.Off"/>. Off, it maps nothing: a server serves agents because it said it
-/// would.
-/// </summary>
-/// <remarks>
-/// Runs the same startup checks <c>MapScry</c> does. Authorization goes on what this returns, and
-/// applies to every tool; a row policy then narrows what that caller sees, as it does over HTTP.
-/// </remarks>
-public static IEndpointConventionBuilder MapScryMcp(this IEndpointRouteBuilder endpoints, string pattern)
-{
-    var services = endpoints.ServiceProvider;
-    var options = services.GetRequiredService<ScryOptions>();
-    services
-        .GetRequiredService<ScryProcessor>()
-        .EnsureReady(services);
-    if (options.Mcp == ScryMcpAccess.Off)
-    {
-        return new NoEndpoints();
-    }
-
-    EnsureCommandsServed(options);
-    return endpoints.MapMcp(pattern);
-}
-```
-<sup><a href='/src/Scry.Server.Mcp/ScryMcpExtensions.cs#L26-L51' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScryMcp' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-The sample does all three, at `/mcp`:
+And it maps the endpoint at `/mcp`:
 
 <!-- snippet: mapScryMcpSample -->
 <a id='snippet-mapScryMcpSample'></a>
 ```cs
 app.MapScryMcp("/mcp");
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L162-L164' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScryMcpSample' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L166-L168' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScryMcpSample' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
+
+`AddScryMcp` registers a stateless MCP server: each tool call is an HTTP request of its own, answered in that request's scope ([Who is asking](#who-is-asking)). `MapScryMcp` runs the same startup checks as `MapScry`, as well as the `ReadWrite` check in the table above. Authorization goes on what it returns, and applies to every tool.
+
+Each tool call takes this path. From `ScryProcessor` on, it is the path a request to `MapScry` takes, so the same validation, allow-list, row policies, limits and audit apply:
+
+```mermaid
+flowchart TD
+    Agent["The agent's MCP client"] -->|"a tool call, as an HTTP request of its own"| Auth["The host's authentication, and<br/>RequireAuthorization on MapScryMcp"]
+    Auth -->|"refused"| Denied["401 or 403"]
+    Auth --> Mcp["The stateless MCP server,<br/>in that request's scope"]
+    Mcp --> Tool{"Which tool?"}
+    Tool -->|"describe_schema"| Describe["The introspection document,<br/>commands left out under Read"]
+    Tool -->|"capabilities"| Capabilities["ScryProcessor.Capabilities"]
+    Tool -->|"query"| ReadQuery["Read by ScryJson,<br/>with this server's wire version"]
+    Tool -->|"send_command, command_receipt<br/>(ReadWrite only)"| ReadCommand["A command held to MaxCommandBytes<br/>and read by ScryJson, or an id read"]
+    ReadQuery --> Query["ScryProcessor runs the query"]
+    ReadCommand --> Command["ScryProcessor sends the command,<br/>or reads its receipt"]
+    ReadQuery -->|"unreadable"| ToolError
+    ReadCommand -->|"too large or unreadable"| ToolError
+    Query --> Refused{"Refused?"}
+    Command --> Refused
+    Describe --> Result["A tool result: the JSON answer"]
+    Capabilities --> Result
+    Refused -->|"no"| Result
+    Refused -->|"yes"| ToolError["A tool error, isError true:<br/>a ScryError with its code"]
+```
 
 
 ## Connecting an agent
 
-Any MCP client that supports **streamable HTTP** can connect. Give it the URL passed to `MapScryMcp`, and any credential the endpoint requires. The examples below use the sample's `http://localhost:5249/mcp`.
+Any MCP client that supports **streamable HTTP** can connect. Give it the URL passed to `MapScryMcp`, and any credential the endpoint requires. The examples below use the sample's `http://localhost:5000/mcp`, where `dotnet run --project samples/Sample.WebServer` serves it.
 
 The server handles each request independently, so a client needs no session affinity. The server also sends the agent its instructions when the client connects. They tell the agent to call `describe_schema` first and to write queries as the JSON AST, so the agent's prompt needs nothing extra.
 
 ### Claude Code
 
 ```bash
-claude mcp add --transport http scry http://localhost:5249/mcp
+claude mcp add --transport http scry http://localhost:5000/mcp
 ```
 
 Where the endpoint requires authorization, pass the token as a header:
@@ -129,7 +100,7 @@ To share the server with everyone working in a repository, commit it as `.mcp.js
   "mcpServers": {
     "scry": {
       "type": "http",
-      "url": "http://localhost:5249/mcp"
+      "url": "http://localhost:5000/mcp"
     }
   }
 }
@@ -146,7 +117,7 @@ For a server running locally, bridge it through `mcp-remote` in `claude_desktop_
   "mcpServers": {
     "scry": {
       "command": "npx",
-      "args": ["mcp-remote", "http://localhost:5249/mcp"]
+      "args": ["mcp-remote", "http://localhost:5000/mcp"]
     }
   }
 }
@@ -161,7 +132,7 @@ In `.vscode/mcp.json`:
   "servers": {
     "scry": {
       "type": "http",
-      "url": "http://localhost:5249/mcp"
+      "url": "http://localhost:5000/mcp"
     }
   }
 }
@@ -175,7 +146,7 @@ In `.cursor/mcp.json`, or `~/.cursor/mcp.json` for every project:
 {
   "mcpServers": {
     "scry": {
-      "url": "http://localhost:5249/mcp"
+      "url": "http://localhost:5000/mcp"
     }
   }
 }
@@ -207,7 +178,7 @@ var answer = await client.CallToolAsync(
         ["pipeline"] = JsonDocument.Parse("""[{"$type":"count"}]""").RootElement
     });
 ```
-<sup><a href='/IntegrationTests/McpTests.cs#L78-L97' title='Snippet source file'>snippet source</a> | <a href='#snippet-mcpClientConnect' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/IntegrationTests/McpTests.cs#L82-L101' title='Snippet source file'>snippet source</a> | <a href='#snippet-mcpClientConnect' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 ### Checking it works
@@ -222,19 +193,26 @@ Ask the agent a question the data can answer, such as *"Which active employees a
 
 | Tool | Access | Does |
 | --- | --- | --- |
-| `describe_schema` | `Read` | Returns the [introspection](explorer.md#introspection) document: sources, types and members, enums and, under `ReadWrite`, commands. Under `Read` the commands are left out entirely, so an agent that cannot write is not shown what a write would look like. The `Can{Command}` capability members stay on their targets, because a read-only agent can query them like any other member. |
-| `query` | `Read` | Takes `root` (a source name) and `pipeline` (the operators, written as in the [wire format](wire-format.md)). Returns the query's response: `kind`, `payload`, `stamp`. |
+| `describe_schema` | `Read` | Returns the [introspection](introspection.md) document: sources, types and members, enums, capabilities and, under `ReadWrite`, commands. Under `Read` the commands are left out entirely, so an agent that cannot write is not shown what a write would look like. The `Can{Command}` and `WhyNot{Command}` members stay on their targets, because a read-only agent can query them like any other member. |
+| `query` | `Read` | Takes `root` (a source name) and `pipeline` (the operators, written as in the [wire format](wire-format.md)). Returns the query's response: `kind`, `payload`, `stamp`, and `multiple` where a `single` matched more than one row ([Response](wire-format.md#response)). |
 | `send_command` | `ReadWrite` | Takes `command` and `payload`. Returns the command's receipt: `Completed` with its `result`, `Failed` with its `error`, or `Pending` with the `id` to check on later. |
 | `command_receipt` | `ReadWrite` | Takes that `id` and returns the receipt in its current state. Only the caller that sent the command gets an answer. |
-| `capabilities` | `ReadWrite` | Returns the commands this caller's policies allow at all, and the [capabilities](capabilities.md) it has, in one list by name. Also says whether the server is read-only, and why. |
+| `capabilities` | `Read` | Returns the [capabilities](capabilities.md) this caller has and, under `ReadWrite`, the commands its policies allow at all, in one list by name. Under `ReadWrite` it also says whether the server is read-only, and why. Under `Read` the commands are left out, as `describe_schema` leaves them out, and the disclosure audit records the answer as sent. |
 
-Every tool carries MCP's annotations: the read tools are marked read-only, and `send_command` is marked as one that writes.
+Every tool carries MCP's tool annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`), set as follows:
+
+| Tool | `ReadOnly` | `Destructive` | `Idempotent` | `OpenWorld` |
+| --- | --- | --- | --- | --- |
+| `send_command` | `false` | `true` | `false` | `false` |
+| Every other tool, `command_receipt` included | `true` | `false` | `true` | `false` |
+
+So a client that asks before running a destructive tool asks before each command. No tool is open-world: each reaches only this server's data.
 
 ### Writing a query
 
 An agent writes a query as wire JSON: the same AST a generated client produces from LINQ, read by the same strict reader. The server's MCP instructions and the `query` tool's description give the agent enough to start:
 
-- the names of the pipeline operators, nodes, functions, value operators and constant tags, read from the wire types themselves, so the text cannot drift from what the server accepts
+- the names of the pipeline operators, nodes, functions, value operators and constant tags, read from the wire types themselves, so those lists cannot drift from what the server accepts (the prose around them is written by hand)
 - the two ways to write a member path and a projection member
 - worked examples
 
@@ -285,11 +263,11 @@ A [SignalR hub](live-queries.md#over-signalr-instead-of-http) needs a hub filter
 
 Where the [disclosure audit](disclosure-audit.md) is on, it records an agent's answers under that same caller: the schema the agent read, and each query's rows.
 
-MCP's own authorization is OAuth with bearer tokens. Prefer that to a cookie: a browser never attaches a bearer token on another site's behalf.
+MCP's own authorization is OAuth with bearer tokens, described in the specification's [Authorization](https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization) page. `MapScryMcp` returns an ordinary endpoint, so the host's bearer-token authentication (such as ASP.NET Core's `AddJwtBearer`) and `RequireAuthorization` protect it as they protect any other. For an MCP client to find the authorization server by itself, add the MCP SDK's authentication scheme as well: `AddMcp` on the host's `AuthenticationBuilder`, from `ModelContextProtocol.AspNetCore`. It serves the protected-resource metadata the specification describes, and points a challenge at it. Prefer a bearer token to a cookie: a browser never attaches a bearer token on another site's behalf.
 
 
 ## What it does not do
 
-- **Live queries, streams, batches, attachments.** An agent sends a question and reads one answer. `take` or `page` limits how much comes back, and `MaxPageSize` caps the count either one asks for. A query with neither returns every row its policies allow, so set [`MaxResponseBytes`](server.md#response-size) to cap the size of any one answer.
+- **Live queries, streams, batches, attachments.** An agent sends a question and reads one answer. `take` or `page` limits how much comes back, and a count above `MaxPageSize` is refused. A query with neither returns every row its policies allow, so set [`MaxResponseBytes`](server.md#response-size) to cap the size of any one answer.
 - **C#.** The [explorer](explorer.md) compiles LINQ in the browser. The MCP transport accepts only the JSON AST, because compiling an agent's snippet on the server would run code of the agent's choosing in the server's process, before any check. See [Security](security.md#ai-agents-over-mcp).
 - **Anything beyond the allow-list.** An agent sees only what `describe_schema` lists, filtered by the same row policies as its user.

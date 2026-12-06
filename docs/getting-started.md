@@ -5,10 +5,19 @@ A solution that uses Scry has three projects:
 | Project | References | Role |
 | --- | --- | --- |
 | **Model** | `Scry.Annotations`, `Microsoft.EntityFrameworkCore` | The EF Core `DbContext` and entities, annotated with the allow-list attributes. |
-| **Server** | `Scry.Server`, the model project | Hosts the `DbContext` and maps the query endpoint. |
-| **Client** | `Scry.Client`, the model project *by path only* | Writes LINQ against the generated query models. |
+| **Server** | `Scry.Server`, an EF Core database provider, the model project | Hosts the `DbContext` and maps the query endpoint. |
+| **Client** | `Scry.Client`, the model's built DLL *by path only* | Writes LINQ against the generated query models. |
 
 The client does **not** reference the model. It points at the model's built DLL with an MSBuild property, and the source generator reads that file as metadata. Nothing from the model assembly is loaded, referenced, or executed on the client, and only the allow-listed surface reaches the generated code.
+
+
+## Prerequisites
+
+- The .NET 11 SDK. The model and the server target `net11.0`.
+- A database that EF Core supports, and its EF Core provider. The examples on this page use SQL Server.
+- To run this repository's own [sample](sample.md): SQL Server LocalDB, which runs on Windows only.
+
+The project files below leave out package versions, as a solution with [central package management](https://learn.microsoft.com/en-us/nuget/consume-packages/central-package-management) does: each version is set once, in `Directory.Packages.props`. Without it, add a `Version` to each `PackageReference`. Keep every Scry package on the same version.
 
 
 ## 1. The model
@@ -31,11 +40,7 @@ public class Employee
     public int DepartmentId { get; set; }
     public Department? Department { get; set; }
 
-    // A claim check rather than a value: no query reads it, and what a client gets back is a handle
-    // carrying this row's key. A photo is the case the attribute exists for — bytes nothing wants on
-    // every row of every query, fetched by the one thing that actually wants to draw them. The check
-    // that authorizes the fetch is registered by the server; this project references the annotations
-    // alone, so [AttachmentWith] has no policy type to name here.
+    // Never returned by a query: a client fetches the bytes by row key, under a check the server registers.
     [Attachment(ContentType = "image/svg+xml")]
     public byte[]? Photo { get; set; }
 
@@ -43,19 +48,15 @@ public class Employee
     [QueryIgnore]
     public decimal Salary { get; set; }
 
-    // The other half of that pair: queryable, but never in a URL and never in a cache. [QueryIgnore]
-    // hides a member outright; [Sensitive] keeps it askable while refusing the two ways its value
-    // escapes — a query comparing it against a constant travels as a body rather than a URL, where the
-    // constant would land in every access log on the way, and a response projecting it is sent
-    // no-store, where a cacheable one would be written to the caller's disk.
+    // Queryable, but its values never travel in a URL or sit in a cache.
     [Sensitive]
     public string Password { get; set; } = "";
 }
 ```
-<sup><a href='/samples/Sample.Model/Entities/Employee.cs#L3-L39' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableEntity' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.Model/Entities/Employee.cs#L3-L31' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableEntity' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`[Queryable]` opts the type in; nothing is exposed without it. Every public readable property of the type is then exposed unless it is marked `[QueryIgnore]`. See [Annotations](annotations.md) for views, POCOs, and the exact member rules.
+`[Queryable]` opts the type in; nothing is exposed without it. Every public readable property of the type is then exposed unless it is marked `[QueryIgnore]`. `Photo` is an [attachment](attachments.md): no query returns it, and a client fetches it by row key. `Password` is [sensitive](annotations.md#sensitive): queryable, but its values are kept out of URLs and caches. See [Annotations](annotations.md) for views, POCOs, and the exact member rules.
 
 The `DbContext` is an ordinary EF Core context — Scry needs no changes to it:
 
@@ -83,126 +84,101 @@ protected override void OnModelCreating(ModelBuilder builder)
 <sup><a href='/samples/Sample.Model/SampleContext.cs#L6-L24' title='Snippet source file'>snippet source</a> | <a href='#snippet-dbContext' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The model project references `Scry.Annotations` alongside EF Core:
+The model project is a class library that references `Scry.Annotations` alongside EF Core:
 
-<!-- snippet: modelProjectReferences -->
-<a id='snippet-modelProjectReferences'></a>
-```csproj
+```xml
 <ItemGroup>
   <PackageReference Include="Microsoft.EntityFrameworkCore" />
-  <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
-  <ProjectReference Include="..\..\src\Scry.Annotations\Scry.Annotations.csproj" />
+  <PackageReference Include="Scry.Annotations" />
 </ItemGroup>
 ```
-<sup><a href='/samples/Sample.Model/Sample.Model.csproj#L8-L14' title='Snippet source file'>snippet source</a> | <a href='#snippet-modelProjectReferences' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
+
+`Scry.Annotations` targets `net11.0`, so the model does too.
 
 
 ## 2. The server
 
+The server is an ASP.NET Core project (`Microsoft.NET.Sdk.Web`). It references `Scry.Server`, the database provider, and the model project as usual:
+
+```xml
+<ItemGroup>
+  <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+  <PackageReference Include="Scry.Server" />
+  <ProjectReference Include="..\Model\Model.csproj" />
+</ItemGroup>
+```
+
 Register the `DbContext` as usual, then register Scry against it:
 
-<!-- snippet: serverRegistration -->
-<a id='snippet-serverRegistration'></a>
+<!-- snippet: minimalServerRegistration -->
+<a id='snippet-minimalServerRegistration'></a>
 ```cs
-services
-    .AddScry<SampleContext>(_ =>
-    {
-        // Holiday is a [QueryablePoco]: it has no table, so the server supplies its rows. Every
-        // [QueryablePoco] type must be registered here or AddScry throws at startup.
-        _.AddPocoSource(_ => Holiday.Seed());
-        // Department.Handbook and Employee.Photo are [Attachment]s, and one exposed without a
-        // check is a startup failure. Registered here rather than by [AttachmentWith] because
-        // the model project references the annotations alone and has no server type to name.
-        _.AddAttachmentPolicy<Department, HandbookPolicy>();
-        _.AddAttachmentPolicy<Employee, PhotoPolicy>();
-        _.MaxPageSize = 200;
+var services = builder.Services;
+services.AddDbContext<SampleContext>(_ => _.UseSqlServer(connectionString));
+services.AddScry<SampleContext>(_ =>
+{
+    // Holiday is a [QueryablePoco]: it has no table, so the server is given its rows.
+    _.AddPocoSource(Holiday.Seed());
 
-        // A row policy whose decision is too slow to run per row in SQL, so it runs in C# and
-        // the server remembers what it answered. Revision is what tells it a row has changed
-        // and needs deciding again — see /docs/policies.md and the /permissions page.
-        _.AddCachedPolicy<Order, long, RegionAccessPolicy>(_ => _.Revision);
-
-        // Repeat a query while nothing has been written and the answer is a 304 rather than a
-        // re-execution. Optional, and off until a freshness source says how to tell — see
-        // /docs/caching.md.
-        _.UseDeltaFreshness<SampleContext>();
-
-        // What a cached response belongs to. This server has sources whose answers depend on
-        // who asked — the row policy above, and Department.Handbook's attachment check — and
-        // MapScry refuses to start without this. The sample has no sign-in, so the caller
-        // half is a constant; a real app returns its tenant or its principal, and a client
-        // signing in as someone else is then never handed the previous one's rows.
-        //
-        // The grants version is the other half, and is the part worth copying. A response
-        // varies by what the caller is allowed to see, and QueryFreshness only watches the
-        // database — so a grant changing outside it would move nothing, and a cache holding
-        // the old rows would go on answering with rows the caller has since lost.
-        _.CacheScope = _ => $"sample-{_.RequestServices.GetRequiredService<RegionGrants>().Version}";
-
-        // Live queries: the /live pages. Off until a server says how many it will hold open,
-        // which is also what maps the route — see /docs/live-queries.md.
-        _.MaxSubscriptions = 100;
-
-        // The interceptor above reports this server's own saves, at once and by entity. This
-        // watches the database's change marker for everything it cannot see: a bulk update,
-        // another node, a script run by hand.
-        _.UseDeltaChanges<SampleContext>();
-
-        // Commands: the /commands page and the /live pages' Reprice. Off until a server says
-        // how many it will have in flight, which is also what maps the routes — see
-        // /docs/commands.md.
-        _.UseSampleCommands();
-
-        // An AI agent's way in: the schema, queries and commands over MCP, at /mcp. Off
-        // until a server says what an agent may do — see /docs/mcp.md.
-        _.Mcp = ScryMcpAccess.ReadWrite;
-    });
+    // Department.Handbook and Employee.Photo are [Attachment]s, and each needs a policy
+    // saying who may fetch it.
+    _.AddAttachmentPolicy<Department, HandbookPolicy>();
+    _.AddAttachmentPolicy<Employee, PhotoPolicy>();
+});
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L59-L119' title='Snippet source file'>snippet source</a> | <a href='#snippet-serverRegistration' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/MinimalRegistration.cs#L10-L25' title='Snippet source file'>snippet source</a> | <a href='#snippet-minimalServerRegistration' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `AddScry<TContext>` scans the model assembly once at startup (`ScryOptions.ModelAssembly`, which defaults to the assembly that declares `TContext`), builds the allow-list schema, and registers it as a singleton along with the `ScryProcessor`.
 
-`AddPocoSource` supplies the rows for a `[QueryablePoco]` type, which has no table for the server to read. See [POCO sources](server.md#poco-sources) for the fixed and per-request forms.
+The two lines inside are what the sample model requires before the server will start:
+
+- `AddPocoSource` supplies the rows for a `[QueryablePoco]` type, which has no table for the server to read. See [POCO sources](server.md#poco-sources) for the fixed and per-request forms.
+- `AddAttachmentPolicy` names the check that decides who may fetch an [attachment](attachments.md). `HandbookPolicy` and `PhotoPolicy` are the sample's own `IAttachmentPolicy<T>` classes.
+
+A model with neither passes an empty delegate: `AddScry<StoreContext>(_ => { })`. Each feature in the rest of these docs adds a line inside the delegate when it is wanted.
 
 Then map the endpoint:
 
-<!-- snippet: mapScry -->
-<a id='snippet-mapScry'></a>
+<!-- snippet: minimalMapScry -->
+<a id='snippet-minimalMapScry'></a>
 ```cs
-app.MapScry("/api/query");
+// Behind the app's own authentication: Scry adds none.
+app.MapScry("/api/query").RequireAuthorization();
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L140-L142' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScry' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/MinimalRegistration.cs#L30-L33' title='Snippet source file'>snippet source</a> | <a href='#snippet-minimalMapScry' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-This maps the query endpoint, which accepts a serialized query and returns the projected rows, along with the `/stream`, `/batch` and `/attachment` endpoints beside it. The query endpoint accepts `POST`, with the query as the body, and `GET`, with the query [in the URL](wire-format.md#the-url-form) so that the response can be cached and revalidated. See [Server](server.md) for all options, and [Row policies](policies.md) for row-level filtering.
+This maps the query endpoint, which accepts a serialized query and returns the projected rows, along with the `/stream`, `/batch` and `/attachment` endpoints beside it. The query endpoint accepts `POST`, with the query as the body, and `GET`, with the query [in the URL](wire-format.md#the-url-form) so that the response can be cached and revalidated. Turning on [live queries](live-queries.md) or [commands](commands.md) maps their routes as well, and a model that declares a [capability](capabilities.md) adds `/capabilities` ([Mapping the endpoint](server.md#mapping-the-endpoint) lists every route).
+
+`RequireAuthorization()` puts every route behind the host's own authentication and authorization, registered as for any other ASP.NET Core endpoint (`AddAuthentication`, `AddAuthorization`). Scry adds none of its own. See [Server](server.md) for all options, and [Row policies](policies.md) for row-level filtering.
 
 
 ## 3. The client
 
-Point at the model DLL:
-
-<!-- snippet: clientModelPath -->
-<a id='snippet-clientModelPath'></a>
-```csproj
-<!-- The server model, pointed at by path. NOT referenced. -->
-<ScryModelDll>$(MSBuildThisFileDirectory)..\Sample.Model\bin\$(Configuration)\net11.0\Sample.Model.dll</ScryModelDll>
-```
-<sup><a href='/samples/Sample.WebClient/Sample.WebClient.csproj#L7-L10' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientModelPath' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-and add a build-ordering-only project reference:
+The client references `Scry.Client`, and points at the model's built DLL instead of referencing it:
 
 ```xml
+<PropertyGroup>
+  <!-- The model's built DLL, read by the generator. The framework folder is the model's. -->
+  <ScryModelDll>..\Model\bin\$(Configuration)\net11.0\Model.dll</ScryModelDll>
+</PropertyGroup>
 <ItemGroup>
   <PackageReference Include="Scry.Client" />
-  <!-- Build ordering only — NOT a real reference. -->
-  <ProjectReference Include="..\Sample.Model\Sample.Model.csproj" ReferenceOutputAssembly="false" />
+  <!-- Build ordering only: the model builds first, and nothing from it is referenced. -->
+  <ProjectReference Include="..\Model\Model.csproj" ReferenceOutputAssembly="false" />
 </ItemGroup>
 ```
 
-The `Scry.Client` package includes the generator and the MSBuild targets that pass it the path, so those two lines are the whole setup. [Source generator](source-generator.md) covers what a project needs when it references `Scry.SourceGenerator` directly instead of through the package. [The model as a package](model-package.md) covers what changes when the model ships as a NuGet package rather than a project.
+- `ScryModelDll` is the path the generator reads. A relative path is resolved against the client project's folder. The framework folder in it is the model's, not the client's, so a `net11.0-windows` desktop client reads the same `net11.0` DLL as a Blazor client.
+- The `ProjectReference` with `ReferenceOutputAssembly="false"` makes the model build before the client compiles, and adds no reference. Without it, a clean build reads a missing or stale DLL.
+
+The `Scry.Client` package brings the generator and the MSBuild targets that hand it the path, so these lines are the whole setup. [Source generator](source-generator.md) covers what a project needs when it references `Scry.SourceGenerator` directly instead of through the package.
+
+A client that does not build the model itself points `ScryModelDll` at a DLL that exists before the client compiles, and leaves out the `ProjectReference`:
+
+- **A model shipped as a NuGet package**: reference the package with `ExcludeAssets="all"`, so that nothing from it is compiled against or shipped, and build the path from the folder restore puts it in. See [The model as a package](model-package.md).
+- **A model built somewhere else**, such as another repository's build output: point `ScryModelDll` at the file. If it is missing, the build stops with an error that names the path. The generator reads the file again whenever its content changes.
 
 Register the client and the generated entry point:
 
@@ -221,29 +197,22 @@ services.AddScoped<ScryQuery>();
 <sup><a href='/samples/Sample.WebClient/Program.cs#L14-L23' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientRegistration' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`AddScryClient` registers a `ScryClient` that sends requests to the given endpoint, using the `HttpClient` that the delegate resolves. Here that is a **named** client, so Scry's base address, and any handlers later added to its pipeline, stay separate from every other call the app makes. `ScryQuery` is generated into the `Scry.Generated` namespace.
+`AddScryClient` registers a **scoped** `ScryClient` that sends requests to the given endpoint, the path the server passed to `MapScry`, over the `HttpClient` that the delegate resolves. Here that is a **named** client, so Scry's base address, and any handlers later added to its pipeline, stay separate from every other call the app makes. Blazor WebAssembly can use a shorter overload that takes the container's `HttpClient` instead, as long as the app adds no handler to Scry's requests. [Client hosts](clients.md) covers that overload, why the client is scoped, and what a desktop, console or service client does differently.
 
-The app reaches the factory through that delegate, and `Scry.Client` does not depend on it. So an app that does not otherwise need `Microsoft.Extensions.Http` does not pick it up by referencing Scry.
+`ScryQuery` is generated into the `Scry.Generated` namespace, and takes the `ScryClient` in its constructor. A Razor component gets it by injection:
 
-A shorter overload uses whichever `HttpClient` is registered in the container:
-
-<!-- snippet: clientWasmRegistration -->
-<a id='snippet-clientWasmRegistration'></a>
-```cs
-services.AddScoped(
-    _ => new HttpClient
-    {
-        BaseAddress = new("https://localhost")
-    });
-services.AddScryClient("/api/query");
-services.AddScoped<ScryQuery>();
+```razor
+@inject ScryQuery Query
 ```
-<sup><a href='/samples/Sample.Tests/ClientRegistrationTests.cs#L19-L27' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientWasmRegistration' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
 
-This shortcut is reasonable in WebAssembly. There the browser backs `HttpClient`, there is exactly one, and it already points at the app's own origin. So a name has nothing to tell apart, and the app avoids carrying a `Microsoft.Extensions.Http` reference into the browser. Anywhere else, prefer a named client. Registering a bare `HttpClient` is discouraged outside WASM anyway, and a shared one may belong to another API, which Scry would then silently post to. A desktop or console client also has a socket pool and a DNS lifetime for the factory to manage, which the browser does not; see [Client hosts](clients.md).
+with the two namespaces imported once for every component, in `_Imports.razor`:
 
-Either way, the client is registered as **scoped**, not transient. It records the schema stamp that each response reports, and raises [`SchemaStaleDetected`](schema-versioning.md) at most once. A new instance for each injection would reset that state and never report drift. For the same reason, a typed client (`AddHttpClient<ScryClient>`) does not fit here: the factory registers typed clients as transient.
+```razor
+@using Scry
+@using Scry.Generated
+```
+
+`Scry.Generated` holds `ScryQuery` and the query models, and `Scry` the client's own types, such as `ScryPage<T>`. A code-behind file (`Index.razor.cs`) is plain C#, so it needs the same two namespaces as `using` directives, or as `global using` lines in one file of the project. The async terminals need no `using` ([Namespaces](clients.md#namespaces)). Outside a Razor component, resolve `ScryQuery` from the container, or construct it over a `ScryClient` ([Without a container](clients.md#without-a-container)).
 
 
 ## 4. Write a query
@@ -286,4 +255,10 @@ Adding a query means writing more LINQ. It needs no new endpoint, no new contrac
 - The generator emits the `Status` enum again on the client, so comparing against `Status.FullTime` needs no model reference.
 - `Department.Employees` is a `[QueryableCollection]`: a client can count it, test it with a predicate, or return its elements as a list one level deep, but cannot reach through it in a member path.
 
-Next: [Writing queries](querying.md) for the full supported surface, or [Security model](security.md) for what is enforced and where.
+Next:
+
+- [Writing queries](querying.md) for the full supported surface.
+- [Client hosts](clients.md) for a WPF, Windows Forms, console or service client.
+- [Live queries](live-queries.md) for a query whose answer is sent again when it changes.
+- [Commands](commands.md) for writes.
+- [Security model](security.md) for what is enforced and where.

@@ -44,7 +44,6 @@ public interface ICommandPolicy<TCommand, TEntity> :
 /// the rule is written once. The reason is host text, shown as written, so it says nothing the caller
 /// may not be told.
 /// </remarks>
-// begin-snippet: commandReasonsInterface
 public interface ICommandReasons<TCommand> :
     ICommandPolicy<TCommand>
 {
@@ -88,7 +87,6 @@ public interface ICommandReasons<TCommand, TEntity> :
         return Expression.Lambda<Func<TEntity, bool>>(RefusalReasons.Absent(refuse.Body), refuse.Parameters);
     }
 }
-// end-snippet
 
 /// <summary>
 /// Decides, from what the command carries, whether the caller may send it: null where they may, and

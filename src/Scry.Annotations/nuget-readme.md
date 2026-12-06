@@ -1,13 +1,34 @@
 # Scry.Annotations
 
-Allow-list attributes for [Scry](https://github.com/Papyrine/Scry). Apply them to a server-side EF Core model to control which types and properties are exposed to client-side queries.
+Allow-list attributes for [Scry](https://github.com/Papyrine/Scry). Apply them to a server-side EF Core model to control which types and properties are exposed to client-side queries, and to declare the commands and capabilities a client can use.
 
-- `[Queryable]` — opt a table-backed entity into querying.
-- `[QueryableView]` — opt a keyless EF view into querying.
-- `[QueryablePoco]` — opt a non-persisted POCO into querying.
-- `[QueryIgnore]` — exclude a property from an opted-in type.
-- `[PreviousNames("...")]` — keep accepting the names a source, member, or enum value was previously exposed under.
-- `[ReturnableWith<TPolicy>]` — attach a server-side row/instance policy.
+Opting in:
+
+- `[Queryable]`: opts a table-backed EF Core entity into querying.
+- `[QueryableView]`: opts a keyless EF Core entity (a database view) into querying.
+- `[QueryablePoco]`: opts a non-persisted POCO into querying; the server supplies its rows.
+- `[QueryableComplex]`: opts an EF Core complex type, such as a JSON-mapped value object, in as a member type, not a source of its own.
+- `[QueryableCollection]`: opts a collection in for aggregation, flattening, and projection as a list one level deep.
+
+Members:
+
+- `[QueryIgnore]`: excludes a member from an opted-in type.
+- `[Sensitive]`: keeps a member queryable, but keeps its values out of URLs and caches.
+- `[Masked]`, `[Masked<TPolicy>]`: shows a member's values only to the callers, and on the rows, that a mask policy allows.
+- `[BinaryTransfer]`: sends a `byte[]` as a raw multipart part instead of base64.
+- `[Attachment]`: makes a `byte[]` a claim check, never returned by a query and fetched on demand by row key.
+- `[PreviousNames("...")]`: keeps accepting the names a source, member, or enum value was previously exposed under.
+
+Policies:
+
+- `[ReturnableWith<TPolicy>]`: attaches a server-side row policy.
+- `[AttachmentWith<TPolicy>]`: attaches the check that authorizes a type's attachments.
+
+Commands and capabilities:
+
+- `[Command]`: declares a command, a write a client sends, bound into this class on the server.
+- `[CommandIgnore]`: keeps a command property out of the payload, so the server fills it.
+- `[Capability]`: declares something a caller may or may not do that is not a command.
 
 <!-- snippet: queryableEntity -->
 <a id='snippet-queryableEntity'></a>
@@ -27,11 +48,7 @@ public class Employee
     public int DepartmentId { get; set; }
     public Department? Department { get; set; }
 
-    // A claim check rather than a value: no query reads it, and what a client gets back is a handle
-    // carrying this row's key. A photo is the case the attribute exists for — bytes nothing wants on
-    // every row of every query, fetched by the one thing that actually wants to draw them. The check
-    // that authorizes the fetch is registered by the server; this project references the annotations
-    // alone, so [AttachmentWith] has no policy type to name here.
+    // Never returned by a query: a client fetches the bytes by row key, under a check the server registers.
     [Attachment(ContentType = "image/svg+xml")]
     public byte[]? Photo { get; set; }
 
@@ -39,16 +56,12 @@ public class Employee
     [QueryIgnore]
     public decimal Salary { get; set; }
 
-    // The other half of that pair: queryable, but never in a URL and never in a cache. [QueryIgnore]
-    // hides a member outright; [Sensitive] keeps it askable while refusing the two ways its value
-    // escapes — a query comparing it against a constant travels as a body rather than a URL, where the
-    // constant would land in every access log on the way, and a response projecting it is sent
-    // no-store, where a cacheable one would be written to the caller's disk.
+    // Queryable, but its values never travel in a URL or sit in a cache.
     [Sensitive]
     public string Password { get; set; } = "";
 }
 ```
-<sup><a href='/samples/Sample.Model/Entities/Employee.cs#L3-L39' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableEntity' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.Model/Entities/Employee.cs#L3-L31' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableEntity' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Nothing is exposed without an opt-in attribute, and the server re-validates every incoming query against the same attributes at runtime.

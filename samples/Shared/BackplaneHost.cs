@@ -74,7 +74,7 @@ static class BackplaneHost
     /// </summary>
     public static void Configure(ScryOptions options)
     {
-        options.AddPocoSource(_ => Holiday.Seed());
+        options.AddPocoSource(Holiday.Seed());
         options.AddAttachmentPolicy<Department, AllowHandbook>();
         options.AddAttachmentPolicy<Employee, AllowPhoto>();
         options.MaxSubscriptions = 100;

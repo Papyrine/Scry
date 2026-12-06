@@ -124,7 +124,7 @@ public sealed class ScryTestServer :
 
         services.AddScry<SampleContext>(options =>
         {
-            options.AddPocoSource(_ => Holiday.Seed());
+            options.AddPocoSource(Holiday.Seed());
             options.AddAttachmentPolicy<Department, HandbookPolicy>();
             options.AddAttachmentPolicy<Employee, PhotoPolicy>();
             options.MaxPageSize = 200;

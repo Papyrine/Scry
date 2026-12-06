@@ -129,6 +129,19 @@ sealed class CommandStub
     public static Func<Guid, string> Ping() =>
         _ => Event(ScryLive.Ping, "");
 
+    /// <summary>
+    /// The <c>error</c> event, which the client reads as the refusal the same code is answered with
+    /// as a status: a refusal that arrives when the test says, on a stream it holds.
+    /// </summary>
+    public static Func<Guid, string> Error(ScryErrorCode code, string message) =>
+        _ => Event(
+            ScryLive.Error,
+            ScryJson.Serialize(
+                new ScryError(message)
+                {
+                    Code = code
+                }));
+
     /// <summary>A status with the endpoint's own body, or — with no code — something in the way's.</summary>
     public static Func<Guid, HttpResponseMessage> Refusal(HttpStatusCode status, ScryErrorCode? code, string message = "refused", IReadOnlyList<CommandError>? errors = null) =>
         _ =>

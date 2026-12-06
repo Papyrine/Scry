@@ -117,6 +117,24 @@ test("ignoreQueryFilters() as the docs write it lifts the filters for the whole 
   assert.deepEqual(request.pipeline[0], { $type: "ignoreQueryFilters" });
 });
 
+// The server answers an empty or crowded pick as an answer, and the terminal decides, as LINQ's does.
+test("a pick that found no row, or a single that found two, throws as LINQ's terminal would", async () => {
+  const answering = (envelope: Record<string, unknown>) => createScry<Sources>(schema, {
+    transport: {
+      query: () => Promise.resolve({ json: { version: 1, kind: "Single", stamp: schema.stamp, ...envelope } as never })
+    }
+  });
+  const empty = answering({ payload: null });
+  const crowded = answering({ payload: null, multiple: true });
+
+  await assert.rejects(empty.employee.first(), /contains no elements/);
+  await assert.rejects(empty.employee.single(), /contains no elements/);
+  assert.equal(await empty.employee.firstOrDefault(), null);
+  assert.equal(await empty.employee.singleOrDefault(), null);
+  await assert.rejects(crowded.employee.single(), /more than one element/);
+  await assert.rejects(crowded.employee.singleOrDefault(), /more than one element/);
+});
+
 test("not() negates rather than JavaScript's !", async () => {
   const request = await capture(() => scry.employee.where(_ => not(_.active)).count());
   assert.deepEqual(request.pipeline[0], { $type: "where", predicate: { $type: "unary", op: "Not", operand: { $type: "member", path: ["Active"] } } });

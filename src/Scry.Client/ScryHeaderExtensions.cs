@@ -20,7 +20,6 @@ namespace Scry;
 /// </remarks>
 public static class ScryHeaderExtensions
 {
-    // begin-snippet: queryHeaders
     /// <summary>Sends <paramref name="name"/>: <paramref name="value"/> with this query's request.</summary>
     public static IQueryable<T> WithHeader<T>(this IQueryable<T> source, string name, string value) =>
         source.WithHeaders(_ => _.TryAddWithoutValidation(name, value));
@@ -35,7 +34,6 @@ public static class ScryHeaderExtensions
     /// </summary>
     public static IQueryable<T> OnResponseHeaders<T>(this IQueryable<T> source, Action<HttpResponseHeaders> read) =>
         Rebind(source, _ => ScryCall.Reading(_, read));
-    // end-snippet
 
     /// <summary>
     /// Returns the same captured query against a provider carrying the added hook. The expression is

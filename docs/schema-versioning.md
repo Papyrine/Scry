@@ -1,54 +1,8 @@
 # Schema versioning
 
-Every client/server API has to decide how long older clients keep working. The choice is a spectrum, and each position on it trades one set of costs for another. This page places Scry on that spectrum, then documents the mechanics.
+A Scry server serves one query surface at a time, and keeps no older version of it alive. Every request and response carries a [schema stamp](#the-two-version-axes), a hash of that surface, so a deployed client generated against an older model notices the drift and can offer a reload, and a query that does break is reported as `ScryStaleClientException`. A rename can be bridged for a while with `[PreviousNames]`; any other incompatible change needs clients to regenerate.
 
-
-## The versioning spectrum
-
-At one end is **no versioning**. The server exposes exactly one surface and makes no attempt to keep older clients working, so a client breaks as soon as a server change is *incompatible* with what it uses. At the other end is **never break**: every surface the server has ever shipped keeps working forever. Neither end is free. One pushes the cost onto *deployments* and the other onto *maintenance*, and most real systems sit somewhere in between.
-
-Here are five representative positions, from the most willing to break to the least:
-
-- **No versioning**: one surface, and no compatibility promises. A client that has drifted keeps working until the server ships a change it cannot handle, and then gets a hard error with no warning. Cheapest to build, and the most disruptive when it breaks.
-- **Drift detection**: still one surface, but every response tells the client the server's current schema. A stale client can then *notice* that it has drifted and update itself (reload, re-fetch, prompt) instead of failing a query. This is where Scry sits, through the [schema stamp](#the-two-version-axes).
-- **Additive-only evolution**: a standing promise never to remove or change existing surface, only to add to it. Old clients keep working on the subset they know. Nothing breaks, but the surface can only grow.
-- **Parallel versions**: `v1`, `v2`, … served side by side, each a maintained contract. Clients migrate on their own schedule within a deprecation window.
-- **Never break**: permanent backward compatibility. Every version is supported indefinitely, and nothing a client has ever relied on is allowed to change.
-
-
-### The impacts
-
-The positions differ along six axes:
-
-- **Deployment risk** — the chance that shipping a server change breaks a client that is already live (or cached in a browser tab).
-- **Server change freedom** — how freely the server's surface can be changed, renamed or removed without ceremony. High freedom allows a fast release cadence. Low freedom means compatibility constrains every change.
-- **Technical debt** — the compatibility shims, dead columns, deprecated fields, and parallel code paths carried forward to keep old clients working.
-- **UI ↔ business-model lag** — how far a running UI is allowed to drift from the *current* model and business rules. Strong backward compatibility cuts both ways. It lets an old client keep running, which also means users can keep seeing an outdated version of the business long after it changed.
-- **Developer effort** — the ongoing engineering cost of the strategy, separate from debt: discipline, tests across versions, migration tooling.
-- **Failure mode** — what a mismatch *feels like*: a hard error a user hits, a self-healing prompt, or nothing at all.
-
-
-### Comparison
-
-| | No versioning | Drift detection *(Scry)* | Additive-only | Parallel versions | Never break |
-| --- | --- | --- | --- | --- | --- |
-| **Deployment risk** | High — any incompatible change breaks live clients | Medium — a breaking change still breaks in-flight queries, but the client self-heals; additive changes are safe | Low — old clients keep working | Low — old versions keep serving | Lowest — nothing ever breaks |
-| **Server change freedom** | Highest — change anything, anytime | High — same freedom, with a safety net | Medium — add freely, never remove or change | Medium — new version anytime, but each is a commitment | Lowest — every change gated by compat forever |
-| **Technical debt** | Lowest — one surface, no shims | Low — one surface | Growing — deprecated surface accumulates and can't be cleaned | High — multiple live code paths and migration machinery | Highest — everything supported forever |
-| **UI ↔ business-model lag** | Uncontrolled — a lagging UI runs silently until a breaking change forces it out | Minimal — stale clients are detected and prompted promptly | Can be large — old clients linger indefinitely | Bounded by the deprecation window | Unbounded — ancient clients live forever; the model ossifies |
-| **Developer effort** | Low ongoing effort, but high coordination per deploy | Low — the mechanism is built in | Medium — discipline to stay additive | High — build, test, and support N versions | Highest |
-| **Failure mode** | Hard error the user hits first | Early signal before the break; graceful self-update | Silent — nothing breaks | Silent within the window, then a planned cutover | Silent |
-
-No column is "correct". The table shows what each position optimizes for. A tightly coupled internal app whose client and server deploy in lockstep is well served by **no versioning**. A public API with thousands of consumers it does not control is pushed toward **parallel versions** or **never break**, and pays for it in debt and lag.
-
-
-### Where Scry sits
-
-Scry's client is **generated and type-safe** against a specific model surface, so the query schema is deliberately *not* versioned in parallel. There is one surface at a time, and keeping several live would defeat the point. Instead, Scry takes the **drift-detection** position. The wire *format* is versioned and fails closed (see below). The *model* surface is not versioned, but it is stamped, so a deployed client detects drift early and updates itself rather than discovering the problem through a failed query. This keeps the deployment cadence high and technical debt low. The cost is that a breaking model change requires clients to regenerate, and the stamp turns that into a graceful reload rather than a broken page.
-
-Renames are the one breaking change with a built-in soft landing. With `[PreviousNames]` ([Annotations](annotations.md#renaming)), the server keeps accepting the name a source, member or enum value was previously exposed under. So a deployed client can keep querying until it picks up a regenerated client. Previous names are not part of the stamp, so the rename still shows up as drift: they buy a migration window, not silence. They are meant to be removed once clients have refreshed. Because they are removed later, Scry stays short of the *additive-only* position above.
-
-Renamed **enum values in results** need one extra step. The payload serializes the current name, since a value cannot carry two names the way a response key can. So the response to a drifted client also includes an [alias table](wire-format.md#response) that maps current names to previous ones. The client's reader uses it to resolve a name it does not know back to the one it was generated with. A name that still cannot be resolved, because it was renamed without a `[PreviousNames]` entry or removed, surfaces as a specific `ScryStaleClientException` rather than an unexplained parse failure.
+This page covers [what moves the stamp](#the-two-version-axes), [detecting a stale client](#detecting-a-stale-client), [when the break arrives](#when-the-break-arrives), and [what is not handled](#what-is-not-handled). [The versioning spectrum](#the-versioning-spectrum), at the end, compares this choice with the other ways an API can treat older clients.
 
 
 ## The two version axes
@@ -60,18 +14,27 @@ A Scry deployment has two independent version axes, both documented in [Wire for
 
 The wire version is a hard compatibility gate. The schema stamp is softer: a mismatch is not an error, but a deployed client can use it as a signal that it has drifted from the server. This page covers the client-side API for that.
 
-The stamp changes when the surface a client was built against changes, or when what a client is allowed to do with it changes. These change it:
+The stamp changes when the surface a client was built against changes, or when what a client is allowed to do with it changes. It is a hash of the same names and types the generated client is written from, so these change it:
 
-- Adding, removing, renaming or retyping an exposed member.
-- [`[Sensitive]`](annotations.md#sensitive). A client generated before a member was marked keeps sending its queries as URLs and starts being rejected. The stamp change turns that rejection into a reported staleness rather than a mystery.
+- Adding, removing or renaming a source, or changing its kind (entity, view or POCO). Renaming an opted-in CLR type changes it too, even behind a fixed [`Name`](annotations.md#naming-a-source), since its query model is named after the type.
+- Adding, removing, renaming or retyping an exposed member, or giving a type a different allow-listed base.
+- Adding, removing or renaming an enum member, changing a member's value, or changing the enum's underlying type or `[Flags]`.
+- Adding or removing an [`[Attachment]`](attachments.md), or changing the key it is fetched by.
+- [`[Sensitive]`](annotations.md#sensitive). A client generated before a member was marked still sends a query comparing it with a constant as a URL. The server refuses the URL, and the client sends the same request again as a body ([When the break arrives](#when-the-break-arrives)), so each such query costs an extra round trip until the client is regenerated. The stamp change reports that as staleness rather than leaving it a mystery.
 - [`[Masked]`](masking.md) on a value type. The generator then declares the member nullable, because a hidden value reads as null.
-- Adding, removing or renaming a [command](commands.md), or changing its payload, its target's key or its result. Its capability member changes the stamp too, because it is an ordinary member of its target's query model.
+- Adding, removing or renaming a [command](commands.md), or changing its target, its payload, the properties that carry its target's key, or its result. Its capability member changes the stamp too, because it is an ordinary member of its target's query model.
 - Adding, removing or renaming a [capability](capabilities.md), or changing its target.
 
 These do not change it:
 
 - [`[Obsolete]`](annotations.md#obsolete). An obsolete member is still allowed, validated and executed, so including it in the hash would report every deployed client as stale over a note.
-- The [URL budget](server.md#options), which describes the network in front of the server rather than the model.
+- [`[PreviousNames]`](annotations.md#renaming), which the server alone reads. The rename itself still changes the stamp, so a client generated before it is told it is behind.
+- [`[BinaryTransfer]`](wire-format.md#binary-transfer), which changes how a value is sent, not its type.
+- An attachment's content type, and the order members and enum values are declared in.
+- Whether a reference type is annotated nullable (`string` or `string?`), on a member or on a command's or result's property. The server enforces a command's annotation all the same ([Commands](commands.md#declaring-a-command)).
+- Policies of every kind, which the server decides afresh on each request.
+- The URL budget: the longest encoded query the server wants a client to send as a URL (`ScryOptions.QueryUrlLimit`, 4,096 characters by default). It describes the network in front of the server rather than the model, and the server advertises it on every response rather than enforcing it ([Caching](caching.md)).
+- `MaxPageSize` and the other [limits](server.md#limits), for the reason given under [Tightening a limit](#tightening-a-limit).
 
 
 ## Detecting a stale client
@@ -86,11 +49,11 @@ Every response includes the server's [schema stamp](wire-format.md#schema-stamp)
 | `SchemaStale` | True once that stamp differs from the client's own. Poll it wherever convenient. |
 | `SchemaStaleDetected` | Raised the first time drift is detected. Handle this one to show a prompt. |
 
-The stamp is part of the [response body](wire-format.md#response), so this works over **any** transport (SignalR, gRPC, or an in-process `ScryProcessor`), not only HTTP. The HTTP transport also reads it from the `Scry-Schema-Stamp` header, which covers error responses too, since they have no body to read it from.
+The stamp is part of the [response body](wire-format.md#response), so this works over **any** transport (SignalR, or an in-process `ScryProcessor`), not only HTTP. The HTTP transport also reads it from the `Scry-Schema-Stamp` header, which covers error responses too, since an error body carries no stamp.
 
 The event passes a `SchemaDrift` with both stamps (`ClientStamp`, `ServerStamp`). It is raised at most once per `ScryClient`, so an app that sends many queries does not prompt again on every one.
 
-Here is the exchange from the first response that shows drift to a later query that [breaks](#when-the-break-arrives):
+Here is the exchange in which a client first sees drift. What it sees when a later query breaks is drawn under [When the break arrives](#when-the-break-arrives):
 
 ```mermaid
 sequenceDiagram
@@ -105,10 +68,6 @@ sequenceDiagram
     Client-->>App: SchemaStaleDetected, raised once
     Client-->>App: the rows
     Note over App: shows a reload prompt
-    App->>Client: a later query that names a removed member
-    Client->>Server: the request
-    Server-->>Client: 400 with the code StaleClient
-    Client-->>App: ScryStaleClientException
 ```
 
 Drift is **not** an error. The query that revealed it has already succeeded, and an additive model change (a new source, a new member) leaves an older client working indefinitely. Treat the signal as "a newer client exists", not "this client is broken".
@@ -162,16 +121,46 @@ Eventually a drifted client's query does fail: a member it still references has 
 
 | Failure | Attributed by |
 | --- | --- |
-| The server rejects the query (`400`) | `"code": "StaleClient"` on the [error body](server.md#error-handling), instead of the `Validation` code it would otherwise have |
+| The server rejects the query (`400`) | `"code": "StaleClient"` on the [error body](wire-format.md#the-error-body), instead of the `Validation` code it would otherwise have |
 | The query fails during execution (`500`) | the same code, instead of `ExecutionFailed`. A drifted client's query can still fail in ways that neither validation nor rebinding can identify |
 | A result contains an enum value name the generated model does not have | the client's reader, after the [alias table](annotations.md#the-response-side) fails to resolve it |
 | A result cannot be read at all, such as a widened numeric that now overflows, or a member that became nullable | the client, when the stamp already shows that it has drifted |
+
+Here is what a stale client sees in each of those cases, and in the one refusal it recovers from by itself: a query that compares a member the server now marks [`[Sensitive]`](annotations.md#sensitive) with a constant, which the client sent as a URL because its model does not know the mark:
+
+```mermaid
+sequenceDiagram
+    participant App
+    participant Client as ScryClient
+    participant Server
+
+    App->>Client: a query the server's model no longer fits
+    Client->>Server: the request, carrying the client's old stamp
+    Note over Server: the stamps differ, so a failure<br/>is attributed to the client being stale
+    alt validation rejects it, such as for a removed member
+        Server-->>Client: 400, code StaleClient
+        Client-->>App: ScryStaleClientException
+    else it compares a member now marked sensitive, sent as a URL
+        Server-->>Client: 400, code StaleClient, requiresBody true
+        Client->>Server: the same request, once more, as a POST body
+        Server-->>Client: rows
+        Client-->>App: the rows
+    else it fails while running
+        Server-->>Client: 500, code StaleClient
+        Client-->>App: ScryStaleClientException
+    else it runs, and a row does not fit the generated model
+        Server-->>Client: rows, with the alias table<br/>where enum values have previous names
+        Note over Client: an enum name no alias resolves,<br/>or a value the reader cannot read
+        Client-->>App: ScryStaleClientException
+    end
+    Note over App,Server: over HTTP every answer carries the Scry-Schema-Stamp header, read before the body,<br/>so SchemaStaleDetected has been raised before any exception is thrown
+```
 
 For a client that is wrong for any other reason, the server keeps the ordinary 400/500 shape. When the stamps match, the client keeps the raw parse failure: a current client that fails to read a current payload has a bug, not drift, and that failure must stay loud. The leniency applies only where the stamp *proves* the client is behind.
 
 So one `catch` covers every failure that a newer client would fix. Where there was an original exception, it is kept as `InnerException`.
 
-The exception and the `SchemaStaleDetected` event complement each other, and both fire on the same failed query. The stamp header is present on rejections too, and the client records it before reading the payload. So `SchemaStaleDetected` is already raised by the time the exception is thrown. That ordering is also what lets the client classify an unreadable payload in the first place. An app with the banner shown earlier therefore needs no extra handling: the failed query throws, and the reload prompt is already on screen explaining why. Handle the exception where that gives a better experience, such as retrying the interrupted operation after the reload, not because the signal would otherwise be lost.
+The exception and the `SchemaStaleDetected` event complement each other. The stamp header is present on rejections too, and the client records it before reading the payload. So `SchemaStaleDetected` is already raised by the time the exception is thrown: on the failed query itself if no earlier response had shown the drift, since the event is raised at most once. That ordering is also what lets the client classify an unreadable payload in the first place. An app with the banner shown earlier therefore needs no extra handling: the failed query throws, and the reload prompt is already on screen explaining why. Handle the exception where that gives a better experience, such as retrying the interrupted operation after the reload, not because the signal would otherwise be lost.
 
 The [sample](sample.md)'s Index page tells the stale failure apart from an application error where it runs its queries:
 
@@ -210,7 +199,7 @@ The generic `catch` stays: a failure without the stale marker is an ordinary err
 
 ## What is not handled
 
-The table above lists the changes a deployed client survives or is told about. This section covers the opposite: the changes that are **not** bridged, and why each is excluded by design rather than by omission. None of them is a bug to be fixed later. In each case the alternative was worse.
+The sections above cover the changes a deployed client survives or is told about. This section covers the opposite: the changes that are **not** bridged, and why each is excluded by design rather than by omission. None of them is a bug to be fixed later. In each case the alternative was worse.
 
 Each entry below starts with the **direction** in which the change causes trouble: filtering a query (the request), or materializing rows (the response). Several changes affect both, and the two halves do not always behave alike. A representation change is caught in the response and missed in the request.
 
@@ -279,7 +268,7 @@ Treat a representation change as needing a coordinated deploy, or rename the mem
 
 **Request:** the plain `400` the limit produces, with no drift signal.
 
-`MaxPageSize`, `MaxNavigationDepth` and the other limits are [server options](server.md#options), not schema, so they are rightly left out of the stamp. A reload would not help: the client's own code requests the page size, so the fix is a change to the app. Reporting it as drift would tell the user to do something that cannot fix it.
+`MaxPageSize`, `MaxNavigationDepth` and the other limits are [server options](server.md#limits), not schema, so they are rightly left out of the stamp. A reload would not help: the client's own code requests the page size, so the fix is a change to the app. Reporting it as drift would tell the user to do something that cannot fix it.
 
 
 ### Reusing a retired name for something else
@@ -303,3 +292,51 @@ Most of these have the same shape: the *meaning* changed while the *name* stayed
 This also suggests a workaround where a coordinated deploy is not possible: if the meaning has to change, change the name with it. Retyping `Age` from `int` to `string` **and** renaming it, with no `PreviousNames` entry because the old name no longer means what it did, turns an unbridged change into a bridged one. The member the deployed client filters on no longer exists, so the query is rejected. The rejection is attributed to the stamp, and the client gets a `ScryStaleClientException` that points to the reload prompt, instead of silently comparing numbers as text. This does not keep the old client working. It makes the client fail where it would otherwise have been quietly wrong, at the cost of a rename the model might not otherwise want.
 
 For anything on this list except a tightened limit, which is left out of the stamp, the [stamp](#the-two-version-axes) still changes, so `SchemaStaleDetected` still fires and the reload prompt still appears. The difference is that queries break before the user acts on the prompt, rather than continuing to work while they decide.
+
+
+## The versioning spectrum
+
+Every client/server API has to decide how long older clients keep working. The choice is a spectrum, and each position on it trades one set of costs for another.
+
+At one end is **no versioning**. The server exposes exactly one surface and makes no attempt to keep older clients working, so a client breaks as soon as a server change is *incompatible* with what it uses. At the other end is **never break**: every surface the server has ever shipped keeps working forever. Neither end is free. One pushes the cost onto *deployments* and the other onto *maintenance*, and most real systems sit somewhere in between.
+
+Here are five representative positions, from the most willing to break to the least:
+
+- **No versioning**: one surface, and no compatibility promises. A client that has drifted keeps working until the server ships a change it cannot handle, and then gets a hard error with no warning. Cheapest to build, and the most disruptive when it breaks.
+- **Drift detection**: still one surface, but every response tells the client the server's current schema. A stale client can then *notice* that it has drifted and update itself (reload, re-fetch, prompt) instead of failing a query. This is where Scry sits, through the [schema stamp](#the-two-version-axes).
+- **Additive-only evolution**: a standing promise never to remove or change existing surface, only to add to it. Old clients keep working on the subset they know. Nothing breaks, but the surface can only grow.
+- **Parallel versions**: `v1`, `v2`, … served side by side, each a maintained contract. Clients migrate on their own schedule within a deprecation window.
+- **Never break**: permanent backward compatibility. Every version is supported indefinitely, and nothing a client has ever relied on is allowed to change.
+
+
+### The impacts
+
+The positions differ along six axes:
+
+- **Deployment risk** — the chance that shipping a server change breaks a client that is already live (or cached in a browser tab).
+- **Server change freedom** — how freely the server's surface can be changed, renamed or removed without ceremony. High freedom allows a fast release cadence. Low freedom means compatibility constrains every change.
+- **Technical debt** — the compatibility shims, dead columns, deprecated fields, and parallel code paths carried forward to keep old clients working.
+- **UI ↔ business-model lag** — how far a running UI is allowed to drift from the *current* model and business rules. Strong backward compatibility cuts both ways. It lets an old client keep running, which also means users can keep seeing an outdated version of the business long after it changed.
+- **Developer effort** — the ongoing engineering cost of the strategy, separate from debt: discipline, tests across versions, migration tooling.
+- **Failure mode** — what a mismatch *feels like*: a hard error a user hits, a self-healing prompt, or nothing at all.
+
+
+### Comparison
+
+| | No versioning | Drift detection *(Scry)* | Additive-only | Parallel versions | Never break |
+| --- | --- | --- | --- | --- | --- |
+| **Deployment risk** | High — any incompatible change breaks live clients | Medium — a breaking change still breaks in-flight queries, but the client self-heals; additive changes are safe | Low — old clients keep working | Low — old versions keep serving | Lowest — nothing ever breaks |
+| **Server change freedom** | Highest — change anything, anytime | High — same freedom, with a safety net | Medium — add freely, never remove or change | Medium — new version anytime, but each is a commitment | Lowest — every change gated by compat forever |
+| **Technical debt** | Lowest — one surface, no shims | Low — one surface | Growing — deprecated surface accumulates and can't be cleaned | High — multiple live code paths and migration machinery | Highest — everything supported forever |
+| **UI ↔ business-model lag** | Uncontrolled — a lagging UI runs silently until a breaking change forces it out | Minimal — stale clients are detected and prompted promptly | Can be large — old clients linger indefinitely | Bounded by the deprecation window | Unbounded — ancient clients live forever; the model ossifies |
+| **Developer effort** | Low ongoing effort, but high coordination per deploy | Low — the mechanism is built in | Medium — discipline to stay additive | High — build, test, and support N versions | Highest |
+| **Failure mode** | Hard error the user hits first | Early signal before the break; graceful self-update | Silent — nothing breaks | Silent within the window, then a planned cutover | Silent |
+
+No column is "correct". The table shows what each position optimizes for. A tightly coupled internal app whose client and server deploy in lockstep is well served by **no versioning**. A public API with thousands of consumers it does not control is pushed toward **parallel versions** or **never break**, and pays for it in debt and lag.
+
+
+### Where Scry sits
+
+Scry's client is **generated and type-safe** against a specific model surface, so the query schema is deliberately *not* versioned in parallel. There is one surface at a time, and keeping several live would defeat the point. Instead, Scry takes the **drift-detection** position. The wire *format* is versioned and fails closed ([The two version axes](#the-two-version-axes)). The *model* surface is not versioned, but it is stamped, so a deployed client detects drift early and updates itself rather than discovering the problem through a failed query. This keeps the deployment cadence high and technical debt low. The cost is that a breaking model change requires clients to regenerate, and the stamp turns that into a graceful reload rather than a broken page.
+
+Renames are the one breaking change with a built-in soft landing. With `[PreviousNames]`, the server keeps accepting the name a source, member or enum value was previously exposed under, and maps a renamed enum value in a result back for a drifted client, so a deployed client can keep querying until it picks up a regenerated one ([Renaming](annotations.md#renaming)). A command or capability name has no such window. The rename still shows up as drift: previous names buy a migration window, not silence. They are meant to be removed once clients have refreshed, which is why Scry stays short of the *additive-only* position.

@@ -21,7 +21,9 @@ public static class ScrySignalRClient
     /// </para>
     /// <para>
     /// Per-query headers are HTTP's, so a query carrying them is refused here as it is over any
-    /// transport other than <see cref="ScryClient.ForHttp"/>. Attachments are fetched over HTTP.
+    /// transport other than <see cref="ScryClient.ForHttp"/>. A hub client cannot open attachments: an
+    /// attachment handle it returns throws <see cref="NotSupportedException"/> when opened, so send a query
+    /// whose attachments are needed through a client from <see cref="ScryClient.ForHttp"/>.
     /// </para>
     /// </remarks>
     public static ScryClient Create(HubConnection connection) =>

@@ -107,7 +107,9 @@ await writeFile(join(output, "package.json"), `${JSON.stringify({
   homepage: "https://github.com/Papyrine/Scry/blob/main/docs/typescript.md",
   bugs: "https://github.com/Papyrine/Scry/issues",
   keywords: ["scry", "linq", "query", "ef-core", "typescript", "vite-plugin"],
-  engines: { node: ">=22" },
+  // 22.18 is the first 22 with import.meta.main, which scry-codegen's entry point runs under: on an
+  // earlier one the bin would exit successfully having written nothing.
+  engines: { node: ">=22.18" },
   exports: {
     ".": { types: "./index.d.ts", default: "./index.js" },
     "./vite": { types: "./vite.d.ts", default: "./vite.js" },

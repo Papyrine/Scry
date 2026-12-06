@@ -168,7 +168,9 @@ public partial class Commands :
         }
         catch (Exception exception)
         {
-            // Refused before it ran — malformed, denied, one too many — so nothing was written.
+            // Refused before it ran (malformed, denied, one too many), so nothing was written. Or no
+            // answer could be read (the connection dropped, a body that was not Scry's), in which case
+            // the server may still have accepted it, and the table shows what it wrote if it did.
             status = exception.Message;
         }
     }

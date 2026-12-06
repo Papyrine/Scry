@@ -7,75 +7,110 @@ A live query returns its result now, and again whenever that result changes. The
 The query itself is an ordinary one. Every time it runs, it is validated against the allow-list, run through the row policies and recorded by the auditors, exactly like a one-off query. The difference is when it runs: the server runs it again when the data it read changes, and sends the new answer only if it differs from the previous one.
 
 
-## Consuming one
+## Turning it on
 
-A live query is a description, not a connection. Nothing is sent to the server until the live query is consumed, and there are three ways to consume it.
+Three steps: the server says how many live queries it will hold, the contexts that write report their saves, and the client calls `Live()`.
 
-<!-- snippet: liveTerminals -->
-<a id='snippet-liveTerminals'></a>
+**1. Turn it on at the server.** Live queries are off until the server sets how many it will hold open. `MaxSubscriptions` is zero by default, and at zero no route is mapped at all. A feature that is not mapped has no handler for anyone to reach.
+
+<!-- snippet: liveQueryRegistration -->
+<a id='snippet-liveQueryRegistration'></a>
 ```cs
-/// <summary>
-/// The query's rows, now and again whenever they change. Each answer is the whole current result.
-/// </summary>
-public static ScryLiveQuery<IReadOnlyList<T>> Live<T>(this IQueryable<T> source)
+// Live queries are off until a server says how many it will hold open, which also
+// maps the route.
+_.MaxSubscriptions = 100;
+
+// The change interceptor reports this server's own saves. This watches the database's
+// change marker for what it cannot see: a bulk update, another node, a script.
+_.UseDeltaChanges<SampleContext>();
+```
+<sup><a href='/samples/Sample.WebServer/Program.cs#L98-L106' title='Snippet source file'>snippet source</a> | <a href='#snippet-liveQueryRegistration' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The route is `POST {pattern}/subscribe`. `MapScry` maps it alongside the other routes, so the authorization convention that protects a query also protects the stream of its answers. The second line is optional: it is the [change probe](#what-tells-a-live-query-to-run-again), from `Scry.Server.Delta`. The other options are in [What it costs](#what-it-costs-and-what-bounds-it).
+
+**2. Report the server's own saves.** `AddScry` registers `ScryChangeInterceptor`, and the host adds it to each context that writes. It reports what the context saves, by entity, so the live queries that read those entities run again:
+
+<!-- snippet: changeInterceptor -->
+<a id='snippet-changeInterceptor'></a>
+```cs
+var services = builder.Services;
+services
+    .AddDbContext<SampleContext>((services, options) => options
+        .UseSqlServer(database.ConnectionString)
+        .AddInterceptors(services.GetRequiredService<ScryChangeInterceptor>()));
+```
+<sup><a href='/samples/Sample.WebServer/Program.cs#L40-L46' title='Snippet source file'>snippet source</a> | <a href='#snippet-changeInterceptor' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+**3. Call `Live()` on the client**, and consume what it returns. This page subscribes a callback to two live queries:
+
+<!-- snippet: liveCallback -->
+<a id='snippet-liveCallback'></a>
+```cs
+protected override void Start()
 {
-    var client = Client(Scry(source));
-    var (plan, pipeline) = Plan(source);
-    return Open<T, IReadOnlyList<T>>(
-        source,
-        terminal: null,
-        pipeline,
-        response =>
-        {
-            EnsureKind(response, ResultKind.List);
-            return AttachmentBinder.Bind(Materialize<List<T>>(source, response), plan, client) ?? [];
-        });
+    // The LINQ is what it would be for ToListAsync. Live() in its place means the answer keeps
+    // arriving: now, and again whenever the rows it reads change.
+    rows = Query
+        .Order
+        .OrderBy(_ => _.Id)
+        .Select(_ => new OrderRow(_.Id, _.Region, _.Amount))
+        .Live()
+        .Subscribe(
+            answer =>
+            {
+                orders = answer;
+                InvokeAsync(StateHasChanged);
+            },
+            Failed);
+
+    // A count can be live too. This one is a second subscription of its own, and the server
+    // sends it a number rather than the rows.
+    counting = Query
+        .Order
+        .LiveCount()
+        .Subscribe(
+            answer =>
+            {
+                count = answer;
+                InvokeAsync(StateHasChanged);
+            },
+            Failed);
 }
 
-/// <summary>How many rows the query has, now and again whenever that changes.</summary>
-public static ScryLiveQuery<int> LiveCount<T>(this IQueryable<T> source) =>
-    LiveScalar<T, int>(source, new CountOp());
+// A subscription outlives nothing: leaving the page ends it, and the server is told.
+protected override async ValueTask Stop()
+{
+    if (rows is not null)
+    {
+        await rows.DisposeAsync();
+    }
 
-/// <summary>How many rows match <paramref name="predicate"/>, now and again whenever that changes.</summary>
-public static ScryLiveQuery<int> LiveCount<T>(this IQueryable<T> source, Expression<Func<T, bool>> predicate) =>
-    LiveScalar<T, int>(source, new CountOp(Predicate(predicate)));
-
-/// <summary>How many rows the query has as a 64-bit integer, now and again whenever that changes.</summary>
-public static ScryLiveQuery<long> LiveLongCount<T>(this IQueryable<T> source) =>
-    LiveScalar<T, long>(source, new LongCountOp());
-
-/// <summary>Whether the query has any rows, now and again whenever that changes.</summary>
-public static ScryLiveQuery<bool> LiveAny<T>(this IQueryable<T> source) =>
-    LiveScalar<T, bool>(source, new AnyOp(Predicate: null));
-
-/// <summary>Whether any row matches <paramref name="predicate"/>, now and again whenever that changes.</summary>
-public static ScryLiveQuery<bool> LiveAny<T>(this IQueryable<T> source, Expression<Func<T, bool>> predicate) =>
-    LiveScalar<T, bool>(source, new AnyOp(Predicate(predicate)));
-
-/// <summary>
-/// The query's first row, or default where it has none, now and again whenever that changes —
-/// which includes a different row becoming the first.
-/// </summary>
-public static ScryLiveQuery<T?> LiveFirstOrDefault<T>(this IQueryable<T> source) =>
-    LiveSingle(source, new FirstOp(OrDefault: true, Predicate: null));
-
-/// <summary>The first row matching <paramref name="predicate"/>, or default, now and again whenever that changes.</summary>
-public static ScryLiveQuery<T?> LiveFirstOrDefault<T>(this IQueryable<T> source, Expression<Func<T, bool>> predicate) =>
-    LiveSingle(source, new FirstOp(OrDefault: true, Predicate(predicate)));
-
-/// <summary>
-/// The query's only row, or default where it has none, now and again whenever that changes. What a
-/// detail view of one record wants: the record as it is, for as long as it is on screen.
-/// </summary>
-public static ScryLiveQuery<T?> LiveSingleOrDefault<T>(this IQueryable<T> source) =>
-    LiveSingle(source, new SingleOp(OrDefault: true, Predicate: null));
-
-/// <summary>The only row matching <paramref name="predicate"/>, or default, now and again whenever that changes.</summary>
-public static ScryLiveQuery<T?> LiveSingleOrDefault<T>(this IQueryable<T> source, Expression<Func<T, bool>> predicate) =>
-    LiveSingle(source, new SingleOp(OrDefault: true, Predicate(predicate)));
+    if (counting is not null)
+    {
+        await counting.DisposeAsync();
+    }
+}
 ```
-<sup><a href='/src/Scry.Client/ScryQueryableExtensions.Live.cs#L8-L68' title='Snippet source file'>snippet source</a> | <a href='#snippet-liveTerminals' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebClient/Pages/Live/LiveCallback.razor.cs#L25-L70' title='Snippet source file'>snippet source</a> | <a href='#snippet-liveCallback' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
+
+
+## Consuming one
+
+A live query is a description, not a connection. Nothing is sent to the server until the live query is consumed, and there are three ways to consume it: [as a stream](#as-a-stream), [with a callback](#with-a-callback) and [as an observable](#as-an-observable).
+
+The C# client has six live terminals. Each returns a `ScryLiveQuery<TResult>`:
+
+| Terminal | Each answer is |
+| --- | --- |
+| `Live()` | the query's rows, as an `IReadOnlyList<T>` |
+| `LiveCount()`, `LiveCount(predicate)` | how many rows the query has, or how many match, as an `int` |
+| `LiveLongCount()` | how many rows the query has, as a `long` |
+| `LiveAny()`, `LiveAny(predicate)` | whether the query has any rows, or any that match |
+| `LiveFirstOrDefault()`, `LiveFirstOrDefault(predicate)` | the first row, or the first that matches, or default where there is none. A different row becoming the first is a change. |
+| `LiveSingleOrDefault()`, `LiveSingleOrDefault(predicate)` | the only row, or the only one that matches, or default: a detail view of one record, for as long as it is on screen |
 
 Every answer is the query's whole current result (a list's rows, a count's number), never a difference from the previous answer. The values a query closes over are read once, when `Live()` is called. A live query over `_.Region == region` keeps querying the region that the variable held at that moment.
 
@@ -128,56 +163,7 @@ static async Task WatchOrders(ScryQuery query)
 
 `Subscribe` passes each answer to a callback, one at a time and in order, and returns a `ScrySubscription`. Disposing the subscription ends the live query, and nothing is delivered after `Dispose` returns.
 
-<!-- snippet: liveCallback -->
-<a id='snippet-liveCallback'></a>
-```cs
-protected override void Start()
-{
-    // The LINQ is what it would be for ToListAsync. Live() in its place means the answer keeps
-    // arriving: now, and again whenever the rows it reads change.
-    rows = Query
-        .Order
-        .OrderBy(_ => _.Id)
-        .Select(_ => new OrderRow(_.Id, _.Region, _.Amount))
-        .Live()
-        .Subscribe(
-            answer =>
-            {
-                orders = answer;
-                InvokeAsync(StateHasChanged);
-            },
-            Failed);
-
-    // Any terminal can be live. This one is a second subscription of its own, and the server
-    // sends it a number rather than the rows.
-    counting = Query
-        .Order
-        .LiveCount()
-        .Subscribe(
-            answer =>
-            {
-                count = answer;
-                InvokeAsync(StateHasChanged);
-            },
-            Failed);
-}
-
-// A subscription outlives nothing: leaving the page ends it, and the server is told.
-protected override async ValueTask Stop()
-{
-    if (rows is not null)
-    {
-        await rows.DisposeAsync();
-    }
-
-    if (counting is not null)
-    {
-        await counting.DisposeAsync();
-    }
-}
-```
-<sup><a href='/samples/Sample.WebClient/Pages/Live/LiveCallback.razor.cs#L25-L70' title='Snippet source file'>snippet source</a> | <a href='#snippet-liveCallback' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
+The example in [Turning it on](#turning-it-on) is one: it subscribes when the page starts, and disposes both subscriptions when the page stops.
 
 A subscription created on a `SynchronizationContext` (a WPF or Windows Forms UI thread, or a Blazor Server circuit) delivers its answers on that context. So a callback can update what the context owns without marshalling. Reading and deserializing happen off that context.
 
@@ -215,7 +201,7 @@ void OnLiveChanged()
 
 An asynchronous callback has its own overload, `Subscribe(Func<T, Task>)`, so that `async rows => …` is awaited before the next answer is read. Bound to the `Action` overload, it would be an `async void` whose failures are lost.
 
-`ScrySubscription.State` reports where a subscription is in its lifecycle: `Connecting`, `Live`, `Reconnecting`, `Closed` or `Faulted`. `StateChanged` is raised when the state changes, so a "reconnecting…" banner can bind to it. `Completion` completes when the subscription ends, and never faults. A failure is available on `Error`, and has already been passed to the error callback.
+`ScrySubscription.State` reports where a subscription is in its lifecycle: `Connecting`, `Live`, `Reconnecting`, `Closed` or `Faulted`. [When the connection ends](#when-the-connection-ends) shows what moves it from one to the next. `StateChanged` is raised when the state changes, so a "reconnecting…" banner can bind to it. `Completion` completes when the subscription ends, and never faults. A failure is available on `Error`, and has already been passed to the error callback.
 
 
 ### As an observable
@@ -344,26 +330,314 @@ protected override void Start() =>
 <!-- endSnippet -->
 
 
-## Turning it on
+## What tells a live query to run again
 
-Live queries are off until the server sets how many it will hold open. `MaxSubscriptions` is zero by default, and at zero no route is mapped at all. A feature that is not mapped has no handler for anyone to reach.
+The server runs a live query once before the response starts, and again each time something reports a change to data the query read. It sends an answer only when the answer differs from the last one sent:
 
-<!-- snippet: liveQueryRegistration -->
-<a id='snippet-liveQueryRegistration'></a>
-```cs
-// Live queries: the /live pages. Off until a server says how many it will hold open,
-// which is also what maps the route — see /docs/live-queries.md.
-_.MaxSubscriptions = 100;
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Server
+    participant Db as Database
 
-// The interceptor above reports this server's own saves, at once and by entity. This
-// watches the database's change marker for everything it cannot see: a bulk update,
-// another node, a script run by hand.
-_.UseDeltaChanges<SampleContext>();
+    Client->>Server: POST {pattern}/subscribe with a QueryRequest
+    Server->>Db: runs the query through its row policies
+    Db-->>Server: rows
+    Note over Server: the first run comes before the response starts,<br/>so a refusal is an ordinary status code
+    Server-->>Client: 200, then a result event with the first answer
+    Note over Server,Db: a save or a Notify call reports a change to an entity the query read,<br/>or the change probe or the poll makes every query due
+    Note over Server: waits until SubscriptionThrottle has passed<br/>since the last run
+    Server->>Db: runs the query again
+    Db-->>Server: rows
+    Note over Server: compares the answer's fingerprint<br/>with the one last sent
+    alt the answer changed
+        Server-->>Client: a result event with the new answer
+    else the answer is the same
+        Note over Server: sends nothing
+    end
+    Note over Client,Server: a ping event on a fixed clock while idle,<br/>and an end event at SubscriptionLifetime
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L99-L108' title='Snippet source file'>snippet source</a> | <a href='#snippet-liveQueryRegistration' title='Start of snippet'>anchor</a></sup>
+
+Three mechanisms report a change, and a fourth catches what none of them can see.
+
+**The change interceptor.** `ScryChangeInterceptor`, added to the context in [step 2](#turning-it-on), reports what a `DbContext` saves, by entity, as soon as the saved data can be read: after the save if no transaction is open, and after the commit if one is. A save inside a transaction that rolls back reports nothing. A transaction passed to the context with `UseTransaction` is committed by its owner, and the context never learns of that commit, so a save inside such a transaction is reported at the save. The run that report causes may read the data as it was before the commit, and nothing reports the save again, so the live query can show the old data until the change probe or the poll runs it again.
+
+**The host.** No interceptor can see a write that never passes through `SaveChanges`, such as `ExecuteUpdate`, raw SQL or an import. The host reports these writes through `ScryChanges`:
+
+<!-- snippet: changesNotify -->
+<a id='snippet-changesNotify'></a>
+```cs
+// A bulk update never passes through SaveChanges, so no interceptor can see it. The host
+// says what it wrote instead. Without that line the change marker would still catch it a
+// moment later, and the poll after that — but this is at once, and names the entity.
+app.MapPost(
+    "/api/orders/reprice-bulk",
+    async (SampleContext data, ScryChanges changes) =>
+    {
+        var orders = data.Orders;
+        await orders.ExecuteUpdateAsync(_ => _.SetProperty(order => order.Amount, order => order.Amount + 1));
+        changes.Notify<Order>();
+        return Results.NoContent();
+    });
+```
+<sup><a href='/samples/Sample.WebServer/Program.cs#L211-L224' title='Snippet source file'>snippet source</a> | <a href='#snippet-changesNotify' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The route is `POST {pattern}/subscribe`. `MapScry` maps it alongside the other routes, so the authorization convention that protects a query also protects the stream of its answers.
+Invalidating a [cached policy](policies.md) also reports a change. No row was written, but the set of rows a caller may see is part of a live query's result.
+
+**A change probe.** While any live query is open, `ChangeProbe` is called on a timer. When the value it returns changes, every live query runs again. `UseDeltaChanges<TContext>()` from `Scry.Server.Delta`, in [step 1](#turning-it-on), supplies a probe that reads the database's own change marker, which changes for every writer: another node, another system, a script run by hand.
+
+The marker cannot say what changed, so every live query runs again, not only those that read what was written. A run that finds its answer unchanged sends nothing, so the cost is queries rather than traffic, and it is paid only while a live query is open. The marker is asked every `ChangeProbeInterval` (one second by default), which is how far behind a write the probe alone can be, plus, on a SQL Server database with delayed durability, the tens of milliseconds the marker trails a commit by. The probe is meant to run beside the interceptor: the interceptor makes this node's own writes fast and precise, and the probe catches what the interceptor cannot see.
+
+**The poll.** `SubscriptionPollInterval` runs a live query again once that long has passed since its last run, thirty seconds by default, whether or not anything reported a change. It catches what nothing else reports: a policy that decides by a claim or the clock, a view over a table the query never names, a transaction committed outside EF.
+
+A reported change does not run every live query. Each live query listens for the entities its last run read. Those entities are taken from the query as it ran, so a table that only a row policy names counts as much as one the client named. A view, a POCO source, or anything else whose rows cannot be traced to a table listens for every change.
+
+Changes that arrive within `SubscriptionThrottle` of a live query's last run are answered by one run when that time is up, and `MaxConcurrentSubscriptionRuns` turns the runs one write makes due at the same moment into a queue ([What it costs](#what-it-costs-and-what-bounds-it)).
+
+
+## Writes made through commands
+
+A [command](commands.md)'s handler saves through the host's own context, so the interceptor reports its save like any other, and a targeted command also reports its target as changed when it completes. The live query runs again because the rows it reads changed, not because anything told it about the command. How a screen combines the command's outcome with the live query's answers is in [Seeing what a command wrote](commands.md#seeing-what-a-command-wrote). The sample's Reprice button sends a command, over whichever transport the page's switch selects.
+
+
+## More than one server
+
+A single server sees its own writes and needs nothing else. With several servers, a write on one has to reach the live queries held open by the others.
+
+A backplane carries a change from the server that saw it to the other servers. If the database can report when it was last written, the database can be the backplane: the [change probe](#what-tells-a-live-query-to-run-again) sees every write, whichever node or process made it. `UseDeltaChanges` does this on SQL Server or PostgreSQL, with no extra infrastructure to operate. On other databases, or when it is worth knowing which entities changed, a backplane package carries changes between nodes:
+
+| Package | Carries changes over |
+| --- | --- |
+| [Scry.Server.Redis](https://nuget.org/packages/Scry.Server.Redis/) | Redis pub/sub |
+| [Scry.Server.MessagePipe](https://nuget.org/packages/Scry.Server.MessagePipe/) | whichever distributed transport the host registered with MessagePipe: Redis, NATS, an interprocess pipe |
+| [Scry.Server.NServiceBus](https://nuget.org/packages/Scry.Server.NServiceBus/) | a `ScryChanged` event on the host's NServiceBus endpoint ([Commands over NServiceBus](commands-nservicebus.md#changes-from-the-worker)) |
+
+With a backplane, a change reported on one node makes the live queries on every node due. B's own writes travel to A by the same path. Each node's change probe and poll act on that node alone and are never carried over the backplane, since every node probes the database for itself. What a due live query does next is in the [earlier diagram](#what-tells-a-live-query-to-run-again):
+
+```mermaid
+flowchart TD
+    subgraph NodeA["Node A"]
+        Save["SaveChanges"] --> Interceptor["ScryChangeInterceptor<br/>collects in SavingChanges,<br/>reports after the save or the commit"]
+        Other["Notify or NotifyAll,<br/>a cached policy's invalidation,<br/>a completed targeted command"]
+        Interceptor --> ChangesA["ScryChanges"]
+        Other --> ChangesA
+        ChangesA -->|"first: those that read a named entity"| QueriesA["A's live queries are due"]
+        ProbeA["change probe"] -->|"its value moved: all of them"| QueriesA
+        PollA["SubscriptionPollInterval"] -->|"each on its own timer"| QueriesA
+    end
+    Plane["IScryChangeBackplane<br/>entity names and the sending node, never rows"]
+    subgraph NodeB["Node B"]
+        ChangesB["ScryChanges"] -->|"those that read a named entity"| QueriesB["B's live queries are due"]
+        ProbeB["change probe"] -->|"its value moved: all of them"| QueriesB
+        PollB["SubscriptionPollInterval"] -->|"each on its own timer"| QueriesB
+    end
+    ChangesA -->|"then published, never awaited"| Plane
+    Plane -->|"heard while B holds a live query"| ChangesB
+```
+
+A node's own live queries are told before the backplane is, and the publish is not awaited, so a backplane that is down costs the writer nothing and its own node's live queries miss nothing. A node listens on the backplane only while it holds a live query, but it publishes what it writes whether or not it holds any. Every node hears its own messages back on most transports, and ignores them by the sending node's id (`ScryChange.Origin`).
+
+<!-- snippet: sampleRedisBackplane -->
+<a id='snippet-sampleRedisBackplane'></a>
+```cs
+// The connection is the host's own, registered the way it would be for anything else that uses Redis.
+services
+    .AddSingleton<IConnectionMultiplexer>(
+        _ => ConnectionMultiplexer.Connect(builder.Configuration["Redis"] ?? "localhost:6379"));
+
+services
+    .AddScry<SampleContext>(
+    _ =>
+    {
+        // The setup the backplane samples share: what the model needs, live queries and commands on,
+        // and the poll off, so a change from the other node can only have come over the backplane.
+        // A real deployment leaves the poll on, to cover a message the backplane drops.
+        BackplaneHost.Configure(_);
+
+        // What this node saves is published, and what the others publish re-asks the live queries
+        // held here. Nothing else changes: the interceptor still reports, the queries still run
+        // through their policies, and a node with no live queries of its own still says what it wrote.
+        _.UseRedisBackplane();
+    });
+```
+<sup><a href='/samples/Sample.RedisServer/Program.cs#L9-L29' title='Snippet source file'>snippet source</a> | <a href='#snippet-sampleRedisBackplane' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+<!-- snippet: sampleMessagePipeBackplane -->
+<a id='snippet-sampleMessagePipeBackplane'></a>
+```cs
+// MessagePipe and a distributed transport for it, registered as a host that uses MessagePipe for
+// anything else already has them. Scry asks for neither by name: it resolves MessagePipe's
+// distributed publisher and subscriber, and whichever transport backs them is the one used.
+services
+    .AddMessagePipe(_ => _.EnableAutoRegistration = false)
+    .AddRedis(ConnectionMultiplexer.Connect(builder.Configuration["Redis"] ?? "localhost:6379"));
+
+services.AddScry<SampleContext>(
+    _ =>
+    {
+        // The setup the backplane samples share: what the model needs, live queries and commands on,
+        // and the poll off, so a change from the other node can only have come over the backplane.
+        // A real deployment leaves the poll on, to cover a message the backplane drops.
+        BackplaneHost.Configure(_);
+        _.UseMessagePipeBackplane();
+    });
+```
+<sup><a href='/samples/Sample.MessagePipeServer/Program.cs#L9-L26' title='Snippet source file'>snippet source</a> | <a href='#snippet-sampleMessagePipeBackplane' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+`BackplaneHost.Configure` is setup the sample's backplane hosts share: the model's sources and policies, live queries and commands turned on, and the poll turned off (`SubscriptionPollInterval = null`), so that what reaches the other node can only have come over the backplane. A real deployment leaves the poll on, since it is what covers a message the backplane dropped.
+
+The Redis and MessagePipe backplanes both publish on `scry:changes` by default (`ScryRedisOptions.Channel`, `ScryMessagePipeOptions.Topic`), so two applications that share a Redis server hear each other's changes unless one of them names another.
+
+A backplane message names entities, never rows. Anyone who can write to a backplane can make live queries run again, at a cost the throttle limits, and can do nothing else: every answer still comes from running the query through its policies. Delivery can be at-most-once. If a node misses a message, the worst outcome is that a live query waits for its next poll.
+
+Any other transport needs an implementation of two methods:
+
+<!-- snippet: changeBackplaneInterface -->
+<a id='snippet-changeBackplaneInterface'></a>
+```cs
+public interface IScryChangeBackplane
+{
+    /// <summary>Tells every other node what this one wrote.</summary>
+    ValueTask PublishAsync(ScryChange change, Cancel cancel);
+
+    /// <summary>
+    /// Starts handing <paramref name="handler"/> what other nodes publish, until the result is
+    /// disposed.
+    /// </summary>
+    ValueTask<IAsyncDisposable> SubscribeAsync(Func<ScryChange, Cancel, ValueTask> handler, Cancel cancel);
+}
+```
+<sup><a href='/src/Scry.Server/IScryChangeBackplane.cs#L22-L34' title='Snippet source file'>snippet source</a> | <a href='#snippet-changeBackplaneInterface' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Register the implementation with `options.UseBackplane<TBackplane>()`, which resolves it from the container or else constructs it, or with `options.UseBackplane(factory)`, which builds it from the host's services. A third overload also takes an `Action<IServiceCollection>`, run by `AddScry`, for services the backplane needs registered beside it. `ScryChange.Serialize()` and `ScryChange.TryParse` give every backplane the same text format, so an implementation only has to choose a transport.
+
+In a process with no `AddScry` to configure, `AddScryRedisBackplane()` and `AddScryMessagePipeBackplane()` register the other two backplanes. They do not register change reporting themselves, so such a process also calls `AddScryChanges()`.
+
+
+### Writes made by another process
+
+A worker is a separate process whose message handlers save to the database, and no interceptor on a server can see its writes. On a database the change probe can read, `UseDeltaChanges` catches them like any other write. The NServiceBus package can also carry them: the worker registers change reporting without the rest of Scry, and publishes what each message's handlers saved as a `ScryChanged` event that every server hears. [Changes from the worker](commands-nservicebus.md#changes-from-the-worker) shows the worker, the server and how the event travels with the outbox.
+
+
+## Over SignalR instead of HTTP
+
+Over HTTP, each live query is a request held open. HTTP/2 shares one connection between them. Over HTTP/1.1, a browser opens at most six connections per origin, a limit that a development server on plain `http://` will hit. `Scry.Server.SignalR` and `Scry.Client.SignalR` serve the same queries over a hub, where all of a page's live queries share one socket.
+
+The server registers SignalR and maps the hub:
+
+<!-- snippet: addSignalRSample -->
+<a id='snippet-addSignalRSample'></a>
+```cs
+// For MapScryHub. Scry.Server.SignalR needs nothing registered beyond SignalR itself.
+services.AddSignalR();
+```
+<sup><a href='/samples/Sample.WebServer/Program.cs#L121-L124' title='Snippet source file'>snippet source</a> | <a href='#snippet-addSignalRSample' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+<!-- snippet: mapScryHubSample -->
+<a id='snippet-mapScryHubSample'></a>
+```cs
+app.MapScryHub("/api/query-hub");
+```
+<sup><a href='/samples/Sample.WebServer/Program.cs#L160-L162' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScryHubSample' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+`MapScryHub` needs `AddScry` and `AddSignalR`, and may be mapped beside `MapScry` or instead of it. Authorization goes on what it returns, or on a hub derived from `ScryHub` and mapped with `MapScryHub<THub>(pattern)`. The client creates its `ScryClient` over the hub connection:
+
+<!-- snippet: signalRTransport -->
+<a id='snippet-signalRTransport'></a>
+```cs
+connection = new HubConnectionBuilder()
+    .WithUrl(navigation.ToAbsoluteUri("/api/query-hub"))
+    .WithAutomaticReconnect()
+    .Build();
+await connection.StartAsync();
+var client = ScrySignalRClient.Create(connection);
+hub = new(client);
+```
+<sup><a href='/samples/Sample.WebClient/Pages/Live/LiveTransport.cs#L74-L82' title='Snippet source file'>snippet source</a> | <a href='#snippet-signalRTransport' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Everything written against a `ScryClient` works unchanged: the terminals, streaming, batching and live queries. A failure throws the same exception over the hub as over HTTP. Requests and answers cross the hub as strings, holding the same JSON the HTTP endpoints use, read and written by `ScryJson`. Otherwise the hub would bind its arguments with its own serializer, whose options know nothing of the rules that make the wire format fail closed. `MapScryHub` runs the same startup checks as `MapScry`, so a host that serves queries only over a hub is held to the same checks.
+
+A SignalR client stops a server stream when the token passed to it is cancelled, not when its enumerator is disposed. The adapter cancels its own token whenever a stream is abandoned, so a consumer that leaves an `await foreach` early does not leave the server running the query.
+
+A hub connection is authenticated once, when it opens, and every live query on it is a call over that connection. So the hub ends a live query at `SubscriptionLifetime` as the HTTP endpoint does, and the client asks again over the same connection, with a new scope; asking again does not authenticate the caller again. What does is the ticket's expiry: `MapScryHub` maps the hub to close a connection when the ticket that opened it expires, and the client connects afresh, authenticated as any new connection is. A ticket with no expiry is never asked for again over a hub. Heartbeats are the HTTP endpoint's own: a hub relies on SignalR's keep-alive instead.
+
+Any other transport plugs in the same way as the hub. `ScryProcessor.Subscribe` returns an `IAsyncEnumerable<QueryResponse>` that a server-streaming call can return directly, and a `ScryClient` accepts a `subscribeTransport` delegate alongside its other transports:
+
+<!-- snippet: inProcessLiveClient -->
+<a id='snippet-inProcessLiveClient'></a>
+```cs
+static ScryClient ClientFor(ScryProcessor processor, TestContext context) =>
+    new(
+        (request, _) => Task.FromResult(processor.Execute(request, context)),
+        subscribeTransport: (request, cancel) => processor.Subscribe(request, context, cancel));
+```
+<sup><a href='/src/Scry.Tests/LiveQueryRoundTripTests.cs#L90-L95' title='Snippet source file'>snippet source</a> | <a href='#snippet-inProcessLiveClient' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+### Writes over a hub
+
+Where [commands](commands.md) are on, the hub carries writes as well as queries, and a write over a hub is not protected the way one over HTTP is. Over HTTP a command needs a JSON content type, which a cross-site form cannot declare. A hub call has no such content type, and a WebSocket handshake is not subject to CORS. So a hub that authenticates by cookie needs that cookie at `SameSite=Lax` or `Strict`, or the host to check the handshake's `Origin`. A hub that authenticates by bearer token is not exposed, since a browser never attaches one on another site's behalf.
+
+A hub call has no HTTP request of its own, either. So a policy that needs the caller reads it from a scoped service that a hub filter fills, not from `IHttpContextAccessor`.
+
+
+## When the connection ends
+
+When a connection ends, the client reconnects, and the consumer sees only a pause. The client sends the identifier of the last answer it received. If the server's first answer matches it, the server says so instead of sending the rows again.
+
+The client reconnects after a connection that was cut or failed to open, a server that failed or was at its limit (or a proxy in front of it answering `408`, `429` or a `5xx`), and a stream the server ended on purpose with an `end` event. A live query ends for good only on a failure that reconnecting would not fix: a rejection, a denial, or the server reporting the client as stale. `ScryClient.Reconnect` sets the policy, an `IScryRetryPolicy` whose `NextDelay` returns the wait before the next attempt, or `null` to give up. `NextDelay` is handed a `ScryRetryContext`: `PreviousRetryCount`, how many attempts in a row ended without an answer (zero after a connection that delivered one), `ElapsedTime` since the last answer, and `RetryReason`, what ended the last attempt (null where the server ended it). By default the client retries at once, then after a second, doubling up to thirty seconds, for as long as it takes. Every delay but the first is scattered by a fifth either way, so the live queries a restarting server drops together do not all come back in the same instant. A live query that gave up would leave a page showing stale data without saying so.
+
+A subscription's `State` moves through these endings as drawn below. A live query read as a stream or an observable takes the same steps, but only `ScrySubscription` reports them as a state:
+
+```mermaid
+stateDiagram-v2
+    state Ending <<choice>>
+    [*] --> Connecting : Subscribe
+    Connecting --> Live : the first answer arrives
+    Reconnecting --> Live : an answer, or unchanged, arrives
+    Connecting --> Ending : the attempt ends
+    Live --> Ending : the connection ends
+    Reconnecting --> Ending : the attempt ends
+    Ending --> Reconnecting : worth retrying, and NextDelay returns a wait
+    Ending --> Faulted : not worth retrying, or NextDelay returns null
+    Ending --> Closed : an end event that says not to reconnect
+    Live --> Faulted : the callback throws
+    Closed --> [*]
+    Faulted --> [*]
+    note right of Closed : also reached from any state when the subscription is disposed or its token cancelled
+```
+
+Every `end` event the server sends (`lifetime`, `expired`, `shutdown`) says to reconnect, so a live query against a Scry server closes only when the app ends it. `Error` holds what faulted it: the failure that was not worth retrying, the one the policy gave up on, or the exception the callback threw.
+
+Over HTTP, the server ends every stream after `SubscriptionLifetime` (thirty minutes by default), or when the authentication ticket that opened it expires if that is sooner. Authorization is decided once per request, and a live query is one request, so ending the stream makes the caller authenticate again. Two things follow from that:
+
+- A stream requested with a ticket that has already expired ends with `expired` before the query runs. No answer was delivered, so the client's reconnect delay keeps growing instead of starting again at zero.
+- Each reconnect is a new request, carrying whatever credentials the client's `HttpClient` adds at that moment. So a bearer token belongs in a `DelegatingHandler` that reads the current token for each request ([Through IHttpClientFactory](clients.md#through-ihttpclientfactory)). A token fixed in the default headers is refused once it expires, and that `401` is a failure reconnecting cannot fix, so the live query faults.
+
+All of this is meant to be invisible to the consumer, which also makes it hard to see when it misbehaves. Use the [debug sidecar](sidecar.md#live-queries) to investigate. It shows a live query as one row, however many connections it took to keep it open. Under that row it lists every connection and every event: the answers with their identifiers and sizes, the heartbeats, and how each connection ended.
+
+What the client itself knows about its live queries, the sidecar reads from `ScryClient.LiveActivity` ([`Observe`](sidecar.md#live-queries-the-sidecar-cannot-see)), an event an app can also handle, to log its live queries for example. It is raised as each of the client's live queries connects, answers, reconnects and ends, over every transport and however the live query is consumed. It is raised off the thread that started the live query, and a handler that throws is ignored, so watching a live query cannot end it. Each `ScryLiveActivity` carries:
+
+| Member | Holds |
+| --- | --- |
+| `Session` | The live query's identifier, the same on every report from every connection it makes |
+| `Request` | The `QueryRequest` being held open |
+| `State` | The `ScrySubscriptionState` it has reached |
+| `Answer` | The answer, on the report that delivers one; null otherwise |
+| `Failure` | What ended the connection, on a `Reconnecting` or `Faulted` report; null where the server ended the stream |
+| `Attempt` | Which connection this is, counting from one |
+
+
+## What it costs, and what bounds it
+
+A live query holds a connection open and runs a query whenever other callers write, so every dimension of it has a limit. These are its options, with their defaults:
 
 <!-- snippet: scryOptionsSubscriptions -->
 <a id='snippet-scryOptionsSubscriptions'></a>
@@ -431,17 +705,22 @@ public TimeSpan SubscriptionThrottle { get; set; } = TimeSpan.FromSeconds(1);
 /// </remarks>
 public TimeSpan? SubscriptionPollInterval { get; set; } = TimeSpan.FromSeconds(30);
 
-/// <summary>How often an idle live query is sent a heartbeat. Default fifteen seconds.</summary>
+/// <summary>
+/// How often an idle live query over HTTP is sent a heartbeat. Default fifteen seconds. A hub
+/// relies on SignalR's keep-alive instead.
+/// </summary>
 public TimeSpan SubscriptionHeartbeat { get; set; } = TimeSpan.FromSeconds(15);
 
 /// <summary>
-/// How long one live query's connection may last before the server ends it and the client asks
-/// again. Default thirty minutes; null ends it only when the authentication ticket expires.
+/// How long one live query may run before the server ends it and the client asks again. Default
+/// thirty minutes; null ends it only when the authentication ticket expires.
 /// </summary>
 /// <remarks>
-/// Authorization is decided once per request, and a live query is one request. Ending it is what
-/// makes a caller prove who they are again — so this, or the ticket's expiry where that is sooner,
-/// bounds how long a revoked caller keeps receiving answers.
+/// Authorization is decided once per request, and a live query over HTTP is one request. Ending it
+/// is what makes a caller prove who they are again — so this, or the ticket's expiry where that is
+/// sooner, bounds how long a revoked caller keeps receiving answers. A hub ends a live query here
+/// too, but asks again over the same connection, which is not authenticated again: over a hub,
+/// the ticket's expiry alone is that bound.
 /// </remarks>
 public TimeSpan? SubscriptionLifetime { get; set; } = TimeSpan.FromMinutes(30);
 
@@ -462,443 +741,10 @@ public Func<IServiceProvider, Cancel, ValueTask<string?>>? ChangeProbe { get; se
 /// <summary>How often <see cref="ChangeProbe"/> is asked. Default one second.</summary>
 public TimeSpan ChangeProbeInterval { get; set; } = TimeSpan.FromSeconds(1);
 ```
-<sup><a href='/src/Scry.Server/ScryOptions.cs#L153-L247' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsSubscriptions' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/ScryOptions.cs#L151-L250' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsSubscriptions' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-
-## What tells a live query to run again
-
-The server runs a live query once before the response starts, and again each time something reports a change to data the query read. It sends an answer only when the answer differs from the last one sent:
-
-```mermaid
-sequenceDiagram
-    participant Client
-    participant Server
-    participant Db as Database
-
-    Client->>Server: POST {pattern}/subscribe with a QueryRequest
-    Server->>Db: runs the query through its row policies
-    Db-->>Server: rows
-    Note over Server: the first run comes before the response starts,<br/>so a refusal is an ordinary status code
-    Server-->>Client: 200, then a result event with the first answer
-    Note over Server,Db: a save, a Notify call, the change probe or the poll<br/>reports a change to an entity the query read
-    Note over Server: waits until SubscriptionThrottle has passed<br/>since the last run
-    Server->>Db: runs the query again
-    Db-->>Server: rows
-    Note over Server: compares the answer's fingerprint<br/>with the one last sent
-    alt the answer changed
-        Server-->>Client: a result event with the new answer
-    else the answer is the same
-        Note over Server: sends nothing
-    end
-    Note over Client,Server: a ping event on a fixed clock while idle,<br/>and an end event at SubscriptionLifetime
-```
-
-Three mechanisms report a change, and a fourth catches what none of them can see.
-
-**The change interceptor.** `ScryChangeInterceptor` reports what a `DbContext` saves, by entity, as soon as the saved data can be read: after the save if no transaction is open, and after the commit if one is. A save inside a transaction that rolls back reports nothing. A transaction passed to the context with `UseTransaction` is committed by its owner, and the context never learns of that commit. So a save inside such a transaction is reported at the save. It is reported early rather than never, at the cost of a run that may read the data as it was before. `AddScry` registers the interceptor, and the host adds it to the contexts that write:
-
-<!-- snippet: changeInterceptor -->
-<a id='snippet-changeInterceptor'></a>
-```cs
-var services = builder.Services;
-services
-    .AddDbContext<SampleContext>((services, options) => options
-        .UseSqlServer(database.ConnectionString)
-        .AddInterceptors(services.GetRequiredService<ScryChangeInterceptor>()));
-```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L40-L46' title='Snippet source file'>snippet source</a> | <a href='#snippet-changeInterceptor' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-**The host.** No interceptor can see a write that never passes through `SaveChanges`, such as `ExecuteUpdate`, raw SQL or an import. The host reports these writes through `ScryChanges`:
-
-<!-- snippet: changesNotify -->
-<a id='snippet-changesNotify'></a>
-```cs
-// A bulk update never passes through SaveChanges, so no interceptor can see it. The host
-// says what it wrote instead. Without that line the change marker would still catch it a
-// moment later, and the poll after that — but this is at once, and names the entity.
-app.MapPost(
-    "/api/orders/reprice-bulk",
-    async (SampleContext data, ScryChanges changes) =>
-    {
-        var orders = data.Orders;
-        await orders.ExecuteUpdateAsync(_ => _.SetProperty(_ => _.Amount, _ => _.Amount + 1));
-        changes.Notify<Order>();
-        return Results.NoContent();
-    });
-```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L209-L222' title='Snippet source file'>snippet source</a> | <a href='#snippet-changesNotify' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-Invalidating a [cached policy](policies.md) also reports a change. No row was written, but the set of rows a caller may see is part of a live query's result.
-
-**A change probe.** While any live query is open, `ChangeProbe` is called on a timer. When the value it returns changes, every live query runs again. `Scry.Server.Delta` supplies a probe that reads the database's own change marker, which changes for every writer: another node, another system, a script run by hand.
-
-<!-- snippet: useDeltaChanges -->
-<a id='snippet-useDeltaChanges'></a>
-```cs
-/// <summary>
-/// Runs every live query again when anything is written to <typeparamref name="TContext"/>'s
-/// database, by watching the same change marker <see cref="UseDeltaFreshness{TContext}"/> reads.
-/// </summary>
-/// <remarks>
-/// <para>
-/// The marker moves for every writer there is — another node, another system, a bulk update, raw
-/// SQL — none of which has to know Scry exists. That makes the database the backplane: a
-/// deployment of several nodes needs nothing else for a write on one to reach the live queries
-/// held by the others.
-/// </para>
-/// <para>
-/// What it cannot say is what changed, so every live query is run again rather than the ones that
-/// read what was written. A run that finds its answer unchanged sends nothing, so the cost is
-/// queries and not traffic — and it is paid only while a live query is open, since nothing probes
-/// otherwise. Use it beside <see cref="ScryChangeInterceptor"/>, which does know what changed and
-/// reports it at once: the interceptor makes this node's own writes fast and precise, and this
-/// catches everything the interceptor cannot see.
-/// </para>
-/// <para>
-/// The marker is asked every <see cref="ScryOptions.ChangeProbeInterval"/>, so that is how far
-/// behind a write this alone can be — and, on a SQL Server database with delayed durability, the
-/// tens of milliseconds the marker itself trails a commit by.
-/// </para>
-/// </remarks>
-public ScryOptions UseDeltaChanges<TContext>()
-    where TContext : DbContext
-{
-    options.ChangeProbe = async (services, cancel) =>
-    {
-        var data = services.GetRequiredService<TContext>();
-        var timeStamp = await data.GetLastTimeStamp(cancel);
-
-        // A marker that says nothing is not one to compare against: the probe is skipped this
-        // once rather than read as the database having moved.
-        if (timeStamp.Length == 0)
-        {
-            return null;
-        }
-
-        return timeStamp;
-    };
-
-    return options;
-}
-```
-<sup><a href='/src/Scry.Server.Delta/ScryDeltaExtensions.cs#L60-L106' title='Snippet source file'>snippet source</a> | <a href='#snippet-useDeltaChanges' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-**The poll.** `SubscriptionPollInterval` runs every live query on a timer, thirty seconds by default, whether or not anything reported a change. The poll catches everything that nothing else reports: a policy that decides by a claim or the clock, a view over a table the query never names, a transaction committed outside EF. Reports make a live query fast, and the poll makes it correct. A run that finds the answer unchanged sends nothing, so an idle poll costs one query and no bandwidth.
-
-A reported change does not run every live query. Each live query listens for the entities its last run read. Those entities are taken from the query as it ran, so a table that only a row policy names counts as much as one the client named. A view, a POCO source, or anything else whose rows cannot be traced to a table listens for every change.
-
-`SubscriptionThrottle` is the minimum time between two runs of one live query. Changes that arrive within that time are not queued. When it is up, the query runs once, and that run covers all of them. `MaxConcurrentSubscriptionRuns` limits how many live queries run against the database at once. When one write makes thousands of live queries due at the same moment, this limit turns them into a queue.
-
-
-## Writes made through commands
-
-A [command](commands.md)'s handler saves through the host's own context, so the interceptor reports its save like any other. The live query runs again because the rows it reads changed, not because anything told it about the command. A targeted command also reports its target as changed when it completes. That covers a handler that writes in bulk and a worker that reports nothing. If both report, the live query runs once. The sample's Reprice button sends a command, over whichever transport the page's switch selects.
-
-The command's outcome and the live query's next answer can arrive in either order. A screen should take its status from the outcome and its rows from the live query.
-
-
-## More than one server
-
-A single server sees its own writes and needs nothing else. With several servers, a write on one has to reach the live queries held open by the others.
-
-A backplane carries a change from the server that saw it to the other servers. If the database can report when it was last written, the database can be the backplane. `UseDeltaChanges` does this on SQL Server or PostgreSQL, with no extra infrastructure to operate. On other databases, or when it is worth knowing which entities changed, a backplane package carries changes between nodes:
-
-| Package | Carries changes over |
-| --- | --- |
-| [Scry.Server.Redis](https://nuget.org/packages/Scry.Server.Redis/) | Redis pub/sub |
-| [Scry.Server.MessagePipe](https://nuget.org/packages/Scry.Server.MessagePipe/) | whichever distributed transport the host registered with MessagePipe: Redis, NATS, an interprocess pipe |
-| [Scry.Server.NServiceBus](https://nuget.org/packages/Scry.Server.NServiceBus/) | a `ScryChanged` event on the host's NServiceBus endpoint |
-
-<!-- snippet: sampleRedisBackplane -->
-<a id='snippet-sampleRedisBackplane'></a>
-```cs
-// The connection is the host's own, registered the way it would be for anything else that uses Redis.
-services
-    .AddSingleton<IConnectionMultiplexer>(
-        _ => ConnectionMultiplexer.Connect(builder.Configuration["Redis"] ?? "localhost:6379"));
-
-services
-    .AddScry<SampleContext>(
-    _ =>
-    {
-        BackplaneHost.Configure(_);
-
-        // What this node saves is published, and what the others publish re-asks the live queries
-        // held here. Nothing else changes: the interceptor still reports, the queries still run
-        // through their policies, and a node with no live queries of its own still says what it wrote.
-        _.UseRedisBackplane();
-    });
-```
-<sup><a href='/samples/Sample.RedisServer/Program.cs#L9-L26' title='Snippet source file'>snippet source</a> | <a href='#snippet-sampleRedisBackplane' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-<!-- snippet: sampleMessagePipeBackplane -->
-<a id='snippet-sampleMessagePipeBackplane'></a>
-```cs
-// MessagePipe and a distributed transport for it, registered as a host that uses MessagePipe for
-// anything else already has them. Scry asks for neither by name: it resolves MessagePipe's
-// distributed publisher and subscriber, and whichever transport backs them is the one used.
-services
-    .AddMessagePipe(_ => _.EnableAutoRegistration = false)
-    .AddRedis(ConnectionMultiplexer.Connect(builder.Configuration["Redis"] ?? "localhost:6379"));
-
-services.AddScry<SampleContext>(
-    _ =>
-    {
-        BackplaneHost.Configure(_);
-        _.UseMessagePipeBackplane();
-    });
-```
-<sup><a href='/samples/Sample.MessagePipeServer/Program.cs#L9-L23' title='Snippet source file'>snippet source</a> | <a href='#snippet-sampleMessagePipeBackplane' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-A backplane message names entities, never rows. Anyone who can write to a backplane can make live queries run again, at a cost the throttle limits, and can do nothing else: every answer still comes from running the query through its policies. Delivery can be at-most-once. If a node misses a message, the worst outcome is that a live query waits for its next poll.
-
-Any other transport needs an implementation of two methods:
-
-<!-- snippet: changeBackplaneInterface -->
-<a id='snippet-changeBackplaneInterface'></a>
-```cs
-public interface IScryChangeBackplane
-{
-    /// <summary>Tells every other node what this one wrote.</summary>
-    ValueTask PublishAsync(ScryChange change, Cancel cancel);
-
-    /// <summary>
-    /// Starts handing <paramref name="handler"/> what other nodes publish, until the result is
-    /// disposed.
-    /// </summary>
-    ValueTask<IAsyncDisposable> SubscribeAsync(Func<ScryChange, Cancel, ValueTask> handler, Cancel cancel);
-}
-```
-<sup><a href='/src/Scry.Server/IScryChangeBackplane.cs#L22-L34' title='Snippet source file'>snippet source</a> | <a href='#snippet-changeBackplaneInterface' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-Register the implementation with `options.UseBackplane<TBackplane>()`. `ScryChange.Serialize()` and `ScryChange.TryParse` give every backplane the same text format, so an implementation only has to choose a transport.
-
-
-### Writes made by another process
-
-The NServiceBus package also covers writes made by a worker: a separate process whose message handlers save to the database. The worker serves no queries, and no interceptor on the server can see its writes. The worker registers only change reporting, without the rest of Scry, and adds one line to its endpoint:
-
-<!-- snippet: sampleNServiceBusWorker -->
-<a id='snippet-sampleNServiceBusWorker'></a>
-```cs
-// Change reporting on its own, and NServiceBus as what carries it to the servers.
-services.AddScryNServiceBusBackplane();
-
-// The interceptor is what knows which entities a save touched. It reports to the registration
-// above, which is why it is resolved rather than constructed.
-services.AddDbContext<SampleContext>(
-    (services, options) => options
-        .UseSqlServer(database)
-        .AddInterceptors(services.GetRequiredService<ScryChangeInterceptor>()));
-
-// What each message's handlers saved is published once they are done, through that message's
-// own context — so it leaves only if the handler's work was kept. A message a Scry server sent
-// as a command is replied to the same way, which is what finishes the command there.
-var endpoint = NServiceBusEndpoint.Create("Sample.Worker", args);
-endpoint.UseScryChanges();
-endpoint.UseScryCommands();
-services.AddNServiceBusEndpoint(endpoint);
-```
-<sup><a href='/samples/Sample.NServiceBusWorker/NServiceBusWorkerHost.cs#L13-L31' title='Snippet source file'>snippet source</a> | <a href='#snippet-sampleNServiceBusWorker' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-The handler is an ordinary one, and nothing in it mentions Scry. It saves, and the interceptor reports the save.
-
-<!-- snippet: sampleNServiceBusHandler -->
-<a id='snippet-sampleNServiceBusHandler'></a>
-```cs
-public sealed class RepriceOrderHandler(SampleContext data) :
-    IHandleMessages<RepriceOrder>
-{
-    public async Task Handle(RepriceOrder message, IMessageHandlerContext context)
-    {
-        var order = await data
-            .Orders
-            .FindAsync([message.Id], context.CancellationToken);
-        if (order is null)
-        {
-            return;
-        }
-
-        order.Amount += 1;
-        await data.SaveChangesAsync(context.CancellationToken);
-    }
-}
-```
-<sup><a href='/samples/Sample.NServiceBusWorker/RepriceOrderHandler.cs#L2-L20' title='Snippet source file'>snippet source</a> | <a href='#snippet-sampleNServiceBusHandler' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-For each incoming message, what its handlers saved is published once, after they finish, through that message's own context. So the event is sent with the rest of the handler's outgoing messages, and only if the handler's work was kept. With the outbox, the event is sent after the transaction commits. This also holds for a save inside the outbox's own transaction, passed to the context with `UseTransaction`. The interceptor reports that save when it happens, the report is held with the message's other outgoing operations, and the outbox dispatches them all together once the transaction has committed. A handler that throws publishes nothing, and a handler that is retried publishes once.
-
-The server receives the event through its own endpoint:
-
-<!-- snippet: sampleNServiceBusBackplane -->
-<a id='snippet-sampleNServiceBusBackplane'></a>
-```cs
-services.AddScry<SampleContext>(
-    _ =>
-    {
-        BackplaneHost.Configure(_);
-
-        // Hears the ScryChanged events other endpoints publish, and publishes this node's own
-        // saves as one. The endpoint below is what it hears them through.
-        _.UseNServiceBusBackplane();
-
-        // RepriceOrder goes to the worker rather than to the in-process handler BackplaneHost
-        // registered: a dispatcher's claim comes first. The endpoint's routing says where it goes,
-        // and the worker's reply to this endpoint is what finishes it.
-        _.UseNServiceBusCommands(_ => _.For<RepriceOrder>());
-    });
-
-// An endpoint of its own for each node. NServiceBus hands an event to one instance of each
-// endpoint, so nodes sharing a name would share the changes out between them rather than
-// each hearing all of them — and a worker's reply comes back to the node that sent the
-// command. A full endpoint rather than a send-only one, which could send commands and would
-// hear nothing back.
-var endpoint = NServiceBusEndpoint.Create($"Sample.Web.{Port(args)}", args);
-services.AddNServiceBusEndpoint(endpoint);
-```
-<sup><a href='/samples/Sample.NServiceBusServer/NServiceBusServerHost.cs#L16-L41' title='Snippet source file'>snippet source</a> | <a href='#snippet-sampleNServiceBusBackplane' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-The same endpoint carries [commands](commands.md). `UseNServiceBusCommands` claims `RepriceOrder` and sends it to the worker, and the worker's `UseScryCommands` replies with how it ended. [Commands over NServiceBus](commands-nservicebus.md) describes how to set up the server, the worker and the handler for commands.
-
-In the sample, a client sends `RepriceOrder` to one server, the server sends it on to the worker, and the worker's reply and its change event come back like this:<!-- include: nservicebus-worker-flow. path: /docs/includes/nservicebus-worker-flow.include.md -->
-
-```mermaid
-sequenceDiagram
-    participant Client
-    participant A as Server A
-    participant Bus as NServiceBus
-    participant Worker
-    participant B as Server B
-
-    Client->>A: sends RepriceOrder
-    A->>Bus: RepriceOrder, routed to the worker
-    Bus->>Worker: RepriceOrder
-    Note over Worker: the handler saves,<br/>and the interceptor reports the save
-    Worker->>Bus: the reply and a ScryChanged event,<br/>sent together once the handler's work is kept
-    Bus->>A: the reply
-    A-->>Client: the command's outcome
-    Bus->>A: ScryChanged
-    Bus->>B: ScryChanged
-    Note over A,B: each server runs its live queries over Order again
-```
-
-The reply goes only to the server that sent the command. The event goes to every server, and it can arrive before or after the reply.<!-- endInclude -->
-
-NServiceBus delivers an event to one instance of each logical endpoint, because the instances compete for the endpoint's queue. So a worker's changes reach every server only if each server is its own endpoint, which is why the sample names its endpoint after its port. Scaled-out web nodes that share an endpoint name can rely on `UseDeltaChanges` to spread changes between themselves, and use this package for the worker's writes. A send-only endpoint receives nothing, so a server that needs to receive changes cannot use one.
-
-In a process with no `AddScry` to configure, `AddScryRedisBackplane()` and `AddScryMessagePipeBackplane()` register the other two backplanes, alongside `AddScryChanges()`.
-
-
-## Over SignalR instead of HTTP
-
-Over HTTP, each live query is a request held open. HTTP/2 shares one connection between them. Over HTTP/1.1, a browser opens at most six connections per origin, a limit that a development server on plain `http://` will hit. `Scry.Server.SignalR` and `Scry.Client.SignalR` serve the same queries over a hub, where all of a page's live queries share one socket.
-
-<!-- snippet: mapScryHub -->
-<a id='snippet-mapScryHub'></a>
-```cs
-/// <summary>
-/// Maps <see cref="ScryHub"/> at <paramref name="pattern"/>. Needs <c>AddScry</c> and
-/// <c>AddSignalR</c>, and may be mapped beside <c>MapScry</c> or instead of it.
-/// </summary>
-/// <remarks>
-/// <para>
-/// Runs the same startup checks <c>MapScry</c> does, so a host that serves queries over a hub
-/// alone is held to what one serving them over HTTP is. Authorization goes on what this returns,
-/// or on a hub derived from <see cref="ScryHub"/> mapped with the generic overload.
-/// </para>
-/// <para>
-/// Where commands are on, the hub carries writes, and a write over a hub is not guarded the way
-/// one over HTTP is: there is no JSON content type for a cross-site form to be unable to declare,
-/// and a WebSocket handshake is not subject to CORS. A hub that authenticates by cookie therefore
-/// needs that cookie at <c>SameSite=Lax</c> or <c>Strict</c>, or the host to check the handshake's
-/// <c>Origin</c>. One that authenticates by bearer token is not exposed, since a browser never
-/// attaches one on another site's behalf.
-/// </para>
-/// </remarks>
-public HubEndpointConventionBuilder MapScryHub(string pattern) =>
-    endpoints.MapScryHub<ScryHub>(pattern);
-
-/// <summary>The same, for a hub derived from <see cref="ScryHub"/>.</summary>
-public HubEndpointConventionBuilder MapScryHub<THub>(string pattern)
-    where THub : ScryHub
-{
-    endpoints.ServiceProvider
-        .GetRequiredService<ScryProcessor>()
-        .EnsureReady(endpoints.ServiceProvider);
-    return endpoints.MapHub<THub>(pattern);
-}
-}
-```
-<sup><a href='/src/Scry.Server.SignalR/ScrySignalRExtensions.cs#L8-L42' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScryHub' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-<!-- snippet: signalRTransport -->
-<a id='snippet-signalRTransport'></a>
-```cs
-connection = new HubConnectionBuilder()
-    .WithUrl(navigation.ToAbsoluteUri("/api/query-hub"))
-    .WithAutomaticReconnect()
-    .Build();
-await connection.StartAsync();
-var client = ScrySignalRClient.Create(connection);
-hub = new(client);
-```
-<sup><a href='/samples/Sample.WebClient/Pages/Live/LiveTransport.cs#L74-L82' title='Snippet source file'>snippet source</a> | <a href='#snippet-signalRTransport' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-Everything written against a `ScryClient` works unchanged: the terminals, streaming, batching and live queries. A failure throws the same exception over the hub as over HTTP. Requests and answers cross the hub as strings, holding the same JSON the HTTP endpoints use, read and written by `ScryJson`. Otherwise the hub would bind its arguments with its own serializer, whose options know nothing of the rules that make the wire format fail closed. `MapScryHub` runs the same startup checks as `MapScry`, so a host that serves queries only over a hub is held to the same checks.
-
-A SignalR client stops a server stream when the token passed to it is cancelled, not when its enumerator is disposed. The adapter cancels its own token whenever a stream is abandoned, so a consumer that leaves an `await foreach` early does not leave the server running the query.
-
-Any other transport plugs in the same way as the hub. `ScryProcessor.Subscribe` returns an `IAsyncEnumerable<QueryResponse>` that a server-streaming call can return directly, and a `ScryClient` accepts a `subscribeTransport` delegate alongside its other transports:
-
-<!-- snippet: inProcessLiveClient -->
-<a id='snippet-inProcessLiveClient'></a>
-```cs
-static ScryClient ClientFor(ScryProcessor processor, TestContext context) =>
-    new(
-        (request, _) => Task.FromResult(processor.Execute(request, context)),
-        subscribeTransport: (request, cancel) => processor.Subscribe(request, context, cancel));
-```
-<sup><a href='/src/Scry.Tests/LiveQueryRoundTripTests.cs#L90-L95' title='Snippet source file'>snippet source</a> | <a href='#snippet-inProcessLiveClient' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-
-## When the connection ends
-
-When a connection ends, the client reconnects, and the consumer sees only a pause. The client sends the identifier of the last answer it received. If the server's first answer matches it, the server says so instead of sending the rows again.
-
-The client reconnects after a connection that was cut or failed to open, a server that failed or was at its limit, and a stream the server ended on purpose. A live query ends for good only on a failure that reconnecting would not fix: a rejection, a denial, or the server reporting the client as stale. `ScryClient.Reconnect` sets the policy. By default the client retries at once, then after a second, doubling up to thirty seconds, for as long as it takes. A live query that gave up would leave a page showing stale data without saying so.
-
-The server ends every stream after `SubscriptionLifetime` (thirty minutes by default), or when the authentication ticket that opened it expires, if that is sooner. Authorization is decided once per request, and a live query is one request, so ending the stream forces the caller to authenticate again. If the ticket has already expired when the stream is requested, the server ends the stream before the query runs. The client receives no answer, so its reconnect delay grows. If the server sent an answer first, the client would reconnect at once each time, and the query would run on every attempt. That would go on until the authentication scheme stopped accepting the expired ticket, which can take as long as the clock skew the scheme allows.
-
-All of this is meant to be invisible to the consumer, which also makes it hard to see when it misbehaves. Use the [debug sidecar](sidecar.md#live-queries) to investigate. It shows a live query as one row, however many connections it took to keep it open. Under that row it lists every connection and every event: the answers with their identifiers and sizes, the heartbeats, and how each connection ended.
-
-
-## What it costs, and what bounds it
-
-A live query holds a connection open and runs a query whenever other callers write, so every dimension of it has a limit:
-
-| Option | Limits |
-| --- | --- |
-| `MaxSubscriptions` | how many the server holds open; one more is refused with a `503` |
-| `MaxSubscriptionsPerCaller` | how many one caller holds, identified by `ScryOptions.Caller`; one more is refused with a `429` |
-| `MaxSubscriptionBytes` | the largest answer one can hold, since an answer is written in full before it is compared |
-| `MaxConcurrentSubscriptionRuns` | how many run against the database at once |
-| `SubscriptionThrottle` | how often one runs |
-| `SubscriptionLifetime` | how long one connection lasts |
-
-The processor enforces these limits, not the endpoint, so they also apply over a hub or any other transport. SignalR itself does not limit how many streams one client starts.
+The processor enforces these limits, not the endpoint, so they also apply over a hub or any other transport. SignalR itself does not limit how many streams one client starts. `SubscriptionHeartbeat` is the exception: the HTTP endpoint sends heartbeats on its own connections, and a hub relies on SignalR's keep-alive. `SubscriptionLifetime` is applied by the HTTP endpoint and the hub alike ([Over SignalR instead of HTTP](#over-signalr-instead-of-http)).
 
 ASP.NET rate limiting counts a live query as one request, however many runs follow. At most, the database receives about `MaxSubscriptions` divided by `SubscriptionThrottle` queries a second, driven by other callers' writes rather than by the caller's own.
 
@@ -909,7 +755,7 @@ Every answer comes from running the query again through its row policies. It is 
 
 When the [disclosure audit](disclosure-audit.md) is on, each answer sent is recorded as a separate answer. A run whose answer has not changed sends nothing, so it records nothing.
 
-Two kinds of change take longer to affect a live query than a one-off query, and both delays are bounded. A change to a policy input the query does not show (a claim, the clock, a list loaded in C#) takes effect within `SubscriptionPollInterval`. A revoked authentication takes effect within `SubscriptionLifetime`, or at the ticket's expiry. Scoped services, including a policy's own, live as long as the subscription.
+Two kinds of change take longer to affect a live query than a one-off query, and both delays are bounded. A change to a policy input the query does not show (a claim, the clock, a list loaded in C#) takes effect within `SubscriptionPollInterval`. A revoked authentication takes effect at the ticket's expiry, and over HTTP within `SubscriptionLifetime` too, since each reconnect is a new request. Over a hub, asking again at `SubscriptionLifetime` goes over the same connection, which is not authenticated again. Scoped services, including a policy's own, live as long as the subscription.
 
 See [Security model](security.md#live-queries).
 
@@ -924,7 +770,7 @@ The request is an ordinary [`QueryRequest`](wire-format.md). The response is `te
 | `unchanged` | | empty | the first answer matches the one named by `Last-Event-ID` |
 | `ping` | | empty | keeps an idle connection open |
 | `error` | | a `ScryError` | closes the stream after a failure |
-| `end` | | `{"reconnect":true,"reason":"lifetime"}` | closes the stream for a reason of the server's own, such as the lifetime |
+| `end` | | `{"reconnect":true,"reason":"lifetime"}` | closes the stream for a reason of the server's own: `lifetime` (`SubscriptionLifetime` has passed), `expired` (the authentication ticket has expired) or `shutdown` (the server is stopping) |
 
 The server produces the first answer before it commits the response, so any refusal is still an ordinary status code with an ordinary body. A stream that stops with neither `error` nor `end` was cut. See [Wire format](wire-format.md#live-queries).
 
@@ -933,5 +779,5 @@ The server produces the first answer before it commits the response, so any refu
 
 - **Differences.** An answer is the whole result. A consumer that needs to know what changed compares two answers, as the Rx sample does.
 - **Shared runs.** Two subscriptions to the same query run it twice. Row policies forbid sharing a run across callers, so runs are not shared even between callers who happen to be alike.
-- **Attachments over a hub.** Attachments are always fetched over HTTP.
+- **Attachments over a hub.** A client from `ScrySignalRClient.Create` cannot open attachments: a handle it returns throws `NotSupportedException` when opened. Send a query whose attachments are needed through a client from `ScryClient.ForHttp`.
 - **Exactly-once.** An answer can be missed across a reconnect only if a newer one replaces it: what arrives after the reconnect is the current state.

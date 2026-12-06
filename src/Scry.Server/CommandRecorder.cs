@@ -42,8 +42,9 @@ static class CommandRecorder
 
     /// <summary>
     /// Records how a command was answered — <c>completed</c>, <c>failed</c> and <c>pending</c> for one
-    /// that was accepted; <c>malformed</c>, <c>rejected</c>, <c>denied</c>, <c>not_found</c> and
-    /// <c>limited</c> for one that was not — and ends its activity.
+    /// that was accepted; <c>rejected</c>, <c>denied</c>, <c>not_found</c>, <c>refused</c>,
+    /// <c>read_only</c>, <c>limited</c>, <c>canceled</c> and <c>failed</c> for one that was not — and
+    /// ends its activity.
     /// </summary>
     public static void Answered(Activity? activity, string command, string outcome, TimeSpan elapsed, string? error = null)
     {

@@ -306,6 +306,90 @@ public class ExpandedOperatorTests
         await Assert.That(rows.Single().Region).IsEqualTo("North");
     }
 
+    // A terminal that picks one row, over deduplicated rows ordered or sliced after the Distinct:
+    // answered as one row, as it is over rows that were not deduplicated.
+    [Test]
+    public async Task PickingFromAnOrderedDeduplicatedQuery()
+    {
+        await using var context = TestContext.CreateSeeded();
+        var client = ClientFor(context);
+        var regions = client.Source<Order>("Order")
+            .Select(_ => new RegionRow(_.Region))
+            .Distinct()
+            .OrderBy(_ => _.Region);
+
+        var first = await regions.FirstAsync();
+        var last = await regions.LastAsync();
+        var single = await regions.Skip(1).SingleAsync();
+        var none = await regions.Skip(2).FirstOrDefaultAsync();
+        var second = await regions.ElementAtAsync(1);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(first!.Region).IsEqualTo("North");
+            await Assert.That(last!.Region).IsEqualTo("South");
+            await Assert.That(single!.Region).IsEqualTo("South");
+            await Assert.That(none).IsNull();
+            await Assert.That(second!.Region).IsEqualTo("South");
+        }
+    }
+
+    // The server answers a pick that found no row, or a single that found two, as an answer rather
+    // than a server fault, and the client throws what LINQ's terminal throws.
+    [Test]
+    public async Task APickThatFindsNoRowOrTwoThrowsAsLinqDoes()
+    {
+        await using var context = TestContext.CreateSeeded();
+        var client = ClientFor(context);
+        var none = client.Source<Order>("Order")
+            .Where(_ => _.Region == "Nowhere")
+            .OrderBy(_ => _.Id)
+            .Select(_ => new RegionRow(_.Region));
+        var north = client.Source<Order>("Order")
+            .Where(_ => _.Region == "North")
+            .Select(_ => new RegionRow(_.Region));
+
+        var first = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => none.FirstAsync());
+        var single = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => none.SingleAsync());
+        var element = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => none.ElementAtAsync(0));
+        var crowded = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => north.SingleAsync());
+        var crowdedOrDefault = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => north.SingleOrDefaultAsync());
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(first!.Message).IsEqualTo("Sequence contains no elements");
+            await Assert.That(single!.Message).IsEqualTo("Sequence contains no elements");
+            await Assert.That(element!.Message).IsEqualTo("Sequence contains no elements");
+            await Assert.That(crowded!.Message).IsEqualTo("Sequence contains more than one element");
+            await Assert.That(crowdedOrDefault!.Message).IsEqualTo("Sequence contains more than one element");
+            await Assert.That(await none.FirstOrDefaultAsync()).IsNull();
+            await Assert.That(await none.SingleOrDefaultAsync()).IsNull();
+        }
+    }
+
+    // What the server sends for a single that found two: no row, and a flag saying why.
+    [Test]
+    public async Task ASingleThatFindsTwoSendsNeitherRow()
+    {
+        await using var context = TestContext.CreateSeeded();
+        var request = QueryRequest.Create(
+            "Order",
+            [
+                new WhereOp(new BinaryNode(BinaryOp.Equal, new MemberNode(["Region"]), new ConstNode("North", ClrTypeTag.String))),
+                new SelectOp(new([new("Region", new NodeValue(new MemberNode(["Region"])))])),
+                new SingleOp(OrDefault: true, Predicate: null)
+            ]);
+
+        var response = SharedProcessor.Instance.Execute(request, context);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(response.Kind).IsEqualTo(ResultKind.Single);
+            await Assert.That(response.Payload.ValueKind).IsEqualTo(JsonValueKind.Null);
+            await Assert.That(response.Multiple).IsTrue();
+        }
+    }
+
     [Test]
     public async Task PagingADeduplicatedQueryWithoutOrderingIsRejected()
     {

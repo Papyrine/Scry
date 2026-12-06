@@ -4,7 +4,6 @@ namespace Scry;
 /// Context handed to an <see cref="IAttachmentPolicy{T}"/>: which member is being fetched, off which
 /// row, and the request services and headers the decision may read.
 /// </summary>
-// begin-snippet: attachmentContext
 public sealed class ScryAttachmentContext(
     IServiceProvider services,
     DbContext db,
@@ -61,4 +60,3 @@ public sealed class ScryAttachmentContext(
     /// </remarks>
     public string? ContentType { get; set; }
 }
-// end-snippet

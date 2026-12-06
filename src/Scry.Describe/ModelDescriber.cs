@@ -46,13 +46,7 @@ static class ModelDescriber
             .ToList();
         var enums = extract.Enums
             .OrderBy(_ => _.Name, StringComparer.Ordinal)
-            .Select(_ =>
-                new ScryEnumInfo(_.Name, [.. _.Members])
-                {
-                    Constants = [.. _.Values],
-                    IsFlags = _.IsFlags,
-                    Underlying = _.Underlying
-                })
+            .Select(Enumeration)
             .ToList();
         var commands = extract.Commands
             .OrderBy(_ => _.Name, StringComparer.Ordinal)
@@ -102,6 +96,19 @@ static class ModelDescriber
             // Carried only where something fetches by it, as the server carries it.
             Keys = keys,
             Declared = [.. source.Properties.Select(_ => _.Name)]
+        };
+    }
+
+    // The generator reads an enum's values in declaration order, which is the order it re-emits them
+    // in; the server describes them in EnumOrder's.
+    static ScryEnumInfo Enumeration(EnumInfo enumeration)
+    {
+        var ordered = EnumOrder.Of(enumeration.Members, enumeration.Values);
+        return new(enumeration.Name, [.. ordered.Select(_ => _.Name)])
+        {
+            Constants = [.. ordered.Select(_ => _.Value)],
+            IsFlags = enumeration.IsFlags,
+            Underlying = enumeration.Underlying
         };
     }
 

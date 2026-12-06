@@ -7,4 +7,55 @@
   <PropertyGroup Condition="'$(SignAssembly)' == 'true'">
     <AssemblyOriginatorKeyFile>$(MSBuildThisFileDirectory)key.snk</AssemblyOriginatorKeyFile>
   </PropertyGroup>
+
+  <!--
+    A package's readme carries MarkdownSnippets' markup around each snippet: the begin and end
+    comments, an anchor, and a line of links back to the source. GitHub renders those as nothing and
+    a link; nuget.org renders a readme with HTML turned off, so each shows as its literal text. The
+    package gets a copy without those lines, and the readme in the repository stays as the snippet
+    tool writes it. Only those four exact shapes are dropped, each a line of its own, so HTML inside
+    a code block is kept.
+  -->
+  <UsingTask
+      TaskName="StripSnippetMarkup"
+      TaskFactory="RoslynCodeTaskFactory"
+      AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Source ParameterType="System.String" Required="true" />
+      <Destination ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Linq" />
+      <Using Namespace="System.Text.RegularExpressions" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+var markup = new Regex(@"^(<!-- snippet: .* -->|<!-- endSnippet -->|<a id='snippet-[^']*'></a>|<sup><a href='[^']*' title='Snippet source file'>.*</sup>)$");
+var text = string.Join("\n", File.ReadAllLines(Source).Where(_ => !markup.IsMatch(_))) + "\n";
+Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(Destination)));
+if (!File.Exists(Destination) || File.ReadAllText(Destination) != text)
+{
+    File.WriteAllText(Destination, text);
+}
+]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target
+      Name="StripSnippetMarkupFromReadme"
+      BeforeTargets="_GetPackageFiles"
+      Condition="'$(PackageReadmeFile)' != ''">
+    <ItemGroup>
+      <ScryPackedReadme
+          Include="@(None)"
+          Condition="'%(None.Pack)' == 'true' and '%(None.Filename)%(None.Extension)' == '$(PackageReadmeFile)'" />
+    </ItemGroup>
+    <StripSnippetMarkup
+        Condition="'@(ScryPackedReadme)' != ''"
+        Source="@(ScryPackedReadme->'%(FullPath)')"
+        Destination="$(IntermediateOutputPath)$(PackageReadmeFile)" />
+    <ItemGroup Condition="'@(ScryPackedReadme)' != ''">
+      <None Remove="@(ScryPackedReadme)" />
+      <None Include="$(IntermediateOutputPath)$(PackageReadmeFile)" Pack="true" PackagePath="\" />
+    </ItemGroup>
+  </Target>
 </Project>

@@ -15,6 +15,9 @@ public static class ScryInstrumentation
     /// </summary>
     public const string ActivitySourceName = "Scry.Server";
 
-    /// <summary>The <see cref="Meter"/> name: the query duration and row-count histograms.</summary>
+    /// <summary>
+    /// The <see cref="Meter"/> name: every instrument the server publishes — queries, live queries,
+    /// commands and the disclosure audit. <c>docs/observability.md</c> lists them.
+    /// </summary>
     public const string MeterName = "Scry.Server";
 }

@@ -15,6 +15,7 @@ static class ResponseWriter
     static JsonEncodedText payload = JsonEncodedText.Encode("payload");
     static JsonEncodedText stamp = JsonEncodedText.Encode("stamp");
     static JsonEncodedText enumAliases = JsonEncodedText.Encode("enumAliases");
+    static JsonEncodedText multiple = JsonEncodedText.Encode("multiple");
     static JsonTypeInfo<IReadOnlyList<EnumAlias>> aliasesInfo =
         (JsonTypeInfo<IReadOnlyList<EnumAlias>>) ScryJson.Options.GetTypeInfo(typeof(IReadOnlyList<EnumAlias>));
     static JsonEncodedText list = JsonEncodedText.Encode(nameof(ResultKind.List));
@@ -207,6 +208,11 @@ static class ResponseWriter
 
         json.WriteString(stamp, schemaStamp);
         WriteAliases(json, aliases);
+        if (terminal.Multiple)
+        {
+            json.WriteBoolean(multiple, true);
+        }
+
         json.WriteEndObject();
         json.Flush();
         return rows;
@@ -264,8 +270,8 @@ static class ResponseWriter
     }
 
     /// <summary>
-    /// Closes a batch envelope with the stamp the whole batch was answered by — carried once, because
-    /// every entry was answered by the same model.
+    /// Closes a batch envelope with the stamp the whole batch was answered by. Each entry's response
+    /// carries it too, as it would alone; this one covers a batch whose every entry failed.
     /// </summary>
     public static void EndBatch(Utf8JsonWriter json, string schemaStamp)
     {

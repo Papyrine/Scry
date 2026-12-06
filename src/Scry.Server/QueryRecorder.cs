@@ -46,12 +46,13 @@ sealed class QueryRecorder(
         unit: "{subscription}",
         description: "Live queries currently held open.");
 
-    // The one place a failure in the background is visible: neither a probe nor a backplane has a
-    // request to fail, and both are left to fail quietly because what they feed is covered by a poll.
+    // The one place a failure in the background is visible: neither a probe, a backplane nor the
+    // pruning of finished commands has a request to fail. The first two are left to fail quietly
+    // because what they feed is covered by a poll, and a prune that failed is tried again later.
     static Counter<long> signalFailures = meter.CreateCounter<long>(
         "scry.server.subscription.signal.failures",
         unit: "{failure}",
-        description: "Change probes and backplane operations that failed. A live query waits for its poll instead.");
+        description: "Change probes, backplane operations and command prunes that failed, by signal. A live query waits for its poll instead.");
 
     // Finer at the low end than a query's: an accept is one append, and the question it answers is
     // what recording added to a response that was otherwise ready to go.

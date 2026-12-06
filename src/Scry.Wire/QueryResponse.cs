@@ -12,7 +12,6 @@ namespace Scry;
 /// compares the two — so the order is part of the wire rather than a rendering detail, and saying so
 /// here keeps a later refactor from moving it silently.
 /// </remarks>
-// begin-snippet: wireResponse
 public sealed partial record QueryResponse(
     [property: JsonPropertyOrder(0)] int Version,
     [property: JsonPropertyOrder(1)] ResultKind Kind,
@@ -40,6 +39,15 @@ public sealed partial record QueryResponse(
     public IReadOnlyList<EnumAlias>? EnumAliases { get; init; }
 
     /// <summary>
+    /// True on a <see cref="ResultKind.Single"/> answer to <c>single</c> that matched more than one
+    /// row, whose payload is then null: nothing of either row is sent. Null otherwise, and omitted
+    /// from the JSON. A client reports it as LINQ's <c>Single</c> does, with
+    /// <see cref="InvalidOperationException"/>, whether or not the terminal was the OrDefault form.
+    /// </summary>
+    [JsonPropertyOrder(5)]
+    public bool? Multiple { get; init; }
+
+    /// <summary>
     /// The raw binary parts a <see cref="ScryBinary.ContentType"/> response arrived with, in wire
     /// order, set by the transport for <c>ScryJson.DeserializePayload</c> to resolve placeholders
     /// against. Never serialized — the parts travel beside the JSON, not inside it.
@@ -47,4 +55,3 @@ public sealed partial record QueryResponse(
     [JsonIgnore]
     public IReadOnlyList<byte[]>? BinaryParts { get; init; }
 }
-// end-snippet

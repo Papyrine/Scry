@@ -543,13 +543,13 @@
     "group": "Terminals",
     "csharp": "_ => _.Source<Employee>(\"Employee\").Select(_ => new NameRow(_.Name)).SingleAsync()",
     "request": "{\"version\":1,\"root\":\"Employee\",\"pipeline\":[{\"$type\":\"select\",\"projection\":{\"members\":[\"Name\"]}},{\"$type\":\"single\",\"orDefault\":false}]}",
-    "failed": true
+    "response": "{\"version\":2,\"kind\":\"Single\",\"payload\":null,\"multiple\":true}"
   },
   {
     "group": "Terminals",
     "csharp": "_ => _.Source<Employee>(\"Employee\").Select(_ => new NameRow(_.Name)).SingleOrDefaultAsync()",
     "request": "{\"version\":1,\"root\":\"Employee\",\"pipeline\":[{\"$type\":\"select\",\"projection\":{\"members\":[\"Name\"]}},{\"$type\":\"single\",\"orDefault\":true}]}",
-    "failed": true
+    "response": "{\"version\":2,\"kind\":\"Single\",\"payload\":null,\"multiple\":true}"
   },
   {
     "group": "Terminals",

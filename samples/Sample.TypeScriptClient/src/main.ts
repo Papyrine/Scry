@@ -79,9 +79,7 @@ async function main(): Promise<number> {
 // A filter, an ordering, and a projection that reaches through two navigations. Nothing runs here: the
 // query is the wire request, validated against the allow-list on the server, rebound to the real
 // Employee, and run through EF Core. A value read through a navigation may be null, and is typed so.
-// begin-snippet: typescriptQuery
 async function showActiveEmployees(): Promise<void> {
-  // begin-snippet: typescriptClientQuery
   const rows = await scry.employee
       .where(_ => _.active)
       .orderBy(_ => _.name)
@@ -93,13 +91,11 @@ async function showActiveEmployees(): Promise<void> {
             department: _.department.name
           }))
       .toList();
-  // end-snippet
 
   writeTable(
       ["Name", "Status", "Manager", "Department"],
       rows.map(_ => [_.name, _.status, _.manager ?? "", _.department ?? ""]));
 }
-// end-snippet
 
 // Grouping and aggregation happen on the server, so what crosses the wire is one row per region rather
 // than every order. A decimal arrives as its exact text, never as a JavaScript number.

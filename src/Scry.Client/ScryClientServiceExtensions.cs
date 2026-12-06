@@ -17,7 +17,9 @@ public static class ScryClientServiceExtensions
         /// console tool, a service — a bare <see cref="HttpClient"/> registration is discouraged to begin
         /// with, and an ambient one may well belong to some other API, so use the overload that names the
         /// client Scry should use. A host with no scope of its own opens one for as long as it runs, since
-        /// the client is registered scoped for the reason given on that overload.
+        /// the client is registered scoped for the reason given on that overload. The container's
+        /// <see cref="HttpClient"/> has no handler pipeline, so a WebAssembly app that adds a handler — the
+        /// debug sidecar's, or the 304 cache's — uses the named overload too.
         /// </remarks>
         public IServiceCollection AddScryClient(string endpoint)
         {

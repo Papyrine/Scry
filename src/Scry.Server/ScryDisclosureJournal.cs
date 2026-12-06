@@ -1217,7 +1217,6 @@ public sealed class ScryDisclosureJournal :
 }
 
 /// <summary>How a <see cref="ScryDisclosureJournal"/> bounds and paces itself.</summary>
-// begin-snippet: disclosureJournalOptions
 public sealed class ScryDisclosureJournalOptions
 {
     /// <summary>
@@ -1253,4 +1252,3 @@ public sealed class ScryDisclosureJournalOptions
     /// <summary>The clock groups are timed by, and the shipper waits by. The system's by default.</summary>
     public TimeProvider Clock { get; set; } = TimeProvider.System;
 }
-// end-snippet

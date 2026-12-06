@@ -192,10 +192,19 @@ public sealed partial class ScryProcessor
     /// is on. A transport that knows its caller says so; one that passes null leaves it to
     /// <see cref="ScryDisclosureOptions.Caller"/>.
     /// </summary>
-    public CommandCapabilities Capabilities(DbContext data, IServiceProvider services, IHeaderDictionary requestHeaders, string? caller)
+    public CommandCapabilities Capabilities(DbContext data, IServiceProvider services, IHeaderDictionary requestHeaders, string? caller) =>
+        Capabilities(data, services, requestHeaders, caller, withCommands: true);
+
+    /// <summary>
+    /// The same, leaving the commands out where <paramref name="withCommands"/> is false: for a
+    /// transport whose caller may read but not send, which is answered the capabilities alone, and
+    /// recorded as answered them alone.
+    /// </summary>
+    internal CommandCapabilities Capabilities(DbContext data, IServiceProvider services, IHeaderDictionary requestHeaders, string? caller, bool withCommands)
     {
         // Commands off and no capability: nothing to decide.
-        var servesCommands = options.MaxPendingCommands > 0;
+        var servesCommands = withCommands &&
+                             options.MaxPendingCommands > 0;
         if (!servesCommands &&
             !schema.Capabilities.Any())
         {

@@ -29,7 +29,7 @@ Scry fills a narrow slot next to hand-written endpoints, schema-language query A
 
 ## How it works
 
-The build-time and runtime flows are deliberately independent. Nothing is referenced across the client/server boundary: the only things that cross it are the model dll *by path* (build time) and the serialized wire AST (run time).
+The build-time and runtime flows are deliberately independent. Nothing is referenced across the client/server boundary: the only things that cross it are the model DLL *by path* (build time) and the serialized wire AST (run time).
 
 
 ### Build time — generating the client
@@ -40,12 +40,12 @@ The source generator reads the EF model assembly *by path* and emits strongly-ty
 flowchart TB
     subgraph model["Server model"]
         EF["EF model<br/>+ Scry.Annotations<br/>([Queryable], [QueryIgnore], …)"]
-        DLL["Model dll"]
+        DLL["Model DLL"]
         EF --> DLL
     end
 
     subgraph client["Client (no EF dependency)"]
-        GEN["Source generator<br/>reads dll via<br/>System.Reflection.Metadata"]
+        GEN["Source generator<br/>reads the DLL via<br/>System.Reflection.Metadata"]
         GENTYPES["Generated query types<br/>(Scry.Generated)"]
         GEN --> GENTYPES
     end
@@ -58,12 +58,14 @@ The [TypeScript client](docs/typescript.md#generating-the-model) is generated fr
 
 ### Run time — a query round-trip
 
-The client's LINQ is captured (never executed client-side) and serialized to a restricted AST. The server re-validates that AST against the allow-list, to completion and before anything is rebound. It then rebinds the AST to the real EF types, executes it, and returns only the projected rows. A `byte[]` member marked `[BinaryTransfer]` skips base64 and is sent as a raw multipart part next to the JSON ([binary transfer](docs/wire-format.md#binary-transfer)). A member marked `[Attachment]` is not sent with the rows at all. The client fetches it on demand by row key, and the server authorizes each fetch with a separate check ([attachments](docs/attachments.md)).
+The client's LINQ is captured (never executed client-side) and serialized to a restricted AST. The server re-validates that AST against the allow-list, to completion and before anything is rebound. It then narrows each source by its row policies, rebinds the client's operators to the real EF types on top, executes the query, and returns only the projected rows. The diagram below is the outline; [Execution pipeline](docs/server.md#execution-pipeline) draws every step the server takes, with the response each failure gets.
+
+Binary members have two other paths: a `[BinaryTransfer]` member travels as a raw multipart part beside the JSON ([binary transfer](docs/wire-format.md#binary-transfer)), and an `[Attachment]` member is never sent with the rows, but fetched on demand by row key under a check of its own ([attachments](docs/attachments.md)).
 
 ```mermaid
 flowchart TB
     subgraph client["Client"]
-        LINQ["UI writes linq<br/>against generated types"]
+        LINQ["UI writes LINQ<br/>against generated types"]
         CAPTURE["QueryProvider<br/>captures expression tree<br/>(never executed here)"]
         TRANS["QueryTranslator<br/>→ restricted query AST"]
         LINQ --> CAPTURE --> TRANS
@@ -75,14 +77,17 @@ flowchart TB
 
     subgraph server["Server"]
         SCHEMA["Schema.Build<br/>allow-list from the real model"]
-        VALID["QueryValidator<br/>authoritative gate<br/>(runs to completion first)"]
-        BUILD["ExpressionBuilder<br/>rebind to real EF types"]
-        EXEC["QueryExecutor + ProjectionPlan<br/>execute + shape rows"]
-        DB[("EF → DB")]
+        VALID["QueryValidator<br/>validates against<br/>the allow-list and<br/>the limits, to completion"]
+        POLICY["Applies the row policies<br/>to each source, before<br/>any client operator"]
+        BUILD["ExpressionBuilder<br/>rebinds each operator<br/>onto the model's<br/>CLR types"]
+        EXEC["QueryExecutor<br/>executes through EF Core"]
+        DB[("Database")]
+        SHAPE["ProjectionPlan<br/>shapes each row"]
         RESP["QueryResponse"]
         SCHEMA -. "allow-list" .-> VALID
-        VALID --> BUILD --> EXEC --> DB
-        DB -- "projected rows" --> RESP
+        SCHEMA -. "CLR types" .-> BUILD
+        VALID --> POLICY --> BUILD --> EXEC --> DB
+        DB -- "the projected columns" --> SHAPE --> RESP
     end
 
     TRANS -- "serialize + send" --> REQ
@@ -95,36 +100,38 @@ See [docs/security.md](docs/security.md) for the full threat model.
 
 ### Writes — commands
 
-Queries never write. Writes are [commands](docs/commands.md). A command is a class in the model marked `[Command]`, generated into the client next to the query models and sent through `Query.Commands`. The server binds the payload into its own class and checks it against the command's policy, row by row for a command that targets a row. It then hands the command to an in-process handler or a message bus. If the command finishes within a second, the server returns the outcome at once. Otherwise it answers `Pending` and streams the outcome on the same response. The command's changes reach every screen through the live queries that read the changed data.
+Queries never write. Writes are [commands](docs/commands.md). A command is a class in the model marked `[Command]`, generated into the client next to the query models and sent through `Query.Commands`. The server binds the payload into its own class and checks it against the command's policy, row by row for a command that targets a row. It then hands the command to an in-process handler or a message bus, and answers with the outcome on the same response: at once, or streamed when a slower command finishes ([Commands](#commands) below). The command's changes reach every screen through the live queries that read the changed data.
 
 
 ## Packages
 
+Every package below is on nuget.org except `scry-client`, which is on npm. Keep the Scry packages a solution uses on one version, since the model, the generator and the server all read the same attributes.<!-- include: packages. path: /docs/includes/packages.include.md -->
+
 | Package | Purpose |
 | --- | --- |
-| [Scry.Annotations](https://nuget.org/packages/Scry.Annotations/) | Allow-list attributes applied to the server model. |
-| [Scry.Wire](https://nuget.org/packages/Scry.Wire/) | The serializable query AST shared by client and server. |
-| [Scry.Client](https://nuget.org/packages/Scry.Client/) | Client-side `IQueryable` provider (no EF dependency). Ships the source generator. |
-| [Scry.Server](https://nuget.org/packages/Scry.Server/) | Server-side validation + execution against EF Core. |
-| [Scry.Server.Explorer](https://nuget.org/packages/Scry.Server.Explorer/) | Opt-in, GraphiQL-style query explorer. |
-| [scry-client](https://www.npmjs.com/package/scry-client) | The [TypeScript client](docs/typescript.md), on npm. Generated from the server's description rather than the model DLL, and sends the same requests as `Scry.Client`. |
-| [Scry.Describe](https://nuget.org/packages/Scry.Describe/) | A .NET tool, `scry-describe`, that writes the server's description from the model DLL at build time, for the [TypeScript client](docs/typescript.md#at-build-time). |
-| [Scry.Server.Delta](https://nuget.org/packages/Scry.Server.Delta/) | Opt-in `304 Not Modified`, and a change probe for live queries, backed by [Delta](https://github.com/SimonCropp/Delta). |
-| [Scry.Server.SignalR](https://nuget.org/packages/Scry.Server.SignalR/) | Opt-in: the query surface over a SignalR hub, so many [live queries](docs/live-queries.md) share one connection. |
+| [Scry.Annotations](https://nuget.org/packages/Scry.Annotations/) | The allow-list attributes applied to the server model. `[Queryable]`, `[QueryableView]`, `[QueryablePoco]`, `[QueryableComplex]` and `[QueryableCollection]` opt types and collections in. `[QueryIgnore]`, `[Sensitive]` and `[Masked]` hide or guard members. `[BinaryTransfer]`, `[Attachment]` and `[AttachmentWith]` carry binary members. `[ReturnableWith]` attaches a row policy, and `[PreviousNames]` keeps old names working. `[Command]`, `[CommandIgnore]` and `[Capability]` declare writes and what a caller may do. See [Annotations](/docs/annotations.md). |
+| [Scry.Wire](https://nuget.org/packages/Scry.Wire/) | The serializable query AST shared by client and server: a closed set of operators and nodes. See [Wire format](/docs/wire-format.md). |
+| [Scry.Client](https://nuget.org/packages/Scry.Client/) | The client: an `IQueryable` provider with no EF dependency, plus live queries and commands. Ships the source generator. See [Client hosts](/docs/clients.md). |
+| [Scry.Server](https://nuget.org/packages/Scry.Server/) | Validates each query against the allow-list, applies row policies, rebinds it to the EF Core model and runs it. See [Server](/docs/server.md). |
+| [Scry.Server.Explorer](https://nuget.org/packages/Scry.Server.Explorer/) | Opt-in: a GraphiQL-style [query explorer](/docs/explorer.md) that runs Roslyn in the browser. |
+| [scry-client](https://www.npmjs.com/package/scry-client) | The [TypeScript client](/docs/typescript.md). Generated from the server's description rather than the model DLL, and sends the same requests as `Scry.Client`. |
+| [Scry.Describe](https://nuget.org/packages/Scry.Describe/) | A .NET tool, `scry-describe`, that writes the server's description from the model DLL at build time, for the [TypeScript client](/docs/typescript.md#at-build-time). |
+| [Scry.Server.Delta](https://nuget.org/packages/Scry.Server.Delta/) | Opt-in: `304 Not Modified` for a repeated query, and a change probe for live queries, both read from the database's change marker through [Delta](https://github.com/SimonCropp/Delta). See [Caching and 304](/docs/caching.md). |
+| [Scry.Server.SignalR](https://nuget.org/packages/Scry.Server.SignalR/) | Opt-in: the query surface over a SignalR hub, so many [live queries](/docs/live-queries.md) share one connection. |
 | [Scry.Client.SignalR](https://nuget.org/packages/Scry.Client.SignalR/) | Opt-in: a `ScryClient` over a SignalR hub connection. |
-| [Scry.Server.Mcp](https://nuget.org/packages/Scry.Server.Mcp/) | Opt-in: the query surface, and optionally [commands](docs/commands.md), served to AI agents over [MCP](docs/mcp.md). |
+| [Scry.Server.Mcp](https://nuget.org/packages/Scry.Server.Mcp/) | Opt-in: the schema, queries and optionally commands, served to AI agents over [MCP](/docs/mcp.md). |
 | [Scry.Server.Redis](https://nuget.org/packages/Scry.Server.Redis/) | Opt-in: carries live-query change notifications between server nodes over Redis pub/sub. |
-| [Scry.Server.MessagePipe](https://nuget.org/packages/Scry.Server.MessagePipe/) | Opt-in: the same over [MessagePipe](https://github.com/Cysharp/MessagePipe)'s distributed pub/sub. |
-| [Scry.Server.NServiceBus](https://nuget.org/packages/Scry.Server.NServiceBus/) | Opt-in: the same over [NServiceBus](https://docs.particular.net/nservicebus/), including changes saved by a worker endpoint's handlers. Also carries [commands](docs/commands-nservicebus.md) to a worker, and answers each one when the worker replies. |
-| [Scry.Server.MassTransit](https://nuget.org/packages/Scry.Server.MassTransit/) | Opt-in: [commands](docs/commands-masstransit.md) carried over [MassTransit](https://masstransit.io/). |
-| [Scry.Server.Rebus](https://nuget.org/packages/Scry.Server.Rebus/) | Opt-in: [commands](docs/commands-rebus.md) carried over [Rebus](https://github.com/rebus-org/Rebus). |
-| [Scry.Server.Wolverine](https://nuget.org/packages/Scry.Server.Wolverine/) | Opt-in: [commands](docs/commands-wolverine.md) carried over [Wolverine](https://wolverinefx.net/). |
-| [Scry.Server.Disclosure.SqlServer](https://nuget.org/packages/Scry.Server.Disclosure.SqlServer/) | Opt-in: stores the [disclosure audit](docs/disclosure-audit.md), a record of everything the server sent to each caller, in SQL Server. |
+| [Scry.Server.MessagePipe](https://nuget.org/packages/Scry.Server.MessagePipe/) | Opt-in: the same over [MessagePipe](https://github.com/Cysharp/MessagePipe)'s distributed pub/sub, with any transport behind it. |
+| [Scry.Server.NServiceBus](https://nuget.org/packages/Scry.Server.NServiceBus/) | Opt-in: the same over [NServiceBus](https://docs.particular.net/nservicebus/), including changes saved by a worker endpoint's handlers. Also carries [commands](/docs/commands-nservicebus.md) to a worker, and completes each one when the worker replies. |
+| [Scry.Server.MassTransit](https://nuget.org/packages/Scry.Server.MassTransit/) | Opt-in: carries [commands](/docs/commands-masstransit.md) over [MassTransit](https://masstransit.io/). |
+| [Scry.Server.Rebus](https://nuget.org/packages/Scry.Server.Rebus/) | Opt-in: carries [commands](/docs/commands-rebus.md) over [Rebus](https://github.com/rebus-org/Rebus). |
+| [Scry.Server.Wolverine](https://nuget.org/packages/Scry.Server.Wolverine/) | Opt-in: carries [commands](/docs/commands-wolverine.md) over [Wolverine](https://wolverinefx.net/). |
+| [Scry.Server.Disclosure.SqlServer](https://nuget.org/packages/Scry.Server.Disclosure.SqlServer/) | Opt-in: stores the [disclosure audit](/docs/disclosure-audit.md), a record of everything the server sent to each caller, in SQL Server. |
 | [Scry.Server.Disclosure.Explorer](https://nuget.org/packages/Scry.Server.Disclosure.Explorer/) | Opt-in: a browser explorer over that record, for anyone who has to find out who saw what. |
 
-`Scry.SourceGenerator` is packed inside `Scry.Client` rather than published separately.
+The [source generator](/src/Scry.SourceGenerator) is not published on its own. It is packed inside `Scry.Client` as an analyzer, so a client project references `Scry.Client` alone.
 
-Every package puts its public types in the single `Scry` namespace, so one `using Scry;` covers all of them. There are two exceptions. The generated query models are in `Scry.Generated`, and the client's async terminals (`ToListAsync`, `FirstOrDefaultAsync`, …) are in `Scry.Linq`. The generated client imports `Scry.Linq` itself. A project that references EF Core as well as `Scry.Client` only gets those terminals if it imports `Scry.Linq` explicitly.
+Every package puts its public types in the `Scry` namespace, except the generated query models (`Scry.Generated`) and the client's async terminals (`Scry.Linq`). See [Namespaces](/docs/clients.md#namespaces).<!-- endInclude -->
 
 
 ## At a glance
@@ -149,11 +156,7 @@ public class Employee
     public int DepartmentId { get; set; }
     public Department? Department { get; set; }
 
-    // A claim check rather than a value: no query reads it, and what a client gets back is a handle
-    // carrying this row's key. A photo is the case the attribute exists for — bytes nothing wants on
-    // every row of every query, fetched by the one thing that actually wants to draw them. The check
-    // that authorizes the fetch is registered by the server; this project references the annotations
-    // alone, so [AttachmentWith] has no policy type to name here.
+    // Never returned by a query: a client fetches the bytes by row key, under a check the server registers.
     [Attachment(ContentType = "image/svg+xml")]
     public byte[]? Photo { get; set; }
 
@@ -161,88 +164,44 @@ public class Employee
     [QueryIgnore]
     public decimal Salary { get; set; }
 
-    // The other half of that pair: queryable, but never in a URL and never in a cache. [QueryIgnore]
-    // hides a member outright; [Sensitive] keeps it askable while refusing the two ways its value
-    // escapes — a query comparing it against a constant travels as a body rather than a URL, where the
-    // constant would land in every access log on the way, and a response projecting it is sent
-    // no-store, where a cacheable one would be written to the caller's disk.
+    // Queryable, but its values never travel in a URL or sit in a cache.
     [Sensitive]
     public string Password { get; set; } = "";
 }
 ```
-<sup><a href='/samples/Sample.Model/Entities/Employee.cs#L3-L39' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableEntity' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.Model/Entities/Employee.cs#L3-L31' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableEntity' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Register and map on the server:
 
-<!-- snippet: serverRegistration -->
-<a id='snippet-serverRegistration'></a>
+<!-- snippet: minimalServerRegistration -->
+<a id='snippet-minimalServerRegistration'></a>
 ```cs
-services
-    .AddScry<SampleContext>(_ =>
-    {
-        // Holiday is a [QueryablePoco]: it has no table, so the server supplies its rows. Every
-        // [QueryablePoco] type must be registered here or AddScry throws at startup.
-        _.AddPocoSource(_ => Holiday.Seed());
-        // Department.Handbook and Employee.Photo are [Attachment]s, and one exposed without a
-        // check is a startup failure. Registered here rather than by [AttachmentWith] because
-        // the model project references the annotations alone and has no server type to name.
-        _.AddAttachmentPolicy<Department, HandbookPolicy>();
-        _.AddAttachmentPolicy<Employee, PhotoPolicy>();
-        _.MaxPageSize = 200;
+var services = builder.Services;
+services.AddDbContext<SampleContext>(_ => _.UseSqlServer(connectionString));
+services.AddScry<SampleContext>(_ =>
+{
+    // Holiday is a [QueryablePoco]: it has no table, so the server is given its rows.
+    _.AddPocoSource(Holiday.Seed());
 
-        // A row policy whose decision is too slow to run per row in SQL, so it runs in C# and
-        // the server remembers what it answered. Revision is what tells it a row has changed
-        // and needs deciding again — see /docs/policies.md and the /permissions page.
-        _.AddCachedPolicy<Order, long, RegionAccessPolicy>(_ => _.Revision);
-
-        // Repeat a query while nothing has been written and the answer is a 304 rather than a
-        // re-execution. Optional, and off until a freshness source says how to tell — see
-        // /docs/caching.md.
-        _.UseDeltaFreshness<SampleContext>();
-
-        // What a cached response belongs to. This server has sources whose answers depend on
-        // who asked — the row policy above, and Department.Handbook's attachment check — and
-        // MapScry refuses to start without this. The sample has no sign-in, so the caller
-        // half is a constant; a real app returns its tenant or its principal, and a client
-        // signing in as someone else is then never handed the previous one's rows.
-        //
-        // The grants version is the other half, and is the part worth copying. A response
-        // varies by what the caller is allowed to see, and QueryFreshness only watches the
-        // database — so a grant changing outside it would move nothing, and a cache holding
-        // the old rows would go on answering with rows the caller has since lost.
-        _.CacheScope = _ => $"sample-{_.RequestServices.GetRequiredService<RegionGrants>().Version}";
-
-        // Live queries: the /live pages. Off until a server says how many it will hold open,
-        // which is also what maps the route — see /docs/live-queries.md.
-        _.MaxSubscriptions = 100;
-
-        // The interceptor above reports this server's own saves, at once and by entity. This
-        // watches the database's change marker for everything it cannot see: a bulk update,
-        // another node, a script run by hand.
-        _.UseDeltaChanges<SampleContext>();
-
-        // Commands: the /commands page and the /live pages' Reprice. Off until a server says
-        // how many it will have in flight, which is also what maps the routes — see
-        // /docs/commands.md.
-        _.UseSampleCommands();
-
-        // An AI agent's way in: the schema, queries and commands over MCP, at /mcp. Off
-        // until a server says what an agent may do — see /docs/mcp.md.
-        _.Mcp = ScryMcpAccess.ReadWrite;
-    });
+    // Department.Handbook and Employee.Photo are [Attachment]s, and each needs a policy
+    // saying who may fetch it.
+    _.AddAttachmentPolicy<Department, HandbookPolicy>();
+    _.AddAttachmentPolicy<Employee, PhotoPolicy>();
+});
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L59-L119' title='Snippet source file'>snippet source</a> | <a href='#snippet-serverRegistration' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/MinimalRegistration.cs#L10-L25' title='Snippet source file'>snippet source</a> | <a href='#snippet-minimalServerRegistration' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`AddPocoSource` supplies the rows for a `[QueryablePoco]` type — see [POCO sources](docs/server.md#poco-sources).
+The two lines inside are what the sample model requires. A model with no `[QueryablePoco]` and no `[Attachment]` passes an empty delegate ([Getting started](docs/getting-started.md#2-the-server)).
 
-<!-- snippet: mapScry -->
-<a id='snippet-mapScry'></a>
+<!-- snippet: minimalMapScry -->
+<a id='snippet-minimalMapScry'></a>
 ```cs
-app.MapScry("/api/query");
+// Behind the app's own authentication: Scry adds none.
+app.MapScry("/api/query").RequireAuthorization();
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L140-L142' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScry' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/MinimalRegistration.cs#L30-L33' title='Snippet source file'>snippet source</a> | <a href='#snippet-minimalMapScry' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Point the client at the model by path — no reference:
@@ -256,7 +215,7 @@ Point the client at the model by path — no reference:
 <sup><a href='/samples/Sample.WebClient/Sample.WebClient.csproj#L7-L10' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientModelPath' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Then write LINQ:
+A project reference to the model with `ReferenceOutputAssembly="false"` makes the model build first, and adds no reference ([Getting started](docs/getting-started.md#3-the-client)). Then write LINQ:
 
 <!-- snippet: clientQuery -->
 <a id='snippet-clientQuery'></a>
@@ -276,11 +235,11 @@ The [TypeScript client](docs/typescript.md) writes the same query against a mode
 <!-- snippet: typescriptClientQuery -->
 <a id='snippet-typescriptClientQuery'></a>
 ```ts
-const rows = await scry.employee
+const employees = await scry.employee
     .where(_ => _.active)
     .orderBy(_ => _.name)
-    .select(_ =>
-        ({
+    .select(_ => (
+        {
           name: _.name,
           status: _.status,
           manager: _.manager.name,
@@ -288,7 +247,7 @@ const rows = await scry.employee
         }))
     .toList();
 ```
-<sup><a href='/samples/Sample.TypeScriptClient/src/main.ts#L84-L96' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptClientQuery' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L54-L66' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptClientQuery' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Then send a command and read its outcome:
@@ -330,7 +289,7 @@ static async Task<int> Reprice(ScryQuery query, int id)
 
 ## Live queries
 
-Any query can be made live. Call `Live()` instead of `ToListAsync()`, or use `LiveCount()`, `LiveAny()` or `LiveFirstOrDefault()`. The query returns its result now, and again whenever the result changes:
+Any query can be made live. Call `Live()` instead of `ToListAsync()`, or use `LiveCount()`, `LiveLongCount()`, `LiveAny()`, `LiveFirstOrDefault()` or `LiveSingleOrDefault()`. The query returns its result now, and again whenever the result changes:
 
 <!-- snippet: liveCallback -->
 <a id='snippet-liveCallback'></a>
@@ -352,7 +311,7 @@ protected override void Start()
             },
             Failed);
 
-    // Any terminal can be live. This one is a second subscription of its own, and the server
+    // A count can be live too. This one is a second subscription of its own, and the server
     // sends it a number rather than the rows.
     counting = Query
         .Order
@@ -392,7 +351,7 @@ A live query runs again when an EF `SaveChanges` interceptor, the host, or the d
 
 ## Commands
 
-A write is a class in the model marked `[Command]`. The client sends it through the generated `Query.Commands`. The server binds it into its own class, checks it against the command's policy, and hands it to a handler:
+Each command is a class in the model marked `[Command]`. Of the sample's employee commands below, the three that name `Employee` each target one row, and `CreateEmployee` answers with a result:
 
 <!-- snippet: commandMessages -->
 <a id='snippet-commandMessages'></a>
@@ -441,7 +400,7 @@ public class EmployeeCreated
 <sup><a href='/samples/Sample.Model/Commands/EmployeeCommands.cs#L3-L44' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandMessages' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A targeted command adds a `Can{Command}` member to its target's query model. The member is computed in the database from the command's policy, so a screen can enable a row's button from the row itself. Inside a live query, the member is computed again for every result. A command that takes longer than the server's sync window is answered `Pending`. The client follows it to the end on the same response, and lists it in a pending-work panel. The command's changes reach the screen through the live queries that read the changed data. Commands are off until a server sets `MaxPendingCommands`, and they can be carried to a worker over NServiceBus, MassTransit, Rebus or Wolverine. See [Commands](docs/commands.md).
+A targeted command adds a `Can{Command}` member to its target's query model. The member is computed in the database from the command's policy, so a screen can enable a row's button from the row itself. Inside a live query, the member is computed again for every result. A command still running after the client's wait (`CommandWait`, three seconds by default) is reported `Pending`. The client follows it to the end on the same response, and lists it in `PendingWork`, which a Blazor app can show with the `ScryPendingWork` component. Commands are off until a server sets `MaxPendingCommands`, and they can be carried to a worker over NServiceBus, MassTransit, Rebus or Wolverine. See [Commands](docs/commands.md).
 
 <img src="samples/Sample.Tests/CommandUiTests.SampleCommands.verified.png" border="1" alt="The sample's commands page: a live table of employees, each row with Deactivate, Rename and Delete buttons, only the inactive row's Delete enabled, and a form to hire">
 
@@ -458,7 +417,7 @@ app.MapScryExplorer("/scry");
 
 The explorer is off unless mapped, and Development-only by default. A [query builder](docs/explorer.md#query-builder) next to the editor shows the query as rows of columns, filters, sorts and paging. Changes made there are written back into the query, so a query can be built without typing it. See [Query explorer](docs/explorer.md).
 
-A Blazor client can also use the [debug sidecar](docs/sidecar.md). It opens over the running app (<kbd>Alt</kbd>+<kbd>Q</kbd>) and shows every Scry exchange the page has made: decoded requests, pretty-printed responses and headers. One click opens the explorer with the captured query already filled in.
+A Blazor WebAssembly client can also use the [debug sidecar](docs/sidecar.md). It opens over the running app (<kbd>Alt</kbd>+<kbd>Q</kbd>) and shows every Scry exchange the page has made: decoded requests, pretty-printed responses and headers. One click opens the explorer with the captured query already filled in.
 
 <img src="samples/Sample.Tests/UiScreenshotTests.SampleSidecar.verified.png" border="1" alt="The sidecar open over the sample app: the captured exchanges, queries and attachment fetches alike, and one query's decoded request, response, and headers">
 
@@ -481,34 +440,15 @@ The audit is off until a server is given somewhere to write the record. That rec
 
 ## Documentation
 
-- [Getting started](docs/getting-started.md)
-- [Comparisons](docs/comparisons.md)
-- [Annotations](docs/annotations.md)
-- [Source generator](docs/source-generator.md)
-- [The model as a package](docs/model-package.md)
-- [F#](docs/fsharp.md)
-- [TypeScript](docs/typescript.md)
-- [Writing queries](docs/querying.md)
-- [Server](docs/server.md)
-- [Row policies](docs/policies.md)
-- [Masked members](docs/masking.md)
-- [Query filters](docs/query-filters.md)
-- [Capabilities](docs/capabilities.md)
-- [Attachments](docs/attachments.md)
-- [Batching](docs/batching.md)
-- [Live queries](docs/live-queries.md)
-- [Commands](docs/commands.md)
-- [MCP](docs/mcp.md)
-- [Observability](docs/observability.md)
-- [Disclosure audit](docs/disclosure-audit.md)
-- [Caching and 304](docs/caching.md)
-- [Performance](docs/performance.md)
-- [Security model](docs/security.md)
-- [Wire format](docs/wire-format.md)
-- [Schema versioning](docs/schema-versioning.md)
-- [Query explorer](docs/explorer.md)
-- [Debug sidecar](docs/sidecar.md)
-- [Sample](docs/sample.md)
+The [documentation index](docs/readme.md) lists every page, grouped by what it is for. Places to start:
+
+- [Getting started](docs/getting-started.md): the three projects and a first query.
+- [Writing queries](docs/querying.md): the LINQ a client can send.
+- [Server](docs/server.md): registration, options and limits.
+- [Security model](docs/security.md): what is enforced, and where.
+- [Sample](docs/sample.md): running the sample solution.
+
+[CONTRIBUTING.md](CONTRIBUTING.md) covers editing these docs.
 
 
 ## Icon

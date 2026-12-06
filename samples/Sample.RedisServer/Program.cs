@@ -16,6 +16,9 @@ services
     .AddScry<SampleContext>(
     _ =>
     {
+        // The setup the backplane samples share: what the model needs, live queries and commands on,
+        // and the poll off, so a change from the other node can only have come over the backplane.
+        // A real deployment leaves the poll on, to cover a message the backplane drops.
         BackplaneHost.Configure(_);
 
         // What this node saves is published, and what the others publish re-asks the live queries

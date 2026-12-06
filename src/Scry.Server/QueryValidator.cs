@@ -162,9 +162,12 @@ sealed class QueryValidator(Schema schema, ScryOptions options)
                     break;
 
                 case ThenByOp thenBy:
-                    if (!sawOrdering)
+                    // Directly after the ordering it extends, the only place C# can write it: after any
+                    // other operator the rows are no longer an ordered query for it to extend.
+                    if (i == 0 ||
+                        pipeline[i - 1] is not (OrderByOp or ThenByOp))
                     {
-                        throw Reject("ThenBy must follow OrderBy.");
+                        throw Reject("ThenBy must directly follow OrderBy or another ThenBy.");
                     }
 
                     EnsureNotDistinct(sawDistinct, "ThenBy");
@@ -351,6 +354,7 @@ sealed class QueryValidator(Schema schema, ScryOptions options)
                     break;
 
                 case AggregateOp aggregate:
+                    EnsureDefined(aggregate.Function, "Aggregate function");
                     if (aggregate.Function == AggregateFn.Count)
                     {
                         throw Reject("Use the Count terminal to count rows.");
@@ -935,10 +939,10 @@ sealed class QueryValidator(Schema schema, ScryOptions options)
 
         // The combined rows are materialized as a row with one property per member, which is what lets
         // a provider compare them at all — so the same flat, bounded shape a Distinct needs applies.
-        EnsureRowShaped(projection, "A set operation");
+        EnsureRowShaped(projection, "A set operation", "");
 
         ValidateProjection(set.Projection, other.ClrType, grouped: false, groupKeys: null, depth: 0);
-        EnsureRowShaped(set.Projection, "A set operation");
+        EnsureRowShaped(set.Projection, "A set operation", "");
 
         if (set.Projection.Members.Count != projection!.Members.Count)
         {
@@ -1805,23 +1809,26 @@ sealed class QueryValidator(Schema schema, ScryOptions options)
     /// per projected member, so the projection has to be a flat list of them: a nested object would
     /// contribute several leaves under one name, leaving nothing for an ordering to name.
     /// </summary>
-    static void EnsureRowShaped(Projection? projection, string op)
+    /// <param name="over">What the operator is over, for the message: a Distinct query, or nothing for a
+    /// set operation, whose combined rows are shaped the same way whether or not either side is
+    /// deduplicated.</param>
+    static void EnsureRowShaped(Projection? projection, string op, string over = " over a Distinct query")
     {
         if (projection is null ||
             projection.Members.Count == 0)
         {
-            throw Reject($"{op} over a Distinct query requires a Select.");
+            throw Reject($"{op}{over} requires a Select.");
         }
 
         if (projection.Members.Any(_ => _.Value is not NodeValue))
         {
-            throw Reject($"{op} over a Distinct query does not support a nested or collection projection member.");
+            throw Reject($"{op}{over} does not support a nested or collection projection member.");
         }
 
         if (projection.Members.Count > DistinctRow.ByArity.Length)
         {
             throw Reject(
-                $"{op} over a Distinct query is limited to {DistinctRow.ByArity.Length} projected members.");
+                $"{op}{over} is limited to {DistinctRow.ByArity.Length} projected members.");
         }
     }
 

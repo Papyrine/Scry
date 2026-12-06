@@ -17,6 +17,10 @@ public static class NServiceBusServerHost
         services.AddScry<SampleContext>(
             _ =>
             {
+                // The setup the backplane samples share: what the model needs, live queries and
+                // commands on with an in-process handler for each, and the poll off, so a change
+                // from another process can only have come over NServiceBus. A real deployment leaves
+                // the poll on, to cover a message that never arrives.
                 BackplaneHost.Configure(_);
 
                 // Hears the ScryChanged events other endpoints publish, and publishes this node's own
@@ -24,9 +28,9 @@ public static class NServiceBusServerHost
                 _.UseNServiceBusBackplane();
 
                 // begin-snippet: sampleNServiceBusCommands
-                // RepriceOrder goes to the worker rather than to the in-process handler BackplaneHost
-                // registered: a dispatcher's claim comes first. The endpoint's routing says where it goes,
-                // and the worker's reply to this endpoint is what finishes it.
+                // RepriceOrder goes to the worker: a command the bus claims is never handled in
+                // process, even where a handler for it is registered. The endpoint's routing says
+                // where it goes, and the worker's reply to this endpoint is what finishes it.
                 _.UseNServiceBusCommands(_ => _.For<RepriceOrder>());
                 // end-snippet
             });

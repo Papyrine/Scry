@@ -1,11 +1,6 @@
 # Source generator
 
-The generator lives in `Scry.SourceGenerator`. It is not a standalone package. It is packed inside `Scry.Client` as an analyzer, so a client project that references `Scry.Client` already has it.
-
-
-## Other languages
-
-The generator is a Roslyn generator, so only a C# project can run it. A client written in another .NET language references a C# project whose only content is the generator's output. See [F#](fsharp.md) for the F# client in the sample. The TypeScript client has its own generator, which reads the server's introspection instead of the model DLL: see [TypeScript](typescript.md).
+The generator lives in `Scry.SourceGenerator`. It is not a standalone package. It is packed inside `Scry.Client` as an analyzer, so a client project that references `Scry.Client` already has it. It runs only in a C# project ([Other languages](#other-languages)).
 
 
 ## The path-not-reference design
@@ -82,25 +77,32 @@ See https://github.com/Papyrine/Scry/blob/main/docs/model-package.md" />
 <!-- endSnippet -->
 
 
-### Why the stamp
+### Why the DLL is hashed
 
-Roslyn's incremental pipeline can only see inputs that are declared to it. The DLL is read out of band, so from Roslyn's point of view the input is only a *path string*, and the path does not change when the file's contents do. A build that changes the model but not its location would leave the generator's cached output in place.
+Two different hashes appear on this page, and they answer different questions:
 
-`ComputeScryStamp` hashes the DLL and exposes the hash as a second compiler-visible property. The generator combines path and stamp into one pipeline input, so the model is re-read exactly when its contents change, and not otherwise.
+- The **DLL hash** is the SHA-256 of the model DLL's bytes. The `ComputeScryStamp` target computes it on every build and passes it to the generator as the `ScryModelStamp` property. It decides whether the generator reads the model again.
+- The **schema stamp** is a hash of the queryable surface: the sources, members, enums, commands and capabilities a client can name. The generator writes it into the generated code as `ScryQuery.SchemaStamp`, and the client sends it with every request so the server can tell a client generated against another model ([Schema versioning](schema-versioning.md)).
+
+A rebuild of the model that changes nothing a client can name changes the DLL hash and leaves the schema stamp as it was.
+
+The DLL hash exists because Roslyn's incremental pipeline can only see inputs that are declared to it. The DLL is read out of band, so from Roslyn's point of view the input is only a *path string*, and the path does not change when the file's contents do. A build that changes the model but not its location would leave the generator's cached output in place.
+
+So the hash is exposed as a second compiler-visible property, and the generator combines the path and the DLL hash into one pipeline input. The model is re-read when the DLL's contents or its path change, and not otherwise.
 
 The extracted model is then compared structurally (via `EquatableArray<T>`). A change to the model assembly that leaves the *queryable surface* untouched, such as an unrelated method or a private field, does not trigger regeneration downstream.
 
-So there are two checks between a model build and a regenerated client: a content stamp and a structural comparison. Only a change that passes both re-emits code:
+So there are two checks between a model build and a regenerated client: the DLL hash and a structural comparison. Only a change that passes both re-emits code:
 
 ```mermaid
 flowchart TD
-    A[Model project builds first<br/>ReferenceOutputAssembly=false] --> B[ComputeScryStamp<br/>hashes the dll, SHA-256]
-    B --> C[path + stamp<br/>= one Roslyn pipeline input]
-    C --> D{Stamp changed<br/>since last build?}
-    D -- No --> Z[Serve cached output<br/>generator does not re-run]
+    A[Model project builds first<br/>ReferenceOutputAssembly=false] --> B[ComputeScryStamp<br/>hashes the DLL, SHA-256]
+    B --> C[path + DLL hash<br/>= one Roslyn pipeline input]
+    C --> D{Path or DLL hash changed<br/>since the generator last ran?}
+    D -- No --> Z[Keep the generated code<br/>the DLL is not read]
     D -- Yes --> E[Re-read metadata,<br/>extract queryable surface]
     E --> F{Queryable surface changed?<br/>EquatableArray compare}
-    F -- No --> Z
+    F -- No --> Y[Keep the generated code<br/>the DLL was read,<br/>nothing is emitted]
     F -- Yes --> G[Regenerate client code]
 ```
 
@@ -172,14 +174,23 @@ public class EmployeeQueryModel
 <sup><a href='/src/Scry.SourceGenerator.Tests/GeneratorTests.EntitiesViewPocoAndEnum%23EmployeeQueryModel.g.verified.cs#L1-L18' title='Snippet source file'>snippet source</a> | <a href='#snippet-GeneratorTests.EntitiesViewPocoAndEnum#EmployeeQueryModel.g.verified.cs' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Note what is *absent*: `Salary` is `[QueryIgnore]`. A navigation appears only if the type it reaches is itself opted in.
+The model this was generated from also gives `Employee` a `decimal Salary` marked `[QueryIgnore]`, which is absent. A navigation appears only if the type it reaches is itself opted in.
 
-Properties are `init`-only. A reference navigation is emitted as a nullable reference to the *other query model*, so `e.Manager!.Name` type-checks and traverses. A non-nullable `string` gets ` = null!;` to satisfy nullable analysis.
+Properties are `init`-only. A reference navigation is emitted as a nullable reference to the *other query model*, so `e.Manager!.Name` type-checks and traverses. A `string` gets ` = null!;` to satisfy nullable analysis. So does a `string?`: a query model does not say whether a reference-typed member can be null, since its types are the ones the server's description and the schema stamp use, which carry no nullable annotation. A command or result property declared `string?` is the exception, and is emitted as `string?`, so a sender can leave it unset.
+
+A query model for a derived type inherits its base's query model, so `OfType` can narrow to it on the client ([Inheritance](annotations.md#inheritance)). A [`[QueryableComplex]`](annotations.md#queryablecomplex) type gets a query model too, reached through the navigations that use it, but no entry point.
+
+Two attributes on a query model tell the client how to write requests from it:
+
+- `[ScryModel]` names the source the model stands for and lists its scalar members. A query that changes which row it reads, by narrowing with `OfType` or flattening with `SelectMany`, takes the new source's name and default projection from it. A complex type's model has none.
+- `[ScrySensitive]` is on a type or member the model marks [`[Sensitive]`](annotations.md#sensitive), so the client sends a query comparing it with a constant as a body rather than a URL.
+
+The server trusts neither: on every request it resolves the source name against its allow-list, and works out sensitivity from its own model.
 
 
 ### Re-emitted enums
 
-`ScryEnums.g.cs` contains every enum in the model that an exposed member can reach, with its members in declaration order. A [BCL enum](annotations.md#scalars) used as a member's type is left out, since every client already has it:
+`ScryEnums.g.cs` contains every enum in the model that an exposed member, a command's payload or a command's result can reach, with its members in declaration order. A [BCL enum](annotations.md#scalars) used as a member's type is left out, since every client already has it:
 
 <!-- snippet: GeneratorTests.EntitiesViewPocoAndEnum#ScryEnums.g.verified.cs -->
 <a id='snippet-GeneratorTests.EntitiesViewPocoAndEnum#ScryEnums.g.verified.cs'></a>
@@ -266,6 +277,15 @@ services.AddScoped<ScryQuery>();
 <sup><a href='/samples/Sample.WebClient/Program.cs#L14-L23' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientRegistration' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
+`SchemaStamp` is the schema stamp described in [Why the DLL is hashed](#why-the-dll-is-hashed). Setting it on the client is what makes every request carry it.
+
+
+### Commands and capabilities
+
+A model that declares a [command](commands.md) or a [capability](capabilities.md) also gets `ScryCommands.g.cs`. It holds one class per command, named as the command and carrying its payload's properties, one class per result, and the `ScryCommands` facade, which `ScryQuery` exposes as `Query.Commands`. The facade has a method per command, which sends it and answers with its outcome, and a `Can{Name}` and `WhyNot{Name}` property per command and capability, which say whether this caller may send it, or has it, at all.
+
+Each targeted command or capability also adds a `bool Can{Name}` and a `string? WhyNot{Name}` member to its target's query model. A query reads them like any other member, and the server computes them for each row from the policy.
+
 
 ## Type mapping
 
@@ -297,10 +317,10 @@ services.AddScoped<ScryQuery>();
 | `SCRY005` | Error | An [`[Attachment]`](annotations.md#attachment) is on a type that is not a `[Queryable]` entity. |
 | `SCRY006` | Error | An [`[Attachment]`](annotations.md#attachment) is combined with `[BinaryTransfer]`. |
 | `SCRY007` | Error | A type with an [`[Attachment]`](annotations.md#attachment) has no key the generator can derive. |
-| `SCRY008` | Error | A type carries more than one opt-in attribute ([Annotations](annotations.md)). |
+| `SCRY008` | Error | A type carries more than one of `[Queryable]`, `[QueryableView]`, `[QueryablePoco]`, `[QueryableComplex]`, `[Command]` and `[Capability]` ([Annotations](annotations.md)). |
 | `SCRY009` | Error | A targeted [command](commands.md#declaring-a-command) targets a type that is not a `[Queryable]` entity. |
 | `SCRY010` | Error | A targeted [command](commands.md#declaring-a-command) does not carry its target's key: the target has no derivable key, or the command has no key property of the key's type, or it has two. |
-| `SCRY011` | Error | A generated name is used twice: by two commands, two capabilities, a command and a capability, two result classes, or a command named `client`. |
+| `SCRY011` | Error | In a model with commands or capabilities, a name would be generated twice: a command, a result class or an enum is named like another of these, like a query model, or like `ScryQuery` or `ScryCommands`; two facade members share a name (a command and a capability share one set of names); or a command is named `client`. |
 | `SCRY012` | Error | A [command](commands.md#declaring-a-command) name cannot be written as a C# member name. |
 | `SCRY013` | Error | A command property carries `[QueryIgnore]`. Use [`[CommandIgnore]`](annotations.md#commandignore) instead. |
 | `SCRY014` | Error | A command property's type cannot be sent. A payload property is a scalar, a model enum, a `byte[]`, a nullable of those, or a list of them. |
@@ -314,11 +334,11 @@ services.AddScoped<ScryQuery>();
 
 `SCRY001` is reported when the DLL exists but cannot be parsed (because it is corrupt, truncated, or not a managed assembly), and when the path is relative. The shipped targets prevent the second case by resolving the path against the project. `SCRY001` also reports the problems the reader finds while walking the model. One is two enums reachable from the surface with the same type name. The other is a `new` member of a derived opted-in type that hides an inherited member of a different type: the derived model inherits the base's member, so the two sides would read one name as two types. The server rejects both at startup.
 
-`SCRY018` rejects `[Queryable]`, `[QueryableView]`, `[QueryablePoco]` or `[QueryableComplex]` on an open generic type. Such a type has no members a client could name until its type parameters are filled in. Opt in the types that derive from it instead: a generic base declared in the model is read with the type arguments each derived type supplies ([Inheritance](annotations.md#inheritance)). The server rejects the same type at startup.
-
 `SCRY002` catches two clashes that would otherwise emit a declaration twice, and show up as a `CS0102` in generated code the user cannot see. The message says which clash it found. Two types that resolve to one *source name* would emit duplicate properties on `ScryQuery`; give one of them a distinct [`Name`](annotations.md#naming-a-source). Two types with one *type name*, in two namespaces or nested in two types, would emit a single `{Type}QueryModel` class whatever each is named on the wire, because the query model is named after the type rather than the source. `Name` cannot tell them apart, so rename one of the types. The server rejects both clashes at startup.
 
-`SCRY003` does the same for source names that are not valid identifiers. The entry point exposes each source as a property, and a name that cannot be written as a property name would emit a `ScryQuery` that does not parse. The server rejects the same names at startup, so the mistake is caught whichever side is built first. `SCRY003` also covers the names `ScryQuery` already uses for its own members (`SchemaStamp`, `client`, `Commands` where the model declares commands, and `ScryQuery` itself). Only the generator rejects those, since they clash with nothing on the server.
+`SCRY003` does the same for source names that are not valid identifiers. The entry point exposes each source as a property, and a name that cannot be written as a property name would emit a `ScryQuery` that does not parse. The server rejects the same names at startup, so the mistake is caught whichever side is built first. `SCRY003` also covers the names `ScryQuery` already uses for its own members (`SchemaStamp`, `client`, `Commands` where the model declares commands or capabilities, and `ScryQuery` itself). Only the generator rejects those, since they clash with nothing on the server.
+
+`SCRY018` rejects `[Queryable]`, `[QueryableView]`, `[QueryablePoco]` or `[QueryableComplex]` on an open generic type. Such a type has no members a client could name until its type parameters are filled in. Opt in the types that derive from it instead: a generic base declared in the model is read with the type arguments each derived type supplies ([Inheritance](annotations.md#inheritance)). The server rejects the same type at startup.
 
 `SCRY019` applies the same rule to the types the generator emits under the model's own names: enums, and the result classes of commands. Each is declared in `Scry.Generated` with the name the model gives it, and a reserved keyword cannot be written as a type name. Like a source name, such a type is rejected rather than escaped with `@`. Escaping would not work: the server's description writes the enum's name without the `@`, so the generated name, and with it the schema stamp, would not match the server's. A member or an enum value named with a keyword is different: it is escaped ([Naming a source](annotations.md#naming-a-source)). A command named `client` is rejected as `SCRY011`, like a duplicate name. The `ScryCommands` facade sends every command through a field named `client`, and a method called `client` would shadow that field.
 
@@ -341,9 +361,11 @@ An empty `ScryModelDll` is not an error. A project can reference `Scry.Client` w
 
 **A source is missing from `ScryQuery`.** The type is not opted in. Add `[Queryable]`, `[QueryableView]`, or `[QueryablePoco]` — see [Annotations](annotations.md).
 
-**A property is missing from a query model.** It is `[QueryIgnore]`d, has no public instance getter, or its type is neither a scalar nor another opted-in type. A collection navigation is omitted unless it is marked [`[QueryableCollection]`](annotations.md#collections).
+**A property is missing from a query model.** It is `[QueryIgnore]`d, has no public instance getter, or its type is neither a scalar nor another opted-in type. A collection navigation is omitted unless it is marked [`[QueryableCollection]`](annotations.md#collections). [Which members are exposed](annotations.md#which-members-are-exposed) has the full rule.
 
-**Generated code is stale after changing the model.** The stamp exists to prevent this, so first confirm that the model project actually rebuilt. In Rider or Visual Studio the analyzer host caches generator assemblies, and a restart clears the cache. The generator's `AssemblyVersion` follows the package version, so that an upgraded package gets a distinct identity instead of the host running a cached, outdated generator.
+**`Scry.Generated` does not exist, and the build warns `CS9057`.** The compiler is older than the generator, so it skipped the generator rather than failing. The package carries a build of the generator for the Roslyn 5.0 compiler, which the first .NET 10 SDK ships, and one for 5.3. Update the SDK, or the IDE that hosts the compiler.
+
+**Generated code is stale after changing the model.** The [DLL hash](#why-the-dll-is-hashed) exists to prevent this, so first confirm that the model project actually rebuilt. In Rider or Visual Studio the analyzer host caches generator assemblies, and a restart clears the cache. The generator's `AssemblyVersion` follows the package version, so that an upgraded package gets a distinct identity instead of the host running a cached, outdated generator. An assembly version has no prerelease part, so two prereleases of one version, such as `1.0.0-beta.1` and `1.0.0-beta.2`, share an identity, and moving between them can still need a restart.
 
 **Build order flakiness in CI.** Confirm the `ReferenceOutputAssembly="false"` project reference is present. Without it, nothing makes the model build before the client compiles. A [solution-level build dependency](https://learn.microsoft.com/en-us/visualstudio/ide/how-to-create-and-remove-project-dependencies) (`<BuildDependency>` in `.slnx`, `ProjectDependencies` in `.sln`) is not a substitute. It applies only when the build starts from that solution, so building the client project directly, or from another solution, loses the ordering.
 
@@ -358,3 +380,8 @@ Add this to the client project to write the generated files to disk:
   <CompilerGeneratedFilesOutputPath>$(BaseIntermediateOutputPath)Generated</CompilerGeneratedFilesOutputPath>
 </PropertyGroup>
 ```
+
+
+## Other languages
+
+The generator is a Roslyn generator, so only a C# project can run it. A client written in another .NET language references a C# project whose only content is the generator's output. See [F#](fsharp.md) for the F# client in the sample. The TypeScript client has its own generator, which reads the server's [introspection](introspection.md) document instead of the model DLL: see [TypeScript](typescript.md).

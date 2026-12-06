@@ -59,11 +59,24 @@ var count = await orders;
 <sup><a href='/src/Scry.Tests/BatchTests.cs#L201-L221' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientBatch' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`InBatch<T>(this IQueryable<T> source, ScryBatch batch)` is the entire client API. Every terminal works unchanged after it (`ToListAsync`, `CountAsync`, `FirstOrDefaultAsync`, `ToPageAsync`, the aggregates, and the rest), because `InBatch` changes which request carries the query, not what the query requests. It can go anywhere in the chain. Translation ignores it, as it ignores the [header operators](querying.md#headers), so the wire request is byte for byte the one the query would have sent without a batch.
+The client API has three parts:
+
+| Member | Does |
+| --- | --- |
+| `client.Batch()` | Starts a batch. |
+| `query.InBatch(batch)` | Attaches a query to the batch. Its terminal then collects the query instead of sending it. |
+| `batch.SendAsync([cancel])` | Sends every collected query in one request, and completes each query's task. |
+
+Every one-shot terminal works unchanged after `InBatch` (`ToListAsync`, `CountAsync`, `FirstOrDefaultAsync`, `ToPageAsync`, the aggregates, and the rest), because `InBatch` changes which request carries the query, not what the query requests. Only a stream and a live query are refused (see [below](#what-a-batch-is-not)). `InBatch` can go anywhere in the chain. Translation ignores it, as it ignores the [header operators](querying.md#headers), so the wire request is byte for byte the one the query would have sent without a batch.
 
 > **The task completes when the batch is sent.** Awaiting a query's task *before* `SendAsync` waits forever: the request has not been sent, so nothing can complete the task. Collect the tasks, send, then await. This is the only rule batching adds.
 
-A batch is a client-side collector. It is used once, from the thread that builds it. Calling `SendAsync` twice throws, and so does attaching a query to a batch that has already been sent.
+A batch is a client-side collector. It is used once, from the thread that builds it:
+
+- `Count` is the number of queries collected so far, and `Sent` is true once `SendAsync` has been called.
+- `SendAsync` on an empty batch sends nothing, and still marks the batch sent.
+- Calling `SendAsync` twice throws, and so does attaching a query to a batch that has already been sent.
+- A terminal's `CancellationToken` stops only the wait for its own task. The query stays in the batch, which is one request, and is still sent with it.
 
 
 ## Entries are independent
@@ -111,9 +124,9 @@ A rejected entry faults its own task with the same exception the query would hav
 
 - **Not a transaction.** Entries run one after another against one `DbContext`, in order, with no shared transaction. If an entry fails, the entries before it keep their answers.
 - **Not parallelism.** A batch saves round-trips, not database time. `DbContext` is not thread-safe, and a batch has no reason to work around that: the saving it aims for is on the network, not on the server.
-- **Not a way around a limit.** Every [per-query limit](server.md#options) applies to every entry, and `MaxBatchSize` limits the number of entries.
+- **Not a way around a limit.** Every [per-query limit](server.md#limits) applies to every entry, and `MaxBatchSize` limits the number of entries. [`MaxResponseBytes`](server.md#response-size) counts the entries' sizes together, and refuses the entry that would cross it as that entry's own result.
 - **Not for streaming.** [`ToAsyncEnumerable`](querying.md#streaming-rows) reads a response row by row, but a batch gets a single response. A streamed query in a batch is refused rather than quietly sent on its own. So is a [live](live-queries.md) query, which keeps receiving answers for as long as it stays open.
-- **Not for [per-query headers](querying.md#headers).** The whole batch goes in one request, so its queries have no request of their own to put a header on. Adding a header to a batched query is refused at the point it is added; set the header on the `HttpClient` instead.
+- **Not for [per-query headers](querying.md#headers).** The whole batch goes in one request, so its queries have no request of their own to put a header on. `InBatch` throws a `NotSupportedException` for a query that already carries a header. A header added after `InBatch` is refused when the terminal runs: its task faults with the same exception, and the query is left out of the batch. Set the header on the `HttpClient` instead.
 
 
 ## Limits
@@ -132,7 +145,7 @@ No extra setup is needed. Where the [disclosure audit](disclosure-audit.md) is o
 
 ## Transports
 
-Batching is available on any client built by `ScryClient.ForHttp`, which posts to the [`…/batch` endpoint](server.md#mapping-the-endpoint) that `MapScry` maps alongside the others.
+Batching is available on any client built by `ScryClient.ForHttp`, which posts to the [`…/batch` endpoint](server.md#mapping-the-endpoint) that `MapScry` maps alongside the others. A client built by `ScrySignalRClient.Create` sends the batch over the [hub](clients.md#over-a-signalr-hub) instead.
 
 A [custom transport](server.md#hosting-without-the-http-endpoint) supplies its own batch transport, or has none. With none, `Batch()` throws, rather than sending the queries one at a time and calling that a batch:
 

@@ -1,6 +1,6 @@
 # Masked members
 
-A [row policy](policies.md) decides which rows a caller sees. A masked member decides, row by row, whether the caller may read one of that row's values. Where it may not, the value reads as null, wherever the query reads it: returned, filtered, ordered, grouped, or folded into an aggregate. It is the mechanism for pay that only payroll reads, a contact detail only its owner's team reads, or a field that only a row's author may see.
+A [row policy](policies.md) decides which rows a caller sees. A mask policy decides, row by row, whether the caller may read the value of a masked member. Where it may not, the value reads as null, wherever the query reads it: returned, filtered, ordered, grouped, or folded into an aggregate. The caller cannot tell that null from one the column holds. It is the mechanism for pay that only payroll reads, a contact detail only its owner's team reads, or a field that only a row's author may see.
 
 
 ## Marking a member
@@ -73,12 +73,19 @@ The policy is asked once per call, with the caller's [context](policies.md#writi
 
 A mask **fails closed**. Where the database cannot say the condition is true, such as a comparison with a null, the member is hidden.
 
-The policy is taken from the request's services if it is registered there, and constructed otherwise, as a [row policy](policies.md#instantiation) is. A [live query](live-queries.md) is one call per run, so a mask is decided again on every run, and a grant given or taken away shows on the next one.
+The policy is taken from the request's services if it is registered there, and constructed otherwise, as a [row policy](policies.md#instantiation) is; a policy that can be neither refuses to start. A [live query](live-queries.md) is one call per run, so a mask is decided again on every run, and a grant given or taken away shows on the next one.
 
 
 ## Attaching the policy
 
-`[Masked<TPolicy>]` names the policy in the model. A mask policy reads the caller, so it usually lives in the server. A model that cannot reference it marks the member with a bare `[Masked]`, and the host attaches the policy in code. A policy attached in code also replaces one the attribute names:
+`[Masked<TPolicy>]` names the policy in the model. A mask policy reads the caller, so it usually lives in the server. A model that cannot reference it marks the member with a bare `[Masked]`:
+
+```cs
+[Masked]
+public int Grade { get; set; }
+```
+
+The host then attaches the policy in code. A policy attached in code also replaces one the attribute names:
 
 <!-- snippet: addMaskPolicy -->
 <a id='snippet-addMaskPolicy'></a>
@@ -108,7 +115,7 @@ var names = await Engagements(context, Desk("Acme"))
 <sup><a href='/src/Scry.Tests/MaskTests.cs#L107-L112' title='Snippet source file'>snippet source</a> | <a href='#snippet-maskedWhere' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The query returns Ada and not Grace. The filter reads the null her rate reads as, not the column. The same holds for an ordering (a hidden row sorts as a null), a group key, a join key, a membership test, and every aggregate: a `Sum` adds only what the caller may read, and a `Count` of a hidden collection is zero. A refusal reason that [shows a member of its row](commands.md#showing-the-rows-own-values) reads it the same way: where the value is hidden, the reason shows nothing in its place, and the row is refused all the same.
+The query returns Ada and not Grace. The filter reads the null her rate reads as, not the column. The same holds for an ordering (a hidden row sorts as a null), a group key, a join key, a membership test, and every aggregate: a `Sum` adds only what the caller may read, and a `Count` of a hidden collection is zero. A refusal reason that [shows a member of its row](command-policies.md#showing-the-rows-own-values) reads it the same way: where the value is hidden, the reason shows nothing in its place, and the row is refused all the same.
 
 Masking only the returned value would leave the member readable a bit at a time: a filter on it, run once per guess, answers the question the masked value was hiding. Because every read of the member is rebound in one place, there is no position a query can name it in that skips the mask.
 
@@ -122,10 +129,17 @@ Each of these is refused at startup, with a message that says what to do instead
 - **A [`[QueryableComplex]`](annotations.md#queryablecomplex) member.** It is a value the row holds rather than a row of its own. Mask the members of the complex type that need it.
 - **A policy for another type.** A mask policy is written against the type declaring the member, or one of its bases.
 
+So is a marking or registration that cannot take effect:
+
+- a member carrying `[Masked]` twice, in either form;
+- a marked member with no policy, by either route;
+- an `AddMaskPolicy` naming no member, a type that is not opted in, a member no query reads, or a member the model does not mark;
+- a policy that neither the request's services nor a parameterless constructor can build.
+
 
 ## What masking changes
 
 - **Paging.** A page ordered by a masked member is paged by offset, with no [cursor](paging.md#the-seek-safe-rule): the member reads as null wherever it is hidden, whatever its column says, so it is no total order to seek past.
-- **Caching.** What a query reads of a masked member depends on who asked, and its URL does not say who that was. A server with `QueryFreshness` set needs [`CacheScope`](caching.md), as it does for a row policy, and refuses to start without it.
+- **Caching.** What a query reads of a masked member depends on who asked, and its URL does not say who that was. Any source that can reach one makes [`CacheScope`](caching.md#when-cachescope-is-required) required where `QueryFreshness` is set.
 - **The disclosure audit.** The [record](disclosure-audit.md) holds what was sent, so a hidden value is recorded as the null the caller received. A row reached through a masked navigation is named only on the rows where it was shown.
 - **Indexes.** A filter on a masked member filters on the `CASE` that reads it, which an index on the column cannot serve. Filter on a member that is not masked where the plan matters.

@@ -1476,6 +1476,15 @@ public class UiSnapshotTests :
         await page.Keyboard.PressAsync("Control+Alt+KeyS");
         await Assertions.Expect(schema).ToHaveCountAsync(1);
 
+        // Where the modifiers change the character typed — Option on macOS types "ß" for S, and AltGr
+        // on a Polish layout "ś" — the physical key still reaches the command. Dispatched by hand, since
+        // the keyboard Playwright drives types the US layout's characters.
+        await page.EvaluateAsync("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'ß', code: 'KeyS', ctrlKey: true, altKey: true, bubbles: true}))");
+        await Assertions.Expect(page.Locator("[data-testid='plugin-pane']")).ToHaveCountAsync(0);
+
+        await page.EvaluateAsync("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'ś', code: 'KeyS', ctrlKey: true, altKey: true, bubbles: true}))");
+        await Assertions.Expect(schema).ToHaveCountAsync(1);
+
         var settings = page.Locator("[data-testid='settings-dialog']");
         await page.Keyboard.PressAsync("Control+Comma");
         await Assertions.Expect(settings).ToHaveCountAsync(1);

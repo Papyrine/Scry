@@ -1,17 +1,17 @@
 # Commands over NServiceBus
 
-`Scry.Server.NServiceBus` sends a [command](commands.md) to a worker endpoint over NServiceBus, and completes the command when the worker replies. The same package carries changes between servers, and from a worker to the servers, as described in [Writes made by another process](live-queries.md#writes-made-by-another-process). The [sample](sample.md#live-queries-across-more-than-one-process) runs a server and a worker that use both.
+`Scry.Server.NServiceBus` sends a [command](commands.md) to a worker endpoint over NServiceBus, and completes the command when the worker replies. The same package carries changes between servers, as a [backplane](live-queries.md#more-than-one-server), and from a worker to the servers, as described in [Changes from the worker](#changes-from-the-worker). The [sample](sample.md#live-queries-across-more-than-one-process) runs a server and a worker that use both.
 
-A bus changes where a command is handled, not how it is checked. The server that receives the command binds it and runs every check first: the read-only switch, the caller-wide policy, the target, the [payload policy](commands.md#deciding-from-the-payload) and the [validators](commands.md#saying-what-was-wrong). Only a command that passes them all is accepted and handed to the bus, so a handler on a worker never sees a command its caller was not allowed to send. The worker receives the caller's name in a header but not the rest of the caller's identity, so a permission that depends on the payload belongs in a payload policy on the server.<!-- include: bus-commands. path: /docs/includes/bus-commands.include.md -->
+A bus changes where a command is handled, not how it is checked. The server that receives the command binds it and runs [every check](command-policies.md#the-order-of-the-checks) first: the read-only switch, the caller-wide policy, the target, the [payload policy](command-policies.md#deciding-from-the-payload) and the [validators](command-policies.md#saying-what-was-wrong). Only a command that passes them all is accepted and handed to the bus, so a handler on a worker never sees a command its caller was not allowed to send. The worker receives the caller's name in a header but not the rest of the caller's identity, so a permission that depends on the payload belongs in a payload policy on the server.<!-- include: bus-commands. path: /docs/includes/bus-commands.include.md -->
 
-The server sends the command with two headers, `ScryCommandHeaders.CommandId` and `ScryCommandHeaders.Caller` (absent for an anonymous caller). The worker handles it, and the bus package on the worker reports how it ended to the node that sent it. The client sees the same outcome as it would for an in-process handler. The outcome usually arrives after the sync window has passed, so the client receives it through the streamed receipt described in [A command that takes longer](commands.md#a-command-that-takes-longer).
+The server sends the command with two headers, `ScryCommandHeaders.CommandId` and `ScryCommandHeaders.Caller` (absent for an anonymous caller). The worker handles it, and the bus package on the worker reports how it ended. The client sees the same outcome as it would for an in-process handler. It usually arrives after the sync window (`ScryOptions.CommandSyncWindow`, how long the server waits for an outcome before it answers `Pending`) has passed, so the client receives it on the stream of receipts (`CommandReceipt`, the server's reports on the command) described in [A command that takes longer](commands.md#a-command-that-takes-longer).
 
 - `For<T>()` claims one command for the bus, and `ForAll()` claims every command. A command that no dispatcher claims stays with its in-process handler. A command that two dispatchers claim stops the server from starting.
 - A handler of a command with a result returns it with `SetScryResult(result)`. When the [disclosure audit](disclosure-audit.md) is on, `SetScryResult(result, rows)` also names the rows the result was made from, and the receipt carrying the result is recorded as carrying them.
-- A handler on a worker cannot report errors to the sender the way an in-process handler can. A handler that throws is retried, and a command whose message runs out of retries fails with the fixed message `Command execution failed.`
+- A handler on a worker cannot report errors to the sender the way an in-process handler can. A handler that throws is retried as far as the bus is set to retry, and a command whose message runs out of retries fails with the fixed message `Command execution failed.`
 - Nothing orders commands carried over a bus.
-- The reply goes back to the node that sent the command, because only that node holds the command's outcome. So each node needs an address of its own on the bus.
-- A worker's writes reach live queries when the server reports a targeted command's target as changed on completion, through a change probe, or through the poll. A worker on NServiceBus can also publish its changes, as described in [Writes made by another process](live-queries.md#writes-made-by-another-process). The outcome and the live query's next result can arrive in either order, so a screen takes its status from the outcome and its rows from the live query.<!-- endInclude -->
+- Only the node that accepted a command holds its outcome, so the report of how the command ended has to reach that node. How it gets there differs by bus, and each bus's page says how.
+- A worker's writes reach live queries when the server reports a targeted command's target as changed on completion, through a change probe, or through the poll. A worker on NServiceBus can also publish its changes, as described in [Changes from the worker](commands-nservicebus.md#changes-from-the-worker). The outcome and the live query's next answer can arrive in either order: see [Seeing what a command wrote](commands.md#seeing-what-a-command-wrote).<!-- endInclude -->
 
 
 ## On the server
@@ -24,15 +24,19 @@ The server sends the command with two headers, `ScryCommandHeaders.CommandId` an
 services.AddScry<SampleContext>(
     _ =>
     {
+        // The setup the backplane samples share: what the model needs, live queries and
+        // commands on with an in-process handler for each, and the poll off, so a change
+        // from another process can only have come over NServiceBus. A real deployment leaves
+        // the poll on, to cover a message that never arrives.
         BackplaneHost.Configure(_);
 
         // Hears the ScryChanged events other endpoints publish, and publishes this node's own
         // saves as one. The endpoint below is what it hears them through.
         _.UseNServiceBusBackplane();
 
-        // RepriceOrder goes to the worker rather than to the in-process handler BackplaneHost
-        // registered: a dispatcher's claim comes first. The endpoint's routing says where it goes,
-        // and the worker's reply to this endpoint is what finishes it.
+        // RepriceOrder goes to the worker: a command the bus claims is never handled in
+        // process, even where a handler for it is registered. The endpoint's routing says
+        // where it goes, and the worker's reply to this endpoint is what finishes it.
         _.UseNServiceBusCommands(_ => _.For<RepriceOrder>());
     });
 
@@ -44,12 +48,14 @@ services.AddScry<SampleContext>(
 var endpoint = NServiceBusEndpoint.Create($"Sample.Web.{Port(args)}", args);
 services.AddNServiceBusEndpoint(endpoint);
 ```
-<sup><a href='/samples/Sample.NServiceBusServer/NServiceBusServerHost.cs#L16-L41' title='Snippet source file'>snippet source</a> | <a href='#snippet-sampleNServiceBusBackplane' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.NServiceBusServer/NServiceBusServerHost.cs#L16-L45' title='Snippet source file'>snippet source</a> | <a href='#snippet-sampleNServiceBusBackplane' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
+
+`BackplaneHost.Configure` is setup the sample's backplane hosts share: the model's sources and policies, live queries and commands turned on, and the poll turned off (`SubscriptionPollInterval = null`), so that what reaches the other node can only have come over the backplane. A real deployment leaves the poll on.
 
 The server sends each claimed command through its `IMessageSession`, so the endpoint's own routing decides where the command goes. By default the server claims every command that implements the NServiceBus `ICommand` marker interface, as well as the commands named with `For<T>()`. `ForAll()` claims every command.
 
-The reply comes back to the endpoint that sent the command, and only the node that sent it holds the command's outcome. So each node is an endpoint of its own, as the change backplane also requires, or calls `MakeInstanceUniquelyAddressable`. A send-only endpoint receives no replies, so a server that sends commands cannot use one.
+The worker replies to the endpoint that sent the command, and that reply has to reach the node that sent it. So each node is an endpoint of its own, as the change backplane also requires, or calls `MakeInstanceUniquelyAddressable`. A send-only endpoint receives no replies, so a server that sends commands cannot use one.
 
 
 ## On the worker
@@ -81,6 +87,15 @@ services.AddNServiceBusEndpoint(endpoint);
 <!-- endSnippet -->
 
 `UseScryCommands` and `UseScryChanges` are independent. A worker can reply to commands without publishing changes, if the servers find out about its writes some other way. Either way, the server reports a targeted command's target as changed when the command completes.
+
+
+## Changes from the worker
+
+A worker is a separate process whose message handlers save to the database. It serves no queries, and no interceptor on a server can see its writes. So the worker registers change reporting on its own, without the rest of Scry: `AddScryNServiceBusBackplane` (which registers `AddScryChanges` too), `ScryChangeInterceptor` on its context, and `UseScryChanges` on its endpoint, as the worker above does. Its handlers mention nothing of Scry: they save, and the interceptor reports the save.
+
+For each incoming message, what its handlers saved is published as one `ScryChanged` event, after they finish, through that message's own context. So the event is sent with the rest of the handler's outgoing messages, and only if the handler's work was kept. With the outbox, the event is sent after the transaction commits. This also holds for a save inside the outbox's own transaction, passed to the context with `UseTransaction`: the interceptor reports that save when it happens, the report is held with the message's other outgoing operations, and the outbox dispatches them all together once the transaction has committed. A handler that throws publishes nothing, and a handler that is retried publishes once.
+
+Each server hears the event through its own endpoint, with `UseNServiceBusBackplane` ([On the server](#on-the-server)), which also publishes the server's own saves as `ScryChanged`. NServiceBus delivers an event to one instance of each logical endpoint, because the instances compete for the endpoint's queue. So a worker's changes reach every server only if each server is an endpoint of its own, which is why the sample names its endpoint after its port. Servers that share an endpoint name each hear only some of the worker's events. They rely on `UseDeltaChanges`, which sees every write to the database, for the worker's writes as well as for each other's ([More than one server](live-queries.md#more-than-one-server)). A send-only endpoint receives nothing, so a server that needs to hear changes cannot use one.
 
 
 ## The handler
@@ -152,10 +167,12 @@ sequenceDiagram
     Note over Worker: the handler saves,<br/>and the interceptor reports the save
     Worker->>Bus: the reply and a ScryChanged event,<br/>sent together once the handler's work is kept
     Bus->>A: the reply
+    Note over A: finishes the command, and reports Order,<br/>its target, as changed
+    A->>Bus: a ScryChanged event for Order
     A-->>Client: the command's outcome
-    Bus->>A: ScryChanged
-    Bus->>B: ScryChanged
+    Bus->>A: the worker's ScryChanged
+    Bus->>B: the worker's ScryChanged, and server A's
     Note over A,B: each server runs its live queries over Order again
 ```
 
-The reply goes only to the server that sent the command. The event goes to every server, and it can arrive before or after the reply.<!-- endInclude -->
+The reply goes only to the server that sent the command. When it lands, that server reports `Order` as changed, since `Order` is the command's target, before it sends the outcome. Its own live queries over `Order` run again, and because it uses the NServiceBus backplane, it publishes that change as a `ScryChanged` event of its own. So every server hears of the change even from a worker that publishes nothing. The worker's event goes to every server, and it can arrive before or after the reply.<!-- endInclude -->

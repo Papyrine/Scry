@@ -17,7 +17,7 @@ public static class ShareLinkCodec
     /// <summary>
     /// The query carried by a <c>#q=</c> fragment, or null. A shared link is untrusted input like any
     /// other URL, so anything that does not decode is ignored rather than surfaced — the explorer opens
-    /// on its sample query instead of on an error.
+    /// on the tabs it restored, as it would with no link, instead of on an error.
     /// </summary>
     public static string? Decode(string? hash)
     {

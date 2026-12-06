@@ -1,6 +1,5 @@
 namespace Scry;
 
-// begin-snippet: wireStringMatch
 /// <summary>
 /// How a string comparison should treat case. The client names the intent, never a
 /// collation: a collation cannot be parameterized and would reach the SQL as text,
@@ -11,4 +10,3 @@ public enum StringMatch
     CaseSensitive,
     CaseInsensitive
 }
-// end-snippet

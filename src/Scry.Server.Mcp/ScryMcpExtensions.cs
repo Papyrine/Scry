@@ -3,7 +3,6 @@ namespace Scry;
 /// <summary>Wiring for serving Scry to AI agents over MCP.</summary>
 public static class ScryMcpExtensions
 {
-    // begin-snippet: addScryMcp
     /// <summary>
     /// Registers the MCP server <c>MapScryMcp</c> maps, serving the tools
     /// <see cref="ScryOptions.Mcp"/> allows. Needs <c>AddScry</c>.
@@ -21,9 +20,7 @@ public static class ScryMcpExtensions
             .WithHttpTransport(_ => _.Stateless = true);
         return services;
     }
-    // end-snippet
 
-    // begin-snippet: mapScryMcp
     /// <summary>
     /// Maps the MCP endpoint at <paramref name="pattern"/>, where <see cref="ScryOptions.Mcp"/> is not
     /// <see cref="ScryMcpAccess.Off"/>. Off, it maps nothing: a server serves agents because it said it
@@ -48,7 +45,6 @@ public static class ScryMcpExtensions
         EnsureCommandsServed(options);
         return endpoints.MapMcp(pattern);
     }
-    // end-snippet
 
     // An agent told it may write, by a server that would refuse every write, is a host misconfigured.
     static void EnsureCommandsServed(ScryOptions options)

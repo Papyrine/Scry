@@ -1,6 +1,6 @@
 # Row policies
 
-A row policy narrows a source to the rows the caller is allowed to see, **before** any client operator is applied. It is the mechanism for tenant scoping, soft delete, and row-level security.
+A row policy narrows a source to the rows the caller is allowed to see, **before** any client operator is applied. It is the mechanism for tenant scoping and row-level security. Soft delete usually belongs in an EF [query filter](query-filters.md) instead; [What a policy is not](#what-a-policy-is-not) says when.
 
 <!-- snippet: returnablePolicyInterface -->
 <a id='snippet-returnablePolicyInterface'></a>
@@ -12,6 +12,65 @@ public interface IReturnablePolicy<T>
 ```
 <sup><a href='/src/Scry.Server/IReturnablePolicy.cs#L9-L14' title='Snippet source file'>snippet source</a> | <a href='#snippet-returnablePolicyInterface' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
+
+
+## Which mechanism
+
+A row policy is one of seven ways a server decides what a caller may do. Each answers a different question:
+
+| Mechanism | Decides | Declared | Runs | A refused caller sees |
+| --- | --- | --- | --- | --- |
+| [Row policy](#writing-a-policy), `IReturnablePolicy<T>` | Which rows of a source the caller may read | `[ReturnableWith<TPolicy>]` on the type, or `AddPolicy` | In the query, translated with it, before any client operator, wherever the source is reached | Fewer rows, or null through a navigation; a `403` where the policy is set to [`Error`](#what-a-denied-row-produces) |
+| [Cached row policy](#when-the-decision-is-too-expensive-for-sql), `ICachedRowPolicy<T>` | The same, one row at a time in C# | `AddCachedPolicy`, with the column that shows a row changed | In C#, before the query runs, only for rows not yet decided in the caller's scope; the answers are remembered, and the query carries a test against the allowed keys | As a row policy |
+| [Mask](masking.md), `IMaskPolicy<T>` | On which rows a member's value is shown to the caller | `[Masked]` or `[Masked<TPolicy>]` on the member; `AddMaskPolicy` replaces the policy | In the query, wherever the member is read: a filter, an ordering, a key or an aggregate as well as a projection | The value as null, a navigation as no row, a collection as no elements |
+| [Query filter](query-filters.md), EF's `HasQueryFilter` and `IQueryFilterPolicy` | Rows the model hides by default, such as deleted or archived ones, and which callers may ask to see them | `HasQueryFilter` in the model; `AllowIgnoringQueryFilters` lets a query lift it | In every query EF composes; the lift policy once per query that lifts | The rows stay hidden; a refused lift is a `403` |
+| [Capability](capabilities.md), `ICapabilityPolicy<T>` | Whether the caller may do something that is not a command, optionally per row | A `[Capability]` class in the model; `AddCapabilityPolicy` replaces its policy | When the capabilities document is asked for, and per row where a query reads `Can{X}` | `false` and a reason. A capability enforces nothing itself |
+| [Attachment policy](attachments.md#the-policy), `IAttachmentPolicy<T>` | Whether the caller may fetch an attachment's value | `[AttachmentWith<TPolicy>]` or `AddAttachmentPolicy`; required for every attachment | On the attachment route, before the row is read | A `404`, the same as a row that does not exist |
+| [Command policy](command-policies.md), `ICommandPolicy<T>` and `ICommandPayloadPolicy<T>` | Whether the caller may send a command, against which rows, and with what payload | `[Command(Policy = ...)]`, or `AddCommandPolicy` or `AddCommandPayloadPolicy` | On the command route, before the command is accepted; also when the capabilities document is asked for, and per row where a query reads `Can{Command}` | A `403` with the refusal; a `404` for a target it may not act on, or a `409` with the policy's reason |
+
+A host-wide switch sits in front of every command policy: [`UseReadOnlyPolicy`](command-policies.md#a-server-that-takes-no-commands) refuses every command not marked `WhileReadOnly`, the same way for every caller.
+
+### How they compose in a query
+
+For each query, the server applies them in this order:
+
+1. The validator checks the request against the allow-list and the limits. A rejected request goes no further.
+2. Where the query starts with `ignoreQueryFilters`, the query-filter policy is asked. A refusal is a `403`.
+3. The source is resolved through EF, so the model's query filters apply, less any the query lifts.
+4. The source's row policies narrow it, base-most first. A cached policy is a test against the keys it allows.
+5. The client's operators run over what is left.
+6. Every member read is rebound: a masked member through its mask, a navigation into a policied source through that source's row policies, and a `Can{X}` or `WhyNot{X}` member through its policy.
+7. Before the query runs, each cached policy decides the rows it has not yet decided, and a policy set to `Error` is checked for denied rows, which is a `403`.
+8. The query runs, and each row is shaped into the response.
+
+The same order as a flowchart:
+
+```mermaid
+flowchart TD
+    V["A query that<br/>passed validation"] --> L{"Carries<br/>ignoreQueryFilters?"}
+    L -- Yes --> Q{"Query-filter<br/>policy allows<br/>the caller?"}
+    Q -- No --> D["403 Forbidden"]
+    Q -- Yes --> S
+    L -- No --> S["Resolves the source,<br/>EF query filters<br/>less any lifted"]
+    S --> RP["Applies the row policies,<br/>base-most first.<br/>A cached one is<br/>key IN @allowed"]
+    RP --> B["Rebinds each operator<br/>onto the model's<br/>CLR types"]
+    B --> M{"Each member<br/>an operator<br/>reads"}
+    M -- Masked --> MK["A CASE: null where<br/>its mask policy<br/>hides it"]
+    M -- "A navigation or<br/>collection into a<br/>policied source" --> NV["Read through that<br/>source's row policies"]
+    M -- "Can{X} or<br/>WhyNot{X}" --> CP["Decided by its policy,<br/>row by row"]
+    M -- "Any other" --> P
+    MK --> P["Brings cached policies<br/>up to date, then probes<br/>for denied rows where<br/>a policy says Error"]
+    NV --> P
+    CP --> P
+    P -- "A denied row" --> D
+    P -- "A cached-policy limit" --> E["500 ExecutionFailed"]
+    P --> X["Executes through<br/>the provider, shaping<br/>each row with the<br/>projection plan"]
+    X --> OK["200 with the result"]
+```
+
+A masked collection is filtered to no elements rather than read through a `CASE`; [Masked members](masking.md) says how a navigation and a collection are hidden.
+
+A join's inner side, a set operand and a membership source are resolved the same way, steps 3 and 4 included. So each mechanism works within what the ones before it allowed: a client filter narrows within the row policies, a mask hides values within rows the policies allowed, and a capability is decided only for rows the caller can read. The attachment policy is not part of a query, and a command policy is only through `Can{Command}` and `WhyNot{Command}` (step 6). Each also runs on its own route: the attachment policy before the row is looked up through its source's row policies, and a command policy in the order [The order of the checks](command-policies.md#the-order-of-the-checks) gives.
 
 
 ## Writing a policy
@@ -27,7 +86,7 @@ public sealed class ActiveOnlyPolicy :
         source.Where(_ => _.Active);
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1150-L1158' title='Snippet source file'>snippet source</a> | <a href='#snippet-returnablePolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1156-L1164' title='Snippet source file'>snippet source</a> | <a href='#snippet-returnablePolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The `context` carries the request-scoped service provider, the active `DbContext`, and the call's HTTP headers:
@@ -144,8 +203,7 @@ public class Person
     [Attachment(ContentType = "image/png")]
     public byte[]? Photo { get; set; }
 
-    // The other half of the pair: an attachment declaring nothing, served as bytes and nothing said
-    // about them.
+    // No content type declared, so a fetch is served as application/octet-stream.
     [Attachment]
     public byte[]? Resume { get; set; }
 
@@ -155,7 +213,7 @@ public class Person
     public Person? Manager { get; set; }
 }
 ```
-<sup><a href='/IntegrationTests/AttachmentTests.cs#L458-L480' title='Snippet source file'>snippet source</a> | <a href='#snippet-returnableWithAttribute' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/IntegrationTests/AttachmentTests.cs#L458-L479' title='Snippet source file'>snippet source</a> | <a href='#snippet-returnableWithAttribute' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Or in code, which takes precedence over the attribute on the same type:
@@ -170,7 +228,7 @@ var response = Processor(_ => _.AddPolicy<Employee, ActiveOnlyPolicy>()).Execute
 
 Code registration is the better fit when the policy lives in the server project and the model project should not reference it.
 
-Either form also applies to every opted-in type that derives from the named type. A policy is the only annotation that [inherits](annotations.md#inheritance), so a subclass cannot drop the policy its base carries. This matters because an opted-in subclass is a source in its own right, and can be queried without naming the base. Where several policies apply, they all narrow, base-most first. Registering a policy in code replaces the attribute on that same type, but leaves the policies that type inherits in place.
+Either form also applies to every opted-in type that derives from the named type. An opt-in applies only to the type it is written on, but a policy [inherits](annotations.md#inheritance), so a subclass cannot drop the policy its base carries. This matters because an opted-in subclass is a source in its own right, and can be queried without naming the base. Where several policies apply, they all narrow, base-most first. Registering a policy in code replaces the attribute on that same type, but leaves the policies that type inherits in place.
 
 ### Inheritance runs downwards only
 
@@ -181,11 +239,7 @@ This is deliberate. Each source is its own authorization surface, and a policy f
 
 ## Ordering guarantee
 
-The policy is applied to the source **first**, immediately after resolution and before any `Where`, `OrderBy`, `Skip`, `Take`, `GroupBy`, `Select`, or terminal from the client.
-
-```
-source → policy → client pipeline → projection → execute
-```
+The policy is applied to the source **first**, immediately after resolution and before any `Where`, `OrderBy`, `Skip`, `Take`, `GroupBy`, `Select`, or terminal from the client, as the [flowchart](#how-they-compose-in-a-query) above shows.
 
 This means a client filter can only ever **narrow** the authorized set. No client expression can widen it, reorder around it, or observe rows outside it. That includes `Count`, `Any` and aggregates, which all run over the policy-filtered sequence.
 
@@ -213,58 +267,6 @@ This test demonstrates it: the request carries no filter on `Active`, yet the in
 ```
 <sup><a href='/src/Scry.Tests/ExecutionTests.PolicyScopesRowsBeforeClientFilter.verified.txt#L1-L16' title='Snippet source file'>snippet source</a> | <a href='#snippet-ExecutionTests.PolicyScopesRowsBeforeClientFilter.verified.txt' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
-
-
-## What a denied row produces
-
-By default a denied row does not appear at all: it is absent from a list, missing from a single-row result, and null through a navigation. This is the only behaviour that discloses nothing, because a caller cannot tell a row it may not see from one that never existed.
-
-Where that silence is worse than the disclosure, a policy can be set to fail the request instead. The choice is made per policy and per position, because a denial means something different depending on where it happens:
-
-| Position | Default | `Error` |
-| --- | --- | --- |
-| `RootSingle` — `First`, `Single`, `Last` | the result is empty | HTTP 403 |
-| `RootList` — lists, pages, streams, counts, aggregates | the row is missing | HTTP 403 |
-| `Navigation` — a traversal into the source | the traversal reads null | HTTP 403 |
-| `CollectionNavigation` — a `[QueryableCollection]` of it | `Hide`: the element is missing from the collection | HTTP 403 |
-
-On the model:
-
-```cs
-[Queryable]
-[ReturnableWith<ActiveOnlyPolicy>(RootList = DeniedRowMode.Error)]
-public class Employee { ... }
-```
-
-Or in code:
-
-<!-- snippet: deniedRowError -->
-<a id='snippet-deniedRowError'></a>
-```cs
-options.AddPolicy<Employee, ActiveOnlyPolicy>(new()
-{
-    RootList = DeniedRowMode.Error
-});
-```
-<sup><a href='/src/Scry.Tests/AsyncExecutionTests.cs#L176-L181' title='Snippet source file'>snippet source</a> | <a href='#snippet-deniedRowError' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-The response is a 403 with one fixed message, `The query was denied by a server policy.`, which names no source, member, row, or policy. Returning an error already discloses that something matched; naming what matched would also disclose the shape of the policy. Clients throw `ScryPermissionException` for it on the query, stream, and batch paths alike. In a batch, the 403 is one entry's result and the other entries are answered normally. The 403 is never cached, and the outcome is recorded as `Denied` rather than as a failure, because a mode that discloses existence is worth being able to count.
-
-### When it fires
-
-For the two root positions, the request fails if an *erroring* policy denies a row that the caller could still see after every *hiding* policy has run. A row already hidden by another policy is therefore never reported. The error reports what this caller lost to this policy, not rows it was never going to see.
-
-The rows checked are the ones the query requests, narrowed by the filters written before the first paging or flattening operator. So if a client filter excludes the denied row, there is nothing to report, but `Take(1)` does not exclude it. The outcome does not depend on where in the result the denied row happens to fall.
-
-A source read alongside the root (a join's inner side, a set operand, or a membership set) is read as a list, so its own `RootList` mode applies there. The inner side and the operand are narrowed by their own filters. A membership set is checked whole, since its filter is applied where the set is built.
-
-For the two navigation positions, the check is made on the relationship rather than on one query: does any row of the owner source, filtered by its own policies, reach a denied row through that navigation? A navigation is read per row, and which rows those are depends on the whole shape of the query, including filters written over the traversal itself. Narrowing by those filters would make the answer depend on the query in a way a caller could use to probe it. Checking too widely can fail a request that would have succeeded. Checking too narrowly would hide a row where the deployment asked for an error.
-
-All of these checks run before anything executes, so a denied row never reaches a result, and a stream fails before its first byte. A [SQL preview](explorer.md) runs no query, so it denies nothing.
-
-> [!WARNING]
-> `Error` is a deliberate existence oracle: a 403 tells a caller that rows it may not see matched its query, which is exactly what hiding is there to withhold. Enable it only where a permission denial is not itself sensitive, and never on a source where the existence of a row is the secret. See [security.md](security.md).
 
 
 ## Reached through a navigation
@@ -366,6 +368,58 @@ options.ProbePoliciedNavigations = false;
 This gives up only the startup check. The policy still applies at every traversal on every request.
 
 
+## What a denied row produces
+
+By default a denied row does not appear at all: it is absent from a list, missing from a single-row result, and null through a navigation. This is the only behaviour that discloses nothing, because a caller cannot tell a row it may not see from one that never existed.
+
+Where that silence is worse than the disclosure, a policy can be set to fail the request instead. The choice is made per policy and per position, because a denial means something different depending on where it happens:
+
+| Position | Default | `Error` |
+| --- | --- | --- |
+| `RootSingle` — `First`, `Single`, `Last` | the result is empty | HTTP 403 |
+| `RootList` — lists, pages, streams, counts, aggregates | the row is missing | HTTP 403 |
+| `Navigation` — a traversal into the source | the traversal reads null | HTTP 403 |
+| `CollectionNavigation` — a `[QueryableCollection]` of it | `Hide`: the element is missing from the collection | HTTP 403 |
+
+On the model:
+
+```cs
+[Queryable]
+[ReturnableWith<ActiveOnlyPolicy>(RootList = DeniedRowMode.Error)]
+public class Employee { ... }
+```
+
+Or in code:
+
+<!-- snippet: deniedRowError -->
+<a id='snippet-deniedRowError'></a>
+```cs
+options.AddPolicy<Employee, ActiveOnlyPolicy>(new()
+{
+    RootList = DeniedRowMode.Error
+});
+```
+<sup><a href='/src/Scry.Tests/AsyncExecutionTests.cs#L176-L181' title='Snippet source file'>snippet source</a> | <a href='#snippet-deniedRowError' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The response is a 403 with one fixed message, `The query was denied by a server policy.`, which names no source, member, row, or policy. Returning an error already discloses that something matched; naming what matched would also disclose the shape of the policy. Clients throw `ScryPermissionException` for it on the query, stream, and batch paths alike. In a batch, the 403 is one entry's result and the other entries are answered normally. The 403 is never cached, and the outcome is recorded as `Denied` rather than as a failure, because a mode that discloses existence is worth being able to count.
+
+### When it fires
+
+For the two root positions, the request fails if an *erroring* policy denies a row that the caller could still see after every *hiding* policy has run. A row already hidden by another policy is therefore never reported. The error reports what this caller lost to this policy, not rows it was never going to see.
+
+The rows checked are the ones the query requests, narrowed by the filters written before the first paging or flattening operator. So if a client filter excludes the denied row, there is nothing to report, but `Take(1)` does not exclude it. The outcome does not depend on where in the result the denied row happens to fall.
+
+A source read alongside the root (a join's inner side, a set operand, or a membership set) is read as a list, so its own `RootList` mode applies there. The inner side and the operand are narrowed by their own filters. A membership set is checked whole, since its filter is applied where the set is built.
+
+For the two navigation positions, the check is made on the relationship rather than on one query: does any row of the owner source, filtered by its own policies, reach a denied row through that navigation? A navigation is read per row, and which rows those are depends on the whole shape of the query, including filters written over the traversal itself. Narrowing by those filters would make the answer depend on the query in a way a caller could use to probe it. Checking too widely can fail a request that would have succeeded. Checking too narrowly would hide a row where the deployment asked for an error.
+
+Each check is a query of its own, run before the query itself, so a denied row is never read into a result, and a stream fails before its first byte. The query itself still applies every policy, so a row written between the two statements is at worst hidden, never returned. A [SQL preview](explorer.md) runs neither, so it denies nothing.
+
+> [!WARNING]
+> `Error` is a deliberate existence oracle: a 403 tells a caller that rows it may not see matched its query, which is exactly what hiding is there to withhold. Enable it only where a permission denial is not itself sensitive, and never on a source where the existence of a row is the secret. See [security.md](security.md).
+
+
 ## Instantiation
 
 The policy type is resolved from the request's `IServiceProvider` first, so it can take constructor dependencies:
@@ -374,11 +428,13 @@ The policy type is resolved from the request's `IServiceProvider` first, so it c
 builder.Services.AddScoped<CallerDepartmentPolicy>();
 ```
 
-If it is not registered, Scry falls back to `Activator.CreateInstance`, which requires a public parameterless constructor. If neither works the request fails:
+If it is not registered, Scry falls back to `Activator.CreateInstance`, which requires a public parameterless constructor. If neither works, `MapScry` refuses to start:
 
 ```
-Could not create policy 'CallerDepartmentPolicy'.
+Row policy 'CallerDepartmentPolicy' on 'Employee' cannot be constructed: it is not registered with the service provider and has no parameterless constructor. Register it — services.AddScoped<CallerDepartmentPolicy>() — or give it one.
 ```
+
+A host that calls `ScryProcessor` without `EnsureReady` skips that check, and every request that needs the policy fails instead.
 
 When executing through `ScryProcessor.Execute(request, db)` — the overload without a service provider — only the `Activator` path is available.
 
@@ -390,113 +446,7 @@ Policies work on entities, views, and POCO sources alike, since each is an `IQue
 
 ## Attachment policies
 
-An [`[Attachment]`](attachments.md) is the one thing a row policy cannot cover: its value is fetched by row key through a separate endpoint rather than returned by a query. It has its own check, and unlike a row policy, that check is **mandatory**: if a source exposes an attachment without one, the server refuses to start.
-
-<!-- snippet: attachmentPolicyInterface -->
-<a id='snippet-attachmentPolicyInterface'></a>
-```cs
-public interface IAttachmentPolicy<T>
-{
-    bool Authorize(ScryAttachmentContext context);
-}
-```
-<sup><a href='/src/Scry.Server/IAttachmentPolicy.cs#L15-L20' title='Snippet source file'>snippet source</a> | <a href='#snippet-attachmentPolicyInterface' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-<!-- snippet: attachmentContext -->
-<a id='snippet-attachmentContext'></a>
-```cs
-public sealed class ScryAttachmentContext(
-    IServiceProvider services,
-    DbContext db,
-    string member,
-    IReadOnlyList<object> keyValues,
-    IHeaderDictionary requestHeaders,
-    IHeaderDictionary responseHeaders)
-{
-    /// <summary>Context for a processor hosted outside the HTTP endpoint, which has no headers.</summary>
-    public ScryAttachmentContext(IServiceProvider services, DbContext db, string member, IReadOnlyList<object> keyValues) :
-        this(services, db, member, keyValues, new HeaderDictionary(), new HeaderDictionary())
-    {
-    }
-
-    /// <summary>The request-scoped service provider (e.g. for the current user/tenant).</summary>
-    public IServiceProvider Services { get; } = services;
-
-    /// <summary>The active <see cref="DbContext"/>.</summary>
-    public DbContext Db { get; } = db;
-
-    /// <summary>The attachment member being fetched, as the schema names it.</summary>
-    public string Member { get; } = member;
-
-    /// <summary>
-    /// The primary key of the row the value hangs off, parsed into the key members' own CLR types and
-    /// ordered by member name — the order the schema derives, not the order EF declares.
-    /// </summary>
-    /// <remarks>
-    /// The row has not been read at this point, and may not exist: these are the key a caller asked
-    /// for, not one taken from a row. Authorizing on them alone is the fast path; a decision needing
-    /// the row itself can read it through <see cref="Db"/>.
-    /// </remarks>
-    public IReadOnlyList<object> KeyValues { get; } = keyValues;
-
-    /// <summary>
-    /// The headers the caller sent. Client-supplied and therefore untrusted — hint data, never an
-    /// authorization input.
-    /// </summary>
-    public IHeaderDictionary RequestHeaders { get; } = requestHeaders;
-
-    /// <summary>The headers of the response being built. Writes here reach the client.</summary>
-    public IHeaderDictionary ResponseHeaders { get; } = responseHeaders;
-
-    /// <summary>
-    /// What this row's bytes will be served as. Starts as what <c>[Attachment(ContentType = ...)]</c>
-    /// declared — null where it declared nothing, which is served as
-    /// <see cref="AttachmentMedia.Default"/> — and assigning here overrides it for this fetch alone.
-    /// </summary>
-    /// <remarks>
-    /// The hook for a column holding more than one kind of thing, where the type belongs to the row
-    /// rather than to the member: read it off a sibling column through <see cref="Db"/>, keyed by
-    /// <see cref="KeyValues"/>. Ignored when the fetch does not reach a 200 — a refused, missing, or
-    /// null value carries no body to label.
-    /// </remarks>
-    public string? ContentType { get; set; }
-}
-```
-<sup><a href='/src/Scry.Server/ScryAttachmentContext.cs#L7-L64' title='Snippet source file'>snippet source</a> | <a href='#snippet-attachmentContext' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-<!-- snippet: attachmentPolicy -->
-<a id='snippet-attachmentPolicy'></a>
-```cs
-public sealed class UnsealedContractsPolicy :
-    IAttachmentPolicy<Contract>
-{
-    /// <summary>The seeded row this refuses, so a denial is exercised without needing a header.</summary>
-    public const int SealedId = 3;
-
-    public bool Authorize(ScryAttachmentContext context) =>
-        context.KeyValues is not [SealedId];
-}
-```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1138-L1148' title='Snippet source file'>snippet source</a> | <a href='#snippet-attachmentPolicy' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-An attachment policy is attached with `[AttachmentWith<TPolicy>]` or `ScryOptions.AddAttachmentPolicy<TEntity, TPolicy>()`. It is inherited down the base chain exactly as a row policy is, so a subclass cannot drop the check its base carries.
-
-It differs from a row policy in three ways:
-
-| | Row policy | Attachment policy |
-| --- | --- | --- |
-| Shape | Narrows an `IQueryable<T>` | Returns yes or no |
-| How many apply | Every one in the chain, all narrowing | Exactly one: the nearest declaration |
-| Optional | Yes | No |
-
-Only one applies, rather than a chain, because the check is a decision, not a filter. Composing several would only raise the question of what a disagreement means.
-
-**Both still apply.** The fetch looks up its row through the policy-filtered source, so an attachment cannot be fetched from a row that a query could not have returned. The attachment check narrows what is already authorized, as a client filter does. A refusal by either returns the same `404` as a row that does not exist; see [Security](attachments.md#security).
-
-The check runs **before the database is touched**, so an unauthorized caller learns nothing, not even how long a lookup took. `KeyValues` holds the requested key, parsed into the key members' own types. It is a key, not a row, because the row has not been read and may not exist. A decision that needs the row itself can read it through `Db`.
+An [`[Attachment]`](attachments.md) is the one thing a row policy cannot cover: its value is fetched by row key through a separate endpoint rather than returned by a query. It has its own check, `IAttachmentPolicy<T>`, which is mandatory: a source that exposes an attachment without one refuses to start. Both apply to a fetch, since the row is looked up through the source's row policies. [The policy](attachments.md#the-policy) covers writing and attaching one, and how it differs from a row policy.
 
 
 ## When the decision is too expensive for SQL
@@ -541,56 +491,22 @@ Register it with the column that shows a row has changed:
 <!-- snippet: addCachedPolicy -->
 <a id='snippet-addCachedPolicy'></a>
 ```cs
-// A row policy whose decision is too slow to run per row in SQL, so it runs in C# and
-// the server remembers what it answered. Revision is what tells it a row has changed
-// and needs deciding again — see /docs/policies.md and the /permissions page.
+// A row policy too slow to run per row in SQL: it runs in C#, and the server remembers
+// what it answered. Revision tells it which rows changed and need deciding again.
 _.AddCachedPolicy<Order, long, RegionAccessPolicy>(_ => _.Revision);
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L73-L78' title='Snippet source file'>snippet source</a> | <a href='#snippet-addCachedPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L73-L77' title='Snippet source file'>snippet source</a> | <a href='#snippet-addCachedPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Underneath, the adapter is an ordinary `IReturnablePolicy<T>`, so everything on this page still applies. It applies at the root, at a join's inner side, at a narrowing, at a membership test and at a traversal. It narrows alongside any other policy on the chain, and it takes the same `DeniedRowHandling`.
+Underneath, a cached policy is applied as an ordinary `IReturnablePolicy<T>`, so everything on this page still applies. It applies at the root, at a join's inner side, at a narrowing, at a membership test and at a traversal. It narrows alongside any other policy on the chain, and it takes the same `DeniedRowHandling`.
 
 ### Keeping it current
 
 A cache that decided too often would not be a cache; one that decided too rarely would return a row nobody had ruled on. Three things keep it current:
 
-- **A new or changed row is decided on its first read.** Each scope records its watermark, the highest version it has decided so far, and the rows above the watermark are the ones still waiting for a decision. So an insert by any writer, including one that never went through this server, is correct the first time it is read, and no query has to rescan the table to make sure. **Index the version column**: every refresh runs one `WHERE version > @watermark` against it. A writer can take a version and commit after another writer's higher version has already been read. So the watermark does not move past a version until `options.CachedPolicySettle` (thirty seconds by default) after that version was first read. Until then, the rows above it are read again on each refresh, but decided again only if their version changed. A row committed late within that window is still decided on its first read. Set the window longer than the longest transaction that writes the version column.
-- **No column can see a grant change**, so the host has to report it. `InvalidateRows` re-decides those rows for every caller; `InvalidateScope` forgets everything decided for one caller. Both take effect on the next read. That lag is what the cache accepts in exchange for the cost it avoids.
+- **A new or changed row is decided on its first read.** Each scope records a watermark, the highest version it has decided up to, and the rows above it are the ones still waiting for a decision. So a row inserted or changed by any writer, including one that never went through this server, is decided the first time it is read, and no query rescans the table. **Index the version column**: every refresh runs one `WHERE version > @watermark` against it.
+- **A grant change has to be reported**, since no column can see it. `InvalidateRows<T>(keys)` re-decides those rows in every scope, and `InvalidateScope<T>(scopeKey)` forgets everything decided for one scope. Either takes effect on the next read, while a query already running keeps the answers it started with; that lag is what the cache accepts in exchange for the cost it avoids. Either also runs again every [live query](live-queries.md) that reads the entity.
 - **`Prime` decides rows before anyone reads them.** Call it right after writing the rows, so the work does not fall on whoever queries next.
-
-Invalidation is the one of the three that a host has to remember, because nothing else can detect the change. This is the sample's endpoint for it:
-
-<!-- snippet: invalidateCachedPolicy -->
-<a id='snippet-invalidateCachedPolicy'></a>
-```cs
-// A grant moved. Nothing about any order changed, so no version column could notice and no
-// query would ever decide those rows again — the cache has to be told, and telling it is part
-// of the authorization path rather than a cache optimization.
-app.MapPost(
-    "/api/grants/{region}",
-    (string region, bool allowed, RegionGrants grants, ScryPolicyCache cache) =>
-    {
-        grants.Set("sample", region, allowed);
-        cache.InvalidateScope<Order>("sample");
-        return Results.NoContent();
-    });
-```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L171-L183' title='Snippet source file'>snippet source</a> | <a href='#snippet-invalidateCachedPolicy' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-To prime, call `cache.Prime(scopeKey, rows, context)` alongside the write that produced the rows. `AddScry` registers `ScryPolicyCache` as a singleton, and it is also available as `ScryProcessor.PolicyCache`.
-
-> [!WARNING]
-> **Invalidating the policy is not enough if [conditional requests](caching.md) are on.** `QueryFreshness` watches the *database*, and the authorization data behind a cached policy usually lives somewhere else. A grant that changes outside the database does not change the freshness token, so a caller holding an `ETag` gets a `304` and keeps showing rows it no longer has access to. The query never runs, so the invalidation never reaches it.
->
-> So everything a decision depends on has to be in `CacheScope`, the part of the ETag the host controls. The sample includes a version stamp in it that changes whenever a grant changes:
->
-> ```cs
-> _.CacheScope = _ => $"sample-{_.RequestServices.GetRequiredService<RegionGrants>().Version}";
-> ```
->
-> This is the rule caching.md already states: *anything a response varies by must be in the scope*. A cached policy is where the rule is easiest to miss, because what the response varies by is deliberately kept out of the database.
 
 The first of the three needs no call. The sample changes a row's version, and the next query decides that row and no other:
 
@@ -610,17 +526,52 @@ app.MapPost(
             return Results.NotFound();
         }
 
-        // Named explicitly: Scry's async terminals and EF's are both in scope here, and they are
-        // not the same method — this one has to run against the database.
-        order.Revision = await EntityFrameworkQueryableExtensions.MaxAsync(data.Orders, _ => _.Revision) + 1;
+        order.Revision = await data.Orders.MaxAsync(_ => _.Revision) + 1;
         await data.SaveChangesAsync();
         return Results.NoContent();
     });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L185-L205' title='Snippet source file'>snippet source</a> | <a href='#snippet-cachedPolicyReadThrough' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L189-L207' title='Snippet source file'>snippet source</a> | <a href='#snippet-cachedPolicyReadThrough' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`InvalidateRows<T>(keys)` is the narrower form of invalidation: it re-decides those rows in every scope, rather than emptying one scope entirely.
+The watermark waits before it moves. A writer can take a version and commit after another writer's higher version has already been read, and a watermark moved straight past it would never decide the late row. So the watermark passes a version only `options.CachedPolicySettle` (thirty seconds by default) after a refresh first read it. Until then, the rows above the watermark are read again on each refresh, and decided again only where their version changed. Set the window longer than the longest transaction that writes the version column.
+
+Invalidation is the one of the three that a host has to remember, because nothing else can detect the change. This is the sample's endpoint for it:
+
+<!-- snippet: invalidateCachedPolicy -->
+<a id='snippet-invalidateCachedPolicy'></a>
+```cs
+// A grant moved. Nothing about any order changed, so no version column could notice and no
+// query would ever decide those rows again — the cache has to be told, and telling it is part
+// of the authorization path rather than a cache optimization.
+app.MapPost(
+    "/api/grants/{region}",
+    (string region, bool allowed, RegionGrants grants, ScryPolicyCache cache) =>
+    {
+        grants.Set("sample", region, allowed);
+        cache.InvalidateScope<Order>("sample");
+        return Results.NoContent();
+    });
+```
+<sup><a href='/samples/Sample.WebServer/Program.cs#L175-L187' title='Snippet source file'>snippet source</a> | <a href='#snippet-invalidateCachedPolicy' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+`InvalidateRows<T>(keys)` is the narrower form, for a grant on particular rows. Each key has to be of the key member's own type (an `int` key is not matched by a `long`), and a call with one that is not throws an `ArgumentException` before anything is forgotten.
+
+> [!WARNING]
+> **Invalidating the policy is not enough if [conditional requests](caching.md) are on.** `QueryFreshness` watches the *database*, and the authorization data behind a cached policy usually lives somewhere else. A grant that changes outside the database does not change the freshness token, so a caller holding an `ETag` gets a `304` and keeps showing rows it no longer has access to. The query never runs, so the invalidation never reaches it.
+>
+> So everything a decision depends on has to be in `CacheScope`, the part of the ETag the host controls. The sample includes a version stamp in it that changes whenever a grant changes:
+>
+> ```cs
+> _.CacheScope = _ => $"sample-{_.RequestServices.GetRequiredService<RegionGrants>().Version}";
+> ```
+>
+> This is the rule [caching.md](caching.md#when-cachescope-is-required) already states: *anything a response varies by must be in the scope*. A cached policy is where the rule is easiest to miss, because what the response varies by is deliberately kept out of the database.
+
+To prime, call `cache.Prime(scopeKey, rows, context)` alongside the write that produced the rows. `AddScry` registers `ScryPolicyCache` as a singleton, and it is also available as `ScryProcessor.PolicyCache`.
+
+Each primed row is remembered as decided at its version, so the next query decides it again only if it has changed since. That memory is per server. On a server that did not prime the row, the next query decides it as it would any new row.
 
 ### The scope key
 
@@ -630,22 +581,24 @@ Decisions are cached per scope and shared by every request with the same scope k
 
 A cold scope decides every row once. Deciding is serialized per scope, so a burst of requests pays the cost once rather than once per request. That cost grows with the size of the table, and it is paid **per scope key**. With a per-user scope, every caller the store has not seen reads and decides the whole table on their first query, so a thousand new callers pay it a thousand times. After that, every allowed key is sent to the database with each query, bound as a single parameter rather than written into the SQL. That suits an allow-list that is bounded per caller, not one that grows with the table.
 
-Two options bound the two costs. `options.MaxCachedPolicyRows` bounds the work: with it set, a refresh counts the undecided rows before reading them, and a scope over the limit is refused after the count, without reading the rows. `options.MaxCachedPolicyKeys` bounds the result, so an allow-list that has quietly grown without bound produces an error message rather than a slow query. Neither is set by default.
+Two options bound the two costs. `options.MaxCachedPolicyRows` bounds the work: with it set, a refresh counts the undecided rows before reading them, and a scope over the limit is refused after the count, without reading the rows. `options.MaxCachedPolicyKeys` bounds the result, so an allow-list that has quietly grown without bound fails the query rather than slowing it. Either refusal reaches the caller as the ordinary `500` with its fixed message; the message naming the policy and the count goes to the [audit trail](observability.md#the-audit-hook) and the query's activity. Neither is set by default.
 
 Rows are decided over the raw set, not through the source's other policies. A decision is shared between callers, so if one caller's view narrowed the rows being decided, that view would be built into a decision that other callers then read. The other policies still apply to the query itself, where they belong.
 
+The type needs a single-member primary key, derived the way an [attachment's](attachments.md#how-the-key-is-derived) key is and checked against the real key at startup. A POCO source or a keyless view has no key to file decisions under, so it is refused. The version column does not have to be exposed to clients: mark it `[QueryIgnore]` and it stays on the server.
+
+One policy type serves one entity. Its decisions are filed under the type's name, so registering it against two entities, which the contravariant interface allows, is refused at startup. Otherwise one entity's allowed keys and watermark would stand in for the other's. To use a policy written against a base on two of its entities, write a subclass per entity (`sealed class VehicleAssetPolicy : AssetPolicy`) and register each against its own entity.
+
 By default, decisions are kept in `MemoryCachedPolicyStore`: in this process, for as long as it runs. Each server warms its own cache, and a restart decides every row again. Where that costs too much, implement `ICachedPolicyStore` and set `options.CachedPolicyStore`.
+
+### Writing a store
 
 A custom store has one rule to follow beyond atomicity. Deciding can take long enough for the host to invalidate something in the meantime. So a scope carries a `Generation` that changes on every invalidation, and each round of deciding hands back the generation it read when it started. An update against an older generation comes from a round the host has overtaken:
 
 - If the scope was forgotten since, the decisions describe rows the host said to forget, and the whole update is dropped.
 - If rows were invalidated since, the decisions stand but resolve nothing pending, because the keys the host marked pending again are among the ones the round claims to have decided.
 
-`Cleared` tells the two cases apart. It is the generation at which the scope was last forgotten. `InvalidateScope` writes it in the same step that empties the scope, and every later update and invalidation carries it unchanged. A store drops a round whose generation is below `Cleared`, whatever else the host has changed in the scope since. The adapter also reads `Cleared`, and drops what it cached of the scope from before the scope was forgotten. It then decides again, so the answer a query gets already reflects any invalidation the host made while the query ran. The shipped store does exactly this, and `MemoryCachedPolicyStoreTests` covers each case.
-
-The type needs a single-member primary key, derived the way an [attachment's](attachments.md) key is and checked against the real key at startup. A POCO source or a keyless view has no key to file decisions under, so it is refused. The version column does not have to be exposed to clients: mark it `[QueryIgnore]` and it stays on the server.
-
-One policy type serves one entity. Its decisions are filed under the type's name, so registering it against two entities, which the contravariant interface allows, is refused at startup. Otherwise one entity's allowed keys and watermark would stand in for the other's. To use a policy written against a base on two of its entities, write a subclass per entity (`sealed class VehicleAssetPolicy : AssetPolicy`) and register each against its own entity.
+`Cleared` tells the two cases apart. It is the generation at which the scope was last forgotten. `InvalidateScope` writes it in the same step that empties the scope, and every later update and invalidation carries it unchanged. A store drops a round whose generation is below `Cleared`, whatever else the host has changed in the scope since. The server also reads `Cleared`, and drops what it remembered of the scope from before the scope was forgotten. It then decides again, so the answer a query gets already reflects any invalidation the host made while the query ran. The shipped store does exactly this, and `MemoryCachedPolicyStoreTests` covers each case.
 
 
 ## What a policy is not

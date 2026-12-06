@@ -218,4 +218,21 @@ public class ExplorerPageTests
             await Assert.That(built.Count(_ => _ == "/forwarded19")).IsEqualTo(2);
         }
     }
+
+    /// <summary>
+    /// The query endpoint the page is handed follows the same prefix: the page resolves a path from
+    /// the root against its origin, so a host reached under <c>/app</c> has to hand it
+    /// <c>/app/api/query</c>. An endpoint on another origin, and one relative to the page, already
+    /// say where they are.
+    /// </summary>
+    [Test]
+    [Arguments("/api/query", null, "/api/query")]
+    [Arguments("/api/query", "", "/api/query")]
+    [Arguments("/api/query", "/app", "/app/api/query")]
+    [Arguments("/api/query", "/app/", "/app/api/query")]
+    [Arguments("https://api.example.com/query", "/app", "https://api.example.com/query")]
+    [Arguments("//api.example.com/query", "/app", "//api.example.com/query")]
+    [Arguments("api/query", "/app", "api/query")]
+    public async Task TheQueryEndpointIsWrittenUnderThePrefix(string endpoint, string? pathBase, string expected) =>
+        await Assert.That(ScryExplorerExtensions.QueryEndpointUnder(endpoint, pathBase)).IsEqualTo(expected);
 }

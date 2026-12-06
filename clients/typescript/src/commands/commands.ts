@@ -10,7 +10,7 @@ import { CommandRequest, CommandStatus as ReceiptStatus, type CommandError } fro
 import type { CommandInfo } from "../runtime/schema.ts";
 import type * as scry from "../runtime/types.ts";
 import { camelCase } from "../runtime/naming.ts";
-import { ScryNotServedError, ScryPermissionError, ScryRequestError, ScryWireError } from "../errors.ts";
+import { ScryNotServedError, ScryPermissionError, ScryRequestError, ScryStaleClientError, ScryWireError } from "../errors.ts";
 import { serializeCommand } from "../request/json.ts";
 import { parseJson, type Json } from "../response/json.ts";
 import { Decoder, valuePlan, type Plan, type PlanMember } from "../response/decode.ts";
@@ -140,9 +140,10 @@ export interface CommandsOptions {
 
 export interface SendOptions {
   /**
-   * Stops waiting. Before the server has answered it also abandons the request, so the command may or
-   * may not have been accepted; after that it never stops the command, which goes on being followed
-   * as pending work.
+   * Stops waiting, and never the command: the server runs what it accepted to its end. A command whose
+   * outcome had not arrived goes on being followed as pending work, including one the server had not
+   * yet answered at all, which ends there `Failed` if the server turns out to have refused it. Already
+   * aborted, nothing is sent.
    */
   readonly signal?: AbortSignal;
 }
@@ -184,6 +185,7 @@ interface Receipt {
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
 const closedMessage = "The commands were closed before the command's outcome arrived.";
+const unansweredMessage = "The command's connection ended before the server answered it, so whether it was accepted is unknown.";
 
 export class ScryCommands<C> {
   /** Sends a command, answering with its outcome, or as pending where the server is still handling it. */
@@ -352,25 +354,32 @@ export class ScryCommands<C> {
     const started = Date.now();
     const sent = new Date();
 
-    // Until the server has answered, the caller's signal is the command's too: nothing has been accepted
-    // that abandoning the request would leave running. After that it stops only the waiting.
+    // The caller's signal stops the waiting, never the request: the server accepts a command before it
+    // answers and runs what it accepted to its end, so abandoning the request would stop only the hearing
+    // of what became of it. Closing the commands ends every connection.
     const reading = new AbortController();
     const close = () => reading.abort();
     this.#closing.signal.addEventListener("abort", close, { once: true });
-    const abandon = () => reading.abort(signal?.reason);
-    signal?.addEventListener("abort", abandon, { once: true });
 
     let receipts: AsyncIterator<Answer> | undefined;
+    let answering: Promise<Receipt> | undefined;
     let first: Receipt;
     try {
       receipts = transport.command(json, reading.signal)[Symbol.asyncIterator]();
-      const next = await nextOf(receipts, reading.signal);
-      if (next.done === true) {
-        throw new ScryWireError("The command's connection ended before the server answered it, so whether it was accepted is unknown.");
+      answering = this.#firstAnswer(receipts, reading.signal);
+      first = await untilAborted(answering, signal);
+    } catch (error) {
+      if (answering !== undefined &&
+          signal?.aborted === true) {
+        // The caller stopped waiting before the server answered: the answer is still read, and the
+        // command followed where anyone can see, as one stopped after it is.
+        const follower = this.#answered(request, receipts!, answering, reading, close);
+        this.#following.add(follower);
+        void follower.then(() => this.#following.delete(follower));
+        this.#list(request, sent, follower);
+        throw signal.reason;
       }
 
-      first = this.#receipt(next.value);
-    } catch (error) {
       reading.abort();
       done(receipts);
       this.#closing.signal.removeEventListener("abort", close);
@@ -397,8 +406,6 @@ export class ScryCommands<C> {
 
       signal?.throwIfAborted();
       throw error;
-    } finally {
-      signal?.removeEventListener("abort", abandon);
     }
 
     if (first.status !== "Pending") {
@@ -432,6 +439,65 @@ export class ScryCommands<C> {
 
     this.#list(request, sent, follower);
     return { command: info.name, id: request.id, status: "Pending", completion: follower };
+  }
+
+  // The server's first answer: a refusal, the outcome where the command finished within the server's
+  // window, or pending.
+  async #firstAnswer(receipts: AsyncIterator<Answer>, signal: AbortSignal): Promise<Receipt> {
+    const next = await nextOf(receipts, signal);
+    if (next.done === true) {
+      throw new ScryWireError(unansweredMessage);
+    }
+
+    return this.#receipt(next.value);
+  }
+
+  /**
+   * What became of a command whose sender stopped waiting before the server answered: the first
+   * answer, and then whatever follows it, as a pending command's. Never rejects, as `#follow` does not.
+   */
+  async #answered(request: Request, receipts: AsyncIterator<Answer>, answering: Promise<Receipt>, reading: AbortController, close: () => void): Promise<FinalOutcome<unknown>> {
+    let first: Receipt;
+    try {
+      first = await answering;
+    } catch (error) {
+      const closed = reading.signal.aborted;
+      reading.abort();
+      done(receipts);
+      this.#closing.signal.removeEventListener("abort", close);
+      return this.#unanswered(request, error, closed);
+    }
+
+    if (first.status !== "Pending") {
+      done(receipts);
+      reading.abort();
+      this.#closing.signal.removeEventListener("abort", close);
+      return this.#finished(request, first);
+    }
+
+    return this.#follow(request, receipts, reading, close);
+  }
+
+  // A first answer that did not come for a sender who had stopped waiting for it. A refusal means the
+  // command was never accepted, and is an outcome to show, since nobody was there to be thrown it.
+  // Anything else leaves it unknown whether the server accepted the command.
+  #unanswered(request: Request, error: unknown, closed: boolean): FinalOutcome<unknown> {
+    if (closed) {
+      return final(request, { status: "Unknown", error: closedMessage });
+    }
+
+    if (!wasRefused(error)) {
+      return final(request, { status: "Unknown", error: unansweredMessage });
+    }
+
+    // What this caller may do, or what every command reads as, has moved since it was last read.
+    if (error instanceof ScryPermissionError ||
+        (error instanceof ScryRequestError && error.code === "ReadOnly")) {
+      void this.#readCapabilities(undefined).catch(() => {});
+    }
+
+    const errors = error instanceof ScryRequestError ? outcomeErrors(request.info, error.errors) : [];
+    return final(request, { status: "Failed", error: (error as Error).message, errors });
   }
 
   /**
@@ -742,19 +808,42 @@ function nextOf<T>(receipts: AsyncIterator<T>, signal: AbortSignal): Promise<Ite
     return Promise.reject(signal.reason);
   }
 
+  return untilAborted(receipts.next(), signal);
+}
+
+// What the promise settles with, or the signal's reason once it aborts. The promise goes on, and its
+// failure is handled here, so one nobody waits for any longer is not an unhandled rejection.
+function untilAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (signal === undefined) {
+    return promise;
+  }
+
   return new Promise((resolve, reject) => {
     const aborted = () => reject(signal.reason);
     signal.addEventListener("abort", aborted, { once: true });
-    receipts.next().then(
-      next => {
+    promise.then(
+      value => {
         signal.removeEventListener("abort", aborted);
-        resolve(next);
+        resolve(value);
       },
       error => {
         signal.removeEventListener("abort", aborted);
         reject(error);
       });
   });
+}
+
+// Whether a first answer that is not a receipt is the server refusing the command, which it does only
+// before accepting it: a coded refusal, a denial, a stale client, or a server that serves no commands. A
+// failure the server could not name, or one from something in the way, says nothing.
+function wasRefused(error: unknown): boolean {
+  if (error instanceof ScryRequestError) {
+    return error.code !== "ExecutionFailed" &&
+           error.code !== "Unknown";
+  }
+
+  return error instanceof ScryStaleClientError ||
+         error instanceof ScryNotServedError;
 }
 
 // Ends a connection's receipts. Awaited nowhere: a generator still waiting inside its transport

@@ -1589,11 +1589,15 @@
       "name": "Priority",
       "values": [
         "Low",
-        "High"
+        "High",
+        "Critical",
+        "Urgent"
       ],
       "constants": [
         "0",
-        "1"
+        "1",
+        "-1",
+        "-1"
       ],
       "underlying": "int"
     },

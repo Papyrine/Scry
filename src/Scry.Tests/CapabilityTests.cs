@@ -27,7 +27,7 @@ public class CapabilityTests
     static ScryProcessor replaced = ScryProcessor.Create<TestContext>(
         options =>
         {
-            options.AddPocoSource<Holiday>(_ => Holiday.Seed());
+            options.AddPocoSource(Holiday.Seed());
             options.AddCapabilityPolicy<Pin, NoPinning>();
         });
     // end-snippet

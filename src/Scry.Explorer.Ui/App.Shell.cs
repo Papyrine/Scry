@@ -137,8 +137,8 @@ public partial class App
 
     async Task LoadActiveTab()
     {
-        // Each tab keeps its own output: switching to one shows what it last produced, not what the
-        // tab being left produced.
+        // A tab keeps no output of its own: switching clears what the tab being left produced, so it
+        // is never shown under another tab's query.
         ClearOutput();
         if (editorReady)
         {
@@ -412,7 +412,7 @@ public partial class App
         storage.RawRemove(HistoryStore.LegacyKey);
         history.Load(null);
 
-        tabs.Reset(Sample);
+        tabs.Reset(opening);
         pluginPane.Reset();
         sessionPane.Reset();
         wirePane.Reset();

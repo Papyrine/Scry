@@ -360,6 +360,65 @@ public class SignalRTests
         await Assert.That(exception.Message).Contains(nameof(UnconstructablePolicy));
     }
 
+    // At its lifetime a live query's stream ends, as the held HTTP response does, and the client asks
+    // again over the same connection: a new invocation with a new scope.
+    [Test]
+    public async Task ALiveQueryEndsAtItsLifetime()
+    {
+        await using var server = await Server.Start(database, _ => _.SubscriptionLifetime = TimeSpan.FromMilliseconds(300));
+        await using var answers = server.Connection
+            .StreamAsync<string>(ScryHubProtocol.Subscribe, """{"version":1,"root":"Order","pipeline":[{"$type":"count"}]}""")
+            .GetAsyncEnumerator();
+
+        await Assert.That(await Next(answers)).IsTrue();
+        await Assert.That(await Next(answers)).IsFalse();
+    }
+
+    [Test]
+    public async Task ALiveQueryIsAskedAgainPastItsLifetime()
+    {
+        await using var server = await Server.Start(database, _ => _.SubscriptionLifetime = TimeSpan.FromMilliseconds(300));
+        await using var answers = server.Query.Order
+            .LiveCount(_ => _.Region == "HubLifetime")
+            .GetAsyncEnumerator();
+        await Assert.That(await Next(answers)).IsTrue();
+        await Assert.That(answers.Current).IsZero();
+
+        await Task.Delay(TimeSpan.FromSeconds(1));
+        await server.AddOrder("HubLifetime");
+
+        // An answer asked again for may repeat the last one, so the count is waited for rather than
+        // expected as the next answer.
+        while (answers.Current == 0)
+        {
+            await Assert.That(await Next(answers)).IsTrue();
+        }
+
+        await Assert.That(answers.Current).IsEqualTo(1);
+    }
+
+    // A hub connection is authenticated once, when it is opened. When the ticket that opened it
+    // expires, the connection is closed, so the client has to connect afresh to keep going.
+    [Test]
+    public async Task AnExpiredTicketClosesTheConnection()
+    {
+        await using var server = await Server.Start(database, configure: null, ticketExpires: DateTimeOffset.UtcNow + TimeSpan.FromSeconds(2));
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        server.Connection.Closed += _ =>
+        {
+            closed.TrySetResult();
+            return Task.CompletedTask;
+        };
+        await using var answers = server.Connection
+            .StreamAsync<string>(ScryHubProtocol.Subscribe, """{"version":1,"root":"Order","pipeline":[{"$type":"count"}]}""")
+            .GetAsyncEnumerator();
+        await Assert.That(await Next(answers)).IsTrue();
+
+        await closed.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+        await Assert.That(server.Connection.State).IsEqualTo(HubConnectionState.Disconnected);
+    }
+
     [Test]
     public async Task AuthorizationOnTheHubRefusesTheConnection() =>
         await Assert.ThrowsExactlyAsync<HttpRequestException>(
@@ -391,7 +450,8 @@ public class SignalRTests
         public static async Task<Server> Start(
             SqlDatabase<SampleContext> database,
             Action<ScryOptions>? configure = null,
-            bool refuseEveryone = false)
+            bool refuseEveryone = false,
+            DateTimeOffset? ticketExpires = null)
         {
             var builder = WebApplication.CreateBuilder();
             builder.WebHost.UseTestServer();
@@ -419,6 +479,12 @@ public class SignalRTests
                     .AddScheme<AuthenticationSchemeOptions, NobodyHandler>("Test", _ => { });
                 builder.Services.AddAuthorization();
             }
+            else if (ticketExpires is { } expires)
+            {
+                builder.Services
+                    .AddAuthentication("Test")
+                    .AddScheme<TicketOptions, TicketHandler>("Test", _ => _.Expires = expires);
+            }
 
             var app = builder.Build();
             try
@@ -431,6 +497,11 @@ public class SignalRTests
                 }
                 else
                 {
+                    if (ticketExpires is not null)
+                    {
+                        app.UseAuthentication();
+                    }
+
                     app.MapScryHub("/hub");
                 }
 
@@ -483,6 +554,34 @@ public class SignalRTests
     {
         protected override Task<AuthenticateResult> HandleAuthenticateAsync() =>
             Task.FromResult(AuthenticateResult.NoResult());
+    }
+
+    sealed class TicketOptions :
+        AuthenticationSchemeOptions
+    {
+        public DateTimeOffset Expires { get; set; }
+    }
+
+    /// <summary>
+    /// Authenticates everyone, with a ticket that expires at one fixed moment however many requests
+    /// ask: long polling authenticates every poll, and a ticket made afresh for each would never lapse.
+    /// </summary>
+    sealed class TicketHandler(
+        IOptionsMonitor<TicketOptions> options,
+        ILoggerFactory logger,
+        UrlEncoder encoder) :
+        AuthenticationHandler<TicketOptions>(options, logger, encoder)
+    {
+        protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+        {
+            var principal = new System.Security.Claims.ClaimsPrincipal(
+                new System.Security.Claims.ClaimsIdentity([new("name", "reader")], "Test", "name", "role"));
+            var properties = new AuthenticationProperties
+            {
+                ExpiresUtc = Options.Expires
+            };
+            return Task.FromResult(AuthenticateResult.Success(new(principal, properties, "Test")));
+        }
     }
 
     /// <summary>The model a client generated before DocumentKind.Sketch became Draft reads with.</summary>

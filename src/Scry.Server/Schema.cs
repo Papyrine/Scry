@@ -566,23 +566,28 @@ sealed partial class Schema
         return null;
     }
 
-    // Mirrors MetadataModelReader's PrimitiveKeyword + ScalarKeyword so introspection type displays
-    // are identical to generated code.
     // Names and values come back in the same order from both calls, so they pair positionally. The
     // value is spelled as the metadata side spells it — the underlying integer, invariant culture —
     // since the two descriptions have to hash identically. Must stay in lockstep with
-    // MetadataModelReader.CollectEnum.
-    static ScryEnumInfo DescribeEnum(Type type) =>
-        new(type.Name, Enum.GetNames(type))
-        {
-            Constants = Enum.GetValuesAsUnderlyingType(type)
+    // MetadataModelReader.CollectEnum, which reads the values in declaration order; ModelDescriber
+    // puts those in EnumOrder's order as this does.
+    static ScryEnumInfo DescribeEnum(Type type)
+    {
+        var ordered = EnumOrder.Of(
+            Enum.GetNames(type),
+            Enum.GetValuesAsUnderlyingType(type)
                 .Cast<object>()
-                .Select(_ => Convert.ToString(_, CultureInfo.InvariantCulture)!)
-                .ToList(),
+                .Select(_ => Convert.ToString(_, CultureInfo.InvariantCulture)!));
+        return new(type.Name, [.. ordered.Select(_ => _.Name)])
+        {
+            Constants = [.. ordered.Select(_ => _.Value)],
             IsFlags = type.IsDefined(typeof(FlagsAttribute), inherit: false),
             Underlying = ScalarDisplay(Enum.GetUnderlyingType(type))
         };
+    }
 
+    // Mirrors MetadataModelReader's PrimitiveKeyword + ScalarKeyword so introspection type displays
+    // are identical to generated code.
     static string ScalarDisplay(Type type) =>
         type.FullName switch
         {
@@ -691,6 +696,14 @@ sealed partial class Schema
             }
             else if (PreviousNamesOf(type).Count > 0)
             {
+                // A command and a capability do have a wire name, so the wording for any other type
+                // would send their author looking for an opt-in they already have.
+                if (type.HasAttribute<CommandAttribute>(inherit: false) ||
+                    type.HasAttribute<CapabilityAttribute>(inherit: false))
+                {
+                    throw new($"[PreviousNames] on '{type.Name}' has no effect: a command or capability is known by one name only. To rename the class and keep the name clients send, set Name in its attribute to the old name.");
+                }
+
                 throw new($"[PreviousNames] on '{type.Name}', which has no wire name: it is not an opted-in source. Put it on a [Queryable]/[QueryableView]/[QueryablePoco] type, an exposed member, or an enum value.");
             }
         }

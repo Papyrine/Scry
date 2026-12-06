@@ -3,7 +3,6 @@ namespace Scry;
 /// <summary>Wires SQL Server up as where the disclosure audit is kept.</summary>
 public static class ScrySqlServerDisclosureExtensions
 {
-    // begin-snippet: useSqlServerDisclosureAudit
     /// <summary>
     /// Turns the disclosure audit on and keeps it in SQL Server: every answer is accepted into an
     /// outbox table in <paramref name="connectionString"/>'s database before it is sent.
@@ -49,9 +48,7 @@ public static class ScrySqlServerDisclosureExtensions
             configure);
         return options;
     }
-    // end-snippet
 
-    // begin-snippet: addSqlServerDisclosureRecord
     /// <summary>
     /// Registers the record SQL Server keeps for a host that reads it and serves no queries: an admin
     /// application with the disclosure explorer on it, apart from the servers that answer. Needs no
@@ -110,7 +107,6 @@ public static class ScrySqlServerDisclosureExtensions
         services.AddScryDisclosureRecord(kept, configure);
         return services;
     }
-    // end-snippet
 }
 
 /// <summary>

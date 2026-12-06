@@ -8,7 +8,6 @@ public static class ScryDeltaExtensions
 {
     extension(ScryOptions options)
     {
-        // begin-snippet: useDeltaFreshness
         /// <summary>
         /// Answers a repeated query with <c>304 Not Modified</c> while nothing has been written, by
         /// reading <typeparamref name="TContext"/>'s own change marker through Delta's
@@ -22,17 +21,14 @@ public static class ScryDeltaExtensions
         /// changes on every request, since the marker moves for a write to anything at all.
         /// </para>
         /// <para>
-        /// On SQL Server the marker counts a commit once its log records are flushed. A commit waits for
-        /// that flush by default, so the marker has moved by the time a write returns. Under delayed
-        /// durability it does not wait: the marker trails the commit, by tens of milliseconds and
-        /// sometimes more, and inside that window a client that has just written can be told its copy is
-        /// still current. A client that needs read-after-write there sends
-        /// <c>Cache-Control: no-cache</c>, which skips the comparison and re-executes.
+        /// Under SQL Server's delayed durability the marker trails a commit, so a client that has just
+        /// written can briefly be told its copy is still current; the sharp edges in /docs/caching.md
+        /// say what a client that needs read-after-write sends.
         /// </para>
         /// <para>
-        /// Where any source carries a row or attachment policy, its rows depend on who asked, and
-        /// <see cref="ScryOptions.CacheScope"/> has to say what a cached response belongs to.
-        /// <c>MapScry</c> refuses to start otherwise.
+        /// Where a response can differ by who asked, <see cref="ScryOptions.CacheScope"/> has to say
+        /// what a cached response belongs to, and <c>MapScry</c> refuses to start otherwise. "When
+        /// CacheScope is required" in /docs/caching.md lists every such case.
         /// </para>
         /// </remarks>
         public ScryOptions UseDeltaFreshness<TContext>()
@@ -55,9 +51,7 @@ public static class ScryDeltaExtensions
 
             return options;
         }
-        // end-snippet
 
-        // begin-snippet: useDeltaChanges
         /// <summary>
         /// Runs every live query again when anything is written to <typeparamref name="TContext"/>'s
         /// database, by watching the same change marker <see cref="UseDeltaFreshness{TContext}"/> reads.
@@ -79,8 +73,8 @@ public static class ScryDeltaExtensions
         /// </para>
         /// <para>
         /// The marker is asked every <see cref="ScryOptions.ChangeProbeInterval"/>, so that is how far
-        /// behind a write this alone can be — and, on a SQL Server database with delayed durability, the
-        /// tens of milliseconds the marker itself trails a commit by.
+        /// behind a write this alone can be, plus the time the marker trails a commit under SQL Server's
+        /// delayed durability (see /docs/caching.md).
         /// </para>
         /// </remarks>
         public ScryOptions UseDeltaChanges<TContext>()
@@ -103,6 +97,5 @@ public static class ScryDeltaExtensions
 
             return options;
         }
-        // end-snippet
     }
 }

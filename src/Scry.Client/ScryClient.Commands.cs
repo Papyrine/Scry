@@ -17,6 +17,8 @@ public sealed partial class ScryClient :
     KnownCapabilities? capabilities;
     TimeSpan commandWait = TimeSpan.FromSeconds(3);
 
+    const string unanswered = "The command's connection ended before the server answered it, so whether it was accepted is unknown.";
+
     /// <summary>
     /// How long <see cref="SendCommandAsync{TCommand}"/> waits for a command's outcome before answering
     /// it as <see cref="ScryCommandStatus.Pending"/> and listing it in <see cref="PendingWork"/>. Three
@@ -255,16 +257,24 @@ public sealed partial class ScryClient :
     /// </summary>
     /// <param name="command">A generated command class, which names the command it is.</param>
     /// <param name="cancel">
-    /// Stops waiting. Before the server has answered it also abandons the request, so the command may
-    /// or may not have been accepted; after that it never stops the command, which goes on being
-    /// followed in <see cref="PendingWork"/>.
+    /// Stops waiting, and never the command: the server runs what it accepted to its end. A command
+    /// whose outcome had not arrived goes on being followed in <see cref="PendingWork"/>, including one
+    /// the server had not yet answered at all, which ends there <see cref="ScryCommandStatus.Failed"/>
+    /// if the server turns out to have refused it. Already cancelled, nothing is sent.
     /// </param>
     /// <remarks>
-    /// Throws for a command the server would not accept — malformed, denied, one too many — as a query
-    /// the server refuses does: it never ran, so sending it again is safe where the refusal was about
-    /// the moment rather than the request. A target that was gone by the time the command arrived is
-    /// not a refusal but a <see cref="ScryCommandStatus.Failed"/> outcome: a race lost to whoever
-    /// removed it.
+    /// <para>
+    /// Throws for a command the server would not accept because of the request or the caller —
+    /// malformed, denied outright, one too many, or sent by a stale client — as a query the server
+    /// refuses does: it never ran, so sending it again is safe where the refusal was about the moment
+    /// rather than the request.
+    /// </para>
+    /// <para>
+    /// A refusal a person can act on is a <see cref="ScryCommandStatus.Failed"/> outcome instead: a
+    /// target that is gone or a row the policy refuses, a read-only server, or an invalid payload, whose
+    /// problems are on <see cref="ScryCommandOutcome.Errors"/>. A connection that ends before the server
+    /// answers throws <see cref="ScryWireException"/>, and that command may or may not have been accepted.
+    /// </para>
     /// </remarks>
     public Task<ScryCommandOutcome> SendCommandAsync<TCommand>(TCommand command, Cancel cancel = default)
         where TCommand : class =>
@@ -294,6 +304,7 @@ public sealed partial class ScryClient :
                 """);
         }
 
+        cancel.ThrowIfCancellationRequested();
         var request = CommandRequest.Create(
             model.Name,
             Guid.NewGuid(),
@@ -306,11 +317,30 @@ public sealed partial class ScryClient :
         ReportCommand(request, ScryCommandActivityKind.Sent, attempt: 1);
 
         IAsyncEnumerator<CommandReceipt>? receipts = null;
+        Task<CommandReceipt>? answering = null;
         CommandReceipt first;
         try
         {
             receipts = transport(request, reading.Token).GetAsyncEnumerator(reading.Token);
-            first = await First(receipts, reading, cancel);
+            answering = First(receipts);
+            first = await answering.WaitAsync(cancel);
+        }
+        catch (OperationCanceledException)
+            when (answering is not null &&
+                  cancel.IsCancellationRequested)
+        {
+            // The caller stopped waiting before the server answered, which stops nothing at the server:
+            // it accepts a command before it answers, and runs what it accepted to its end. So the answer
+            // is still read, and the command followed where anyone can see, as one stopped after it is.
+            var answered = Answered(request, receipts!, answering, reading);
+            following[request.Id] = answered;
+            if (answered.IsCompleted)
+            {
+                following.TryRemove(request.Id, out var _);
+            }
+
+            List(request, model, command, sent, answered, context);
+            throw;
         }
         catch (Exception exception)
         {
@@ -383,18 +413,86 @@ public sealed partial class ScryClient :
         return ScryCommandOutcome.InFlight(request.Command, request.Id, pending, follower);
     }
 
-    // Until the server has answered, the caller's token is the command's too: nothing has been accepted
-    // that abandoning the request would leave running. After this it stops only the waiting.
-    static async Task<CommandReceipt> First(IAsyncEnumerator<CommandReceipt> receipts, CancelSource reading, Cancel cancel)
+    // The server's first answer: a refusal, the outcome where the command finished within the server's
+    // window, or pending. Never stopped by the caller's token, since abandoning the request would not
+    // stop a command the server has accepted, only the hearing of what became of it.
+    static async Task<CommandReceipt> First(IAsyncEnumerator<CommandReceipt> receipts)
     {
-        await using var abandoning = cancel.Register(static state => ((CancelSource) state!).Cancel(), reading);
         if (!await receipts.MoveNextAsync())
         {
-            throw new ScryWireException("The command's connection ended before the server answered it, so whether it was accepted is unknown.");
+            throw new ScryWireException(unanswered);
         }
 
         return receipts.Current;
     }
+
+    /// <summary>
+    /// What became of a command whose sender stopped waiting before the server answered: the first
+    /// answer, and then whatever follows it, as a pending command's. Never faults, as
+    /// <see cref="Follow"/> does not.
+    /// </summary>
+    async Task<ScryCommandOutcome> Answered(CommandRequest request, IAsyncEnumerator<CommandReceipt> receipts, Task<CommandReceipt> answering, CancelSource reading)
+    {
+        CommandReceipt first;
+        try
+        {
+            first = await answering.ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            await receipts.DisposeAsync().ConfigureAwait(false);
+            var disposed = reading.IsCancellationRequested;
+            reading.Dispose();
+            following.TryRemove(request.Id, out var _);
+            return Unanswered(request, exception, disposed);
+        }
+
+        RecordReceipt(first);
+        if (first.Status != CommandStatus.Pending)
+        {
+            await receipts.DisposeAsync().ConfigureAwait(false);
+            reading.Dispose();
+            following.TryRemove(request.Id, out var _);
+            return Finished(request, first, attempt: 1);
+        }
+
+        ReportCommand(request, ScryCommandActivityKind.Pending, attempt: 1, receipt: first);
+        return await Follow(request, receipts, reading).ConfigureAwait(false);
+    }
+
+    // A first answer that did not come for a sender who had stopped waiting for it. A refusal means the
+    // command was never accepted, and is an outcome to show, since nobody was there to be thrown it.
+    // Anything else leaves it unknown whether the server accepted the command.
+    ScryCommandOutcome Unanswered(CommandRequest request, Exception exception, bool disposed)
+    {
+        if (disposed)
+        {
+            return Lost(request, attempt: 1, failure: null, "The client was disposed before the command's outcome arrived.");
+        }
+
+        if (TargetGone(request, exception) is { } gone)
+        {
+            return gone;
+        }
+
+        if (!WasRefused(exception))
+        {
+            return Lost(request, attempt: 1, exception, unanswered);
+        }
+
+        Refuse(request, exception, Cancel.None);
+        return ScryCommandOutcome.Final(request.Command, request.Id, ScryCommandStatus.Failed, result: null, Shown(exception));
+    }
+
+    // Whether a first answer that is not a receipt is the server refusing the command, which it does
+    // only before accepting it. A coded refusal, a denial, a stale client, or a server that serves no
+    // commands; a failure the server could not name, or one from something in the way, says nothing.
+    static bool WasRefused(Exception exception) =>
+        exception is ScryPermissionException or ScryStaleClientException or NotSupportedException ||
+        exception is ScryRequestException
+        {
+            Code: not (ScryErrorCode.ExecutionFailed or ScryErrorCode.Unknown)
+        };
 
     ScryPendingCommand List(
         CommandRequest request,

@@ -53,8 +53,9 @@ class Program
         services
             .AddScry<SampleContext>(_ =>
             {
-                // What the model needs before any server will start: see Sample.WebServer.
-                _.AddPocoSource(_ => Holiday.Seed());
+                // What the model needs before any server will start: the POCO's rows, and a check
+                // for each attachment.
+                _.AddPocoSource(Holiday.Seed());
                 _.AddAttachmentPolicy<Department, SignedIn<Department>>();
                 _.AddAttachmentPolicy<Employee, SignedIn<Employee>>();
 
@@ -93,9 +94,9 @@ class Program
                 // using its copy again. Being told the copy still stands is a 304, and is recorded
                 // before it is said. Nothing writes to this sample's rows once it has started, so an
                 // answer stands for as long as the server does. A real host reads a change marker
-                // here, as Sample.WebServer does with Delta — and then keeps the record in a database
-                // of its own: Delta reads the database's log position, which every answer recorded
-                // beside the rows would move, so no recorded answer would ever be found unchanged.
+                // here, such as Delta's, and then keeps the record in a database of its own: Delta
+                // reads the database's log position, which every answer recorded beside the rows
+                // would move, so no recorded answer would ever be found unchanged.
                 _.QueryFreshness = (_, _) => new(started);
 
                 // Whose cache an answer belongs in: the caller's, since what is sent depends on who asks.
@@ -114,7 +115,7 @@ class Program
         app.MapScryExplorer(_ =>
         {
             _.Route = "/scry";
-            _.EnableGuard = _ => _.User.Identity?.IsAuthenticated == true;
+            _.EnableGuard = context => context.User.Identity?.IsAuthenticated == true;
         });
         // end-snippet
 

@@ -1,6 +1,15 @@
 sealed partial class Schema
 {
     /// <summary>
+    /// Every masked member, named as its owner and member, with the policy settled for it: what the
+    /// startup check confirms can be built before a query asks it.
+    /// </summary>
+    internal IEnumerable<(string Member, Type Policy)> MaskPolicies =>
+        types.Values.SelectMany(_ => _.Members.Values
+            .Where(member => member.Mask is not null)
+            .Select(member => ($"{_.ClrType.Name}.{member.Name}", member.Mask!.Value.Policy)));
+
+    /// <summary>
     /// Settles the policy behind every <c>[Masked]</c> member: the host's, from
     /// <see cref="ScryOptions.AddMaskPolicy{TEntity, TPolicy}"/>, registered against the member's type or
     /// the nearest base that has one, else the attribute's. Refuses a masked member left with none, one

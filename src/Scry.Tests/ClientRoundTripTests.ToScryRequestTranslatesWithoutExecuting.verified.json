@@ -1,0 +1,83 @@
+﻿{
+  "version": 1,
+  "root": "Employee",
+  "pipeline": [
+    {
+      "$type": "where",
+      "predicate": {
+        "$type": "binary",
+        "op": "AndAlso",
+        "left": {
+          "$type": "binary",
+          "op": "AndAlso",
+          "left": {
+            "$type": "member",
+            "path": "Active"
+          },
+          "right": {
+            "$type": "binary",
+            "op": "Equal",
+            "left": {
+              "$type": "member",
+              "path": "Status"
+            },
+            "right": {
+              "$type": "const",
+              "value": "FullTime",
+              "tag": "Enum"
+            }
+          }
+        },
+        "right": {
+          "$type": "call",
+          "function": "StringStartsWith",
+          "target": {
+            "$type": "member",
+            "path": "Name"
+          },
+          "arguments": [
+            {
+              "$type": "const",
+              "value": "A",
+              "tag": "String"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "$type": "orderBy",
+      "key": {
+        "$type": "member",
+        "path": "Name"
+      },
+      "descending": false
+    },
+    {
+      "$type": "take",
+      "count": 5
+    },
+    {
+      "$type": "select",
+      "projection": {
+        "members": [
+          "Name",
+          "Status",
+          {
+            "name": "ManagerName",
+            "value": {
+              "$type": "node",
+              "node": {
+                "$type": "member",
+                "path": [
+                  "Manager",
+                  "Name"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

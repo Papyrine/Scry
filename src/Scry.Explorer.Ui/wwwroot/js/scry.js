@@ -152,15 +152,25 @@ window.scry = {
     // Document-level shortcuts for the commands that live outside the editor, which Monaco's own
     // keybindings therefore cannot carry. Entries are {id, key, ctrl, shift, alt, meta}, matched on
     // event.key case-insensitively with an exact modifier match so Ctrl+K does not answer Ctrl+Shift+K.
+    // Option on macOS, and Ctrl+Alt where a Windows layout reads it as AltGr, change the character
+    // event.key reports (Option+S is "ß"), so a letter is also matched by its physical key when what
+    // was typed is no letter at all. A layout that types the letter elsewhere still matches by event.key.
     registerGlobalShortcuts: function (jsonArray) {
         const shortcuts = JSON.parse(jsonArray);
         if (shortcutListener) {
             document.removeEventListener('keydown', shortcutListener);
         }
 
+        const letter = /^[a-z]$/;
+        const keyMatches = (event, key) => {
+            const typed = event.key?.toLowerCase() ?? '';
+            return typed === key ||
+                (letter.test(key) && !letter.test(typed) && event.code === 'Key' + key.toUpperCase());
+        };
+
         shortcutListener = event => {
             for (const shortcut of shortcuts) {
-                if (event.key?.toLowerCase() === shortcut.key.toLowerCase() &&
+                if (keyMatches(event, shortcut.key.toLowerCase()) &&
                     event.ctrlKey === shortcut.ctrl &&
                     event.shiftKey === shortcut.shift &&
                     event.altKey === shortcut.alt &&

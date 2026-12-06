@@ -28,7 +28,14 @@ This is a C# class library with no source files of its own. It points at the mod
 <sup><a href='/samples/Sample.QueryModels/Sample.QueryModels.csproj#L7-L20' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryModelsProject' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The project's whole public surface is what the generator emits: a query model per source, the re-emitted enums, and the `ScryQuery` entry point. The generator wiring is the same as for any C# client. It is automatic with the NuGet package, and written out in the sample because the sample uses project references ([Source generator](source-generator.md#wiring)).
+The project's whole public surface is what the generator emits ([What is emitted](source-generator.md#what-is-emitted)):
+
+- a query model per source and per complex type
+- the re-emitted enums
+- the command classes, their result classes, and the `ScryCommands` facade that sends them, where the model declares commands or capabilities
+- the `ScryQuery` entry point
+
+The generator wiring is the same as for any C# client. It is automatic with the NuGet package, and written out in the sample because the sample uses project references ([Source generator](source-generator.md#wiring)).
 
 The generated types always go into the `Scry.Generated` namespace, so a consumer can reference only one such project. The sample's Blazor client generates its own copy. That is why the F# tests host the server themselves rather than referencing `Sample.WebServer`: `Sample.WebServer` includes the Blazor client, and the compiler rejects two copies of `Scry.Generated.ScryQuery` among one assembly's references as ambiguous.
 
@@ -105,7 +112,7 @@ let headcount (query: ScryQuery) =
 <sup><a href='/samples/Sample.FSharp/Queries.fs#L36-L43' title='Snippet source file'>snippet source</a> | <a href='#snippet-fsharpAnonymousRecord' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The compiler sorts an anonymous record's fields by name. When the fields are written in a different order, the compiler first binds each field to a variable, with one `let` per field in the order written, and then constructs the record from the variables. That way the fields are still evaluated in the order written. The translator inlines those bindings. A query only reads the row and computes nothing else, so replacing each read of a variable with the expression bound to it gives the same query. The same inlining covers a `let` written by hand:
+`headcount` writes its fields in a different order from the one the compiler stores them in, which is sorted by name. To keep them evaluating in the order written, the compiler binds each field to a variable first, one `let` per field, and then builds the record from the variables. The translator undoes that: wherever a variable is read, it puts the expression bound to it. The query is the same either way, because a query lambda reads the row and computes nothing else. The same inlining covers a `let` written by hand:
 
 <!-- snippet: fsharpLet -->
 <a id='snippet-fsharpLet'></a>
@@ -122,6 +129,11 @@ let namedLike (query: ScryQuery) (fragment: string) =
 ```
 <sup><a href='/samples/Sample.FSharp/Queries.fs#L57-L67' title='Snippet source file'>snippet source</a> | <a href='#snippet-fsharpLet' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
+
+Two cases are handled differently:
+
+- A `let` that reads nothing of the row, such as `let now = DateTime.UtcNow`, is evaluated once on the client and sent as a constant, as F# would evaluate it once. Inlined, it would be read afresh at each use.
+- A statement inside the lambda that is not a `let` binding is refused with a `NotSupportedException`, since a query lambda may only bind variables and read them.
 
 Values captured from the enclosing scope are evaluated on the client and sent as constants, as with C# closures. The generated models declare an optional column as `Nullable<int>` rather than `int option`, so comparisons on it use the nullable operators:
 
@@ -210,7 +222,8 @@ F# sends a [command](commands.md) the same way C# does: create the generated cla
 ```fs
 /// A command from F#: the generated class, its properties set in the constructor call, sent through
 /// the generated facade. The outcome is a Task like any other — Completed where the server decided
-/// it within its sync window, Pending with its Completion to await where it did not.
+/// it within the client's CommandWait (three seconds by default), Pending with its Completion to
+/// await where it did not.
 let rename (query: ScryQuery) (id: int) (name: string) =
     query.Commands.RenameEmployee(RenameEmployee(Id = id, Name = name))
 
@@ -224,7 +237,7 @@ let hire (query: ScryQuery) (name: string) (departmentId: int) =
         return outcome.EnsureCompleted().Value.Id
     }
 ```
-<sup><a href='/samples/Sample.FSharp/Commands.fs#L8-L24' title='Snippet source file'>snippet source</a> | <a href='#snippet-fsharpCommand' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.FSharp/Commands.fs#L8-L25' title='Snippet source file'>snippet source</a> | <a href='#snippet-fsharpCommand' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `Sample.FSharp.Tests/CommandTests.fs` sends both to the sample's own handlers, and checks that a live query receives the rename.
@@ -317,4 +330,4 @@ type ScryServer private (app: WebApplication, database: SqlDatabase<SampleContex
 <sup><a href='/samples/Sample.FSharp.Tests/ScryServer.fs#L25-L93' title='Snippet source file'>snippet source</a> | <a href='#snippet-fsharpServer' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Each query has two snapshots: the request as it would be sent, and the rows the server returns for it.
+`QueryTests.fs` snapshots the rows each query returns, and for `activeEmployees` and `headcount` the request as it would be sent too. `activeCountAsync` is checked against a fixed count. `LiveTests.fs` checks that the observable receives a rename, and that the stream ends when its token is cancelled.

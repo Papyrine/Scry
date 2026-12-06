@@ -11,30 +11,41 @@ Assumed:
 - An attacker can read the generated client code, and can see any schema the [explorer](explorer.md) exposes.
 - An attacker will try to name types and properties that were never generated for them.
 
-Sensitivity is separate from access. [`[Sensitive]`](annotations.md#sensitive) does not decide *whether* a member may be read; the allow-list and [row policies](policies.md) decide that. It decides how the value may be sent and whether the response may be kept. A caller allowed to read a member can read it whether or not the member is marked. The marking changes two things: the value never reaches an access log, and the response is never stored.
-
 Not assumed:
 
 - That the client-side type system constrains anything. It is a developer-experience feature, not a control.
 
+Sensitivity is separate from access. [`[Sensitive]`](annotations.md#sensitive) does not decide *whether* a member may be read; the allow-list and [row policies](policies.md) decide that. It decides how the value may be sent and whether the response may be kept. A caller allowed to read a member can read it whether or not the member is marked. The marking changes two things: the value never reaches an access log, and the response is never stored.
+
 
 ## Layers
 
-A request meets the layers below in this order. The allow-list is built once, at startup, and the validator checks every request against it:
+The layers below are numbered by subject, not by when they run, and a request meets several of them at more than one step. The diagram shows the order, with the layer each step belongs to. The allow-list is built once, at startup, and the validator checks every request against it. The content-type check in front of them is described with CORS and CSRF under [Left to the host](#left-to-the-host), and what happens once the status is sent under [Execution pipeline](server.md#execution-pipeline):
 
 ```mermaid
 flowchart TD
-    R["A request as JSON,<br/>in a body or a URL"] --> J{"Reads as the closed AST?<br/>layer 2"}
+    R["A request as JSON,<br/>in a body or a URL"] --> CT{"A POST body<br/>declared<br/>application/json?"}
+    CT -- No --> U["415 UnsupportedMedia"]
+    CT -- "Yes, or a GET" --> J{"Reads as the<br/>closed AST?<br/>layer 2"}
     J -- No --> W["400 WireFormat"]
-    J -- Yes --> V{"Passes the allow-list<br/>and the limits?<br/>layers 1, 3 and 6"}
+    J -- Yes --> V{"Passes the<br/>allow-list and<br/>the limits?<br/>layers 1, 3, 6"}
     V -- No --> F["400 Validation"]
-    V -- Yes --> P["Applies the row policies<br/>before any client operator<br/>layer 5"]
-    P --> B["Rebinds the client's operators<br/>onto the schema's types,<br/>with constants as parameters<br/>layer 4"]
-    B -- "A constant that does not parse" --> F
-    B -- "A denied row, where the policy says Error" --> D["403 Forbidden"]
-    B --> X{Runs the query}
-    X -- "A provider error" --> E["500 with the fixed message<br/>layer 7"]
-    X -- Rows --> OK["200 with the projected rows"]
+    V -- Yes --> L{"Carries<br/>ignoreQueryFilters?"}
+    L -- Yes --> Q{"Query-filter<br/>policy allows<br/>the caller?<br/>layer 5"}
+    Q -- No --> D["403 Forbidden"]
+    Q -- Yes --> S
+    L -- No --> S["Resolves the source,<br/>EF query filters<br/>less any lifted<br/>layer 5"]
+    S --> P["Applies the row policies,<br/>base-most first, before<br/>any client operator<br/>layer 5"]
+    P --> B["Rebinds each operator<br/>onto the model's<br/>CLR types, with constants<br/>as parameters<br/>layer 4"]
+    B -- "A constant that<br/>does not parse" --> F
+    B --> PR["Brings cached policies<br/>up to date, then probes<br/>for denied rows where<br/>a policy says Error<br/>layer 5"]
+    PR -- "A denied row" --> D
+    PR -- "A cached-policy limit" --> E["500 ExecutionFailed<br/>layer 7"]
+    PR --> X["Executes through<br/>the provider, shaping<br/>each row with the<br/>projection plan"]
+    X -- "A provider error" --> E
+    X -- "Past<br/>MaxResponseBytes<br/>layer 6" --> F
+    X -- "Any failure, once<br/>the status is sent" --> T["A stream ends with<br/>an error marker, and<br/>a spilled response<br/>is cut short"]
+    X --> OK["200 with the<br/>projected rows"]
 ```
 
 
@@ -44,9 +55,15 @@ A type is invisible unless it carries `[Queryable]`, `[QueryableView]`, `[Querya
 
 Adding an entity to the `DbContext` does not expose it. Adding a property to an exposed entity does expose it. This is the one case where the default is open, which is why the exposed surface should be reviewed whenever the model changes.
 
-**Collection navigations are the exception**: they stay invisible, even on an exposed type, until the *member itself* carries `[QueryableCollection]`. Adding one to a model therefore never widens the surface by accident. An exposed collection is **aggregable, and projectable one level deep**. A client can apply `Any`, `All`, `Count`, `Sum`, `Average`, `Min`, or `Max` to it, which runs as a correlated subquery and returns a scalar. Or it can return the collection's elements as a list in a top-level projection member, where each element is one value or one flat object of the values the element's allow-list exposes. A list cannot contain a list, a subquery or a membership test, so each projected collection costs one correlated subquery and the cost never compounds. The page size does not limit how large such a row can be. Only [`MaxResponseBytes`](server.md#response-size) does, and it is unset by default. A host accepts that trade-off when it opts the collection in. Inside the subquery, the element type's own allow-list applies, a `[QueryIgnore]`d member stays hidden, and a subquery cannot appear inside another subquery or inside a membership test against another source.
+**Collection navigations are the exception**: they stay invisible, even on an exposed type, until the *member itself* carries `[QueryableCollection]`. Adding one to a model therefore never widens the surface by accident. An exposed collection can be used in three ways:
 
-A collection whose element type carries a [row policy](policies.md) is **read through that policy**, in the same way that a reference navigation into a policied type is [rewritten](policies.md#reached-through-a-navigation) to read through it. The policy's own queryable filters the correlated subquery, so an aggregate never counts a row the policy hides, and a projected collection never returns one. A hidden row reached through a navigation reads as null. If the policy sets `CollectionNavigation = DeniedCollectionMode.Refuse`, exposing such a collection fails at startup instead. A `[QueryableComplex]` type that carries a policy is refused at startup too: it has no source of its own for a policy to filter, so the policy could never run.
+- **Aggregated.** `Any`, `All`, `Count`, `Sum`, `Average`, `Min` or `Max` runs as a correlated subquery and returns a scalar.
+- **Projected, one level deep.** A top-level projection member can return the collection's elements as a list, each element one value or one flat object of the values the element's allow-list exposes. A list cannot contain a list, a subquery or a membership test, so each projected collection costs one correlated subquery and the cost never compounds. The page size does not limit how large such a row can be. Only [`MaxResponseBytes`](server.md#response-size) does, and it is unset by default. A host accepts that trade-off when it opts the collection in.
+- **Flattened.** `SelectMany` replaces the rows with the collection's elements.
+
+Inside the subquery, the element type's own allow-list applies, and a `[QueryIgnore]`d member stays hidden. A subquery cannot appear inside another subquery, and a membership test against another source cannot appear inside a subquery or inside another membership test.
+
+A collection whose element type carries a [row policy](policies.md) is **read through that policy**, as [Row policies](#5-row-policies) describes. A `[QueryableComplex]` type that carries a policy is refused at startup: it has no source of its own for a policy to filter, so the policy could never run.
 
 A collection of **values** (an EF primitive collection, typically a JSON column) uses the same opt-in and supports the same aggregates. It differs in two ways, both because an element is a value rather than a row. Its element is read with the wire's `element` node, which the validator accepts **only** where the row being read is a scalar, so the node can never be used to name a whole entity. And it cannot be flattened, because the rows a flatten would produce have no members for the later operators to name.
 
@@ -57,296 +74,49 @@ A collection of **values** (an EF primitive collection, typically a JSON column)
 
 ### 2. A closed AST
 
-The wire format has no node for an arbitrary method call, no node for raw SQL, and no node for a type name. The full vocabulary is:
+The wire format has no node for an arbitrary method call, for raw SQL, or for a CLR type. Every part of its vocabulary is a closed set:
 
-<!-- snippet: wireOperators -->
-<a id='snippet-wireOperators'></a>
-```cs
-[JsonPolymorphic(TypeDiscriminatorPropertyName = "$type")]
-[JsonDerivedType(typeof(WhereOp), "where")]
-[JsonDerivedType(typeof(OrderByOp), "orderBy")]
-[JsonDerivedType(typeof(ThenByOp), "thenBy")]
-[JsonDerivedType(typeof(SkipOp), "skip")]
-[JsonDerivedType(typeof(TakeOp), "take")]
-[JsonDerivedType(typeof(SelectOp), "select")]
-[JsonDerivedType(typeof(SelectManyOp), "selectMany")]
-[JsonDerivedType(typeof(OfTypeOp), "ofType")]
-[JsonDerivedType(typeof(GroupByOp), "groupBy")]
-[JsonDerivedType(typeof(DistinctOp), "distinct")]
-[JsonDerivedType(typeof(ReverseOp), "reverse")]
-[JsonDerivedType(typeof(JoinOp), "join")]
-[JsonDerivedType(typeof(SetOp), "set")]
-[JsonDerivedType(typeof(CountOp), "count")]
-[JsonDerivedType(typeof(LongCountOp), "longCount")]
-[JsonDerivedType(typeof(AnyOp), "any")]
-[JsonDerivedType(typeof(AllOp), "all")]
-[JsonDerivedType(typeof(FirstOp), "first")]
-[JsonDerivedType(typeof(SingleOp), "single")]
-[JsonDerivedType(typeof(LastOp), "last")]
-[JsonDerivedType(typeof(AggregateOp), "aggregate")]
-[JsonDerivedType(typeof(PageOp), "page")]
-[JsonDerivedType(typeof(IgnoreQueryFiltersOp), "ignoreQueryFilters")]
-public closed record QueryOp;
-```
-<sup><a href='/src/Scry.Wire/Operators/QueryOp.cs#L8-L34' title='Snippet source file'>snippet source</a> | <a href='#snippet-wireOperators' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
+- **Operators.** A pipeline step is one of a fixed list of operators (`where`, `orderBy`, `select`, `join`, the terminals, and the rest), listed in [Operators](wire-format.md#operators).
+- **Expressions.** An expression is built from a fixed list of node kinds (`member`, `const`, `binary`, `call`, and the rest), listed in [Expressions](wire-format.md#expressions).
+- **Functions.** A `call` node names a value of the `KnownFunction` enum, never a method, and the validator checks the number of arguments each function takes. [`call`](wire-format.md#call) lists them.
+- **Types.** Where a request has to name a type, as `ofType` does, it carries the type's wire name, which the server resolves through the allow-list (see [layer 1](#1-default-deny-allow-list)). A request never carries a CLR type name.
 
-<!-- snippet: wireExpressions -->
-<a id='snippet-wireExpressions'></a>
-```cs
-[JsonPolymorphic(TypeDiscriminatorPropertyName = "$type")]
-[JsonDerivedType(typeof(MemberNode), "member")]
-[JsonDerivedType(typeof(ElementNode), "element")]
-[JsonDerivedType(typeof(ConstNode), "const")]
-[JsonDerivedType(typeof(BinaryNode), "binary")]
-[JsonDerivedType(typeof(UnaryNode), "unary")]
-[JsonDerivedType(typeof(CallNode), "call")]
-[JsonDerivedType(typeof(ConditionalNode), "conditional")]
-[JsonDerivedType(typeof(SubqueryNode), "subquery")]
-[JsonDerivedType(typeof(CollateNode), "collate")]
-[JsonDerivedType(typeof(InSourceNode), "inSource")]
-[JsonDerivedType(typeof(AggregateNode), "aggregate")]
-[JsonDerivedType(typeof(GroupKeyNode), "groupKey")]
-[JsonDerivedType(typeof(CompositeKeyNode), "compositeKey")]
-public closed record Node;
-```
-<sup><a href='/src/Scry.Wire/Expressions/Node.cs#L7-L23' title='Snippet source file'>snippet source</a> | <a href='#snippet-wireExpressions' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-<!-- snippet: wireFunctions -->
-<a id='snippet-wireFunctions'></a>
-```cs
-/// <summary>The closed set of functions a client may call on a value. No free-form method names.</summary>
-public enum KnownFunction
-{
-    StringContains,
-    StringStartsWith,
-    StringEndsWith,
-    StringToLower,
-    StringToUpper,
-    StringIsNullOrEmpty,
-    StringIsNullOrWhiteSpace,
-    StringLength,
-    StringTrim,
-    StringTrimStart,
-    StringTrimEnd,
-    StringSubstring,
-    StringIndexOf,
-    StringReplace,
-
-    /// <summary>
-    /// The first and last character of a string, as <c>FirstOrDefault</c> and <c>LastOrDefault</c>
-    /// spell them — a substring of one, taken at either end. The indexer that looks like it means the
-    /// same is not carried: no provider translates it, and one that reads past the end of the text
-    /// would fault where these answer with the default.
-    /// </summary>
-    StringFirst,
-    StringLast,
-    DateYear,
-    DateMonth,
-    DateDay,
-    DateHour,
-    DateMinute,
-    DateSecond,
-    DateMillisecond,
-    DateDayOfYear,
-
-    /// <summary>
-    /// The sub-millisecond parts, each within the one above it: 0-999 microseconds of the
-    /// millisecond, 0-999 nanoseconds of the microsecond. SQL Server's DATEPART counts them from the
-    /// whole second, so the server takes the remainder, exactly as EF does.
-    /// </summary>
-    DateMicrosecond,
-    DateNanosecond,
-
-    /// <summary>The count of days since 0001-01-01 (<c>DateOnly.DayNumber</c>).</summary>
-    DateDayNumber,
-
-    /// <summary>
-    /// The day of the week, numbered as <see cref="System.DayOfWeek"/> does — 0 for Sunday. The server
-    /// owns how that is expressed in SQL, since the obvious formulation is not deterministic.
-    /// </summary>
-    DateDayOfWeek,
-    DateDate,
-
-    /// <summary>
-    /// The time of day a date carries, as the <see cref="System.TimeSpan"/> since midnight. The
-    /// counterpart of <see cref="DateDate"/>, which drops the same part instead of keeping it.
-    /// </summary>
-    DateTimeOfDay,
-
-    /// <summary>
-    /// The parts of an elapsed time, each within the unit above it — the hours of the day, the
-    /// minutes of the hour, and so on down. Whole totals (<c>TotalHours</c> and its siblings) are a
-    /// division rather than a part and no provider translates them, so they are not carried.
-    /// </summary>
-    TimeSpanHours,
-    TimeSpanMinutes,
-    TimeSpanSeconds,
-    TimeSpanMilliseconds,
-    TimeSpanMicroseconds,
-    TimeSpanNanoseconds,
-
-    /// <summary>
-    /// Reading one temporal type as another: the date or the time half of a timestamp, a time read as
-    /// an elapsed time, and a date and a time composed back into one. Each is a conversion the
-    /// database performs, so the answer does not depend on the client's calendar or its clock.
-    /// </summary>
-    DateOnlyFromDateTime,
-    TimeOnlyFromDateTime,
-    TimeOnlyFromTimeSpan,
-    DateTimeFromDateAndTime,
-
-    /// <summary>
-    /// Unix time, counted from 1970-01-01 UTC (<c>DateTimeOffset.ToUnixTimeSeconds</c>). The
-    /// <c>DateTime</c> / <c>UtcDateTime</c> / <c>LocalDateTime</c> readings of an offset are not
-    /// carried alongside them: the provider has a translation only for a column whose store type is
-    /// <c>datetimeoffset</c> and refuses the expression otherwise, and the local reading would go
-    /// through <c>CURRENT_TIMEZONE_ID()</c> — the server's own zone — even where it does translate.
-    /// </summary>
-    UnixSecondsFromOffset,
-    UnixMillisecondsFromOffset,
-
-    DateAddYears,
-    DateAddMonths,
-    DateAddDays,
-    DateAddHours,
-    DateAddMinutes,
-    DateAddSeconds,
-    DateAddMilliseconds,
-    /// <summary>
-    /// Joins the target and the argument into one string, converting either if it is not one already.
-    /// C# writes this as <c>+</c>, but the operator alone does not say it: an Add of a string and a
-    /// number is a concatenation, while an Add of two numbers is arithmetic, and only the client can
-    /// tell which was written.
-    /// </summary>
-    StringConcat,
-
-    /// <summary>
-    /// The target's value as text — <c>ToString()</c> with no arguments. The formatted overload is not
-    /// part of the set: no provider translates it, and the SQL function that would express it reads
-    /// the server's language, so the same row would format differently per connection.
-    /// </summary>
-    StringFrom,
-
-    MathAbs,
-    MathCeiling,
-    MathFloor,
-    MathRound,
-    MathTruncate,
-    /// <summary>
-    /// The sign of the target: -1, 0, or 1. The server composes it from comparisons rather than from
-    /// SQL's own function, whose result takes the argument's type and so cannot be read back as the
-    /// <see cref="int"/> this returns.
-    /// </summary>
-    MathSign,
-
-    MathSqrt,
-    MathPow,
-    MathExp,
-
-    /// <summary>Natural logarithm, or — with one argument — the logarithm to that base.</summary>
-    MathLog,
-    MathLog10,
-    MathSin,
-    MathCos,
-    MathTan,
-    MathAsin,
-    MathAcos,
-    MathAtan,
-
-    /// <summary>The angle whose tangent is the target over the argument (<c>Math.Atan2(y, x)</c>).</summary>
-    MathAtan2,
-
-    /// <summary>
-    /// The greater / lesser of the target and the argument (<c>Math.Max</c> / <c>Math.Min</c>). The
-    /// server composes each from a comparison rather than using SQL's GREATEST and LEAST, which exist
-    /// only from SQL Server 2022; a null operand keeps the answer null.
-    /// </summary>
-    MathMax,
-    MathMin,
-
-    /// <summary>
-    /// Degrees to radians and back (<c>double.DegreesToRadians</c> / <c>RadiansToDegrees</c> —
-    /// statics on the floating types rather than on <c>Math</c>). Defined over double alone, so the
-    /// target is widened to reach them.
-    /// </summary>
-    MathDegreesToRadians,
-    MathRadiansToDegrees,
-
-    /// <summary>
-    /// Membership of a client-supplied set (SQL <c>IN</c>). The target is the value being tested and
-    /// every argument is a <see cref="ConstNode"/>; the server caps the number of values.
-    /// </summary>
-    In,
-
-    /// <summary>
-    /// Whether the target — a [Flags] enum member — carries the argument's bits
-    /// (<c>Enum.HasFlag</c>). A combined flag travels by name exactly as <c>Enum.ToString</c> spells
-    /// it: <c>"Parking, Gym"</c>.
-    /// </summary>
-    EnumHasFlag,
-
-    /// <summary>
-    /// Reads text as a value — <c>int.Parse</c> / <c>Convert.ToInt32</c> and their siblings; the
-    /// inverse of <see cref="StringFrom"/> — or, over a number, widens it to the named type, which
-    /// is how a cast such as <c>(double)member</c> travels. Only a widening conversion is carried: SQL's
-    /// numeric-to-numeric conversions truncate where the CLR's round, so a narrowing one would answer
-    /// differently per source. Text that does not parse faults at execution, exactly as it would in
-    /// memory.
-    /// </summary>
-    Int32From,
-    Int64From,
-    DecimalFrom,
-    DoubleFrom,
-    BooleanFrom,
-    ByteFrom,
-    Int16From,
-    SingleFrom,
-
-    /// <summary>
-    /// Three-way comparison (<c>a.CompareTo(b)</c>, <c>string.Compare(a, b)</c>): -1, 0, or 1, or
-    /// null when either operand is — a comparison against a value that is not there has no direction.
-    /// Numbers, text and dates compare; text compares under the server's collation, exactly as its
-    /// ordering does.
-    /// </summary>
-    CompareTo,
-
-    /// <summary>
-    /// Questions about a binary member's bytes, without reading them: how many there are
-    /// (<c>DATALENGTH</c>), whether a byte is among them (<c>CHARINDEX</c>), and the byte at one
-    /// position. An <c>[Attachment]</c> answers none of them — its value is the one thing no query
-    /// reads — so these reach a plain or <c>[BinaryTransfer]</c> member only. <c>Any()</c> is absent
-    /// because the provider refuses it; ask whether <see cref="BytesLength"/> is above zero, which is
-    /// the same question and does translate.
-    /// </summary>
-    BytesLength,
-    BytesContains,
-    BytesElementAt
-}
-```
-<sup><a href='/src/Scry.Wire/KnownFunction.cs#L3-L212' title='Snippet source file'>snippet source</a> | <a href='#snippet-wireFunctions' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-Unknown discriminators fail deserialization rather than being ignored, so a request that names anything outside these sets is rejected at the JSON layer.
+The JSON is read with `ScryJson.Options`, which fail closed. An unknown discriminator, an enum name the enum does not declare, a member the vocabulary does not name, a duplicated property, or a null array element fails deserialization rather than being ignored, and is a `400`. An enum sent as a number instead of its name is the one exception: the reader accepts the number, and the validator then refuses any number the enum does not declare (see [layer 3](#3-server-side-revalidation)). Either way, a request that names anything outside these sets is rejected with a `400`. [Serialization](wire-format.md#serialization) says what else the options fix.
 
 
 ### 3. Server-side revalidation
 
 The server rebuilds the allow-list at startup from the real model assembly, independently of whatever the client was generated against. `QueryValidator` then walks every incoming AST and rejects:
 
-- An unknown root source.
-- A property that is not allow-listed on the type reached so far.
-- Traversal through a non-navigation member (`Name.Length`).
-- A wire version newer than the server understands.
-- An ill-formed pipeline, such as `ThenBy` without `OrderBy`, an operator after a terminal, more than one `GroupBy` or `Select`, a `Where` after `Select`, an `OrderBy`, `Skip` or `Take` after `GroupBy`, `GroupBy` without a following `Select`, or a terminal predicate after a `Select`. A `Where` after `GroupBy` is allowed: it filters the groups, and reads only the key and aggregates. [Ordering rules](querying.md#ordering-rules) shows every legal ordering.
-- An aggregate outside a grouped `Select`, or a grouped projection referencing a non-key member.
-- An empty projection, or a projection leaf that is not a scalar.
-- Any resource limit overrun.
+- A wire version below 1, or newer than the server understands.
+- An unknown source, whether it is the root or the source a join, a set operation, a membership test or an `OfType` names.
+- An enum value (a binary operator, a function, a constant's tag, a join kind, and the rest) sent as a number the enum does not declare.
+- A property that is not allow-listed on the type reached so far, and traversal through a non-navigation member (`Name.Length`).
+- An [attachment](attachments.md) member named anywhere in a query. Its value is fetched through the attachment endpoint, never read by a query.
+- A member read as a value that is not a scalar, such as a bare navigation compared with a constant.
+- An `element` node anywhere but inside a subquery over a collection of values, and a `groupKey` node anywhere but the `Select` or `Where` that follows a `GroupBy`, or with an index past the keys.
+- An `OfType` that does not narrow to a type derived from the one being queried, and a `SelectMany` over anything but a collection of rows.
+- An ill-formed pipeline, such as a `ThenBy` anywhere but directly after an `OrderBy` or another `ThenBy`; a `Skip`, `Take`, `Last`, `Reverse` or page with no ordering before it; an operator after a terminal; more than one `GroupBy`, `Select`, `Distinct`, join or set operation; a `Where` after `Select`; an `OrderBy`, `Skip` or `Take` after `GroupBy`; `GroupBy` without a following `Select`; or a terminal predicate after a `Select` or a join. A `Where` after `GroupBy` is allowed: it filters the groups, and reads only the keys and aggregates. [Ordering rules](querying.md#ordering-rules) shows every legal ordering.
+- A group aggregate anywhere but the `Select` or `Where` that follows a `GroupBy` and the inner side of a group join, and a member that is not a key read in that `Select` or `Where`.
+- An empty projection; a projection leaf that is not a scalar, or, outside a grouped `Select`, that reads no member of the row; and a collection projected anywhere but the top level, or with an element that nests an object or another collection.
+- A projection member whose name starts with `$`, which the wire reserves for its own markers, or two whose names collide once camel-cased.
+- A subquery inside another subquery or inside what a membership test reads of its other source, and a membership test inside a subquery or inside another membership test.
+- A `Contains` set holding anything but constants, a function called with the wrong count of arguments, and a negative constant index or length for `StringSubstring` or `BytesElementAt`.
+- A case sensitivity the server has configured no collation for.
+- A `RightJoin` whose outer side carries a row policy or is narrowed before the join. EF would move that condition into the combined query's `WHERE` and quietly drop the unmatched rows, so the shape is refused rather than answered wrongly.
+- `ignoreQueryFilters` written anywhere but first in the pipeline, a side pipeline included, or sent to a server that lifts no [query filters](query-filters.md).
+- A join, set operation, subquery or aggregate whose parts do not fit together, by the rules [Operators](wire-format.md#operators) and [Expressions](wire-format.md#expressions) give for each.
+- A request over a per-query limit: pipeline length, path length, expression depth, expression nodes, correlated subqueries, projection width, `Contains` set size, or page size.
 
 Validation runs to completion **before** any expression is rebound or executed. A rejected query never reaches EF Core.
 
-The optional [schema stamp](wire-format.md#schema-stamp) on a request is **not** a security input. It is attacker-controlled like the rest of the wire. The server never consults it when deciding whether a query is allowed, and it cannot widen the allow-list or unlock a source. It is read only *after* a query has been rejected, to add a "the client looks stale" note to the error message. Forging or omitting it changes nothing about what a client may query.
+The optional [schema stamp](wire-format.md#schema-stamp) on a request is **not** a security input. It is attacker-controlled like the rest of the wire. The server never consults it when deciding whether a query is allowed, and it cannot widen the allow-list or unlock a source. Where it differs from the server's stamp, it changes three things, none of them what the query may read:
+
+- A rejection's message gains a note that the client looks stale.
+- A rejection or a `500` carries the code `StaleClient` instead of `Validation` or `ExecutionFailed`, with the exceptions [Every status](wire-format.md#every-status) lists.
+- A successful answer carries the table of [renamed enum values](wire-format.md#response), where the model has any.
+
+Forging or omitting it changes nothing about what a client may query.
 
 <!-- snippet: rejectIgnoredProperty -->
 <a id='snippet-rejectIgnoredProperty'></a>
@@ -370,9 +140,9 @@ public Task RejectsIgnoredProperty() =>
 
 CLR types come only from the schema, never from the wire. Member access is built by looking the name up in the allow-list and using the `PropertyInfo` found there, so there is no path from a wire string to a reflected member that was not already allow-listed.
 
-**Collations are the exception that proves the rule.** A collation cannot be a query parameter, because the provider writes it into the SQL text, so a request never carries one. A client only requests a [case sensitivity](querying.md#operators-1). Which collation implements it is server configuration, and a server that has configured none rejects the request. This keeps the invariant below intact: no attacker-supplied string reaches SQL except as a parameter.
+**Collations are the exception that proves the rule.** A collation cannot be a query parameter, because the provider writes it into the SQL text, so a request never carries one. A client only requests a [case sensitivity](querying.md#case-sensitivity). Which collation implements it is server configuration, and a server that has configured none rejects the request. This keeps the invariant below intact: no attacker-supplied string reaches SQL except as a parameter.
 
-Constants are the only attacker-supplied values that reach the query. Each is sent as a string plus a type tag, and is parsed into the **member's** type where it is compared, not into whatever type the tag claims.
+Constants are the only attacker-supplied values that reach the query. Each is sent as a string plus a type tag, and is parsed into the **member's** type where it is compared, not into whatever type the tag claims. An enum constant has to name a value the server's enum defines: an undefined number, or one past the enum's range, is refused like any other constant that does not parse.
 
 The parsed value is then emitted the same way a captured variable reaches a query: as a member read from a holder object. EF Core's funcletizer turns that shape into a **query parameter**, so the value is bound and never written into the statement text.
 
@@ -386,17 +156,17 @@ only narrow an already-authorized set.<!-- endInclude -->
 
 A [join](querying.md#joins) and a [membership test against another source](querying.md#membership-of-another-source) both resolve their second source the same way: that source's policy is applied **before** the two sides are combined. So a join can only narrow, and can never be used to see rows through a source whose policy hides them.
 
-A [reference navigation](policies.md#reached-through-a-navigation) into a policied type is a third route to the same rows, and it is closed the same way. The traversal is rebound to read through the target's policy, so a hidden row reads as null wherever the path appears: in a projection leaf, an ordering, a key, and above all a predicate. A predicate runs in SQL, and would otherwise reveal facts about rows a direct query could never return. Every rooted member path is rebound in one place, so this holds for all of them, not operator by operator. At startup the server translates each such traversal once, and refuses to start if a policy does not compose there.
+A [reference navigation](policies.md#reached-through-a-navigation) into a policied type is a third route to the same rows, and it is closed the same way. The traversal is rebound to read through the target's policy, so a hidden row reads as null wherever the path appears: in a projection leaf, an ordering, a key, and above all a predicate. A predicate runs in SQL, and would otherwise reveal facts about rows a direct query could never return. Every rooted member path is rebound in one place, so this holds for all of them, not operator by operator. At startup the server translates each such traversal once, and refuses to start if a policy does not compose there, unless `ProbePoliciedNavigations` is cleared; the policy still applies per request either way.
 
-A [collection navigation](annotations.md#collections) of a policied type is the fourth route, and it is closed the same way. An aggregate over the owner's collection has no source of its own for a policy to filter, so the collection is rewritten into the same policy-filtered subquery that a reference navigation uses (`DeniedCollectionMode.Hide`, the default). An aggregate over it then counts exactly what a direct query of the element source would have reached, a flatten reaches exactly those rows, and a projected collection returns exactly those rows. If the policy is set to `DeniedCollectionMode.Refuse`, exposing the collection fails at startup instead.
+A [collection navigation](annotations.md#collections) of a policied type is the fourth route, and it is closed the same way. An aggregate over the owner's collection has no source of its own for a policy to filter, so the collection is rewritten into the same policy-filtered subquery that a reference navigation uses (`DeniedCollectionMode.Hide`, the default). An aggregate over it then counts exactly what a direct query of the element source would have reached, a flatten reaches exactly those rows, and a projected collection returns exactly those rows. The policy's `CollectionNavigation` setting can choose otherwise: with `DeniedCollectionMode.Refuse`, exposing the collection fails at startup, and with `DeniedCollectionMode.Error`, a request fails where it would have skipped a denied row, as the next section describes.
 
 A flatten replaces the rows with the collection's elements. It also replaces the query's policy chain with the element's own: the element's whole chain if the element is policied and read through it, and no chain otherwise. So a narrowing after a flatten applies the derived type's policies exactly as a query rooted at the derived source would, instead of skipping as many of them as the root happened to carry.
 
-See [Row policies](policies.md).
+See [Row policies](policies.md), and [Which mechanism](policies.md#which-mechanism) for how row policies, masks, query filters, capabilities and attachment and command policies differ.
 
 #### Reporting a denial discloses that there was one
 
-By default a denied row is hidden, at every one of those positions, and hiding is the only response that discloses nothing. A policy can instead be configured to [fail the request](policies.md#what-a-denied-row-produces), separately for each position. The failure is a 403 with a fixed message that names no source, member, row, or policy.
+By default a denied row is hidden, at every one of those positions, and hiding is the only response that discloses nothing. A policy can instead be configured to [fail the request](policies.md#what-a-denied-row-produces), separately for each position (`DeniedRowMode.Error` for a root query or a reference navigation, `DeniedCollectionMode.Error` for a collection). The failure is a 403 with a fixed message that names no source, member, row, or policy.
 
 That is a **deliberate existence oracle**. A caller that receives the 403 learns that rows it may not see matched its query, which is exactly what hiding is meant to withhold. By varying the query, the caller can narrow down what those rows are. Enable it only where telling a caller that it lacks permission is not sensitive in itself, such as an internal tool or an auditable tenant, and never on a source where the existence of a row is the secret. A row that another policy already hid is never reported, so raising one policy's mode cannot expose what a different policy is hiding. The outcome is audited as `Denied`, so these disclosures can be counted.
 
@@ -410,7 +180,11 @@ An [`IAttachmentPolicy<T>`](attachments.md#security) applies the same idea to a 
 
 #### Masked members
 
-`[QueryIgnore]` decides a column for everyone. A [masked member](masking.md) is decided per caller and per row, by an `IMaskPolicy<T>` whose condition is read in the database. Where it does not hold, the member reads as null: a navigation as no row, a collection as no elements. The rewrite is made where every rooted member path is rebound, so it holds in a predicate, an ordering, a group or join key, a membership test and an aggregate, as well as in a projection leaf. A filter cannot be run once per guess to read a masked value a bit at a time, because the filter reads the masked value too. A condition the database cannot call true hides the member, so the mask fails closed, and a context that cannot ask the policy shows it nowhere. Only the model can mark a member as masked. A host can change the policy of a marked member, but it cannot mask an unmarked one, because the client is generated to expect a null only where the model marks the member. A key, an attachment and a complex member cannot be masked, and a marked member with no policy refuses to start.
+`[QueryIgnore]` decides a column for everyone. A [masked member](masking.md) is decided per caller and per row, by an `IMaskPolicy<T>` whose condition is read in the database. Where it does not hold, the member reads as null: a navigation as no row, a collection as no elements.
+
+- **Everywhere it is read.** The rewrite is made where every rooted member path is rebound, so it holds in a predicate, an ordering, a group or join key, a membership test and an aggregate, as well as in a projection leaf. A filter cannot be run once per guess to read a masked value a bit at a time, because the filter reads the masked value too.
+- **Closed when in doubt.** A condition the database cannot call true hides the member, and a context that cannot ask the policy shows it nowhere.
+- **Marked by the model alone.** A host can change the policy of a marked member, but it cannot mask an unmarked one, because the client is generated to expect a null only where the model marks the member. A key, an attachment and a complex member cannot be masked, and a marked member with no policy refuses to start.
 
 #### Query filters
 
@@ -419,171 +193,28 @@ An EF query filter is applied to every query EF composes, so it holds wherever a
 
 ### 6. Resource limits
 
-<!-- snippet: scryOptionsLimits -->
-<a id='snippet-scryOptionsLimits'></a>
-```cs
-/// <summary>Maximum number of rows a single query may request via <c>Take</c>. Default 1000.</summary>
-public int MaxPageSize { get; set; } = 1000;
-
-/// <summary>
-/// Page size applied to a paged query (<c>ToPageAsync</c>) that does not request one. Bounds an
-/// otherwise-unbounded page; the effective size is always capped by <see cref="MaxPageSize"/>. Default 100.
-/// </summary>
-public int DefaultPageSize { get; set; } = 100;
-
-/// <summary>Maximum navigation-path length allowed in a member expression. Default 4.</summary>
-public int MaxNavigationDepth { get; set; } = 4;
-
-/// <summary>
-/// Maximum number of operators in a query pipeline. The pipeline a join's inner side or a set
-/// operand carries is bounded by the same number. Default 32.
-/// </summary>
-public int MaxPipelineLength { get; set; } = 32;
-
-/// <summary>Maximum expression nesting depth in a predicate. Default 32.</summary>
-public int MaxExpressionDepth { get; set; } = 32;
-
-/// <summary>
-/// Maximum number of expression nodes one request may carry, counted across every predicate,
-/// key, selector, and projection in it — the pipeline's own, a join's or set operand's, and
-/// what a subquery or aggregate reads. Default 4096.
-/// </summary>
-/// <remarks>
-/// Depth bounds how deeply an expression nests and width how many members a projection names;
-/// neither bounds a flat chain of thousands of comparisons in one predicate, which is one
-/// statement the provider has to compile. The count is shape exactly as the pipeline length is.
-/// </remarks>
-public int MaxExpressionNodes { get; set; } = 4096;
-
-/// <summary>
-/// Maximum number of correlated subqueries one request may carry: every question about a
-/// collection and every membership test against another source, wherever it appears. Default 64.
-/// </summary>
-/// <remarks>
-/// Each is a query the database runs per row. Nesting one inside another is refused outright;
-/// this bounds how many may sit side by side.
-/// </remarks>
-public int MaxCorrelatedSubqueries { get; set; } = 64;
-
-/// <summary>
-/// Maximum number of members a projection may name, nested members included, and the same for
-/// the members a join projects. Default 256.
-/// </summary>
-/// <remarks>
-/// Every member is an expression the provider compiles and a column the query returns, so the
-/// width of a projection is work a request asks for, exactly as the length of its pipeline is. A
-/// query writing no <c>Select</c> is unaffected: its projection is the model's own members.
-/// </remarks>
-public int MaxProjectionMembers { get; set; } = 256;
-
-/// <summary>
-/// Maximum number of values a client may supply to a set-membership test (<c>Contains</c>, which
-/// becomes a SQL <c>IN</c>). Default 1000.
-/// </summary>
-public int MaxInValues { get; set; } = 1000;
-
-/// <summary>
-/// Maximum number of queries one batch request may carry. Default 20.
-/// </summary>
-/// <remarks>
-/// A batch is a single request that costs more than one query, so this is the bound that keeps it
-/// from being an amplifier: every other limit here is per query and would otherwise apply to an
-/// arbitrary number of them. A batch over the limit is rejected whole, before any entry runs. The
-/// other such request is a live query, which has bounds of its own —
-/// <see cref="MaxSubscriptions"/> and the options beside it.
-/// </remarks>
-public int MaxBatchSize { get; set; } = 20;
-
-/// <summary>
-/// Maximum number of rows a streamed query may return, or null — the default — for no limit.
-/// </summary>
-/// <remarks>
-/// Null matches <c>ToListAsync</c>, which has never been bounded either: <see cref="MaxPageSize"/>
-/// caps <c>Take</c> and a page, not an unbounded enumeration. Nor is streaming the safer of the two
-/// server-side any longer — a list that outgrows <see cref="ResponseSpillThreshold"/> is written out
-/// as it is read, so neither holds its rows. What both hold is a connection and a response open for
-/// as long as the client reads, which is the reason to offer a bound at all. A stream that
-/// reaches the limit ends with an error marker rather than a short result, so a client cannot
-/// mistake truncation for the end of the data.
-/// </remarks>
-public int? MaxStreamRows { get; set; }
-
-/// <summary>
-/// The longest encoded query this deployment wants asked as a URL. Default 4096; zero maps no GET
-/// route at all, so every query travels as a body.
-/// </summary>
-/// <remarks>
-/// <para>
-/// Unlike the limits above this one rejects nothing — it is advertised rather than enforced,
-/// because the ceiling it describes is not this server's. What actually truncates or refuses a long
-/// URL is whichever hop is strictest: 8 KB on a whole request line is the common default for a
-/// server or a proxy, and the number here is the budget a client is asked to stay inside of so it
-/// never finds out where the real edge is. A request that arrives is answered whatever its length.
-/// </para>
-/// <para>
-/// It is a deployment setting rather than something the model declares, since the ingress in front
-/// of a server is a property of where it runs — one model can be hosted behind two of them.
-/// Clients learn it from <see cref="WireFormat.UrlLimitHeader"/>, carried on every response.
-/// </para>
-/// <para>
-/// Zero is the exception, and is enforced: it says a query may never appear in a URL here, which is
-/// a statement about this deployment rather than a guess about a length. <c>MapScry</c> honours it
-/// by not mapping the GET route, so routing answers such a request with a 405 naming POST and Scry
-/// never sees it. Setting it means giving up conditional requests — see /docs/caching.md.
-/// </para>
-/// </remarks>
-public int QueryUrlLimit { get; set; } = QueryUrl.MaxLength;
-
-/// <summary>
-/// Reports a query that used at least this fraction of a limit — <c>0.8</c> for eight tenths —
-/// to every registered <see cref="IScryAuditor"/>, as
-/// <see cref="ScryAuditEntry.ApproachedLimits"/>. Rejects nothing. Null, the default, reports
-/// nothing.
-/// </summary>
-/// <remarks>
-/// <para>
-/// A limit can only be tightened once it is known how close real traffic runs to it, and a limit
-/// that does nothing but reject never says: the queries that stayed inside it are exactly the
-/// ones it leaves no trace of. Set this, watch for a while, then tighten on what came back.
-/// </para>
-/// <para>
-/// It covers <see cref="MaxPipelineLength" />, <see cref="MaxExpressionNodes" />,
-/// <see cref="MaxCorrelatedSubqueries" />, <see cref="MaxPageSize" />,
-/// <see cref="MaxNavigationDepth" />, <see cref="MaxProjectionMembers" /> and
-/// <see cref="MaxInValues" />. Two are left out. <see cref="MaxBatchSize" />, because a batch that
-/// stays inside it is audited per entry rather than as a batch, so there is no entry of its own to
-/// report it on. And <see cref="MaxExpressionDepth" />, because what the validator compares is how
-/// many times it recursed rather than how deeply the request nests — a number this could only
-/// mirror by repeating the shape of that walk, and would then misreport the day the two drifted.
-/// </para>
-/// <para>
-/// It costs one extra walk of the request, paid only where it is set, only once an auditor is
-/// registered to read the result, and only for a query that was not rejected — a refused request
-/// is never measured, so this cannot be used to make refusing cost more than it does.
-/// </para>
-/// </remarks>
-public double? LimitWatchFraction { get; set; }
-```
-<sup><a href='/src/Scry.Server/ScryOptions.cs#L9-L151' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsLimits' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-These limit the work a single request can ask for: how many rows, how deep a join chain, how long a pipeline, how deeply an expression nests, and how wide a projection is. A join's inner side and a set operand each carry a pipeline of their own, held to the same length.
+[Limits](server.md#limits) lists every limit with its default and the values it allows. They bound the work a single request can ask for: how many rows, how long a member path, how long a pipeline, how deeply an expression nests, how many nodes and correlated subqueries it carries, how many values a `Contains` set holds, and how wide a projection is. A join's inner side and a set operand each carry a pipeline of their own, held to the same length. The per-query limits are checked during validation, before anything is rebound, so a request over one is refused before it reaches the database.
 
 All but one of these are **per query**, which is why `MaxBatchSize` matters: a [batch](batching.md) is the only request that carries more than one query, so without that limit every other limit would apply to any number of queries at once. Apart from that, each entry is validated, policy-filtered, and audited exactly as if it were sent alone. Batching is a transport concern and affects nothing else on this page.
 
-Three limits come from the host rather than from Scry, and a deployment should know that it relies on them. The **size of a request body** is limited by Kestrel's `MaxRequestBodySize`, 30 MB by default, and the endpoints do not tighten it themselves. Put a `RequestSizeLimit` on the builder that `MapScry` returns, and every endpoint it mapped is held to it: the host answers an oversized request with a `413` before a handler reads a byte. A query is small (a few kilobytes is a long one), so a limit far below the default costs nothing. It also limits how much a body can carry before `MaxInValues` rejects it, which matters because an `In` list is deserialized whole before it is counted. **JSON nesting** is limited by the reader to 64 levels, its default, before `MaxExpressionDepth` could be reached; a deeper document is a malformed body and gets a `400`. And the **URL** is limited by `QueryUrlLimit` above, which the client also respects. `HostLimitTests` and `HttpRoundTripTests.ADeeplyNestedBodyIsRejected` test the first two.
+Three limits come from the host rather than from Scry, and a deployment should know that it relies on them. The **size of a request body** is limited by Kestrel's `MaxRequestBodySize`, 30 MB by default. Only the command endpoint tightens it, to `MaxCommandBytes` (64 KB by default, refused with a `413`). Put a `RequestSizeLimit` on the builder that `MapScry` returns, and every endpoint it mapped is held to it: the host refuses a body past it with a `413`, and nothing of that body is bound. A query is small (a few kilobytes is a long one), so a limit far below the default costs nothing. It also limits how much a body can carry before `MaxInValues` rejects it, which matters because an `In` list is deserialized whole before it is counted. **JSON nesting** is limited by the reader to 64 levels, its default. The reader applies it while it reads, before the validator counts `MaxExpressionDepth`, so a deeper document is a malformed body and gets a `400`. And the **URL** of a `GET` query is limited by the host's request line (Kestrel's `MaxRequestLineSize`, 8 KB by default) and by every proxy in front of it. `QueryUrlLimit` enforces nothing: it is the length the server tells clients to keep a URL under, and a client sends a longer query as a body. `HostLimitTests` and `HttpRoundTripTests.ADeeplyNestedBodyIsRejected` test the first two.
 
 [`ResponseSpillThreshold`](server.md#response-size) is deliberately not one of these limits. It decides when a response stops being held in memory, not how large a response can be. Crossing it rejects nothing, and a request that would produce a gigabyte still produces a gigabyte; the threshold only changes where those bytes are kept while they are produced. [`MaxResponseBytes`](server.md#response-size) limits how large a response can be. It is unset by default, and it is the only limit that sees the size of a value rather than the number of rows and members a query asked for.
 
-Tightening one of these limits is guesswork until it is known how close accepted traffic comes to it, because a limit that only rejects leaves no trace of the queries that stayed inside it. [`LimitWatchFraction`](observability.md#watching-the-limits) answers that question. It reports to the audit trail any query that came within a given fraction of a limit, rejects nothing, and covers seven of the nine limits ([which seven](observability.md#watching-the-limits)).
+Tightening one of these limits is guesswork until it is known how close accepted traffic comes to it, because a limit that only rejects leaves no trace of the queries that stayed inside it. [`LimitWatchFraction`](observability.md#watching-the-limits) answers that question. It reports to the audit trail any query that came within a given fraction of a limit, rejects nothing, and covers seven of the nine request-shape limits: all but `MaxBatchSize` and `MaxExpressionDepth` ([why](observability.md#watching-the-limits)).
 
 
 ### 7. Contained errors
 
-Validation and wire failures return `400` with a specific message. The message names the rejected property or rule, which discloses nothing beyond what the allow-list already implies. A type is named the way the wire names it: a source by its wire name, which is the whole point of `[Queryable(Name = ...)]`, and a complex type by the generated model's name, which introspection already publishes. A message never uses a CLR name that the allow-list chose to hide. A constant that fails to parse into its member's type is also a validation failure. Parsing happens while the expression is rebound, after validation has passed, but the request is still rejected with a message naming the value instead of being reported as a server fault. Everything else returns `500`.
+Apart from the `415` for a body not declared as JSON (see [Left to the host](#left-to-the-host)), a query that cannot be answered gets one of three statuses, and none of them discloses more than the caller could already know:
 
-The `500` message is fixed — `Query execution failed.` — and stack traces, SQL, and EF Core<!-- include: error-500-body. path: /docs/includes/error-500-body.include.md -->
-messages are never returned to the client. The only variable part is the `code`.<!-- endInclude -->
+- **`400`, for a validation or wire failure**, with a specific message. The message names the rejected property or rule, which discloses nothing beyond what the allow-list already implies. A type is named the way the wire names it: a source by its wire name, which is the whole point of `[Queryable(Name = ...)]`, and a complex type by the generated model's name, which introspection already publishes. A message never uses a CLR name that the allow-list chose to hide. A constant that fails to parse into its member's type is also a validation failure. Parsing happens while the expression is rebound, after validation has passed, but the request is still rejected with a message naming the value instead of being reported as a server fault.
+- **`403`, for a policy's refusal**: a row policy set to fail the request, or a [query-filter policy](query-filters.md). The message is fixed, and names no source, member, row or policy. A command's policy refuses with a `403` too, carrying the reason the policy chose to give.
+- **`500`, for a query that fails while it executes**, with a fixed message.
+
+The command, live-query and attachment endpoints answer some refusals with statuses of their own (`404`, `409`, `413`, `429`, `503`), and [Status codes](wire-format.md#status-codes) lists every status and `code`. The `code` names which of the endpoint's responses this is, never the member or rule involved, so it is as safe on the fixed `500` body as on a rejection.
+
+A query's `500` carries the fixed message `Query execution failed.`. Stack traces, SQL and EF Core messages are never returned to the client. The only variable part is the `code`.<!-- singleLineInclude: error-500-body. path: /docs/includes/error-500-body.include.md -->
 
 A `500` is not always the server's fault, and a client can cause one at will: a division by a constant it chose, a conversion of text that is not a number, or a read past the end of a byte array. Each is a provider error during execution, which comes after validation; validation checks shape, not arithmetic. The client gets the fixed message, and the outcome is recorded as `Failed`, with the provider's text as its `Error`. The failure is contained, but this is worth knowing where the [failure metric](observability.md) feeds an alert: a caller can push that metric up at will, as it can the rejection count.
 
@@ -633,17 +264,17 @@ A [live query](live-queries.md) is the same request, answered more than once. No
 What is new is that the server decides when to answer, so it has to be shown that this decision discloses nothing:
 
 - **An answer is compared before it is sent.** A write the caller may not see does not change the rows the caller is allowed to see, so nothing is sent. The timing of an answer therefore reveals no more than sending the query again would have.
-- **Heartbeats are sent on a fixed schedule**, from a separate task. A run that found nothing to send cannot delay one, so a late heartbeat does not signal that something the caller cannot see was written.
+- **Heartbeats keep to a fixed clock** while a live query over HTTP is idle, and the clock restarts only when an answer is sent. A run that found nothing to send happens on a task of its own and cannot delay one, so a late heartbeat does not signal that something the caller cannot see was written.
 - **Change signals name entities, never rows.** Anyone who can write to a [backplane](live-queries.md#more-than-one-server) can make live queries run again. That costs only what the throttle allows, and does nothing else.
 - **A failure after the first answer carries the message an ordinary error response would**: the full message if the client caused it, and otherwise the fixed `"Query execution failed."`.
 
-A live query relies on three things for longer than a one-off query does, and each is bounded:
+A live query relies on three things for longer than a one-off query does:
 
-- **The authorization decision.** ASP.NET Core authorizes a request once, and a live query is one request. The server ends every stream when `SubscriptionLifetime` is reached, or when the authentication ticket that opened it expires if that is sooner. The client then reconnects with a new request, which is authorized like any other.
+- **The authorization decision.** ASP.NET Core authorizes a request once, and a live query is one request. Over HTTP, the server ends every stream when `SubscriptionLifetime` is reached, or when the authentication ticket that opened it expires if that is sooner. The client then reconnects with a new request, which is authorized like any other. A [hub](live-queries.md#over-signalr-instead-of-http) ends a live query at `SubscriptionLifetime` too, but the client asks again over the same connection, which is not authenticated again. What makes a hub caller authenticate again is the ticket's expiry: `MapScryHub` closes a connection when the ticket that opened it expires.
 - **Scoped services.** A row policy resolved from the request's services lives as long as the subscription, and so does anything it has cached. A policy that loads a caller's grants once per scope sees a revoked grant at the next connection rather than the next run, unless the host signals the change: invalidating a [cached policy](policies.md) runs the live queries that read that entity again.
 - **A policy input the query does not read.** A live query runs again when something it read is written. A policy that decides by a claim, the clock, or a list it loaded in C# reads nothing the server can watch, so a change to those reaches a live query only at its next poll: within `SubscriptionPollInterval`, thirty seconds by default, or never if that is set to null.
 
-The limits are listed in [What it costs, and what bounds it](live-queries.md#what-it-costs-and-what-bounds-it). The processor enforces them, not the endpoint, so a [hub](live-queries.md#over-signalr-instead-of-http) or any other transport gets them too. Requests are sent over a hub as strings and read by `ScryJson`, for the reason given in [Hosting without the HTTP endpoint](server.md#hosting-without-the-http-endpoint): the wire format's strictness comes from its serializer options, and a hub's own serializer has none of it.
+The limits are listed in [What it costs, and what bounds it](live-queries.md#what-it-costs-and-what-bounds-it). The processor enforces them, not the endpoint, so a [hub](live-queries.md#over-signalr-instead-of-http) or any other transport gets them too. The heartbeat is the exception: the HTTP endpoint sends it on its own connections, and a hub relies on SignalR's keep-alive. Requests are sent over a hub as strings and read by `ScryJson`, for the reason given in [Hosting without the HTTP endpoint](server.md#hosting-without-the-http-endpoint): the wire format's strictness comes from its serializer options, and a hub's own serializer has none of it.
 
 
 ## Commands
@@ -659,10 +290,10 @@ A [command](commands.md) is a write. It is held to the same rules as a query, pl
 - **Capabilities are advisory.** The facade's `Can*` and each row's `Can*` member decide what a screen enables. The server decides again on every command, whatever the screen showed. A [capability](capabilities.md) that is not a command enforces nothing at all: whatever it allows is checked where it happens. Its reasons are held to a command's rules, and its row members are computed after the target's row policies.
 - **Off by default.** With `MaxPendingCommands` at zero, no command route is mapped and every command's `Can*` member reads `false`. A capability that is not a command is still decided, and `…/capabilities` stays mapped for it. A server with commands on refuses to start while any command the model declares is not routed anywhere.
 - **A handler's failure is contained.** The caller sees only what a handler throws as `ScryCommandException`. Any other exception is reported as the fixed `"Command execution failed."`, and the real exception goes to the audit trail, as it does for a query.
-- **The read-only switch tells every caller the same.** A [read-only server](commands.md#a-server-that-takes-no-commands) refuses a command before its policy or its payload is looked at, so the refusal says nothing about the caller or the command. It closes commands only: what a query may read is decided as at any other time.
-- **An error names only what the sender set.** A [command's errors](commands.md#saying-what-was-wrong) name a payload member or none, checked as they are answered: one naming a server-filled property, or anything else outside the payload, is reported as the fixed failure. A validator runs only after the caller and the payload policy have allowed the command, so a validator that reads the database cannot tell a refused caller whether a name is taken.
+- **The read-only switch tells every caller the same.** A [read-only server](command-policies.md#a-server-that-takes-no-commands) refuses a command before its policy or its payload is looked at, so the refusal says nothing about the caller or the command. It closes commands only: what a query may read is decided as at any other time.
+- **An error names only what the sender set.** A [command's errors](command-policies.md#saying-what-was-wrong) name a payload member or none, checked as they are answered: one naming a server-filled property, or anything else outside the payload, is reported as the fixed failure. A validator runs only after the caller and the payload policy have allowed the command, so a validator that reads the database cannot tell a refused caller whether a name is taken.
 
-A write over a [SignalR hub](live-queries.md#over-signalr-instead-of-http) lacks a protection that a write over HTTP has. Over HTTP, a cross-site form cannot declare the JSON content type the endpoint requires; a hub has no such content type, and a WebSocket handshake is not subject to CORS. A hub that authenticates by cookie should keep that cookie at `SameSite=Lax` or `Strict`, or check the handshake's `Origin`. A hub that authenticates by bearer token is not exposed, because a browser never attaches one on another site's behalf. A hub call also has no request of its own, so a policy that reads the caller has to read it from a scoped service that a hub filter fills, not from `IHttpContextAccessor`.
+A write over a SignalR hub lacks the content-type protection a write over HTTP has, and a WebSocket handshake is not subject to CORS. So a hub that authenticates by cookie keeps that cookie at `SameSite=Lax` or `Strict`, or checks the handshake's `Origin`; one that authenticates by bearer token is not exposed. [Writes over a hub](live-queries.md#writes-over-a-hub) explains why, and how a policy reads the caller on a hub call.
 
 
 ## AI agents over MCP
@@ -703,6 +334,11 @@ What the audit leaves to the host:
 
 ## What Scry does not do
 
+Some protections are the host's to provide, and some inputs Scry never trusts however they arrive.
+
+
+### Left to the host
+
 **Authentication and authorization.** Scry has no notion of a user. Put it on the endpoint:
 
 <!-- snippet: requireAuthorization -->
@@ -713,19 +349,24 @@ app.MapScry("/api/query").RequireAuthorization("Reader");
 <sup><a href='/IntegrationTests/SubscriptionHttpTests.cs#L801-L803' title='Snippet source file'>snippet source</a> | <a href='#snippet-requireAuthorization' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-**Rate limiting and cost control.** The limits bound the *shape* of a query, not its cost. An allow-listed query over a large unindexed table is still expensive, and `MaxPageSize` caps an explicit `Take` rather than implicitly paging an unbounded query. Apply ASP.NET Core rate limiting, a command timeout, and the usual database-side controls. Rate limiting counts a [live query](live-queries.md) as the one request it is, however many runs follow. The most load it can put on the database is bounded by `MaxSubscriptions` and `SubscriptionThrottle`, not by a rate limiter, and is driven by other callers' writes.
+**Rate limiting and cost control.** The limits bound the *shape* of a query, not its cost. An allow-listed query over a large unindexed table is still expensive, and `MaxPageSize` refuses a `Take` or a page size above it, but does not page a query that asks for neither. Apply ASP.NET Core rate limiting, a command timeout, and the usual database-side controls. Rate limiting counts a [live query](live-queries.md) as the one request it is, however many runs follow. The most load it can put on the database is bounded by `MaxSubscriptions` and `SubscriptionThrottle`, not by a rate limiter, and is driven by other callers' writes.
 
-**Bound how long a slow reader can hold a connection.** A response larger than [`ResponseSpillThreshold`](server.md#response-size) is written out as it is read, so it keeps a connection *and* its database read open for as long as the client takes to read it. `…/stream` has the same exposure, and `MapScry` maps every endpoint together so that they all share it, instead of one endpoint being protected while its neighbours are not. It applies to `ToListAsync` too, which `MaxStreamRows` does not bound. Set the threshold to zero to hold every response whole, at the cost of holding an unbounded result in memory. Set [`MaxResponseBytes`](server.md#response-size) to bound how much any one response can carry, which the threshold never does. A result written out as it is read is not held in memory *twice*, as rows and as serialized bytes.
+**Bound how long a slow reader can hold a connection.** A response larger than [`ResponseSpillThreshold`](server.md#response-size) is written out as it is read, so it keeps a connection *and* its database read open for as long as the client takes to read it. `…/stream` has the same exposure. `MapScry` maps every endpoint on one builder, so a protection put on that builder covers all of them, instead of one endpoint being protected while its neighbours are not. It applies to `ToListAsync` too, which `MaxStreamRows` does not bound. Set the threshold above the largest response expected (up to `int.MaxValue`) to hold every response whole, at the cost of holding an unbounded result in memory. A threshold of zero does the opposite: every response is written out as it is read. Set [`MaxResponseBytes`](server.md#response-size) to bound how much any one response can carry, which the threshold never does. A result written out as it is read is not held in memory *twice*, as rows and as serialized bytes.
 
 **Retry, order, or deduplicate commands.** Resending a refused command is up to the caller. A command whose outcome is `Unknown` may have run. Nothing orders two commands carried over a bus. A client that must not apply a command twice should say so in the command, with an idempotency key its handler checks, rather than relying on the transport.
 
-**Trusting a request header.** A row policy can read the call's headers from `ScryPolicyContext.RequestHeaders`, and the client can attach headers [per query](querying.md#headers). The client chooses every one of them, so they are all attacker-controlled. A policy that scopes rows by `X-Tenant` scopes nothing, because an attacker can send a different `X-Tenant`. Headers are hints only: correlation ids, trace ids, a client build. Identity and tenancy come from the authenticated principal, resolved through `context.Services`.
-
 **Auditing, by default.** Nothing is recorded until something subscribes, and what was sent is not recorded at all until a host turns on the [disclosure audit](#the-disclosure-audit). The hooks exist: every query is reported, with its full request AST and outcome, to any registered [`IScryAuditor`](observability.md#the-audit-hook), alongside [traces and metrics](observability.md). But turning them on, and alerting on rejections, is deployment work.
 
-**CORS, CSRF, TLS.** These are ordinary ASP.NET Core concerns, mostly unchanged by Scry. The one thing the endpoints do themselves is reject a body that is not `application/json`, with a `415`. An HTML form can make a browser `POST` a `text/plain` field shaped as JSON to an endpoint, but it cannot set that content type. So requiring it stops a cross-site page from running a query, or fetching an [attachment](attachments.md#security) as a document, with whatever credentials the browser sends. An anti-forgery token, where the host wants one, can be added on top.
+**CORS, CSRF, TLS.** These are ordinary ASP.NET Core concerns, mostly unchanged by Scry. The one thing the endpoints do themselves is reject a `POST` body that is not `application/json`, with a `415`. An HTML form can make a browser `POST` a `text/plain` field shaped as JSON to an endpoint, but it cannot set that content type. So requiring it stops a cross-site page from running a `POST` query, or fetching an [attachment](attachments.md#security) as a document, with whatever credentials the browser sends.
+
+The [`GET` form](caching.md) of a query has no body to check. A cross-site page can make the browser request a query URL, from a link or an `<img>`, with the browser's cookies. The page cannot read the answer, but the query still runs: it is audited, recorded by the [disclosure audit](#the-disclosure-audit), and probed for denied rows like any other. A host that authenticates by cookie keeps that cookie at `SameSite=Strict`, authenticates by bearer token instead, or sets `QueryUrlLimit = 0`, which maps no `GET` route. An anti-forgery token, where the host wants one, can be added on top.
 
 **Cache or range-serve an [attachment](attachments.md).** Every fetch is authorized from scratch, and there is no `ETag`, `Cache-Control`, or `Range` support, because the policy never sees a fetch that a cache serves. Add caching in middleware only where that trade-off is acceptable.
+
+
+### Never trusted or widened
+
+**Trusting a request header.** A row policy can read the call's headers from `ScryPolicyContext.RequestHeaders`, and the client can attach headers [per query](querying.md#headers). The client chooses every one of them, so they are all attacker-controlled. A policy that scopes rows by `X-Tenant` scopes nothing, because an attacker can send a different `X-Tenant`. Headers are hints only: correlation ids, trace ids, a client build. Identity and tenancy come from the authenticated principal, resolved through `context.Services`.
 
 **Widen anything for [binary transfer](wire-format.md#binary-transfer).** `[BinaryTransfer]` changes how an already allow-listed `byte[]` value is *encoded in the response* (as a raw multipart part instead of base64), and changes nothing about what a request may ask for. It adds no request-side input at all, and leaves validation, policies, and limits untouched. The response goes from server to client, outside the hostile-client model. The client still bounds what it reads (the multipart reader, from the HttpMultipart package, keeps its limits on header count and length), so a compromised or misbehaving server cannot make it buffer unbounded headers.
 
@@ -745,7 +386,10 @@ app.MapScry("/api/query").RequireAuthorization("Reader");
 - [ ] Every grant change that a cached row policy would decide differently calls `InvalidateRows` or `InvalidateScope`, because nothing else can detect it.
 - [ ] Where conditional requests are on, everything a cached policy's decisions depend on is in `CacheScope`. Invalidating the policy does not change an `ETag`, so a caller holding one gets a `304` for rows it no longer has access to.
 - [ ] The query endpoint requires authentication/authorization.
+- [ ] A query endpoint that authenticates by cookie keeps the cookie at `SameSite=Strict`, or maps no `GET` route (`QueryUrlLimit = 0`), since a cross-site page can make the browser request a query URL.
 - [ ] `MaxPageSize` matches what the UI actually needs.
+- [ ] A `RequestSizeLimit` far below Kestrel's 30 MB default is on the builder `MapScry` returns, since a query is a few kilobytes.
+- [ ] `MaxResponseBytes` is set where a source exposes large values (a `varbinary(max)`, a long text, a projected collection), because no other limit sees the size of a value.
 - [ ] The [explorer](explorer.md) is either unmapped or behind a real guard in production.
 - [ ] If the explorer is exposed to anyone in production, its [SQL preview](explorer.md#sql-preview) is left off, because the SQL discloses real table and column names and the shape of every row policy.
 - [ ] Rate limiting and a database command timeout are configured.
@@ -753,6 +397,7 @@ app.MapScry("/api/query").RequireAuthorization("Reader");
 - [ ] Commands are on (`MaxPendingCommands`) only on the servers meant to accept writes.
 - [ ] Every targeted command has a policy that decides its rows for the caller, not merely one that returns true.
 - [ ] A SignalR hub that carries commands and authenticates by cookie keeps that cookie at `SameSite=Lax` or `Strict`, or checks the handshake's `Origin`.
+- [ ] A SignalR hub that serves live queries is reached with a ticket that expires (`ExpiresUtc`), since the hub authenticates a caller again only when it closes the connection at that expiry. It is mapped with `MapScryHub`, which closes it then, rather than with `MapHub`.
 - [ ] Where a row policy decides by something the query does not read (a claim, the clock, a list loaded in C#), `SubscriptionPollInterval` is no longer than a revoked permission may be allowed to last.
 - [ ] Where the [disclosure audit](disclosure-audit.md) is on, its store (the tables, the content, and any journal directory) is protected at least as well as the data it records, and is backed up and kept for a period someone decided on, not by default.
 - [ ] The [disclosure explorer](disclosure-audit.md#the-disclosure-explorer) is either unmapped or behind `RequireAuthorization` and a real guard, its reviewer is read from the authenticated principal, and exporting and erasing are open only to those allowed to do each.
