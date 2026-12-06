@@ -1809,9 +1809,11 @@ sealed class QueryValidator(Schema schema, ScryOptions options)
     /// per projected member, so the projection has to be a flat list of them: a nested object would
     /// contribute several leaves under one name, leaving nothing for an ordering to name.
     /// </summary>
-    /// <param name="over">What the operator is over, for the message: a Distinct query, or nothing for a
+    /// <remarks>
+    /// <c>over</c> says what the operator is over, for the message: a Distinct query, or nothing for a
     /// set operation, whose combined rows are shaped the same way whether or not either side is
-    /// deduplicated.</param>
+    /// deduplicated.
+    /// </remarks>
     static void EnsureRowShaped(Projection? projection, string op, string over = " over a Distinct query")
     {
         if (projection is null ||
