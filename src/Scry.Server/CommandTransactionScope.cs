@@ -42,14 +42,14 @@ sealed class CommandTransactionScope :
     public Task Commit(Cancel cancel) =>
         transaction.Commit(cancel);
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         if (disposed)
         {
-            return;
+            return ValueTask.CompletedTask;
         }
 
         disposed = true;
-        await transaction.DisposeAsync();
+        return transaction.DisposeAsync();
     }
 }

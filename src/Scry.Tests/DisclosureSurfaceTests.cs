@@ -393,7 +393,7 @@ public class DisclosureSurfaceTests
 
         var sent = await host.Send("RenameShift", new {id = 1, name = "Night"}, caller: "alice", id: id);
         List<CommandReceipt> again = [];
-        await foreach (var receipt in host.Processor.Receipt(id, host.Services, "alice"))
+        await foreach (var receipt in host.Processor.Receipt(id, host.Services, "alice", Cancel.None))
         {
             again.Add(receipt);
         }
@@ -451,7 +451,7 @@ public class DisclosureSurfaceTests
 
         await using var asking = Signed(host, "alice", "sidecar");
         List<CommandReceipt> again = [];
-        await foreach (var receipt in host.Processor.Receipt(id, asking.ServiceProvider))
+        await foreach (var receipt in host.Processor.Receipt(id, asking.ServiceProvider, cancel: Cancel.None))
         {
             again.Add(receipt);
         }

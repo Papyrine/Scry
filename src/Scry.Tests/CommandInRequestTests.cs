@@ -175,7 +175,7 @@ public class CommandInRequestTests
         // Not leaving's token: it is already cancelled, so the wait would throw whatever sending did.
         await Assert.ThrowsAsync<OperationCanceledException>(() => sending.WaitAsync(patience, Cancel.None));
 
-        var receipt = (await Receipts(host.Processor.Receipt(id, host.Services))).Single();
+        var receipt = (await Receipts(host.Processor.Receipt(id, host.Services, cancel: Cancel.None))).Single();
 
         using (Assert.Multiple())
         {
@@ -252,7 +252,7 @@ public class CommandInRequestTests
         // Not ending's token: it is already cancelled, so the wait would throw whatever sending did.
         await Assert.ThrowsAsync<OperationCanceledException>(() => sending.WaitAsync(patience, Cancel.None));
 
-        var receipt = (await Receipts(host.Processor.Receipt(id, host.Services))).Single();
+        var receipt = (await Receipts(host.Processor.Receipt(id, host.Services, cancel: Cancel.None))).Single();
 
         using (Assert.Multiple())
         {
@@ -474,12 +474,14 @@ sealed class ContextTransaction(TestContext data) :
     public Task Commit(Cancel cancel) =>
         transaction!.CommitAsync(cancel);
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         if (transaction is not null)
         {
-            await transaction.DisposeAsync();
+            return transaction.DisposeAsync();
         }
+
+        return ValueTask.CompletedTask;
     }
 }
 // end-snippet

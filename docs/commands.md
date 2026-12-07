@@ -319,16 +319,18 @@ sealed class ContextTransaction(TestContext data) :
     public Task Commit(Cancel cancel) =>
         transaction!.CommitAsync(cancel);
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         if (transaction is not null)
         {
-            await transaction.DisposeAsync();
+            return transaction.DisposeAsync();
         }
+
+        return ValueTask.CompletedTask;
     }
 }
 ```
-<sup><a href='/src/Scry.Tests/CommandInRequestTests.cs#L461-L485' title='Snippet source file'>snippet source</a> | <a href='#snippet-contextTransaction' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/CommandInRequestTests.cs#L461-L487' title='Snippet source file'>snippet source</a> | <a href='#snippet-contextTransaction' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 For each command sent, the server constructs one from the request's services, and then:

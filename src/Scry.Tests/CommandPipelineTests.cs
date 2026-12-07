@@ -690,11 +690,11 @@ public class CommandPipelineTests
             contractId = 1
         }, "alice", id)).Status).IsEqualTo(CommandStatus.Pending);
 
-        var stranger = await Assert.ThrowsExactlyAsync<ScryCommandNotFoundException>(() => Receipts(host.Processor.Receipt(id, host.Services, "bob")));
-        var unknown = await Assert.ThrowsExactlyAsync<ScryCommandNotFoundException>(() => Receipts(host.Processor.Receipt(Guid.NewGuid(), host.Services, "alice")));
+        var stranger = await Assert.ThrowsExactlyAsync<ScryCommandNotFoundException>(() => Receipts(host.Processor.Receipt(id, host.Services, "bob", Cancel.None)));
+        var unknown = await Assert.ThrowsExactlyAsync<ScryCommandNotFoundException>(() => Receipts(host.Processor.Receipt(Guid.NewGuid(), host.Services, "alice", Cancel.None)));
 
         host.Finish();
-        var own = await Receipts(host.Processor.Receipt(id, host.Services, "alice")).WaitAsync(patience);
+        var own = await Receipts(host.Processor.Receipt(id, host.Services, "alice", Cancel.None)).WaitAsync(patience);
 
         using (Assert.Multiple())
         {
@@ -726,7 +726,7 @@ public class CommandPipelineTests
         }
 
         host.Finish();
-        var receipt = (await Receipts(host.Processor.Receipt(id, host.Services)).WaitAsync(patience)).Last();
+        var receipt = (await Receipts(host.Processor.Receipt(id, host.Services, cancel: Cancel.None)).WaitAsync(patience)).Last();
 
         await Assert.That(receipt.Status).IsEqualTo(CommandStatus.Completed);
     }
@@ -887,7 +887,7 @@ public class CommandPipelineTests
 
         host.Finish();
         await sending.WaitAsync(patience);
-        var receipt = (await Receipts(host.Processor.Receipt(id, host.Services)).WaitAsync(patience)).Last();
+        var receipt = (await Receipts(host.Processor.Receipt(id, host.Services, cancel: Cancel.None)).WaitAsync(patience)).Last();
         await WaitFor(() =>
         {
             lock (failures)
