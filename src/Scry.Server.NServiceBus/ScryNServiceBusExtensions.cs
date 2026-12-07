@@ -62,7 +62,8 @@ public static class ScryNServiceBusExtensions
     /// </summary>
     /// <remarks>
     /// The endpoint has to be able to receive, since the reply comes back to it — and to this node, so
-    /// each node is an endpoint of its own, as the change backplane already needs.
+    /// each node is an endpoint of its own, as the change backplane already needs, or is made uniquely
+    /// addressable, when the reply is asked for on the node's own queue.
     /// </remarks>
     public static ScryOptions UseNServiceBusCommands(this ScryOptions options, Action<BusCommands>? configure = null)
     {

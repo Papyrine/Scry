@@ -55,7 +55,7 @@ services.AddNServiceBusEndpoint(endpoint);
 
 The server sends each claimed command through its `IMessageSession`, so the endpoint's own routing decides where the command goes. By default the server claims every command that implements the NServiceBus `ICommand` marker interface, as well as the commands named with `For<T>()`. `ForAll()` claims every command.
 
-The worker replies to the endpoint that sent the command, and that reply has to reach the node that sent it. So each node is an endpoint of its own, as the change backplane also requires, or calls `MakeInstanceUniquelyAddressable`. A send-only endpoint receives no replies, so a server that sends commands cannot use one.
+The worker replies to the endpoint that sent the command, and that reply has to reach the node that sent it, because only that node holds the command. So each node is an endpoint of its own, as the change backplane also requires, or calls `MakeInstanceUniquelyAddressable`. A uniquely addressable node has a queue of its own beside the endpoint's shared one, and the server asks for each reply there (`RouteReplyToThisInstance`). Nodes that share a name without either share one queue, so a reply can be taken by a node that did not send the command, which drops it, and the command fails with `No completion was received.` once twelve times `CommandRetention` has passed. A send-only endpoint receives no replies, so a server that sends commands cannot use one.
 
 
 ## On the worker

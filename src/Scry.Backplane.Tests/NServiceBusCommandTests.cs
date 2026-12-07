@@ -111,6 +111,29 @@ public class NServiceBusCommandTests
         }
     }
 
+    // Nodes sharing an endpoint's name share its queue, and a reply left there could be taken by the
+    // node that did not send the command, which drops it. Made uniquely addressable, each asks for its
+    // replies on a queue of its own, and a failure, sent where the reply would have gone, follows it.
+    [Test]
+    public async Task NodesSharingANameEachHearTheirOwnReplies()
+    {
+        const string name = "ScryTests.CommandsShared";
+        await using var first = await Server.Start(name, storage, window: TimeSpan.Zero, instance: "first");
+        await using var second = await Server.Start(name, storage, window: TimeSpan.Zero, instance: "second");
+
+        var completed = await first.Send("ShipParcel", new {label = "SharedFirst"});
+        var failed = await second.Send("ShipParcel", new {label = "SharedSecond", fail = true});
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(first.InstanceAddress).IsNotNull();
+            await Assert.That(ShipParcelHandler.Seen.Single(_ => _.Label == "SharedFirst").ReplyTo).IsEqualTo(first.InstanceAddress);
+            await Assert.That(ShipParcelHandler.Seen.Single(_ => _.Label == "SharedSecond").ReplyTo).IsEqualTo(second.InstanceAddress);
+            await Assert.That(completed.Last().Status).IsEqualTo(CommandStatus.Completed);
+            await Assert.That(failed.Last().Status).IsEqualTo(CommandStatus.Failed);
+        }
+    }
+
     // The reply and the change leave through the same context, after the same handlers.
     [Test]
     public async Task TheReplyAndTheChangeLeaveTogether()
@@ -203,7 +226,8 @@ public class NServiceBusCommandTests
             string storage,
             TimeSpan? window = null,
             Action<BusCommands>? claims = null,
-            bool second = false)
+            bool second = false,
+            string? instance = null)
         {
             var builder = Host.CreateApplicationBuilder();
             builder.Logging.ClearProviders();
@@ -230,6 +254,11 @@ public class NServiceBusCommandTests
             builder.Services.AddScoped<ICommandHandler<LocalChore>, LocalChoreHandler>();
 
             var endpoint = Endpoint(name, storage);
+            if (instance is not null)
+            {
+                endpoint.MakeInstanceUniquelyAddressable(instance);
+            }
+
             builder.Services.AddNServiceBusEndpoint(endpoint);
             var host = builder.Build();
             await host.StartAsync();
@@ -275,6 +304,10 @@ public class NServiceBusCommandTests
 
             return [];
         }
+
+        /// <summary>The queue of this node's own, where the endpoint was made uniquely addressable.</summary>
+        public string? InstanceAddress =>
+            host.Services.GetRequiredService<ReceiveAddresses>().InstanceReceiveAddress;
 
         // What the adapter's own dispatcher, as UseNServiceBusCommands registered it, says it carries.
         public bool Claims(Type command) =>
@@ -392,14 +425,15 @@ public sealed class LocalChoreHandler :
 public sealed class ShipParcelHandler(ScryChanges changes) :
     IHandleMessages<ShipParcel>
 {
-    public static ConcurrentQueue<(string Label, string? CommandId, string? Caller)> Seen { get; } = new();
+    public static ConcurrentQueue<(string Label, string? CommandId, string? Caller, string? ReplyTo)> Seen { get; } = new();
 
     public Task Handle(ShipParcel message, IMessageHandlerContext context)
     {
         Seen.Enqueue((
             message.Label,
             context.MessageHeaders.GetValueOrDefault(ScryCommandHeaders.CommandId),
-            context.MessageHeaders.GetValueOrDefault(ScryCommandHeaders.Caller)));
+            context.MessageHeaders.GetValueOrDefault(ScryCommandHeaders.Caller),
+            context.MessageHeaders.GetValueOrDefault(Headers.ReplyToAddress)));
         changes.Raise(["Parcel"]);
         if (message.Fail)
         {
