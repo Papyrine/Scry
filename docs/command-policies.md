@@ -52,11 +52,11 @@ The same checks, with the code each refusal carries:
 | 9 | The [payload rule](#deciding-from-the-payload) | `403` `Forbidden` | throw |
 | 10 | The command's [validators](#saying-what-was-wrong) | `400` `InvalidPayload` | return `Failed` |
 | 11 | The command's id is not one already sent, and there is still room (asked again, since another command may have taken the last place since step 4) | `400` `Validation`, or `503` or `429` `CommandLimit` | throw |
-| 12 | The command is accepted, and handed to the first [dispatcher](commands.md#over-a-message-bus) that claims it, or else to its in-process handler | | |
+| 12 | The command is accepted, and handed to the first [dispatcher](commands.md#over-a-message-bus) that claims it, or else to its in-process handler, which runs in the request | | |
 
-A refusal the clients return as a `Failed` outcome is one a person can act on: the row is gone or refused, the server is read-only, or what they typed is invalid. Every other refusal is something only a developer can act on, and throws (see [Outcomes](commands.md#outcomes)). Where the request's schema stamp differs from the server's, a `Validation` refusal is coded `StaleClient` instead. [Status codes](wire-format.md#status-codes) lists every status the endpoints answer with.
+A refusal the clients return as a `Failed` outcome is one a person can act on: the row is gone or refused, the server is read-only, or what they typed is invalid. Every other refusal is something only a developer can act on, and throws (see [Outcomes](commands.md#outcomes)). A sender that has already stopped waiting, because it cancelled or its wait ran out, has nobody to throw to, and is told any refusal as a `Failed` outcome on the pending command. Where the request's schema stamp differs from the server's, a `Validation` refusal is coded `StaleClient` instead. [Status codes](wire-format.md#status-codes) lists every status the endpoints answer with.
 
-On a [message bus](commands.md#over-a-message-bus), all of this runs on the server that received the command, before it is handed to the bus.
+On a [message bus](commands.md#over-a-message-bus), all of this runs on the server that received the command, before it is handed to the bus. Where the host runs commands in [a transaction](commands.md#a-transaction-around-a-command), all of it runs inside that transaction, and a refusal rolls it back.
 
 
 ## Writing a policy

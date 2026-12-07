@@ -282,10 +282,14 @@ public sealed class ScryOptions(Type contextType)
     public string DefaultRefusal { get; set; } = "Not permitted.";
 
     /// <summary>
-    /// How long a command is waited for before it is answered as pending. Default one second. A command
-    /// finishing inside it is answered with its outcome in one response; one that does not is answered
-    /// with a stream: pending at once, then the outcome when it lands.
+    /// How long a command a dispatcher carries is waited for before it is answered as pending. Default
+    /// one second. A command finishing inside it is answered with its outcome in one response; one that
+    /// does not is answered with a stream: pending at once, then the outcome when it lands.
     /// </summary>
+    /// <remarks>
+    /// A command with an in-process handler is handled in its request and answered with its outcome
+    /// once the handler returns, however long that takes: it is never pending, and this does not apply.
+    /// </remarks>
     public TimeSpan CommandSyncWindow { get; set; } = TimeSpan.FromSeconds(1);
 
     /// <summary>
@@ -384,9 +388,9 @@ public sealed class ScryOptions(Type contextType)
     /// <summary>
     /// Adds a dispatcher: something that carries commands elsewhere — a message bus, a queue — and
     /// reports their outcome back. Resolved from the container, and asked in the order added which
-    /// commands it claims; a command no dispatcher claims is handled in-process, by the
-    /// <see cref="ICommandHandler{TCommand}"/> the container supplies, and one two dispatchers claim is
-    /// refused at startup.
+    /// commands it claims; a command no dispatcher claims is handled in-process, in the request that
+    /// sent it, by the <see cref="ICommandHandler{TCommand}"/> the container supplies, and one two
+    /// dispatchers claim is refused at startup.
     /// </summary>
     public void AddDispatcher<TDispatcher>()
         where TDispatcher : class, ICommandDispatcher
@@ -409,6 +413,31 @@ public sealed class ScryOptions(Type contextType)
     }
 
     internal List<Action<IServiceCollection>> DispatcherServices { get; } = [];
+
+    internal Type? CommandTransaction { get; private set; }
+
+    /// <summary>
+    /// Runs every command sent inside a <typeparamref name="TTransaction"/>: begun before the request's
+    /// context is first resolved, committed once the handler has returned and its changes are saved, and
+    /// rolled back where anything failed, all before the command is answered.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A handler runs in the request that sent its command, through the request's context, so without
+    /// this each save is its own: a handler that saved and then failed, or whose caller left, has
+    /// saved. With it, a command answered as completed is one whose changes are kept, and any other
+    /// kept nothing.
+    /// </para>
+    /// <para>
+    /// A command that is refused rolls it back too. A commit that fails fails the command, with the
+    /// fixed message the client is shown for any failure it may not read the reason for. A command a
+    /// dispatcher claims is committed once it has been handed on. Calling this again replaces what an
+    /// earlier call set.
+    /// </para>
+    /// </remarks>
+    public void UseCommandTransaction<TTransaction>()
+        where TTransaction : ICommandTransaction =>
+        CommandTransaction = typeof(TTransaction);
 
     /// <summary>
     /// What the rows a query would return are current as of — a database change marker, typically.

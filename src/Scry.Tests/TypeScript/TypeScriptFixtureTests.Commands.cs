@@ -144,6 +144,7 @@ public partial class TypeScriptFixtureTests
         builder.Services.AddScoped(_ => TestContext.CreateSeeded());
         builder.Services
             .AddSingleton(script)
+            .AddSingleton<FixtureWorker>()
             .AddScoped<ICommandHandler<Seal>, FixtureSealHandler>()
             .AddScoped<ICommandHandler<RenameShift>, FixtureRenameShiftHandler>()
             .AddScoped<ICommandHandler<CloseShift>, FixtureCloseShiftHandler>()
@@ -161,6 +162,7 @@ public partial class TypeScriptFixtureTests
             options.AllowIgnoringQueryFilters();
             options.UseReadOnlyPolicy<RotaFreezePolicy>();
             options.CommandSyncWindow = TimeSpan.FromMilliseconds(200);
+            options.AddDispatcher<FixtureWorker>();
         });
 
         var app = builder.Build();
@@ -169,8 +171,8 @@ public partial class TypeScriptFixtureTests
         return app;
     }
 
-    // Held open past the sync window, so the server answers with a stream: the pending receipt is read
-    // first, then the handler is let go, and the stream read to its end.
+    // Carried by the worker and held past the sync window, so the server answers with a stream: the
+    // pending receipt is read first, then the worker is let go, and the stream read to its end.
     static async Task<Exchange> Pending(HttpClient http, FixtureCommandScript script, string name, string body)
     {
         const string path = "/api/query/command";
@@ -201,9 +203,34 @@ public partial class TypeScriptFixtureTests
     }
 }
 
-/// <summary>What the fixture's handlers do: hold one open, or fail one with a message to show.</summary>
+/// <summary>
+/// Stands in for a bus and its worker. Only a command a dispatcher carries is answered pending, so this
+/// claims a rename while the script holds one, and reports it completed once the test lets it go.
+/// </summary>
+sealed class FixtureWorker(FixtureCommandScript script, IServiceProvider services) :
+    ICommandDispatcher
+{
+    public bool CanDispatch(Type commandType) =>
+        commandType == typeof(RenameShift) &&
+        script.Gate is not null;
+
+    public Task Dispatch(CommandEnvelope envelope, Cancel cancel)
+    {
+        _ = Report(script.Gate!.Task, envelope.Id);
+        return Task.CompletedTask;
+    }
+
+    async Task Report(Task released, Guid id)
+    {
+        await released;
+        services.GetRequiredService<ScryProcessor>().CompleteCommand(id);
+    }
+}
+
+/// <summary>What the fixture's handlers and its worker do: hold a command, or fail one with a message to show.</summary>
 sealed class FixtureCommandScript
 {
+    /// <summary>Set while a rename is to be carried by the worker, which holds it until this completes.</summary>
     public TaskCompletionSource? Gate { get; set; }
 
     public string? Fail { get; set; }
@@ -217,17 +244,14 @@ sealed class FixtureCommandScript
     /// <summary>Why the rota is frozen, which makes the server read-only, or null where it is not.</summary>
     public string? Frozen { get; set; }
 
-    public async Task Run(Cancel cancel)
+    public Task Run()
     {
-        if (Gate is { } gate)
-        {
-            await gate.Task.WaitAsync(cancel);
-        }
-
         if (Fail is { } message)
         {
             throw new ScryCommandException(message, Errors ?? []);
         }
+
+        return Task.CompletedTask;
     }
 }
 
@@ -235,42 +259,42 @@ sealed class FixtureSealHandler(FixtureCommandScript script) :
     ICommandHandler<Seal>
 {
     public Task Handle(Seal command, ScryCommandContext context, Cancel cancel) =>
-        script.Run(cancel);
+        script.Run();
 }
 
 sealed class FixtureRenameShiftHandler(FixtureCommandScript script) :
     ICommandHandler<RenameShift>
 {
     public Task Handle(RenameShift command, ScryCommandContext context, Cancel cancel) =>
-        script.Run(cancel);
+        script.Run();
 }
 
 sealed class FixtureCloseShiftHandler(FixtureCommandScript script) :
     ICommandHandler<CloseShift>
 {
     public Task Handle(CloseShift command, ScryCommandContext context, Cancel cancel) =>
-        script.Run(cancel);
+        script.Run();
 }
 
 sealed class FixtureRestoreNoticeHandler(FixtureCommandScript script) :
     ICommandHandler<RestoreNotice>
 {
     public Task Handle(RestoreNotice command, ScryCommandContext context, Cancel cancel) =>
-        script.Run(cancel);
+        script.Run();
 }
 
 sealed class FixtureThawRotaHandler(FixtureCommandScript script) :
     ICommandHandler<ThawRota>
 {
     public Task Handle(ThawRota command, ScryCommandContext context, Cancel cancel) =>
-        script.Run(cancel);
+        script.Run();
 }
 
 sealed class FixtureSubmitReportHandler(FixtureCommandScript script) :
     ICommandHandler<SubmitReport>
 {
     public Task Handle(SubmitReport command, ScryCommandContext context, Cancel cancel) =>
-        script.Run(cancel);
+        script.Run();
 }
 
 sealed class FixtureCreateShiftHandler(FixtureCommandScript script) :
@@ -278,7 +302,7 @@ sealed class FixtureCreateShiftHandler(FixtureCommandScript script) :
 {
     public async Task<ShiftCreated> Handle(CreateShift command, ScryCommandContext context, Cancel cancel)
     {
-        await script.Run(cancel);
+        await script.Run();
         return new()
         {
             Id = 7

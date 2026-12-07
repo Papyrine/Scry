@@ -100,7 +100,7 @@ See [docs/security.md](docs/security.md) for the full threat model.
 
 ### Writes — commands
 
-Queries never write. Writes are [commands](docs/commands.md). A command is a class in the model marked `[Command]`, generated into the client next to the query models and sent through `Query.Commands`. The server binds the payload into its own class and checks it against the command's policy, row by row for a command that targets a row. It then hands the command to an in-process handler or a message bus, and answers with the outcome on the same response: at once, or streamed when a slower command finishes ([Commands](#commands) below). The command's changes reach every screen through the live queries that read the changed data.
+Queries never write. Writes are [commands](docs/commands.md). A command is a class in the model marked `[Command]`, generated into the client next to the query models and sent through `Query.Commands`. The server binds the payload into its own class and checks it against the command's policy, row by row for a command that targets a row. It then runs the command's handler in the request, or hands the command to a message bus, and answers with the outcome on the same response: when the handler returns, or streamed when a command on a bus finishes later ([Commands](#commands) below). The command's changes reach every screen through the live queries that read the changed data.
 
 
 ## Packages

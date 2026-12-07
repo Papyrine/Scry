@@ -63,7 +63,7 @@ function render(): void {
   }));
 }
 
-// A command, and its outcome. One the server decides within its sync window is final at once; a
+// A command, and its outcome. One the server answers before the client stops waiting is final; a
 // pending one's completion is the outcome when it lands. A refusal throws, and nothing ran.
 // begin-snippet: typescriptWebCommand
 async function reprice(id: number): Promise<void> {

@@ -3,8 +3,9 @@ namespace Scry;
 public static partial class ScryServiceExtensions
 {
     /// <summary>
-    /// Sends a command, answering with its outcome where it finished within the sync window and with a
-    /// stream of receipts where it did not: pending at once, then the outcome when it lands.
+    /// Sends a command, answering with its outcome where it was handled here or finished within the
+    /// sync window, and with a stream of receipts where a dispatcher carries it and it did not: pending
+    /// at once, then the outcome when it lands.
     /// </summary>
     /// <remarks>
     /// Everything a command can be refused for is decided before the response is committed — malformed,
@@ -48,10 +49,12 @@ public static partial class ScryServiceExtensions
         }
 
         var drifted = request.Stamp is { } stamp && stamp != processor.SchemaStamp;
-        var db = (DbContext) services.GetRequiredService(options.ContextType);
         using var ending = CancelSource.CreateLinkedTokenSource(context.RequestAborted);
+
+        // The context is the processor's to resolve, once a transaction the host handles commands in
+        // has begun: a session the context is built on has to be open first.
         await using var receipts = new HeldItems<CommandReceipt>(
-            processor.SendCommand(request, db, services, context.Request.Headers, options.Caller(context), ending.Token),
+            processor.SendCommand(request, services, context.Request.Headers, options.Caller(context), ending.Token),
             ending);
         await AnswerCommand(context, options, receipts, drifted);
     }

@@ -102,7 +102,7 @@ class Program
     }
     // end-snippet
 
-    // A command, and its outcome. Most finish within the server's sync window and print at once; one
+    // A command, and its outcome. Most are answered with their outcome and print at once; one
     // still running when the client stops waiting is Pending, and the same outcome's Completion is
     // what finishes it. A console has nowhere else to show pending work, so it simply waits.
     // begin-snippet: consoleCommand

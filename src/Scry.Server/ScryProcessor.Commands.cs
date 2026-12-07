@@ -19,14 +19,20 @@ public sealed partial class ScryProcessor
         SendCommand(request, data, EmptyServiceProvider.Instance, new HeaderDictionary(), caller: null, cancel);
 
     /// <summary>
-    /// Sends a command, answering with its receipts: the final one alone where it finished within
-    /// <see cref="ScryOptions.CommandSyncWindow"/>, and otherwise a pending one at once and the final one
-    /// when it lands. The programmatic form of the command endpoint, for a transport other than HTTP.
+    /// Sends a command, answering with its receipts. A command handled here is handled before the first
+    /// receipt, which is its outcome. One a dispatcher carries is answered with the final receipt alone
+    /// where it finished within <see cref="ScryOptions.CommandSyncWindow"/>, and otherwise with a pending
+    /// one at once and the final one when it lands. The programmatic form of the command endpoint, for
+    /// a transport other than HTTP.
     /// </summary>
     /// <param name="request">The command: its name, the id the client gave it, and its payload.</param>
-    /// <param name="data">The context the target is read through. Not the one a handler writes through.</param>
+    /// <param name="data">
+    /// The context the target is read through. A handler writes through the one
+    /// <paramref name="services"/> resolves, which in a request's scope is this one.
+    /// </param>
     /// <param name="services">
-    /// What policies and auditors are resolved from, and where an in-process handler's own scope is made.
+    /// The services of the request that sent the command: what its policies, its auditors, its handler
+    /// and the context the handler writes through are resolved from.
     /// </param>
     /// <param name="requestHeaders">Exposed to the command's policy and the target's row policies.</param>
     /// <param name="caller">
@@ -34,8 +40,12 @@ public sealed partial class ScryProcessor
     /// <see cref="ScryOptions.MaxPendingCommandsPerCaller"/>, handed to the handler, and the only caller a
     /// pending command's outcome is given to again.
     /// </param>
-    /// <param name="cancel">Stops waiting. Never stops the command, which is its handler's once accepted.</param>
+    /// <param name="cancel">
+    /// Stops a command being handled here, which then fails: the request that sent it has ended. Stops
+    /// only the waiting for one a dispatcher carries, which is its worker's once handed on.
+    /// </param>
     /// <remarks>
+    /// <para>
     /// Everything a command can be refused for throws from the first <c>MoveNextAsync</c>, before anything
     /// is dispatched — a malformed payload or unknown command as <see cref="ScryValidationException"/>, a
     /// server its <see cref="IReadOnlyPolicy"/> says is read-only as <see cref="ScryReadOnlyException"/>, a
@@ -44,14 +54,42 @@ public sealed partial class ScryProcessor
     /// and a policy that says why refuses as <see cref="ScryCommandRefusedException"/>, a payload an
     /// <see cref="ICommandPayloadPolicy{TCommand}"/> refuses as <see cref="ScryPermissionException"/>, one command too many as
     /// <see cref="ScryCommandLimitException"/> — so a transport can answer each with a status.
+    /// </para>
+    /// <para>
+    /// The context is resolved by the caller here, so a <see cref="ICommandTransaction"/> begins after
+    /// it. A transport whose transaction has to begin first sends through
+    /// <see cref="SendCommand(CommandRequest, IServiceProvider, IHeaderDictionary, string?, Cancel)"/>.
+    /// </para>
     /// </remarks>
-    public async IAsyncEnumerable<CommandReceipt> SendCommand(
+    public IAsyncEnumerable<CommandReceipt> SendCommand(
         CommandRequest request,
         DbContext data,
         IServiceProvider services,
         IHeaderDictionary requestHeaders,
         string? caller = null,
-        [EnumeratorCancellation] Cancel cancel = default)
+        Cancel cancel = default) =>
+        Send(request, data, services, requestHeaders, caller, cancel);
+
+    /// <summary>
+    /// The same, resolving the context the target is read through from <paramref name="services"/>,
+    /// once the host's <see cref="ICommandTransaction"/>, where it has one, has begun. What a transport
+    /// over the request's services sends through.
+    /// </summary>
+    public IAsyncEnumerable<CommandReceipt> SendCommand(
+        CommandRequest request,
+        IServiceProvider services,
+        IHeaderDictionary requestHeaders,
+        string? caller = null,
+        Cancel cancel = default) =>
+        Send(request, data: null, services, requestHeaders, caller, cancel);
+
+    async IAsyncEnumerable<CommandReceipt> Send(
+        CommandRequest request,
+        DbContext? data,
+        IServiceProvider services,
+        IHeaderDictionary requestHeaders,
+        string? caller,
+        [EnumeratorCancellation] Cancel cancel)
     {
         var started = Stopwatch.GetTimestamp();
         var activity = CommandRecorder.Start(request.Command);
@@ -99,9 +137,9 @@ public sealed partial class ScryProcessor
             cancel.ThrowIfCancellationRequested();
         }
 
-        // On record before it is handed on, like every answer. The command has been accepted and
-        // runs to its end whatever happens here: what a sink that refuses costs is being told how it
-        // stood, and the caller can ask again by id.
+        // On record before it is handed on, like every answer. The command has been accepted, and has
+        // finished or runs to its end whatever happens here: what a sink that refuses costs is being
+        // told how it stood, and the caller can ask again by id.
         DisclosureCapture? capture;
         try
         {
@@ -397,11 +435,12 @@ public sealed partial class ScryProcessor
         return string.Concat(message.AsSpan(0, ScryCommandException.MaxMessageLength), "…");
     }
 
-    // Everything before a command is in flight: read, bound, authorized, its target found, accepted and
-    // handed on. Throws for every refusal, which the caller records.
+    // Everything before a command is in flight, and — where it is handled in its request — the handling
+    // too, inside the host's transaction where it has one: begun before the context is first resolved
+    // here, and ended before the command is answered, whether it was refused, failed or completed.
     async Task<CommandRecord> Accept(
         CommandRequest request,
-        DbContext data,
+        DbContext? data,
         IServiceProvider services,
         IHeaderDictionary requestHeaders,
         string? caller,
@@ -412,6 +451,22 @@ public sealed partial class ScryProcessor
             throw new InvalidOperationException($"Commands are off: ScryOptions.{nameof(options.MaxPendingCommands)} is zero. Set it to how many commands this server may have in flight at once.");
         }
 
+        await using var transaction = await CommandTransactionScope.Begin(options, services, cancel);
+        data ??= (DbContext) services.GetRequiredService(options.ContextType);
+        return await Admit(request, data, services, requestHeaders, caller, transaction, cancel);
+    }
+
+    // Read, bound, authorized, its target found, accepted and handed on. Throws for every refusal, which
+    // the caller records.
+    async Task<CommandRecord> Admit(
+        CommandRequest request,
+        DbContext data,
+        IServiceProvider services,
+        IHeaderDictionary requestHeaders,
+        string? caller,
+        CommandTransactionScope? transaction,
+        Cancel cancel)
+    {
         var drifted = request.Stamp is { } stamp && stamp != schema.Stamp;
         try
         {
@@ -527,7 +582,7 @@ public sealed partial class ScryProcessor
             var envelope = new CommandEnvelope(request.Id, meta.Name, meta.ClrType, command, caller, meta.Target?.Name, keys, meta.Result);
             try
             {
-                await Dispatch(meta, envelope, services);
+                await Dispatch(meta, envelope, services, transaction, cancel);
             }
             catch (Exception exception)
             {
@@ -571,8 +626,8 @@ public sealed partial class ScryProcessor
             catch (OperationCanceledException)
                 when (cancel.IsCancellationRequested)
             {
-                // The caller left, but the command was accepted and runs on: marked pending below, so
-                // that its end is still audited.
+                // The caller left, but the command was accepted and handed on, and its worker runs it
+                // regardless: marked pending below, so that its end is still audited.
             }
         }
 
@@ -585,7 +640,7 @@ public sealed partial class ScryProcessor
         return await completion;
     }
 
-    async Task Dispatch(CommandMeta meta, CommandEnvelope envelope, IServiceProvider services)
+    async Task Dispatch(CommandMeta meta, CommandEnvelope envelope, IServiceProvider services, CommandTransactionScope? transaction, Cancel cancel)
     {
         var stopping = Stopping(services);
         foreach (var type in options.Dispatchers)
@@ -595,57 +650,111 @@ public sealed partial class ScryProcessor
             if (dispatcher.CanDispatch(meta.ClrType))
             {
                 await dispatcher.Dispatch(envelope, stopping);
+
+                // Handed on: what the dispatcher sent through the host's transaction goes once it commits,
+                // and nothing is held open while the command is waited for.
+                if (transaction is not null)
+                {
+                    await transaction.Commit(cancel);
+                }
+
                 return;
             }
         }
 
-        var scopes = services.GetService<IServiceScopeFactory>() ??
-                     throw new($"Command '{meta.Name}' is handled in-process, which needs a service provider to make its scope from, and none was given.");
-
-        // On the pool, with a scope and a context of its own: the request that sent the command may have
-        // finished long before the handler does, and its scope with it.
-        _ = Task.Run(() => HandleInProcess(meta, envelope, scopes, stopping), Cancel.None);
+        await Handle(meta, envelope, services, transaction, stopping, cancel);
     }
 
-    async Task HandleInProcess(CommandMeta meta, CommandEnvelope envelope, IServiceScopeFactory scopes, Cancel stopping)
+    // A command no dispatcher carries is handled here, in the request that sent it: on that request's
+    // services and its context, and committed — where the host has a transaction — before the command
+    // is reported finished. So a command reported completed is one whose changes are kept, and one that
+    // failed is rolled back before its caller is told. Nothing runs on after the request: work that
+    // outlasts one belongs to a dispatcher, which hands it to something that survives a restart.
+    //
+    // The request's token alone stops the handler. The application stopping does not: a request in
+    // flight is drained like any other, and it is the host ending that request which stops it.
+    async Task Handle(CommandMeta meta, CommandEnvelope envelope, IServiceProvider services, CommandTransactionScope? transaction, Cancel stopping, Cancel cancel)
     {
+        JsonElement? result;
+        ScryCommandContext context;
         try
         {
-            await using var scope = scopes.CreateAsyncScope();
-            var provider = scope.ServiceProvider;
-            var db = (DbContext) provider.GetRequiredService(options.ContextType);
-            var context = new ScryCommandContext(provider, db, envelope.Id, envelope.Name, envelope.Caller, envelope.Keys);
-            var invoker = HandlerInvoker.For(meta);
-            var handler = provider.GetService(invoker.HandlerType) ??
-                          throw new($"No {HandlerName(meta)} is registered for command '{meta.Name}'.");
-            var result = await invoker.Invoke(handler, envelope.Command, context, stopping);
-            if (context.SaveChanges &&
-                db.ChangeTracker.HasChanges())
+            (result, context) = await RunHandler(meta, envelope, services, cancel);
+            if (transaction is not null)
             {
-                await db.SaveChangesAsync(stopping);
+                await transaction.Commit(cancel);
             }
-
-            JsonElement? serialized = null;
-            if (meta.Result is { } resultType &&
-                result is not null)
-            {
-                serialized = JsonSerializer.SerializeToElement(result, resultType, ScryJson.Options);
-            }
-
-            CompleteCommand(envelope.Id, serialized, context.Disclosed);
-        }
-        catch (ScryCommandException exception)
-        {
-            FailWith(meta, envelope.Id, exception);
-        }
-        catch (OperationCanceledException exception)
-            when (stopping.IsCancellationRequested)
-        {
-            Fail(envelope.Id, "The server stopped before the command finished.", exception);
         }
         catch (Exception exception)
         {
-            Fail(envelope.Id, "Command execution failed.", exception);
+            var failure = exception;
+            if (transaction is not null)
+            {
+                try
+                {
+                    await transaction.DisposeAsync();
+                }
+                catch (Exception rollback)
+                {
+                    // Kept for the audit trail with what it undid. The client is shown the fixed message:
+                    // a rollback that failed is the server's to answer for, whatever the handler said.
+                    failure = new AggregateException("The command failed, and rolling back its transaction failed too.", exception, rollback);
+                }
+            }
+
+            HandlerFailed(meta, envelope.Id, failure, stopping, cancel);
+            return;
+        }
+
+        CompleteCommand(envelope.Id, result, context.Disclosed);
+    }
+
+    // Runs the command's handler with the context it writes through, saves what it left unsaved, and
+    // answers its result as JSON with the context it was handed.
+    async Task<(JsonElement? Result, ScryCommandContext Context)> RunHandler(CommandMeta meta, CommandEnvelope envelope, IServiceProvider provider, Cancel cancel)
+    {
+        var db = (DbContext) (provider.GetService(options.ContextType) ??
+                              throw new($"Command '{meta.Name}' is handled in-process, which needs a service provider to resolve its handler and its context from, and none was given."));
+        var context = new ScryCommandContext(provider, db, envelope.Id, envelope.Name, envelope.Caller, envelope.Keys);
+        var invoker = HandlerInvoker.For(meta);
+        var handler = provider.GetService(invoker.HandlerType) ??
+                      throw new($"No {HandlerName(meta)} is registered for command '{meta.Name}'.");
+        var result = await invoker.Invoke(handler, envelope.Command, context, cancel);
+        if (context.SaveChanges &&
+            db.ChangeTracker.HasChanges())
+        {
+            await db.SaveChangesAsync(cancel);
+        }
+
+        JsonElement? serialized = null;
+        if (meta.Result is { } resultType &&
+            result is not null)
+        {
+            serialized = JsonSerializer.SerializeToElement(result, resultType, ScryJson.Options);
+        }
+
+        return (serialized, context);
+    }
+
+    // How a handler that did not finish is answered: its own failure as it gave it, the server stopping
+    // or the caller leaving as what they are, and anything else with the fixed message, the real reason
+    // kept for the audit trail.
+    void HandlerFailed(CommandMeta meta, Guid id, Exception exception, Cancel stopping, Cancel left)
+    {
+        switch (exception)
+        {
+            case ScryCommandException failure:
+                FailWith(meta, id, failure);
+                return;
+            case OperationCanceledException when stopping.IsCancellationRequested:
+                Fail(id, "The server stopped before the command finished.", exception);
+                return;
+            case OperationCanceledException when left.IsCancellationRequested:
+                Fail(id, "The caller left before the command finished.", exception);
+                return;
+            default:
+                Fail(id, "Command execution failed.", exception);
+                return;
         }
     }
 

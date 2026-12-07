@@ -439,13 +439,14 @@ Every public member of `ScryOptions`, and the extension methods other packages a
 | Member | Does | Documented in |
 | --- | --- | --- |
 | `MaxPendingCommands`, `MaxPendingCommandsPerCaller`, `MaxCommandBytes` | Bound commands. Zero `MaxPendingCommands`, the default, maps no command route. | [Turning commands on](commands.md#turning-commands-on), [Limits](#limits) |
-| `CommandSyncWindow` | How long a command is waited for before it is answered as pending. One second by default. | [A command that takes longer](commands.md#a-command-that-takes-longer) |
+| `CommandSyncWindow` | How long a command a dispatcher carries is waited for before it is answered as pending. One second by default. A command with an in-process handler is answered when the handler returns. | [A command that takes longer](commands.md#a-command-that-takes-longer) |
 | `CommandRetention` | How long a finished command's outcome is kept for a caller asking again. A command still pending after twelve times this is failed. Five minutes by default. | [Turning commands on](commands.md#turning-commands-on) |
 | `DefaultRefusal` | What a refusal reads as where the policy that refused gave no reason. `"Not permitted."` by default. | [Command policies](command-policies.md) |
 | `AddCommandPolicy<TCommand, TPolicy>()` | Attaches the policy deciding who may send a command, and against which rows, replacing `[Command(Policy = ...)]`. | [Command policies](command-policies.md) |
 | `AddCommandPayloadPolicy<TCommand, TPolicy>()` | Attaches a policy that decides from what the command carries, replacing `[Command(Policy = ...)]`. A command has one policy. | [Command policies](command-policies.md) |
 | `AddCommandValidator<TCommand, TValidator>()` | Adds a validator that says what is wrong with a command's payload. | [Command policies](command-policies.md) |
 | `UseReadOnlyPolicy<TPolicy>()` | Puts every command not marked `WhileReadOnly` behind a policy that says whether the server takes commands right now. | [Command policies](command-policies.md) |
+| `UseCommandTransaction<TTransaction>()` | Runs every command inside an `ICommandTransaction` of the host's: begun before the request's context is first resolved, committed before the command is answered, and rolled back where anything failed. | [A transaction around a command](commands.md#a-transaction-around-a-command) |
 | `AddDispatcher<TDispatcher>()`, `AddDispatcher<TDispatcher>(factory)` | Adds an `ICommandDispatcher`, which hands commands on to another bus or queue. Dispatchers are asked in the order added, and the first that claims a command carries it; a command none claims goes to its in-process handler. The factory form registers the dispatcher as a singleton. | [Dispatching to another bus](commands.md#dispatching-to-another-bus) |
 
 ### Disclosure audit and MCP

@@ -1,6 +1,6 @@
 /// <summary>
 /// The /commands page in a real browser, against the real server and its handlers: WebAssembly, the
-/// browser's fetch reading a command's streamed receipts as they arrive, and the pending-work panel
+/// browser's fetch held open while a command is handled in its request, and the pending-work panel
 /// following a command the client stopped waiting for. Plus the two captures the docs embed.
 /// </summary>
 /// <remarks>

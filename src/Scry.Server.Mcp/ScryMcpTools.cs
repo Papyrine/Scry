@@ -128,7 +128,7 @@ static class ScryMcpTools
         }
 
         return await FirstReceipt(
-            request.Processor.SendCommand(parsed, request.Data, request.Services, request.Headers, request.Caller, cancel),
+            request.Processor.SendCommand(parsed, request.Services, request.Headers, request.Caller, cancel),
             cancel);
     }
 
@@ -154,9 +154,9 @@ static class ScryMcpTools
         return Answer(ScryJson.Serialize(request.Processor.Capabilities(request.Data, request.Services, request.Headers, request.Caller, withCommands)));
     }
 
-    // The receipt as it stands: final where the command finished within the sync window, otherwise the
-    // pending one. Leaving the rest unread stops the waiting and nothing else — an accepted command runs to
-    // its end, and is asked for again by its id.
+    // The receipt as it stands: final where the command was handled here or finished within the sync
+    // window, otherwise the pending one. A pending command is one a dispatcher has handed on, so leaving
+    // the rest unread stops the waiting and nothing else, and it is asked for again by its id.
     static async Task<CallToolResult> FirstReceipt(IAsyncEnumerable<CommandReceipt> receipts, Cancel cancel)
     {
         try

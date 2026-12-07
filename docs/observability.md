@@ -157,7 +157,7 @@ Semantics:
 - **Streams are recorded at completion**, with the rows actually delivered, including a `Canceled` entry when the read stopped partway.
 - **A batch is audited per entry, not per request.** The trail records each query that was requested, and a [batch](batching.md) requests more than one, so there is no entry for the batch itself. The one exception is a batch rejected at its envelope, which ran no entries and is recorded once with `Batch` set, since nothing else would show a client sending oversized batches.
 - **Malformed bodies are not audited.** A payload that fails deserialization never becomes a request object, so it appears in metrics only.
-- **A command answered as pending has two entries**: one when it is answered, and one when it finishes, written from a service scope of its own, since the request that sent it is long gone. A refusal is one entry with no `CommandStatus`. Where the client was shown a fixed message, `Error` contains the real failure.
+- **A command answered as pending has two entries**: one when it is answered, and one when it finishes, written from a service scope of its own, since the request that sent it is long gone. Only a command a [dispatcher](commands.md#over-a-message-bus) carries is answered as pending. One with an in-process handler is handled in its request and has one entry, with its outcome. A refusal is one entry with no `CommandStatus`. Where the client was shown a fixed message, `Error` contains the real failure.
 
 
 ## Watching the limits

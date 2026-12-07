@@ -362,6 +362,7 @@ public class McpTests
             var gate = new LedgerGate();
             var services = builder.Services;
             services.AddSingleton(gate);
+            services.AddSingleton<LedgerWorker>();
             services.AddScoped<LedgerCaller>();
             services.AddDbContext<LedgerContext>(
                 (services, options) => options
@@ -371,6 +372,7 @@ public class McpTests
             {
                 options.AllowUnmappedSources = true;
                 options.MaxPendingCommands = 100;
+                options.AddDispatcher<LedgerWorker>();
                 options.Mcp = access;
                 configure?.Invoke(options);
             });
@@ -429,7 +431,7 @@ public class McpTests
             return McpClient.CreateAsync(transport);
         }
 
-        // Holds every rename open until the test completes what this returns.
+        // Has every rename carried by the worker, and held there until the test completes what this returns.
         public TaskCompletionSource Gate()
         {
             var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

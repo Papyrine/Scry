@@ -120,6 +120,80 @@ public class CommandClientTests
         await Assert.That(client.PendingWork.Items.Single().Status).IsEqualTo(ScryCommandStatus.Completed);
     }
 
+    // The wait is counted from the send, whoever is slow. A server handling the command in its request
+    // answers nothing until the handler returns, and the sender is not held past the wait for that.
+    [Test]
+    public async Task ACommandTheServerHasNotAnsweredWithinTheWaitIsPending()
+    {
+        await using var held = new HeldReceipts();
+        var stub = new CommandStub(held.Step());
+        var client = stub.Client(commandWait: TimeSpan.FromMilliseconds(100));
+        client.PendingWork.CompletedLinger = TimeSpan.FromMinutes(1);
+
+        var outcome = await client.SendCommandAsync(Rename).WaitAsync(patience);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Pending);
+            await Assert.That(client.PendingWork.PendingCount).IsEqualTo(1);
+        }
+
+        // The server's first answer, and its only one: the outcome.
+        await Until(() => stub.Requests.Count == 1);
+        await held.Send(CommandStub.Result(CommandStatus.Completed));
+        var final = await outcome.Completion.WaitAsync(patience);
+
+        await Assert.That(final.Status).IsEqualTo(ScryCommandStatus.Completed);
+        await Until(() => client.PendingWork.PendingCount == 0);
+        await Assert.That(stub.Requests).Count().IsEqualTo(1);
+    }
+
+    // A refusal that comes after the wait finds the command already answered as pending. It never ran,
+    // and nobody is waiting to be thrown it: the listed command ends failed, with the server's reason.
+    [Test]
+    public async Task ARefusalAfterTheWaitEndsThePendingCommandFailed()
+    {
+        await using var held = new HeldReceipts();
+        var stub = new CommandStub(held.Step());
+        var client = stub.Client(commandWait: TimeSpan.Zero);
+
+        var outcome = await client.SendCommandAsync(Rename).WaitAsync(patience);
+        await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Pending);
+
+        await Until(() => stub.Requests.Count == 1);
+        await held.Send(CommandStub.Error(ScryErrorCode.CommandLimit, "Too many commands."));
+        var final = await outcome.Completion.WaitAsync(patience);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(final.Status).IsEqualTo(ScryCommandStatus.Failed);
+            await Assert.That(final.Error).IsEqualTo("Too many commands.");
+        }
+    }
+
+    // Waiting for ever is waiting for the first answer for ever, too.
+    [Test]
+    public async Task AnInfiniteWaitIsHeldUntilTheServerAnswers()
+    {
+        await using var held = new HeldReceipts();
+        var stub = new CommandStub(held.Step());
+        var client = stub.Client(commandWait: Timeout.InfiniteTimeSpan);
+
+        var sending = client.SendCommandAsync(Rename);
+        await Until(() => stub.Requests.Count == 1);
+        await Task.Delay(100);
+        await Assert.That(sending.IsCompleted).IsFalse();
+
+        await held.Send(CommandStub.Result(CommandStatus.Completed));
+        var outcome = await sending.WaitAsync(patience);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Completed);
+            await Assert.That(client.PendingWork.Items).IsEmpty();
+        }
+    }
+
     // Within the wait, a pending answer followed by the outcome is just the outcome.
     [Test]
     public async Task APendingAnswerFollowedByTheOutcomeWithinTheWaitIsTheOutcome()

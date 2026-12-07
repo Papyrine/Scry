@@ -335,6 +335,59 @@ test("a connection cut before any answer, after the send was aborted, leaves it 
     { status: "Unknown", error: "The command's connection ended before the server answered it, so whether it was accepted is unknown." });
 });
 
+// A server handling a command in its request answers nothing until the handler returns. The wait is
+// counted from the send, so the sender is not held past it for that.
+async function unansweredWithinTheWait() {
+  let respond: ((response: Response) => void) | undefined;
+  const { commands, seen } = client(() => new Promise<Response>(resolve => respond = resolve), { wait: 0, completedLinger: 0 });
+  const outcome = await commands.send.renameShift({ id: 1, name: "Slow" });
+  while (respond === undefined) {
+    await new Promise(resolve => setTimeout(resolve, 1));
+  }
+
+  return { commands, seen, outcome, respond };
+}
+
+test("one the server has not answered when the wait runs out is pending, and its first answer is its outcome", async () => {
+  const { commands, seen, outcome, respond } = await unansweredWithinTheWait();
+
+  assert.equal(outcome.status, "Pending");
+  assert.deepEqual(commands.pending.map(_ => _.status), ["Pending"]);
+  respond(answer("A command that failed"));
+  const final = await outcome.completion;
+
+  assert.equal(final.status, "Failed");
+  assert.equal(final.status === "Failed" ? final.error : "", "The rota is locked this week.");
+  assert.equal(seen.length, 1);
+});
+
+test("a refusal that arrives after the wait ran out ends the pending command failed, with the server's reason", async () => {
+  const { outcome, respond } = await unansweredWithinTheWait();
+
+  respond(answer("A command refused"));
+  const final = await outcome.completion;
+
+  assert.equal(final.status, "Failed");
+  assert.match(final.status === "Failed" ? final.error : "", /colour/);
+});
+
+test("a wait that never runs out is held until the server answers", async () => {
+  let respond: ((response: Response) => void) | undefined;
+  const { commands } = client(() => new Promise<Response>(resolve => respond = resolve), { wait: Infinity });
+  let settled = false;
+  const sending = commands.send.renameShift({ id: 1, name: "Slow" }).finally(() => settled = true);
+  while (respond === undefined) {
+    await new Promise(resolve => setTimeout(resolve, 1));
+  }
+
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(settled, false);
+  respond(answer("A command that failed"));
+
+  assert.equal((await sending).status, "Failed");
+  assert.deepEqual(commands.pending, []);
+});
+
 test("a send whose signal has already aborted sends nothing", async () => {
   const { commands, seen } = client(() => answer("A command going pending, then its outcome"));
 

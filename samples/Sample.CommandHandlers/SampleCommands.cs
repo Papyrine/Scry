@@ -3,7 +3,10 @@ namespace Sample.CommandHandlers;
 /// <summary>What the sample's commands are tuned by: bound from <c>Sample:Commands</c>.</summary>
 public sealed class SampleCommandOptions
 {
-    /// <summary>How long a rename to a name containing "slow" takes: long enough to go pending.</summary>
+    /// <summary>
+    /// How long a rename to a name containing "slow" takes: long enough that a client stops waiting and
+    /// lists it as pending work.
+    /// </summary>
     public TimeSpan SlowDelay { get; set; } = TimeSpan.FromSeconds(5);
 
     /// <summary>
@@ -37,12 +40,15 @@ public static class SampleCommands
         return services;
     }
 
-    /// <summary>Commands on, answered at once where they finish within a second, and their policies.</summary>
+    /// <summary>Commands on, and their policies.</summary>
     public static ScryOptions UseSampleCommands(this ScryOptions options)
     {
         // Off until a server says how many it will have in flight at once, which is also what maps
         // the routes — as MaxSubscriptions is for live queries.
         options.MaxPendingCommands = 100;
+
+        // For the hosts that hand a command to a bus: how long its outcome is waited for before the
+        // command is answered as pending. One handled here is answered when its handler returns.
         options.CommandSyncWindow = TimeSpan.FromSeconds(1);
         options.AddCommandPolicy<DeleteEmployee, DeleteEmployeePolicy>();
         options.AddCommandPolicy<CreateEmployee, CreateEmployeePolicy>();

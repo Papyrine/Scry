@@ -319,13 +319,15 @@ public class ScryHub(ScryProcessor processor, ScryOptions options, IServiceProvi
         DateTimeOffset.UtcNow >= due;
 
     /// <summary>
-    /// Sends one command, answering with its receipts: the final one alone where it finished within the
-    /// sync window, and otherwise a pending one and then the final one. A refusal is the only item, as
-    /// a coded closing marker, exactly as it would have been a status over HTTP.
+    /// Sends one command, answering with its receipts: the final one alone where the command was handled
+    /// here or finished within the sync window, and otherwise a pending one and then the final one. A
+    /// refusal is the only item, as a coded closing marker, exactly as it would have been a status over
+    /// HTTP.
     /// </summary>
     /// <remarks>
-    /// Stopping the stream stops the waiting and nothing else: a command the server accepted runs to
-    /// its end, and is asked for again with <see cref="Receipt"/>.
+    /// The stream is the request. Stopping it stops a command being handled here, which then fails. One
+    /// a dispatcher carries has been handed on, so stopping the stream stops only the waiting, and the
+    /// command is asked for again with <see cref="Receipt"/>.
     /// </remarks>
     public async IAsyncEnumerable<string> Command(string request, [EnumeratorCancellation] Cancel cancel)
     {
@@ -351,7 +353,7 @@ public class ScryHub(ScryProcessor processor, ScryOptions options, IServiceProvi
 
         var drifted = parsed.Stamp is { } stamp &&
                       stamp != processor.SchemaStamp;
-        await foreach (var answer in Receipts(processor.SendCommand(parsed, Data, services, RequestHeaders, Caller, cancel), drifted, cancel))
+        await foreach (var answer in Receipts(processor.SendCommand(parsed, services, RequestHeaders, Caller, cancel), drifted, cancel))
         {
             yield return answer;
         }

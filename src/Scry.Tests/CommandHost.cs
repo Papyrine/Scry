@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 /// <summary>
 /// A processor with commands on, over a database of its own, with the test model's three commands
-/// handled in-process by handlers a <see cref="CommandScript"/> steers: hold one open, make one throw,
+/// handled in the request by handlers a <see cref="CommandScript"/> steers: hold one open, make one throw,
 /// make one skip saving or write in bulk. The context handlers write through carries the change
 /// interceptor, so a live query on the same processor hears what a command saved.
 /// </summary>
@@ -88,7 +88,11 @@ sealed class CommandHost :
             .AddSingleton<RecordingAuditor>()
             .AddSingleton(new Archivist {Allowed = true})
             .AddSingleton<IScryAuditor>(_ => _.GetRequiredService<RecordingAuditor>())
-            .AddScoped(_ => new TestContext(contextOptions))
+            .AddScoped(_ =>
+            {
+                script.Steps.Enqueue("context");
+                return new TestContext(contextOptions);
+            })
             .AddScoped<ICommandHandler<Seal>, SealHandler>()
             .AddScoped<ICommandHandler<RenameShift>, RenameShiftHandler>()
             .AddScoped<ICommandHandler<CloseShift>, CloseShiftHandler>()
@@ -98,6 +102,39 @@ sealed class CommandHost :
             .AddScoped<ICommandHandler<CreateShift, ShiftCreated>, CreateShiftHandler>();
         register?.Invoke(collection);
         return new(database, processor, collection.BuildServiceProvider(), script);
+    }
+
+    /// <summary>
+    /// The same host, with every command carried by a <see cref="Worker"/> instead of handled here: the
+    /// only way a command is pending, since a handler here runs in the request that sent it.
+    /// </summary>
+    public static Task<CommandHost> StartCarried(
+        string name,
+        Action<ScryOptions>? configure = null,
+        Action<IServiceCollection>? register = null) =>
+        Start(
+            name,
+            _ =>
+            {
+                _.AddDispatcher<Worker>();
+                configure?.Invoke(_);
+            },
+            _ =>
+            {
+                _.AddSingleton<Worker>();
+                register?.Invoke(_);
+            });
+
+    /// <summary>What carries the commands of a host started with <see cref="StartCarried"/>.</summary>
+    public Worker Worker => Services.GetRequiredService<Worker>();
+
+    /// <summary>Reports every command the worker is holding as completed, as its bus would.</summary>
+    public void Finish()
+    {
+        while (Worker.Carried.TryDequeue(out var envelope))
+        {
+            Processor.CompleteCommand(envelope.Id);
+        }
     }
 
     /// <summary>Sends a command as <paramref name="caller"/>, reading every receipt it is answered with.</summary>
@@ -121,6 +158,32 @@ sealed class CommandHost :
         return receipts;
     }
 
+    /// <summary>
+    /// The same, leaving the context to the processor, as the transports do: resolved from
+    /// <paramref name="services"/> once a transaction commands are handled in has begun.
+    /// </summary>
+    public async Task<List<CommandReceipt>> SendThroughServices(
+        string command,
+        object payload,
+        IServiceProvider services,
+        Guid? id = null,
+        Cancel cancel = default)
+    {
+        List<CommandReceipt> receipts = [];
+        await foreach (var receipt in Processor.SendCommand(Request(command, payload, id), services, new HeaderDictionary(), caller: null, cancel))
+        {
+            receipts.Add(receipt);
+        }
+
+        return receipts;
+    }
+
+    public int ShiftCount()
+    {
+        using var context = Database.NewDbContext();
+        return context.Shifts.Count();
+    }
+
     public static CommandRequest Request(string command, object payload, Guid? id = null) =>
         CommandRequest.Create(command, id ?? Guid.NewGuid(), JsonSerializer.SerializeToElement(payload, ScryJson.Options));
 
@@ -137,10 +200,29 @@ sealed class CommandHost :
     }
 }
 
+/// <summary>
+/// Stands in for a bus and the worker at the other end of it: claims every command, and holds each one
+/// it is handed until the test reports how it ended.
+/// </summary>
+sealed class Worker :
+    ICommandDispatcher
+{
+    public ConcurrentQueue<CommandEnvelope> Carried { get; } = new();
+
+    public bool CanDispatch(Type commandType) =>
+        true;
+
+    public Task Dispatch(CommandEnvelope envelope, Cancel cancel)
+    {
+        Carried.Enqueue(envelope);
+        return Task.CompletedTask;
+    }
+}
+
 /// <summary>What the test handlers do, set by a test before it sends.</summary>
 sealed class CommandScript
 {
-    /// <summary>Held open until a test completes it, which is what makes a command pending.</summary>
+    /// <summary>Held open until a test completes it, which holds the request that sent the command.</summary>
     public TaskCompletionSource? Gate { get; set; }
 
     public Exception? Throw { get; set; }
@@ -150,7 +232,19 @@ sealed class CommandScript
     /// <summary>Renames with ExecuteUpdate, which no interceptor sees.</summary>
     public bool Bulk { get; set; }
 
+    /// <summary>Thrown by the create handler once it has saved, so a test can see whether the save stays.</summary>
+    public Exception? ThrowAfterSaving { get; set; }
+
+    /// <summary>Thrown by <see cref="RecordingTransaction.Commit"/>.</summary>
+    public Exception? FailCommit { get; set; }
+
     public ConcurrentQueue<(string Command, string? Caller, IReadOnlyList<object> Keys)> Seen { get; } = new();
+
+    /// <summary>
+    /// What happened, in order: the context resolved, a handler run, and what a
+    /// <see cref="RecordingTransaction"/> or a dispatcher was asked to do.
+    /// </summary>
+    public ConcurrentQueue<string> Steps { get; } = new();
 
     /// <summary>Run inside every handler, with its context: what a test has a handler say.</summary>
     public Action<ScryCommandContext>? During { get; set; }
@@ -158,6 +252,7 @@ sealed class CommandScript
     public async Task Run(string command, ScryCommandContext context, Cancel cancel)
     {
         Seen.Enqueue((command, context.Caller, context.TargetKeys));
+        Steps.Enqueue("handle");
         During?.Invoke(context);
         if (Gate is { } gate)
         {
@@ -262,6 +357,11 @@ sealed class CreateShiftHandler(CommandScript script, TestContext data) :
         };
         data.Shifts.Add(shift);
         await data.SaveChangesAsync(cancel);
+        if (script.ThrowAfterSaving is { } late)
+        {
+            throw late;
+        }
+
         return new()
         {
             Id = shift.Id

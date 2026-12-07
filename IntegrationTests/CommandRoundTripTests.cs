@@ -127,7 +127,8 @@ public class CommandRoundTripTests
         }
     }
 
-    // Past the sync window, the receipt streams: pending, and then the outcome, on the same response.
+    // The handler runs in the request, so the server answers once it has returned. The client stops
+    // waiting first, lists the command as pending, and reads the outcome when the answer comes.
     [Test]
     public async Task ASlowRenameIsFollowedToItsOutcome()
     {

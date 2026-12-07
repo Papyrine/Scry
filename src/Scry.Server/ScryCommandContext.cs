@@ -12,7 +12,10 @@ public sealed class ScryCommandContext(
     string? caller,
     IReadOnlyList<object> targetKeys)
 {
-    /// <summary>The command's own service scope — not the request's, which may be long gone.</summary>
+    /// <summary>
+    /// The services of the request that sent the command, which the handler itself was resolved from:
+    /// it can read anything the request can.
+    /// </summary>
     public IServiceProvider Services { get; } = services;
 
     /// <summary>The context resolved from <see cref="Services"/>, which is saved after the handler returns.</summary>

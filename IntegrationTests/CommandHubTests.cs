@@ -64,9 +64,15 @@ public class CommandHubTests
         var client = server.Client;
         client.CommandWait = TimeSpan.Zero;
         client.Reconnect = new Every(TimeSpan.FromMilliseconds(50));
+        var accepted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var reattaching = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         client.CommandActivity += _ =>
         {
+            if (_.Kind == ScryCommandActivityKind.Pending)
+            {
+                accepted.TrySetResult();
+            }
+
             if (_.Kind == ScryCommandActivityKind.Reattaching)
             {
                 reattaching.TrySetResult();
@@ -76,6 +82,9 @@ public class CommandHubTests
         var outcome = await client.SendCommandAsync(new RenameLedgerRequest {Id = 2, Name = "Bank"});
         await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Pending);
 
+        // The client stopped waiting at once, before the server had answered. Only the server's own
+        // pending answer says it accepted the command, which is what there is to ask for again.
+        await accepted.Task.WaitAsync(patience);
         await server.Connection.StopAsync();
         await reattaching.Task.WaitAsync(patience);
         gate.SetResult();
@@ -204,6 +213,9 @@ public class CommandHubTests
         var held = await server.Client.SendCommandAsync(new RenameLedgerRequest {Id = 1, Name = "Cash"});
         await Assert.That(held.Status).IsEqualTo(ScryCommandStatus.Pending);
 
+        // Waited for, so that the refusal is thrown: a sender that has stopped waiting by the time one
+        // arrives is told it as a failed outcome instead.
+        server.Client.CommandWait = patience;
         var exception = (await Assert.ThrowsExactlyAsync<ScryRequestException>(() => server.Client.SendCommandAsync(new RenameLedgerRequest {Id = 2, Name = "Bank"})))!;
         gate.SetResult();
 
@@ -287,6 +299,7 @@ public class CommandHubTests
             builder.Services.AddSignalR(_ => _.AddFilter<CallerFilter>());
             var gate = new LedgerGate();
             builder.Services.AddSingleton(gate);
+            builder.Services.AddSingleton<LedgerWorker>();
             builder.Services.AddScoped<LedgerCaller>();
             builder.Services.AddDbContext<LedgerContext>(
                 (services, options) => options
@@ -296,6 +309,7 @@ public class CommandHubTests
             {
                 options.AllowUnmappedSources = true;
                 options.MaxPendingCommands = 100;
+                options.AddDispatcher<LedgerWorker>();
                 configure?.Invoke(options);
             });
             builder.Services.AddScoped<ICommandHandler<RenameLedger>, RenameLedgerHandler>();
@@ -334,7 +348,7 @@ public class CommandHubTests
             }
         }
 
-        // Holds every rename open until the test completes what this returns.
+        // Has every rename carried by the worker, and held there until the test completes what this returns.
         public TaskCompletionSource Gate()
         {
             var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

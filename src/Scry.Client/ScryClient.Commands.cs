@@ -26,9 +26,12 @@ public sealed partial class ScryClient :
     /// takes.
     /// </summary>
     /// <remarks>
-    /// The server answers at once where it decides a command within its own sync window, so what this
-    /// bounds is the wait for one it did not: long enough that a command which is merely slow still
-    /// reads as synchronous, short enough that a screen is not held up by one that is queued.
+    /// Counted from the send, whichever way the server handles the command: one it handles in the
+    /// request is not answered until its handler returns, and one a dispatcher carries is answered
+    /// pending once the server's own sync window passes. Long enough that a command which is merely
+    /// slow still reads as synchronous, short enough that a screen is not held up by one that is
+    /// queued. A refusal that takes longer than this to arrive is no longer thrown: the command is
+    /// pending by then, and ends <see cref="ScryCommandStatus.Failed"/> with the server's reason.
     /// </remarks>
     public TimeSpan CommandWait
     {
@@ -257,10 +260,11 @@ public sealed partial class ScryClient :
     /// </summary>
     /// <param name="command">A generated command class, which names the command it is.</param>
     /// <param name="cancel">
-    /// Stops waiting, and never the command: the server runs what it accepted to its end. A command
-    /// whose outcome had not arrived goes on being followed in <see cref="PendingWork"/>, including one
-    /// the server had not yet answered at all, which ends there <see cref="ScryCommandStatus.Failed"/>
-    /// if the server turns out to have refused it. Already cancelled, nothing is sent.
+    /// Stops waiting, and never the command: its request goes on, and the server finishes what it
+    /// accepted. A command whose outcome had not arrived goes on being followed in
+    /// <see cref="PendingWork"/>, including one the server had not yet answered at all, which ends
+    /// there <see cref="ScryCommandStatus.Failed"/> if the server turns out to have refused it. Already
+    /// cancelled, nothing is sent.
     /// </param>
     /// <remarks>
     /// <para>
@@ -323,23 +327,31 @@ public sealed partial class ScryClient :
         {
             receipts = transport(request, reading.Token).GetAsyncEnumerator(reading.Token);
             answering = First(receipts);
-            first = await answering.WaitAsync(cancel);
+            if (!await Heard(answering, cancel))
+            {
+                // The wait ran out before the server answered at all, as it does where the command is
+                // handled in its request and the handler is still running: pending here, and the answer
+                // read when it comes.
+                var unheard = Unheard(request, receipts, answering, reading);
+                if (unheard.IsCompleted)
+                {
+                    return await unheard;
+                }
+
+                var listed = List(request, model, command, sent, unheard, context);
+                return ScryCommandOutcome.InFlight(request.Command, request.Id, listed, unheard);
+            }
+
+            first = await answering;
         }
         catch (OperationCanceledException)
             when (answering is not null &&
                   cancel.IsCancellationRequested)
         {
-            // The caller stopped waiting before the server answered, which stops nothing at the server:
-            // it accepts a command before it answers, and runs what it accepted to its end. So the answer
-            // is still read, and the command followed where anyone can see, as one stopped after it is.
-            var answered = Answered(request, receipts!, answering, reading);
-            following[request.Id] = answered;
-            if (answered.IsCompleted)
-            {
-                following.TryRemove(request.Id, out var _);
-            }
-
-            List(request, model, command, sent, answered, context);
+            // The caller stopped waiting before the server answered, and the request goes on, so nothing
+            // at the server stops. The answer is still read, and the command followed where anyone can
+            // see, as one stopped after it is.
+            List(request, model, command, sent, Unheard(request, receipts!, answering, reading), context);
             throw;
         }
         catch (Exception exception)
@@ -413,9 +425,9 @@ public sealed partial class ScryClient :
         return ScryCommandOutcome.InFlight(request.Command, request.Id, pending, follower);
     }
 
-    // The server's first answer: a refusal, the outcome where the command finished within the server's
-    // window, or pending. Never stopped by the caller's token, since abandoning the request would not
-    // stop a command the server has accepted, only the hearing of what became of it.
+    // The server's first answer: a refusal, the outcome where the command was handled in its request or
+    // finished within the server's window, or pending. Never stopped by the caller's token: abandoning
+    // the request would stop a command being handled in it, and only the hearing of one handed on.
     static async Task<CommandReceipt> First(IAsyncEnumerator<CommandReceipt> receipts)
     {
         if (!await receipts.MoveNextAsync())
@@ -426,10 +438,48 @@ public sealed partial class ScryClient :
         return receipts.Current;
     }
 
+    // Whether the server's first answer came within CommandWait, which is counted from the send. Throws
+    // for the caller's token alone: what the answer is, or that it failed, is the caller's to read.
+    async Task<bool> Heard(Task answering, Cancel cancel)
+    {
+        if (answering.IsCompleted)
+        {
+            return true;
+        }
+
+        using var waiting = CancelSource.CreateLinkedTokenSource(cancel);
+        var first = await Task.WhenAny(answering, Task.Delay(commandWait, waiting.Token));
+        await waiting.CancelAsync();
+        if (first == answering ||
+            answering.IsCompleted)
+        {
+            return true;
+        }
+
+        cancel.ThrowIfCancellationRequested();
+        return false;
+    }
+
+    // Follows a command its sender is no longer waiting for the first answer to: one whose wait ran
+    // out, or whose sender stopped.
+    Task<ScryCommandOutcome> Unheard(CommandRequest request, IAsyncEnumerator<CommandReceipt> receipts, Task<CommandReceipt> answering, CancelSource reading)
+    {
+        var answered = Answered(request, receipts, answering, reading);
+        following[request.Id] = answered;
+
+        // One that settled synchronously has already been through its own cleanup, so is not left behind.
+        if (answered.IsCompleted)
+        {
+            following.TryRemove(request.Id, out var _);
+        }
+
+        return answered;
+    }
+
     /// <summary>
-    /// What became of a command whose sender stopped waiting before the server answered: the first
-    /// answer, and then whatever follows it, as a pending command's. Never faults, as
-    /// <see cref="Follow"/> does not.
+    /// What became of a command whose sender stopped waiting before the server answered, because its
+    /// wait ran out or it was cancelled: the first answer, and then whatever follows it, as a pending
+    /// command's. Never faults, as <see cref="Follow"/> does not.
     /// </summary>
     async Task<ScryCommandOutcome> Answered(CommandRequest request, IAsyncEnumerator<CommandReceipt> receipts, Task<CommandReceipt> answering, CancelSource reading)
     {
@@ -781,8 +831,9 @@ public sealed partial class ScryClient :
     }
 
     /// <summary>
-    /// Stops following every pending command, each of which ends <see cref="ScryCommandStatus.Unknown"/>.
-    /// No command is stopped: the server finishes what it accepted whether anyone is still asking.
+    /// Stops following every pending command, each of which ends <see cref="ScryCommandStatus.Unknown"/>,
+    /// and ends its connection. A command a bus carries is not stopped: its worker finishes it whether
+    /// anyone is still asking. One the server was handling in its request is, since its connection ended.
     /// </summary>
     public void Dispose() =>
         disposing.Cancel();

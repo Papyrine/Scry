@@ -29,8 +29,10 @@ public sealed class RenameEmployeeHandler(SampleContext data, IOptions<SampleCom
 {
     public async Task Handle(RenameEmployee command, ScryCommandContext context, Cancel cancel)
     {
-        // Stands in for work that takes a while: long enough past the sync window that the command is
-        // answered as pending, and the client's pending-work panel shows it until it lands.
+        // Stands in for a handler that is slow for once. It runs in the request, which stays open until
+        // it returns, so a client that has waited long enough lists the command in its pending-work
+        // panel and reads the outcome when the answer comes. Work that is always this long belongs on a
+        // bus, where it survives the server restarting.
         if (command.Name.Contains("slow", StringComparison.OrdinalIgnoreCase))
         {
             await Task.Delay(options.Value.SlowDelay, cancel);

@@ -599,7 +599,7 @@ The **Commands** link opens a live table of employees, with a button for each [c
 | **Deactivate** a row | `SetEmployeeActive`. The row's Delete button becomes enabled when the next answer arrives. The button follows the row's `CanDeleteEmployee`, which is the delete policy's condition evaluated in the database. |
 | **Delete** an inactive row | `DeleteEmployee`. The row is gone from the table in the next answer. |
 | **Delete** Alice, once deactivated | The handler refuses, because Alice manages other employees. The result is a `Failed` outcome that carries the handler's own message. |
-| **Rename** to a name containing "slow" | The handler takes five seconds, longer than the server's sync window and the client's wait, so the pending-work panel opens and tracks the command until it completes. |
+| **Rename** to a name containing "slow" | The handler takes five seconds, longer than the client's wait, so the pending-work panel opens and tracks the command until the server answers. |
 | **Hire** | `CreateEmployee`, which returns the new row's id through the typed outcome. |
 
 Each of the other clients shows a different aspect:
@@ -755,7 +755,7 @@ sealed class RenameEmployeeCommand(
 
 Four projected columns are requested, and four are returned. `Salary` is neither requested nor returnable.
 
-A command that completes within the sync window takes one request and gets one receipt:
+A command takes one request and gets one receipt, once its handler has returned:
 
 ```
 POST /api/query/command
@@ -765,7 +765,9 @@ POST /api/query/command
 {"version":1,"id":"0b9d4f7e-3a51-4c2e-8f60-6d1a2e9c7b14","status":"Completed","stamp":"…"}
 ```
 
-A slow rename sends the same request, but the response is a stream: the pending receipt immediately, then the outcome when the handler finishes.
+A slow rename sends the same request and gets the same response, five seconds later, since its handler runs in the request. The page does not wait that long: after the client's `CommandWait` it shows the command as pending work, and reads the receipt when it arrives.
+
+Only a command a [bus](commands.md#over-a-message-bus) carries is answered with a stream, as `RepriceOrder` is on `Sample.NServiceBusServer`: the pending receipt once the server's sync window has passed, then the outcome when the worker reports it.
 
 ```
 200 text/event-stream

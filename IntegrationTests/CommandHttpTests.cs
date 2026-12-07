@@ -522,6 +522,7 @@ public class CommandHttpTests
             builder.Logging.ClearProviders();
             var gate = new LedgerGate();
             builder.Services.AddSingleton(gate);
+            builder.Services.AddSingleton<LedgerWorker>();
             builder.Services.AddScoped<LedgerCaller>();
             builder.Services.AddDbContext<LedgerContext>(
                 (services, options) => options
@@ -531,6 +532,7 @@ public class CommandHttpTests
             {
                 options.AllowUnmappedSources = true;
                 options.MaxPendingCommands = 100;
+                options.AddDispatcher<LedgerWorker>();
                 options.MaxSubscriptions = 10;
                 options.SubscriptionThrottle = TimeSpan.Zero;
                 options.SubscriptionPollInterval = null;
@@ -579,7 +581,7 @@ public class CommandHttpTests
             return ScryClient.ForHttp(client, "/api/query");
         }
 
-        // Holds every rename open until the test completes what this returns.
+        // Has every rename carried by the worker, and held there until the test completes what this returns.
         public TaskCompletionSource Gate()
         {
             var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -814,22 +816,58 @@ public sealed class LedgerCaller
     }
 }
 
+/// <summary>What a test holds a rename by: set, a rename is carried by <see cref="LedgerWorker"/> until it completes.</summary>
 sealed class LedgerGate
 {
     public TaskCompletionSource? Held { get; set; }
 }
 
-sealed class RenameLedgerHandler(LedgerContext data, LedgerGate gate) :
+/// <summary>
+/// Stands in for a bus and the worker at the other end of it. Only a command a dispatcher carries is
+/// answered pending, since a handler here runs in the request that sent it. So this claims a rename
+/// while the gate holds one, does the rename on a scope of its own once the test lets it go, as a
+/// worker would, and reports how it ended.
+/// </summary>
+sealed class LedgerWorker(LedgerGate gate, IServiceProvider services) :
+    ICommandDispatcher
+{
+    public bool CanDispatch(Type commandType) =>
+        commandType == typeof(RenameLedger) &&
+        gate.Held is not null;
+
+    public Task Dispatch(CommandEnvelope envelope, Cancel cancel)
+    {
+        _ = Work(gate.Held!.Task, envelope, services.GetRequiredService<ScryProcessor>());
+        return Task.CompletedTask;
+    }
+
+    async Task Work(Task released, CommandEnvelope envelope, ScryProcessor processor)
+    {
+        await released;
+        try
+        {
+            var command = (RenameLedger) envelope.Command;
+            await using var scope = services.CreateAsyncScope();
+            var data = scope.ServiceProvider.GetRequiredService<LedgerContext>();
+            data.Ledgers.Single(_ => _.Id == command.Id).Name = command.Name;
+            await data.SaveChangesAsync();
+            processor.CompleteCommand(envelope.Id);
+        }
+        catch (Exception)
+        {
+            // A server disposed with a rename still held has nothing left to do it with.
+            processor.FailCommand(envelope.Id, "Command execution failed.");
+        }
+    }
+}
+
+sealed class RenameLedgerHandler(LedgerContext data) :
     ICommandHandler<RenameLedger>
 {
-    public async Task Handle(RenameLedger command, ScryCommandContext context, Cancel cancel)
+    public Task Handle(RenameLedger command, ScryCommandContext context, Cancel cancel)
     {
-        if (gate.Held is { } held)
-        {
-            await held.Task.WaitAsync(cancel);
-        }
-
         data.Ledgers.Single(_ => _.Id == command.Id).Name = command.Name;
+        return Task.CompletedTask;
     }
 }
 

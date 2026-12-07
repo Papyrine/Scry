@@ -1,12 +1,14 @@
 /// <summary>
 /// A command from the wire to its handler and back: bound into the server's class, authorized, its row
-/// found through its policies, accepted, handled on a scope of its own, and answered with its outcome —
-/// in one receipt where it finishes inside the sync window, and pending then final where it does not.
+/// found through its policies, accepted, handled in the request that sent it, and answered with its
+/// outcome. One a dispatcher carries instead is answered in one receipt where it finishes inside the
+/// sync window, and pending then final where it does not. What handling a command in its request
+/// means is in <see cref="CommandInRequestTests"/>.
 /// </summary>
 public class CommandPipelineTests
 {
     [Test]
-    public async Task ACommandFinishingInsideTheWindowIsAnsweredWithItsOutcome()
+    public async Task ACommandIsAnsweredWithItsOutcome()
     {
         await using var host = await CommandHost.Start("CommandInline");
 
@@ -30,11 +32,11 @@ public class CommandPipelineTests
         }
     }
 
+    // Only a command a dispatcher carries is ever pending: its worker reports back when it will.
     [Test]
-    public async Task ASlowCommandIsAnsweredPendingThenWithItsOutcome()
+    public async Task ACarriedCommandIsAnsweredPendingThenWithItsOutcome()
     {
-        await using var host = await CommandHost.Start("CommandPending", _ => _.CommandSyncWindow = TimeSpan.FromMilliseconds(50));
-        host.Script.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var host = await CommandHost.StartCarried("CommandPending", _ => _.CommandSyncWindow = TimeSpan.FromMilliseconds(50));
         await using var reading = host.Database.NewDbContext();
         await using var scope = host.Services.CreateAsyncScope();
 
@@ -49,12 +51,11 @@ public class CommandPipelineTests
         await Assert.That(await receipts.MoveNextAsync()).IsTrue();
         await Assert.That(receipts.Current.Status).IsEqualTo(CommandStatus.Pending);
 
-        host.Script.Gate.SetResult();
+        host.Finish();
 
         await Assert.That(await receipts.MoveNextAsync().AsTask().WaitAsync(patience)).IsTrue();
         await Assert.That(receipts.Current.Status).IsEqualTo(CommandStatus.Completed);
         await Assert.That(await receipts.MoveNextAsync()).IsFalse();
-        await Assert.That(host.ShiftName()).IsEqualTo("Night");
     }
 
     // Saved after the handler returns, through the context it wrote to: a handler never has to.
@@ -598,14 +599,13 @@ public class CommandPipelineTests
     [Test]
     public async Task TheServersLimitIsEnforced()
     {
-        await using var host = await CommandHost.Start(
+        await using var host = await CommandHost.StartCarried(
             "CommandServerLimit",
             _ =>
             {
                 _.MaxPendingCommands = 1;
                 _.CommandSyncWindow = TimeSpan.Zero;
             });
-        host.Script.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         await Assert.That((await FirstReceipt(host, "SealContract", new
         {
             contractId = 1
@@ -616,7 +616,7 @@ public class CommandPipelineTests
             contractId = 1
         }));
 
-        host.Script.Gate.SetResult();
+        host.Finish();
         await Assert.That(exception!.PerCaller).IsFalse();
     }
 
@@ -625,14 +625,13 @@ public class CommandPipelineTests
     [Test]
     public async Task ALimitIsCheckedBeforeTheTargetIsLookedFor()
     {
-        await using var host = await CommandHost.Start(
+        await using var host = await CommandHost.StartCarried(
             "CommandLimitFirst",
             _ =>
             {
                 _.MaxPendingCommandsPerCaller = 1;
                 _.CommandSyncWindow = TimeSpan.Zero;
             });
-        host.Script.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         await FirstReceipt(host, "SealContract", new
         {
             contractId = 1
@@ -643,21 +642,20 @@ public class CommandPipelineTests
             contractId = 999
         }, "alice"));
 
-        host.Script.Gate.SetResult();
+        host.Finish();
         await Assert.That(refused!.PerCaller).IsTrue();
     }
 
     [Test]
     public async Task ACallersLimitIsTheirsAlone()
     {
-        await using var host = await CommandHost.Start(
+        await using var host = await CommandHost.StartCarried(
             "CommandCallerLimit",
             _ =>
             {
                 _.MaxPendingCommandsPerCaller = 1;
                 _.CommandSyncWindow = TimeSpan.Zero;
             });
-        host.Script.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         await Assert.That((await FirstReceipt(host, "SealContract", new
         {
             contractId = 1
@@ -672,7 +670,7 @@ public class CommandPipelineTests
             contractId = 1
         }, "bob");
 
-        host.Script.Gate.SetResult();
+        host.Finish();
         using (Assert.Multiple())
         {
             await Assert.That(refused!.PerCaller).IsTrue();
@@ -685,8 +683,7 @@ public class CommandPipelineTests
     [Test]
     public async Task AReceiptIsGivenOnlyToItsCaller()
     {
-        await using var host = await CommandHost.Start("CommandReceipt", _ => _.CommandSyncWindow = TimeSpan.Zero);
-        host.Script.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var host = await CommandHost.StartCarried("CommandReceipt", _ => _.CommandSyncWindow = TimeSpan.Zero);
         var id = Guid.NewGuid();
         await Assert.That((await FirstReceipt(host, "SealContract", new
         {
@@ -696,7 +693,7 @@ public class CommandPipelineTests
         var stranger = await Assert.ThrowsExactlyAsync<ScryCommandNotFoundException>(() => Receipts(host.Processor.Receipt(id, host.Services, "bob")));
         var unknown = await Assert.ThrowsExactlyAsync<ScryCommandNotFoundException>(() => Receipts(host.Processor.Receipt(Guid.NewGuid(), host.Services, "alice")));
 
-        host.Script.Gate.SetResult();
+        host.Finish();
         var own = await Receipts(host.Processor.Receipt(id, host.Services, "alice")).WaitAsync(patience);
 
         using (Assert.Multiple())
@@ -706,13 +703,12 @@ public class CommandPipelineTests
         }
     }
 
-    // The wait is the client's and the command is its handler's: a client that stops waiting has not
-    // taken the command back.
+    // The wait is the client's and a command handed on is its worker's: a client that stops waiting
+    // has not taken the command back.
     [Test]
-    public async Task StoppingTheWaitDoesNotStopTheCommand()
+    public async Task StoppingTheWaitDoesNotStopACarriedCommand()
     {
-        await using var host = await CommandHost.Start("CommandAbandoned", _ => _.CommandSyncWindow = TimeSpan.Zero);
-        host.Script.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var host = await CommandHost.StartCarried("CommandAbandoned", _ => _.CommandSyncWindow = TimeSpan.Zero);
         var id = Guid.NewGuid();
         using (var leaving = new CancelSource())
         {
@@ -729,14 +725,10 @@ public class CommandPipelineTests
             await leaving.CancelAsync();
         }
 
-        host.Script.Gate.SetResult();
+        host.Finish();
         var receipt = (await Receipts(host.Processor.Receipt(id, host.Services)).WaitAsync(patience)).Last();
 
-        using (Assert.Multiple())
-        {
-            await Assert.That(receipt.Status).IsEqualTo(CommandStatus.Completed);
-            await Assert.That(host.ShiftName()).IsEqualTo("Night");
-        }
+        await Assert.That(receipt.Status).IsEqualTo(CommandStatus.Completed);
     }
 
     [Test]
@@ -796,12 +788,11 @@ public class CommandPipelineTests
     }
 
     // One entry for a command answered with its outcome; two for one answered pending — the second when
-    // it finishes, from a scope of its own.
+    // its worker reports it finished, from a scope of its own, the request being long gone.
     [Test]
     public async Task APendingCommandIsAuditedAgainWhenItFinishes()
     {
-        await using var host = await CommandHost.Start("CommandAudited", _ => _.CommandSyncWindow = TimeSpan.Zero);
-        host.Script.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var host = await CommandHost.StartCarried("CommandAudited", _ => _.CommandSyncWindow = TimeSpan.Zero);
         var sending = host.Send("RenameShift", new
         {
             id = 1,
@@ -809,7 +800,7 @@ public class CommandPipelineTests
         });
         await WaitFor(() => host.Audited.Count == 1);
 
-        host.Script.Gate.SetResult();
+        host.Finish();
         await sending.WaitAsync(patience);
         await WaitFor(() => host.Audited.Count == 2);
 
@@ -822,33 +813,31 @@ public class CommandPipelineTests
         }
     }
 
-    // A caller that leaves inside the sync window has still had its command accepted: it is audited as
-    // pending when the caller goes, and again when it finishes.
+    // A caller that leaves inside the sync window has still had its command accepted and handed on: it
+    // is audited as pending when the caller goes, and again when it finishes.
     [Test]
     public async Task ACommandWhoseCallerLeftInsideTheWindowIsAudited()
     {
-        await using var host = await CommandHost.Start("CommandLeftInWindow");
-        host.Script.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var host = await CommandHost.StartCarried("CommandLeftInWindow");
         using var leaving = new CancelSource();
         var sending = host.Send("RenameShift", new
         {
             id = 1,
             name = "Night"
         }, cancel: leaving.Token);
-        await WaitFor(() => !host.Script.Seen.IsEmpty);
+        await WaitFor(() => !host.Worker.Carried.IsEmpty);
         await leaving.CancelAsync();
         // Not leaving's token: it is already cancelled, so the wait would throw whatever sending did.
         await Assert.ThrowsAsync<OperationCanceledException>(() => sending.WaitAsync(patience, Cancel.None));
         await WaitFor(() => host.Audited.Count == 1);
 
-        host.Script.Gate.SetResult();
+        host.Finish();
         await WaitFor(() => host.Audited.Count == 2);
 
         using (Assert.Multiple())
         {
             await Assert.That(host.Audited[0].CommandStatus).IsEqualTo(CommandStatus.Pending);
             await Assert.That(host.Audited[1].CommandStatus).IsEqualTo(CommandStatus.Completed);
-            await Assert.That(host.ShiftName()).IsEqualTo("Night");
         }
     }
 
@@ -884,20 +873,19 @@ public class CommandPipelineTests
         });
         listener.Start();
 
-        await using var host = await CommandHost.Start(
+        await using var host = await CommandHost.StartCarried(
             "CommandAuditorThrows",
             _ => _.CommandSyncWindow = TimeSpan.Zero,
             _ => _.AddSingleton<IScryAuditor, ThrowingOnFinish>());
-        host.Script.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var id = Guid.NewGuid();
         var sending = host.Send("RenameShift", new
         {
             id = 1,
             name = "Night"
         }, id: id);
-        await WaitFor(() => !host.Script.Seen.IsEmpty);
+        await WaitFor(() => !host.Worker.Carried.IsEmpty);
 
-        host.Script.Gate.SetResult();
+        host.Finish();
         await sending.WaitAsync(patience);
         var receipt = (await Receipts(host.Processor.Receipt(id, host.Services)).WaitAsync(patience)).Last();
         await WaitFor(() =>

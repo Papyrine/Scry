@@ -4,7 +4,7 @@ A command is a write, in the service-bus sense: a message class that the client 
 
 <img src="../samples/Sample.Tests/CommandUiTests.SampleCommands.verified.png" border="1" alt="The sample's commands page: a live table of employees, each row with Deactivate, Rename and Delete buttons, only the inactive row's Delete enabled, and a form to hire">
 
-A command that finishes quickly is answered with its outcome at once. One that takes longer is answered `Pending`, and its outcome follows on the same response ([A command that takes longer](#a-command-that-takes-longer)). So a screen behaves synchronously while the server is idle, and hands the work to a pending-work panel when it is busy. What a command wrote reaches every screen, the sender's and everyone else's, through the [live queries](live-queries.md) that read it. Nothing about the command is pushed to those screens: their live queries run again because the rows they read changed.
+A command is handled in one of two places. An in-process [handler](#handling-one) runs in the request that sent the command, and the command is answered with its outcome when the handler returns. A [dispatcher](#over-a-message-bus) hands the command to a message bus instead, and one that outlasts the server's sync window is answered `Pending`, with its outcome following on the same response. Nothing runs in the server after the request that started it has ended, so work longer than a request should be goes to a bus. Either way, a client that has waited long enough hands the command to a pending-work panel and lets the screen carry on ([A command that takes longer](#a-command-that-takes-longer)). What a command wrote reaches every screen, the sender's and everyone else's, through the [live queries](live-queries.md) that read it. Nothing about the command is pushed to those screens: their live queries run again because the rows they read changed.
 
 The hostile-client model applies to commands as it does to queries. The server binds every command into its own class, through only the properties it allows, and checks it against its own policies, however the client produced it.
 
@@ -105,30 +105,33 @@ public static IServiceCollection AddSampleCommandHandlers(this IServiceCollectio
     return services;
 }
 
-/// <summary>Commands on, answered at once where they finish within a second, and their policies.</summary>
+/// <summary>Commands on, and their policies.</summary>
 public static ScryOptions UseSampleCommands(this ScryOptions options)
 {
     // Off until a server says how many it will have in flight at once, which is also what maps
     // the routes — as MaxSubscriptions is for live queries.
     options.MaxPendingCommands = 100;
+
+    // For the hosts that hand a command to a bus: how long its outcome is waited for before the
+    // command is answered as pending. One handled here is answered when its handler returns.
     options.CommandSyncWindow = TimeSpan.FromSeconds(1);
     options.AddCommandPolicy<DeleteEmployee, DeleteEmployeePolicy>();
     options.AddCommandPolicy<CreateEmployee, CreateEmployeePolicy>();
     return options;
 }
 ```
-<sup><a href='/samples/Sample.CommandHandlers/SampleCommands.cs#L19-L51' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandRegistration' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.CommandHandlers/SampleCommands.cs#L22-L57' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandRegistration' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The policies it adds are described in [Command policies](command-policies.md).
 
-The server answers a command with receipts. A receipt (`CommandReceipt`) is the server's report on one command: its id, its status (`Pending`, `Completed` or `Failed`), and, once the command has finished, its result or why it failed. The sync window (`CommandSyncWindow`) is how long the server waits for a command's outcome before it answers `Pending` instead.
+The server answers a command with receipts. A receipt (`CommandReceipt`) is the server's report on one command: its id, its status (`Pending`, `Completed` or `Failed`), and, once the command has finished, its result or why it failed. The sync window (`CommandSyncWindow`) is how long the server waits for the outcome of a command a dispatcher carries before it answers `Pending` instead. A command with an in-process handler is never `Pending` on the wire: it is answered when its handler returns.
 
 `MapScry` maps three routes alongside the query endpoints, under the same authorization as the endpoint:
 
 | Route | Returns |
 | --- | --- |
-| `POST {pattern}/command` | The command's receipt as JSON if the command finished within the sync window, otherwise a stream of receipts |
+| `POST {pattern}/command` | The command's receipt as JSON if it was handled in the request or finished within the sync window, otherwise a stream of receipts |
 | `GET {pattern}/command/{id}` | The same response again, for the caller that sent the command. A client re-attaches with it. |
 | `GET {pattern}/capabilities` | The commands this caller may send and the capabilities it has. Also mapped with commands off where the model declares a [capability](capabilities.md#commands-off). |
 
@@ -169,10 +172,14 @@ public int MaxPendingCommandsPerCaller { get; set; } = 20;
 public string DefaultRefusal { get; set; } = "Not permitted.";
 
 /// <summary>
-/// How long a command is waited for before it is answered as pending. Default one second. A command
-/// finishing inside it is answered with its outcome in one response; one that does not is answered
-/// with a stream: pending at once, then the outcome when it lands.
+/// How long a command a dispatcher carries is waited for before it is answered as pending. Default
+/// one second. A command finishing inside it is answered with its outcome in one response; one that
+/// does not is answered with a stream: pending at once, then the outcome when it lands.
 /// </summary>
+/// <remarks>
+/// A command with an in-process handler is handled in its request and answered with its outcome
+/// once the handler returns, however long that takes: it is never pending, and this does not apply.
+/// </remarks>
 public TimeSpan CommandSyncWindow { get; set; } = TimeSpan.FromSeconds(1);
 
 /// <summary>
@@ -188,7 +195,7 @@ public TimeSpan CommandRetention { get; set; } = TimeSpan.FromMinutes(5);
 /// </summary>
 public int MaxCommandBytes { get; set; } = 64 * 1024;
 ```
-<sup><a href='/src/Scry.Server/ScryOptions.cs#L252-L303' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsCommands' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/ScryOptions.cs#L252-L307' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsCommands' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -210,7 +217,7 @@ public interface ICommandHandler<in TCommand, TResult>
     Task<TResult> Handle(TCommand command, ScryCommandContext context, Cancel cancel);
 }
 ```
-<sup><a href='/src/Scry.Server/ICommandHandler.cs#L15-L26' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandHandlerInterface' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/ICommandHandler.cs#L23-L34' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandHandlerInterface' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: slowCommandHandler -->
@@ -225,8 +232,10 @@ public sealed class RenameEmployeeHandler(SampleContext data, IOptions<SampleCom
 {
     public async Task Handle(RenameEmployee command, ScryCommandContext context, Cancel cancel)
     {
-        // Stands in for work that takes a while: long enough past the sync window that the command is
-        // answered as pending, and the client's pending-work panel shows it until it lands.
+        // Stands in for a handler that is slow for once. It runs in the request, which stays open until
+        // it returns, so a client that has waited long enough lists the command in its pending-work
+        // panel and reads the outcome when the answer comes. Work that is always this long belongs on a
+        // bus, where it survives the server restarting.
         if (command.Name.Contains("slow", StringComparison.OrdinalIgnoreCase))
         {
             await Task.Delay(options.Value.SlowDelay, cancel);
@@ -237,10 +246,13 @@ public sealed class RenameEmployeeHandler(SampleContext data, IOptions<SampleCom
     }
 }
 ```
-<sup><a href='/samples/Sample.CommandHandlers/EmployeeHandlers.cs#L22-L43' title='Snippet source file'>snippet source</a> | <a href='#snippet-slowCommandHandler' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.CommandHandlers/EmployeeHandlers.cs#L22-L45' title='Snippet source file'>snippet source</a> | <a href='#snippet-slowCommandHandler' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-- The handler runs in its own scope with its own `DbContext`, possibly after the request that sent the command has finished.
+- The handler runs in the request that sent the command, on the request's services and through the request's `DbContext`, so it can read anything the request can. The command is answered once the handler has returned, however long that takes.
+- A handler is for work as short as a request should be: a write, and perhaps a message that hands anything longer to a worker. Work that outlasts a request goes to a [dispatcher](#over-a-message-bus), which hands it to something that survives a restart. A slow handler holds its request open with nothing written to it, so a proxy that ends quiet requests ends it, and the handler with it.
+- The connection ending stops the handler, through its `cancel` token, and the command fails with `The caller left before the command finished.` A client cancelling its send does not end the connection (both clients go on reading the answer), so that stops only the waiting.
+- The application stopping does not stop a handler. A request in flight is drained as any other is, for as long as the host allows.
 - When the handler returns, the pipeline saves the context if anything changed. Set `ScryCommandContext.SaveChanges` to `false` to save differently. A handler that has to save to learn a new row's key, such as a create that returns an id, saves the context itself.
 - `ScryCommandException` carries a message that is shown to the client, and may carry errors naming the payload members they are about (see [Saying what was wrong](command-policies.md#saying-what-was-wrong)). Any other exception fails the command with the fixed message "Command execution failed.", and the real exception goes to the [audit trail](observability.md).
 - The context comes from the host's own `AddDbContext` registration. So if the host added `ScryChangeInterceptor`, the save makes the live queries that read the written data run again.
@@ -249,8 +261,8 @@ Each command has one handler, registered as `ICommandHandler<TCommand>`, or `ICo
 
 | Member | Holds |
 | --- | --- |
-| `Services` | The command's own service scope, not the request's, which may be long gone. |
-| `Db` | The context resolved from that scope, saved after the handler returns. |
+| `Services` | The services of the request that sent the command, which the handler itself was resolved from. |
+| `Db` | The request's context, saved after the handler returns. |
 | `CommandId` | The id the client gave the command, which its outcome is reported under. |
 | `Command` | The command's wire name. |
 | `Caller` | Who sent the command, as `ScryOptions.Caller` said; `null` for an anonymous caller. |
@@ -258,6 +270,77 @@ Each command has one handler, registered as `ICommandHandler<TCommand>`, or `ICo
 | `SaveChanges` | Whether the pipeline saves `Db` after the handler returns. `true` by default. |
 | `Discloses(...)` | Names the rows a result holds anything of, for the [disclosure audit](disclosure-audit.md#what-host-code-sends). |
 | `Disclosed` | The rows named with `Discloses` so far. |
+
+### A transaction around a command
+
+Each save a handler makes is its own, so a handler that saved and then failed, or whose caller left, has saved. A host that wants a command kept whole or not at all names a transaction for every command to run inside:
+
+<!-- snippet: useCommandTransaction -->
+<a id='snippet-useCommandTransaction'></a>
+```cs
+_.UseCommandTransaction<ContextTransaction>();
+```
+<sup><a href='/src/Scry.Tests/CommandInRequestTests.cs#L287-L289' title='Snippet source file'>snippet source</a> | <a href='#snippet-useCommandTransaction' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The transaction is the host's to write:
+
+<!-- snippet: commandTransactionInterface -->
+<a id='snippet-commandTransactionInterface'></a>
+```cs
+public interface ICommandTransaction :
+    IAsyncDisposable
+{
+    Task Begin(Cancel cancel);
+
+    Task Commit(Cancel cancel);
+}
+```
+<sup><a href='/src/Scry.Server/ICommandTransaction.cs#L28-L36' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandTransactionInterface' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+One over the request's context:
+
+<!-- snippet: contextTransaction -->
+<a id='snippet-contextTransaction'></a>
+```cs
+/// <summary>
+/// Runs each command in a transaction on the request's context: what the handler saves, and anything
+/// else it does on the context's connection, commits together or not at all.
+/// </summary>
+sealed class ContextTransaction(TestContext data) :
+    ICommandTransaction
+{
+    IDbContextTransaction? transaction;
+
+    public async Task Begin(Cancel cancel) =>
+        transaction = await data.Database.BeginTransactionAsync(cancel);
+
+    public Task Commit(Cancel cancel) =>
+        transaction!.CommitAsync(cancel);
+
+    public async ValueTask DisposeAsync()
+    {
+        if (transaction is not null)
+        {
+            await transaction.DisposeAsync();
+        }
+    }
+}
+```
+<sup><a href='/src/Scry.Tests/CommandInRequestTests.cs#L461-L485' title='Snippet source file'>snippet source</a> | <a href='#snippet-contextTransaction' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+For each command sent, the server constructs one from the request's services, and then:
+
+1. Begins it before it first resolves the request's context, so a session the context is built on (a message session whose sends commit with the data, say) can be opened first.
+2. Runs every [check](command-policies.md#the-order-of-the-checks), then the handler, inside it, and saves the context.
+3. Commits it once the handler has returned and its changes are saved, before the command is reported finished.
+4. Disposes it before answering. Disposed without a commit, it undoes what it began: for a refused command, a handler that failed, or a caller that left.
+
+A commit that fails fails the command with `Command execution failed.`, and the real exception goes to the [audit trail](observability.md). A command a dispatcher claims is committed once it has been handed on, so a dispatcher that sends through the transaction sends nothing unless it commits. A host whose commands all go to a dispatcher that sends on its own has nothing for a transaction to hold, and needs none.
+
+It is constructed, never taken from the container, so the server alone disposes it, at the moment the answer depends on. A transaction that has to begin before the context exists takes what it opens by constructor, and opens it in `Begin`, rather than taking the context. The transports leave the context to the server for this reason; a host calling `ScryProcessor.SendCommand` itself does the same by passing its services and no context.
 
 
 ## Sending one
@@ -272,10 +355,11 @@ Each command has one handler, registered as `ICommandHandler<TCommand>`, or `ICo
 /// </summary>
 /// <param name="command">A generated command class, which names the command it is.</param>
 /// <param name="cancel">
-/// Stops waiting, and never the command: the server runs what it accepted to its end. A command
-/// whose outcome had not arrived goes on being followed in <see cref="PendingWork"/>, including one
-/// the server had not yet answered at all, which ends there <see cref="ScryCommandStatus.Failed"/>
-/// if the server turns out to have refused it. Already cancelled, nothing is sent.
+/// Stops waiting, and never the command: its request goes on, and the server finishes what it
+/// accepted. A command whose outcome had not arrived goes on being followed in
+/// <see cref="PendingWork"/>, including one the server had not yet answered at all, which ends
+/// there <see cref="ScryCommandStatus.Failed"/> if the server turns out to have refused it. Already
+/// cancelled, nothing is sent.
 /// </param>
 /// <remarks>
 /// <para>
@@ -303,7 +387,7 @@ public async Task<ScryCommandOutcome<TResult>> SendCommandAsync<TCommand, TResul
     where TCommand : class =>
     ScryCommandOutcome<TResult>.From(await SendCommand(command, cancel));
 ```
-<sup><a href='/src/Scry.Client/ScryClient.Commands.cs#L252-L290' title='Snippet source file'>snippet source</a> | <a href='#snippet-sendCommandApi' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Client/ScryClient.Commands.cs#L255-L294' title='Snippet source file'>snippet source</a> | <a href='#snippet-sendCommandApi' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 With the generated facade, sending a command is a method call:
@@ -415,20 +499,21 @@ Sending a command returns a `ScryCommandOutcome`:
 | `The payload of command '{name}' is not valid:` and every error's message, joined by spaces | `Failed` | DataAnnotations or a validator found errors (`400 InvalidPayload`). `Errors` lists them. |
 | `Command execution failed.` | `Failed` | The handler threw an exception other than `ScryCommandException`, or its errors named a member the sender did not set. On a bus, the message ran out of retries. |
 | `Command dispatch failed.` | `Failed` | The dispatcher threw while handing the command on. |
-| `The server stopped before the command finished.` | `Failed` | The application stopped while an in-process handler was running. |
+| `The caller left before the command finished.` | `Failed` | The connection ended while the command's in-process handler was running. |
+| `The server stopped before the command finished.` | `Failed` | The same, while the application was stopping: the host ended a request it had waited on for as long as it allows. |
 | `No completion was received.` | `Failed` | No outcome arrived within twelve times `CommandRetention`. |
 | `The server no longer holds this command's outcome. It may have run.` | `Unknown` | Asking again by id was answered `404`. |
 | `The server would not say what became of this command (…). It may have run.` | `Unknown` | Asking again was refused. The parentheses hold the refusal's message, or its status. |
 | `The command's connection ended before its outcome, and the retry policy declined to ask for it again.` | `Unknown` | `Reconnect` gave up. |
 | `The command's connection ended before its outcome, and this client's transport cannot ask for it again.` | `Unknown` | The client was given no `receiptTransport`. |
-| `The command's connection ended before the server answered it, so whether it was accepted is unknown.` | `Unknown` | The sender had already cancelled, and the connection ended before the server's first answer. A sender still waiting is thrown `ScryWireException` with this message instead. |
+| `The command's connection ended before the server answered it, so whether it was accepted is unknown.` | `Unknown` | The sender had stopped waiting, because it cancelled or `CommandWait` ran out, and the connection ended before the server's first answer. A sender still waiting is thrown `ScryWireException` with this message instead. |
 | `The client was disposed before the command's outcome arrived.` | `Unknown` | C# only. TypeScript reads `The commands were closed before the command's outcome arrived.` once `close()` is called. |
 
 Any other refusal is not an outcome. A command the server does not accept because the request is wrong (an unknown command, or a body that is not valid JSON), because the caller may not send it at all, because there is no room for it, or because the client is stale, never ran. Sending it throws, as a refused query does: `ScryRequestException` with a code, `ScryPermissionException`, or `ScryStaleClientException`. If the refusal was only about the current moment (`CommandLimit`), it is safe to send the command again. [The order of the checks](command-policies.md#the-order-of-the-checks) lists every refusal, its status, and which of the two each is.
 
 A connection that ends before the server's first answer throws `ScryWireException` with the message `The command's connection ended before the server answered it, so whether it was accepted is unknown.` That command may or may not have been accepted.
 
-Cancelling the token passed to `SendCommandAsync` stops the waiting, never the command, since the server finishes every command it accepts. The send throws `OperationCanceledException`, and a command whose outcome has not arrived is listed in `PendingWork` and followed to it, whether or not the server had answered yet. One the server turns out to have refused ends there `Failed`, with the server's reason. One whose connection ends before any answer ends `Unknown`, with the message above. A token that is already cancelled sends nothing.
+Cancelling the token passed to `SendCommandAsync` stops the waiting, never the command: the client goes on reading the answer, so the request goes on, and the server finishes the command. (What stops an in-process handler is its connection ending, which a cancelled send does not do.) The send throws `OperationCanceledException`, and a command whose outcome has not arrived is listed in `PendingWork` and followed to it, whether or not the server had answered yet. One the server turns out to have refused ends there `Failed`, with the server's reason. One whose connection ends before any answer ends `Unknown`, with the message above. A token that is already cancelled sends nothing.
 
 The diagram shows every way `SendCommandAsync` can end, and how a `Pending` outcome ends on its `Completion`. `CommandWait` and asking again under `Reconnect` are covered in [A command that takes longer](#a-command-that-takes-longer).
 
@@ -455,27 +540,61 @@ stateDiagram-v2
 
 ### A command that takes longer
 
-The server waits up to its sync window, `CommandSyncWindow` (one second by default), for a command's outcome. If the command finishes within it, the server returns the receipt with the outcome as JSON in one response. Otherwise it returns `200 text/event-stream`: a `result` event carrying the `Pending` receipt at once, then another carrying the outcome when it is ready, then the end of the stream. This is the same framing a live query uses, with its heartbeat (`SubscriptionHeartbeat`) and its lifetime (`SubscriptionLifetime`).
+How long the server takes to answer depends on where the command is handled:
 
-The C# client waits longer than that before it tells the app: `ScryClient.CommandWait`, three seconds by default, counted from the send. A command that finishes within it is returned as `Completed` or `Failed`, even if the server answered `Pending` first. So a command that takes two seconds is `Pending` on the wire, `Completed` in the app, and never appears in the pending-work panel. A command still running when `CommandWait` ends is returned as `Pending` and listed in `ScryClient.PendingWork`, and the same stream later completes its `Completion`.
+- **An in-process handler** runs in the request, and the server answers once it has returned: the receipt with the outcome, as JSON, in one response. The sync window does not apply, and the command is never `Pending` on the wire.
+- **A command a dispatcher carries** is waited for up to the sync window, `CommandSyncWindow` (one second by default). If its outcome arrives within it, the server returns the receipt as JSON in one response. Otherwise it returns `200 text/event-stream`: a `result` event carrying the `Pending` receipt at once, then another carrying the outcome when it is ready, then the end of the stream. This is the same framing a live query uses, with its heartbeat (`SubscriptionHeartbeat`) and its lifetime (`SubscriptionLifetime`).
 
-If the stream is cut, or the server ends it to limit its lifetime, the client requests it again by the command's id, under the `ScryClient.Reconnect` policy. This can happen before `CommandWait` ends or after. If that request does not find the command (it was pruned after `CommandRetention`, or the request went to a node that never had it), the outcome ends as `Unknown`. The same happens if the new request is refused, by a gateway's `401` or by a denial, or if `Reconnect` declines to ask again. The command was already accepted, so the refusal applies to the new request, not to the command, and only a receipt can say that the handler did not do the work.
+The client has a wait of its own, and it is the same for both: `ScryClient.CommandWait`, three seconds by default, counted from the send. A command whose outcome arrives within it is returned as `Completed` or `Failed`, even if the server answered `Pending` first. So a dispatched command that takes two seconds is `Pending` on the wire, `Completed` in the app, and never appears in the pending-work panel. A command whose outcome has not arrived when `CommandWait` ends is returned as `Pending` and listed in `ScryClient.PendingWork`, whether the server had answered `Pending` or had not answered at all, and the same response later completes its `Completion`.
 
-The sequence follows one command the server has accepted through both waits: the server's `CommandSyncWindow`, then the client's `CommandWait`.
+A refusal normally arrives long before `CommandWait` ends, and is thrown. One that arrives after it finds a command already returned as `Pending`, and ends it `Failed` with the server's reason. A client whose `CommandWait` is zero returns every command as `Pending` at once, and so hears every refusal that way.
+
+A command the server has answered `Pending` can be asked for again. If the stream is cut, or the server ends it to limit its lifetime, the client requests it again by the command's id, under the `ScryClient.Reconnect` policy. This can happen before `CommandWait` ends or after. If that request does not find the command (it was pruned after `CommandRetention`, or the request went to a node that never had it), the outcome ends as `Unknown`. The same happens if the new request is refused, by a gateway's `401` or by a denial, or if `Reconnect` declines to ask again. The command was already accepted, so the refusal applies to the new request, not to the command, and only a receipt can say that the handler did not do the work.
+
+A command with an in-process handler is not asked for again. Its connection ending stops its handler, and the server records the command as failed. The client was never answered, so a sender still waiting is thrown `ScryWireException`, and one already returned as `Pending` ends `Unknown`, both with the message for a connection that ended before the server answered.
+
+The first sequence follows a command with an in-process handler. The only wait is the client's `CommandWait`.
 
 ```mermaid
 sequenceDiagram
     participant App
     participant Client as ScryClient
     participant Server
-    participant Handler as Handler or worker
+    participant Handler
+
+    App->>Client: SendCommandAsync(command)
+    Client->>Server: POST {pattern}/command
+    Note over Server: begins the transaction, where there is one,<br/>checks the command and accepts it
+    Server->>Handler: the command, in the request
+    alt the handler returns within CommandWait, counted from the send
+        Handler-->>Server: returns or throws
+        Note over Server: saves, and commits the transaction
+        Server-->>Client: 200 with the receipt as JSON
+        Client-->>App: Completed or Failed
+    else still running when CommandWait ends
+        Client-->>App: Pending, listed in PendingWork
+        Handler-->>Server: returns or throws
+        Note over Server: saves, and commits the transaction
+        Server-->>Client: 200 with the receipt as JSON
+        Client-->>App: Completion completes with Completed or Failed
+    end
+```
+
+The second follows a command a dispatcher carries, once the server has accepted it, through both waits: the server's `CommandSyncWindow`, then the client's `CommandWait`.
+
+```mermaid
+sequenceDiagram
+    participant App
+    participant Client as ScryClient
+    participant Server
+    participant Worker
 
     App->>Client: SendCommandAsync(command)
     Client->>Server: POST {pattern}/command
     Note over Server: checks the command,<br/>accepts it, then dispatches it
-    Server->>Handler: the command
+    Server->>Worker: the command, over the bus
     alt finished within CommandSyncWindow
-        Handler-->>Server: outcome
+        Worker-->>Server: outcome
         Server-->>Client: 200 with the receipt as JSON
         Client-->>App: Completed or Failed
     else still running
@@ -486,12 +605,12 @@ sequenceDiagram
             Note over Client,Server: a 404, a refusal, or Reconnect giving up<br/>makes the outcome Unknown instead
         end
         alt the outcome arrives within CommandWait, counted from the send
-            Handler-->>Server: outcome
+            Worker-->>Server: outcome
             Server-->>Client: a result event with the outcome,<br/>then the end of the stream
             Client-->>App: Completed or Failed
         else still running when CommandWait ends
             Client-->>App: Pending, listed in PendingWork
-            Handler-->>Server: outcome
+            Worker-->>Server: outcome
             Server-->>Client: a result event with the outcome,<br/>then the end of the stream
             Client-->>App: Completion completes with Completed or Failed
         end
@@ -723,6 +842,7 @@ See [Security](security.md#commands) for the full security model.
 ## What it does not do
 
 - No transaction spans two commands, and nothing orders commands carried over a bus.
+- Nothing runs in the server once the request that sent a command has ended. An in-process handler is as long-lived as its request, and work that has to outlast one, or survive a restart, goes to a [message bus](#over-a-message-bus).
 - The client neither retries a refused command nor queues one while offline. The caller decides what to do about a refusal.
 - Re-attaching works only on the same node. The node that accepted a command keeps its outcome, so a client that asks a different node is told the command is unknown. Pin a client to its node, or accept `Unknown` outcomes across a deployment.
 

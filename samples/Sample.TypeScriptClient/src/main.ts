@@ -233,7 +233,7 @@ async function showPagesByCursor(): Promise<void> {
 }
 // end-snippet
 
-// A command, and its outcome. Most finish within the server's sync window and print at once; one still
+// A command, and its outcome. Most are answered with their outcome and print at once; one still
 // running when the client stops waiting is Pending, and its completion is what finishes it. Every
 // outcome has one, which is the outcome itself where it is already final, so a console that has
 // nowhere else to show pending work awaits it either way.

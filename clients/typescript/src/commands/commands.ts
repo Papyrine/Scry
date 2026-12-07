@@ -1,8 +1,9 @@
 // Commands: writes, sent as messages the server binds into its own classes, decides by its own
-// policies and hands to a handler. A command the server decides at once answers with its outcome; one
-// it does not answers pending, streams its outcome on the same response, and is followed here until
-// it lands: asked for again by its id when that response ends first, and listed as pending work for a
-// screen to show once the sender has stopped waiting. A refusal is not an outcome: a command the
+// policies and hands to a handler. A command the server handles in its request answers with its
+// outcome once the handler returns; one a dispatcher carries past the server's window answers pending,
+// streams its outcome on the same response, and is asked for again by its id when that response ends
+// first. Either is followed here until it lands, and listed as pending work for a screen to show once
+// the sender has stopped waiting. A refusal is not an outcome: a command the
 // server would not accept never ran, so sending it throws, as a query the server refuses does. The
 // same rules as the C# client's ScryClient.Commands.
 
@@ -130,6 +131,9 @@ export interface CommandsOptions {
   /**
    * How long sending waits for a command's outcome before answering it as pending and listing it as
    * pending work, in milliseconds. Three seconds unless set; `Infinity` waits however long it takes.
+   * Counted from the send, whichever way the server handles the command: one it handles in the
+   * request is not answered until its handler returns. A refusal that takes longer than this to
+   * arrive is no longer thrown: the command is pending by then, and ends `Failed` with the reason.
    */
   readonly wait?: number;
   /** When a pending command is asked for again after its connection ends. By default at once, then backing off to thirty seconds. */
@@ -140,10 +144,10 @@ export interface CommandsOptions {
 
 export interface SendOptions {
   /**
-   * Stops waiting, and never the command: the server runs what it accepted to its end. A command whose
-   * outcome had not arrived goes on being followed as pending work, including one the server had not
-   * yet answered at all, which ends there `Failed` if the server turns out to have refused it. Already
-   * aborted, nothing is sent.
+   * Stops waiting, and never the command: its request goes on, and the server finishes what it
+   * accepted. A command whose outcome had not arrived goes on being followed as pending work,
+   * including one the server had not yet answered at all, which ends there `Failed` if the server
+   * turns out to have refused it. Already aborted, nothing is sent.
    */
   readonly signal?: AbortSignal;
 }
@@ -317,8 +321,9 @@ export class ScryCommands<C> {
   }
 
   /**
-   * Stops following every pending command, each of which ends unknown, and settles once each has. No
-   * command is stopped: the server finishes what it accepted whether anyone is still asking.
+   * Stops following every pending command, each of which ends unknown, ends its connection, and
+   * settles once each has. A command a bus carries is not stopped: its worker finishes it whether
+   * anyone is still asking. One the server was handling in its request is, since its connection ended.
    */
   async close(): Promise<void> {
     this.#closing.abort();
@@ -354,9 +359,9 @@ export class ScryCommands<C> {
     const started = Date.now();
     const sent = new Date();
 
-    // The caller's signal stops the waiting, never the request: the server accepts a command before it
-    // answers and runs what it accepted to its end, so abandoning the request would stop only the hearing
-    // of what became of it. Closing the commands ends every connection.
+    // The caller's signal stops the waiting, never the request: abandoning the request would stop a
+    // command the server is handling in it, and only the hearing of one it has handed on. Closing the
+    // commands ends every connection.
     const reading = new AbortController();
     const close = () => reading.abort();
     this.#closing.signal.addEventListener("abort", close, { once: true });
@@ -367,7 +372,30 @@ export class ScryCommands<C> {
     try {
       receipts = transport.command(json, reading.signal)[Symbol.asyncIterator]();
       answering = this.#firstAnswer(receipts, reading.signal);
-      first = await untilAborted(answering, signal);
+      let answered = false;
+      const mark = () => {
+        answered = true;
+      };
+      void answering.then(mark, mark);
+
+      // The wait is counted from the send, whichever way the server handles the command: one it handles
+      // in the request is not answered until its handler returns.
+      const heard = await waitFor(answering, this.#wait, signal);
+      if (heard === "aborted") {
+        throw signal!.reason;
+      }
+
+      if (heard === "timeout" &&
+          !answered) {
+        // Pending here, and the answer read when it comes.
+        const follower = this.#answered(request, receipts, answering, reading, close);
+        this.#following.add(follower);
+        void follower.then(() => this.#following.delete(follower));
+        this.#list(request, sent, follower);
+        return { command: info.name, id: request.id, status: "Pending", completion: follower };
+      }
+
+      first = await answering;
     } catch (error) {
       if (answering !== undefined &&
           signal?.aborted === true) {
@@ -453,8 +481,9 @@ export class ScryCommands<C> {
   }
 
   /**
-   * What became of a command whose sender stopped waiting before the server answered: the first
-   * answer, and then whatever follows it, as a pending command's. Never rejects, as `#follow` does not.
+   * What became of a command whose sender stopped waiting before the server answered, because its
+   * wait ran out or it was aborted: the first answer, and then whatever follows it, as a pending
+   * command's. Never rejects, as `#follow` does not.
    */
   async #answered(request: Request, receipts: AsyncIterator<Answer>, answering: Promise<Receipt>, reading: AbortController, close: () => void): Promise<FinalOutcome<unknown>> {
     let first: Receipt;
@@ -882,8 +911,8 @@ function final(request: Request, decided: Decided): FinalOutcome<unknown> {
   return outcome;
 }
 
-// Whether the follower settled within the wait, the wait ran out, or the caller stopped waiting.
-function waitFor(follower: Promise<unknown>, milliseconds: number, signal: AbortSignal | undefined): Promise<"settled" | "timeout" | "aborted"> {
+// Whether the promise settled within the wait, either way, the wait ran out, or the caller stopped waiting.
+function waitFor(settling: Promise<unknown>, milliseconds: number, signal: AbortSignal | undefined): Promise<"settled" | "timeout" | "aborted"> {
   if (signal?.aborted === true) {
     return Promise.resolve("aborted");
   }
@@ -901,7 +930,8 @@ function waitFor(follower: Promise<unknown>, milliseconds: number, signal: Abort
       timer = setTimeout(() => done("timeout"), Math.max(0, milliseconds));
     }
 
-    void follower.then(() => done("settled"));
+    // Settled either way: what it settled with is read by whoever awaits it next.
+    void settling.then(() => done("settled"), () => done("settled"));
   });
 }
 
