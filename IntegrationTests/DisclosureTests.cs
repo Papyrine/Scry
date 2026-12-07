@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Connections;
@@ -304,6 +305,97 @@ public partial class DisclosureTests
         }
     }
 
+    // A client's own correlation id is never written into the record, which vouches for every field
+    // of an event. The host links the two in its own log instead: an auditor reads the header and
+    // the event each answer was recorded as. Each entry of a batch is an answer of its own, and a
+    // value no log should take is not logged at all.
+    [Test]
+    public async Task AnAuditorLinksAClientsCorrelationToTheRecord()
+    {
+        var log = new CapturedLog();
+        await using var server = await Server.Start(
+            database: null,
+            register: _ =>
+            {
+                _.AddScoped<IScryAuditor, CorrelationAuditor>();
+                _.AddSingleton<ILogger<CorrelationAuditor>>(log);
+            });
+
+        await server.Post(holidayNames, correlation: new('x', 65));
+        await server.Post(holidayNames, correlation: "two words");
+        await server.Post(holidayNames);
+        var skipped = await Events(server);
+        var loggedForSkipped = log.Lines.ToList();
+
+        await server.Post(holidayNames, correlation: "page-load-7");
+        var single = (await Events(server)).Except(skipped).Single();
+
+        await server.Post($$"""{"version":1,"queries":[{{holidayNames}},{{holidays}}]}""", "/api/query/batch", correlation: "page-load-8");
+        var entries = (await Events(server)).Except(skipped).Where(_ => _ != single).ToList();
+
+        List<string> expected =
+        [
+            $"Disclosure {single} answered client correlation page-load-7",
+            .. entries.Select(_ => $"Disclosure {_} answered client correlation page-load-8")
+        ];
+        using (Assert.Multiple())
+        {
+            await Assert.That(skipped).Count().IsEqualTo(3);
+            await Assert.That(loggedForSkipped).IsEmpty();
+            await Assert.That(entries).Count().IsEqualTo(2);
+            await Assert.That(log.Lines).IsEquivalentTo(expected);
+        }
+    }
+
+    static async Task<List<Guid>> Events(Server server) =>
+        (await server.Store.ReceivedBy("tester", DateTimeOffset.MinValue, DateTimeOffset.MaxValue).ToListAsync())
+        .Select(_ => _.Event.Id)
+        .ToList();
+
+    // begin-snippet: correlationAuditor
+    sealed class CorrelationAuditor(IHttpContextAccessor accessor, ILogger<CorrelationAuditor> logger) :
+        IScryAuditor
+    {
+        public void Record(ScryAuditEntry entry)
+        {
+            // Null where nothing was sent: a refused or failed query, or a run of a live query whose
+            // answer had not changed.
+            if (entry.Disclosure is not { } disclosure)
+            {
+                return;
+            }
+
+            // The client chose this value, so only a short run of plain characters is logged: it
+            // cannot start a line of its own, or fill the log.
+            var claimed = accessor.HttpContext?.Request.Headers["X-Correlation"].ToString();
+            if (claimed is not { Length: > 0 and <= 64 } ||
+                !claimed.All(_ => char.IsAsciiLetterOrDigit(_) || _ is '-' or '_' or '.' or ':'))
+            {
+                return;
+            }
+
+            logger.LogInformation("Disclosure {Disclosure} answered client correlation {Correlation}", disclosure, claimed);
+        }
+    }
+    // end-snippet
+
+    // What the auditor logged, as it would read in a log.
+    sealed class CapturedLog :
+        ILogger<CorrelationAuditor>
+    {
+        public ConcurrentQueue<string> Lines { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull =>
+            null;
+
+        public bool IsEnabled(LogLevel logLevel) =>
+            true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Lines.Enqueue(formatter(state, exception));
+    }
+
     // A page's cursor is sealed under a fresh nonce every time it is minted, so two renderings of one
     // page agree on every byte but that value. What is compared is everything around it.
     static string Unsealed(string body) =>
@@ -378,7 +470,8 @@ public partial class DisclosureTests
             Func<ScryMemoryDisclosureStore, IScryDisclosureSink>? sink = null,
             Func<IEnumerable<Sample.Model.Holiday>>? rows = null,
             int? threshold = null,
-            Action<ScryOptions>? extra = null)
+            Action<ScryOptions>? extra = null,
+            Action<IServiceCollection>? register = null)
         {
             var store = new ScryMemoryDisclosureStore();
             var builder = WebApplication.CreateBuilder();
@@ -420,6 +513,7 @@ public partial class DisclosureTests
                 extra?.Invoke(options);
             });
             services.AddScryMcp();
+            register?.Invoke(services);
 
             var app = builder.Build();
             try
@@ -479,7 +573,8 @@ public partial class DisclosureTests
             string request,
             string path = "/api/query",
             string? user = "tester",
-            HttpCompletionOption completion = HttpCompletionOption.ResponseContentRead)
+            HttpCompletionOption completion = HttpCompletionOption.ResponseContentRead,
+            string? correlation = null)
         {
             var client = app.GetTestClient();
             using var message = new HttpRequestMessage(HttpMethod.Post, path);
@@ -489,12 +584,17 @@ public partial class DisclosureTests
                 message.Headers.Add("X-User", user);
             }
 
+            if (correlation is not null)
+            {
+                message.Headers.Add("X-Correlation", correlation);
+            }
+
             return await client.SendAsync(message, completion);
         }
 
-        public async Task<string> Post(string request, string path = "/api/query", string? user = "tester")
+        public async Task<string> Post(string request, string path = "/api/query", string? user = "tester", string? correlation = null)
         {
-            using var response = await Send(request, path, user);
+            using var response = await Send(request, path, user, correlation: correlation);
             var body = await response.Content.ReadAsStringAsync();
             await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK).Because(body);
             return body;

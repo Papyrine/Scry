@@ -146,7 +146,7 @@ public sealed class WeighParcelHandler :
     }
 }
 ```
-<sup><a href='/src/Scry.Backplane.Tests/NServiceBusCommandTests.cs#L413-L428' title='Snippet source file'>snippet source</a> | <a href='#snippet-nServiceBusResult' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Backplane.Tests/NServiceBusCommandTests.cs#L447-L462' title='Snippet source file'>snippet source</a> | <a href='#snippet-nServiceBusResult' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The worker replies once the handlers have finished, through the message's own context. So the reply is sent only if the handler's work was kept (with the outbox, after the transaction commits), and only once for a message that was retried. On a worker that also uses `UseScryChanges`, the reply and the `ScryChanged` event are sent together. When a message exhausts recoverability and moves to the error queue, the worker reports its command as failed.

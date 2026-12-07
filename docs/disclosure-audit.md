@@ -420,6 +420,51 @@ Scry cannot hold back a send it does not make, so the host must keep the order i
 
 `AddScry` registers `ScryExternalDisclosures` when the audit is on. A worker with no model, such as one that handles commands for the serving nodes, registers the record alone: see [A host with no model](#a-host-with-no-model). Nothing checks a source name or a key against a model, since the worker may not have one. So a row matches the same row recorded by a query only if its source has the wire name that a query of it is recorded under (the name at the top of its hierarchy), and its key values have the key members' own types.
 
+### A client's correlation id
+
+An event's `Correlation` is made by the server. It ties together the events of one request: the entries of a batch, or the answers of a live query. An ordinary query has none. Nothing a client sends is written onto an event, and that includes a correlation id sent as a [header](querying.md#headers):
+
+- **The record would be vouching for it.** A reviewer reads every field of an event as something the server knows. A client could name another caller's request as its own, or split its own across several.
+- **It could never be erased.** An erasure removes content, and the fields of an event are not content. With `LedgerScope = Record` the events are kept in a ledger table, which can never be dropped. A client that sent an email address or a token as its correlation id would put it in the record for good.
+- **Nothing bounds it.** It would be copied onto every entry of a batch and every answer of a live query.
+
+To find the events that answered a client's request, link the two in the host's own log. Each [audit entry](observability.md#the-audit-hook) names the event its answer was recorded as, in `ScryAuditEntry.Disclosure`, and an auditor is resolved from the request's scope, so it can read the request's headers:
+
+<!-- snippet: correlationAuditor -->
+<a id='snippet-correlationAuditor'></a>
+```cs
+sealed class CorrelationAuditor(IHttpContextAccessor accessor, ILogger<CorrelationAuditor> logger) :
+    IScryAuditor
+{
+    public void Record(ScryAuditEntry entry)
+    {
+        // Null where nothing was sent: a refused or failed query, or a run of a live query whose
+        // answer had not changed.
+        if (entry.Disclosure is not { } disclosure)
+        {
+            return;
+        }
+
+        // The client chose this value, so only a short run of plain characters is logged: it
+        // cannot start a line of its own, or fill the log.
+        var claimed = accessor.HttpContext?.Request.Headers["X-Correlation"].ToString();
+        if (claimed is not { Length: > 0 and <= 64 } ||
+            !claimed.All(_ => char.IsAsciiLetterOrDigit(_) || _ is '-' or '_' or '.' or ':'))
+        {
+            return;
+        }
+
+        logger.LogInformation("Disclosure {Disclosure} answered client correlation {Correlation}", disclosure, claimed);
+    }
+}
+```
+<sup><a href='/IntegrationTests/DisclosureTests.cs#L355-L380' title='Snippet source file'>snippet source</a> | <a href='#snippet-correlationAuditor' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Register it as any auditor is registered, with `services.AddScoped<IScryAuditor, CorrelationAuditor>()`. `AddScry` registers `IHttpContextAccessor` where the audit is on. Each entry of a batch is an audit entry of its own, so a batch logs one line per entry, all under the client's one id. The client chose that id, so the auditor logs it only if it is a short run of plain characters.
+
+The link lives in the host's logs, under their retention and their erasure. Unlike the record, it is not written before the answer is sent and is not tamper-evident. Neither matters for a value nobody vouches for.
+
 
 ## Leaving a source out
 
