@@ -344,6 +344,33 @@ A commit that fails fails the command with `Command execution failed.`, and the 
 
 It is constructed, never taken from the container, so the server alone disposes it, at the moment the answer depends on. A transaction that has to begin before the context exists takes what it opens by constructor, and opens it in `Begin`, rather than taking the context. The transports leave the context to the server for this reason; a host calling `ScryProcessor.SendCommand` itself does the same by passing its services and no context.
 
+### Idempotent handlers
+
+Nothing makes a command run exactly once. A handler can be asked to do the same thing twice, in two ways:
+
+- **A person, or the app, sends the command again.** Some answers do not say whether the command ran, and one sent again after them may be running for the second time:
+
+  | The sender was told | What may have happened |
+  | --- | --- |
+  | `Unknown`, with any of its [messages](#outcomes) | The command ran, and the connection ended before its outcome could be read. |
+  | `ScryWireException`: the connection ended before the server answered | The command was accepted and handled, and the answer was lost on the way back. |
+  | `Failed`: `Command dispatch failed.` | The bus took the message before the dispatcher failed, so a worker handles it anyway. |
+  | `Failed`: `No completion was received.` | A worker is still handling the command, or handled it and its report never arrived. |
+
+  Each send has an id of its own, which the client chooses. So the second send is a new command to the server, with nothing to connect it to the first.
+- **A bus delivers a message again.** A bus delivers at least once: a worker that handled a command and stopped before acknowledging the message is handed it again, with the same `ScryCommandHeaders.CommandId`.
+
+The server itself does little about either. It refuses a second command with an id it still holds, which stops a replayed request and nothing else, since that is one node's memory for `CommandRetention`. A second report that a command finished changes nothing. The clients never send a command again on their own.
+
+So a handler whose work must not be done twice has to see to it itself. Any one of these is enough:
+
+- **Say which rows the command is for.** A command that moves a row from one state to another can only be sent against a row in the first state: give its policy a [`Rows`](command-policies.md#writing-a-policy) of `_ => _.Status == Status.Pending`, say. The second send finds the row already moved and is refused before the handler runs, as `404`, or as `409` with a reason where the policy [says why](command-policies.md#saying-why). The row's `Can{Command}` reads `false` too, so a screen showing the row has its button off.
+- **Write a value, not a change to one.** A handler that sets a name, a quantity or a status to what the payload holds leaves the row the same however often it runs. One that adds to what is there does not.
+- **Have the sender choose a new row's key.** A create whose payload carries the new row's id, a `Guid` made by the client, can be sent twice and insert once: the handler finds the row already there and returns it. Where the key is the database's, a unique index on what makes the row itself (an order's reference, an email address) refuses the second insert, and the handler answers as it would for the first.
+- **Keep the ids of the commands handled.** On a worker, the command's id is the message's `ScryCommandHeaders.CommandId` header, and it is the same on every delivery. A handler that records it in the transaction its work commits in, and does nothing where it is already recorded, handles each command once. A bus's outbox does this by the message's own id. An in-process handler has the id as `ScryCommandContext.CommandId`, but is only handed one id twice if the server's own check has forgotten the first, so it gains nothing a person sending again would not get past.
+
+A [transaction around the command](#a-transaction-around-a-command) is a different guarantee, and worth having beside this one: it keeps a command from being half done, where these keep it from being done twice.
+
 
 ## Sending one
 
@@ -774,6 +801,7 @@ The server sends the command with two headers, `ScryCommandHeaders.CommandId` an
 - `For<T>()` claims one command for the bus, and `ForAll()` claims every command. A command that no dispatcher claims stays with its in-process handler. A command that two dispatchers claim stops the server from starting.
 - A handler of a command with a result returns it with `SetScryResult(result)`. When the [disclosure audit](disclosure-audit.md) is on, `SetScryResult(result, rows)` also names the rows the result was made from, and the receipt carrying the result is recorded as carrying them.
 - A handler on a worker cannot report errors to the sender the way an in-process handler can. A handler that throws is retried as far as the bus is set to retry, and a command whose message runs out of retries fails with the fixed message `Command execution failed.`
+- A bus delivers a message at least once, so a worker can be handed a command it has already handled. A handler whose work must not be done twice sees to that itself: see [Idempotent handlers](commands.md#idempotent-handlers).
 - Nothing orders commands carried over a bus.
 - Only the node that accepted a command holds its outcome, so the report of how the command ended has to reach that node. How it gets there differs by bus, and each bus's page says how.
 - A worker's writes reach live queries when the server reports a targeted command's target as changed on completion, through a change probe, or through the poll. A worker on NServiceBus can also publish its changes, as described in [Changes from the worker](commands-nservicebus.md#changes-from-the-worker). The outcome and the live query's next answer can arrive in either order: see [Seeing what a command wrote](commands.md#seeing-what-a-command-wrote).<!-- endInclude -->
@@ -846,6 +874,7 @@ See [Security](security.md#commands) for the full security model.
 - No transaction spans two commands, and nothing orders commands carried over a bus.
 - Nothing runs in the server once the request that sent a command has ended. An in-process handler is as long-lived as its request, and work that has to outlast one, or survive a restart, goes to a [message bus](#over-a-message-bus).
 - The client neither retries a refused command nor queues one while offline. The caller decides what to do about a refusal.
+- Nothing makes a command run exactly once. One sent again after an answer that did not say whether it ran, or delivered again by a bus, reaches its handler twice: see [Idempotent handlers](#idempotent-handlers).
 - Re-attaching works only on the same node. The node that accepted a command keeps its outcome, so a client that asks a different node is told the command is unknown. Pin a client to its node, or accept `Unknown` outcomes across a deployment.
 
 
