@@ -146,7 +146,7 @@ public class UiScreenshotTests :
         var page = await NewSizedPageAsync(shellViewport);
         await GoToExplorer(page);
 
-        await page.Locator("[data-testid='schema-source']", new() {HasTextString = "Employee"}).First.ClickAsync();
+        await page.Locator("[data-testid='schema-source']", hasTextString: "Employee").First.ClickAsync();
         await page.WaitForSelectorAsync("[data-testid='schema-type']", 10);
         await SettleScrollbarsAsync(page);
 
@@ -247,10 +247,7 @@ public class UiScreenshotTests :
 
         await Verify(page)
             .PageScreenshotOptions(
-                new()
-                {
-                    FullPage = true
-                },
+                fullPage: true,
                 screenshotOnly: true);
     }
 
@@ -445,10 +442,7 @@ public class UiScreenshotTests :
     // longer than that on a slow runner would otherwise be of a list with no scrollbar at all.
     static Task<IElementHandle> SettleScrollbarsAsync(IPage page) =>
         page.AddStyleTagAsync(
-            new()
-            {
-                Content =
-                    """
+            content: """
                     .monaco-scrollable-element > .scrollbar,
                     .monaco-scrollable-element > .scrollbar > .slider {
                         transition: none !important;
@@ -456,8 +450,7 @@ public class UiScreenshotTests :
                     .suggest-widget .monaco-scrollable-element > .scrollbar.invisible {
                         opacity: 1 !important;
                     }
-                    """
-            });
+                    """);
 
     // Through the fixture's factory rather than the browser directly, so a screenshot page records
     // what it logs exactly as a snapshot page does.

@@ -40,11 +40,7 @@ public class DisclosureScreenshotTests :
         await Explore(page, "row?source=Employee&key=1");
         await Answered(page, "row-results");
         await page.Locator("[data-testid='row-table'] tbody tr")
-            .Filter(
-                new()
-                {
-                    HasText = "Employee.Password"
-                })
+            .Filter(hasText: "Employee.Password")
             .Locator("[data-testid='open-event']")
             .ClickAsync();
         await Answered(page, "event-view");
@@ -73,10 +69,7 @@ public class DisclosureScreenshotTests :
         await page.Locator("[data-testid='verify']").ClickAsync();
         await Assertions.Expect(page.Locator("[data-testid='status-check']")).ToContainTextAsync(
             "each following from the one before",
-            new()
-            {
-                Timeout = 30_000
-            });
+            timeout: 30_000);
         await Capture(page, "Status", failures, "[data-testid='status-head']");
 
         // Every capture is taken before any is reported, so that one run says everything that moved.
@@ -97,11 +90,8 @@ public class DisclosureScreenshotTests :
             await Verify(page)
                 .UseMethodName(name)
                 .PageScreenshotOptions(
-                    new()
-                    {
-                        Mask = [.. masked.Select(_ => page.Locator(_))],
-                        MaskColor = "#8a8f98"
-                    },
+                    mask: [.. masked.Select(_ => page.Locator(_))],
+                    maskColor: "#8a8f98",
                     screenshotOnly: true);
         }
         catch (Exception exception)

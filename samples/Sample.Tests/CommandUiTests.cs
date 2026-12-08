@@ -69,8 +69,8 @@ public class CommandUiTests :
         await Row(page, name).Locator(".rename").ClickAsync();
 
         var item = page.Locator("[data-testid=pending-work] li[data-command=RenameEmployee]");
-        await Assertions.Expect(item).ToHaveAttributeAsync("data-status", "pending", new() {Timeout = 15_000});
-        await Assertions.Expect(item).ToHaveAttributeAsync("data-status", "done", new() {Timeout = 15_000});
+        await Assertions.Expect(item).ToHaveAttributeAsync("data-status", "pending", timeout: 15_000);
+        await Assertions.Expect(item).ToHaveAttributeAsync("data-status", "done", timeout: 15_000);
         await Assertions.Expect(Row(page, renamed)).ToHaveCountAsync(1);
     }
 
@@ -102,7 +102,7 @@ public class CommandUiTests :
         var name = await Hire(page, "Pictured");
         await page.FillAsync("#rename-to", $"{name} slowly");
         await Row(page, name).Locator(".rename").ClickAsync();
-        await Assertions.Expect(page.Locator("[data-testid=pending-work] li[data-status=pending]")).ToHaveCountAsync(1, new() {Timeout = 15_000});
+        await Assertions.Expect(page.Locator("[data-testid=pending-work] li[data-status=pending]")).ToHaveCountAsync(1, timeout: 15_000);
         await page.WaitForFunctionAsync(
             """
             () => Array

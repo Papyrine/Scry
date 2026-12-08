@@ -229,7 +229,7 @@
             _.Route = "/scry";
             // This sample always exposes the explorer. The default guard is Development-only — in a real
             // app, run in Development or set EnableGuard to your own check (e.g. an admin authorization).
-            _.EnableGuard = context => true;
+            _.EnableGuard = _ => true;
         });
         // end-snippet
         app.MapFallbackToFile("index.html");

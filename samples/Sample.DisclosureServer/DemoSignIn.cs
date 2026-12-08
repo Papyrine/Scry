@@ -28,7 +28,7 @@ static class DemoSignIn
                 if (context.Request.Cookies.TryGetValue(cookie, out var name) &&
                     Valid(name))
                 {
-                    context.User = new(new ClaimsIdentity([new Claim(ClaimTypes.Name, name)], "Demo"));
+                    context.User = new(new ClaimsIdentity([new(ClaimTypes.Name, name)], "Demo"));
                 }
 
                 return next(context);

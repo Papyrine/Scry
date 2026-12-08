@@ -8,10 +8,7 @@ static class PageExtensions
     public static Task<IElementHandle?> WaitForSelectorAsync(this IPage page, string selector, int seconds) =>
         page.WaitForSelectorAsync(
             selector,
-            new()
-            {
-                Timeout = seconds * 1000
-            });
+            timeout: seconds * 1000);
 
     /// <summary>
     /// Opens the explorer and waits until it can answer a completion: Monaco mounted, the schema fetched,
@@ -89,11 +86,7 @@ static class PageExtensions
     public static async Task SelectOutputTabAsync(this IPage page, string tab)
     {
         var button = page.Locator($"[data-testid='output-tab-{tab}']");
-        await button.WaitForAsync(
-            new()
-            {
-                Timeout = 60_000
-            });
+        await button.WaitForAsync(timeout: 60_000);
         await button.ClickAsync();
     }
 

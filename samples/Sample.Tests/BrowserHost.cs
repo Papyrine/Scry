@@ -95,17 +95,14 @@ public class BrowserHost :
         }
 
         playwright = await Playwright.CreateAsync();
+        // Grayscale text rather than Chromium's default LCD subpixel antialiasing. The colour
+        // fringing it produces is not stable between browser sessions — the same page, on the
+        // same machine, rasterises one element with different fringing from one run of the
+        // suite to another — which is invisible to a reader and fatal to a screenshot
+        // comparison. Turning it off costs these captures nothing: nobody reads them for
+        // subpixel fidelity, and it is what makes a committed baseline reproducible.
         Browser = await playwright.Chromium.LaunchAsync(
-            new()
-            {
-                // Grayscale text rather than Chromium's default LCD subpixel antialiasing. The colour
-                // fringing it produces is not stable between browser sessions — the same page, on the
-                // same machine, rasterises one element with different fringing from one run of the
-                // suite to another — which is invisible to a reader and fatal to a screenshot
-                // comparison. Turning it off costs these captures nothing: nobody reads them for
-                // subpixel fidelity, and it is what makes a committed baseline reproducible.
-                Args = ["--disable-lcd-text"]
-            });
+            args: ["--disable-lcd-text"]);
     }
 
     public async ValueTask DisposeAsync()
@@ -149,8 +146,7 @@ public class BrowserHost :
         var tfm = baseDir.Name;
         var config = baseDir.Parent!.Name;
 
-        var dll = Path.GetFullPath(
-            Path.Combine(ProjectFiles.SolutionDirectory, Project, "bin", config, tfm, $"{Project}.dll"));
+        var dll = (ProjectFiles.SolutionDirectory + Project + "bin" + config + tfm + $"{Project}.dll").FullPath;
         if (File.Exists(dll))
         {
             return dll;

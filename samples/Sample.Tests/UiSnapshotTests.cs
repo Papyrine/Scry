@@ -541,11 +541,7 @@ public class UiSnapshotTests :
                 monaco.editor.getEditors().length > 0 &&
                 monaco.editor.getEditors()[0].getValue().length > 0
             """,
-            null,
-            new()
-            {
-                Timeout = 30_000
-            });
+            timeout: 30_000);
 
         var restored = await opened.EvaluateAsync<string>("() => monaco.editor.getEditors()[0].getValue()");
         await Assert.That(restored).IsEqualTo(query);
@@ -607,11 +603,7 @@ public class UiSnapshotTests :
                 monaco.editor.getEditors().length > 0 &&
                 monaco.editor.getEditors()[0].getValue().length > 0
             """,
-            null,
-            new()
-            {
-                Timeout = 30_000
-            });
+            timeout: 30_000);
 
         var restored = await opened.EvaluateAsync<string>("() => monaco.editor.getEditors()[0].getValue()");
         var wire = await opened.Locator("[data-testid='wire']").CountAsync();
@@ -639,11 +631,7 @@ public class UiSnapshotTests :
                 monaco.editor.getEditors().length > 0 &&
                 monaco.editor.getEditors()[0].getValue().length > 0
             """,
-            null,
-            new()
-            {
-                Timeout = 30_000
-            });
+            timeout: 30_000);
 
         var value = await page.EvaluateAsync<string>("() => monaco.editor.getEditors()[0].getValue()");
 
@@ -751,7 +739,7 @@ public class UiSnapshotTests :
         // Engineering orders first, and its bytes arrive as the file the browser would have saved —
         // named .txt because the member declared text/plain, not because anything sniffed the bytes.
         await links.Nth(0).ClickAsync();
-        await page.WaitForFunctionAsync("() => window.__file !== null", null, new() {Timeout = 30_000});
+        await page.WaitForFunctionAsync("() => window.__file !== null", timeout: 30_000);
         await Assert.That(await page.EvaluateAsync<string>("() => window.__file.name")).IsEqualTo("Department-Handbook-1.txt");
         await Assert.That(await page.EvaluateAsync<string>("() => atob(window.__file.base64)")).IsEqualTo("Engineering handbook.");
 
@@ -777,7 +765,7 @@ public class UiSnapshotTests :
     {
         await page.EvaluateAsync("() => window.__file = null");
         await page.Locator($"[data-testid='{format}']").ClickAsync();
-        await page.WaitForFunctionAsync("() => window.__file !== null", null, new() {Timeout = 30_000});
+        await page.WaitForFunctionAsync("() => window.__file !== null", timeout: 30_000);
 
         return (
             await page.EvaluateAsync<string>("() => window.__file.name"),
@@ -874,7 +862,7 @@ public class UiSnapshotTests :
         // The refusal names the error rather than grinding to a halt, and reads the same as one raised
         // for code the executor did compile.
         var error = page.Locator("[data-testid='error']");
-        await Assertions.Expect(error).ToContainTextAsync(expected, new() {Timeout = 60_000});
+        await Assertions.Expect(error).ToContainTextAsync(expected, timeout: 60_000);
         await Assertions.Expect(error).ToContainTextAsync("Could not compile the query");
 
         // And it is total: nothing was translated, sent, or remembered.
@@ -894,7 +882,7 @@ public class UiSnapshotTests :
         await page.Locator("[data-testid='sql-preview']").ClickAsync();
 
         await Assertions.Expect(page.Locator("[data-testid='error']"))
-            .ToContainTextAsync("takes 0 arguments", new() {Timeout = 60_000});
+            .ToContainTextAsync("takes 0 arguments", timeout: 60_000);
         await Assertions.Expect(page.Locator("[data-testid='sql']")).ToHaveCountAsync(0);
     }
 
@@ -913,7 +901,7 @@ public class UiSnapshotTests :
         await page.Locator("[data-testid='run']").ClickAsync();
 
         await Assertions.Expect(page.Locator("[data-testid='error']"))
-            .ToContainTextAsync("takes 0 arguments", new() {Timeout = 60_000});
+            .ToContainTextAsync("takes 0 arguments", timeout: 60_000);
         await Assertions.Expect(page.Locator("[data-testid='wire']")).ToHaveCountAsync(0);
         await Assertions.Expect(page.Locator("[data-testid='result']")).ToHaveCountAsync(0);
 
@@ -990,7 +978,7 @@ public class UiSnapshotTests :
         await page.SetEditorValueAsync(query);
         await page.Locator("[data-testid='run']").ClickAsync();
         await Assertions.Expect(page.Locator("[data-testid='history'] li"))
-            .ToHaveCountAsync(expectedEntries, new() {Timeout = 60_000});
+            .ToHaveCountAsync(expectedEntries, timeout: 60_000);
     }
 
     // Read out of storage rather than off the rendered list, because the two can disagree: a removal
@@ -1153,7 +1141,7 @@ public class UiSnapshotTests :
         await page.Locator("[data-testid='run']").ClickAsync();
 
         await Assertions.Expect(page.Locator("[data-testid='error']"))
-            .ToContainTextAsync("Only a variable declaration can come before the query.", new() {Timeout = 60_000});
+            .ToContainTextAsync("Only a variable declaration can come before the query.", timeout: 60_000);
     }
 
     // Dark mode: the toggle retints Monaco (vs-dark class) + the page (data-theme), and the choice
@@ -1172,11 +1160,7 @@ public class UiSnapshotTests :
 
         await page.WaitForFunctionAsync(
             "() => document.documentElement.dataset.theme === 'dark'",
-            null,
-            new()
-            {
-                Timeout = 10_000
-            });
+            timeout: 10_000);
         await page.WaitForSelectorAsync(".monaco-editor.vs-dark", 10);
 
         await page.ReloadAsync();
@@ -1259,11 +1243,8 @@ public class UiSnapshotTests :
                 if (Interlocked.Increment(ref refused) == 1)
                 {
                     await route.FulfillAsync(
-                        new()
-                        {
-                            Status = 500,
-                            Body = "down"
-                        });
+                        status: 500,
+                        body: "down");
                     return;
                 }
 
@@ -1273,11 +1254,7 @@ public class UiSnapshotTests :
         await page.GotoAsync($"{BaseUrl}/scry");
         await page.WaitForSelectorAsync(".monaco-editor", 90);
         await Assertions.Expect(page.Locator("[data-testid='error']"))
-            .ToBeVisibleAsync(
-                new()
-                {
-                    Timeout = 90_000
-                });
+            .ToBeVisibleAsync(timeout: 90_000);
 
         await page.Locator("[data-testid='rail-refetch']").ClickAsync();
         await page.WaitForSelectorAsync("main[data-ready]", 90);
@@ -1318,11 +1295,7 @@ public class UiSnapshotTests :
         await page.SetEditorValueAsync("Query.Employee.Where(_ => _.Nope)");
         await page.WaitForFunctionAsync(
             "() => monaco.editor.getModelMarkers({}).length > 0",
-            null,
-            new()
-            {
-                Timeout = 30_000
-            });
+            timeout: 30_000);
 
         var count = await page.EvaluateAsync<int>("() => monaco.editor.getModelMarkers({}).length");
         await Assert.That(count).IsGreaterThan(0);
@@ -1385,8 +1358,7 @@ public class UiSnapshotTests :
         // Past the persist debounce, which is what actually writes them.
         await page.WaitForFunctionAsync(
             "() => (localStorage.getItem('scry:tabs') ?? '').includes('Query.Holiday')",
-            null,
-            new() {Timeout = 10_000});
+            timeout: 10_000);
 
         await page.ReloadAsync();
         await page.WaitForSelectorAsync("main[data-ready]", 90);
@@ -1433,7 +1405,7 @@ public class UiSnapshotTests :
 
         await first.SetEditorValueAsync("Query.Department.Select(_ => new { _.Name })");
 
-        await Assertions.Expect(first.Locator("[data-testid='tab']")).ToHaveCountAsync(2, new() {Timeout = 10_000});
+        await Assertions.Expect(first.Locator("[data-testid='tab']")).ToHaveCountAsync(2, timeout: 10_000);
         await WaitForStoredTabsAsync(first, "_.Name");
         await Assert.That(await first.EvaluateAsync<string>("() => localStorage.getItem('scry:tabs')")).Contains("Query.Holiday");
     }
@@ -1443,7 +1415,7 @@ public class UiSnapshotTests :
         page.WaitForFunctionAsync(
             "fragment => (localStorage.getItem('scry:tabs') ?? '').includes(fragment)",
             fragment,
-            new() {Timeout = 10_000});
+            timeout: 10_000);
 
     // The frame around the query: which pane the rail is showing, the dialogs, and the document-level
     // shortcuts that reach the commands Monaco's own keymap cannot.
@@ -1513,7 +1485,7 @@ public class UiSnapshotTests :
 
         var type = page.Locator("[data-testid='schema-type']");
 
-        await page.Locator("[data-testid='schema-source']", new() {HasTextString = "Employee"}).First.ClickAsync();
+        await page.Locator("[data-testid='schema-source']", hasTextString: "Employee").First.ClickAsync();
         await page.WaitForSelectorAsync("[data-testid='schema-type']", 10);
 
         var members = await type.InnerTextAsync();
@@ -1531,7 +1503,7 @@ public class UiSnapshotTests :
         await Assert.That(members).DoesNotContain("Salary");
 
         // A navigation is a link, and the stack walks back out of it.
-        await page.Locator("[data-testid='schema-type'] .schema-link", new() {HasTextString = "DepartmentQueryModel"})
+        await page.Locator("[data-testid='schema-type'] .schema-link", hasTextString: "DepartmentQueryModel")
             .First.ClickAsync();
         await Assertions.Expect(type).ToContainTextAsync("DepartmentQueryModel");
 
@@ -1571,7 +1543,7 @@ public class UiSnapshotTests :
                 await page.Locator("[data-testid='schema-back']").ClickAsync();
             }
 
-            await page.Locator("[data-testid='schema-source']", new() {HasTextString = source}).First.ClickAsync();
+            await page.Locator("[data-testid='schema-source']", hasTextString: source).First.ClickAsync();
             await page.Locator("[data-testid='schema-insert']").First.ClickAsync();
 
             await Assert.That(await EditorValueAsync(page)).StartsWith($"Query.{source}").Because($"starter query for {source}");
@@ -1630,17 +1602,14 @@ public class UiSnapshotTests :
 
         await page.Locator("[data-testid='run']").ClickAsync();
         await Assertions.Expect(page.Locator("[data-testid='result-table'] tbody tr:not([aria-hidden])"))
-            .ToHaveCountAsync(2, new() {Timeout = 60_000});
+            .ToHaveCountAsync(2, timeout: 60_000);
         await Assertions.Expect(page.Locator("[data-testid='error']")).ToHaveCountAsync(0);
 
         // A builder edit is one step of the editor's undo, so the obvious way back from a click works.
         await page.Locator("[data-testid='builder-filter'] [data-testid='builder-remove']").ClickAsync();
         await page.Locator("[data-testid='builder-filter']")
             .WaitForAsync(
-            new()
-            {
-                State = WaitForSelectorState.Detached
-            });
+            state: WaitForSelectorState.Detached);
         await page.EvaluateAsync(
             """
             () => {
@@ -1730,7 +1699,7 @@ public class UiSnapshotTests :
                 monaco.editor.getEditors()[0].getValue().replace(/\r\n/g, '\n') === expected
             """,
             expected,
-            new() {Timeout = 30_000});
+            timeout: 30_000);
 
     // What the history pane does with what it remembers. One page for both because the expensive half
     // is the two runs that fill it.
@@ -1842,11 +1811,7 @@ public class UiSnapshotTests :
 
                 await release.Task.WaitAsync(TimeSpan.FromSeconds(60));
                 var response = await route.FetchAsync();
-                await route.FulfillAsync(
-                    new()
-                    {
-                        Response = response
-                    });
+                await route.FulfillAsync(response: response);
                 delivered.SetResult();
             });
 
@@ -1856,7 +1821,7 @@ public class UiSnapshotTests :
         await page.Locator("[data-testid='run']").ClickAsync();
 
         await Assertions.Expect(page.Locator("[data-testid='history'] li"))
-            .ToHaveCountAsync(1, new() {Timeout = 60_000});
+            .ToHaveCountAsync(1, timeout: 60_000);
         await Assert.That(await page.Locator("[data-testid='wire']").InnerTextAsync()).Contains("Holiday");
 
         release.SetResult();
@@ -1898,8 +1863,7 @@ public class UiSnapshotTests :
         await Assertions.Expect(page.Locator("html")).ToHaveAttributeAsync("data-theme", "system");
         await page.WaitForFunctionAsync(
             "() => monaco.editor.getEditors()[0].getValue().startsWith('Query.Employee.Where')",
-            null,
-            new() {Timeout = 10_000});
+            timeout: 10_000);
 
         // And stays there across a reload, which is what the keys being gone is for. Past the persist
         // window first, so a save the clear itself scheduled has already run.
@@ -1923,13 +1887,12 @@ public class UiSnapshotTests :
         var box = await bar.BoundingBoxAsync();
         await page.Mouse.MoveAsync(box!.X + 2, box.Y + 20);
         await page.Mouse.DownAsync();
-        await page.Mouse.MoveAsync(box.X + 200, box.Y + 20, new() {Steps = 8});
+        await page.Mouse.MoveAsync(box.X + 200, box.Y + 20, steps: 8);
         await page.Mouse.UpAsync();
 
         await page.WaitForFunctionAsync(
             "() => localStorage.getItem('scry:sessionFlex') !== null",
-            null,
-            new() {Timeout = 10_000});
+            timeout: 10_000);
 
         var stored = await page.EvaluateAsync<string>("() => localStorage.getItem('scry:sessionFlex')");
         await Assert.That(double.Parse(stored, CultureInfo.InvariantCulture)).IsGreaterThan(0.5);
