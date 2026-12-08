@@ -251,7 +251,7 @@ public sealed class RenameEmployeeHandler(SampleContext data, IOptions<SampleCom
 
 - The handler runs in the request that sent the command, on the request's services and through the request's `DbContext`, so it can read anything the request can. The command is answered once the handler has returned, however long that takes.
 - A handler is for work as short as a request should be: a write, and perhaps a message that hands anything longer to a worker. Work that outlasts a request goes to a [dispatcher](#over-a-message-bus), which hands it to something that survives a restart. A slow handler holds its request open with nothing written to it, so a proxy that ends quiet requests ends it, and the handler with it.
-- The connection ending stops the handler, through its `cancel` token, and the command fails with `The caller left before the command finished.` A client cancelling its send does not end the connection (both clients go on reading the answer), so that stops only the waiting.
+- The connection ending stops the handler, through its `cancel` token, and the command fails with `The caller left before the command finished.` A client cancelling its send does not end the connection (both clients go on reading the answer), so that stops only the waiting. Once the handler has returned, the connection ending stops nothing: the save of what it left unsaved, and the commit of a [transaction](#a-transaction-around-a-command), run to their end, so a command is never reported failed over changes that were kept.
 - The application stopping does not stop a handler. A request in flight is drained as any other is, for as long as the host allows.
 - When the handler returns, the pipeline saves the context if anything changed. Set `ScryCommandContext.SaveChanges` to `false` to save differently. A handler that has to save to learn a new row's key, such as a create that returns an id, saves the context itself.
 - `ScryCommandException` carries a message that is shown to the client, and may carry errors naming the payload members they are about (see [Saying what was wrong](command-policies.md#saying-what-was-wrong)). Any other exception fails the command with the fixed message "Command execution failed.", and the real exception goes to the [audit trail](observability.md).
@@ -280,7 +280,7 @@ Each save a handler makes is its own, so a handler that saved and then failed, o
 ```cs
 _.UseCommandTransaction<ContextTransaction>();
 ```
-<sup><a href='/src/Scry.Tests/CommandInRequestTests.cs#L287-L289' title='Snippet source file'>snippet source</a> | <a href='#snippet-useCommandTransaction' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/CommandInRequestTests.cs#L311-L313' title='Snippet source file'>snippet source</a> | <a href='#snippet-useCommandTransaction' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The transaction is the host's to write:
@@ -296,7 +296,7 @@ public interface ICommandTransaction :
     Task Commit(Cancel cancel);
 }
 ```
-<sup><a href='/src/Scry.Server/ICommandTransaction.cs#L28-L36' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandTransactionInterface' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/ICommandTransaction.cs#L33-L41' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandTransactionInterface' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 One over the request's context:
@@ -330,7 +330,7 @@ sealed class ContextTransaction(TestContext data) :
     }
 }
 ```
-<sup><a href='/src/Scry.Tests/CommandInRequestTests.cs#L461-L487' title='Snippet source file'>snippet source</a> | <a href='#snippet-contextTransaction' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/CommandInRequestTests.cs#L487-L513' title='Snippet source file'>snippet source</a> | <a href='#snippet-contextTransaction' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 For each command sent, the server constructs one from the request's services, and then:

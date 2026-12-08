@@ -24,6 +24,11 @@ namespace Scry;
 /// A command a dispatcher claims is committed once it has been handed on, so a dispatcher that sends
 /// through what this began sends nothing unless it commits.
 /// </para>
+/// <para>
+/// <see cref="Commit"/> is handed a token that is never cancelled. Once a handler has finished, the
+/// caller leaving does not stop what it did from being kept: a commit cancelled as it lands may have
+/// landed, and the command would be reported failed over changes that stayed.
+/// </para>
 /// </remarks>
 // begin-snippet: commandTransactionInterface
 public interface ICommandTransaction :

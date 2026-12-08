@@ -238,6 +238,9 @@ sealed class CommandScript
     /// <summary>Thrown by <see cref="RecordingTransaction.Commit"/>.</summary>
     public Exception? FailCommit { get; set; }
 
+    /// <summary>Run as <see cref="RecordingTransaction.Commit"/> begins, before it looks at its token.</summary>
+    public Action? AtCommit { get; set; }
+
     public ConcurrentQueue<(string Command, string? Caller, IReadOnlyList<object> Keys)> Seen { get; } = new();
 
     /// <summary>
