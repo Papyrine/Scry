@@ -186,6 +186,30 @@ public class CommandInRequestTests
         }
     }
 
+    // Once the handler has finished, the caller leaving stops nothing: a commit cancelled as it lands
+    // may have landed, and the command would be reported failed over changes that were kept.
+    [Test]
+    public async Task TheCallerLeavingDuringTheCommitDoesNotStopIt()
+    {
+        await using var host = await CommandHost.Start("InRequestLeftAtCommit", _ => _.UseCommandTransaction<RecordingTransaction>());
+        await using var scope = host.Services.CreateAsyncScope();
+        using var leaving = new CancelSource();
+        host.Script.AtCommit = leaving.Cancel;
+        var id = Guid.NewGuid();
+
+        var sending = host.SendThroughServices("RenameShift", Rename, scope.ServiceProvider, id, leaving.Token);
+        await Assert.ThrowsAsync<OperationCanceledException>(() => sending.WaitAsync(patience, Cancel.None));
+
+        var receipt = (await Receipts(host.Processor.Receipt(id, host.Services, cancel: Cancel.None))).Single();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(receipt.Status).IsEqualTo(CommandStatus.Completed);
+            await Assert.That(host.Script.Steps).IsEquivalentTo(["begin", "context", "handle", "commit", "dispose"], CollectionOrdering.Matching);
+            await Assert.That(host.ShiftName()).IsNotEqualTo("Early");
+        }
+    }
+
     // A command being handled is a command in flight: it counts against the limits for as long as its
     // request runs.
     [Test]
@@ -443,6 +467,8 @@ sealed class RecordingTransaction(CommandScript script) :
     public Task Commit(Cancel cancel)
     {
         script.Steps.Enqueue("commit");
+        script.AtCommit?.Invoke();
+        cancel.ThrowIfCancellationRequested();
         if (script.FailCommit is { } failure)
         {
             throw failure;

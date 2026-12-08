@@ -651,11 +651,12 @@ public sealed partial class ScryProcessor
             {
                 await dispatcher.Dispatch(envelope, stopping);
 
-                // Handed on: what the dispatcher sent through the host's transaction goes once it commits,
-                // and nothing is held open while the command is waited for.
+                // Handed on: what a dispatcher sent through the host's transaction goes once it commits,
+                // and nothing is held open while the command is waited for. Not the caller's to stop:
+                // the command is its worker's now, whether or not the caller is still there.
                 if (transaction is not null)
                 {
-                    await transaction.Commit(cancel);
+                    await transaction.Commit(Cancel.None);
                 }
 
                 return;
@@ -680,9 +681,13 @@ public sealed partial class ScryProcessor
         try
         {
             (result, context) = await RunHandler(meta, envelope, services, cancel);
+
+            // Not the caller's to stop, as the save before it is not: the handler has finished, and a
+            // commit cancelled as it lands may have landed, which would leave a command reported failed
+            // whose changes were kept.
             if (transaction is not null)
             {
-                await transaction.Commit(cancel);
+                await transaction.Commit(Cancel.None);
             }
         }
         catch (Exception exception)
@@ -723,7 +728,7 @@ public sealed partial class ScryProcessor
         if (context.SaveChanges &&
             db.ChangeTracker.HasChanges())
         {
-            await db.SaveChangesAsync(cancel);
+            await db.SaveChangesAsync(Cancel.None);
         }
 
         JsonElement? serialized = null;
