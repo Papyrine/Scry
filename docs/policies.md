@@ -236,6 +236,12 @@ The reverse does not hold, and the difference matters. A policy on a **derived**
 
 This is deliberate. Each source is its own authorization surface, and a policy filters the source it is attached to. If the rows of a hierarchy must be restricted however they are reached, put the policy on the **base**, so that every source below inherits it. A policy attached only to a subclass restricts that subclass's source and nothing above it.
 
+A filter over the base's members still runs against the rows the subclass's policy hides, so `Source<Asset>` can answer questions about a vehicle that no query of `Source<Vehicle>` could return. So startup refuses a source carrying a policy that a source it derives from lacks, naming every such pair at once. The check is made in `EnsureReady`, against the live model: an entity's bases are the ones EF maps it under, since their sets hold its rows, and a POCO's are the POCO sources it derives from. Where reading those rows through the base is intended, set `AllowUnpolicedBaseSources`:
+
+```cs
+options.AllowUnpolicedBaseSources = true;
+```
+
 
 ## Ordering guarantee
 

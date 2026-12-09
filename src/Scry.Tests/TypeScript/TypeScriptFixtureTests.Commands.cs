@@ -158,6 +158,9 @@ public partial class TypeScriptFixtureTests
         {
             options.AddPocoSource<Holiday>(_ => Holiday.Seed());
             options.AllowUnmappedSources = true;
+            // The test model's Announcement carries a policy Post does not, to pin that a policy
+            // inherits downwards only.
+            options.AllowUnpolicedBaseSources = true;
             options.MaxPendingCommands = 10;
             options.AllowIgnoringQueryFilters();
             options.UseReadOnlyPolicy<RotaFreezePolicy>();

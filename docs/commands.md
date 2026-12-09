@@ -280,7 +280,7 @@ Each save a handler makes is its own, so a handler that saved and then failed, o
 ```cs
 _.UseCommandTransaction<ContextTransaction>();
 ```
-<sup><a href='/src/Scry.Tests/CommandInRequestTests.cs#L311-L313' title='Snippet source file'>snippet source</a> | <a href='#snippet-useCommandTransaction' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/CommandInRequestTests.cs#L314-L316' title='Snippet source file'>snippet source</a> | <a href='#snippet-useCommandTransaction' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The transaction is the host's to write:
@@ -330,7 +330,7 @@ sealed class ContextTransaction(TestContext data) :
     }
 }
 ```
-<sup><a href='/src/Scry.Tests/CommandInRequestTests.cs#L487-L513' title='Snippet source file'>snippet source</a> | <a href='#snippet-contextTransaction' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/CommandInRequestTests.cs#L490-L516' title='Snippet source file'>snippet source</a> | <a href='#snippet-contextTransaction' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 For each command sent, the server constructs one from the request's services, and then:
