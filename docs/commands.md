@@ -867,6 +867,7 @@ Two things have to be true of a host with a mailbox:
 | `Grace` | 2 seconds | How long a command that finished without ever being answered `Pending` is left for its sender to acknowledge before it is offered to the caller's other clients. |
 | `PollInterval` | 1 second | How often a node with something waiting asks the store what the other nodes changed. A change made on the node itself is seen at once. |
 | `Keep<TCommand>()`, `KeepAll()` | none | Keeps a command that is handled in its request too. See [What is kept](#what-is-kept). |
+| `Skip<TCommand>()` | none | Leaves a command out of the mailbox, however it is handled. |
 
 The SQL Server store keeps one table, `[scry].[Commands]`, in the database its connection string names. The application's own database is the usual choice. `UseSqlServerCommandMailbox(connectionString, store, configure)` takes the store's settings second and the mailbox's third:
 
@@ -884,6 +885,9 @@ A store of the host's own implements `IScryCommandStore`. `ScryMemoryCommandStor
 
 - **Every command a dispatcher carries**, once the mailbox is on and the caller has a name. These are the commands that are answered `Pending`.
 - **A command handled in its request, only where the host opts it in** with `Keep<TCommand>()` or `KeepAll()`. Such a command is answered with its outcome, so keeping it serves one case: the connection ended after the command was handled, and the answer was lost on the way back. It costs two writes to the store for each command.
+- **Not a command the host leaves out** with `Skip<TCommand>()`, whichever of the two it is. That is for a command sent in such numbers that it would crowd a caller's other outcomes out past `MaxPerCaller`, one nobody waits on, or one whose payload or result should not sit in the store for as long as `Retention`. Naming one command in both `Keep` and `Skip` refuses to start.
+
+A command left out is as every command is on a host with no mailbox: its outcome is held by the node that accepted it and nowhere else. So the worker's report of it has to reach that node, a restart loses it, and only the client that sent it is told. A host that leaves any carried command out still needs each bus page's routing for those.
 
 A kept command is written to the store before it is handed to the bus. If the store cannot be written to, the command is refused with a `500` and nothing is dispatched, so no command finishes without somewhere for its outcome to go.
 
@@ -1035,7 +1039,7 @@ The server sends the command with two headers, `ScryCommandHeaders.CommandId` an
 - A handler on a worker cannot report errors to the sender the way an in-process handler can. A handler that throws is retried as far as the bus is set to retry, and a command whose message runs out of retries fails with the fixed message `Command execution failed.`
 - A bus delivers a message at least once, so a worker can be handed a command it has already handled. A handler whose work must not be done twice sees to that itself: see [Idempotent handlers](commands.md#idempotent-handlers).
 - Nothing orders commands carried over a bus.
-- Only the node that accepted a command holds its outcome, so the report of how the command ended has to reach that node. How it gets there differs by bus, and each bus's page says how. A host that keeps [the command mailbox](commands.md#the-command-mailbox) in a store its nodes share has no such need for a command the mailbox keeps: any node finishes it, and the caller is told how it ended wherever they next connect. That is a command from a caller with a name. One from a caller with none is never kept, so its report still has to reach the node that accepted it, and a node it reaches instead drops it. The same holds while a deployment is turning the mailbox on: a node still running without it drops the report of any command it did not accept. So change how reports are routed only once every node keeps the mailbox, and only where every command has a named caller.
+- Only the node that accepted a command holds its outcome, so the report of how the command ended has to reach that node. How it gets there differs by bus, and each bus's page says how. A host that keeps [the command mailbox](commands.md#the-command-mailbox) in a store its nodes share has no such need for a command the mailbox keeps: any node finishes it, and the caller is told how it ended wherever they next connect. That is a command from a caller with a name that the host has not left out with `Skip<TCommand>()`. Any other is never kept, so its report still has to reach the node that accepted it, and a node it reaches instead drops it. The same holds while a deployment is turning the mailbox on: a node still running without it drops the report of any command it did not accept. So change how reports are routed only once every node keeps the mailbox, and only where every carried command is kept.
 - A worker's writes reach live queries when the server reports a targeted command's target as changed on completion, through a change probe, or through the poll. A worker on NServiceBus can also publish its changes, as described in [Changes from the worker](commands-nservicebus.md#changes-from-the-worker). The outcome and the live query's next answer can arrive in either order: see [Seeing what a command wrote](commands.md#seeing-what-a-command-wrote).<!-- endInclude -->
 
 

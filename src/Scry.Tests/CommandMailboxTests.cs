@@ -275,6 +275,47 @@ public class CommandMailboxTests
         }
     }
 
+    // A command the host left out is as every command is with no mailbox, though a dispatcher carries
+    // it and though every other command is kept.
+    [Test]
+    public async Task ACommandTheHostLeftOutIsNotKept()
+    {
+        var store = new ScryMemoryCommandStore();
+        await using var node = await Node(
+            "MailboxSkipped",
+            store,
+            _ =>
+            {
+                _.KeepAll();
+                _.Skip<RenameShift>();
+            });
+
+        var sending = node.Send("RenameShift", rename, "ann");
+        await WaitFor(() => node.Audited.Count == 1);
+        var listed = await node.Processor.ReadMailbox(node.Services, "ann");
+        node.Finish();
+        var receipts = await sending.WaitAsync(patience);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(receipts.Select(_ => _.Status)).IsEquivalentTo([CommandStatus.Pending, CommandStatus.Completed]);
+            await Assert.That(store.Count).IsEqualTo(0);
+            await Assert.That(listed.Entries).IsEmpty();
+            await Assert.That(node.Audited.Count).IsEqualTo(2);
+        }
+
+        // Kept and left out at once is a mistake in the host, said as it is configured.
+        var options = new ScryOptions(typeof(TestContext));
+        await Assert.That(
+                () => options.UseCommandMailbox(
+                    _ =>
+                    {
+                        _.Keep<RenameShift>();
+                        _.Skip<RenameShift>();
+                    }))
+            .Throws<ArgumentException>();
+    }
+
     [Test]
     public async Task ACommandNobodyCanBeNamedTheSenderOfIsNotKept()
     {

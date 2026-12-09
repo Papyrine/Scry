@@ -8,6 +8,7 @@ namespace Scry;
 public sealed class ScryCommandMailboxOptions
 {
     HashSet<Type> kept = [];
+    HashSet<Type> skipped = [];
     bool all;
 
     /// <summary>
@@ -75,10 +76,37 @@ public sealed class ScryCommandMailboxOptions
         return this;
     }
 
-    // Whether a command handled in its request is kept. One a dispatcher carries always is.
-    internal bool Keeps(Type command) =>
-        all ||
-        kept.Contains(command);
+    /// <summary>
+    /// Leaves a command out of the mailbox, however it is handled: one a dispatcher carries, which
+    /// would otherwise be kept, and one <see cref="KeepAll"/> would have kept.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// For a command whose outcome is not worth keeping, or should not be kept: one sent in such
+    /// numbers that it would crowd a caller's other outcomes out past
+    /// <see cref="MaxPerCaller"/>, one nobody waits on, or one whose payload or result should not sit
+    /// in the store for as long as <see cref="Retention"/>.
+    /// </para>
+    /// <para>
+    /// A command left out is as every command is on a host with no mailbox. Its outcome is held by
+    /// the node that accepted it and nowhere else, so the report of how it ended has to reach that
+    /// node, a restart loses it, and only the client that sent it is told.
+    /// </para>
+    /// </remarks>
+    public ScryCommandMailboxOptions Skip<TCommand>()
+        where TCommand : class
+    {
+        skipped.Add(typeof(TCommand));
+        return this;
+    }
+
+    // Whether a command is kept: one a dispatcher carries, and one handled in its request where the
+    // host asked, unless the host left it out.
+    internal bool Keeps(Type command, bool carried) =>
+        !skipped.Contains(command) &&
+        (carried ||
+         all ||
+         kept.Contains(command));
 
     internal IScryCommandStore? Store { get; set; }
 
@@ -94,6 +122,11 @@ public sealed class ScryCommandMailboxOptions
 
     internal void Validate()
     {
+        if (kept.FirstOrDefault(skipped.Contains) is { } both)
+        {
+            throw new ArgumentException($"{nameof(ScryCommandMailboxOptions)} is told both to keep and to skip '{both.Name}'. Remove one.");
+        }
+
         if (Retention <= TimeSpan.Zero)
         {
             throw new ArgumentException($"{nameof(ScryCommandMailboxOptions)}.{nameof(Retention)} is how long an outcome nobody acknowledged is kept, and has to be more than zero.");

@@ -633,10 +633,11 @@ public sealed partial class ScryProcessor
 
             // A carried command's outcome arrives after this request, perhaps on another node, so the
             // mailbox keeps it. One handled here is answered here, and kept only where the host asked.
-            // A command nobody can be named as the sender of has no mailbox to go in.
+            // A command nobody can be named as the sender of has no mailbox to go in, and one the host
+            // left out goes in none.
             if (mailbox is { } box &&
                 caller is not null &&
-                (carrier is not null || box.Settings.Keeps(meta.ClrType)))
+                box.Settings.Keeps(meta.ClrType, carrier is not null))
             {
                 await Keep(record, meta, keys, carrier is not null, services, cancel);
             }
