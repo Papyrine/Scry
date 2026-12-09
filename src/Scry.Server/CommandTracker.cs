@@ -121,6 +121,15 @@ sealed class CommandTracker(ScryOptions options, string stamp, Action<CommandRec
         }
     }
 
+    /// <summary>The commands in flight here that the mailbox keeps: what the store may know the end of before this node does.</summary>
+    public List<CommandRecord> KeptInFlight()
+    {
+        lock (gate)
+        {
+            return [.. records.Values.Where(_ => _ is {Kept: true, Finished: null})];
+        }
+    }
+
     /// <summary>
     /// Lets go of a command that was accepted here and then not taken: its place is given back and
     /// nothing is told, since nothing ran and nobody was answered.

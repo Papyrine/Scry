@@ -10,6 +10,10 @@ public sealed partial class ScryProcessor
     CommandMailboxRuntime? mailbox;
     int sweeping;
 
+    // Outcomes this node told a sender and could not write to the store, by command.
+    Lock owedGate = new();
+    Dictionary<Guid, OwedOutcome> owed = [];
+
     void InitializeMailbox()
     {
         if (options.CommandMailbox is not { } settings)
@@ -113,17 +117,31 @@ public sealed partial class ScryProcessor
         }
 
         ScryStoredCommand? won;
+        var outcome = StoredCommands.Write(new CommandOutcome(receipt, rows ?? [], failure?.Message));
+        var at = box.Now;
         try
         {
-            var outcome = StoredCommands.Write(new CommandOutcome(receipt, rows ?? [], failure?.Message));
-            won = await box.Store(services).Finish(id, outcome, box.Now, cancel);
+            won = await box.Store(services).Finish(id, outcome, at, cancel);
         }
         catch (Exception exception)
             when (own &&
                   held is not null)
         {
             CommandRecorder.StoreFailed("finish", exception);
-            return tracker.Finish(id, receipt, failure, rows) is not null;
+            var landed = tracker.Finish(id, receipt, failure, rows) is not null;
+
+            // The store still has it down as in flight, and would in the end fail it as never heard
+            // of: the outcome its sender was just told is owed to the store, and offered again.
+            if (landed &&
+                held.Caller is { } sender)
+            {
+                lock (owedGate)
+                {
+                    owed[id] = new(outcome, at, sender);
+                }
+            }
+
+            return landed;
         }
 
         if (won is null)
@@ -222,11 +240,31 @@ public sealed partial class ScryProcessor
 
     // Lands, on this node, a kept command that the store says has finished: whoever is waiting on it
     // here is handed the outcome the store holds, which is the only one there is.
-    async ValueTask Land(CommandRecord record, IServiceProvider? services, Cancel cancel)
+    async ValueTask Land(CommandRecord record, IServiceProvider? services, Cancel cancel, bool orGone = false)
     {
         if (mailbox is not { } box ||
-            record.Caller is not { } caller ||
-            await box.Store(services).Find(record.Id, caller, cancel) is not {Outcome: { } stored})
+            record.Caller is not { } caller)
+        {
+            return;
+        }
+
+        var entry = await box.Store(services).Find(record.Id, caller, cancel);
+        if (entry is null &&
+            orGone)
+        {
+            // The store kept it, since this node holds it as kept, and has let go of it: it finished,
+            // and its outcome went unread for as long as one is kept. Nothing more will be heard.
+            tracker.Finish(
+                record.Id,
+                CommandReceipt.Create(record.Id, CommandStatus.Failed) with
+                {
+                    Error = "No completion was received."
+                },
+                settled: true);
+            return;
+        }
+
+        if (entry is not {Outcome: { } stored})
         {
             return;
         }
@@ -644,6 +682,7 @@ public sealed partial class ScryProcessor
             return;
         }
 
+        await Repay(box, services, cancel);
         var now = box.Now;
         var expired = await box.Store(services).Expire(
             new(
@@ -659,6 +698,15 @@ public sealed partial class ScryProcessor
 
         foreach (var id in expired.Overdue)
         {
+            // Finished here, and only the store has yet to hear: not one to fail.
+            lock (owedGate)
+            {
+                if (owed.ContainsKey(id))
+                {
+                    continue;
+                }
+            }
+
             await Settle(
                 id,
                 CommandReceipt.Create(id, CommandStatus.Failed) with
@@ -670,6 +718,61 @@ public sealed partial class ScryProcessor
                 services,
                 own: false,
                 cancel);
+        }
+
+        await Reland(services, cancel);
+    }
+
+    // Offers the store, again, each outcome this node told its sender and could not write there.
+    async ValueTask Repay(CommandMailboxRuntime box, IServiceProvider? services, Cancel cancel)
+    {
+        KeyValuePair<Guid, OwedOutcome>[] owing;
+        lock (owedGate)
+        {
+            owing = [.. owed];
+        }
+
+        foreach (var (id, outcome) in owing)
+        {
+            try
+            {
+                // What follows a finish was done when its sender was told. Null is a store that
+                // finished it some other way first, which stands.
+                if (await box.Store(services).Finish(id, outcome.Outcome, outcome.At, cancel) is not null)
+                {
+                    box.Signal(id, outcome.Caller);
+                }
+            }
+            catch (Exception exception)
+                when (exception is not OperationCanceledException)
+            {
+                CommandRecorder.StoreFailed("finish", exception);
+                continue;
+            }
+
+            lock (owedGate)
+            {
+                owed.Remove(id);
+            }
+        }
+    }
+
+    // Asks the store about every kept command still in flight here. The loop that hears of another
+    // node's finish tries once to land it, and a command accepted as the loop started may have
+    // finished before its first read: either would leave a sender waiting on this node for ever.
+    async ValueTask Reland(IServiceProvider? services, Cancel cancel)
+    {
+        foreach (var record in tracker.KeptInFlight())
+        {
+            try
+            {
+                await Land(record, services, cancel, orGone: true);
+            }
+            catch (Exception exception)
+                when (exception is not OperationCanceledException)
+            {
+                CommandRecorder.StoreFailed("land", exception);
+            }
         }
     }
 
@@ -716,6 +819,9 @@ public sealed partial class ScryProcessor
         return true;
     }
 }
+
+/// <summary>An outcome told to its sender that the mailbox's store has yet to be given.</summary>
+readonly record struct OwedOutcome(ReadOnlyMemory<byte> Outcome, DateTimeOffset At, string Caller);
 
 /// <summary>
 /// What a receipt is recorded as being about: the command, and the row it was sent against. Made from

@@ -359,6 +359,67 @@ public class CommandMailboxTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => node.Processor.ReadMailbox(node.Services, "ann"));
     }
 
+    // The node a sender waits on hears that another node finished its command, and cannot read how:
+    // it asks again, rather than leaving the sender waiting on it for good.
+    [Test]
+    public async Task AFinishThisNodeCouldNotReadIsReadAgain()
+    {
+        var store = new Faulty(new ScryMemoryCommandStore());
+        await using var accepting = await Node("MailboxRelandA", store);
+        await using var hearing = await Node("MailboxRelandB", store);
+        var id = Guid.NewGuid();
+
+        var sending = accepting.Send("RenameShift", rename, "ann", id);
+        await WaitFor(() => accepting.Audited.Count == 1);
+        store.FindFails = true;
+        await hearing.Processor.CompleteCommandAsync(id, services: hearing.Services);
+        await WaitFor(() => store.FindsRefused > 0);
+        await Assert.That(sending.IsCompleted).IsFalse();
+
+        store.FindFails = false;
+        await accepting.Processor.SweepMailbox(accepting.Services);
+        var receipts = await sending.WaitAsync(patience);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(receipts.Select(_ => _.Status)).IsEquivalentTo([CommandStatus.Pending, CommandStatus.Completed]);
+            await Assert.That(accepting.Processor.PendingCommands).IsEqualTo(0);
+        }
+    }
+
+    // A command handled in its request, whose outcome the store could not be given: its sender is
+    // told all the same, and the store is given it later rather than failing it as never heard of.
+    [Test]
+    public async Task AnOutcomeTheStoreCouldNotBeGivenIsGivenLater()
+    {
+        var store = new Faulty(new ScryMemoryCommandStore());
+        var clock = new TestClock();
+        await using var node = await CommandHost.Start(
+            "MailboxOwed",
+            _ => _.UseCommandMailbox(
+                store,
+                _ =>
+                {
+                    _.Keep<RenameShift>();
+                    _.Clock = clock;
+                    _.Grace = TimeSpan.Zero;
+                }));
+
+        store.FinishFails = true;
+        var receipts = await node.Send("RenameShift", rename, "ann");
+        await Assert.That(receipts.Select(_ => _.Status)).IsEquivalentTo([CommandStatus.Completed]);
+
+        // Long past when a command nobody heard the end of is failed, with the store still refusing.
+        clock.Advance(TimeSpan.FromDays(1));
+        await node.Processor.SweepMailbox(node.Services);
+        await Assert.That((await node.Processor.ReadMailbox(node.Services, "ann")).Entries).IsEmpty();
+
+        store.FinishFails = false;
+        await node.Processor.SweepMailbox(node.Services);
+        var told = (await node.Processor.ReadMailbox(node.Services, "ann")).Entries.Single();
+        await Assert.That(told.Receipt!.Status).IsEqualTo(CommandStatus.Completed);
+    }
+
     // A node whose commands are all carried, answering pending almost at once, and hearing of what
     // another node did within a few milliseconds.
     static Task<CommandHost> Node(string name, IScryCommandStore store, Action<ScryCommandMailboxOptions>? configure = null) =>
@@ -461,6 +522,58 @@ public class CommandMailboxTests
 
         public void Advance(TimeSpan by) =>
             now += by;
+    }
+
+    // A store that can be made to refuse a read of one command, or the writing of an outcome.
+    sealed class Faulty(IScryCommandStore inner) :
+        IScryCommandStore
+    {
+        int findsRefused;
+
+        public volatile bool FindFails;
+
+        public volatile bool FinishFails;
+
+        public int FindsRefused => Volatile.Read(ref findsRefused);
+
+        public ValueTask<bool> Accept(ScryStoredCommand command, Cancel cancel) =>
+            inner.Accept(command, cancel);
+
+        public ValueTask<bool> MarkPending(Guid id, Cancel cancel) =>
+            inner.MarkPending(id, cancel);
+
+        public ValueTask<ScryStoredCommand?> Finish(Guid id, ReadOnlyMemory<byte> outcome, DateTimeOffset at, Cancel cancel)
+        {
+            if (FinishFails)
+            {
+                throw new IOException("The store is down.");
+            }
+
+            return inner.Finish(id, outcome, at, cancel);
+        }
+
+        public ValueTask<ScryStoredCommand?> Find(Guid id, string caller, Cancel cancel)
+        {
+            if (FindFails)
+            {
+                Interlocked.Increment(ref findsRefused);
+                throw new IOException("The store is down.");
+            }
+
+            return inner.Find(id, caller, cancel);
+        }
+
+        public ValueTask<IReadOnlyList<ScryStoredCommand>> Waiting(string caller, int limit, Cancel cancel) =>
+            inner.Waiting(caller, limit, cancel);
+
+        public ValueTask<ScryCommandChanges> ChangesSince(long? version, int limit, Cancel cancel) =>
+            inner.ChangesSince(version, limit, cancel);
+
+        public ValueTask<int> Acknowledge(string caller, IReadOnlyList<Guid> ids, DateTimeOffset at, Cancel cancel) =>
+            inner.Acknowledge(caller, ids, at, cancel);
+
+        public ValueTask<ScryCommandExpired> Expire(ScryCommandExpiry expiry, Cancel cancel) =>
+            inner.Expire(expiry, cancel);
     }
 
     // A store nothing can be written to.
