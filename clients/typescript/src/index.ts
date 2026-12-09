@@ -32,6 +32,7 @@ export type {
   CompletedOutcome,
   FailedOutcome,
   FinalOutcome,
+  Labels,
   OutcomeError,
   PendingCommand,
   PayloadInput,

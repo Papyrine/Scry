@@ -31,6 +31,12 @@ public class MailboxUiTests :
 
         var listed = Elsewhere(watching);
         await Assertions.Expect(listed).ToHaveCountAsync(1, timeout: 15_000);
+
+        // Both call it by the client's label: the sender from what it sent, the other tab from the
+        // payload the mailbox kept.
+        await Assertions.Expect(Label(listed)).ToContainTextAsync(Labelled(1, moved));
+        await Assertions.Expect(Label(Listed(sending))).ToContainTextAsync(Labelled(1, moved), timeout: 15_000);
+
         await Assertions.Expect(listed).ToHaveAttributeAsync("data-status", "done", timeout: 15_000);
         await Assertions.Expect(Status(watching, 1)).ToHaveTextAsync(moved);
         await Assertions.Expect(Status(sending, 1)).ToHaveTextAsync(moved);
@@ -54,6 +60,7 @@ public class MailboxUiTests :
 
         var listed = Elsewhere(page);
         await Assertions.Expect(listed).ToHaveCountAsync(1, timeout: 15_000);
+        await Assertions.Expect(Label(listed)).ToContainTextAsync(Labelled(2, moved));
         await Assertions.Expect(listed).ToHaveAttributeAsync("data-status", "done", timeout: 15_000);
         await Assertions.Expect(Status(page, 2)).ToHaveTextAsync(moved);
     }
@@ -118,6 +125,14 @@ public class MailboxUiTests :
 
     static ILocator Status(IPage page, int id) =>
         page.Locator($"#statuses tbody tr[data-id='{id}'] .status");
+
+    // The label the sample's client gives SetEmployeeStatus.
+    static string Labelled(int id, string moved) =>
+        $"Set 'Employee {id}' status to {moved.ToLowerInvariant()}";
+
+    // What the panel calls a listed command, followed by its "elsewhere" mark where it has one.
+    static ILocator Label(ILocator listed) =>
+        listed.Locator(".scry-commands-name");
 
     static ILocator Listed(IPage page) =>
         page.Locator("[data-testid=pending-work] li[data-command=SetEmployeeStatus]");

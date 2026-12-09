@@ -698,6 +698,7 @@ public sealed partial class ScryProcessor
         {
             Target = detail.Target,
             Keys = StoredCommands.Keys(detail.Keys),
+            Payload = detail.Request.Payload,
             Receipt = receipt
         };
         told[entry.Id] = (entry.Version, written);

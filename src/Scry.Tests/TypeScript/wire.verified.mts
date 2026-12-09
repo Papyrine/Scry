@@ -490,6 +490,7 @@ export interface CommandMailboxEntry {
   accepted: string;
   target?: string;
   keys?: unknown[];
+  payload?: unknown;
   receipt?: CommandReceipt;
   acknowledged?: boolean;
 }

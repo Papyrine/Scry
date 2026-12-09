@@ -871,7 +871,7 @@ A host that keeps [a command mailbox](commands.md#the-command-mailbox) maps two 
 `GET …/command/mailbox` answers `200 text/event-stream`, in a live query's framing, with its heartbeat and its lifetime. Each `result` event carries a `CommandMailbox`:
 
 ```json
-{"version":1,"entries":[{"id":"8c5b3f0e-6a0c-4b8e-9f4e-2d7f1c0b9a31","command":"RepriceOrder","accepted":"2026-03-04T09:00:00+00:00","target":"Order","keys":[1],"receipt":{"version":1,"id":"8c5b3f0e-6a0c-4b8e-9f4e-2d7f1c0b9a31","status":"Pending","stamp":"WsQ9hxzDNvqFuufg"}}],"whole":true,"stamp":"WsQ9hxzDNvqFuufg"}
+{"version":1,"entries":[{"id":"8c5b3f0e-6a0c-4b8e-9f4e-2d7f1c0b9a31","command":"RepriceOrder","accepted":"2026-03-04T09:00:00+00:00","target":"Order","keys":[1],"payload":{"id":1},"receipt":{"version":1,"id":"8c5b3f0e-6a0c-4b8e-9f4e-2d7f1c0b9a31","status":"Pending","stamp":"WsQ9hxzDNvqFuufg"}}],"whole":true,"stamp":"WsQ9hxzDNvqFuufg"}
 ```
 
 | Field | Meaning |
@@ -890,6 +890,7 @@ Each entry:
 | `accepted` | When the server accepted it. |
 | `target` | The source a targeted command acts on. Omitted for an untargeted one. |
 | `keys` | The target row's key values, in key order. Omitted for an untargeted command. |
+| `payload` | The payload the caller sent the command with, as the server received it, so that a client that did not send the command can label it. Omitted on an entry that has left the mailbox. |
 | `receipt` | The command's `CommandReceipt` as it stands: `Pending`, or its outcome. |
 | `acknowledged` | `true` on an entry that has left the mailbox, which then carries no receipt. Omitted otherwise. |
 

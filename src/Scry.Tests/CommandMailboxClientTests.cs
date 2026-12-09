@@ -54,6 +54,37 @@ public class CommandMailboxClientTests
         }
     }
 
+    // The application names each kind of command from what it was sent with: the instance a client
+    // sent, and the payload the mailbox kept, for a client that did not send it.
+    [Test]
+    public async Task ALabelNamesACommandWhereverItIsListed()
+    {
+        var store = new ScryMemoryCommandStore();
+        await using var host = await Host("MailboxClientLabel", store);
+        var labels = new ScryCommandLabels()
+            .Add<RenameShiftFromAClient>(_ => $"Rename shift {_.Id} to {_.Name}");
+        await using var sender = Client(host, "ann");
+        await using var other = Client(host, "ann");
+        await using var unlabelled = Client(host, "ann");
+        sender.CommandLabels = labels;
+        other.CommandLabels = labels;
+
+        var sent = await sender.SendCommandAsync(Rename);
+        await other.FollowMailboxAsync().WaitAsync(patience);
+        await unlabelled.FollowMailboxAsync().WaitAsync(patience);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(sent.Status).IsEqualTo(ScryCommandStatus.Pending);
+            await Assert.That(sender.PendingWork.Items.Single().Label).IsEqualTo("Rename shift 1 to Night");
+            await Assert.That(other.PendingWork.Items.Single().Label).IsEqualTo("Rename shift 1 to Night");
+            await Assert.That(unlabelled.PendingWork.Items.Single().Label).IsEqualTo("RenameShift · Shift 1");
+        }
+
+        host.Finish();
+        await sent.Completion.WaitAsync(patience);
+    }
+
     [Test]
     public async Task AClientIsNotToldOfItsOwnCommandTwice()
     {

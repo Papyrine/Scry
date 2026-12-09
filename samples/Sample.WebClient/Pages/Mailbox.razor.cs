@@ -38,14 +38,6 @@ public partial class Mailbox :
         }
     }
 
-    static string StatusText(Status value) =>
-        value switch
-        {
-            Status.FullTime => "Full-time",
-            Status.PartTime => "Part-time",
-            _ => "Contractor"
-        };
-
     // Each change moves a row one status on, back round to full-time after contractor.
     static Status Next(Status value) =>
         value switch
@@ -56,7 +48,7 @@ public partial class Mailbox :
         };
 
     static string ChangeText(StatusRow row) =>
-        $"Make {StatusText(Next(row.Status)).ToLowerInvariant()}";
+        $"Make {Statuses.Text(Next(row.Status)).ToLowerInvariant()}";
 
     protected override async Task OnInitializedAsync()
     {
@@ -103,7 +95,7 @@ public partial class Mailbox :
                     });
             status = outcome.Status switch
             {
-                ScryCommandStatus.Completed => $"Payroll made {row.Name} {StatusText(next).ToLowerInvariant()}.",
+                ScryCommandStatus.Completed => $"Payroll made {row.Name} {Statuses.Text(next).ToLowerInvariant()}.",
 
                 // Handed to payroll, which has not said how it ended yet. The pending-work panel follows
                 // it to its end, in this tab and, signed in, in every tab of the same name.

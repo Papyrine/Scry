@@ -202,7 +202,7 @@ public sealed partial class ScryClient
     }
 
     // One document: what changed, or — where it is whole — everything there is.
-    async Task Deliver(CommandMailbox document, SynchronizationContext? context)
+    Task Deliver(CommandMailbox document, SynchronizationContext? context)
     {
         List<Guid> reached = [];
         HashSet<Guid> listed = [];
@@ -259,8 +259,10 @@ public sealed partial class ScryClient
 
         if (AcknowledgeOutcomes)
         {
-            await QuietlyAcknowledge(reached).ConfigureAwait(false);
+            return QuietlyAcknowledge(reached);
         }
+
+        return Task.CompletedTask;
     }
 
     enum Sender
@@ -300,8 +302,13 @@ public sealed partial class ScryClient
     bool Adopt(CommandMailboxEntry entry, CommandReceipt receipt, SynchronizationContext? context)
     {
         (ScryPendingCommand Listed, TaskCompletionSource<ScryCommandOutcome> Outcome) held;
-        var request = CommandRequest.Create(entry.Command, entry.Id, JsonSerializer.SerializeToElement(new { }, ScryJson.Options), SchemaStamp);
+        var request = CommandRequest.Create(entry.Command, entry.Id, JsonSerializer.SerializeToElement(new
+        {
+        }, ScryJson.Options), SchemaStamp);
         var added = false;
+        // Made outside the lock, since a label is the application's code.
+        IReadOnlyList<string?> keys = [.. (entry.Keys ?? []).Select(Key)];
+        var label = CommandLabels.For(entry.Command, entry.Target, keys, entry.Payload);
         lock (mailboxSync)
         {
             if (!adopted.TryGetValue(entry.Id, out held))
@@ -311,7 +318,8 @@ public sealed partial class ScryClient
                     entry.Command,
                     entry.Id,
                     entry.Target,
-                    [.. (entry.Keys ?? []).Select(Key)],
+                    keys,
+                    label,
                     entry.Accepted.ToLocalTime(),
                     outcome.Task)
                 {

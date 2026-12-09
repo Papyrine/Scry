@@ -71,7 +71,7 @@ function stream(seen: Seen) {
   };
 }
 
-function client(respond: (seen: Seen, index: number) => Response | Promise<Response>, options: CommandsOptions = {}) {
+function client(respond: (seen: Seen, index: number) => Response | Promise<Response>, options: CommandsOptions<Commands> = {}) {
   const seen: Seen[] = [];
   const fetch = async (input: string | URL | Request, init?: RequestInit) => {
     const request: Seen = {
@@ -124,6 +124,7 @@ test("the mailbox lists what another of the caller's clients sent, completes eac
       id: first,
       target: "Shift",
       keys: [1],
+      label: "RenameShift · Shift 1",
       sent: new Date("2026-03-04T09:00:00Z"),
       finished: undefined,
       status: "Pending",
@@ -142,6 +143,68 @@ test("the mailbox lists what another of the caller's clients sent, completes eac
   await until(() => acknowledgements(seen).length === 2);
   assert.deepEqual(acknowledgements(seen), [[second], [first]]);
   assert.equal(commands.pending.find(_ => _.id === first)!.status, "Completed");
+  await commands.close();
+});
+
+// The application names each kind of command from its payload: the payload this client sent, and the
+// one the mailbox kept for a command sent from somewhere else.
+test("a label names a pending command from its payload, sent here or elsewhere", async () => {
+  const { commands } = client(request => {
+    if (request.url.endsWith("/ack")) {
+      return answer("Outcomes acknowledged");
+    }
+
+    if (request.url.endsWith("/mailbox")) {
+      const mailbox = stream(request);
+      mailbox.push(wholeEvent);
+      return mailbox.response;
+    }
+
+    const receipts = stream(request);
+    receipts.push(pendingReceipts[0]!);
+    return receipts.response;
+  }, { wait: 0, labels: { renameShift: _ => `Rename shift ${_.id} to ${_.name}` } });
+  await commands.followMailbox();
+
+  const sent = await commands.send.renameShift({ id: 3, name: "Early" });
+
+  assert.equal(sent.status, "Pending");
+  assert.deepEqual(
+    commands.pending.map(_ => [_.sentElsewhere, _.label]),
+    [[true, "Rename shift 1 to Night"], [true, "Rename shift 2 to Late"], [false, "Rename shift 3 to Early"]]);
+  await commands.close();
+});
+
+test("a label that throws leaves a command called by its name and row", async () => {
+  const { commands } = client(request => {
+    const mailbox = stream(request);
+    mailbox.push(wholeEvent);
+    return mailbox.response;
+  }, {
+    labels: {
+      renameShift: () => {
+        throw new Error("No label.");
+      }
+    }
+  });
+
+  await commands.followMailbox();
+
+  assert.deepEqual(commands.pending.map(_ => _.label), ["RenameShift · Shift 1", "RenameShift · Shift 2"]);
+  await commands.close();
+});
+
+// An older server's mailbox carries no payload to make a label from.
+test("a mailbox entry with no payload is called by its name and row", async () => {
+  const { commands } = client(request => {
+    const mailbox = stream(request);
+    mailbox.push(wholeEvent.replace(/"payload":\{[^}]*\},/g, ""));
+    return mailbox.response;
+  }, { labels: { renameShift: _ => `Rename shift ${_.id} to ${_.name}` } });
+
+  await commands.followMailbox();
+
+  assert.deepEqual(commands.pending.map(_ => _.label), ["RenameShift · Shift 1", "RenameShift · Shift 2"]);
   await commands.close();
 });
 

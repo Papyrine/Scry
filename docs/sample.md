@@ -772,7 +772,7 @@ _.UseCommandMailbox();
 
 | Try | What it shows |
 | --- | --- |
-| Sign in, open the page in a second tab, and press a button in the first | The second tab's pending-work panel lists the change at once, marked "elsewhere", and marks it done when payroll finishes. |
+| Sign in, open the page in a second tab, and press a button in the first | The second tab's pending-work panel lists the change at once, marked "elsewhere", and marks it done when payroll finishes. Both tabs call it by the client's label, such as "Set 'Employee 3' status to part-time". |
 | Sign in, press a button, and reload the page while payroll is busy | The reloaded page lists the change as sent elsewhere, and shows how it ended. |
 | Sign in under the same name in another browser | The same as a second tab. The mailbox belongs to the name, not to the browser. |
 | Press a button without signing in | The change still goes to payroll, and the page that sent it follows it to the end. No other tab lists it. |
@@ -784,6 +784,8 @@ dotnet run --project samples/Sample.ConsoleClient -- --mailbox --as alice
 ```
 
 It prints each change made in the browser by a visitor signed in as `alice`, once when the change goes pending and again when it ends.
+
+The Blazor client gives the change its label in `Program.cs`. Without one, the panel would call it `SetEmployeeStatus · Employee 3`. See [Labelling a command](commands.md#labelling-a-command).
 
 
 ## What the traffic looks like

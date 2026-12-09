@@ -23,7 +23,7 @@ public static class ScryClientServiceExtensions
         /// </remarks>
         public IServiceCollection AddScryClient(string endpoint)
         {
-            services.AddScoped(_ => ScryClient.ForHttp(_.GetRequiredService<HttpClient>(), endpoint));
+            services.AddScoped(_ => Labelled(_, ScryClient.ForHttp(_.GetRequiredService<HttpClient>(), endpoint)));
             return AddClientStores(services);
         }
 
@@ -49,9 +49,34 @@ public static class ScryClientServiceExtensions
         public IServiceCollection AddScryClient(string endpoint,
             Func<IServiceProvider, HttpClient> httpClient)
         {
-            services.AddScoped(_ => ScryClient.ForHttp(httpClient(_), endpoint));
+            services.AddScoped(_ => Labelled(_, ScryClient.ForHttp(httpClient(_), endpoint)));
             return AddClientStores(services);
         }
+
+        /// <summary>
+        /// Registers what each kind of command is called in pending work, for every
+        /// <see cref="ScryClient"/> that <c>AddScryClient</c> registers: its
+        /// <see cref="ScryClient.CommandLabels"/>.
+        /// </summary>
+        /// <param name="labels">Adds the labels, one command at a time.</param>
+        public IServiceCollection AddScryCommandLabels(Action<ScryCommandLabels> labels)
+        {
+            var added = new ScryCommandLabels();
+            labels(added);
+            services.AddSingleton(added);
+            return services;
+        }
+    }
+
+    // The labels the container holds, where it holds any.
+    static ScryClient Labelled(IServiceProvider services, ScryClient client)
+    {
+        if (services.GetService<ScryCommandLabels>() is { } labels)
+        {
+            client.CommandLabels = labels;
+        }
+
+        return client;
     }
 
     // Off the client rather than beside it, so a component injecting the store sees the commands of the

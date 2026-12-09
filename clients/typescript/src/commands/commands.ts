@@ -8,7 +8,7 @@
 // same rules as the C# client's ScryClient.Commands.
 
 import { CommandRequest, CommandStatus as ReceiptStatus, type CommandError } from "../wire.ts";
-import type { CommandInfo } from "../runtime/schema.ts";
+import type { CommandInfo, MemberInfo } from "../runtime/schema.ts";
 import type * as scry from "../runtime/types.ts";
 import { camelCase } from "../runtime/naming.ts";
 import { ScryNotServedError, ScryPermissionError, ScryRequestError, ScryStaleClientError, ScryWireError } from "../errors.ts";
@@ -120,6 +120,11 @@ export interface PendingCommand {
   readonly target: string | undefined;
   /** The target's key, as the payload gave it. */
   readonly keys: readonly unknown[];
+  /**
+   * What to call the command where a person sees it: what `labels` makes of its payload, or else its
+   * name and the row it acts on, such as "SetEmployeeStatus · Employee 3".
+   */
+  readonly label: string;
   readonly sent: Date;
   readonly finished: Date | undefined;
   readonly status: CommandOutcomeStatus;
@@ -134,7 +139,7 @@ export interface PendingCommand {
   readonly sentElsewhere: boolean;
 }
 
-export interface CommandsOptions {
+export interface CommandsOptions<C = unknown> {
   /**
    * How long sending waits for a command's outcome before answering it as pending and listing it as
    * pending work, in milliseconds. Three seconds unless set; `Infinity` waits however long it takes.
@@ -156,7 +161,19 @@ export interface CommandsOptions {
    * mailbox, each time one connects, until the server gives up keeping it.
    */
   readonly acknowledgeOutcomes?: boolean;
+  /**
+   * What each kind of command is called in pending work, as its `label`, by its TypeScript name. Each
+   * is made from the payload, read as the description says. For a command sent from somewhere else,
+   * the payload is the one the mailbox kept. A command with no label, one whose label throws, or one
+   * whose payload cannot be read is called by its name and the row it acts on.
+   */
+  readonly labels?: Labels<C>;
 }
+
+/** A label for each command, by its TypeScript name: a function of the payload it was sent with. */
+export type Labels<C> = {
+  readonly [K in keyof C as C[K] extends scry.CommandTypes<unknown, unknown> ? K : never]?: (payload: PayloadOf<C[K]>) => string;
+};
 
 export interface SendOptions {
   /**
@@ -193,6 +210,8 @@ interface Request {
   readonly info: CommandInfo;
   readonly id: string;
   readonly payload: Record<string, unknown>;
+  /** The payload as it travels. */
+  readonly written: string;
 }
 
 // A command listed from the mailbox, until its outcome arrives or it leaves the mailbox without one.
@@ -237,6 +256,7 @@ export class ScryCommands<C> {
   readonly #pendingListeners = new Set<() => void>();
   readonly #lingering = new Set<ReturnType<typeof setTimeout>>();
   readonly #acknowledgeOutcomes: boolean;
+  readonly #labels: { readonly [name: string]: ((payload: never) => string) | undefined };
   readonly #sending = new Set<string>();
   // How the mailbox said a command still being followed here ended. Its follower is left to say so,
   // and is handed this where it loses track of the command instead.
@@ -249,12 +269,13 @@ export class ScryCommands<C> {
   #mailboxFirst: Promise<void> | undefined;
   #mailboxReading: Promise<void> | undefined;
 
-  constructor(sources: object, options: CommandsOptions = {}) {
+  constructor(sources: object, options: CommandsOptions<C> = {}) {
     this.#client = clientOf(sources);
     this.#wait = options.wait ?? 3000;
     this.#retry = options.retry ?? this.#client.options.retry ?? backoff;
     this.#linger = options.completedLinger ?? 8000;
     this.#acknowledgeOutcomes = options.acknowledgeOutcomes ?? true;
+    this.#labels = options.labels ?? {};
     if (this.#wait < 0) {
       throw new Error("wait must not be negative.");
     }
@@ -590,6 +611,9 @@ export class ScryCommands<C> {
   // outcome was surfaced, which is what there is to acknowledge.
   #adopt(id: string, listing: { readonly [key: string]: Json | undefined }, receipt: Receipt): boolean {
     const command = listing["command"] as string;
+    // Read as the description says, where this client was generated with the command at all.
+    const described = Object.entries(this.#client.schema.commands).find(([, _]) => _.name === command);
+    const info = described?.[1];
     let held = this.#adopted.get(id);
     if (held === undefined) {
       let land!: (outcome: FinalOutcome<unknown>) => void;
@@ -597,13 +621,16 @@ export class ScryCommands<C> {
         land = resolve;
       });
       const accepted = listing["accepted"];
-      const target = listing["target"];
-      const keys = listing["keys"];
+      const target = typeof listing["target"] === "string" ? listing["target"] : undefined;
+      const listed = listing["keys"];
+      const keys = Array.isArray(listed) ? listed.map(plain) : [];
+      const payload = listing["payload"];
       const entry: Mutable<PendingCommand> = {
         command,
         id,
-        target: typeof target === "string" ? target : undefined,
-        keys: Array.isArray(keys) ? keys.map(plain) : [],
+        target,
+        keys,
+        label: this.#label(described?.[0], info, target, keys, () => payload),
         sent: typeof accepted === "string" ? new Date(accepted) : new Date(),
         finished: undefined,
         status: "Pending",
@@ -629,9 +656,6 @@ export class ScryCommands<C> {
 
     this.#adopted.delete(id);
     this.#remember(id);
-
-    // Read as the description says, where this client was generated with the command at all.
-    const info = Object.values(this.#client.schema.commands).find(_ => _.name === command);
     if (receipt.status === "Completed") {
       held.land(finalOf(command, id, { status: "Completed", result: this.#resultElsewhere(info, receipt.result) }));
       return true;
@@ -807,7 +831,7 @@ export class ScryCommands<C> {
     }
 
     signal?.throwIfAborted();
-    const request: Request = { name, info, id: newId(), payload: payload as Record<string, unknown> };
+    const request: Request = { name, info, id: newId(), payload: payload as Record<string, unknown>, written: writePayload(info, payload, this.#client.scope.enumInfo) };
     const json = serializeCommand(
       {
         version: CommandRequest.CurrentVersion,
@@ -815,7 +839,7 @@ export class ScryCommands<C> {
         id: request.id,
         ...(this.#client.options.stamp === false ? {} : { stamp: this.#client.schema.stamp })
       },
-      writePayload(info, payload, this.#client.scope.enumInfo));
+      request.written);
     const started = Date.now();
     const sent = new Date();
 
@@ -1130,7 +1154,37 @@ export class ScryCommands<C> {
       throw new ScryWireError(`${info.name} completed without the ${info.result.name} it answers with.`);
     }
 
-    const members: PlanMember[] = Object.entries(info.result.members).map(([key, member]) => {
+    return this.#read(info.result.members, json, `the result of ${info.name}`);
+  }
+
+  // What to call a command in pending work: what the application's label makes of its payload, or
+  // else its name and the row it acts on. A label is for a person to read, and nothing here depends on
+  // it, so one that fails is left out rather than allowed to stop a command being listed.
+  #label(name: string | undefined, info: CommandInfo | undefined, target: string | undefined, keys: readonly unknown[], payload: () => Json | undefined): string {
+    const label = name === undefined ? undefined : this.#labels[name];
+    if (label !== undefined &&
+        info !== undefined) {
+      try {
+        const json = payload();
+        if (json !== undefined) {
+          return (label as (payload: unknown) => string)(this.#read(info.payload, json, `the payload of ${info.name}`));
+        }
+      } catch {
+        // Called by its name and row instead.
+      }
+    }
+
+    const command = info?.name ?? name ?? "";
+    if (target === undefined) {
+      return command;
+    }
+
+    return `${command} · ${target} ${keys.map(_ => String(_ ?? "")).join(", ")}`;
+  }
+
+  // An object the description lays out, each member read as it says, one the writer left out as null.
+  #read(described: { readonly [name: string]: MemberInfo }, json: Json, where: string): Record<string, unknown> {
+    const members: PlanMember[] = Object.entries(described).map(([key, member]) => {
       let plan: Plan = valuePlan(undefined);
       if (member.shape.kind === "value") {
         plan = valuePlan(member.shape.value);
@@ -1140,7 +1194,7 @@ export class ScryCommands<C> {
 
       return { key, wire: member.name, plan, optional: true };
     });
-    const read = new Decoder(this.#client.scope, undefined).decode(json, { kind: "object", members }, `the result of ${info.name}`) as Record<string, unknown>;
+    const read = new Decoder(this.#client.scope, undefined).decode(json, { kind: "object", members }, where) as Record<string, unknown>;
     for (const member of members) {
       if (!Object.hasOwn(read, member.key)) {
         read[member.key] = null;
@@ -1236,11 +1290,13 @@ export class ScryCommands<C> {
   }
 
   #list(request: Request, sent: Date, follower: Promise<FinalOutcome<unknown>>): void {
+    const keys = (request.info.keys ?? []).map(_ => request.payload[camelCase(_)]);
     const entry: Mutable<PendingCommand> = {
       command: request.info.name,
       id: request.id,
       target: request.info.target,
-      keys: (request.info.keys ?? []).map(_ => request.payload[camelCase(_)]),
+      keys,
+      label: this.#label(request.name, request.info, request.info.target, keys, () => parseJson(request.written)),
       sent,
       finished: undefined,
       status: "Pending",
@@ -1313,7 +1369,7 @@ export class ScryCommands<C> {
  * The commands of the client `sources` came from: one function per command on `send`, what this
  * caller may send, and what is still pending.
  */
-export function createCommands<C>(sources: object, options?: CommandsOptions): ScryCommands<C> {
+export function createCommands<C>(sources: object, options?: CommandsOptions<C>): ScryCommands<C> {
   return new ScryCommands<C>(sources, options);
 }
 

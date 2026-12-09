@@ -417,7 +417,7 @@ public async Task<ScryCommandOutcome<TResult>> SendCommandAsync<TCommand, TResul
     where TCommand : class =>
     ScryCommandOutcome<TResult>.From(await SendCommand(command, cancel));
 ```
-<sup><a href='/src/Scry.Client/ScryClient.Commands.cs#L258-L297' title='Snippet source file'>snippet source</a> | <a href='#snippet-sendCommandApi' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Client/ScryClient.Commands.cs#L265-L304' title='Snippet source file'>snippet source</a> | <a href='#snippet-sendCommandApi' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 With the generated facade, sending a command is a method call:
@@ -675,6 +675,20 @@ The panel opens when a command goes pending and shows each command until it ends
 | `StylesHref` | the package's stylesheet | The stylesheet the panel is drawn with; `null` links none. |
 
 Each pending command holds one response open, as a live query does, so it counts against the browser's connections per origin over HTTP/1.1 ([Over SignalR instead of HTTP](live-queries.md#over-signalr-instead-of-http)).
+
+#### Labelling a command
+
+Each pending command has a `Label`, which the panel shows. By default the label is the command's name and the row it acts on, such as `SetEmployeeStatus · Employee 3`. A client can give each command type a label of its own, made from the command, with `ScryCommandLabels`. A Blazor app registers labels in the container, and `AddScryClient` hands them to the client:
+
+<!-- snippet: commandLabels -->
+<a id='snippet-commandLabels'></a>
+```cs
+services.AddScryCommandLabels(_ => _.Add<SetEmployeeStatus>(_ => $"Set 'Employee {_.Id}' status to {Statuses.Text(_.Status).ToLowerInvariant()}"));
+```
+<sup><a href='/samples/Sample.WebClient/Program.cs#L38-L40' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandLabels' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+A client created without a container adds labels to its `CommandLabels` property instead. For a command the client sent, the label is made from the command object it sent. For a command listed from [the mailbox](#following-the-mailbox-from-a-client), it is made from the payload the server kept, read into the generated class, so every tab shows the same label. A label that throws, or a payload the client cannot read, falls back to the default.
 
 
 ## Seeing what a command wrote
@@ -1007,11 +1021,11 @@ The TypeScript client has the same: [`followMailbox`](typescript.md#the-command-
 | `GET {pattern}/command/mailbox` | `200 text/event-stream`, in a live query's framing. Each `result` event is a `CommandMailbox`: the first lists everything the mailbox holds and is marked `whole`, and each one after lists what changed. `403` for a caller with no name, `429 CommandLimit` for one reader too many. |
 | `POST {pattern}/command/mailbox/ack` | `204`. The body is a `CommandAcknowledgement`, the ids of at most 1,000 commands. An id that is not the caller's, or has not finished, changes nothing. |
 
-An entry carries the command's id and name, when it was accepted, its target and key for a targeted command, and its `CommandReceipt`. An entry that has left the mailbox is sent once more with `acknowledged` set and no receipt. Every connection begins with the whole mailbox, so there is no `Last-Event-ID` to send. [Wire format](wire-format.md#the-command-mailbox) has the shapes.
+An entry carries the command's id and name, when it was accepted, its target and key for a targeted command, the payload its caller sent, and its `CommandReceipt`. A client that did not send the command uses the payload to [label](#labelling-a-command) it. An entry that has left the mailbox is sent once more with `acknowledged` set and no receipt. Every connection begins with the whole mailbox, so there is no `Last-Event-ID` to send. [Wire format](wire-format.md#the-command-mailbox) has the shapes.
 
 Over a SignalR hub the same two are the `Mailbox` stream and the `Acknowledge` method, which `ScrySignalRClient` uses. Over [MCP](mcp.md), a server with `ScryMcpAccess.ReadWrite` and a mailbox adds the `command_mailbox` and `acknowledge_commands` tools. A host's own transport calls `ScryProcessor.Mailbox`, `ReadMailbox` and `AcknowledgeCommands`, and gives the `ScryClient` constructor a `mailboxTransport` and an `acknowledgeTransport`.
 
-Where the [disclosure audit](disclosure-audit.md) is on, each receipt a mailbox sends is recorded before it is sent, as a receipt sent any other way is.
+Where the [disclosure audit](disclosure-audit.md) is on, each receipt a mailbox sends is recorded before it is sent, as a receipt sent any other way is. An entry's payload is what the caller sent, not data the server read, so it is not recorded.
 
 ### What the mailbox does not do
 

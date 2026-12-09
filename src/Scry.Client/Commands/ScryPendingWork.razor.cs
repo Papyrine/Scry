@@ -114,21 +114,20 @@ public partial class ScryPendingWork :
     // Raised where the command was sent, which in a component is the renderer's own context already;
     // InvokeAsync makes it so wherever it was.
     void OnChanged() =>
-        InvokeAsync(
-            () =>
+        InvokeAsync(() =>
+        {
+            items = work!.Items;
+            var pending = PendingCount;
+            if (AutoOpen &&
+                pending > pendingSeen)
             {
-                items = work!.Items;
-                var pending = PendingCount;
-                if (AutoOpen &&
-                    pending > pendingSeen)
-                {
-                    open = true;
-                }
+                open = true;
+            }
 
-                pendingSeen = pending;
-                Tick();
-                StateHasChanged();
-            });
+            pendingSeen = pending;
+            Tick();
+            StateHasChanged();
+        });
 
     // The elapsed times count up while anything is pending, and the clock stops once nothing is.
     void Tick()
@@ -193,16 +192,6 @@ public partial class ScryPendingWork :
             ScryCommandStatus.Failed => "failed",
             _ => "unknown"
         };
-
-    static string Name(ScryPendingCommand item)
-    {
-        if (item.Target is not { } target)
-        {
-            return item.Command;
-        }
-
-        return $"{item.Command} · {target} {string.Join(", ", item.Keys)}";
-    }
 
     static string Elapsed(ScryPendingCommand item)
     {

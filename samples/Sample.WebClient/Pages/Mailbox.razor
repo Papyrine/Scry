@@ -39,7 +39,7 @@ else
         <tr data-id="@row.Id">
             <td>@row.Id</td>
             <td class="name">@row.Name</td>
-            <td class="status">@StatusText(row.Status)</td>
+            <td class="status">@Statuses.Text(row.Status)</td>
             <td class="actions">
                 <button class="change" @onclick="() => Change(row)">@ChangeText(row)</button>
             </td>

@@ -31,7 +31,7 @@ services
     .AddHttpClient("scry")
     .AddHttpMessageHandler<ScrySidecarHandler>();
 ```
-<sup><a href='/samples/Sample.WebClient/Program.cs#L50-L55' title='Snippet source file'>snippet source</a> | <a href='#snippet-sidecarRegistration' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebClient/Program.cs#L57-L62' title='Snippet source file'>snippet source</a> | <a href='#snippet-sidecarRegistration' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Then render the panel once, above the router:

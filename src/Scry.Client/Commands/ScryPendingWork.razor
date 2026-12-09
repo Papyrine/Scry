@@ -16,7 +16,7 @@
                 {
                     <li @key="item.Id" class="scry-commands-item" data-status="@Status(item)" data-command="@item.Command" data-elsewhere="@item.SentElsewhere">
                         <span class="scry-commands-name">
-                            @Name(item)
+                            @item.Label
                             @if (item.SentElsewhere)
                             {
                                 <span class="scry-commands-elsewhere" title="Sent from another tab or device">elsewhere</span>

@@ -53,6 +53,13 @@ public sealed record CommandMailboxEntry(Guid Id, string Command, DateTimeOffset
     public IReadOnlyList<JsonElement>? Keys { get; init; }
 
     /// <summary>
+    /// The payload the caller sent the command with, as the server received it, so that a client that
+    /// did not send the command can label it. Null where the entry has left the mailbox.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonElement? Payload { get; init; }
+
+    /// <summary>
     /// Where the command stands: pending, or its outcome. Null only where <see cref="Acknowledged"/>
     /// is true.
     /// </summary>

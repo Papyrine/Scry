@@ -32,6 +32,13 @@ class Program
         // Who the visitor is to the server's demo sign-in, which the command mailbox is kept under.
         services.AddScoped<DemoSignIn>();
 
+        // What the pending-work panel calls a command. One with no label is called by its name and the
+        // row it acts on, such as "SetEmployeeStatus · Employee 3". A label is made from the command
+        // as it was sent, so a change sent from another tab, which the mailbox lists, reads the same.
+        // begin-snippet: commandLabels
+        services.AddScryCommandLabels(_ => _.Add<SetEmployeeStatus>(_ => $"Set 'Employee {_.Id}' status to {Statuses.Text(_.Status).ToLowerInvariant()}"));
+        // end-snippet
+
         // The client half of the server's 304: re-ask with If-None-Match, and answer a 304 from what
         // was kept last time. One handler in the pipeline, invisible above it — see /docs/caching.md.
         // The store is the singleton because the handler is not: the factory rotates handlers, and a

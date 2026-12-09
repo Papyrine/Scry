@@ -52,6 +52,13 @@ public sealed partial class ScryClient :
     public ScryPendingWorkStore PendingWork { get; } = new();
 
     /// <summary>
+    /// What each kind of command is called in <see cref="PendingWork"/>. None unless added here, or
+    /// registered in the container with <c>AddScryCommandLabels</c>, which <c>AddScryClient</c> hands to
+    /// the client.
+    /// </summary>
+    public ScryCommandLabels CommandLabels { get; set; } = new();
+
+    /// <summary>
     /// Raised as this client's commands are sent, refused, answered as pending, asked for again and
     /// finished. For watching rather than driving: the debug sidecar lists commands from it, and an app
     /// could log it. A handler that throws is swallowed.
@@ -224,8 +231,8 @@ public sealed partial class ScryClient :
         var next = new KnownCapabilities(
             commands.ToFrozenSet(StringComparer.Ordinal),
             (refused ?? [])
-                .DistinctBy(_ => _.Command, StringComparer.Ordinal)
-                .ToFrozenDictionary(_ => _.Command, _ => _.Reason, StringComparer.Ordinal),
+            .DistinctBy(_ => _.Command, StringComparer.Ordinal)
+            .ToFrozenDictionary(_ => _.Command, _ => _.Reason, StringComparer.Ordinal),
             readOnly);
         var previous = Interlocked.Exchange(ref capabilities, next);
         if (previous is not null &&
@@ -575,7 +582,8 @@ public sealed partial class ScryClient :
         Task<ScryCommandOutcome> follower,
         SynchronizationContext? context)
     {
-        var pending = new ScryPendingCommand(request.Command, request.Id, model.Target, ScryCommandModels.Keys(command, model), sent, follower);
+        var keys = ScryCommandModels.Keys(command, model);
+        var pending = new ScryPendingCommand(request.Command, request.Id, model.Target, keys, CommandLabels.For(command, model, keys), sent, follower);
         PendingWork.Add(pending, context);
         _ = Unlist(pending, follower);
         return pending;
