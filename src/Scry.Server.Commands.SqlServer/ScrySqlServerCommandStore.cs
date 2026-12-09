@@ -168,13 +168,16 @@ public sealed class ScrySqlServerCommandStore :
     public async ValueTask<ScryStoredCommand?> Finish(Guid id, ReadOnlyMemory<byte> outcome, DateTimeOffset at, Cancel cancel)
     {
         await using var connection = await Ready(cancel);
+
+        // The second arm of the condition is the call that finished it, made again: it writes what is
+        // there already, and is answered as it was the first time.
         await using var update = Command(
             connection,
             $"""
              UPDATE {table}
-             SET [Outcome] = @outcome, [Finished] = @at
+             SET [Outcome] = @outcome, [Finished] = COALESCE([Finished], @at)
              OUTPUT inserted.[Id], inserted.[Caller], inserted.[Accepted], inserted.[Detail], inserted.[Pending], inserted.[Outcome], inserted.[Finished], inserted.[Acknowledged], inserted.[Version]
-             WHERE [Id] = @id AND [Finished] IS NULL;
+             WHERE [Id] = @id AND ([Finished] IS NULL OR [Outcome] = @outcome);
              """);
         Id(update, id);
         Bytes(update, "@outcome", outcome);

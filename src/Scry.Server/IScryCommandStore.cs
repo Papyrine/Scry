@@ -42,7 +42,9 @@ public interface IScryCommandStore
     /// <summary>
     /// Finishes a command with its outcome, answering with the entry as it then stands. Null where it
     /// had already finished, or is not kept, and nothing is changed: a command finishes once, and only
-    /// the call that finished it is answered.
+    /// the call that finished it is answered. That call made again, with the very bytes it finished the
+    /// command with, is answered again with the entry as it stands, when it finished unchanged: its
+    /// first answer may never have arrived, and no two callers write the same bytes.
     /// </summary>
     ValueTask<ScryStoredCommand?> Finish(Guid id, ReadOnlyMemory<byte> outcome, DateTimeOffset at, Cancel cancel);
 

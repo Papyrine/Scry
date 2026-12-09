@@ -141,6 +141,83 @@ public class CommandMailboxClientTests
         await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Completed);
     }
 
+    // The mailbox says how a command ended while the client's own follower of it is still asking, and
+    // the follower then loses track of it: the outcome is the one the mailbox gave, not unknown.
+    [Test]
+    public async Task ACommandLostTrackOfEndsAsTheMailboxSaidItDid()
+    {
+        var accepted = new TaskCompletionSource<Guid>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cut = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        List<Guid> acknowledged = [];
+
+        async IAsyncEnumerable<CommandReceipt> Receipts(CommandRequest request, [EnumeratorCancellation] Cancel cancel)
+        {
+            yield return CommandReceipt.Create(request.Id, CommandStatus.Pending);
+            accepted.TrySetResult(request.Id);
+            await cut.Task.WaitAsync(cancel);
+
+            // Not a failure worth asking again past: the follower gives the command up.
+            throw new InvalidOperationException("Not allowed to ask.");
+        }
+
+        async IAsyncEnumerable<CommandMailbox> Mailbox([EnumeratorCancellation] Cancel cancel)
+        {
+            yield return CommandMailbox.Create([], whole: true);
+            var id = await accepted.Task.WaitAsync(cancel);
+            yield return CommandMailbox.Create(
+            [
+                new(id, "RenameShift", DateTimeOffset.UtcNow)
+                {
+                    Receipt = CommandReceipt.Create(id, CommandStatus.Completed)
+                }
+            ]);
+
+            // Asked for the next document, so the one above has been read.
+            told.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancel);
+        }
+
+        await using var client = new ScryClient(
+            (_, _) => throw new NotSupportedException(),
+            commandTransport: Receipts,
+            mailboxTransport: Mailbox,
+            acknowledgeTransport: (acknowledgement, _) =>
+            {
+                lock (acknowledged)
+                {
+                    acknowledged.AddRange(acknowledgement.Ids);
+                }
+
+                return Task.CompletedTask;
+            })
+        {
+            CommandWait = TimeSpan.FromMilliseconds(100)
+        };
+        await client.FollowMailboxAsync().WaitAsync(patience);
+
+        var sent = await client.SendCommandAsync(Rename);
+        await told.Task.WaitAsync(patience);
+        cut.SetResult();
+        var outcome = await sent.Completion.WaitAsync(patience);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(sent.Status).IsEqualTo(ScryCommandStatus.Pending);
+            await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Completed);
+            await Assert.That(client.PendingWork.Items.Count(_ => _.SentElsewhere)).IsEqualTo(0);
+        }
+
+        await WaitFor(
+            () =>
+            {
+                lock (acknowledged)
+                {
+                    return Task.FromResult(acknowledged.Contains(sent.Id));
+                }
+            });
+    }
+
     [Test]
     public async Task AClientThatCannotReadAMailboxSaysSo()
     {

@@ -80,6 +80,31 @@ public abstract class CommandStoreContract
         }
     }
 
+    // The call that finished a command, made again because its answer never arrived, is answered as
+    // it was the first time; anyone else's is not.
+    [Test]
+    public async Task TheFinishThatWonIsAnsweredAgain()
+    {
+        var store = await Store();
+        var id = Guid.NewGuid();
+        await store.Accept(Command(id, "ann"), Cancel.None);
+
+        var first = await store.Finish(id, "mine"u8.ToArray(), start.AddMinutes(1), Cancel.None);
+        var again = await store.Finish(id, "mine"u8.ToArray(), start.AddMinutes(5), Cancel.None);
+        var other = await store.Finish(id, "theirs"u8.ToArray(), start.AddMinutes(5), Cancel.None);
+        var kept = await store.Find(id, "ann", Cancel.None);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(first).IsNotNull();
+            await Assert.That(again).IsNotNull();
+            await Assert.That(again!.Finished).IsEqualTo(start.AddMinutes(1));
+            await Assert.That(other).IsNull();
+            await Assert.That(kept!.Outcome!.Value.ToArray()).IsEquivalentTo("mine"u8.ToArray());
+            await Assert.That(kept.Finished).IsEqualTo(start.AddMinutes(1));
+        }
+    }
+
     [Test]
     public async Task WhatACallerIsOwedIsListedOldestFirst()
     {

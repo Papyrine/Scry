@@ -14,6 +14,36 @@ public sealed partial class ScryProcessor
     Lock owedGate = new();
     Dictionary<Guid, OwedOutcome> owed = [];
 
+    // Finishes the store did not answer for, by command: what each was written as, and when.
+    Dictionary<Guid, (Guid By, DateTimeOffset At)> attempts = [];
+
+    // A store that stays down is not remembered against without end: past this, what it would have
+    // been given is let go, and the store's own sweep has the last word on it.
+    const int maxOwed = 1000;
+
+    bool HasRoomToOwe()
+    {
+        lock (owedGate)
+        {
+            return owed.Count < maxOwed;
+        }
+    }
+
+    // What a finish of this command is written as: as it was last time, where the store never said
+    // what became of that.
+    Guid Attempt(Guid id)
+    {
+        lock (owedGate)
+        {
+            if (attempts.TryGetValue(id, out var made))
+            {
+                return made.By;
+            }
+        }
+
+        return Guid.NewGuid();
+    }
+
     void InitializeMailbox()
     {
         if (options.CommandMailbox is not { } settings)
@@ -117,7 +147,8 @@ public sealed partial class ScryProcessor
         }
 
         ScryStoredCommand? won;
-        var outcome = StoredCommands.Write(new CommandOutcome(receipt, rows ?? [], failure?.Message));
+        var by = Attempt(id);
+        var outcome = StoredCommands.Write(new CommandOutcome(receipt, rows ?? [], failure?.Message), by);
         var at = box.Now;
         try
         {
@@ -133,15 +164,32 @@ public sealed partial class ScryProcessor
             // The store still has it down as in flight, and would in the end fail it as never heard
             // of: the outcome its sender was just told is owed to the store, and offered again.
             if (landed &&
-                held.Caller is { } sender)
+                held.Caller is { } sender &&
+                HasRoomToOwe())
             {
                 lock (owedGate)
                 {
-                    owed[id] = new(outcome, at, sender);
+                    owed[id] = new(outcome, at, sender, Refused: null);
                 }
             }
 
             return landed;
+        }
+        catch
+        {
+            // The store may have finished it and the answer been lost. Whoever reports this command
+            // to this node again writes as the same attempt, so a store that did finish it says so.
+            lock (owedGate)
+            {
+                attempts[id] = (by, at);
+            }
+
+            throw;
+        }
+
+        lock (owedGate)
+        {
+            attempts.Remove(id);
         }
 
         if (won is null)
@@ -301,14 +349,36 @@ public sealed partial class ScryProcessor
         }
 
         bool accepted;
+        ScryStoredCommand? offered = null;
         try
         {
             var detail = new CommandDetail(record.Request, meta.Target?.Name, written, record.DisclosureKey, carried);
-            accepted = await box.Store(services).Accept(new(record.Id, record.Caller!, box.Now, StoredCommands.Write(detail)), cancel);
+            offered = new(record.Id, record.Caller!, box.Now, StoredCommands.Write(detail));
+            accepted = await box.Store(services).Accept(offered, cancel);
         }
         catch (Exception exception)
         {
             tracker.Abandon(record);
+
+            // The store may have kept it all the same, and the answer been lost: a command nobody is
+            // handling, which its caller would in the end be told had failed. Taken back, if it is there.
+            if (offered is not null &&
+                HasRoomToOwe())
+            {
+                var refusal = CommandReceipt.Create(record.Id, CommandStatus.Failed) with
+                {
+                    Error = "The command was not accepted."
+                };
+                lock (owedGate)
+                {
+                    owed[record.Id] = new(
+                        StoredCommands.Write(new CommandOutcome(refusal, [], Failure: null), Guid.NewGuid()),
+                        offered.Accepted,
+                        offered.Caller,
+                        offered);
+                }
+            }
+
             if (exception is not OperationCanceledException)
             {
                 CommandRecorder.StoreFailed("accept", exception);
@@ -321,6 +391,12 @@ public sealed partial class ScryProcessor
         {
             tracker.Abandon(record);
             throw new ScryValidationException($"A command with id '{record.Id:D}' has already been sent. Every command needs an id of its own.");
+        }
+
+        // Sent again under its id after a refusal and kept this time: no longer one to take back.
+        lock (owedGate)
+        {
+            owed.Remove(record.Id);
         }
 
         record.Kept = true;
@@ -684,6 +760,19 @@ public sealed partial class ScryProcessor
 
         await Repay(box, services, cancel);
         var now = box.Now;
+
+        // A finish nobody reported again: by now the store's sweep has settled the command its own way.
+        lock (owedGate)
+        {
+            foreach (var (id, made) in attempts.ToList())
+            {
+                if (made.At < now - options.CommandRetention * 12)
+                {
+                    attempts.Remove(id);
+                }
+            }
+        }
+
         var expired = await box.Store(services).Expire(
             new(
                 now - options.CommandRetention,
@@ -736,9 +825,14 @@ public sealed partial class ScryProcessor
         {
             try
             {
-                // What follows a finish was done when its sender was told. Null is a store that
-                // finished it some other way first, which stands.
-                if (await box.Store(services).Finish(id, outcome.Outcome, outcome.At, cancel) is not null)
+                // What follows a finish was done when its sender was told. Null from the store is one
+                // that finished it some other way first, which stands.
+                var store = box.Store(services);
+                if (outcome.Refused is { } refused)
+                {
+                    await TakeBack(store, refused, outcome, box.Now, cancel);
+                }
+                else if (await store.Finish(id, outcome.Outcome, outcome.At, cancel) is not null)
                 {
                     box.Signal(id, outcome.Caller);
                 }
@@ -755,6 +849,23 @@ public sealed partial class ScryProcessor
                 owed.Remove(id);
             }
         }
+    }
+
+    // Takes back a command the store kept while its accept was reported as failed: finished as never
+    // accepted, and acknowledged, so that no client is told of it and its sender, asking by id, is
+    // told the truth. Only the very entry that was offered: the same id sent again and kept, here or
+    // on another node, is somebody's command.
+    static async ValueTask TakeBack(IScryCommandStore store, ScryStoredCommand refused, OwedOutcome outcome, DateTimeOffset now, Cancel cancel)
+    {
+        if (await store.Find(refused.Id, refused.Caller, cancel) is not {Finished: null} kept ||
+            kept.Accepted != refused.Accepted ||
+            !kept.Detail.Span.SequenceEqual(refused.Detail.Span))
+        {
+            return;
+        }
+
+        await store.Finish(refused.Id, outcome.Outcome, now, cancel);
+        await store.Acknowledge(refused.Caller, [refused.Id], now, cancel);
     }
 
     // Asks the store about every kept command still in flight here. The loop that hears of another
@@ -820,8 +931,12 @@ public sealed partial class ScryProcessor
     }
 }
 
-/// <summary>An outcome told to its sender that the mailbox's store has yet to be given.</summary>
-readonly record struct OwedOutcome(ReadOnlyMemory<byte> Outcome, DateTimeOffset At, string Caller);
+/// <summary>
+/// An outcome told to its sender that the mailbox's store has yet to be given. <c>Refused</c> is the
+/// command as it was offered to the store, where the outcome is that it was never accepted: the store
+/// threw as it was asked to keep it, and may have kept it.
+/// </summary>
+readonly record struct OwedOutcome(ReadOnlyMemory<byte> Outcome, DateTimeOffset At, string Caller, ScryStoredCommand? Refused);
 
 /// <summary>
 /// What a receipt is recorded as being about: the command, and the row it was sent against. Made from

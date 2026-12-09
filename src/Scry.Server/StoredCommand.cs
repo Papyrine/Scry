@@ -76,13 +76,17 @@ static class StoredCommands
             root.GetProperty("carried"u8).GetBoolean());
     }
 
-    public static byte[] Write(CommandOutcome outcome)
+    // `by` names the attempt that wrote it, and is read by nobody: it is there so that no two attempts
+    // write the same bytes, which is how a store tells the write that finished a command, made again
+    // because its answer was lost, from another's.
+    public static byte[] Write(CommandOutcome outcome, Guid by)
     {
         using var buffer = new PooledBufferWriter();
         using (var json = new Utf8JsonWriter(buffer))
         {
             json.WriteStartObject();
             json.WriteNumber("format"u8, format);
+            json.WriteString("by"u8, by);
             json.WritePropertyName("receipt"u8);
             json.WriteRawValue(
                 ScryJson.SerializeToUtf8(

@@ -420,6 +420,65 @@ public class CommandMailboxTests
         await Assert.That(told.Receipt!.Status).IsEqualTo(CommandStatus.Completed);
     }
 
+    // The store keeps a command and its answer is lost, so the command is refused and never handed
+    // on. It is taken back: nobody is told of it, then or once it would have been failed as overdue,
+    // and its sender, asking by id, is told it was not accepted.
+    [Test]
+    public async Task ACommandRefusedAfterTheStoreKeptItIsTakenBack()
+    {
+        var kept = new ScryMemoryCommandStore();
+        var store = new Faulty(kept);
+        var clock = new TestClock();
+        await using var node = await Node("MailboxTakenBack", store, _ => _.Clock = clock);
+        var id = Guid.NewGuid();
+
+        store.AcceptLosesItsAnswer = true;
+        await Assert.ThrowsAsync<IOException>(() => node.Send("RenameShift", rename, "ann", id));
+        store.AcceptLosesItsAnswer = false;
+        await Assert.That(kept.Count).IsEqualTo(1);
+        await Assert.That(node.Worker.Carried).IsEmpty();
+
+        await node.Processor.SweepMailbox(node.Services);
+        var asked = await Receipts(node.Processor.Receipt(id, node.Services, "ann", Cancel.None));
+        clock.Advance(TimeSpan.FromHours(2));
+        await node.Processor.SweepMailbox(node.Services);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(asked.Single().Status).IsEqualTo(CommandStatus.Failed);
+            await Assert.That(asked.Single().Error).IsEqualTo("The command was not accepted.");
+            await Assert.That((await node.Processor.ReadMailbox(node.Services, "ann")).Entries).IsEmpty();
+        }
+    }
+
+    // A report of how a command ended is written to the store and the answer lost, so whatever
+    // brought it brings it again: the second time it is still the one that finished the command.
+    [Test]
+    public async Task AFinishWhoseAnswerWasLostIsStillTheOneThatFinishedIt()
+    {
+        var store = new Faulty(new ScryMemoryCommandStore());
+        await using var accepting = await Node("MailboxRetriedA", store);
+        await using var hearing = await Node("MailboxRetriedB", store);
+        var id = Guid.NewGuid();
+
+        var sending = accepting.Send("RenameShift", rename, "ann", id);
+        await WaitFor(() => accepting.Audited.Count == 1);
+        store.FinishLosesItsAnswer = true;
+        await Assert.ThrowsAsync<IOException>(async () => await hearing.Processor.CompleteCommandAsync(id, services: hearing.Services));
+        store.FinishLosesItsAnswer = false;
+        var won = await hearing.Processor.CompleteCommandAsync(id, services: hearing.Services);
+        var again = await hearing.Processor.CompleteCommandAsync(id, services: hearing.Services);
+        var receipts = await sending.WaitAsync(patience);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(won).IsTrue();
+            await Assert.That(again).IsFalse();
+            await Assert.That(receipts.Select(_ => _.Status)).IsEquivalentTo([CommandStatus.Pending, CommandStatus.Completed]);
+            await Assert.That(hearing.Audited.Select(_ => _.CommandStatus)).IsEquivalentTo(new CommandStatus?[] {CommandStatus.Completed});
+        }
+    }
+
     // A node whose commands are all carried, answering pending almost at once, and hearing of what
     // another node did within a few milliseconds.
     static Task<CommandHost> Node(string name, IScryCommandStore store, Action<ScryCommandMailboxOptions>? configure = null) =>
@@ -536,20 +595,38 @@ public class CommandMailboxTests
 
         public int FindsRefused => Volatile.Read(ref findsRefused);
 
-        public ValueTask<bool> Accept(ScryStoredCommand command, Cancel cancel) =>
-            inner.Accept(command, cancel);
+        public volatile bool AcceptLosesItsAnswer;
+
+        public volatile bool FinishLosesItsAnswer;
+
+        public async ValueTask<bool> Accept(ScryStoredCommand command, Cancel cancel)
+        {
+            var accepted = await inner.Accept(command, cancel);
+            if (AcceptLosesItsAnswer)
+            {
+                throw new IOException("The connection was cut.");
+            }
+
+            return accepted;
+        }
 
         public ValueTask<bool> MarkPending(Guid id, Cancel cancel) =>
             inner.MarkPending(id, cancel);
 
-        public ValueTask<ScryStoredCommand?> Finish(Guid id, ReadOnlyMemory<byte> outcome, DateTimeOffset at, Cancel cancel)
+        public async ValueTask<ScryStoredCommand?> Finish(Guid id, ReadOnlyMemory<byte> outcome, DateTimeOffset at, Cancel cancel)
         {
             if (FinishFails)
             {
                 throw new IOException("The store is down.");
             }
 
-            return inner.Finish(id, outcome, at, cancel);
+            var finished = await inner.Finish(id, outcome, at, cancel);
+            if (FinishLosesItsAnswer)
+            {
+                throw new IOException("The connection was cut.");
+            }
+
+            return finished;
         }
 
         public ValueTask<ScryStoredCommand?> Find(Guid id, string caller, Cancel cancel)

@@ -18,6 +18,10 @@ public sealed partial class ScryClient
     TaskCompletionSource mailboxRead = new(TaskCreationOptions.RunContinuationsAsynchronously);
     Dictionary<Guid, (ScryPendingCommand Listed, TaskCompletionSource<ScryCommandOutcome> Outcome)> adopted = [];
     HashSet<Guid> sending = [];
+
+    // How the mailbox said a command this client is still following ended. Its follower is left to
+    // say so, and is handed this where it loses track of the command instead.
+    Dictionary<Guid, CommandReceipt> overheard = [];
     HashSet<Guid> settled = [];
     Queue<Guid> settledOrder = new();
     volatile int serverMailbox;
@@ -215,7 +219,7 @@ public sealed partial class ScryClient
                 continue;
             }
 
-            switch (Whose(entry.Id))
+            switch (Whose(entry.Id, receipt))
             {
                 case Sender.ThisClientSending:
                     // Its own follower has it, and acknowledges it when it lands.
@@ -265,12 +269,19 @@ public sealed partial class ScryClient
         ThisClientSettled
     }
 
-    Sender Whose(Guid id)
+    Sender Whose(Guid id, CommandReceipt receipt)
     {
         lock (mailboxSync)
         {
             if (sending.Contains(id))
             {
+                // Kept under the same lock the follower gives the command up under, so an outcome
+                // told here is either handed to it or, where it has already gone, adopted.
+                if (receipt.Status != CommandStatus.Pending)
+                {
+                    overheard[id] = receipt;
+                }
+
                 return Sender.ThisClientSending;
             }
 
@@ -389,6 +400,22 @@ public sealed partial class ScryClient
         lock (mailboxSync)
         {
             sending.Remove(id);
+            overheard.Remove(id);
+        }
+    }
+
+    // A command this client lost track of: how the mailbox said it ended, where it had.
+    CommandReceipt? Overheard(Guid id)
+    {
+        lock (mailboxSync)
+        {
+            if (overheard.Remove(id, out var receipt))
+            {
+                return receipt;
+            }
+
+            sending.Remove(id);
+            return null;
         }
     }
 
@@ -401,6 +428,7 @@ public sealed partial class ScryClient
         lock (mailboxSync)
         {
             sending.Remove(id);
+            overheard.Remove(id);
             Remember(id);
         }
 

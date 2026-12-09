@@ -314,6 +314,44 @@ test("a command these commands sent is not listed from the mailbox too, and is a
   await commands.close();
 });
 
+test("a command lost track of ends as the mailbox said it did", async () => {
+  let mailbox!: ReturnType<typeof stream>;
+  let receipts!: ReturnType<typeof stream>;
+  const { commands, seen } = client(request => {
+    if (request.url.endsWith("/ack")) {
+      return answer("Outcomes acknowledged");
+    }
+
+    if (request.url.endsWith("/mailbox")) {
+      mailbox = stream(request);
+      mailbox.push(emptyEvent);
+      return mailbox.response;
+    }
+
+    receipts = stream(request);
+    receipts.push(pendingReceipts[0]!);
+    return receipts.response;
+  }, { wait: 0, retry: () => undefined });
+  await commands.followMailbox();
+
+  const sent = await commands.send.renameShift({ id: 1, name: "Night" });
+  assert.equal(sent.status, "Pending");
+
+  // The mailbox says how it ended, and its own connection then ends with nothing more said and
+  // nobody to ask again.
+  mailbox.push(wholeEvent.replaceAll(first, sent.id));
+  await until(() => commands.pending.length === 2);
+  mailbox.push(landedEvent.replaceAll(first, sent.id));
+  await new Promise(_ => setTimeout(_, 50));
+  receipts.close();
+  const outcome = await sent.completion;
+
+  assert.equal(outcome.status, "Completed");
+  await until(() => acknowledgements(seen).some(_ => _.includes(sent.id)));
+  assert.equal(commands.pending.filter(_ => _.id === sent.id && _.sentElsewhere).length, 0);
+  await commands.close();
+});
+
 test("a command whose answer was cut is asked for by its id, where the server keeps a mailbox", async () => {
   const { commands, seen } = client(request => {
     if (request.url.endsWith("/capabilities")) {

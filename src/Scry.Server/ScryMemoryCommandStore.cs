@@ -78,9 +78,20 @@ public sealed class ScryMemoryCommandStore :
     {
         lock (gate)
         {
-            if (!entries.TryGetValue(id, out var entry) ||
-                entry.Finished is not null)
+            if (!entries.TryGetValue(id, out var entry))
             {
+                return new((ScryStoredCommand?) null);
+            }
+
+            if (entry.Finished is not null)
+            {
+                // The call that finished it, made again.
+                if (entry.Outcome is { } kept &&
+                    kept.Span.SequenceEqual(outcome.Span))
+                {
+                    return new(entry);
+                }
+
                 return new((ScryStoredCommand?) null);
             }
 

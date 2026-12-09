@@ -241,6 +241,9 @@ export class ScryCommands<C> {
   readonly #lingering = new Set<ReturnType<typeof setTimeout>>();
   readonly #acknowledgeOutcomes: boolean;
   readonly #sending = new Set<string>();
+  // How the mailbox said a command still being followed here ended. Its follower is left to say so,
+  // and is handed this where it loses track of the command instead.
+  readonly #overheard = new Map<string, Receipt>();
   readonly #settled = new Set<string>();
   readonly #adopted = new Map<string, Adopted>();
   // Whether the server keeps a mailbox for this caller: unknown until it says, through its capabilities
@@ -550,6 +553,10 @@ export class ScryCommands<C> {
 
       // Its own follower has it, and acknowledges it when it lands.
       if (this.#sending.has(id)) {
+        if (receipt.status !== "Pending") {
+          this.#overheard.set(id, receipt);
+        }
+
         continue;
       }
 
@@ -676,6 +683,7 @@ export class ScryCommands<C> {
   // has no route for; the outcome is told again, and acknowledged then.
   #settle(request: Request, outcome: FinalOutcome<unknown>): void {
     this.#sending.delete(request.id);
+    this.#overheard.delete(request.id);
 
     // Lost track of here, and so not remembered: the mailbox may yet say how it ended.
     if (outcome.status === "Unknown") {
@@ -977,11 +985,11 @@ export class ScryCommands<C> {
   // Anything else leaves it unknown whether the server accepted the command.
   #unanswered(request: Request, error: unknown, closed: boolean): FinalOutcome<unknown> {
     if (closed) {
-      return final(request, { status: "Unknown", error: closedMessage });
+      return this.#unknown(request, closedMessage);
     }
 
     if (!wasRefused(error)) {
-      return final(request, { status: "Unknown", error: unansweredMessage });
+      return this.#unknown(request, unansweredMessage);
     }
 
     // What this caller may do, or what every command reads as, has moved since it was last read.
@@ -1025,16 +1033,16 @@ export class ScryCommands<C> {
           }
         } catch (error) {
           if (reading.signal.aborted) {
-            return final(request, { status: "Unknown", error: closedMessage });
+            return this.#unknown(request, closedMessage);
           }
 
           const ending = endingOf(error, attempt > 1);
           if (ending === "lost") {
-            return final(request, { status: "Unknown", error: "The server no longer holds this command's outcome. It may have run." });
+            return this.#unknown(request, "The server no longer holds this command's outcome. It may have run.");
           }
 
           if (ending === "refused") {
-            return final(request, { status: "Unknown", error: `The server would not say what became of this command (${refusal(error)}). It may have run.` });
+            return this.#unknown(request, `The server would not say what became of this command (${refusal(error)}). It may have run.`);
           }
 
           failure = error;
@@ -1044,18 +1052,18 @@ export class ScryCommands<C> {
         }
 
         if (reading.signal.aborted) {
-          return final(request, { status: "Unknown", error: closedMessage });
+          return this.#unknown(request, closedMessage);
         }
 
         // Ended before the outcome, cut or ended by the server to bound its life, so it is asked for by
         // id, which answers the same stream while it runs and the outcome after.
         if (transport.receipt === undefined) {
-          return final(request, { status: "Unknown", error: "The command's connection ended before its outcome, and this client's transport cannot ask for it again." });
+          return this.#unknown(request, "The command's connection ended before its outcome, and this client's transport cannot ask for it again.");
         }
 
         const delay = this.#retry({ retries: failures, quietFor: Date.now() - quietSince, failure });
         if (delay === undefined) {
-          return final(request, { status: "Unknown", error: "The command's connection ended before its outcome, and the retry policy declined to ask for it again." });
+          return this.#unknown(request, "The command's connection ended before its outcome, and the retry policy declined to ask for it again.");
         }
 
         failures++;
@@ -1067,7 +1075,7 @@ export class ScryCommands<C> {
     } catch (error) {
       // A transport that throws where it should have answered: still an outcome, never a rejection of a
       // promise a screen is awaiting.
-      return final(request, { status: "Unknown", error: (error as Error).message ?? String(error) });
+      return this.#unknown(request, (error as Error).message ?? String(error));
     } finally {
       reading.abort();
       this.#closing.signal.removeEventListener("abort", close);
@@ -1093,6 +1101,19 @@ export class ScryCommands<C> {
     }
 
     return { status: json["status"] as Receipt["status"], result: json["result"], error, errors: commandErrorsIn(json["errors"]) };
+  }
+
+  // A command lost track of here: ended as the mailbox said it ended, where it had, and unknown
+  // otherwise.
+  #unknown(request: Request, error: string): FinalOutcome<unknown> {
+    const receipt = this.#overheard.get(request.id);
+    if (receipt === undefined) {
+      return final(request, { status: "Unknown", error });
+    }
+
+    this.#overheard.delete(request.id);
+    request.followed = true;
+    return this.#finished(request, receipt);
   }
 
   #finished(request: Request, receipt: Receipt): FinalOutcome<unknown> {

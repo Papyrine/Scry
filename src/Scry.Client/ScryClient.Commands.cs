@@ -787,6 +787,12 @@ public sealed partial class ScryClient :
 
     ScryCommandOutcome Lost(CommandRequest request, int attempt, Exception? failure, string why)
     {
+        // The mailbox said how it ended while this was still asking: that is its outcome.
+        if (Overheard(request.Id) is { } receipt)
+        {
+            return Finished(request, receipt, attempt, followed: true);
+        }
+
         // Not remembered as settled: should the mailbox come to know how it ended, that is shown.
         NotSent(request.Id);
         ReportCommand(request, ScryCommandActivityKind.Unknown, attempt, failure: failure);
