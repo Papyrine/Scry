@@ -144,12 +144,10 @@ sealed class CommandTracker(ScryOptions options, string stamp, Action<CommandRec
     /// <summary>
     /// Finishes a command with its outcome, or answers null where it is not one this tracker holds in
     /// flight: unknown, already finished, or pruned. A command finishes once; a second report of it —
-    /// a bus redelivering a completion — changes nothing.
+    /// a bus redelivering a completion — changes nothing. <paramref name="settled"/> is true where the
+    /// command was finished in the mailbox's store, whose winner did what follows a finish once: here
+    /// it only lands.
     /// </summary>
-    /// <param name="settled">
-    /// True where the command was finished in the mailbox's store, whose winner did what follows a
-    /// finish once: here it only lands.
-    /// </param>
     public CommandRecord? Finish(Guid id, CommandReceipt receipt, Exception? failure = null, IReadOnlyList<ScryDisclosureEntity>? rows = null, bool settled = false)
     {
         CommandRecord? record;
