@@ -24,7 +24,7 @@ _.MaxSubscriptions = 100;
 // change marker for what it cannot see: a bulk update, another node, a script.
 _.UseDeltaChanges<SampleContext>();
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L98-L106' title='Snippet source file'>snippet source</a> | <a href='#snippet-liveQueryRegistration' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L106-L114' title='Snippet source file'>snippet source</a> | <a href='#snippet-liveQueryRegistration' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The route is `POST {pattern}/subscribe`. `MapScry` maps it alongside the other routes, so the authorization convention that protects a query also protects the stream of its answers. The second line is optional: it is the [change probe](#what-tells-a-live-query-to-run-again), from `Scry.Server.Delta`. The other options are in [What it costs](#what-it-costs-and-what-bounds-it).
@@ -146,7 +146,14 @@ static async Task WatchOrders(ScryQuery query)
             Console.WriteLine($"{DateTime.Now:T}");
             WriteTable(
                 ["Id", "Region", "Amount"],
-                [.. answer.Select(_ => new[] {_.Id.ToString(), _.Region, _.Amount.ToString("0.00")})]);
+                [
+                    .. answer.Select(_ => new[]
+                    {
+                        _.Id.ToString(),
+                        _.Region,
+                        _.Amount.ToString("0.00")
+                    })
+                ]);
         }
     }
     catch (OperationCanceledException)
@@ -155,7 +162,7 @@ static async Task WatchOrders(ScryQuery query)
     }
 }
 ```
-<sup><a href='/samples/Sample.ConsoleClient/Program.cs#L86-L119' title='Snippet source file'>snippet source</a> | <a href='#snippet-consoleLive' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.ConsoleClient/Program.cs#L86-L126' title='Snippet source file'>snippet source</a> | <a href='#snippet-consoleLive' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -380,7 +387,7 @@ app.MapPost(
         return Results.NoContent();
     });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L211-L224' title='Snippet source file'>snippet source</a> | <a href='#snippet-changesNotify' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L237-L250' title='Snippet source file'>snippet source</a> | <a href='#snippet-changesNotify' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Invalidating a [cached policy](policies.md) also reports a change. No row was written, but the set of rows a caller may see is part of a live query's result.
@@ -535,7 +542,7 @@ The server registers SignalR and maps the hub:
 // For MapScryHub. Scry.Server.SignalR needs nothing registered beyond SignalR itself.
 services.AddSignalR();
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L121-L124' title='Snippet source file'>snippet source</a> | <a href='#snippet-addSignalRSample' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L142-L145' title='Snippet source file'>snippet source</a> | <a href='#snippet-addSignalRSample' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: mapScryHubSample -->
@@ -543,7 +550,7 @@ services.AddSignalR();
 ```cs
 app.MapScryHub("/api/query-hub");
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L160-L162' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScryHubSample' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L186-L188' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScryHubSample' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `MapScryHub` needs `AddScry` and `AddSignalR`, and may be mapped beside `MapScry` or instead of it. Authorization goes on what it returns, or on a hub derived from `ScryHub` and mapped with `MapScryHub<THub>(pattern)`. The client creates its `ScryClient` over the hub connection:

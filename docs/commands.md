@@ -97,6 +97,7 @@ public static IServiceCollection AddSampleCommandHandlers(this IServiceCollectio
     services.AddScoped<ICommandHandler<DeleteEmployee>, DeleteEmployeeHandler>();
     services.AddScoped<ICommandHandler<RenameEmployee>, RenameEmployeeHandler>();
     services.AddScoped<ICommandHandler<SetEmployeeActive>, SetEmployeeActiveHandler>();
+    services.AddScoped<ICommandHandler<SetEmployeeStatus>, SetEmployeeStatusHandler>();
     services.AddScoped<ICommandHandler<CreateEmployee, EmployeeCreated>, CreateEmployeeHandler>();
     services.AddScoped<ICommandHandler<RepriceOrder>, RepriceOrderHandler>();
 
@@ -120,7 +121,7 @@ public static ScryOptions UseSampleCommands(this ScryOptions options)
     return options;
 }
 ```
-<sup><a href='/samples/Sample.CommandHandlers/SampleCommands.cs#L22-L57' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandRegistration' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.CommandHandlers/SampleCommands.cs#L22-L58' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandRegistration' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The policies it adds are described in [Command policies](command-policies.md).
@@ -650,12 +651,12 @@ sequenceDiagram
 
 ### Pending work
 
-A Blazor app renders the pending-work panel once, next to the router:
+A Blazor app renders the pending-work panel once, next to the router. The sample sets `Mailbox` for a visitor who has signed in, so that the panel also lists what they sent from another tab or browser ([Following the mailbox from a client](#following-the-mailbox-from-a-client)):
 
 <!-- snippet: pendingWorkMarkup -->
 <a id='snippet-pendingWorkMarkup'></a>
 ```razor
-<ScryPendingWork />
+<ScryPendingWork Mailbox="@SignedIn" />
 ```
 <sup><a href='/samples/Sample.WebClient/App.razor#L5-L7' title='Snippet source file'>snippet source</a> | <a href='#snippet-pendingWorkMarkup' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
@@ -836,7 +837,26 @@ public void UseCommandMailbox(
 <sup><a href='/src/Scry.Server/ScryOptions.cs#L423-L469' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsCommandMailbox' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`UseCommandMailbox()` keeps the mailbox in the process's memory, which is enough for one node: an outcome then reaches the caller's other tabs and devices, and is lost when the process restarts. A deployment of several nodes, or one that has to keep outcomes across a restart, needs a store they share. [Scry.Server.Commands.SqlServer](https://nuget.org/packages/Scry.Server.Commands.SqlServer/) keeps it in SQL Server, as `Sample.NServiceBusServer` does:
+`UseCommandMailbox()` keeps the mailbox in the process's memory, which is enough for one node: an outcome then reaches the caller's other tabs and devices, and is lost when the process restarts. `Sample.WebServer` keeps one this way, for the command its stand-in payroll worker carries:
+
+<!-- snippet: sampleWebCommandMailbox -->
+<a id='snippet-sampleWebCommandMailbox'></a>
+```cs
+// SetEmployeeStatus goes to payroll rather than being handled in the request. The server
+// reports it as pending, and payroll reports how it ended a few seconds later.
+_.AddDispatcher<Payroll>();
+
+// What became of each command payroll carries, kept for the caller who sent it: every tab
+// and browser they sign in from is told, and reloading the page loses nothing. Kept in
+// this process's memory, which is enough for one node. A restart loses it, as it loses
+// payroll's queue. The caller is the signed-in user, which is ScryOptions.Caller's
+// default, so nothing here names one: see DemoSignIn.
+_.UseCommandMailbox();
+```
+<sup><a href='/samples/Sample.WebServer/Program.cs#L121-L132' title='Snippet source file'>snippet source</a> | <a href='#snippet-sampleWebCommandMailbox' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+A deployment of several nodes, or one that has to keep outcomes across a restart, needs a store they share. [Scry.Server.Commands.SqlServer](https://nuget.org/packages/Scry.Server.Commands.SqlServer/) keeps it in SQL Server, as `Sample.NServiceBusServer` does:
 
 <!-- snippet: sampleCommandMailbox -->
 <a id='snippet-sampleCommandMailbox'></a>
@@ -941,7 +961,7 @@ static async Task<int> WatchMailbox(string server, HttpClient http)
         when (exception is NotSupportedException or ScryPermissionException)
     {
         await Console.Error.WriteLineAsync($"{server} keeps this caller no mailbox: {exception.Message}");
-        await Console.Error.WriteLineAsync("Sample.NServiceBusServer keeps one, for a caller named with --as.");
+        await Console.Error.WriteLineAsync("Sample.WebServer and Sample.NServiceBusServer keep one, for a caller named with --as.");
         return 1;
     }
 
@@ -958,7 +978,7 @@ static async Task<int> WatchMailbox(string server, HttpClient http)
     return 0;
 }
 ```
-<sup><a href='/samples/Sample.ConsoleClient/Program.cs#L158-L195' title='Snippet source file'>snippet source</a> | <a href='#snippet-consoleMailbox' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.ConsoleClient/Program.cs#L165-L202' title='Snippet source file'>snippet source</a> | <a href='#snippet-consoleMailbox' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `FollowMailboxAsync()` opens one connection, kept open and opened again under `Reconnect` until the client is disposed, and completes once the mailbox has been read for the first time. It throws `NotSupportedException` where the server keeps no mailbox, and `ScryPermissionException` where the caller has no name.
@@ -969,11 +989,7 @@ What the mailbox lists is in `PendingWork`, beside the commands this client sent
 - A command **this client sent** is not listed twice. Its own follower has it.
 - A command that leaves the mailbox before this client heard how it ended, because another client acknowledged it, leaves the list, and its `Completion` ends `Unknown` with `Its outcome was read by another of this caller's clients.`
 
-A Blazor app turns it on in the panel, which then follows the mailbox of the client `AddScryClient` registered and marks what was sent elsewhere:
-
-```razor
-<ScryPendingWork Mailbox="true" />
-```
+A Blazor app turns it on with the panel's `Mailbox` parameter. The panel then follows the mailbox of the client `AddScryClient` registered, and marks what was sent elsewhere. The sample sets it only for a visitor who has signed in, as [Pending work](#pending-work) shows. A visitor who has not signed in has no mailbox: the server refuses the request, and the panel would list only that client's own commands anyway.
 
 **Delivered means it reached a client.** A client acknowledges, by itself, every outcome it surfaced: one the mailbox told it, and one of its own, whether the server's first answer was the outcome or the client followed the command from `Pending` to its end. For a command that finished without being answered `Pending`, the server waits `Grace` for that acknowledgement before it tells the caller's other clients. Set `ScryClient.AcknowledgeOutcomes` to `false` to decide that in the application instead, and call `AcknowledgeAsync(ids)` once a person has seen the outcome. Until somebody acknowledges it, an outcome is told again to every client of the caller that connects.
 

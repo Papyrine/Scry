@@ -86,7 +86,7 @@ Caching needs two server settings: `QueryFreshness`, which `UseDeltaFreshness` s
 // Repeating a query while nothing has been written is answered 304 rather than run again.
 _.UseDeltaFreshness<SampleContext>();
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L79-L82' title='Snippet source file'>snippet source</a> | <a href='#snippet-deltaFreshness' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L86-L89' title='Snippet source file'>snippet source</a> | <a href='#snippet-deltaFreshness' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: grantsCacheScope -->
@@ -94,7 +94,7 @@ _.UseDeltaFreshness<SampleContext>();
 ```cs
 _.CacheScope = context => $"sample-{context.RequestServices.GetRequiredService<RegionGrants>().Version}";
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L94-L96' title='Snippet source file'>snippet source</a> | <a href='#snippet-grantsCacheScope' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L102-L104' title='Snippet source file'>snippet source</a> | <a href='#snippet-grantsCacheScope' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `QueryFreshness` is a delegate that returns a token for the current state of the data. While it is unset, which is the default, the server writes no `ETag` and answers every request in full. When the delegate returns null, only that request is answered in full, so a freshness source that cannot answer at the moment costs one full response rather than turning the feature off.
@@ -200,7 +200,7 @@ services
     .AddHttpClient("scry")
     .AddHttpMessageHandler<QueryCacheHandler>();
 ```
-<sup><a href='/samples/Sample.WebClient/Program.cs#L36-L42' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientCacheRegistration' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebClient/Program.cs#L39-L45' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientCacheRegistration' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Nothing above the handler changes: the app uses the same `ScryClient` and generated models, and gets the same rows.

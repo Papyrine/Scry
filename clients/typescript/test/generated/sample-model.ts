@@ -69,6 +69,8 @@ export interface EmployeeQuery {
   readonly whyNotRenameEmployee: scry.Expr<string | null>;
   readonly canSetEmployeeActive: scry.Expr<boolean>;
   readonly whyNotSetEmployeeActive: scry.Expr<string | null>;
+  readonly canSetEmployeeStatus: scry.Expr<boolean>;
+  readonly whyNotSetEmployeeStatus: scry.Expr<string | null>;
 }
 
 /** Employee, as a row comes back from a query that projects nothing. */
@@ -88,6 +90,8 @@ export interface EmployeeRow {
   whyNotRenameEmployee: string | null;
   canSetEmployeeActive: boolean;
   whyNotSetEmployeeActive: string | null;
+  canSetEmployeeStatus: boolean;
+  whyNotSetEmployeeStatus: string | null;
 }
 
 /** EmployeeSummary, as a query reads it. */
@@ -189,6 +193,12 @@ export interface SetEmployeeActiveCommand {
   id: number;
 }
 
+/** What the SetEmployeeStatus command is sent with. */
+export interface SetEmployeeStatusCommand {
+  id: number;
+  status: Status;
+}
+
 /** Every command a client may send, by the name it is sent under. */
 export interface Commands {
   readonly createEmployee: scry.CommandTypes<CreateEmployeeCommand, EmployeeCreated>;
@@ -196,6 +206,7 @@ export interface Commands {
   readonly renameEmployee: scry.CommandTypes<RenameEmployeeCommand, void>;
   readonly repriceOrder: scry.CommandTypes<RepriceOrderCommand, void>;
   readonly setEmployeeActive: scry.CommandTypes<SetEmployeeActiveCommand, void>;
+  readonly setEmployeeStatus: scry.CommandTypes<SetEmployeeStatusCommand, void>;
 }
 
 /**
@@ -371,7 +382,9 @@ export const schema = {
         "CanRenameEmployee",
         "WhyNotRenameEmployee",
         "CanSetEmployeeActive",
-        "WhyNotSetEmployeeActive"
+        "WhyNotSetEmployeeActive",
+        "CanSetEmployeeStatus",
+        "WhyNotSetEmployeeStatus"
       ],
       "members": {
         "active": {
@@ -416,6 +429,17 @@ export const schema = {
             "nullable": false
           },
           "capability": "SetEmployeeActive"
+        },
+        "canSetEmployeeStatus": {
+          "name": "CanSetEmployeeStatus",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "bool"
+            },
+            "nullable": false
+          },
+          "capability": "SetEmployeeStatus"
         },
         "created": {
           "name": "Created",
@@ -541,6 +565,17 @@ export const schema = {
             "nullable": true
           },
           "capability": "SetEmployeeActive"
+        },
+        "whyNotSetEmployeeStatus": {
+          "name": "WhyNotSetEmployeeStatus",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": true
+          },
+          "capability": "SetEmployeeStatus"
         }
       }
     },
@@ -851,6 +886,35 @@ export const schema = {
             "kind": "value",
             "value": {
               "scalar": "int"
+            },
+            "nullable": false
+          }
+        }
+      }
+    },
+    "setEmployeeStatus": {
+      "name": "SetEmployeeStatus",
+      "target": "Employee",
+      "keys": [
+        "Id"
+      ],
+      "payload": {
+        "id": {
+          "name": "Id",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "int"
+            },
+            "nullable": false
+          }
+        },
+        "status": {
+          "name": "Status",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "enum": "Status"
             },
             "nullable": false
           }

@@ -495,7 +495,7 @@ Register it with the column that shows a row has changed:
 // what it answered. Revision tells it which rows changed and need deciding again.
 _.AddCachedPolicy<Order, long, RegionAccessPolicy>(_ => _.Revision);
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L73-L77' title='Snippet source file'>snippet source</a> | <a href='#snippet-addCachedPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L80-L84' title='Snippet source file'>snippet source</a> | <a href='#snippet-addCachedPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Underneath, a cached policy is applied as an ordinary `IReturnablePolicy<T>`, so everything on this page still applies. It applies at the root, at a join's inner side, at a narrowing, at a membership test and at a traversal. It narrows alongside any other policy on the chain, and it takes the same `DeniedRowHandling`.
@@ -531,7 +531,7 @@ app.MapPost(
         return Results.NoContent();
     });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L189-L207' title='Snippet source file'>snippet source</a> | <a href='#snippet-cachedPolicyReadThrough' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L215-L233' title='Snippet source file'>snippet source</a> | <a href='#snippet-cachedPolicyReadThrough' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The watermark waits before it moves. A writer can take a version and commit after another writer's higher version has already been read, and a watermark moved straight past it would never decide the late row. So the watermark passes a version only `options.CachedPolicySettle` (thirty seconds by default) after a refresh first read it. Until then, the rows above the watermark are read again on each refresh, and decided again only where their version changed. Set the window longer than the longest transaction that writes the version column.
@@ -553,7 +553,7 @@ app.MapPost(
         return Results.NoContent();
     });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L175-L187' title='Snippet source file'>snippet source</a> | <a href='#snippet-invalidateCachedPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L201-L213' title='Snippet source file'>snippet source</a> | <a href='#snippet-invalidateCachedPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `InvalidateRows<T>(keys)` is the narrower form, for a grant on particular rows. Each key has to be of the key member's own type (an `int` key is not matched by a `long`), and a call with one that is not throws an `ArgumentException` before anything is forgotten.

@@ -284,7 +284,7 @@ static async Task<int> Reprice(ScryQuery query, int id)
     }
 }
 ```
-<sup><a href='/samples/Sample.ConsoleClient/Program.cs#L124-L152' title='Snippet source file'>snippet source</a> | <a href='#snippet-consoleCommand' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.ConsoleClient/Program.cs#L131-L159' title='Snippet source file'>snippet source</a> | <a href='#snippet-consoleCommand' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 

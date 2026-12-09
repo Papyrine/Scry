@@ -32,6 +32,7 @@ public static class SampleCommands
         services.AddScoped<ICommandHandler<DeleteEmployee>, DeleteEmployeeHandler>();
         services.AddScoped<ICommandHandler<RenameEmployee>, RenameEmployeeHandler>();
         services.AddScoped<ICommandHandler<SetEmployeeActive>, SetEmployeeActiveHandler>();
+        services.AddScoped<ICommandHandler<SetEmployeeStatus>, SetEmployeeStatusHandler>();
         services.AddScoped<ICommandHandler<CreateEmployee, EmployeeCreated>, CreateEmployeeHandler>();
         services.AddScoped<ICommandHandler<RepriceOrder>, RepriceOrderHandler>();
 

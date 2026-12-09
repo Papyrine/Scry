@@ -7,7 +7,7 @@
 | `Sample.Model` | The EF Core model, with the allow-list attributes. The server references it, and the client points at it by path. |
 | `Sample.WebServer` | The ASP.NET Core host: the `DbContext`, `MapScry` at `/api/query`, the SignalR hub at `/api/query-hub` (`MapScryHub`), MCP at `/mcp` (`MapScryMcp`), the query explorer at `/scry` (`MapScryExplorer`), and the Blazor host page. Every client below talks to this one back end, except the F# client, whose tests host a server of their own. |
 | `Sample.CommandHandlers` | The handlers and policies for the model's [commands](commands.md), and the single registration that every host with commands turned on uses. |
-| `Sample.WebClient` | A Blazor WebAssembly UI that writes LINQ against the generated models. Its pages show queries and photos, offset and keyset paging (`/paging`, `/keyset`), the cached row policy (`/permissions`), live queries (`/live`) and commands (`/commands`). |
+| `Sample.WebClient` | A Blazor WebAssembly UI that writes LINQ against the generated models. Its pages show queries and photos, offset and keyset paging (`/paging`, `/keyset`), the cached row policy (`/permissions`), live queries (`/live`), commands (`/commands`) and the command mailbox (`/mailbox`). |
 | `Sample.ConsoleClient` | A console client that uses an `HttpClient`, `ScryClient.ForHttp` and the generated entry point, with no dependency injection container. |
 | `Sample.WpfClient` | A WPF client that binds the same queries to a `DataGrid`, with the client registered through `IHttpClientFactory`. |
 | `Sample.WinFormsClient` | A Windows Forms client with the same registration, which binds the queries to a `DataGridView`. |
@@ -209,9 +209,10 @@ services
 
         // What a cached response belongs to. This server has sources whose answers depend on
         // who asked — the row policy above, and Department.Handbook's attachment check — and
-        // MapScry refuses to start without this. The sample has no sign-in, so the caller
-        // half is a constant; a real app returns its tenant or its principal, and a client
-        // signing in as someone else is then never handed the previous one's rows.
+        // MapScry refuses to start without this. Every caller here is granted the same rows,
+        // whoever the /mailbox page's demo sign-in says they are, so the caller half is a
+        // constant; a real app returns its tenant or its principal, and a client signing in as
+        // someone else is then never handed the previous one's rows.
         //
         // The grants version is the other half, and is the part worth copying. A response
         // varies by what the caller is allowed to see, and QueryFreshness only watches the
@@ -232,12 +233,23 @@ services
         // /docs/commands.md.
         _.UseSampleCommands();
 
+        // SetEmployeeStatus goes to payroll rather than being handled in the request. The server
+        // reports it as pending, and payroll reports how it ended a few seconds later.
+        _.AddDispatcher<Payroll>();
+
+        // What became of each command payroll carries, kept for the caller who sent it: every tab
+        // and browser they sign in from is told, and reloading the page loses nothing. Kept in
+        // this process's memory, which is enough for one node. A restart loses it, as it loses
+        // payroll's queue. The caller is the signed-in user, which is ScryOptions.Caller's
+        // default, so nothing here names one: see DemoSignIn.
+        _.UseCommandMailbox();
+
         // An AI agent's way in: the schema, queries and commands over MCP. Off until a server
         // says what an agent may do.
         _.Mcp = ScryMcpAccess.ReadWrite;
     });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L59-L119' title='Snippet source file'>snippet source</a> | <a href='#snippet-serverRegistration' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L66-L140' title='Snippet source file'>snippet source</a> | <a href='#snippet-serverRegistration' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 This is the full registration, with every feature the sample shows turned on. [Getting started](getting-started.md#2-the-server) shows the least a host of this model registers, and [POCO sources](server.md#poco-sources) covers `AddPocoSource`. `MaxPageSize` is lowered from the default of 1000 to 200.
@@ -247,7 +259,7 @@ This is the full registration, with every feature the sample shows turned on. [G
 ```cs
 app.MapScry("/api/query");
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L144-L146' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScry' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L170-L172' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScry' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: mapExplorer -->
@@ -261,7 +273,7 @@ app.MapScryExplorer(_ =>
     _.EnableGuard = _ => true;
 });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L226-L234' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapExplorer' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L252-L260' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapExplorer' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The sample always exposes the explorer, so it can be browsed in any environment. A real app should leave the default Development-only guard in place, or replace it with an authorization check; see [Query explorer](explorer.md).
@@ -499,7 +511,7 @@ app.MapPost(
         return Results.NoContent();
     });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L189-L207' title='Snippet source file'>snippet source</a> | <a href='#snippet-cachedPolicyReadThrough' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L215-L233' title='Snippet source file'>snippet source</a> | <a href='#snippet-cachedPolicyReadThrough' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Revoking a region has to tell the cache, or the change never reaches a query at all:
@@ -519,7 +531,7 @@ app.MapPost(
         return Results.NoContent();
     });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L175-L187' title='Snippet source file'>snippet source</a> | <a href='#snippet-invalidateCachedPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L201-L213' title='Snippet source file'>snippet source</a> | <a href='#snippet-invalidateCachedPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `Order.Revision` is marked `[QueryIgnore]`: a version column is server machinery, not part of the query surface, so clients never see it. `Sample.Tests\CachedPolicyPageTests.cs` drives the page and asserts those three counts, so a test checks the table above.
@@ -533,7 +545,7 @@ This sample also has [304s](caching.md) turned on, and the two features conflict
 ```cs
 _.CacheScope = context => $"sample-{context.RequestServices.GetRequiredService<RegionGrants>().Version}";
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L94-L96' title='Snippet source file'>snippet source</a> | <a href='#snippet-grantsCacheScope' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L102-L104' title='Snippet source file'>snippet source</a> | <a href='#snippet-grantsCacheScope' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `ConditionalQueryTests.RevokingAGrantInvalidatesTheEtagWithoutAWrite` tests this, and fails without that version. The page also requests its own rows with `Cache-Control: no-cache`, because on a 304 the server decides *nothing*, so the counter would never change.
@@ -734,6 +746,44 @@ sealed class RenameEmployeeCommand(
 ```
 <sup><a href='/samples/Sample.WpfClient/MainWindow.xaml.cs#L114-L164' title='Snippet source file'>snippet source</a> | <a href='#snippet-wpfCommand' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
+
+### The command mailbox
+
+The **Mailbox** link opens a live table of employees with their status, and a button on each row that moves the employee to the next status. The button sends `SetEmployeeStatus`, which `Sample.WebServer` does not handle in the request. It hands the command to `Payroll`, a queue and a worker in the same process that stand in for a message bus and another process. Payroll waits five seconds, then makes the change and reports the outcome. The server reports the command as `Pending` after its one-second window, and the outcome arrives later.
+
+The server keeps [a command mailbox](commands.md#the-command-mailbox) in memory for each caller with a name. The page has a demo sign-in that gives the visitor a name: the server accepts any name typed and sets a cookie, with no password. This is a demonstration and nothing to copy. A real app's callers have names from its authentication, and `ScryOptions.Caller` reads them from the signed-in user by default.
+
+<!-- snippet: sampleWebCommandMailbox -->
+<a id='snippet-sampleWebCommandMailbox'></a>
+```cs
+// SetEmployeeStatus goes to payroll rather than being handled in the request. The server
+// reports it as pending, and payroll reports how it ended a few seconds later.
+_.AddDispatcher<Payroll>();
+
+// What became of each command payroll carries, kept for the caller who sent it: every tab
+// and browser they sign in from is told, and reloading the page loses nothing. Kept in
+// this process's memory, which is enough for one node. A restart loses it, as it loses
+// payroll's queue. The caller is the signed-in user, which is ScryOptions.Caller's
+// default, so nothing here names one: see DemoSignIn.
+_.UseCommandMailbox();
+```
+<sup><a href='/samples/Sample.WebServer/Program.cs#L121-L132' title='Snippet source file'>snippet source</a> | <a href='#snippet-sampleWebCommandMailbox' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+| Try | What it shows |
+| --- | --- |
+| Sign in, open the page in a second tab, and press a button in the first | The second tab's pending-work panel lists the change at once, marked "elsewhere", and marks it done when payroll finishes. |
+| Sign in, press a button, and reload the page while payroll is busy | The reloaded page lists the change as sent elsewhere, and shows how it ended. |
+| Sign in under the same name in another browser | The same as a second tab. The mailbox belongs to the name, not to the browser. |
+| Press a button without signing in | The change still goes to payroll, and the page that sent it follows it to the end. No other tab lists it. |
+
+The console client can follow the same mailbox. It sends the caller's name in a header, which the demo sign-in also accepts:
+
+```bash
+dotnet run --project samples/Sample.ConsoleClient -- --mailbox --as alice
+```
+
+It prints each change made in the browser by a visitor signed in as `alice`, once when the change goes pending and again when it ends.
 
 
 ## What the traffic looks like

@@ -1,0 +1,55 @@
+@page "/mailbox"
+
+<PageTitle>Scry Sample — Mailbox</PageTitle>
+
+<h1>Command mailbox</h1>
+<p><a href="/">← Samples</a> · <a href="/scry">Explorer</a></p>
+<p>
+    Changing an employee's status goes to payroll: a worker that takes a few seconds, standing in for a
+    message bus and another process. The server answers the command as pending, and payroll reports how
+    it ended later. Sign in, and the server keeps that outcome for the name signed in, in a mailbox. Open
+    this page in another tab, or in another browser signed in under the same name, or reload it while
+    payroll is busy: the pending-work panel there lists the change too, marked "elsewhere", until it
+    lands. Signed out, the change still goes to payroll, and only this page hears how it ended.
+</p>
+
+@if (name is not null)
+{
+    <p id="signed-in">
+        Signed in as <b data-testid="signed-in-name">@name</b>.
+        <button id="sign-out" type="button" @onclick="SignOut">Sign out</button>
+    </p>
+}
+else
+{
+    <form id="sign-in" @onsubmit="SignIn">
+        <label>Sign in as <input id="sign-in-name" @bind="typed" placeholder="alice" aria-label="Name to sign in as"/></label>
+        <button id="sign-in-submit" type="submit">Sign in</button>
+        <small>A demonstration of having a name, not of signing in. There is no password.</small>
+    </form>
+}
+
+<table id="statuses" data-ready="@Ready">
+    <thead>
+        <tr><th>Id</th><th>Name</th><th>Status</th><th></th></tr>
+    </thead>
+    <tbody>
+    @foreach (var row in rows)
+    {
+        <tr data-id="@row.Id">
+            <td>@row.Id</td>
+            <td class="name">@row.Name</td>
+            <td class="status">@StatusText(row.Status)</td>
+            <td class="actions">
+                <button class="change" @onclick="() => Change(row)">@ChangeText(row)</button>
+            </td>
+        </tr>
+    }
+    </tbody>
+</table>
+
+<p class="command-status" data-testid="command-status" role="status">@status</p>
+@if (error is not null)
+{
+    <p class="error" role="alert">@error</p>
+}

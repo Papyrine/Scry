@@ -1,4 +1,6 @@
 global using System.Collections.Concurrent;
+global using System.Security.Claims;
+global using System.Threading.Channels;
 global using Delta;
 global using Microsoft.EntityFrameworkCore;
 global using OpenTelemetry;

@@ -10,7 +10,7 @@ class Program
     /// <c>--server &lt;url&gt;</c> points at a server other than Sample.WebServer — one of the
     /// backplane samples.
     /// <c>--as &lt;name&gt;</c> names the caller, to a server that takes its callers' word for it:
-    /// Sample.NServiceBusServer, which keeps each caller a command mailbox.
+    /// Sample.WebServer or Sample.NServiceBusServer, each of which keeps each caller a command mailbox.
     /// <c>--mailbox</c> follows that mailbox, printing what the caller's commands came to, whichever
     /// console sent them.
     /// </param>
@@ -28,7 +28,7 @@ class Program
         var query = new ScryQuery(ScryClient.ForHttp(http, "/api/query"));
         // end-snippet
 
-        // Who is calling, for the one sample server that asks: a header it takes on trust, which is a
+        // Who is calling, for the sample servers that ask: a header they take on trust, which is a
         // demonstration and not how a real client says who it is.
         if (Value(args, "--as") is { } name)
         {
@@ -108,7 +108,14 @@ class Program
                 Console.WriteLine($"{DateTime.Now:T}");
                 WriteTable(
                     ["Id", "Region", "Amount"],
-                    [.. answer.Select(_ => new[] {_.Id.ToString(), _.Region, _.Amount.ToString("0.00")})]);
+                    [
+                        .. answer.Select(_ => new[]
+                        {
+                            _.Id.ToString(),
+                            _.Region,
+                            _.Amount.ToString("0.00")
+                        })
+                    ]);
             }
         }
         catch (OperationCanceledException)
@@ -176,7 +183,7 @@ class Program
             when (exception is NotSupportedException or ScryPermissionException)
         {
             await Console.Error.WriteLineAsync($"{server} keeps this caller no mailbox: {exception.Message}");
-            await Console.Error.WriteLineAsync("Sample.NServiceBusServer keeps one, for a caller named with --as.");
+            await Console.Error.WriteLineAsync("Sample.WebServer and Sample.NServiceBusServer keep one, for a caller named with --as.");
             return 1;
         }
 
@@ -215,7 +222,15 @@ class Program
 
         WriteTable(
             ["Name", "Status", "Manager", "Department"],
-            [.. rows.Select(_ => new[] {_.Name, _.Status.ToString(), _.Manager ?? "", _.Department})]);
+            [
+                .. rows.Select(_ => new[]
+                {
+                    _.Name,
+                    _.Status.ToString(),
+                    _.Manager ?? "",
+                    _.Department
+                })
+            ]);
     }
     // end-snippet
 
@@ -232,7 +247,14 @@ class Program
 
         WriteTable(
             ["Region", "Total", "Orders"],
-            [.. rows.Select(_ => new[] {_.Region, _.Total.ToString("0.00"), _.Count.ToString()})]);
+            [
+                .. rows.Select(_ => new[]
+                {
+                    _.Region,
+                    _.Total.ToString("0.00"),
+                    _.Count.ToString()
+                })
+            ]);
     }
     // end-snippet
 

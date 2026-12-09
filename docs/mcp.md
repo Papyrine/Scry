@@ -24,7 +24,7 @@ Turning it on takes three lines. The sample sets the access in its Scry options:
 // says what an agent may do.
 _.Mcp = ScryMcpAccess.ReadWrite;
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L113-L117' title='Snippet source file'>snippet source</a> | <a href='#snippet-mcpAccessSample' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L134-L138' title='Snippet source file'>snippet source</a> | <a href='#snippet-mcpAccessSample' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It registers the MCP server beside `AddScry`:
@@ -35,7 +35,7 @@ It registers the MCP server beside `AddScry`:
 // For MapScryMcp.
 services.AddScryMcp();
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L126-L129' title='Snippet source file'>snippet source</a> | <a href='#snippet-addScryMcpSample' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L147-L150' title='Snippet source file'>snippet source</a> | <a href='#snippet-addScryMcpSample' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 And it maps the endpoint at `/mcp`:
@@ -45,7 +45,7 @@ And it maps the endpoint at `/mcp`:
 ```cs
 app.MapScryMcp("/mcp");
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L166-L168' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScryMcpSample' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L192-L194' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScryMcpSample' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `AddScryMcp` registers a stateless MCP server: each tool call is an HTTP request of its own, answered in that request's scope ([Who is asking](#who-is-asking)). `MapScryMcp` runs the same startup checks as `MapScry`, as well as the `ReadWrite` check in the table above. Authorization goes on what it returns, and applies to every tool.
