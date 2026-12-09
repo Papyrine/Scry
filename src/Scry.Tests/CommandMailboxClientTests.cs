@@ -80,6 +80,46 @@ public class CommandMailboxClientTests
         }
     }
 
+    // A command whose first answer is its outcome, here one handled in its request and kept, is
+    // acknowledged by the client that sent it. The server's grace is how long it waits for that before
+    // it tells the caller's other clients, so they are never told of it.
+    [Test]
+    public async Task ACommandAnsweredAtOnceIsAcknowledgedByItsSender()
+    {
+        var store = new ScryMemoryCommandStore();
+
+        // Stands still until advanced, so the grace does not pass on its own. Were it to pass, the
+        // mailbox would tell the sender of its own command, and the sender would acknowledge it then.
+        var clock = new StillClock();
+        await using var host = await CommandHost.Start(
+            "MailboxClientAtOnce",
+            _ => _.UseCommandMailbox(
+                store,
+                _ =>
+                {
+                    _.KeepAll();
+                    _.Clock = clock;
+                    _.PollInterval = TimeSpan.FromMilliseconds(20);
+                }));
+        await using var client = Client(host, "ann");
+
+        // Long enough that the first answer is the outcome, however slow the first write to a new
+        // database is: a command the client stopped waiting for is followed, which is another path.
+        client.CommandWait = patience;
+        await client.FollowMailboxAsync().WaitAsync(patience);
+
+        var sent = await client.SendCommandAsync(Rename);
+        await WaitFor(async () => (await store.Find(sent.Id, "ann", Cancel.None))?.Acknowledged is not null);
+        clock.Advance(TimeSpan.FromMinutes(1));
+        var told = await host.Processor.ReadMailbox(host.Services, "ann");
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(sent.Status).IsEqualTo(ScryCommandStatus.Completed);
+            await Assert.That(told.Entries).IsEmpty();
+        }
+    }
+
     [Test]
     public async Task AnOutcomeWaitsForAClientThatWasNotThere()
     {
@@ -286,6 +326,18 @@ public class CommandMailboxClientTests
             await Assert.That(Stopwatch.GetElapsedTime(started)).IsLessThan(patience);
             await Task.Delay(10);
         }
+    }
+
+    sealed class StillClock :
+        TimeProvider
+    {
+        DateTimeOffset now = new(2026, 3, 4, 9, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() =>
+            now;
+
+        public void Advance(TimeSpan by) =>
+            now += by;
     }
 }
 

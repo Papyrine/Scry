@@ -314,6 +314,32 @@ test("a command these commands sent is not listed from the mailbox too, and is a
   await commands.close();
 });
 
+// The server may keep a command whose first answer is its outcome, and waits for its sender to say so
+// before it tells the caller's other clients.
+test("a command answered with its outcome at once is acknowledged too, where the server keeps a mailbox", async () => {
+  const atOnce = commandsRecorded.find(_ => _.name === "A command answered at once, with its result")!;
+  const { commands, seen } = client(request => {
+    if (request.url.endsWith("/ack")) {
+      return answer("Outcomes acknowledged");
+    }
+
+    if (request.url.endsWith("/mailbox")) {
+      const mailbox = stream(request);
+      mailbox.push(emptyEvent);
+      return mailbox.response;
+    }
+
+    return new Response(atOnce.body, { status: atOnce.status, headers: atOnce.headers });
+  });
+  await commands.followMailbox();
+
+  const sent = await commands.send.createShift({ day: "2026-03-04", name: "Late", perks: [] });
+
+  assert.equal(sent.status, "Completed");
+  await until(() => acknowledgements(seen).some(_ => _.includes(sent.id)));
+  await commands.close();
+});
+
 test("a command lost track of ends as the mailbox said it did", async () => {
   let mailbox!: ReturnType<typeof stream>;
   let receipts!: ReturnType<typeof stream>;

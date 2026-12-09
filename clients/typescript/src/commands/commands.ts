@@ -149,11 +149,11 @@ export interface CommandsOptions {
   readonly completedLinger?: number;
   /**
    * Whether the server is told, by itself, that an outcome reached these commands: each one surfaced
-   * here, whether its command was followed to its end or the mailbox told of it. On unless set. Off,
-   * nothing is acknowledged until the application calls `acknowledge`, for one that counts an outcome
-   * as delivered only once a person has seen it. An outcome nobody acknowledges is told again to every
-   * client of the caller that follows the mailbox, each time one connects, until the server gives up
-   * keeping it.
+   * here, whether it was the first answer to a command sent here, came at the end of following one,
+   * or was told by the mailbox. On unless set. Off, nothing is acknowledged until the application
+   * calls `acknowledge`, for one that counts an outcome as delivered only once a person has seen it.
+   * An outcome nobody acknowledges is told again to every client of the caller that follows the
+   * mailbox, each time one connects, until the server gives up keeping it.
    */
   readonly acknowledgeOutcomes?: boolean;
 }
@@ -193,9 +193,6 @@ interface Request {
   readonly info: CommandInfo;
   readonly id: string;
   readonly payload: Record<string, unknown>;
-  // Whether the server answered it pending, or was asked for it by its id: a command its mailbox may be
-  // keeping, where it keeps one.
-  followed: boolean;
 }
 
 // A command listed from the mailbox, until its outcome arrives or it leaves the mailbox without one.
@@ -677,10 +674,13 @@ export class ScryCommands<C> {
     held.land(finalOf(held.entry.command, id, { status: "Unknown", error: message }));
   }
 
-  // A command these commands sent, whose end they have surfaced. Acknowledged where it was followed to
-  // that end, by a server known to keep a mailbox: one answered pending is one it may be keeping. A
-  // server not yet heard from is not asked, so one that keeps none is never sent an acknowledgement it
-  // has no route for; the outcome is told again, and acknowledged then.
+  // A command these commands sent, whose end they have surfaced. Acknowledged where the server is known
+  // to keep a mailbox, however the outcome arrived: a command answered with its outcome at once may be
+  // kept too (handled in its request under Keep, or carried and finished within the server's sync
+  // window), and is left out of the caller's other clients only for as long as the server's grace,
+  // waiting on this. An id the server did not keep changes nothing there. A server not yet heard from
+  // is not asked, so one that keeps none is never sent an acknowledgement it has no route for; the
+  // outcome is told again, and acknowledged then.
   #settle(request: Request, outcome: FinalOutcome<unknown>): void {
     this.#sending.delete(request.id);
     this.#overheard.delete(request.id);
@@ -691,8 +691,7 @@ export class ScryCommands<C> {
     }
 
     this.#remember(request.id);
-    if (request.followed &&
-        this.#acknowledgeOutcomes &&
+    if (this.#acknowledgeOutcomes &&
         this.#mailboxKept === true) {
       void this.#quietlyAcknowledge([request.id]);
     }
@@ -757,7 +756,6 @@ export class ScryCommands<C> {
       return undefined;
     }
 
-    request.followed = true;
     if (first.status !== "Pending") {
       done(receipts);
       reading.abort();
@@ -809,7 +807,7 @@ export class ScryCommands<C> {
     }
 
     signal?.throwIfAborted();
-    const request: Request = { name, info, id: newId(), payload: payload as Record<string, unknown>, followed: false };
+    const request: Request = { name, info, id: newId(), payload: payload as Record<string, unknown> };
     const json = serializeCommand(
       {
         version: CommandRequest.CurrentVersion,
@@ -1010,7 +1008,6 @@ export class ScryCommands<C> {
   async #follow(request: Request, first: AsyncIterator<Answer>, reading: AbortController, close: () => void, attempt = 1): Promise<FinalOutcome<unknown>> {
     const transport = this.#client.options.transport!;
     let receipts: AsyncIterator<Answer> | undefined = first;
-    request.followed = true;
     let failures = 0;
     let quietSince = Date.now();
     try {
@@ -1112,7 +1109,6 @@ export class ScryCommands<C> {
     }
 
     this.#overheard.delete(request.id);
-    request.followed = true;
     return this.#finished(request, receipt);
   }
 

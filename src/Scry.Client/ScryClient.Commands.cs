@@ -668,7 +668,7 @@ public sealed partial class ScryClient :
                         quietSince = Stopwatch.GetTimestamp();
                         if (receipt.Status != CommandStatus.Pending)
                         {
-                            return Finished(request, receipt, attempt, followed: true);
+                            return Finished(request, receipt, attempt);
                         }
                     }
                 }
@@ -772,9 +772,9 @@ public sealed partial class ScryClient :
             _ => CommandEnding.Refused
         };
 
-    ScryCommandOutcome Finished(CommandRequest request, CommandReceipt receipt, int attempt, bool followed = false)
+    ScryCommandOutcome Finished(CommandRequest request, CommandReceipt receipt, int attempt)
     {
-        Settled(request.Id, followed);
+        Settled(request.Id);
         if (receipt.Status == CommandStatus.Completed)
         {
             ReportCommand(request, ScryCommandActivityKind.Completed, attempt, receipt);
@@ -790,7 +790,7 @@ public sealed partial class ScryClient :
         // The mailbox said how it ended while this was still asking: that is its outcome.
         if (Overheard(request.Id) is { } receipt)
         {
-            return Finished(request, receipt, attempt, followed: true);
+            return Finished(request, receipt, attempt);
         }
 
         // Not remembered as settled: should the mailbox come to know how it ended, that is shown.

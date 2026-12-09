@@ -975,7 +975,7 @@ A Blazor app turns it on in the panel, which then follows the mailbox of the cli
 <ScryPendingWork Mailbox="true" />
 ```
 
-**Delivered means it reached a client.** A client acknowledges, by itself, every outcome it surfaced: one the mailbox told it, and one of its own that it followed from `Pending` to its end. Set `ScryClient.AcknowledgeOutcomes` to `false` to decide that in the application instead, and call `AcknowledgeAsync(ids)` once a person has seen the outcome. Until somebody acknowledges it, an outcome is told again to every client of the caller that connects.
+**Delivered means it reached a client.** A client acknowledges, by itself, every outcome it surfaced: one the mailbox told it, and one of its own, whether the server's first answer was the outcome or the client followed the command from `Pending` to its end. For a command that finished without being answered `Pending`, the server waits `Grace` for that acknowledgement before it tells the caller's other clients. Set `ScryClient.AcknowledgeOutcomes` to `false` to decide that in the application instead, and call `AcknowledgeAsync(ids)` once a person has seen the outcome. Until somebody acknowledges it, an outcome is told again to every client of the caller that connects.
 
 Two more things change in a client that knows its server keeps a mailbox:
 
