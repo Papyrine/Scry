@@ -85,7 +85,7 @@ public partial class CommandHttpTests
         }
 
         await using var node = await Node();
-        var completed = await node.Services.GetRequiredService<ScryProcessor>().FailCommandAsync(id, "Out of stock.", node.Services);
+        var completed = await node.Services.GetRequiredService<ScryProcessor>().FailCommandAsync(id, "Out of stock.", node.Services, Cancel.None);
         using var asked = await node.Get($"/api/query/command/{id:D}", "ann-restart");
         using var stranger = await node.Get($"/api/query/command/{id:D}", "bob-restart");
         var receipt = ScryJson.DeserializeReceipt(await asked.Content.ReadAsStringAsync());

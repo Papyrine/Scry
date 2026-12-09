@@ -1,4 +1,5 @@
 // RenameShift is deprecated in the test model, to exercise a deprecated command.
+
 #pragma warning disable CS0618
 
 /// <summary>
@@ -26,7 +27,7 @@ public class CommandMailboxTests
 
         var sending = accepting.Send("RenameShift", rename, "ann", id);
         await WaitFor(() => accepting.Audited.Count == 1);
-        var won = await hearing.Processor.CompleteCommandAsync(id, services: hearing.Services);
+        var won = await hearing.Processor.CompleteCommandAsync(id, services: hearing.Services, cancel: Cancel.None);
         var receipts = await sending.WaitAsync(patience);
 
         using (Assert.Multiple())
@@ -36,8 +37,14 @@ public class CommandMailboxTests
             await Assert.That(accepting.Processor.PendingCommands).IsEqualTo(0);
 
             // The first entry where it was accepted, the second where it was finished, each once.
-            await Assert.That(accepting.Audited.Select(_ => _.CommandStatus)).IsEquivalentTo(new CommandStatus?[] {CommandStatus.Pending});
-            await Assert.That(hearing.Audited.Select(_ => _.CommandStatus)).IsEquivalentTo(new CommandStatus?[] {CommandStatus.Completed});
+            await Assert.That(accepting.Audited.Select(_ => _.CommandStatus)).IsEquivalentTo(new CommandStatus?[]
+            {
+                CommandStatus.Pending
+            });
+            await Assert.That(hearing.Audited.Select(_ => _.CommandStatus)).IsEquivalentTo(new CommandStatus?[]
+            {
+                CommandStatus.Completed
+            });
             await Assert.That(hearing.Audited[0].Command!.Command).IsEqualTo("RenameShift");
         }
     }
@@ -61,13 +68,16 @@ public class CommandMailboxTests
         await Assert.That(await asked.MoveNextAsync().AsTask().WaitAsync(patience)).IsTrue();
         await Assert.That(asked.Current.Status).IsEqualTo(CommandStatus.Pending);
 
-        await Assert.That(await node.Processor.FailCommandAsync(id, "Out of stock.", node.Services)).IsTrue();
+        await Assert.That(await node.Processor.FailCommandAsync(id, "Out of stock.", node.Services, Cancel.None)).IsTrue();
         await Assert.That(await asked.MoveNextAsync().AsTask().WaitAsync(patience)).IsTrue();
         using (Assert.Multiple())
         {
             await Assert.That(asked.Current.Status).IsEqualTo(CommandStatus.Failed);
             await Assert.That(asked.Current.Error).IsEqualTo("Out of stock.");
-            await Assert.That(node.Audited.Select(_ => _.CommandStatus)).IsEquivalentTo(new CommandStatus?[] {CommandStatus.Failed});
+            await Assert.That(node.Audited.Select(_ => _.CommandStatus)).IsEquivalentTo(new CommandStatus?[]
+            {
+                CommandStatus.Failed
+            });
         }
 
         // Asked for once it has finished, it is answered with the outcome alone, and only to its caller.
@@ -105,7 +115,7 @@ public class CommandMailboxTests
             await Assert.That((await other.Next()).Entries).IsEmpty();
         }
 
-        await accepting.Processor.CompleteCommandAsync(id, services: accepting.Services);
+        await accepting.Processor.CompleteCommandAsync(id, services: accepting.Services, cancel: Cancel.None);
         var landed = await mailbox.Next();
         using (Assert.Multiple())
         {
@@ -114,7 +124,7 @@ public class CommandMailboxTests
         }
 
         // Acknowledged on one node, and the reader on the other is told it has left the mailbox.
-        var marked = await accepting.Processor.AcknowledgeCommands(CommandAcknowledgement.Create([id]), accepting.Services, "ann");
+        var marked = await accepting.Processor.AcknowledgeCommands(CommandAcknowledgement.Create([id]), accepting.Services, "ann", Cancel.None);
         var left = await mailbox.Next();
         using (Assert.Multiple())
         {
@@ -130,14 +140,14 @@ public class CommandMailboxTests
         var store = new ScryMemoryCommandStore();
         await using var node = await Node("MailboxAgain", store);
         var id = await Pending(node, "ann");
-        await node.Processor.CompleteCommandAsync(id, services: node.Services);
+        await node.Processor.CompleteCommandAsync(id, services: node.Services, cancel: Cancel.None);
 
         var first = await node.Processor.ReadMailbox(node.Services, "ann");
         var second = await node.Processor.ReadMailbox(node.Services, "ann");
-        var theirs = await node.Processor.AcknowledgeCommands(CommandAcknowledgement.Create([id]), node.Services, "bob");
+        var theirs = await node.Processor.AcknowledgeCommands(CommandAcknowledgement.Create([id]), node.Services, "bob", Cancel.None);
         var third = await node.Processor.ReadMailbox(node.Services, "ann");
-        var marked = await node.Processor.AcknowledgeCommands(CommandAcknowledgement.Create([id, Guid.NewGuid()]), node.Services, "ann");
-        var twice = await node.Processor.AcknowledgeCommands(CommandAcknowledgement.Create([id]), node.Services, "ann");
+        var marked = await node.Processor.AcknowledgeCommands(CommandAcknowledgement.Create([id, Guid.NewGuid()]), node.Services, "ann", Cancel.None);
+        var twice = await node.Processor.AcknowledgeCommands(CommandAcknowledgement.Create([id]), node.Services, "ann", Cancel.None);
         var after = await node.Processor.ReadMailbox(node.Services, "ann");
 
         using (Assert.Multiple())
@@ -161,10 +171,10 @@ public class CommandMailboxTests
         var id = await Pending(one, "ann");
 
         var finished = await Task.WhenAll(
-            Task.Run(() => one.Processor.CompleteCommandAsync(id, services: one.Services).AsTask()),
-            Task.Run(() => two.Processor.FailCommandAsync(id, "Too late.", two.Services).AsTask()));
+            Task.Run(() => one.Processor.CompleteCommandAsync(id, services: one.Services, cancel: Cancel.None).AsTask()),
+            Task.Run(() => two.Processor.FailCommandAsync(id, "Too late.", two.Services, Cancel.None).AsTask()));
         await WaitFor(() => one.Processor.PendingCommands == 0);
-        var again = await one.Processor.CompleteCommandAsync(id, services: one.Services);
+        var again = await one.Processor.CompleteCommandAsync(id, services: one.Services, cancel: Cancel.None);
 
         using (Assert.Multiple())
         {
@@ -193,7 +203,7 @@ public class CommandMailboxTests
 
         // Finished, and nobody ever acknowledges it.
         var unread = await Pending(node, "ann");
-        await node.Processor.CompleteCommandAsync(unread, services: node.Services);
+        await node.Processor.CompleteCommandAsync(unread, services: node.Services, cancel: Cancel.None);
         clock.Advance(TimeSpan.FromDays(6));
         await node.Processor.SweepMailbox(node.Services);
         await Assert.That((await node.Processor.ReadMailbox(node.Services, "ann")).Entries.Single().Id).IsEqualTo(unread);
@@ -221,10 +231,10 @@ public class CommandMailboxTests
 
         // More owed to one caller than a caller may be owed: the oldest go.
         var second = await Pending(node, "ann");
-        await node.Processor.CompleteCommandAsync(second, services: node.Services);
+        await node.Processor.CompleteCommandAsync(second, services: node.Services, cancel: Cancel.None);
         clock.Advance(TimeSpan.FromSeconds(1));
         var third = await Pending(node, "ann");
-        await node.Processor.CompleteCommandAsync(third, services: node.Services);
+        await node.Processor.CompleteCommandAsync(third, services: node.Services, cancel: Cancel.None);
         await node.Processor.SweepMailbox(node.Services);
         var kept = (await node.Processor.ReadMailbox(node.Services, "ann")).Entries.Select(_ => _.Id);
         await Assert.That(kept).IsEquivalentTo([second, third]);
@@ -306,13 +316,11 @@ public class CommandMailboxTests
 
         // Kept and left out at once is a mistake in the host, said as it is configured.
         var options = new ScryOptions(typeof(TestContext));
-        await Assert.That(
-                () => options.UseCommandMailbox(
-                    _ =>
-                    {
-                        _.Keep<RenameShift>();
-                        _.Skip<RenameShift>();
-                    }))
+        await Assert.That(() => options.UseCommandMailbox(_ =>
+            {
+                _.Keep<RenameShift>();
+                _.Skip<RenameShift>();
+            }))
             .Throws<ArgumentException>();
     }
 
@@ -368,7 +376,7 @@ public class CommandMailboxTests
         await using var node = await Node("MailboxCaller", store, _ => _.MaxReadersPerCaller = 1);
 
         await Assert.ThrowsAsync<ScryPermissionException>(() => node.Processor.ReadMailbox(node.Services, caller: null));
-        await Assert.ThrowsAsync<ScryPermissionException>(() => node.Processor.AcknowledgeCommands(CommandAcknowledgement.Create([Guid.NewGuid()]), node.Services, caller: null));
+        await Assert.ThrowsAsync<ScryPermissionException>(() => node.Processor.AcknowledgeCommands(CommandAcknowledgement.Create([Guid.NewGuid()]), node.Services, caller: null, cancel: Cancel.None));
 
         await using var first = new Reader(node, "ann");
         await first.Next();
@@ -413,7 +421,7 @@ public class CommandMailboxTests
         var sending = accepting.Send("RenameShift", rename, "ann", id);
         await WaitFor(() => accepting.Audited.Count == 1);
         store.FindFails = true;
-        await hearing.Processor.CompleteCommandAsync(id, services: hearing.Services);
+        await hearing.Processor.CompleteCommandAsync(id, services: hearing.Services, cancel: Cancel.None);
         await WaitFor(() => store.FindsRefused > 0);
         await Assert.That(sending.IsCompleted).IsFalse();
 
@@ -505,10 +513,10 @@ public class CommandMailboxTests
         var sending = accepting.Send("RenameShift", rename, "ann", id);
         await WaitFor(() => accepting.Audited.Count == 1);
         store.FinishLosesItsAnswer = true;
-        await Assert.ThrowsAsync<IOException>(async () => await hearing.Processor.CompleteCommandAsync(id, services: hearing.Services));
+        await Assert.ThrowsAsync<IOException>(async () => await hearing.Processor.CompleteCommandAsync(id, services: hearing.Services, cancel: Cancel.None));
         store.FinishLosesItsAnswer = false;
-        var won = await hearing.Processor.CompleteCommandAsync(id, services: hearing.Services);
-        var again = await hearing.Processor.CompleteCommandAsync(id, services: hearing.Services);
+        var won = await hearing.Processor.CompleteCommandAsync(id, services: hearing.Services, cancel: Cancel.None);
+        var again = await hearing.Processor.CompleteCommandAsync(id, services: hearing.Services, cancel: Cancel.None);
         var receipts = await sending.WaitAsync(patience);
 
         using (Assert.Multiple())
@@ -516,7 +524,10 @@ public class CommandMailboxTests
             await Assert.That(won).IsTrue();
             await Assert.That(again).IsFalse();
             await Assert.That(receipts.Select(_ => _.Status)).IsEquivalentTo([CommandStatus.Pending, CommandStatus.Completed]);
-            await Assert.That(hearing.Audited.Select(_ => _.CommandStatus)).IsEquivalentTo(new CommandStatus?[] {CommandStatus.Completed});
+            await Assert.That(hearing.Audited.Select(_ => _.CommandStatus)).IsEquivalentTo(new CommandStatus?[]
+            {
+                CommandStatus.Completed
+            });
         }
     }
 

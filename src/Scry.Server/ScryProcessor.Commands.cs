@@ -370,7 +370,7 @@ public sealed partial class ScryProcessor
     /// await calls <see cref="CompleteCommandAsync(Guid, JsonElement?, IReadOnlyList{ScryDisclosureRow}, IServiceProvider?, Cancel)"/>.
     /// </remarks>
     public bool CompleteCommand(Guid id, JsonElement? result, IReadOnlyList<ScryDisclosureRow> rows) =>
-        Sync(CompleteCommandAsync(id, result, rows));
+        Sync(CompleteCommandAsync(id, result, rows, cancel: Cancel.None));
 
     // With no mailbox a command finishes without waiting on anything, and this returns what it did.
     static bool Sync(ValueTask<bool> settled)
@@ -432,7 +432,7 @@ public sealed partial class ScryProcessor
     /// read — the real failure belongs in a log — since this is exactly what reaches the client.
     /// </summary>
     public bool FailCommand(Guid id, string message) =>
-        Sync(FailCommandAsync(id, message));
+        Sync(FailCommandAsync(id, message, cancel: Cancel.None));
 
     ValueTask<bool> Fail(Guid id, string message, Exception? failure, IReadOnlyList<CommandError>? errors, IServiceProvider? services, bool own, Cancel cancel) =>
         Settle(
@@ -570,6 +570,7 @@ public sealed partial class ScryProcessor
                 {
                     rows = null;
                 }
+
                 var scope = new CallScope(services, requestHeaders, new HeaderDictionary());
 
                 // One query and one answer: a row that is not there, one a policy hides, and one a plain

@@ -131,7 +131,7 @@ public class CommandMailboxClientTests
             id = (await sender.SendCommandAsync(Rename)).Id;
         }
 
-        await host.Processor.FailCommandAsync(id, "Out of stock.", host.Services);
+        await host.Processor.FailCommandAsync(id, "Out of stock.", host.Services, Cancel.None);
 
         // A page loaded afterwards, on another machine for all the server knows.
         await using var later = Client(host, "ann");
@@ -248,14 +248,13 @@ public class CommandMailboxClientTests
             await Assert.That(client.PendingWork.Items.Count(_ => _.SentElsewhere)).IsEqualTo(0);
         }
 
-        await WaitFor(
-            () =>
+        await WaitFor(() =>
+        {
+            lock (acknowledged)
             {
-                lock (acknowledged)
-                {
-                    return Task.FromResult(acknowledged.Contains(sent.Id));
-                }
-            });
+                return Task.FromResult(acknowledged.Contains(sent.Id));
+            }
+        });
     }
 
     [Test]
