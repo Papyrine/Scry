@@ -14,8 +14,14 @@
             <ol class="scry-commands-items" data-testid="pending-work-items">
                 @foreach (var item in items)
                 {
-                    <li @key="item.Id" class="scry-commands-item" data-status="@Status(item)" data-command="@item.Command">
-                        <span class="scry-commands-name">@Name(item)</span>
+                    <li @key="item.Id" class="scry-commands-item" data-status="@Status(item)" data-command="@item.Command" data-elsewhere="@item.SentElsewhere">
+                        <span class="scry-commands-name">
+                            @Name(item)
+                            @if (item.SentElsewhere)
+                            {
+                                <span class="scry-commands-elsewhere" title="Sent from another tab or device">elsewhere</span>
+                            }
+                        </span>
                         <span class="scry-commands-state">@Status(item)</span>
                         <span class="scry-commands-elapsed">@Elapsed(item)</span>
                         @if (item.Error is not null)

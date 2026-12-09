@@ -3,17 +3,17 @@
 /// A completion for a command this node does not hold in flight — another node's, or one already
 /// finished — changes nothing.
 /// </remarks>
-sealed class MassTransitCommandCompletedConsumer(ScryProcessor processor) :
+sealed class MassTransitCommandCompletedConsumer(ScryProcessor processor, IServiceProvider services) :
     IConsumer<MassTransitCommandCompleted>
 {
     /// <inheritdoc />
-    public Task Consume(ConsumeContext<MassTransitCommandCompleted> context)
+    public async Task Consume(ConsumeContext<MassTransitCommandCompleted> context)
     {
         var message = context.Message;
         if (!message.Succeeded)
         {
-            processor.FailCommand(message.Id, message.Error ?? "Command execution failed.");
-            return Task.CompletedTask;
+            await processor.FailCommandAsync(message.Id, message.Error ?? "Command execution failed.", services, context.CancellationToken);
+            return;
         }
 
         JsonElement? result = null;
@@ -23,7 +23,6 @@ sealed class MassTransitCommandCompletedConsumer(ScryProcessor processor) :
             result = document.RootElement.Clone();
         }
 
-        processor.CompleteCommand(message.Id, result, ScryDisclosureRow.Parse(message.Rows));
-        return Task.CompletedTask;
+        await processor.CompleteCommandAsync(message.Id, result, ScryDisclosureRow.Parse(message.Rows), services, context.CancellationToken);
     }
 }

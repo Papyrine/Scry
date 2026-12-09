@@ -6,16 +6,16 @@ namespace Scry;
 /// Rebus.ServiceProvider, <c>services.AddRebusHandler&lt;RebusCommandCompletedHandler&gt;()</c>. A
 /// completion for a command this node does not hold in flight changes nothing.
 /// </remarks>
-public sealed class RebusCommandCompletedHandler(ScryProcessor processor) :
+public sealed class RebusCommandCompletedHandler(ScryProcessor processor, IServiceProvider services) :
     IHandleMessages<RebusCommandCompleted>
 {
     /// <inheritdoc />
-    public Task Handle(RebusCommandCompleted message)
+    public async Task Handle(RebusCommandCompleted message)
     {
         if (!message.Succeeded)
         {
-            processor.FailCommand(message.Id, message.Error ?? "Command execution failed.");
-            return Task.CompletedTask;
+            await processor.FailCommandAsync(message.Id, message.Error ?? "Command execution failed.", services);
+            return;
         }
 
         JsonElement? result = null;
@@ -25,7 +25,6 @@ public sealed class RebusCommandCompletedHandler(ScryProcessor processor) :
             result = document.RootElement.Clone();
         }
 
-        processor.CompleteCommand(message.Id, result, ScryDisclosureRow.Parse(message.Rows));
-        return Task.CompletedTask;
+        await processor.CompleteCommandAsync(message.Id, result, ScryDisclosureRow.Parse(message.Rows), services);
     }
 }

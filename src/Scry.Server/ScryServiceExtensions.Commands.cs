@@ -90,6 +90,129 @@ public static partial class ScryServiceExtensions
         return WriteCommandJson(context, ScryJson.SerializeToUtf8(processor.Capabilities(db, services, context.Request.Headers, options.Caller(context))));
     }
 
+    /// <summary>
+    /// The caller's command mailbox, as a stream: everything the server is keeping for them that is due
+    /// to be told, then each change, for as long as the client stays.
+    /// </summary>
+    /// <remarks>
+    /// A caller with no name, and one client too many, are refused before the response is committed,
+    /// as a command's refusals are. Every connection starts from the whole mailbox, so there is no
+    /// event id to resume from: what is unacknowledged is simply sent again.
+    /// </remarks>
+    static async Task HandleMailbox(HttpContext context)
+    {
+        var services = context.RequestServices;
+        var options = services.GetRequiredService<ScryOptions>();
+        var processor = services.GetRequiredService<ScryProcessor>();
+
+        Advertise(context, processor, options);
+        using var ending = CancelSource.CreateLinkedTokenSource(context.RequestAborted);
+        await using var documents = new HeldItems<CommandMailbox>(
+            processor.Mailbox(services, options.Caller(context), ending.Token),
+            ending);
+        if (!await FirstCommandReceipt(context, documents, drifted: false))
+        {
+            return;
+        }
+
+        Commit(context);
+        await WriteEvent(context, ScryLive.Result, id: null, ScryJson.SerializeToUtf8(documents.Current));
+        documents.Advance();
+        await Hold(
+            context,
+            options,
+            () => documents.Pending,
+            async () =>
+            {
+                try
+                {
+                    if (!await documents.Pending)
+                    {
+                        return false;
+                    }
+                }
+                catch (OperationCanceledException)
+                    when (context.RequestAborted.IsCancellationRequested)
+                {
+                    return false;
+                }
+                catch (Exception)
+                {
+                    // The store, or the audit's sink. The client reads again, from the whole mailbox.
+                    await Fail(context, "Reading the command mailbox failed.", ScryErrorCode.ExecutionFailed);
+                    return false;
+                }
+
+                await WriteEvent(context, ScryLive.Result, id: null, ScryJson.SerializeToUtf8(documents.Current));
+                documents.Advance();
+                return true;
+            });
+    }
+
+    /// <summary>
+    /// A client saying which outcomes reached it. Answered with nothing: an id that was not the
+    /// caller's to acknowledge is passed over without a word, so the answer tells a caller nothing
+    /// about commands that are not theirs.
+    /// </summary>
+    static async Task HandleAcknowledge(HttpContext context)
+    {
+        var services = context.RequestServices;
+        var options = services.GetRequiredService<ScryOptions>();
+        var processor = services.GetRequiredService<ScryProcessor>();
+
+        Advertise(context, processor, options);
+        if (!await RequireJson(context))
+        {
+            return;
+        }
+
+        if (context.Request.ContentLength > options.MaxCommandBytes ||
+            await ReadBoundedBody(context, options.MaxCommandBytes) is not { } body)
+        {
+            await WriteError(
+                context,
+                StatusCodes.Status413PayloadTooLarge,
+                $"An acknowledgement may be at most {options.MaxCommandBytes} bytes.",
+                ScryErrorCode.PayloadTooLarge);
+            return;
+        }
+
+        try
+        {
+            var request = ScryJson.DeserializeAcknowledgement(body);
+            await processor.AcknowledgeCommands(request, services, options.Caller(context), context.RequestAborted);
+        }
+        catch (ScryWireException exception)
+        {
+            await WriteError(context, StatusCodes.Status400BadRequest, exception.Message, ScryErrorCode.WireFormat);
+            return;
+        }
+        catch (ScryValidationException exception)
+        {
+            await WriteError(context, StatusCodes.Status400BadRequest, exception.Message, ErrorCodes.Classify(exception));
+            return;
+        }
+        catch (ScryPermissionException exception)
+        {
+            await WriteError(context, StatusCodes.Status403Forbidden, exception.Message, ScryErrorCode.Forbidden);
+            return;
+        }
+        catch (OperationCanceledException)
+            when (context.RequestAborted.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception)
+        {
+            // Not acknowledged, so told again: the client loses nothing by this but a repeat.
+            await WriteError(context, StatusCodes.Status500InternalServerError, "Acknowledging failed.", ScryErrorCode.ExecutionFailed);
+            return;
+        }
+
+        context.Response.StatusCode = StatusCodes.Status204NoContent;
+        context.Response.Headers.CacheControl = "no-store";
+    }
+
     // A final first receipt is a response of its own; a pending one is the first event of a stream that
     // closes after the outcome.
     static async Task AnswerCommand(HttpContext context, ScryOptions options, HeldItems<CommandReceipt> receipts, bool drifted)
@@ -140,7 +263,7 @@ public static partial class ScryServiceExtensions
     }
 
     // The first receipt, or the status that says why there is not one. True when there is.
-    static async Task<bool> FirstCommandReceipt(HttpContext context, HeldItems<CommandReceipt> receipts, bool drifted)
+    static async Task<bool> FirstCommandReceipt<T>(HttpContext context, HeldItems<T> receipts, bool drifted)
     {
         try
         {

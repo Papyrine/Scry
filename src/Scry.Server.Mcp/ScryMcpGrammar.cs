@@ -120,6 +120,20 @@ static class ScryMcpGrammar
         while it is still being handled, then `Completed` or `Failed`.
         """;
 
+    public const string CommandMailbox =
+        """
+        Lists the commands the server is keeping for this caller, whichever client sent them: each still
+        `Pending`, and each that finished and has not been acknowledged, with its receipt. An outcome is
+        listed again by every call until `acknowledge_commands` names it.
+        """;
+
+    public const string AcknowledgeCommands =
+        """
+        Says the outcomes of these commands were read, by the `ids` `command_mailbox` listed them under, so
+        they are not listed again. An id that is not this caller's, or has not finished, changes nothing.
+        Answers how many were acknowledged.
+        """;
+
     public static string Capabilities(ScryMcpAccess access)
     {
         if (access != ScryMcpAccess.ReadWrite)

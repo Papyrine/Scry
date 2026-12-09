@@ -19,6 +19,7 @@ global using System.ComponentModel.DataAnnotations;
 global using System.ComponentModel;
 global using System.Diagnostics.CodeAnalysis;
 global using System.Net;
+global using System.Threading.Channels;
 global using System.Transactions;
 global using Microsoft.AspNetCore.Authentication;
 global using Microsoft.AspNetCore.Http.Features;

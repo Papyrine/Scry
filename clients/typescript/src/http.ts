@@ -3,7 +3,8 @@
 // as a body otherwise. What the server says about itself on every response, its schema stamp and its
 // URL budget, is read off whichever response says it. Beside the query endpoint MapScry maps
 // `…/batch`, `…/stream` (newline-delimited JSON) and `…/subscribe` (server-sent events), and, where
-// commands are on, `…/command`, `…/command/{id}` and `…/capabilities`.
+// commands are on, `…/command`, `…/command/{id}` and `…/capabilities`, and, where the server keeps a
+// command mailbox, `…/command/mailbox` (server-sent events) and `…/command/mailbox/ack`.
 
 import { QueryUrl, ScryBinary, ScryCommandProtocol, ScryLive, ScryStream, WireFormat } from "./wire.ts";
 import type { QueryRequest } from "./wire.ts";
@@ -272,6 +273,66 @@ export function httpTransport(options: HttpOptions): Transport {
       }
     },
 
+    async *mailbox(signal: AbortSignal): AsyncIterable<Answer> {
+      const connection = linked(signal);
+      try {
+        const response = await get(beside(ScryCommandProtocol.MailboxRoute), ScryLive.ContentType, connection.signal);
+        const stamp = learn(response);
+        if (!response.ok) {
+          const text = await response.text();
+
+          // No such route, and no word from the endpoint: the server maps none, since it keeps no mailbox.
+          if ((response.status === 404 || response.status === 405) &&
+              (refusalIn(tryParse(text))?.error ?? "").length === 0) {
+            throw notKeepingMailbox();
+          }
+
+          throw failure(response.status, text, stamp);
+        }
+
+        // A success that is not a stream is somebody else's answer, as a command's is.
+        if (mediaType(response) !== ScryLive.ContentType) {
+          throw notKeepingMailbox();
+        }
+
+        for await (const event of events(lines(response, connection.signal))) {
+          if (event.event === ScryLive.Result) {
+            yield answered(event.data, stamp);
+            continue;
+          }
+
+          if (event.event === ScryLive.Error) {
+            throw failure(statusFor(refusalIn(tryParse(event.data))?.code), event.data, stamp);
+          }
+
+          if (event.event === ScryLive.End) {
+            return;
+          }
+
+          // A heartbeat, or an event from a server newer than this client.
+        }
+      } finally {
+        connection.abort();
+      }
+    },
+
+    async acknowledge(body: string, signal?: AbortSignal): Promise<void> {
+      const response = await post(beside(ScryCommandProtocol.AcknowledgeRoute), body, {}, signal);
+      const stamp = learn(response);
+      if (response.ok) {
+        await response.body?.cancel();
+        return;
+      }
+
+      const text = await response.text();
+      if ((response.status === 404 || response.status === 405) &&
+          (refusalIn(tryParse(text))?.error ?? "").length === 0) {
+        throw notKeepingMailbox();
+      }
+
+      throw failure(response.status, text, stamp);
+    },
+
     async attachment(body: string, signal?: AbortSignal): Promise<AttachmentAnswer> {
       const response = await post(beside("attachment"), body, {}, signal);
       const stamp = learn(response);
@@ -330,6 +391,10 @@ export function httpTransport(options: HttpOptions): Transport {
       return answered(text, stamp);
     }
   };
+}
+
+function notKeepingMailbox(): ScryNotServedError {
+  return new ScryNotServedError("This server keeps no command mailbox: ScryOptions.UseCommandMailbox maps the routes.");
 }
 
 function notServingCommands(): ScryNotServedError {

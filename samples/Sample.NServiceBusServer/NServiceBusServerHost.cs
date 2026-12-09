@@ -33,6 +33,18 @@ public static class NServiceBusServerHost
                 // where it goes, and the worker's reply to this endpoint is what finishes it.
                 _.UseNServiceBusCommands(_ => _.For<RepriceOrder>());
                 // end-snippet
+
+                // begin-snippet: sampleCommandMailbox
+                // What became of each command the bus carries, kept per caller in the database both
+                // nodes share: so the worker's reply may land on either node, a node may restart with
+                // a command still out, and the caller is told how it ended wherever they next connect.
+                _.UseSqlServerCommandMailbox(database);
+
+                // A mailbox is addressed to a caller, so the caller needs a name. The sample reads one
+                // from a header, which is a demonstration and nothing to copy: leave Caller alone and
+                // it is the authenticated user's.
+                _.Caller = DemoCaller.Name;
+                // end-snippet
             });
 
         // An endpoint of its own for each node. NServiceBus hands an event to one instance of each

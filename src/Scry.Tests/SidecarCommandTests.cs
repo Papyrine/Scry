@@ -205,6 +205,33 @@ public class SidecarCommandTests
         await Task.CompletedTask;
     }
 
+    // Never ends, so passed through as a live query's refusal-free stream is not: the row is its headers.
+    [Test]
+    public async Task TheMailboxAndItsAcknowledgementsAreRecordedToTheirHeaders()
+    {
+        await using var held = new HeldReceipts();
+        var stub = new CommandStub();
+        stub.Hold(held);
+        var (store, client) = Watched(stub);
+        client.AcknowledgeOutcomes = false;
+        var id = Guid.NewGuid();
+
+        var following = client.FollowMailboxAsync();
+        await held.Send(CommandStub.Listing(CommandStub.Entry(id, CommandStatus.Completed)));
+        await following;
+        await client.AcknowledgeAsync([id]);
+
+        var entries = store.Entries.Where(_ => _.Kind == ScrySidecarKind.Mailbox).OrderBy(_ => _.Method).ToList();
+        using (Assert.Multiple())
+        {
+            await Assert.That(entries.Select(_ => _.Method)).IsEquivalentTo(["GET", "POST"], CollectionOrdering.Matching);
+            await Assert.That(entries[0].Status).IsEqualTo(200);
+            await Assert.That(entries[0].ResponseJson).IsNull();
+            await Assert.That(entries[1].Status).IsEqualTo(204);
+            await Assert.That(stub.Acknowledged.Single()).IsEqualTo(id);
+        }
+    }
+
     static (ScrySidecarStore Store, ScryClient Client) Watched(CommandStub stub, TimeSpan? commandWait = null)
     {
         var options = new ScrySidecarOptions();

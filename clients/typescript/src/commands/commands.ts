@@ -12,8 +12,8 @@ import type { CommandInfo } from "../runtime/schema.ts";
 import type * as scry from "../runtime/types.ts";
 import { camelCase } from "../runtime/naming.ts";
 import { ScryNotServedError, ScryPermissionError, ScryRequestError, ScryStaleClientError, ScryWireError } from "../errors.ts";
-import { serializeCommand } from "../request/json.ts";
-import { parseJson, type Json } from "../response/json.ts";
+import { serializeAcknowledgement, serializeCommand } from "../request/json.ts";
+import { parseJson, RawNumber, type Json } from "../response/json.ts";
 import { Decoder, valuePlan, type Plan, type PlanMember } from "../response/decode.ts";
 import { commandErrorsIn, isObject } from "../response/refusal.ts";
 import { backoff, wait, type RetryPolicy } from "../query/live.ts";
@@ -125,6 +125,13 @@ export interface PendingCommand {
   readonly status: CommandOutcomeStatus;
   readonly error: string | undefined;
   readonly completion: Promise<FinalOutcome<unknown>>;
+  /**
+   * True where these commands did not send it: the server's mailbox listed it as one the same caller
+   * sent from somewhere else, which is another tab, another machine, or this page before it was
+   * reloaded. See `followMailbox`. Its keys are then the wire's values, and its result is read as the
+   * description says where the description has the command.
+   */
+  readonly sentElsewhere: boolean;
 }
 
 export interface CommandsOptions {
@@ -140,6 +147,15 @@ export interface CommandsOptions {
   readonly retry?: RetryPolicy;
   /** How long a completed command stays listed after its outcome arrives, in milliseconds. Eight seconds unless set. */
   readonly completedLinger?: number;
+  /**
+   * Whether the server is told, by itself, that an outcome reached these commands: each one surfaced
+   * here, whether its command was followed to its end or the mailbox told of it. On unless set. Off,
+   * nothing is acknowledged until the application calls `acknowledge`, for one that counts an outcome
+   * as delivered only once a person has seen it. An outcome nobody acknowledges is told again to every
+   * client of the caller that follows the mailbox, each time one connects, until the server gives up
+   * keeping it.
+   */
+  readonly acknowledgeOutcomes?: boolean;
 }
 
 export interface SendOptions {
@@ -177,7 +193,21 @@ interface Request {
   readonly info: CommandInfo;
   readonly id: string;
   readonly payload: Record<string, unknown>;
+  // Whether the server answered it pending, or was asked for it by its id: a command its mailbox may be
+  // keeping, where it keeps one.
+  followed: boolean;
 }
+
+// A command listed from the mailbox, until its outcome arrives or it leaves the mailbox without one.
+interface Adopted {
+  readonly entry: Mutable<PendingCommand>;
+  readonly land: (outcome: FinalOutcome<unknown>) => void;
+  withdrawn: boolean;
+}
+
+// How many of its own finished commands a client remembers, to know one the mailbox lists as its own
+// rather than as another client's.
+const rememberedOutcomes = 1024;
 
 interface Receipt {
   readonly status: (typeof ReceiptStatus)[number];
@@ -188,6 +218,7 @@ interface Receipt {
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
+const elsewhereMessage = "Its outcome was read by another of this caller's clients.";
 const closedMessage = "The commands were closed before the command's outcome arrived.";
 const unansweredMessage = "The command's connection ended before the server answered it, so whether it was accepted is unknown.";
 
@@ -208,12 +239,22 @@ export class ScryCommands<C> {
   readonly #pending: Mutable<PendingCommand>[] = [];
   readonly #pendingListeners = new Set<() => void>();
   readonly #lingering = new Set<ReturnType<typeof setTimeout>>();
+  readonly #acknowledgeOutcomes: boolean;
+  readonly #sending = new Set<string>();
+  readonly #settled = new Set<string>();
+  readonly #adopted = new Map<string, Adopted>();
+  // Whether the server keeps a mailbox for this caller: unknown until it says, through its capabilities
+  // or by answering for one.
+  #mailboxKept: boolean | undefined;
+  #mailboxFirst: Promise<void> | undefined;
+  #mailboxReading: Promise<void> | undefined;
 
   constructor(sources: object, options: CommandsOptions = {}) {
     this.#client = clientOf(sources);
     this.#wait = options.wait ?? 3000;
     this.#retry = options.retry ?? this.#client.options.retry ?? backoff;
     this.#linger = options.completedLinger ?? 8000;
+    this.#acknowledgeOutcomes = options.acknowledgeOutcomes ?? true;
     if (this.#wait < 0) {
       throw new Error("wait must not be negative.");
     }
@@ -321,13 +362,13 @@ export class ScryCommands<C> {
   }
 
   /**
-   * Stops following every pending command, each of which ends unknown, ends its connection, and
-   * settles once each has. A command a bus carries is not stopped: its worker finishes it whether
+   * Stops following every pending command and the mailbox, each command ending unknown, ends each
+   * connection, and settles once each has. A command a bus carries is not stopped: its worker finishes it whether
    * anyone is still asking. One the server was handling in its request is, since its connection ended.
    */
   async close(): Promise<void> {
     this.#closing.abort();
-    await Promise.all([...this.#following]);
+    await Promise.all([...this.#following, this.#mailboxReading]);
     for (const timer of this.#lingering) {
       clearTimeout(timer);
     }
@@ -335,7 +376,420 @@ export class ScryCommands<C> {
     this.#lingering.clear();
   }
 
+  /**
+   * Follows the caller's command mailbox, where the server keeps one: the commands still being handled
+   * and the outcomes not yet acknowledged, whichever of the caller's clients sent them, which is
+   * another tab, another machine, or this page before it was reloaded. Each is listed in `pending` as
+   * `sentElsewhere` and completes there when its outcome arrives. One connection, kept open and asked
+   * for again under the retry policy until the commands are closed; calling this again while it is
+   * followed starts nothing.
+   *
+   * Settles once the mailbox has been read for the first time. Rejects where the server keeps no
+   * mailbox, the caller has no name to keep one under, or the transport cannot read one; the mailbox
+   * is then not followed, and this can be called again.
+   */
+  followMailbox(): Promise<void> {
+    if (this.#closing.signal.aborted) {
+      return Promise.reject(new Error("These commands have been closed."));
+    }
+
+    const transport = this.#client.options.transport;
+    if (transport?.mailbox === undefined) {
+      return Promise.reject(new Error("This client's transport does not read a command mailbox: httpTransport() does."));
+    }
+
+    if (this.#mailboxFirst === undefined) {
+      let read!: () => void;
+      let refuse!: (error: unknown) => void;
+      const first = new Promise<void>((resolve, reject) => {
+        read = resolve;
+        refuse = reject;
+      });
+
+      // Awaited by whoever asked, and handled here too: one nobody awaits is not an unhandled rejection.
+      first.catch(() => {});
+      this.#mailboxFirst = first;
+      this.#mailboxReading = this.#readMailbox(transport, read, error => {
+        this.#mailboxFirst = undefined;
+        refuse(error);
+      });
+    }
+
+    return this.#mailboxFirst;
+  }
+
+  /**
+   * Tells the server that the outcomes of these commands reached this caller, so it does not tell them
+   * again. What an application calls where `acknowledgeOutcomes` is off. An id that is not the
+   * caller's, or has not finished, changes nothing.
+   */
+  async acknowledge(ids: Iterable<string>, signal?: AbortSignal): Promise<void> {
+    if (this.#closing.signal.aborted) {
+      throw new Error("These commands have been closed.");
+    }
+
+    const transport = this.#client.options.transport;
+    if (transport?.acknowledge === undefined) {
+      throw new Error("This client's transport does not acknowledge command outcomes: httpTransport() does.");
+    }
+
+    const named = [...new Set(ids)];
+    if (named.length === 0) {
+      return;
+    }
+
+    await transport.acknowledge(serializeAcknowledgement({ version: CommandRequest.CurrentVersion, ids: named }), signal);
+  }
+
+  async #readMailbox(transport: Transport, read: () => void, unfollow: (error: unknown) => void): Promise<void> {
+    const signal = this.#closing.signal;
+    let failures = 0;
+    let quietSince = Date.now();
+    try {
+      while (!signal.aborted) {
+        let failure: unknown;
+        let documents: AsyncIterator<Answer> | undefined;
+        try {
+          documents = transport.mailbox!(signal)[Symbol.asyncIterator]();
+          while (true) {
+            const next = await nextOf(documents, signal);
+            if (next.done === true) {
+              break;
+            }
+
+            failures = 0;
+            quietSince = Date.now();
+            this.#mailboxKept = true;
+            await this.#deliver(next.value);
+            read();
+          }
+        } catch (error) {
+          if (signal.aborted) {
+            break;
+          }
+
+          // A refusal asking again would meet again: no mailbox, no caller, not allowed. One reader too
+          // many is not that: the place a cut connection held is given back.
+          if (wasRefused(error) &&
+              !(error instanceof ScryRequestError && error.code === "CommandLimit")) {
+            unfollow(error);
+            return;
+          }
+
+          failure = error;
+        } finally {
+          done(documents);
+        }
+
+        if (signal.aborted) {
+          break;
+        }
+
+        // Ended, or cut: read again, from the whole mailbox, which is what a connection opens with.
+        const delay = this.#retry({ retries: failures, quietFor: Date.now() - quietSince, failure });
+        if (delay === undefined) {
+          unfollow(failure ?? new Error("The mailbox's connection ended, and the retry policy declined to open it again."));
+          return;
+        }
+
+        failures++;
+        if (delay > 0) {
+          await wait(delay, signal);
+        }
+      }
+    } catch (error) {
+      // A transport that threw where it should have answered.
+      if (!signal.aborted) {
+        unfollow(error);
+        return;
+      }
+    }
+
+    // Closed. Nothing more will be heard of what was listed from the mailbox: each ends unknown here.
+    unfollow(new Error("These commands have been closed."));
+    for (const id of [...this.#adopted.keys()]) {
+      this.#withdraw(id, closedMessage);
+    }
+  }
+
+  // One document: what changed, or, where it is whole, everything there is.
+  async #deliver(answer: Answer): Promise<void> {
+    this.#client.observe(answer.stamp);
+    const json = answer.json ?? parseJson(answer.text ?? "");
+    if (!isObject(json) ||
+        !Array.isArray(json["entries"])) {
+      throw new ScryWireError("The mailbox was answered with a document this client cannot read.");
+    }
+
+    if (typeof json["stamp"] === "string") {
+      this.#client.observe(json["stamp"]);
+    }
+
+    const reached: string[] = [];
+    const listed = new Set<string>();
+    for (const entry of json["entries"]) {
+      if (!isObject(entry) ||
+          typeof entry["id"] !== "string" ||
+          typeof entry["command"] !== "string") {
+        continue;
+      }
+
+      const id = entry["id"];
+      listed.add(id);
+      if (entry["acknowledged"] === true) {
+        this.#withdraw(id, elsewhereMessage);
+        continue;
+      }
+
+      const told = entry["receipt"];
+      if (told === undefined) {
+        continue;
+      }
+
+      const receipt = this.#receipt({ json: told });
+
+      // Its own follower has it, and acknowledges it when it lands.
+      if (this.#sending.has(id)) {
+        continue;
+      }
+
+      // Already shown here, by the answer the command itself was given.
+      if (this.#settled.has(id)) {
+        if (receipt.status !== "Pending") {
+          reached.push(id);
+        }
+
+        continue;
+      }
+
+      if (this.#adopt(id, entry, receipt)) {
+        reached.push(id);
+      }
+    }
+
+    // A whole mailbox that no longer lists a command adopted here: acknowledged elsewhere, or given up
+    // on, while this client was not connected to hear it.
+    if (json["whole"] === true) {
+      for (const id of [...this.#adopted.keys()]) {
+        if (!listed.has(id)) {
+          this.#withdraw(id, elsewhereMessage);
+        }
+      }
+    }
+
+    if (this.#acknowledgeOutcomes) {
+      await this.#quietlyAcknowledge(reached);
+    }
+  }
+
+  // Lists a command another client sent, and completes it where its outcome is in hand. True where an
+  // outcome was surfaced, which is what there is to acknowledge.
+  #adopt(id: string, listing: { readonly [key: string]: Json | undefined }, receipt: Receipt): boolean {
+    const command = listing["command"] as string;
+    let held = this.#adopted.get(id);
+    if (held === undefined) {
+      let land!: (outcome: FinalOutcome<unknown>) => void;
+      const completion = new Promise<FinalOutcome<unknown>>(resolve => {
+        land = resolve;
+      });
+      const accepted = listing["accepted"];
+      const target = listing["target"];
+      const keys = listing["keys"];
+      const entry: Mutable<PendingCommand> = {
+        command,
+        id,
+        target: typeof target === "string" ? target : undefined,
+        keys: Array.isArray(keys) ? keys.map(plain) : [],
+        sent: typeof accepted === "string" ? new Date(accepted) : new Date(),
+        finished: undefined,
+        status: "Pending",
+        error: undefined,
+        completion,
+        sentElsewhere: true
+      };
+      const adopted: Adopted = { entry, land, withdrawn: false };
+      held = adopted;
+      this.#adopted.set(id, adopted);
+      this.#pending.push(entry);
+      this.#tell(this.#pendingListeners);
+      void completion.then(outcome => {
+        if (!adopted.withdrawn) {
+          this.#finish(entry, outcome);
+        }
+      });
+    }
+
+    if (receipt.status === "Pending") {
+      return false;
+    }
+
+    this.#adopted.delete(id);
+    this.#remember(id);
+
+    // Read as the description says, where this client was generated with the command at all.
+    const info = Object.values(this.#client.schema.commands).find(_ => _.name === command);
+    if (receipt.status === "Completed") {
+      held.land(finalOf(command, id, { status: "Completed", result: this.#resultElsewhere(info, receipt.result) }));
+      return true;
+    }
+
+    let errors: readonly OutcomeError[] = receipt.errors ?? [];
+    if (info !== undefined) {
+      errors = outcomeErrors(info, receipt.errors);
+    }
+
+    held.land(finalOf(command, id, { status: "Failed", error: receipt.error ?? "The command failed.", errors }));
+    return true;
+  }
+
+  // A result nobody here asked for must not stop the mailbox being read: one this client cannot read as
+  // its description says is handed over as the server wrote it.
+  #resultElsewhere(info: CommandInfo | undefined, json: Json | undefined): unknown {
+    if (info === undefined) {
+      return plain(json);
+    }
+
+    try {
+      return this.#result(info, json);
+    } catch {
+      return plain(json);
+    }
+  }
+
+  // An adopted command that has left the mailbox before these commands were told how it ended: another
+  // client was, so there is nothing here left to show.
+  #withdraw(id: string, message: string): void {
+    const held = this.#adopted.get(id);
+    if (held === undefined) {
+      return;
+    }
+
+    this.#adopted.delete(id);
+    held.withdrawn = true;
+    this.#drop(held.entry);
+    held.land(finalOf(held.entry.command, id, { status: "Unknown", error: message }));
+  }
+
+  // A command these commands sent, whose end they have surfaced. Acknowledged where it was followed to
+  // that end, by a server known to keep a mailbox: one answered pending is one it may be keeping. A
+  // server not yet heard from is not asked, so one that keeps none is never sent an acknowledgement it
+  // has no route for; the outcome is told again, and acknowledged then.
+  #settle(request: Request, outcome: FinalOutcome<unknown>): void {
+    this.#sending.delete(request.id);
+
+    // Lost track of here, and so not remembered: the mailbox may yet say how it ended.
+    if (outcome.status === "Unknown") {
+      return;
+    }
+
+    this.#remember(request.id);
+    if (request.followed &&
+        this.#acknowledgeOutcomes &&
+        this.#mailboxKept === true) {
+      void this.#quietlyAcknowledge([request.id]);
+    }
+  }
+
+  #remember(id: string): void {
+    this.#settled.add(id);
+    for (const oldest of this.#settled) {
+      if (this.#settled.size <= rememberedOutcomes) {
+        break;
+      }
+
+      this.#settled.delete(oldest);
+    }
+  }
+
+  // An acknowledgement that fails costs a repeat and nothing else: the outcome is told again, and
+  // acknowledged then.
+  async #quietlyAcknowledge(ids: readonly string[]): Promise<void> {
+    const transport = this.#client.options.transport;
+    if (ids.length === 0 ||
+        transport?.acknowledge === undefined) {
+      return;
+    }
+
+    try {
+      await transport.acknowledge(serializeAcknowledgement({ version: CommandRequest.CurrentVersion, ids: [...ids] }), this.#closing.signal);
+    } catch (error) {
+      // A server with no mailbox says so once, and is not asked again.
+      if (error instanceof ScryNotServedError) {
+        this.#mailboxKept = false;
+      }
+    }
+  }
+
+  /**
+   * A command whose first answer never came, asked for once by its id where the server keeps a mailbox:
+   * a command accepted before the connection was cut is there, on whichever node answers. Undefined
+   * where it is not, or nothing can be asked, which leaves the failure as it was.
+   */
+  async #reattached(request: Request, sent: Date, error: unknown): Promise<CommandOutcome<unknown> | undefined> {
+    const transport = this.#client.options.transport!;
+    if (transport.receipt === undefined ||
+        this.#mailboxKept !== true ||
+        this.#closing.signal.aborted ||
+        wasRefused(error)) {
+      return undefined;
+    }
+
+    const reading = new AbortController();
+    const close = () => reading.abort();
+    this.#closing.signal.addEventListener("abort", close, { once: true });
+    let receipts: AsyncIterator<Answer> | undefined;
+    let first: Receipt;
+    try {
+      receipts = transport.receipt(request.id, reading.signal)[Symbol.asyncIterator]();
+      first = await this.#firstAnswer(receipts, reading.signal);
+    } catch {
+      reading.abort();
+      done(receipts);
+      this.#closing.signal.removeEventListener("abort", close);
+      return undefined;
+    }
+
+    request.followed = true;
+    if (first.status !== "Pending") {
+      done(receipts);
+      reading.abort();
+      this.#closing.signal.removeEventListener("abort", close);
+      return this.#finished(request, first);
+    }
+
+    const follower = this.#follow(request, receipts, reading, close, 2);
+    this.#following.add(follower);
+    void follower.then(() => this.#following.delete(follower));
+    this.#list(request, sent, follower);
+    return { command: request.info.name, id: request.id, status: "Pending", completion: follower };
+  }
+
   async #send(name: string, payload: unknown, signal: AbortSignal | undefined): Promise<CommandOutcome<unknown>> {
+    const sending: { request?: Request } = {};
+    let outcome: CommandOutcome<unknown>;
+    try {
+      outcome = await this.#exchange(name, payload, signal, sending);
+    } catch (error) {
+      const request = sending.request;
+      if (request !== undefined) {
+        // Thrown to a sender who stopped waiting, the command is still followed where it is listed.
+        const listed = this.#pending.find(_ => _.id === request.id);
+        if (listed === undefined) {
+          this.#sending.delete(request.id);
+        } else {
+          void listed.completion.then(_ => this.#settle(request, _));
+        }
+      }
+
+      throw error;
+    }
+
+    const request = sending.request!;
+    void outcome.completion.then(_ => this.#settle(request, _));
+    return outcome;
+  }
+
+  async #exchange(name: string, payload: unknown, signal: AbortSignal | undefined, sending: { request?: Request }): Promise<CommandOutcome<unknown>> {
     if (this.#closing.signal.aborted) {
       throw new Error("These commands have been closed.");
     }
@@ -347,7 +801,7 @@ export class ScryCommands<C> {
     }
 
     signal?.throwIfAborted();
-    const request: Request = { name, info, id: newId(), payload: payload as Record<string, unknown> };
+    const request: Request = { name, info, id: newId(), payload: payload as Record<string, unknown>, followed: false };
     const json = serializeCommand(
       {
         version: CommandRequest.CurrentVersion,
@@ -358,6 +812,10 @@ export class ScryCommands<C> {
       writePayload(info, payload, this.#client.scope.enumInfo));
     const started = Date.now();
     const sent = new Date();
+
+    // Before it is sent: the mailbox may list it before the server has answered for it.
+    sending.request = request;
+    this.#sending.add(request.id);
 
     // The caller's signal stops the waiting, never the request: abandoning the request would stop a
     // command the server is handling in it, and only the hearing of one it has handed on. Closing the
@@ -433,6 +891,13 @@ export class ScryCommands<C> {
       }
 
       signal?.throwIfAborted();
+
+      // The connection went before the server's answer did.
+      const again = await this.#reattached(request, sent, error);
+      if (again !== undefined) {
+        return again;
+      }
+
       throw error;
     }
 
@@ -534,10 +999,10 @@ export class ScryCommands<C> {
    * connection it is being answered on ends first. Never rejects: a command lost track of is an
    * unknown outcome.
    */
-  async #follow(request: Request, first: AsyncIterator<Answer>, reading: AbortController, close: () => void): Promise<FinalOutcome<unknown>> {
+  async #follow(request: Request, first: AsyncIterator<Answer>, reading: AbortController, close: () => void, attempt = 1): Promise<FinalOutcome<unknown>> {
     const transport = this.#client.options.transport!;
     let receipts: AsyncIterator<Answer> | undefined = first;
-    let attempt = 1;
+    request.followed = true;
     let failures = 0;
     let quietSince = Date.now();
     try {
@@ -689,6 +1154,7 @@ export class ScryCommands<C> {
 
     // No route at all is a server with commands off, which allows nothing.
     if (answer === undefined) {
+      this.#mailboxKept = false;
       this.#setCapabilities([]);
       return;
     }
@@ -726,6 +1192,9 @@ export class ScryCommands<C> {
 
     // Written by the server only while it is read-only.
     const readOnly = typeof json["readOnly"] === "string" ? json["readOnly"] : undefined;
+
+    // Written by the server only where it keeps this caller a mailbox.
+    this.#mailboxKept = json["mailbox"] === true;
     this.#setCapabilities(json["commands"].filter(_ => typeof _ === "string"), refused, readOnly);
   }
 
@@ -759,7 +1228,8 @@ export class ScryCommands<C> {
       finished: undefined,
       status: "Pending",
       error: undefined,
-      completion: follower
+      completion: follower,
+      sentElsewhere: false
     };
     this.#pending.push(entry);
     this.#tell(this.#pendingListeners);
@@ -905,8 +1375,36 @@ function outcomeErrors(info: CommandInfo, errors: readonly CommandError[] | unde
   });
 }
 
+// A value nothing here describes, as plain JSON: a number as one where that loses nothing of it, and
+// otherwise as the text the server wrote.
+function plain(json: Json | undefined): unknown {
+  if (json instanceof RawNumber) {
+    const value = Number(json.text);
+    if (Number.isSafeInteger(value) ||
+        String(value) === json.text) {
+      return value;
+    }
+
+    return json.text;
+  }
+
+  if (Array.isArray(json)) {
+    return json.map(plain);
+  }
+
+  if (isObject(json)) {
+    return Object.fromEntries(Object.entries(json).map(([key, value]) => [key, plain(value)]));
+  }
+
+  return json;
+}
+
 function final(request: Request, decided: Decided): FinalOutcome<unknown> {
-  const outcome = { command: request.info.name, id: request.id, ...decided } as Mutable<FinalOutcome<unknown>>;
+  return finalOf(request.info.name, request.id, decided);
+}
+
+function finalOf(command: string, id: string, decided: Decided): FinalOutcome<unknown> {
+  const outcome = { command, id, ...decided } as Mutable<FinalOutcome<unknown>>;
   outcome.completion = Promise.resolve(outcome);
   return outcome;
 }

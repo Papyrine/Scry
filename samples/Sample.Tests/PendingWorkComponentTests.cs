@@ -205,6 +205,62 @@ public class PendingWorkComponentTests
         await Rendered(component, () => component.FindAll("[data-testid=pending-work] li").Count == 1);
     }
 
+    // With the mailbox on, the panel lists what the caller sent from somewhere else, marked as that,
+    // and shows it to its end as it does a command this page sent.
+    [Test]
+    public async Task WithTheMailboxOnListsWhatWasSentElsewhere()
+    {
+        await using var held = new HeldReceipts();
+        var stub = new CommandStub();
+        stub.Hold(held);
+        await using var context = new BunitContext();
+        var services = context.Services;
+        services.AddScoped(_ => new HttpClient(stub.Handler()) {BaseAddress = new("http://localhost")});
+        services.AddScryClient("/api/query");
+        var id = Guid.NewGuid();
+
+        var component = context.Render<ScryPendingWork>(_ => _.Add(_ => _.Mailbox, true));
+        await held.Send(CommandStub.Listing(CommandStub.Entry(id)));
+        await Rendered(component, () => Status(component) == "pending");
+
+        var item = component.Find("[data-testid=pending-work] li");
+        using (Assert.Multiple())
+        {
+            await Assert.That(item.GetAttribute("data-command")).IsEqualTo("RenameThing");
+            await Assert.That(item.QuerySelector(".scry-commands-elsewhere")).IsNotNull();
+            await Assert.That(item.QuerySelector(".scry-commands-name")!.TextContent).Contains("Thing 5");
+        }
+
+        await held.Send(CommandStub.Listing(CommandStub.Entry(id, CommandStatus.Failed, "Out of stock.")));
+        await Rendered(component, () => Status(component) == "failed");
+
+        await Assert.That(component.Find("[data-testid=pending-work-error]").TextContent).IsEqualTo("Out of stock.");
+        await Until(() => stub.Acknowledged.Contains(id));
+    }
+
+    // A server that keeps no mailbox leaves the panel what it is without one.
+    [Test]
+    public async Task WithTheMailboxOnAndNoneKeptStillListsItsOwnCommands()
+    {
+        await using var held = new HeldReceipts();
+        var stub = new CommandStub(held.Step());
+        await using var context = new BunitContext();
+        var services = context.Services;
+        services.AddScoped(_ => new HttpClient(stub.Handler()) {BaseAddress = new("http://localhost")});
+        services.AddScryClient("/api/query");
+        var client = services.GetRequiredService<ScryClient>();
+        client.CommandWait = TimeSpan.Zero;
+
+        var component = context.Render<ScryPendingWork>(_ => _.Add(_ => _.Mailbox, true));
+        var sending = client.SendCommandAsync(Rename);
+        await Until(() => stub.Requests.Count == 1);
+        await held.Send(CommandStub.Result(CommandStatus.Pending));
+        await sending;
+
+        await Rendered(component, () => component.FindAll("[data-testid=pending-work] li").Count == 1);
+        await Assert.That(component.FindAll(".scry-commands-elsewhere")).IsEmpty();
+    }
+
     static TimeSpan patience = TimeSpan.FromSeconds(20);
 
     // Waited for by predicate rather than by assertion: NUnit records a failed assertion as the test's

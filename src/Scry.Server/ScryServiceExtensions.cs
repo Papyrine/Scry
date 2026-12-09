@@ -36,6 +36,21 @@ public static partial class ScryServiceExtensions
             AddDisclosure(services, disclosure);
         }
 
+        // In the container so that one instance serves the processor and anything of the host's that
+        // reads it, and so that the container disposes a store it built.
+        if (options.CommandMailbox is { } mailbox)
+        {
+            mailbox.Services?.Invoke(services);
+            if (mailbox.Store is { } store)
+            {
+                services.TryAddSingleton(store);
+            }
+            else
+            {
+                services.TryAddSingleton(mailbox.Build);
+            }
+        }
+
         return services;
     }
 
@@ -205,6 +220,13 @@ public static partial class ScryServiceExtensions
         {
             builders.Add(endpoints.MapPost($"{root}/{ScryCommandProtocol.Route}", HandleCommand));
             builders.Add(endpoints.MapGet($"{root}/{ScryCommandProtocol.Route}/{{id:guid}}", HandleReceipt));
+
+            // The mailbox, only where the host keeps one: absent rather than guarded, as the rest are.
+            if (options.CommandMailbox is not null)
+            {
+                builders.Add(endpoints.MapGet($"{root}/{ScryCommandProtocol.MailboxRoute}", HandleMailbox));
+                builders.Add(endpoints.MapPost($"{root}/{ScryCommandProtocol.AcknowledgeRoute}", HandleAcknowledge));
+            }
         }
 
         // What the caller may do: the commands where they are served, and the capabilities — which send

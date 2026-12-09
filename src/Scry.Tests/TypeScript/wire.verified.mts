@@ -36,6 +36,8 @@ export const ScryBinary = {
 export const ScryCommandProtocol = {
   Route: "command",
   CapabilitiesRoute: "capabilities",
+  MailboxRoute: "command/mailbox",
+  AcknowledgeRoute: "command/mailbox/ack",
 } as const;
 
 export const ScryHubProtocol = {
@@ -46,6 +48,8 @@ export const ScryHubProtocol = {
   Command: "Command",
   Receipt: "Receipt",
   Capabilities: "Capabilities",
+  Mailbox: "Mailbox",
+  Acknowledge: "Acknowledge",
 } as const;
 
 export const ScryIntrospection = {
@@ -453,18 +457,41 @@ export interface CollectionValue {
   projection?: Projection;
 }
 
+export interface CommandAcknowledgement {
+  version: number;
+  ids: string[];
+}
+
 export interface CommandCapabilities {
   version: number;
   commands: string[];
   stamp?: string;
   refused?: CommandRefusal[];
   readOnly?: string;
+  mailbox?: boolean;
 }
 
 export interface CommandError {
   message: string;
   member?: string;
   index?: number;
+}
+
+export interface CommandMailbox {
+  version: number;
+  entries: CommandMailboxEntry[];
+  whole?: boolean;
+  stamp?: string;
+}
+
+export interface CommandMailboxEntry {
+  id: string;
+  command: string;
+  accepted: string;
+  target?: string;
+  keys?: unknown[];
+  receipt?: CommandReceipt;
+  acknowledged?: boolean;
 }
 
 export interface CommandReceipt {

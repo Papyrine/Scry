@@ -43,6 +43,13 @@ public sealed class ScryPendingCommand
     /// </summary>
     public IReadOnlyList<string?> Keys { get; }
 
+    /// <summary>
+    /// True where this client did not send the command: the server's mailbox listed it as one the same
+    /// caller sent from somewhere else — another tab, another machine, this page before it was
+    /// reloaded. See <see cref="ScryClient.FollowMailboxAsync"/>.
+    /// </summary>
+    public bool SentElsewhere { get; internal init; }
+
     /// <summary>When the command was sent.</summary>
     public DateTimeOffset Sent { get; }
 

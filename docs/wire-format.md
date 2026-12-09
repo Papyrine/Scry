@@ -34,6 +34,8 @@ None of these can be configured; [Why the options aren't configurable](#why-the-
 | `POST` | `{pattern}/command` | When `MaxPendingCommands` is above 0 | [A command](#commands) | A receipt, or events |
 | `GET` | `{pattern}/command/{id}` | When `MaxPendingCommands` is above 0 | — | The same as the command's own response |
 | `GET` | `{pattern}/capabilities` | When `MaxPendingCommands` is above 0, or the model declares a [capability](capabilities.md) | — | [What the caller may do](#commands) |
+| `GET` | `{pattern}/command/mailbox` | When commands are on and the host keeps [a command mailbox](commands.md#the-command-mailbox) | — | [Events](#the-command-mailbox), each a `CommandMailbox` |
+| `POST` | `{pattern}/command/mailbox/ack` | The same | A `CommandAcknowledgement` | `204` |
 
 A client generated from the model DLL learns the schema from the generator; any other client can read it from the server's [introspection](introspection.md) document.
 
@@ -852,6 +854,7 @@ sequenceDiagram
 | `stamp` | The server's schema stamp. |
 | `refused` | Each name the caller's policies refuse, as `{ "command": …, "reason": … }`. Omitted when nothing is refused. |
 | `readOnly` | Why the server takes no commands right now, as its [read-only policy](command-policies.md#a-server-that-takes-no-commands) says. Omitted while it takes them. |
+| `mailbox` | `true` where the server keeps this caller [a command mailbox](#the-command-mailbox). Omitted otherwise. |
 
 The document is advisory, and sent as `no-store`. A host with capabilities maps it even with commands off, and then lists the capabilities alone.
 
@@ -860,6 +863,47 @@ Every reason to refuse a command is checked before the response is committed, so
 Over a hub, `ScryHubProtocol` adds three operations. `Command` takes the request and returns receipts as strings. `Receipt` takes an id and returns the same. `Capabilities` takes nothing and returns the capabilities document. A refusal comes back as the `error` marker with its code, and an `InvalidPayload` marker carries the same `errors`.
 
 A command's name, payload and result are part of the [schema stamp](#schema-stamp), so a client generated before a command changed is told it is stale.
+
+### The command mailbox
+
+A host that keeps [a command mailbox](commands.md#the-command-mailbox) maps two more routes. Neither is mapped without one, and nothing else on the wire changes: the mailbox adds `mailbox` to the capabilities document and nothing to a request or a receipt.
+
+`GET …/command/mailbox` answers `200 text/event-stream`, in a live query's framing, with its heartbeat and its lifetime. Each `result` event carries a `CommandMailbox`:
+
+```json
+{"version":1,"entries":[{"id":"8c5b3f0e-6a0c-4b8e-9f4e-2d7f1c0b9a31","command":"RepriceOrder","accepted":"2026-03-04T09:00:00+00:00","target":"Order","keys":[1],"receipt":{"version":1,"id":"8c5b3f0e-6a0c-4b8e-9f4e-2d7f1c0b9a31","status":"Pending","stamp":"WsQ9hxzDNvqFuufg"}}],"whole":true,"stamp":"WsQ9hxzDNvqFuufg"}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `version` | The command request version. |
+| `entries` | What the mailbox holds, or what changed in it. |
+| `whole` | `true` on the first document of a connection, which lists everything the mailbox holds for this caller: a command the client knows of that is not in it has left the mailbox. Omitted on every document after, each of which lists only what changed. |
+| `stamp` | The server's schema stamp. |
+
+Each entry:
+
+| Field | Meaning |
+| --- | --- |
+| `id` | The command's id, as its sender chose it. |
+| `command` | The command's name. |
+| `accepted` | When the server accepted it. |
+| `target` | The source a targeted command acts on. Omitted for an untargeted one. |
+| `keys` | The target row's key values, in key order. Omitted for an untargeted command. |
+| `receipt` | The command's `CommandReceipt` as it stands: `Pending`, or its outcome. |
+| `acknowledged` | `true` on an entry that has left the mailbox, which then carries no receipt. Omitted otherwise. |
+
+Every connection begins with a whole document, so there is nothing to resume from and no `Last-Event-ID` is read. A caller with no name is answered `403`, and one reader more than `MaxReadersPerCaller` allows is answered `429` with the `CommandLimit` code.
+
+`POST …/command/mailbox/ack` takes a `CommandAcknowledgement` and answers `204`:
+
+```json
+{"version":1,"ids":["8c5b3f0e-6a0c-4b8e-9f4e-2d7f1c0b9a31"]}
+```
+
+It is a request, so it is read strictly: an unknown member is refused. It names at most 1,000 commands. An id that is not this caller's, has not finished, or was acknowledged before changes nothing, and is not an error.
+
+Over a hub, `ScryHubProtocol` adds `Mailbox`, a stream of the same documents as strings, and `Acknowledge`, which takes the acknowledgement as a string and returns nothing, or the error marker where it is refused.
 
 
 ## Binary transfer

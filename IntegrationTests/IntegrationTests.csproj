@@ -24,6 +24,8 @@
     <ProjectReference Include="..\src\Scry.Server.Mcp\Scry.Server.Mcp.csproj" />
     <!-- The disclosure audit's SQL Server store, for one pass through it over HTTP. -->
     <ProjectReference Include="..\src\Scry.Server.Disclosure.SqlServer\Scry.Server.Disclosure.SqlServer.csproj" />
+    <!-- The command mailbox's SQL Server store, for two nodes reading one mailbox over HTTP. -->
+    <ProjectReference Include="..\src\Scry.Server.Commands.SqlServer\Scry.Server.Commands.SqlServer.csproj" />
     <ProjectReference Include="..\samples\Sample.Model\Sample.Model.csproj" />
     <!-- The sample's command handlers, which CommandRoundTripTests hosts as every sample server does. -->
     <ProjectReference Include="..\samples\Sample.CommandHandlers\Sample.CommandHandlers.csproj" />

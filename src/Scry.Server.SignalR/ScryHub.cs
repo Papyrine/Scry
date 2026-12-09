@@ -403,8 +403,79 @@ public class ScryHub(ScryProcessor processor, ScryOptions options, IServiceProvi
         }
     }
 
+    /// <summary>
+    /// The caller's command mailbox, as the mailbox endpoint streams it: everything due first, then
+    /// each change, for as long as the stream is read. A refusal — no mailbox, no caller, one reader
+    /// too many — is the only item, as a coded closing marker.
+    /// </summary>
+    public async IAsyncEnumerable<string> Mailbox([EnumeratorCancellation] Cancel cancel)
+    {
+        if (MailboxOff() is { } off)
+        {
+            yield return off;
+            yield break;
+        }
+
+        await foreach (var document in Items(processor.Mailbox(services, Caller, cancel), ScryJson.Serialize, drifted: false, cancel))
+        {
+            yield return document;
+        }
+    }
+
+    /// <summary>
+    /// A client saying which outcomes reached it, as the acknowledgement endpoint takes it. Answers
+    /// null, or a coded marker where it was refused.
+    /// </summary>
+    public async Task<string?> Acknowledge(string request)
+    {
+        if (MailboxOff() is { } off)
+        {
+            return off;
+        }
+
+        if (Encoding.UTF8.GetByteCount(request) > options.MaxCommandBytes)
+        {
+            return Failure($"An acknowledgement may be at most {options.MaxCommandBytes} bytes.", ScryErrorCode.PayloadTooLarge);
+        }
+
+        try
+        {
+            await processor.AcknowledgeCommands(ScryJson.DeserializeAcknowledgement(request), services, Caller, Context.ConnectionAborted);
+            return null;
+        }
+        catch (ScryWireException exception)
+        {
+            return Failure(exception.Message, ScryErrorCode.WireFormat);
+        }
+        catch (Exception exception)
+        {
+            return CommandFailure(exception, drifted: false);
+        }
+    }
+
+    // As an HTTP host with no mailbox maps no route for one.
+    string? MailboxOff()
+    {
+        if (CommandsOff() is { } off)
+        {
+            return off;
+        }
+
+        if (processor.HasCommandMailbox)
+        {
+            return null;
+        }
+
+        return Failure(
+            $"This server keeps no command mailbox: ScryOptions.{nameof(options.UseCommandMailbox)} was not called.",
+            ScryErrorCode.Validation);
+    }
+
     // Receipts as the strings the client reads, and a refusal as the one item there is.
-    static async IAsyncEnumerable<string> Receipts(IAsyncEnumerable<CommandReceipt> receipts, bool drifted, [EnumeratorCancellation] Cancel cancel)
+    static IAsyncEnumerable<string> Receipts(IAsyncEnumerable<CommandReceipt> receipts, bool drifted, Cancel cancel) =>
+        Items(receipts, ScryJson.Serialize, drifted, cancel);
+
+    static async IAsyncEnumerable<string> Items<T>(IAsyncEnumerable<T> receipts, Func<T, string> write, bool drifted, [EnumeratorCancellation] Cancel cancel)
     {
         string? failure = null;
         await using var enumerator = receipts.GetAsyncEnumerator(cancel);
@@ -429,7 +500,7 @@ public class ScryHub(ScryProcessor processor, ScryOptions options, IServiceProvi
                 yield break;
             }
 
-            yield return ScryJson.Serialize(enumerator.Current);
+            yield return write(enumerator.Current);
         }
     }
 

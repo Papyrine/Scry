@@ -277,7 +277,10 @@ public sealed partial class ScryProcessor
     // whatever else has a say before the caller is handed the receipt — the auditors — has it first.
     // Null where there is nothing to record. The caller releases it, or disposes it unreleased and the
     // record is withdrawn: it says what really happened, not what was about to.
-    async ValueTask<DisclosureCapture?> DiscloseReceipt(CommandRecord record, CommandReceipt receipt, string? caller, IServiceProvider services, Cancel cancel)
+    ValueTask<DisclosureCapture?> DiscloseReceipt(CommandRecord record, CommandReceipt receipt, string? caller, IServiceProvider services, Cancel cancel) =>
+        DiscloseReceipt(ReceiptSubject.Of(record), receipt, caller, services, cancel);
+
+    async ValueTask<DisclosureCapture?> DiscloseReceipt(ReceiptSubject record, CommandReceipt receipt, string? caller, IServiceProvider services, Cancel cancel)
     {
         if (disclosure is null)
         {
@@ -288,12 +291,22 @@ public sealed partial class ScryProcessor
         IReadOnlyList<ScryDisclosureEntity> made = [];
         if (receipt.Status == CommandStatus.Completed)
         {
-            made = record.ResultRows;
+            made = record.Rows;
         }
 
         var source = "";
         string? targetKey = null;
-        if (record.Meta.Target is { } target)
+        if (record.Target is null)
+        {
+            // A kept command whose target this server's model no longer names: recorded under the
+            // name it was accepted with, which is the name the row was asked after then.
+            if (record.TargetName is { } named)
+            {
+                source = named;
+                targetKey = record.DisclosureKey;
+            }
+        }
+        else if (record.Target is { } target)
         {
             // A receipt says what became of a command against a row, and a row of a source the
             // host left out of the record is not one anybody is asked after — unless its result
@@ -406,7 +419,10 @@ public sealed partial class ScryProcessor
     }
 
     // A receipt nothing else has a say in before it is handed on: on record, then released at once.
-    async ValueTask TellReceipt(CommandRecord record, CommandReceipt receipt, string? caller, IServiceProvider services, Cancel cancel)
+    ValueTask TellReceipt(CommandRecord record, CommandReceipt receipt, string? caller, IServiceProvider services, Cancel cancel) =>
+        TellReceipt(ReceiptSubject.Of(record), receipt, caller, services, cancel);
+
+    async ValueTask TellReceipt(ReceiptSubject record, CommandReceipt receipt, string? caller, IServiceProvider services, Cancel cancel)
     {
         await using var capture = await DiscloseReceipt(record, receipt, caller, services, cancel);
         capture?.Released();

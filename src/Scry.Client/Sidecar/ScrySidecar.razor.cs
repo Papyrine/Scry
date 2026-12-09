@@ -372,7 +372,7 @@ public partial class ScrySidecar :
 
     // The kinds whose body is never read here, and a command that was answered at all.
     static bool BodyNotCaptured(ScrySidecarEntry entry) =>
-        entry.Kind is ScrySidecarKind.Stream or ScrySidecarKind.Attachment ||
+        entry.Kind is ScrySidecarKind.Stream or ScrySidecarKind.Attachment or ScrySidecarKind.Mailbox ||
         entry is {Kind: ScrySidecarKind.Command, Status: not null};
 
     static bool HasBinaryParts(ScrySidecarEntry entry) =>
@@ -583,6 +583,7 @@ public partial class ScrySidecar :
         kind switch
         {
             ScrySidecarKind.Stream => "streams are read row by row",
+            ScrySidecarKind.Mailbox => "the mailbox is read by the client as it streams, and what it listed is what the client reports",
             ScrySidecarKind.Command => "its receipts are read by the client as they stream, and its state is what the client reports",
             _ => "attachment bytes are never cached; use Download"
         };

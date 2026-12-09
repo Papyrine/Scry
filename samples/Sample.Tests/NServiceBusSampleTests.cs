@@ -147,6 +147,168 @@ public class NServiceBusSampleTests
         }
     }
 
+    // The mailbox: what a caller sent from one client, through one node, is told to another of their
+    // clients on the other node, and to nobody else. The sender never says it heard, as a browser
+    // closed before the outcome never does, so it is the other client that is told.
+    [Test]
+    public async Task ACommandSentThroughOneNodeIsToldToTheCallersOtherClientOnTheOther()
+    {
+        await using var database = await sqlInstance.Build();
+        var transport = Path.Combine(Path.GetTempPath(), $"scry-sample-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(transport);
+        string[] shared = ["--database", database.ConnectionString, "--transport-storage", transport];
+
+        await using var first = await NServiceBusServerHost.Build([.. shared, "--urls", "http://127.0.0.1:0", "--instance", "first"]);
+        await first.StartAsync();
+        await using var second = await NServiceBusServerHost.Build([.. shared, "--urls", "http://127.0.0.1:0", "--instance", "second"]);
+        await second.StartAsync();
+        using var worker = NServiceBusWorkerHost.Build(shared);
+        await worker.StartAsync();
+        try
+        {
+            using var senderHttp = Http(first, "alice");
+            using var readerHttp = Http(second, "alice");
+            using var strangerHttp = Http(second, "bob");
+            await using var sender = ScryClient.ForHttp(senderHttp, "/api/query");
+            await using var reader = ScryClient.ForHttp(readerHttp, "/api/query");
+            await using var stranger = ScryClient.ForHttp(strangerHttp, "/api/query");
+            sender.AcknowledgeOutcomes = false;
+            await reader.FollowMailboxAsync().WaitAsync(patience);
+            await stranger.FollowMailboxAsync().WaitAsync(patience);
+
+            var sent = await new ScryQuery(sender).Commands
+                .RepriceOrder(
+                    new()
+                    {
+                        Id = 1
+                    });
+
+            var listed = await Listed(reader, sent.Id);
+            var theirs = await listed.Completion.WaitAsync(patience);
+            var own = await sent.Completion.WaitAsync(patience);
+
+            using (Assert.Multiple())
+            {
+                await Assert.That(listed.SentElsewhere).IsTrue();
+                await Assert.That(listed.Command).IsEqualTo("RepriceOrder");
+                await Assert.That(theirs.Status).IsEqualTo(ScryCommandStatus.Completed);
+                await Assert.That(own.Status).IsEqualTo(ScryCommandStatus.Completed);
+                await Assert.That(stranger.PendingWork.Items).IsEmpty();
+            }
+        }
+        finally
+        {
+            await worker.StopAsync();
+            await second.StopAsync();
+            await first.StopAsync();
+            Delete(transport);
+        }
+    }
+
+    // A node that goes down with a command still out. The worker's reply waits in the node's queue,
+    // the node that comes back holds nothing in memory for the command, and finishes it from the
+    // mailbox's store all the same: the caller, connecting afterwards, is told how it ended.
+    [Test]
+    public async Task ANodeRestartedWithACommandStillOutFinishesIt()
+    {
+        await using var database = await sqlInstance.Build();
+        var transport = Path.Combine(Path.GetTempPath(), $"scry-sample-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(transport);
+        string[] shared = ["--database", database.ConnectionString, "--transport-storage", transport];
+        string[] node = [.. shared, "--urls", "http://127.0.0.1:0", "--instance", "first"];
+        try
+        {
+            // Started and stopped, so that its queue is there to be sent to while nobody reads it.
+            using (var idle = NServiceBusWorkerHost.Build(shared))
+            {
+                await idle.StartAsync();
+                await idle.StopAsync();
+            }
+
+            Guid id;
+            await using (var accepting = await NServiceBusServerHost.Build(node))
+            {
+                await accepting.StartAsync();
+                using var http = Http(accepting, "alice");
+                await using var sender = ScryClient.ForHttp(http, "/api/query");
+                var sent = await new ScryQuery(sender).Commands
+                    .RepriceOrder(
+                        new()
+                        {
+                            Id = 1
+                        });
+                await Assert.That(sent.Status).IsEqualTo(ScryCommandStatus.Pending);
+                id = sent.Id;
+                await accepting.StopAsync();
+            }
+
+            using var worker = NServiceBusWorkerHost.Build(shared);
+            await worker.StartAsync();
+            await using var restarted = await NServiceBusServerHost.Build(node);
+            await restarted.StartAsync();
+            try
+            {
+                using var http = Http(restarted, "alice");
+                await using var later = ScryClient.ForHttp(http, "/api/query");
+                await later.FollowMailboxAsync().WaitAsync(patience);
+
+                var listed = await Listed(later, id);
+                var outcome = await listed.Completion.WaitAsync(patience);
+
+                await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Completed);
+            }
+            finally
+            {
+                await worker.StopAsync();
+                await restarted.StopAsync();
+            }
+        }
+        finally
+        {
+            Delete(transport);
+        }
+    }
+
+    static TimeSpan patience = TimeSpan.FromSeconds(60);
+
+    // A client of the node, calling as the named caller: the sample takes a header's word for it.
+    static HttpClient Http(WebApplication server, string caller)
+    {
+        var http = new HttpClient
+        {
+            BaseAddress = new(server.Urls.First())
+        };
+        http.DefaultRequestHeaders.Add("X-Demo-User", caller);
+        return http;
+    }
+
+    static async Task<ScryPendingCommand> Listed(ScryClient client, Guid id)
+    {
+        var started = DateTime.UtcNow;
+        while (true)
+        {
+            if (client.PendingWork.Items.FirstOrDefault(_ => _.Id == id) is { } listed)
+            {
+                return listed;
+            }
+
+            await Assert.That(DateTime.UtcNow - started).IsLessThan(patience).Because("The mailbox never listed the command.");
+            await Task.Delay(50);
+        }
+    }
+
+    static void Delete(string transport)
+    {
+        try
+        {
+            Directory.Delete(transport, recursive: true);
+        }
+        catch (IOException)
+        {
+            // The transport may still hold a file for a moment; the folder is a temporary one.
+        }
+    }
+
     static ReceiveAddresses Addresses(WebApplication server) =>
         server.Services.GetRequiredService<ReceiveAddresses>();
 

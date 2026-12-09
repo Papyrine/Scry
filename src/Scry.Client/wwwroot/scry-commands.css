@@ -118,6 +118,12 @@
     white-space: nowrap;
 }
 
+.scry-commands-elsewhere {
+    margin-left: 0.4rem;
+    color: var(--scry-commands-muted);
+    font-size: 0.85em;
+}
+
 .scry-commands-state,
 .scry-commands-elapsed {
     color: var(--scry-commands-muted);

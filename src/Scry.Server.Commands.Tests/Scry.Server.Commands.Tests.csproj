@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <!--
+    The command mailbox's stores, against a real SQL Server LocalDB. A project of its own so that a
+    database driver stays out of Scry.Tests. One suite says what a store does, and runs against the
+    in-memory store and the SQL one alike.
+  -->
+  <ItemGroup>
+    <PackageReference Include="TUnit" />
+    <PackageReference Include="Verify.TUnit" />
+    <PackageReference Include="EfLocalDb" />
+    <PackageReference Include="DiffEngine" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="ProjectDefaults" PrivateAssets="all" />
+    <ProjectReference Include="..\Scry.Wire\Scry.Wire.csproj" />
+    <ProjectReference Include="..\Scry.Server\Scry.Server.csproj" />
+    <ProjectReference Include="..\Scry.Server.Commands.SqlServer\Scry.Server.Commands.SqlServer.csproj" />
+  </ItemGroup>
+</Project>

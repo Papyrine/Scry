@@ -414,6 +414,69 @@ public sealed class ScryOptions(Type contextType)
 
     internal List<Action<IServiceCollection>> DispatcherServices { get; } = [];
 
+    /// <summary>
+    /// The command mailbox's settings, or null where the server keeps none: a command's outcome is then
+    /// held by the node that accepted it, in memory, for the client that sent it.
+    /// </summary>
+    public ScryCommandMailboxOptions? CommandMailbox { get; private set; }
+
+    // begin-snippet: scryOptionsCommandMailbox
+    /// <summary>
+    /// Keeps each command a dispatcher carries for the caller that sent it, with how it ended, until
+    /// one of that caller's clients acknowledges the outcome or
+    /// <see cref="ScryCommandMailboxOptions.Retention"/> passes. Kept in this process's memory: see the
+    /// overloads for a store every node shares.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Off, a command's outcome is held by the node that accepted it, for the client that sent it, and
+    /// a restart or another device loses it. On, the outcome is the caller's: any node answers for it,
+    /// and any client of that caller that reads the mailbox is given it, at least once.
+    /// </para>
+    /// <para>
+    /// A mailbox is addressed by <see cref="Caller"/>, so that has to name one person, and the same
+    /// person on every device. A command sent by nobody Scry can name is not kept.
+    /// </para>
+    /// <para>
+    /// A command that cannot be written to the store is refused before it is handed on, so nothing
+    /// finishes without its outcome having somewhere to go.
+    /// </para>
+    /// </remarks>
+    public void UseCommandMailbox(Action<ScryCommandMailboxOptions>? configure = null) =>
+        Mailbox(configure);
+
+    /// <summary>The same, kept in <paramref name="store"/>.</summary>
+    public void UseCommandMailbox(IScryCommandStore store, Action<ScryCommandMailboxOptions>? configure = null) =>
+        Mailbox(configure).Store = store;
+
+    /// <summary>The same, for a store built from the host's services — a connection, a path from configuration.</summary>
+    public void UseCommandMailbox(Func<IServiceProvider, IScryCommandStore> factory, Action<ScryCommandMailboxOptions>? configure = null) =>
+        Mailbox(configure).StoreFactory = factory;
+
+    /// <summary>
+    /// The same, for a store that needs services of its own beside it. <paramref name="services"/> is
+    /// run by <c>AddScry</c>.
+    /// </summary>
+    public void UseCommandMailbox(
+        Func<IServiceProvider, IScryCommandStore> factory,
+        Action<IServiceCollection> services,
+        Action<ScryCommandMailboxOptions>? configure = null)
+    {
+        var mailbox = Mailbox(configure);
+        mailbox.StoreFactory = factory;
+        mailbox.Services = services;
+    }
+    // end-snippet
+
+    ScryCommandMailboxOptions Mailbox(Action<ScryCommandMailboxOptions>? configure)
+    {
+        var mailbox = new ScryCommandMailboxOptions();
+        configure?.Invoke(mailbox);
+        mailbox.Validate();
+        CommandMailbox = mailbox;
+        return mailbox;
+    }
+
     internal Type? CommandTransaction { get; private set; }
 
     /// <summary>

@@ -71,7 +71,7 @@ public static class ScryMcpExtensions
             };
             options.ServerInstructions = ScryMcpGrammar.Instructions(scry.Mcp);
             options.ToolCollection ??= [];
-            foreach (var tool in ScryMcpTools.For(scry.Mcp))
+            foreach (var tool in ScryMcpTools.For(scry.Mcp, scry.CommandMailbox is not null))
             {
                 options.ToolCollection.Add(tool);
             }

@@ -41,6 +41,13 @@ public sealed partial class ScryClient
     /// <param name="capabilitiesTransport">
     /// Reads the commands this caller may send. Without it <see cref="Can"/> answers false.
     /// </param>
+    /// <param name="mailboxTransport">
+    /// Reads the caller's command mailbox: everything due first, then each change. A sequence that ends
+    /// is asked for again under <see cref="Reconnect"/>. Without it <see cref="FollowMailboxAsync"/> throws.
+    /// </param>
+    /// <param name="acknowledgeTransport">
+    /// Tells the server which outcomes reached this caller. Without it nothing is acknowledged.
+    /// </param>
     /// <remarks>
     /// Per-query headers are HTTP's, so a transport supplied here does not receive them and a query
     /// carrying them is refused rather than sent without them. Use <see cref="ForHttp"/> for those.
@@ -52,11 +59,15 @@ public sealed partial class ScryClient
         Func<QueryRequest, Cancel, IAsyncEnumerable<QueryResponse>>? subscribeTransport = null,
         Func<CommandRequest, Cancel, IAsyncEnumerable<CommandReceipt>>? commandTransport = null,
         Func<Guid, Cancel, IAsyncEnumerable<CommandReceipt>>? receiptTransport = null,
-        Func<Cancel, Task<CommandCapabilities>>? capabilitiesTransport = null)
+        Func<Cancel, Task<CommandCapabilities>>? capabilitiesTransport = null,
+        Func<Cancel, IAsyncEnumerable<CommandMailbox>>? mailboxTransport = null,
+        Func<CommandAcknowledgement, Cancel, Task>? acknowledgeTransport = null)
     {
         this.batchTransport = batchTransport;
         this.commandTransport = commandTransport;
         this.receiptTransport = receiptTransport;
+        this.mailboxTransport = mailboxTransport;
+        this.acknowledgeTransport = acknowledgeTransport;
         if (capabilitiesTransport is not null)
         {
             this.capabilitiesTransport = async cancel => await capabilitiesTransport(cancel);
@@ -109,8 +120,10 @@ public sealed partial class ScryClient
         Func<QueryRequest, Cancel, IAsyncEnumerable<QueryResponse>> subscribeTransport,
         Func<CommandRequest, Cancel, IAsyncEnumerable<CommandReceipt>> commandTransport,
         Func<Guid, Cancel, IAsyncEnumerable<CommandReceipt>> receiptTransport,
-        Func<Cancel, Task<CommandCapabilities>> capabilitiesTransport) :
-        this(transport, streamTransport: null, batchTransport, subscribeTransport, commandTransport, receiptTransport, capabilitiesTransport) =>
+        Func<Cancel, Task<CommandCapabilities>> capabilitiesTransport,
+        Func<Cancel, IAsyncEnumerable<CommandMailbox>> mailboxTransport,
+        Func<CommandAcknowledgement, Cancel, Task> acknowledgeTransport) :
+        this(transport, streamTransport: null, batchTransport, subscribeTransport, commandTransport, receiptTransport, capabilitiesTransport, mailboxTransport, acknowledgeTransport) =>
         streamTransport = (request, call, cancel) =>
         {
             RefuseHeaders(call);
@@ -169,6 +182,8 @@ public sealed partial class ScryClient
         commandTransport = (request, cancel) => PostCommandAsync(http, command, request, cancel);
         receiptTransport = (id, cancel) => GetReceiptAsync(http, command, id, cancel);
         capabilitiesTransport = cancel => GetCapabilitiesAsync(http, capabilities, cancel);
+        mailboxTransport = _ => GetMailboxAsync(http, $"{root}/{ScryCommandProtocol.MailboxRoute}", _);
+        acknowledgeTransport = (acknowledgement, cancel) => PostAcknowledgementAsync(http, $"{root}/{ScryCommandProtocol.AcknowledgeRoute}", acknowledgement, cancel);
     }
 
     // Sends the serializer's own UTF-8 rather than a string: StringContent would encode the body to UTF-8

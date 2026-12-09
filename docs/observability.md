@@ -89,6 +89,11 @@ Each [command](commands.md) gets its own activity, `scry.command {name}`. It is 
 | `scry.server.command.handling.duration` | histogram | `s` | `scry.command`, `scry.outcome` — from acceptance to the outcome, however the command was carried |
 | `scry.server.commands.pending` | up-down counter | `{command}` | |
 | `scry.server.command.audit.failures` | counter | `{failure}` | `scry.command`, `error.type` — an auditor threw while recording the end of a command that was answered pending |
+| `scry.server.command.mailbox.readers` | up-down counter | `{reader}` | — clients reading their caller's [mailbox](commands.md#the-command-mailbox) on this node |
+| `scry.server.command.mailbox.delivered` | counter | `{entry}` | — mailbox entries handed to a client, each time one was |
+| `scry.server.command.mailbox.acknowledged` | counter | `{outcome}` | — outcomes a client acknowledged |
+| `scry.server.command.mailbox.abandoned` | counter | `{outcome}` | — outcomes forgotten with nobody having acknowledged them |
+| `scry.server.command.store.failures` | counter | `{failure}` | `scry.operation`, `error.type` — a call to the mailbox's store that failed |
 
 Compare the pending count with `MaxPendingCommands`. A command answered pending is audited again when it finishes, when nobody is waiting on it. An auditor that throws at that point cannot fail the command, so the failure is counted instead. A gap between the two durations is time a command spent after its first response: queued on a bus, or in a slow handler.
 

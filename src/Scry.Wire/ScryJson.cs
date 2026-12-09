@@ -92,6 +92,7 @@ public static class ScryJson
         type == typeof(AttachmentRequest) ||
         type == typeof(AttachmentKey) ||
         type == typeof(CommandRequest) ||
+        type == typeof(CommandAcknowledgement) ||
         type == typeof(JoinMember) ||
         type == typeof(Projection);
 
@@ -128,6 +129,8 @@ public static class ScryJson
     static JsonTypeInfo<CommandRequest> commandRequestInfo = Info<CommandRequest>();
     static JsonTypeInfo<CommandReceipt> receiptInfo = Info<CommandReceipt>();
     static JsonTypeInfo<CommandCapabilities> capabilitiesInfo = Info<CommandCapabilities>();
+    static JsonTypeInfo<CommandMailbox> mailboxInfo = Info<CommandMailbox>();
+    static JsonTypeInfo<CommandAcknowledgement> acknowledgementInfo = Info<CommandAcknowledgement>();
 
     static JsonTypeInfo<T> Info<T>() =>
         (JsonTypeInfo<T>)Options.GetTypeInfo(typeof(T));
@@ -291,6 +294,38 @@ public static class ScryJson
 
     public static byte[] SerializeToUtf8(CommandCapabilities capabilities) =>
         JsonSerializer.SerializeToUtf8Bytes(capabilities, capabilitiesInfo);
+
+    public static string Serialize(CommandMailbox mailbox) =>
+        JsonSerializer.Serialize(mailbox, mailboxInfo);
+
+    /// <summary>Writes a mailbox document as the data of one event of a mailbox stream.</summary>
+    public static byte[] SerializeToUtf8(CommandMailbox mailbox) =>
+        JsonSerializer.SerializeToUtf8Bytes(mailbox, mailboxInfo);
+
+    public static string Serialize(CommandAcknowledgement acknowledgement) =>
+        JsonSerializer.Serialize(acknowledgement, acknowledgementInfo);
+
+    public static byte[] SerializeToUtf8(CommandAcknowledgement acknowledgement) =>
+        JsonSerializer.SerializeToUtf8Bytes(acknowledgement, acknowledgementInfo);
+
+    /// <summary>Reads a mailbox document, refusing a newer version as a receipt does.</summary>
+    public static CommandMailbox DeserializeMailbox([StringSyntax(StringSyntaxAttribute.Json)] string json) =>
+        Versioned(Deserialize(json, mailboxInfo, "command mailbox"));
+
+    /// <inheritdoc cref="DeserializeMailbox(string)"/>
+    public static CommandMailbox DeserializeMailbox(ReadOnlySpan<byte> utf8) =>
+        Versioned(Deserialize(utf8, mailboxInfo, "command mailbox"));
+
+    /// <summary>
+    /// Reads an acknowledgement. The version it carries is checked by the server, as a command's is:
+    /// this only refuses what is not readable as the shape at all.
+    /// </summary>
+    public static CommandAcknowledgement DeserializeAcknowledgement([StringSyntax(StringSyntaxAttribute.Json)] string json) =>
+        Deserialize(json, acknowledgementInfo, "command acknowledgement");
+
+    /// <inheritdoc cref="DeserializeAcknowledgement(string)"/>
+    public static CommandAcknowledgement DeserializeAcknowledgement(ReadOnlySpan<byte> utf8) =>
+        Deserialize(utf8, acknowledgementInfo, "command acknowledgement");
 
     /// <summary>
     /// Reads a command. The version it carries is checked by the server as it is for a query, and the
@@ -536,6 +571,16 @@ public static class ScryJson
         }
 
         throw UnsupportedCommand(receipt.Version);
+    }
+
+    static CommandMailbox Versioned(CommandMailbox mailbox)
+    {
+        if (mailbox.Version <= CommandRequest.CurrentVersion)
+        {
+            return mailbox;
+        }
+
+        throw UnsupportedCommand(mailbox.Version);
     }
 
     static CommandCapabilities Versioned(CommandCapabilities capabilities)

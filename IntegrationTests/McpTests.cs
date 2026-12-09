@@ -252,6 +252,63 @@ public class McpTests
         await Assert.That(receipt.Status).IsEqualTo(CommandStatus.Completed);
     }
 
+    // An agent is a client of its caller like any other: what it sent, or what the same caller sent
+    // from somewhere else, is in the mailbox until it says it has read how it ended.
+    [Test]
+    public async Task AnAgentReadsItsMailboxAndAcknowledgesWhatItRead()
+    {
+        await using var server = await Server.Start(
+            database,
+            ScryMcpAccess.ReadWrite,
+            _ =>
+            {
+                _.CommandSyncWindow = TimeSpan.Zero;
+                _.UseCommandMailbox(new ScryMemoryCommandStore(), _ => _.Grace = TimeSpan.Zero);
+            });
+        var gate = server.Gate();
+        await using var agent = await server.Connect("ann-mcp");
+        await using var stranger = await server.Connect("bob-mcp");
+        var tools = (await agent.ListToolsAsync()).Select(_ => _.Name).ToList();
+
+        var pending = ScryJson.DeserializeReceipt(Text(await SendCommand(agent, "RenameLedger", """{"id":1,"name":"Cash"}""")));
+        var held = await Mailbox(agent);
+        gate.SetResult();
+
+        var landed = held;
+        var deadline = DateTime.UtcNow + patience;
+        while (landed.Entries.Single().Receipt!.Status == CommandStatus.Pending &&
+               DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(50);
+            landed = await Mailbox(agent);
+        }
+
+        var theirs = await Mailbox(stranger);
+        var acknowledged = Text(
+            await agent.CallToolAsync(
+                "acknowledge_commands",
+                new Dictionary<string, object?>
+                {
+                    ["ids"] = new[] {pending.Id.ToString()}
+                }));
+        var after = await Mailbox(agent);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(tools).Contains("command_mailbox");
+            await Assert.That(tools).Contains("acknowledge_commands");
+            await Assert.That(held.Entries.Single().Id).IsEqualTo(pending.Id);
+            await Assert.That(held.Entries.Single().Receipt!.Status).IsEqualTo(CommandStatus.Pending);
+            await Assert.That(landed.Entries.Single().Receipt!.Status).IsEqualTo(CommandStatus.Completed);
+            await Assert.That(theirs.Entries).IsEmpty();
+            await Assert.That(acknowledged).IsEqualTo("""{"acknowledged":1}""");
+            await Assert.That(after.Entries).IsEmpty();
+        }
+    }
+
+    static async Task<CommandMailbox> Mailbox(McpClient client) =>
+        ScryJson.DeserializeMailbox(Encoding.UTF8.GetBytes(Text(await client.CallToolAsync("command_mailbox"))));
+
     // The policy reads the caller from the request's scope, which is the tool call's.
     [Test]
     public async Task ACommandPolicyDecidesByTheCaller()

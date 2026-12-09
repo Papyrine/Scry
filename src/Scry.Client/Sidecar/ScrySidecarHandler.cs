@@ -70,7 +70,7 @@ public sealed class ScrySidecarHandler(ScrySidecarStore store, ScrySidecarOption
 
         // A stream is read row by row above this handler and an attachment's bytes flow through
         // unbuffered, so neither body can be captured without breaking the caller.
-        if (kind is ScrySidecarKind.Stream or ScrySidecarKind.Attachment or ScrySidecarKind.Other)
+        if (kind is ScrySidecarKind.Stream or ScrySidecarKind.Attachment or ScrySidecarKind.Mailbox or ScrySidecarKind.Other)
         {
             Record(WithResponse(entry, response) with {Duration = stopwatch.Elapsed});
             return response;
@@ -378,6 +378,14 @@ public sealed class ScrySidecarHandler(ScrySidecarStore store, ScrySidecarOption
         if (path.EndsWith($"/{ScryLive.Route}", StringComparison.Ordinal))
         {
             return ScrySidecarKind.Subscription;
+        }
+
+        // The mailbox, ahead of the command rule its path would otherwise be mistaken for part of: a
+        // stream that never ends, and the acknowledgements posted beside it.
+        if (path.EndsWith($"/{ScryCommandProtocol.MailboxRoute}", StringComparison.Ordinal) ||
+            path.EndsWith($"/{ScryCommandProtocol.AcknowledgeRoute}", StringComparison.Ordinal))
+        {
+            return ScrySidecarKind.Mailbox;
         }
 
         // Ahead of it too, for the same reason: a command's answer may be a stream of receipts.

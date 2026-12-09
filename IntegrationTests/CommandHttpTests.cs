@@ -14,7 +14,7 @@ using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
 /// </summary>
 [NotInParallel]
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
-public class CommandHttpTests
+public partial class CommandHttpTests
 {
     const string userHeader = HeaderUserHandler.Header;
 
@@ -511,6 +511,8 @@ public class CommandHttpTests
     {
         public HttpClient Http => http;
 
+        public IServiceProvider Services => app.Services;
+
         public static async Task<Server> Start(
             SqlDatabase<LedgerContext> database,
             Action<ScryOptions>? configure = null,
@@ -597,6 +599,17 @@ public class CommandHttpTests
 
         public Task<HttpResponseMessage> Get(string path, string? user = null) =>
             Send(HttpMethod.Get, path, body: null, user);
+
+        // A response left open, to be read as it arrives.
+        public Task<HttpResponseMessage> Open(string path, string? user = null) =>
+            Send(HttpMethod.Get, path, body: null, user, HttpCompletionOption.ResponseHeadersRead);
+
+        public Task<HttpResponseMessage> PostTo(string path, byte[] body, string? user = null) =>
+            Send(HttpMethod.Post, path, body, user);
+
+        // Leaves what the worker holds held for good, as a node that went down with a command still out.
+        public void Abandon() =>
+            gate.Held = null;
 
         Task<HttpResponseMessage> Send(HttpMethod method, string path, byte[]? body, string? user, HttpCompletionOption completion = HttpCompletionOption.ResponseContentRead)
         {

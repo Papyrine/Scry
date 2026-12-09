@@ -101,8 +101,44 @@ sealed class CommandTracker(ScryOptions options, string stamp, Action<CommandRec
             }
 
             record.AuditScopes = scopes;
+            record.ToldPending = true;
             return record.Current;
         }
+    }
+
+    /// <summary>A command in flight here, whoever sent it; null for one that has finished, and one not held.</summary>
+    public CommandRecord? Held(Guid id)
+    {
+        lock (gate)
+        {
+            if (records.TryGetValue(id, out var record) &&
+                record.Finished is null)
+            {
+                return record;
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Lets go of a command that was accepted here and then not taken: its place is given back and
+    /// nothing is told, since nothing ran and nobody was answered.
+    /// </summary>
+    public void Abandon(CommandRecord record)
+    {
+        lock (gate)
+        {
+            if (!records.Remove(record.Id))
+            {
+                return;
+            }
+
+            Released(record);
+        }
+
+        CommandRecorder.Released();
+        record.Watch?.Dispose();
     }
 
     /// <summary>
@@ -110,7 +146,11 @@ sealed class CommandTracker(ScryOptions options, string stamp, Action<CommandRec
     /// flight: unknown, already finished, or pruned. A command finishes once; a second report of it —
     /// a bus redelivering a completion — changes nothing.
     /// </summary>
-    public CommandRecord? Finish(Guid id, CommandReceipt receipt, Exception? failure = null, IReadOnlyList<ScryDisclosureEntity>? rows = null)
+    /// <param name="settled">
+    /// True where the command was finished in the mailbox's store, whose winner did what follows a
+    /// finish once: here it only lands.
+    /// </param>
+    public CommandRecord? Finish(Guid id, CommandReceipt receipt, Exception? failure = null, IReadOnlyList<ScryDisclosureEntity>? rows = null, bool settled = false)
     {
         CommandRecord? record;
         lock (gate)
@@ -121,7 +161,7 @@ sealed class CommandTracker(ScryOptions options, string stamp, Action<CommandRec
                 return null;
             }
 
-            record.Finish(receipt with {Stamp = stamp}, DateTimeOffset.UtcNow, failure, rows ?? []);
+            record.Finish(receipt with {Stamp = stamp}, DateTimeOffset.UtcNow, failure, rows ?? [], settled);
             Released(record);
         }
 
@@ -194,7 +234,10 @@ sealed class CommandTracker(ScryOptions options, string stamp, Action<CommandRec
                     continue;
                 }
 
-                if (now - record.Accepted > options.CommandRetention * 12)
+                // A kept command is failed through the store, by whichever node's sweep finds it
+                // overdue, and lands here as any other outcome does.
+                if (!record.Kept &&
+                    now - record.Accepted > options.CommandRetention * 12)
                 {
                     abandoned.Add(record);
                 }

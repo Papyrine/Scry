@@ -11,7 +11,7 @@ The server sends the command with two headers, `ScryCommandHeaders.CommandId` an
 - A handler on a worker cannot report errors to the sender the way an in-process handler can. A handler that throws is retried as far as the bus is set to retry, and a command whose message runs out of retries fails with the fixed message `Command execution failed.`
 - A bus delivers a message at least once, so a worker can be handed a command it has already handled. A handler whose work must not be done twice sees to that itself: see [Idempotent handlers](commands.md#idempotent-handlers).
 - Nothing orders commands carried over a bus.
-- Only the node that accepted a command holds its outcome, so the report of how the command ended has to reach that node. How it gets there differs by bus, and each bus's page says how.
+- Only the node that accepted a command holds its outcome, so the report of how the command ended has to reach that node. How it gets there differs by bus, and each bus's page says how. A host that keeps [the command mailbox](commands.md#the-command-mailbox) in a store its nodes share has no such need: any node finishes the command, and the caller is told how it ended wherever they next connect.
 - A worker's writes reach live queries when the server reports a targeted command's target as changed on completion, through a change probe, or through the poll. A worker on NServiceBus can also publish its changes, as described in [Changes from the worker](commands-nservicebus.md#changes-from-the-worker). The outcome and the live query's next answer can arrive in either order: see [Seeing what a command wrote](commands.md#seeing-what-a-command-wrote).<!-- endInclude -->
 
 
@@ -39,6 +39,16 @@ services.AddScry<SampleContext>(
         // process, even where a handler for it is registered. The endpoint's routing says
         // where it goes, and the worker's reply to this endpoint is what finishes it.
         _.UseNServiceBusCommands(_ => _.For<RepriceOrder>());
+
+        // What became of each command the bus carries, kept per caller in the database both
+        // nodes share: so the worker's reply may land on either node, a node may restart with
+        // a command still out, and the caller is told how it ended wherever they next connect.
+        _.UseSqlServerCommandMailbox(database);
+
+        // A mailbox is addressed to a caller, so the caller needs a name. The sample reads one
+        // from a header, which is a demonstration and nothing to copy: leave Caller alone and
+        // it is the authenticated user's.
+        _.Caller = DemoCaller.Name;
     });
 
 // An endpoint of its own for each node. NServiceBus hands an event to one instance of each
@@ -49,7 +59,7 @@ services.AddScry<SampleContext>(
 var endpoint = NServiceBusEndpoint.Create($"Sample.Web.{Port(args)}", args);
 services.AddNServiceBusEndpoint(endpoint);
 ```
-<sup><a href='/samples/Sample.NServiceBusServer/NServiceBusServerHost.cs#L16-L45' title='Snippet source file'>snippet source</a> | <a href='#snippet-sampleNServiceBusBackplane' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.NServiceBusServer/NServiceBusServerHost.cs#L16-L57' title='Snippet source file'>snippet source</a> | <a href='#snippet-sampleNServiceBusBackplane' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `BackplaneHost.Configure` is setup the sample's backplane hosts share: the model's sources and policies, live queries and commands turned on, and the poll turned off (`SubscriptionPollInterval = null`), so that what reaches the other node can only have come over the backplane. A real deployment leaves the poll on.

@@ -27,6 +27,12 @@ sealed class CommandStub
 
     public int CapabilityReads { get; private set; }
 
+    /// <summary>Answers a read of the mailbox. No route unless set, which is a server that keeps none.</summary>
+    public Func<HttpResponseMessage> Mailbox { get; set; } = () => new(HttpStatusCode.NotFound);
+
+    /// <summary>Each id the client acknowledged, in the order it did.</summary>
+    public List<Guid> Acknowledged { get; } = [];
+
     /// <summary>Each command request, as method and path.</summary>
     public List<string> Requests { get; } = [];
 
@@ -66,6 +72,22 @@ sealed class CommandStub
             }
 
             return Capabilities();
+        }
+
+        if (path.EndsWith($"/{ScryCommandProtocol.MailboxRoute}", StringComparison.Ordinal))
+        {
+            return Mailbox();
+        }
+
+        if (path.EndsWith($"/{ScryCommandProtocol.AcknowledgeRoute}", StringComparison.Ordinal))
+        {
+            var acknowledgement = ScryJson.DeserializeAcknowledgement(await request.Content!.ReadAsByteArrayAsync(cancel));
+            lock (steps)
+            {
+                Acknowledged.AddRange(acknowledgement.Ids);
+            }
+
+            return new(HttpStatusCode.NoContent);
         }
 
         Guid id;
@@ -121,6 +143,34 @@ sealed class CommandStub
     /// <summary>The <c>result</c> event carrying a receipt.</summary>
     public static Func<Guid, string> Result(CommandStatus status, object? result = null, string? error = null) =>
         id => Event(ScryLive.Result, ScryJson.Serialize(Receipt(id, status, result, error)));
+
+    /// <summary>The <c>result</c> event carrying a mailbox's first document, listing these.</summary>
+    public static Func<Guid, string> Listing(params CommandMailboxEntry[] entries) =>
+        _ => Event(ScryLive.Result, ScryJson.Serialize(CommandMailbox.Create(entries, whole: true)));
+
+    /// <summary>A mailbox entry for a command sent from somewhere else, pending unless given a status.</summary>
+    public static CommandMailboxEntry Entry(Guid id, CommandStatus status = CommandStatus.Pending, string? error = null) =>
+        new(id, "RenameThing", DateTimeOffset.UtcNow)
+        {
+            Target = "Thing",
+            Keys = [JsonSerializer.SerializeToElement(5)],
+            Receipt = Receipt(id, status, error: error)
+        };
+
+    /// <summary>A mailbox held open on the first read, and no mailbox at all on any after it.</summary>
+    public void Hold(HeldReceipts held)
+    {
+        var asked = 0;
+        Mailbox = () =>
+        {
+            if (Interlocked.Increment(ref asked) > 1)
+            {
+                return new(HttpStatusCode.NotFound);
+            }
+
+            return held.Step()(Guid.Empty);
+        };
+    }
 
     /// <summary>The <c>end</c> event a server sends to bound a stream's life.</summary>
     public static Func<Guid, string> End() =>

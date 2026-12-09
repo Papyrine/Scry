@@ -29,5 +29,12 @@ public enum ScrySidecarKind
     Command,
 
     /// <summary>Traffic on the same HttpClient that is not a Scry exchange. Metadata only.</summary>
-    Other
+    Other,
+
+    /// <summary>
+    /// The caller's command mailbox being read, or outcomes being acknowledged. The mailbox's response
+    /// never ends, so neither is buffered: the request and the response headers are recorded. What it
+    /// told the client shows as the commands it listed, which the client reports.
+    /// </summary>
+    Mailbox
 }

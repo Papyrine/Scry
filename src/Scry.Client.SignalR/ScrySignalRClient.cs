@@ -34,7 +34,9 @@ public static class ScrySignalRClient
             (request, cancel) => Answers(connection, request, cancel),
             (request, cancel) => Receipts(connection, ScryHubProtocol.Command, ScryJson.Serialize(request), cancel),
             (id, cancel) => Receipts(connection, ScryHubProtocol.Receipt, id.ToString("D"), cancel),
-            cancel => Capabilities(connection, cancel));
+            cancel => Capabilities(connection, cancel),
+            _ => Mailbox(connection, _),
+            (acknowledgement, cancel) => Acknowledge(connection, acknowledgement, cancel));
     // end-snippet
 
     // A command's receipts, or one it was sent before asked for again by its id. The client asks for a
@@ -61,6 +63,36 @@ public static class ScrySignalRClient
         finally
         {
             await Stop(stopping);
+        }
+    }
+
+    // The caller's mailbox. Ended or refused, it is the client's to ask for again, as a receipt's
+    // stream is.
+    static async IAsyncEnumerable<CommandMailbox> Mailbox(HubConnection connection, [EnumeratorCancellation] Cancel cancel)
+    {
+        using var stopping = CancelSource.CreateLinkedTokenSource(cancel);
+        try
+        {
+            await using var documents = connection
+                .StreamAsync<string>(ScryHubProtocol.Mailbox, stopping.Token)
+                .GetAsyncEnumerator(stopping.Token);
+            while (await Next(connection, documents))
+            {
+                yield return ScryJson.DeserializeMailbox(Answer(documents.Current));
+            }
+        }
+        finally
+        {
+            await Stop(stopping);
+        }
+    }
+
+    // Answered with nothing, or with the marker that says why not.
+    static async Task Acknowledge(HubConnection connection, CommandAcknowledgement acknowledgement, Cancel cancel)
+    {
+        if (await connection.InvokeAsync<string?>(ScryHubProtocol.Acknowledge, ScryJson.Serialize(acknowledgement), cancel) is { } refused)
+        {
+            Answer(refused);
         }
     }
 

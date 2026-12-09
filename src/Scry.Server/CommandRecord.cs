@@ -38,6 +38,27 @@ sealed class CommandRecord(CommandRequest request, CommandMeta meta, string? cal
     /// </summary>
     public IServiceScopeFactory? AuditScopes { get; set; }
 
+    /// <summary>Whether its sender was told it is pending, whether or not a scope was to hand to audit its end from.</summary>
+    public bool ToldPending { get; set; }
+
+    /// <summary>
+    /// Whether the command mailbox keeps it: its outcome is then the store's to decide, and this node
+    /// is one of those waiting to hear it.
+    /// </summary>
+    public bool Kept { get; set; }
+
+    /// <summary>
+    /// Held for as long as a kept command is in flight here, so that this node goes on asking the
+    /// store how it ended: another node may be the one that hears.
+    /// </summary>
+    public IDisposable? Watch { get; set; }
+
+    /// <summary>
+    /// Whether what follows a command's finishing once — its handling time, its second audit entry —
+    /// was done by whoever finished it in the store. Written under the tracker's lock.
+    /// </summary>
+    public bool Settled { get; private set; }
+
     /// <summary>
     /// The target row's key as the disclosure audit records keys, where the audit is on and the
     /// command has a target. Worked out when the command is accepted, which is the one time the model
@@ -56,9 +77,10 @@ sealed class CommandRecord(CommandRequest request, CommandMeta meta, string? cal
 
     // Called under the tracker's lock, once: from here the command reads as finished to everything
     // that asks, while whoever awaits its outcome is not told until Release.
-    public void Finish(CommandReceipt receipt, DateTimeOffset at, Exception? failure, IReadOnlyList<ScryDisclosureEntity> rows)
+    public void Finish(CommandReceipt receipt, DateTimeOffset at, Exception? failure, IReadOnlyList<ScryDisclosureEntity> rows, bool settled)
     {
         Finished = at;
+        Settled = settled;
         Failure = failure;
         Current = receipt;
         ResultRows = rows;

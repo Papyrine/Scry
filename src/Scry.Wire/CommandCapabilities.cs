@@ -50,6 +50,15 @@ public sealed record CommandCapabilities(int Version, IReadOnlyList<string> Comm
     /// <remarks>Written only while the server is read-only, so a server that is not is answered as before.</remarks>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ReadOnly { get; init; }
+
+    /// <summary>
+    /// True where the server keeps a command mailbox this caller can read: a client then follows it
+    /// rather than each command it sent. Null where it keeps none, or the caller has no name to keep
+    /// one under.
+    /// </summary>
+    /// <remarks>Written only where true, so a server with no mailbox is answered as before.</remarks>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Mailbox { get; init; }
 }
 
 /// <summary>A command the caller may not send, and why not.</summary>

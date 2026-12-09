@@ -11,10 +11,13 @@
          what Scry and NServiceBus have to do with each other. -->
     <Compile Include="..\Shared\BackplaneHost.cs" Link="BackplaneHost.cs" />
     <Compile Include="..\Shared\NServiceBusEndpoint.cs" Link="NServiceBusEndpoint.cs" />
+    <!-- Who is calling, read from a header: the mailbox is kept per caller, and the sample has no sign-in. -->
+    <Compile Include="..\Shared\DemoCaller.cs" Link="DemoCaller.cs" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
     <PackageReference Include="EfLocalDb" />
     <ProjectReference Include="..\..\src\Scry.Server\Scry.Server.csproj" />
     <ProjectReference Include="..\..\src\Scry.Server.NServiceBus\Scry.Server.NServiceBus.csproj" />
+    <ProjectReference Include="..\..\src\Scry.Server.Commands.SqlServer\Scry.Server.Commands.SqlServer.csproj" />
     <ProjectReference Include="..\Sample.Model\Sample.Model.csproj" />
     <ProjectReference Include="..\Sample.CommandHandlers\Sample.CommandHandlers.csproj" />
   </ItemGroup>

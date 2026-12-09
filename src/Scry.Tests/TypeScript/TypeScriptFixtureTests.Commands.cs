@@ -244,6 +244,9 @@ sealed class FixtureCommandScript
     /// <summary>Why the rota is frozen, which makes the server read-only, or null where it is not.</summary>
     public string? Frozen { get; set; }
 
+    /// <summary>Whether the caller has no name, which is one no mailbox is kept for.</summary>
+    public bool Anonymous { get; set; }
+
     public Task Run()
     {
         if (Fail is { } message)

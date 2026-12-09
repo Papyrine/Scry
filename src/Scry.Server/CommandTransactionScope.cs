@@ -13,8 +13,8 @@ sealed class CommandTransactionScope :
         this.transaction = transaction;
 
     /// <summary>
-    /// Begins the host's transaction where it has one, or answers null: commands handled on a scope of
-    /// their own, and a host that asked for none, run in nothing of Scry's beginning.
+    /// Begins the host's transaction where it has one, or answers null: a host that asked for none runs
+    /// its commands in nothing of Scry's beginning.
     /// </summary>
     public static async Task<CommandTransactionScope?> Begin(ScryOptions options, IServiceProvider services, Cancel cancel)
     {

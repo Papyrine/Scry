@@ -757,6 +757,35 @@ Some refusals arrive as a `Failed` outcome rather than as a thrown error:
 Each entry in `errors` has a `message`. Where the error is about one value, it also has the payload `member`, named by the key it is written with (`name`), and the `index` of a list element. See [Saying what was wrong](command-policies.md#saying-what-was-wrong). `commands.readOnly` says why the server takes no commands, for a banner, and is `undefined` while it takes them.
 
 
+### The command mailbox
+
+Where the server keeps [a command mailbox](commands.md#the-command-mailbox), the commands follow it with one call:
+
+<!-- snippet: typescriptMailbox -->
+<a id='snippet-typescriptMailbox'></a>
+```ts
+const commands = createCommands<Commands>(scry);
+commands.onPendingChanged(() => {
+  for (const command of commands.pending) {
+    if (command.sentElsewhere) {
+      show(`${command.command} ${command.keys.join(", ")}: ${command.status}`);
+    }
+  }
+});
+await commands.followMailbox();
+```
+<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L163-L173' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptMailbox' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+`followMailbox()` opens one connection, kept open and opened again under the `retry` policy until `close()`, and settles once the mailbox has been read for the first time. It rejects with `ScryNotServedError` where the server keeps no mailbox and with `ScryPermissionError` where the caller has no name, and can then be called again.
+
+What the mailbox lists is in `commands.pending`, beside what these commands sent. A command the same caller sent from somewhere else (another tab, another machine, this page before it was reloaded) has `sentElsewhere` set, and its `completion` settles when the mailbox says how it ended. Its `keys` are the wire's values. Its result is read as the model says where the model has the command, and is handed over as the server wrote it otherwise. One that leaves the mailbox before its outcome was heard here, because another client acknowledged it, leaves the list and ends `Unknown`.
+
+The commands acknowledge each outcome they surfaced by themselves, which is what stops the server telling it again. `createCommands(scry, { acknowledgeOutcomes: false })` leaves that to the application, which calls `commands.acknowledge(ids)` once a person has seen the outcome. A command whose connection ended before the server's first answer is asked for once by its id where the server is known to keep a mailbox, and otherwise throws as before.
+
+A transport of the application's own adds `mailbox(signal)` and `acknowledge(json, signal)` to carry these. `httpTransport` has both.
+
+
 ## Binary members and attachments
 
 A `[BinaryTransfer]` member's values are sent as raw multipart parts alongside the JSON, and read back as the same `Uint8Array` a base64 value gives, whether the answer is a list, a batch or a stream. The query itself does not change.

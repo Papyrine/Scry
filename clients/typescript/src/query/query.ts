@@ -116,6 +116,14 @@ export interface Transport {
   receipt?(id: string, signal: AbortSignal): AsyncIterable<Answer>;
   /** The commands this caller may send, or nothing where the server serves none. */
   capabilities?(signal?: AbortSignal): Promise<Answer | undefined>;
+  /**
+   * The caller's command mailbox, for one connection: a CommandMailbox at a time, the first listing
+   * everything it holds, until the server ends it or the signal aborts. Throws `ScryNotServedError`
+   * where the server keeps none.
+   */
+  mailbox?(signal: AbortSignal): AsyncIterable<Answer>;
+  /** A serialized CommandAcknowledgement: the outcomes that reached this caller, not to be told again. */
+  acknowledge?(json: string, signal?: AbortSignal): Promise<void>;
   /** A serialized AttachmentRequest, answered with the attachment's bytes as they arrive. */
   attachment?(json: string, signal?: AbortSignal): Promise<AttachmentAnswer>;
 }

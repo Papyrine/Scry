@@ -8,11 +8,11 @@ namespace Scry;
 public static class WolverineCommandCompletedHandler
 {
     /// <summary>Handles the completion.</summary>
-    public static void Handle(WolverineCommandCompleted message, ScryProcessor processor)
+    public static async Task Handle(WolverineCommandCompleted message, ScryProcessor processor, Cancel cancel)
     {
         if (!message.Succeeded)
         {
-            processor.FailCommand(message.Id, message.Error ?? "Command execution failed.");
+            await processor.FailCommandAsync(message.Id, message.Error ?? "Command execution failed.", cancel: cancel);
             return;
         }
 
@@ -23,6 +23,6 @@ public static class WolverineCommandCompletedHandler
             result = document.RootElement.Clone();
         }
 
-        processor.CompleteCommand(message.Id, result, ScryDisclosureRow.Parse(message.Rows));
+        await processor.CompleteCommandAsync(message.Id, result, ScryDisclosureRow.Parse(message.Rows), cancel: cancel);
     }
 }

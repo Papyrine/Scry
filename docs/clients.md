@@ -60,7 +60,7 @@ using var http = new HttpClient
 };
 var query = new ScryQuery(ScryClient.ForHttp(http, "/api/query"));
 ```
-<sup><a href='/samples/Sample.ConsoleClient/Program.cs#L19-L25' title='Snippet source file'>snippet source</a> | <a href='#snippet-consoleClientSetup' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.ConsoleClient/Program.cs#L23-L29' title='Snippet source file'>snippet source</a> | <a href='#snippet-consoleClientSetup' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The generated `ScryQuery` takes a `ScryClient` in its constructor, so no container is needed.

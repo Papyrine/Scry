@@ -1,0 +1,220 @@
+/// <summary>
+/// The client as the receiving end of the command mailbox: a command one of a caller's clients sent
+/// is listed, completed and acknowledged by another, and a client's own commands are not told to it
+/// twice. Each client here talks to a real processor, in process, as the caller it is given.
+/// </summary>
+public class CommandMailboxClientTests
+{
+    static TimeSpan patience = TimeSpan.FromSeconds(20);
+
+    static RenameShiftFromAClient Rename => new()
+    {
+        Id = 1,
+        Name = "Night"
+    };
+
+    [Test]
+    public async Task AnotherClientIsToldHowACommandEnded()
+    {
+        var store = new ScryMemoryCommandStore();
+        await using var host = await Host("MailboxClientOther", store);
+        await using var sender = Client(host, "ann");
+        await using var other = Client(host, "ann");
+        await using var stranger = Client(host, "bob");
+        List<ScryCommandActivityKind> heard = [];
+        other.CommandActivity += _ => heard.Add(_.Kind);
+
+        var sent = await sender.SendCommandAsync(Rename);
+        await other.FollowMailboxAsync().WaitAsync(patience);
+        await stranger.FollowMailboxAsync().WaitAsync(patience);
+        var listed = other.PendingWork.Items.Single();
+        using (Assert.Multiple())
+        {
+            await Assert.That(sent.Status).IsEqualTo(ScryCommandStatus.Pending);
+            await Assert.That(listed.Id).IsEqualTo(sent.Id);
+            await Assert.That(listed.SentElsewhere).IsTrue();
+            await Assert.That(listed.Command).IsEqualTo("RenameShift");
+            await Assert.That(listed.Target).IsEqualTo("Shift");
+            await Assert.That(listed.Keys.Single()).IsEqualTo("1");
+            await Assert.That(listed.Status).IsEqualTo(ScryCommandStatus.Pending);
+            await Assert.That(sender.PendingWork.Items.Single().SentElsewhere).IsFalse();
+            await Assert.That(stranger.PendingWork.Items).IsEmpty();
+        }
+
+        host.Finish();
+        var theirs = await listed.Completion.WaitAsync(patience);
+        var own = await sent.Completion.WaitAsync(patience);
+        await WaitFor(async () => (await store.Find(sent.Id, "ann", Cancel.None))?.Acknowledged is not null);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(theirs.Status).IsEqualTo(ScryCommandStatus.Completed);
+            await Assert.That(own.Status).IsEqualTo(ScryCommandStatus.Completed);
+            await Assert.That(heard).IsEquivalentTo([ScryCommandActivityKind.Pending, ScryCommandActivityKind.Completed], CollectionOrdering.Matching);
+        }
+    }
+
+    [Test]
+    public async Task AClientIsNotToldOfItsOwnCommandTwice()
+    {
+        var store = new ScryMemoryCommandStore();
+        await using var host = await Host("MailboxClientOwn", store);
+        await using var client = Client(host, "ann");
+        await client.FollowMailboxAsync().WaitAsync(patience);
+
+        var sent = await client.SendCommandAsync(Rename);
+        await WaitFor(async () => (await store.Find(sent.Id, "ann", Cancel.None))?.Pending == true);
+
+        // Long enough for the mailbox to have told it of the command it is already following.
+        await Task.Delay(200);
+        await Assert.That(client.PendingWork.Items).Count().IsEqualTo(1);
+
+        host.Finish();
+        var outcome = await sent.Completion.WaitAsync(patience);
+        await WaitFor(async () => (await store.Find(sent.Id, "ann", Cancel.None))?.Acknowledged is not null);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Completed);
+            await Assert.That(client.PendingWork.Items.Count(_ => _.SentElsewhere)).IsEqualTo(0);
+        }
+    }
+
+    [Test]
+    public async Task AnOutcomeWaitsForAClientThatWasNotThere()
+    {
+        var store = new ScryMemoryCommandStore();
+        await using var host = await Host("MailboxClientLater", store);
+        Guid id;
+        await using (var sender = Client(host, "ann"))
+        {
+            id = (await sender.SendCommandAsync(Rename)).Id;
+        }
+
+        await host.Processor.FailCommandAsync(id, "Out of stock.", host.Services);
+
+        // A page loaded afterwards, on another machine for all the server knows.
+        await using var later = Client(host, "ann");
+        later.AcknowledgeOutcomes = false;
+        await later.FollowMailboxAsync().WaitAsync(patience);
+        var listed = later.PendingWork.Items.Single();
+        var outcome = await listed.Completion.WaitAsync(patience);
+        await WaitFor(() => Task.FromResult(listed.Status == ScryCommandStatus.Failed));
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Failed);
+            await Assert.That(outcome.Error).IsEqualTo("Out of stock.");
+            await Assert.That(listed.Error).IsEqualTo("Out of stock.");
+
+            // Not acknowledged until the application says so.
+            await Assert.That((await store.Find(id, "ann", Cancel.None))!.Acknowledged).IsNull();
+        }
+
+        await later.AcknowledgeAsync([id]);
+        await Assert.That((await store.Find(id, "ann", Cancel.None))!.Acknowledged).IsNotNull();
+    }
+
+    [Test]
+    public async Task ACommandWhoseAnswerWasCutIsAskedForByItsId()
+    {
+        var store = new ScryMemoryCommandStore();
+        await using var host = await Host("MailboxClientCut", store);
+
+        // The command reaches the server, and the connection goes before the server's answer does.
+        await using var client = Client(
+            host,
+            "ann",
+            async (request, cancel) =>
+            {
+                await using var receipts = Send(host, request, "ann", cancel).GetAsyncEnumerator(cancel);
+                await receipts.MoveNextAsync();
+                throw new IOException("The connection was reset.");
+            });
+        await client.FollowMailboxAsync().WaitAsync(patience);
+
+        var sent = await client.SendCommandAsync(Rename);
+        await Assert.That(sent.Status).IsEqualTo(ScryCommandStatus.Pending);
+
+        host.Finish();
+        var outcome = await sent.Completion.WaitAsync(patience);
+        await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Completed);
+    }
+
+    [Test]
+    public async Task AClientThatCannotReadAMailboxSaysSo()
+    {
+        var client = new ScryClient((_, _) => throw new NotSupportedException());
+
+        await Assert.That(() => client.FollowMailboxAsync()).Throws<NotSupportedException>();
+        await Assert.That(() => client.AcknowledgeAsync([Guid.NewGuid()])).Throws<NotSupportedException>();
+    }
+
+    static Task<CommandHost> Host(string name, IScryCommandStore store) =>
+        CommandHost.StartCarried(
+            name,
+            _ =>
+            {
+                _.CommandSyncWindow = TimeSpan.FromMilliseconds(20);
+                _.UseCommandMailbox(
+                    store,
+                    _ =>
+                    {
+                        _.PollInterval = TimeSpan.FromMilliseconds(20);
+                        _.Grace = TimeSpan.Zero;
+                    });
+            });
+
+    static ScryClient Client(
+        CommandHost host,
+        string caller,
+        Func<CommandRequest, Cancel, Task<CommandReceipt>>? cut = null) =>
+        new(
+            (_, _) => throw new NotSupportedException(),
+            commandTransport: (request, cancel) =>
+            {
+                if (cut is null)
+                {
+                    return Send(host, request, caller, cancel);
+                }
+
+                return Cut(cut, request, cancel);
+            },
+            receiptTransport: (id, cancel) => host.Processor.Receipt(id, host.Services, caller, cancel),
+            mailboxTransport: _ => host.Processor.Mailbox(host.Services, caller, _),
+            acknowledgeTransport: (acknowledgement, cancel) => host.Processor.AcknowledgeCommands(acknowledgement, host.Services, caller, cancel))
+        {
+            CommandWait = TimeSpan.FromMilliseconds(100)
+        };
+
+    static async IAsyncEnumerable<CommandReceipt> Send(CommandHost host, CommandRequest request, string caller, [EnumeratorCancellation] Cancel cancel)
+    {
+        await using var scope = host.Services.CreateAsyncScope();
+        await foreach (var receipt in host.Processor.SendCommand(request, scope.ServiceProvider, new HeaderDictionary(), caller, cancel))
+        {
+            yield return receipt;
+        }
+    }
+
+    static async IAsyncEnumerable<CommandReceipt> Cut(Func<CommandRequest, Cancel, Task<CommandReceipt>> cut, CommandRequest request, [EnumeratorCancellation] Cancel cancel)
+    {
+        yield return await cut(request, cancel);
+    }
+
+    static async Task WaitFor(Func<Task<bool>> condition)
+    {
+        var started = Stopwatch.GetTimestamp();
+        while (!await condition())
+        {
+            await Assert.That(Stopwatch.GetElapsedTime(started)).IsLessThan(patience);
+            await Task.Delay(10);
+        }
+    }
+}
+
+[ScryCommand("RenameShift", Target = "Shift", Keys = ["Id"])]
+public sealed class RenameShiftFromAClient
+{
+    public int Id { get; init; }
+    public string Name { get; init; } = "";
+}

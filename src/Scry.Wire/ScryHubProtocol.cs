@@ -36,4 +36,10 @@ public static class ScryHubProtocol
 
     /// <summary>The commands this caller may send, as the capabilities endpoint answers.</summary>
     public const string Capabilities = "Capabilities";
+
+    /// <summary>The caller's command mailbox, as a stream of <see cref="CommandMailbox"/> documents.</summary>
+    public const string Mailbox = "Mailbox";
+
+    /// <summary>A <see cref="CommandAcknowledgement"/>, answered with nothing.</summary>
+    public const string Acknowledge = "Acknowledge";
 }

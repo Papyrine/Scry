@@ -92,6 +92,52 @@ static class CommandRecorder
                 { "error.type", exception.GetType().FullName }
             });
 
+    static UpDownCounter<long> mailboxReaders = meter.CreateUpDownCounter<long>(
+        "scry.server.command.mailbox.readers",
+        unit: "{reader}",
+        description: "Clients reading their caller's command mailbox on this node.");
+
+    public static void MailboxReaders(int change) =>
+        mailboxReaders.Add(change);
+
+    static Counter<long> mailboxDelivered = meter.CreateCounter<long>(
+        "scry.server.command.mailbox.delivered",
+        unit: "{entry}",
+        description: "Mailbox entries handed to a client of their caller, each time one was.");
+
+    public static void MailboxDelivered(int entries) =>
+        mailboxDelivered.Add(entries);
+
+    static Counter<long> mailboxAcknowledged = meter.CreateCounter<long>(
+        "scry.server.command.mailbox.acknowledged",
+        unit: "{entry}",
+        description: "Command outcomes a client of their caller acknowledged.");
+
+    public static void MailboxAcknowledged(int entries) =>
+        mailboxAcknowledged.Add(entries);
+
+    static Counter<long> mailboxAbandoned = meter.CreateCounter<long>(
+        "scry.server.command.mailbox.abandoned",
+        unit: "{entry}",
+        description: "Command outcomes forgotten with nobody having acknowledged them: the server gave up on telling their caller.");
+
+    public static void MailboxAbandoned(int entries) =>
+        mailboxAbandoned.Add(entries);
+
+    static Counter<long> storeFailures = meter.CreateCounter<long>(
+        "scry.server.command.store.failures",
+        unit: "{failure}",
+        description: "Calls to the command mailbox's store that failed, by what was being done.");
+
+    public static void StoreFailed(string operation, Exception exception) =>
+        storeFailures.Add(
+            1,
+            new TagList
+            {
+                { "scry.operation", operation },
+                { "error.type", exception.GetType().FullName }
+            });
+
     public static void Accepted() =>
         pending.Add(1);
 

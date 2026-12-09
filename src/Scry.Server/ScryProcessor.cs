@@ -353,6 +353,7 @@ public sealed partial class ScryProcessor
         // Found now rather than on the first answer, so an audit that was asked for and has nowhere
         // to record fails the deployment instead of every caller.
         disclosure?.Attach(services);
+        EnsureMailboxReady(services);
     }
 
     /// <summary>Builds a processor from configuration (e.g. for tests or non-DI hosting).</summary>

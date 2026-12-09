@@ -9,6 +9,7 @@ public sealed partial class ScryProcessor
     {
         tracker = new(options, schema.Stamp, Finished);
         binder = new(schema.Commands);
+        InitializeMailbox();
     }
 
     /// <summary>How many commands are in flight on this processor: accepted and not yet finished.</summary>
@@ -199,8 +200,25 @@ public sealed partial class ScryProcessor
     /// </remarks>
     public async IAsyncEnumerable<CommandReceipt> Receipt(Guid id, IServiceProvider services, string? caller = null, [EnumeratorCancellation] Cancel cancel = default)
     {
-        var record = tracker.Find(id, caller) ??
-                     throw new ScryCommandNotFoundException(ScryCommandNotFoundException.CommandMessage);
+        var record = tracker.Find(id, caller);
+        if (record is null)
+        {
+            // Not this node's. Where the host keeps a mailbox it may be another node's, or one this
+            // node accepted before it last started: the store answers for both.
+            if (mailbox is null ||
+                caller is null)
+            {
+                throw new ScryCommandNotFoundException(ScryCommandNotFoundException.CommandMessage);
+            }
+
+            await foreach (var stored in Stored(id, services, caller, cancel))
+            {
+                yield return stored;
+            }
+
+            yield break;
+        }
+
         var current = record.Current;
 
         // Asked for again is told again, and each telling is one more time the caller was sent it,
@@ -299,6 +317,18 @@ public sealed partial class ScryProcessor
         }
 
         var capabilities = CommandCapabilities.Create(allowed, schema.Stamp, refused, readOnly);
+
+        // Said only to a caller that has one to read: a mailbox is kept under a caller's name.
+        if (mailbox is not null &&
+            servesCommands &&
+            caller is not null)
+        {
+            capabilities = capabilities with
+            {
+                Mailbox = true
+            };
+        }
+
         if (disclosure is null)
         {
             return capabilities;
@@ -335,14 +365,23 @@ public sealed partial class ScryProcessor
     /// The rows the result holds anything of, beyond the row the command was sent against. A row of a
     /// source the host left out of the record is dropped.
     /// </param>
+    /// <remarks>
+    /// Where the host keeps a command mailbox this asks its store, and waits for it: a caller that can
+    /// await calls <see cref="CompleteCommandAsync(Guid, JsonElement?, IReadOnlyList{ScryDisclosureRow}, IServiceProvider?, Cancel)"/>.
+    /// </remarks>
     public bool CompleteCommand(Guid id, JsonElement? result, IReadOnlyList<ScryDisclosureRow> rows) =>
-        tracker.Finish(
-            id,
-            CommandReceipt.Create(id, CommandStatus.Completed) with
-            {
-                Result = result
-            },
-            rows: ResultRows(rows)) is not null;
+        Sync(CompleteCommandAsync(id, result, rows));
+
+    // With no mailbox a command finishes without waiting on anything, and this returns what it did.
+    static bool Sync(ValueTask<bool> settled)
+    {
+        if (settled.IsCompletedSuccessfully)
+        {
+            return settled.Result;
+        }
+
+        return settled.AsTask().GetAwaiter().GetResult();
+    }
 
     // The rows a result was made from as the record names them: by the top of the source's hierarchy,
     // as a query of the row is recorded, and without those of a source left out of the record. A name
@@ -393,22 +432,31 @@ public sealed partial class ScryProcessor
     /// read — the real failure belongs in a log — since this is exactly what reaches the client.
     /// </summary>
     public bool FailCommand(Guid id, string message) =>
-        Fail(id, message, failure: null);
+        Sync(FailCommandAsync(id, message));
 
-    bool Fail(Guid id, string message, Exception? failure, IReadOnlyList<CommandError>? errors = null) =>
-        tracker.Finish(
+    ValueTask<bool> Fail(Guid id, string message, Exception? failure, IReadOnlyList<CommandError>? errors, IServiceProvider? services, bool own, Cancel cancel) =>
+        Settle(
             id,
             CommandReceipt.Create(id, CommandStatus.Failed) with
             {
                 Error = Shown(message),
                 Errors = errors
             },
-            failure) is not null;
+            failure,
+            rows: null,
+            services,
+            own,
+            cancel);
+
+    // A failure of this node's own making — a handler it ran, a dispatch that threw — which is told to
+    // its sender whatever becomes of the request, or of the mailbox's store.
+    ValueTask<bool> FailOwn(Guid id, string message, Exception? failure, IServiceProvider services, IReadOnlyList<CommandError>? errors = null) =>
+        Fail(id, message, failure, errors, services, own: true, Cancel.None);
 
     // A handler's own failure, with its errors where it gave some. One naming a member the sender never
     // set is a mistake in the handler, answered as any other mistake is: with the fixed message, the real
     // reason kept for the audit trail.
-    void FailWith(CommandMeta meta, Guid id, ScryCommandException exception)
+    async ValueTask FailWith(CommandMeta meta, Guid id, ScryCommandException exception, IServiceProvider services)
     {
         IReadOnlyList<CommandError>? errors;
         try
@@ -417,11 +465,11 @@ public sealed partial class ScryProcessor
         }
         catch (InvalidOperationException mistake)
         {
-            Fail(id, "Command execution failed.", new InvalidOperationException(mistake.Message, exception));
+            await FailOwn(id, "Command execution failed.", new InvalidOperationException(mistake.Message, exception), services);
             return;
         }
 
-        Fail(id, exception.Message, exception, errors);
+        await FailOwn(id, exception.Message, exception, services, errors);
     }
 
     // A message a client is shown, cut to the length a client is shown.
@@ -568,6 +616,10 @@ public sealed partial class ScryProcessor
                 };
             }
 
+            // Which way it goes is settled before it is accepted: whether the mailbox keeps a command
+            // turns on whether something carries it, and a dispatcher that is not registered is a
+            // refusal, not a command accepted and then failed.
+            var carrier = Carrier(meta, services);
             var record = tracker.Accept(request, meta, caller);
 
             // The row the command was sent against, as the disclosure audit names rows: worked out
@@ -579,16 +631,26 @@ public sealed partial class ScryProcessor
                 record.DisclosureKey = DisclosurePlanner.OrderedKey(data.Model, audit, aimed.ClrType, [.. meta.TargetKeys.Select(_ => _.Key)], keys);
             }
 
+            // A carried command's outcome arrives after this request, perhaps on another node, so the
+            // mailbox keeps it. One handled here is answered here, and kept only where the host asked.
+            // A command nobody can be named as the sender of has no mailbox to go in.
+            if (mailbox is { } box &&
+                caller is not null &&
+                (carrier is not null || box.Settings.Keeps(meta.ClrType)))
+            {
+                await Keep(record, meta, keys, carrier is not null, services, cancel);
+            }
+
             var envelope = new CommandEnvelope(request.Id, meta.Name, meta.ClrType, command, caller, meta.Target?.Name, keys, meta.Result);
             try
             {
-                await Dispatch(meta, envelope, services, transaction, cancel);
+                await Dispatch(meta, envelope, carrier, services, transaction, cancel);
             }
             catch (Exception exception)
             {
                 // Accepted and not delivered: it is answered as the failure it is, with the real reason
                 // kept for the audit trail rather than shown.
-                Fail(request.Id, "Command dispatch failed.", exception);
+                await FailOwn(request.Id, "Command dispatch failed.", exception, services);
             }
 
             return record;
@@ -631,8 +693,17 @@ public sealed partial class ScryProcessor
             }
         }
 
-        if (!completion.IsCompleted &&
-            tracker.AnswerPending(record, services.GetService<IServiceScopeFactory>()) is { } pending)
+        if (completion.IsCompleted)
+        {
+            return await completion;
+        }
+
+        if (record.Kept)
+        {
+            return await FirstKept(record, services, cancel);
+        }
+
+        if (tracker.AnswerPending(record, services.GetService<IServiceScopeFactory>()) is { } pending)
         {
             return pending;
         }
@@ -640,30 +711,40 @@ public sealed partial class ScryProcessor
         return await completion;
     }
 
-    async Task Dispatch(CommandMeta meta, CommandEnvelope envelope, IServiceProvider services, CommandTransactionScope? transaction, Cancel cancel)
+    // The dispatcher that carries a command, or null where it is handled here.
+    ICommandDispatcher? Carrier(CommandMeta meta, IServiceProvider services)
     {
-        var stopping = Stopping(services);
         foreach (var type in options.Dispatchers)
         {
             var dispatcher = (ICommandDispatcher) (services.GetService(type) ??
                                                    throw new($"Dispatcher '{type.Name}' was added with ScryOptions.AddDispatcher but is not registered with the service provider."));
             if (dispatcher.CanDispatch(meta.ClrType))
             {
-                await dispatcher.Dispatch(envelope, stopping);
-
-                // Handed on: what a dispatcher sent through the host's transaction goes once it commits,
-                // and nothing is held open while the command is waited for. Not the caller's to stop:
-                // the command is its worker's now, whether or not the caller is still there.
-                if (transaction is not null)
-                {
-                    await transaction.Commit(Cancel.None);
-                }
-
-                return;
+                return dispatcher;
             }
         }
 
-        await Handle(meta, envelope, services, transaction, stopping, cancel);
+        return null;
+    }
+
+    async Task Dispatch(CommandMeta meta, CommandEnvelope envelope, ICommandDispatcher? carrier, IServiceProvider services, CommandTransactionScope? transaction, Cancel cancel)
+    {
+        var stopping = Stopping(services);
+        if (carrier is null)
+        {
+            await Handle(meta, envelope, services, transaction, stopping, cancel);
+            return;
+        }
+
+        await carrier.Dispatch(envelope, stopping);
+
+        // Handed on: what a dispatcher sent through the host's transaction goes once it commits,
+        // and nothing is held open while the command is waited for. Not the caller's to stop:
+        // the command is its worker's now, whether or not the caller is still there.
+        if (transaction is not null)
+        {
+            await transaction.Commit(Cancel.None);
+        }
     }
 
     // A command no dispatcher carries is handled here, in the request that sent it: on that request's
@@ -707,11 +788,21 @@ public sealed partial class ScryProcessor
                 }
             }
 
-            HandlerFailed(meta, envelope.Id, failure, stopping, cancel);
+            await HandlerFailed(meta, envelope.Id, failure, services, stopping, cancel);
             return;
         }
 
-        CompleteCommand(envelope.Id, result, context.Disclosed);
+        await Settle(
+            envelope.Id,
+            CommandReceipt.Create(envelope.Id, CommandStatus.Completed) with
+            {
+                Result = result
+            },
+            failure: null,
+            ResultRows(context.Disclosed),
+            services,
+            own: true,
+            Cancel.None);
     }
 
     // Runs the command's handler with the context it writes through, saves what it left unsaved, and
@@ -744,21 +835,21 @@ public sealed partial class ScryProcessor
     // How a handler that did not finish is answered: its own failure as it gave it, the server stopping
     // or the caller leaving as what they are, and anything else with the fixed message, the real reason
     // kept for the audit trail.
-    void HandlerFailed(CommandMeta meta, Guid id, Exception exception, Cancel stopping, Cancel left)
+    async ValueTask HandlerFailed(CommandMeta meta, Guid id, Exception exception, IServiceProvider services, Cancel stopping, Cancel left)
     {
         switch (exception)
         {
             case ScryCommandException failure:
-                FailWith(meta, id, failure);
+                await FailWith(meta, id, failure, services);
                 return;
             case OperationCanceledException when stopping.IsCancellationRequested:
-                Fail(id, "The server stopped before the command finished.", exception);
+                await FailOwn(id, "The server stopped before the command finished.", exception, services);
                 return;
             case OperationCanceledException when left.IsCancellationRequested:
-                Fail(id, "The caller left before the command finished.", exception);
+                await FailOwn(id, "The caller left before the command finished.", exception, services);
                 return;
             default:
-                Fail(id, "Command execution failed.", exception);
+                await FailOwn(id, "Command execution failed.", exception, services);
                 return;
         }
     }
@@ -778,10 +869,18 @@ public sealed partial class ScryProcessor
 
     // Called by the tracker as each command finishes, however it finished: the metric, the change
     // a completed targeted command reports, and — for one answered as pending — its second audit entry.
+    //
+    // A command the mailbox keeps was finished in its store, and whoever finished it there recorded the
+    // handling time and the audit entry, once for every node. Here it only lands: the change is still
+    // reported, since each node has live queries of its own to wake.
     void Finished(CommandRecord record)
     {
+        record.Watch?.Dispose();
         var status = record.Current.Status;
-        CommandRecorder.Handled(record.Meta.Name, status, Stopwatch.GetElapsedTime(record.AcceptedTimestamp));
+        if (!record.Settled)
+        {
+            CommandRecorder.Handled(record.Meta.Name, status, Stopwatch.GetElapsedTime(record.AcceptedTimestamp));
+        }
 
         // The handler's save was reported already where its context carries the interceptor. This
         // covers the rest — an ExecuteDelete, a worker that reports nothing — and costs no second run
@@ -792,7 +891,7 @@ public sealed partial class ScryProcessor
             Changes.Notify(target.ClrType);
         }
 
-        if (record.AuditScopes is { } scopes)
+        if (record is {Settled: false, AuditScopes: { } scopes})
         {
             // The command has finished, and nobody is waiting on this entry: an auditor that throws
             // here can fail nothing, and thrown on, it would surface in whoever reported the outcome —

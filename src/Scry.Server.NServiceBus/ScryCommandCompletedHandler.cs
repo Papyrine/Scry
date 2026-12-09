@@ -10,18 +10,18 @@ sealed class ScryCommandCompletedHandler(IServiceProvider services) :
     IHandleMessages<ScryCommandCompleted>
 {
     /// <inheritdoc />
-    public Task Handle(ScryCommandCompleted message, IMessageHandlerContext context)
+    public async Task Handle(ScryCommandCompleted message, IMessageHandlerContext context)
     {
         // Absent on an endpoint that scanned this assembly and serves no Scry: a worker.
         if (services.GetService<ScryProcessor>() is not { } processor)
         {
-            return Task.CompletedTask;
+            return;
         }
 
         if (!message.Succeeded)
         {
-            processor.FailCommand(message.Id, message.Error ?? "Command execution failed.");
-            return Task.CompletedTask;
+            await processor.FailCommandAsync(message.Id, message.Error ?? "Command execution failed.", services, context.CancellationToken);
+            return;
         }
 
         JsonElement? result = null;
@@ -31,7 +31,6 @@ sealed class ScryCommandCompletedHandler(IServiceProvider services) :
             result = document.RootElement.Clone();
         }
 
-        processor.CompleteCommand(message.Id, result, ScryDisclosureRow.Parse(message.Rows));
-        return Task.CompletedTask;
+        await processor.CompleteCommandAsync(message.Id, result, ScryDisclosureRow.Parse(message.Rows), services, context.CancellationToken);
     }
 }

@@ -6,7 +6,7 @@ using System.ComponentModel;
 // wire's strictness holds for an agent exactly as for a generated client.
 static class ScryMcpTools
 {
-    public static IEnumerable<McpServerTool> For(ScryMcpAccess access)
+    public static IEnumerable<McpServerTool> For(ScryMcpAccess access, bool mailbox)
     {
         if (access == ScryMcpAccess.Off)
         {
@@ -25,6 +25,18 @@ static class ScryMcpTools
 
         yield return Create(nameof(SendCommand), "send_command", ScryMcpGrammar.SendCommand, readOnly: false);
         yield return Create(nameof(CommandReceipt), "command_receipt", ScryMcpGrammar.CommandReceipt, readOnly: true);
+
+        // Only where the host keeps a mailbox, as its routes are mapped only there.
+        if (!mailbox)
+        {
+            yield break;
+        }
+
+        yield return Create(nameof(CommandMailbox), "command_mailbox", ScryMcpGrammar.CommandMailbox, readOnly: true);
+
+        // Changes what the server will tell this caller again, and nothing else: not a write to the
+        // host's data, but not a read either.
+        yield return Create(nameof(AcknowledgeCommands), "acknowledge_commands", ScryMcpGrammar.AcknowledgeCommands, readOnly: false);
     }
 
     static McpServerTool Create(string method, string name, string description, bool readOnly) =>
@@ -145,6 +157,51 @@ static class ScryMcpTools
 
         var request = Request.From(services);
         return await FirstReceipt(request.Processor.Receipt(parsed, request.Services, request.Caller, cancel), cancel);
+    }
+
+    // The mailbox as it stands, read once: a tool call is one request, with no stream to hold open.
+    static async Task<CallToolResult> CommandMailbox(IServiceProvider services, Cancel cancel)
+    {
+        var request = Request.From(services);
+        try
+        {
+            return Answer(ScryJson.Serialize(await request.Processor.ReadMailbox(request.Services, request.Caller, cancel)));
+        }
+        catch (Exception exception)
+            when (!cancel.IsCancellationRequested)
+        {
+            return CommandFailure(exception);
+        }
+    }
+
+    static async Task<CallToolResult> AcknowledgeCommands(
+        IServiceProvider services,
+        [Description("The ids of the commands whose outcomes were read, as command_mailbox listed them.")]
+        string[] ids,
+        Cancel cancel)
+    {
+        List<Guid> parsed = [];
+        foreach (var id in ids)
+        {
+            if (!Guid.TryParse(id, out var one))
+            {
+                return Refuse("A command is acknowledged by the id command_mailbox listed it under.", ScryErrorCode.WireFormat);
+            }
+
+            parsed.Add(one);
+        }
+
+        var request = Request.From(services);
+        try
+        {
+            var marked = await request.Processor.AcknowledgeCommands(CommandAcknowledgement.Create(parsed), request.Services, request.Caller, cancel);
+            return Answer($$"""{"acknowledged":{{marked.ToString(CultureInfo.InvariantCulture)}}}""");
+        }
+        catch (Exception exception)
+            when (!cancel.IsCancellationRequested)
+        {
+            return CommandFailure(exception);
+        }
     }
 
     static CallToolResult Capabilities(IServiceProvider services)

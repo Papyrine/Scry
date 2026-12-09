@@ -6,6 +6,7 @@ import type {
   AggregateNode,
   AttachmentKey,
   AttachmentRequest,
+  CommandAcknowledgement,
   CommandRequest,
   JoinMember,
   Node,
@@ -178,6 +179,14 @@ export function serializeCommand(request: Omit<CommandRequest, "payload">, paylo
     id: quote(request.id),
     payload,
     stamp: optional(request.stamp, quote)
+  });
+}
+
+/** The outcomes that reached this caller, by their commands' ids. */
+export function serializeAcknowledgement(acknowledgement: CommandAcknowledgement): string {
+  return object<CommandAcknowledgement>({
+    version: integer(acknowledgement.version),
+    ids: array(acknowledgement.ids, quote)
   });
 }
 

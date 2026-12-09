@@ -197,6 +197,8 @@ Ask the agent a question the data can answer, such as *"Which active employees a
 | `query` | `Read` | Takes `root` (a source name) and `pipeline` (the operators, written as in the [wire format](wire-format.md)). Returns the query's response: `kind`, `payload`, `stamp`, and `multiple` where a `single` matched more than one row ([Response](wire-format.md#response)). |
 | `send_command` | `ReadWrite` | Takes `command` and `payload`. Returns the command's receipt: `Completed` with its `result`, `Failed` with its `error`, or `Pending` with the `id` to check on later. |
 | `command_receipt` | `ReadWrite` | Takes that `id` and returns the receipt in its current state. Only the caller that sent the command gets an answer. |
+| `command_mailbox` | `ReadWrite`, and a host that keeps [a command mailbox](commands.md#the-command-mailbox) | Returns what the mailbox holds for this caller: each command still being handled, and each outcome nobody has acknowledged, whichever of the caller's clients sent it. Read once per call, never held open. |
+| `acknowledge_commands` | The same | Takes `ids`, the commands whose outcomes the agent has read, and returns how many were marked. An acknowledged outcome is not listed again, to the agent or to any other client of the caller. |
 | `capabilities` | `Read` | Returns the [capabilities](capabilities.md) this caller has and, under `ReadWrite`, the commands its policies allow at all, in one list by name. Under `ReadWrite` it also says whether the server is read-only, and why. Under `Read` the commands are left out, as `describe_schema` leaves them out, and the disclosure audit records the answer as sent. |
 
 Every tool carries MCP's tool annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`), set as follows:
@@ -204,7 +206,8 @@ Every tool carries MCP's tool annotations (`readOnlyHint`, `destructiveHint`, `i
 | Tool | `ReadOnly` | `Destructive` | `Idempotent` | `OpenWorld` |
 | --- | --- | --- | --- | --- |
 | `send_command` | `false` | `true` | `false` | `false` |
-| Every other tool, `command_receipt` included | `true` | `false` | `true` | `false` |
+| `acknowledge_commands` | `false` | `true` | `false` | `false` |
+| Every other tool, `command_receipt` and `command_mailbox` included | `true` | `false` | `true` | `false` |
 
 So a client that asks before running a destructive tool asks before each command. No tool is open-world: each reaches only this server's data.
 

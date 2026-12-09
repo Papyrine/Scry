@@ -583,6 +583,18 @@ dotnet run --project samples/Sample.ConsoleClient -- --live --server http://loca
 dotnet run --project samples/Sample.ConsoleClient -- --reprice 1 --server http://localhost:5101
 ```
 
+The server also keeps [a command mailbox](commands.md#the-command-mailbox) in the same database, for a caller who says who they are. The sample takes a header's word for that, which is a demonstration and nothing to copy. Follow the mailbox as `alice` in one terminal, and send the command as `alice` from another, through either node:
+
+```bash
+dotnet run --project samples/Sample.ConsoleClient -- --mailbox --as alice --server http://localhost:5102
+```
+
+```bash
+dotnet run --project samples/Sample.ConsoleClient -- --reprice 1 --as alice --server http://localhost:5101
+```
+
+The first prints the command as it goes pending and as it ends, though it did not send it. Stop the worker before sending, and the outcome waits: start the worker again, or restart the node, and whichever console follows the mailbox next is told. `NServiceBusSampleTests` runs both, across two nodes and across a restart.
+
 The server forwards `RepriceOrder` to the worker instead of handling it, and the worker's reply completes it. The first console prints the table again, for a row written by a process that hosts no Scry endpoint, and the second prints the outcome. `NServiceBusSampleTests` runs the same exchange in-process. [Changes from the worker](commands-nservicebus.md#changes-from-the-worker) explains how the worker's write reaches the live query.
 
 `Sample.RedisServer` and `Sample.MessagePipeServer` need Redis running on `localhost:6379`. Start one instance on `:5101`, and a second on `:5102` with the printed command. Watch the first, and send `--reprice 1 --server http://localhost:5102` to the second. These servers turn the poll off, so any change that arrives must have come over the backplane. A real deployment leaves the poll on.

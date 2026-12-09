@@ -19,4 +19,14 @@ public static class ScryCommandProtocol
 
     /// <summary>The route answering with the commands this caller may send, as <see cref="CommandCapabilities"/>.</summary>
     public const string CapabilitiesRoute = "capabilities";
+
+    /// <summary>
+    /// The route a caller's command mailbox is read at, where the server keeps one: server-sent events
+    /// in the framing <see cref="ScryLive"/> describes, each <see cref="ScryLive.Result"/> carrying a
+    /// <see cref="CommandMailbox"/> — everything due first, then each change.
+    /// </summary>
+    public const string MailboxRoute = "command/mailbox";
+
+    /// <summary>The route a <see cref="CommandAcknowledgement"/> is posted to.</summary>
+    public const string AcknowledgeRoute = "command/mailbox/ack";
 }

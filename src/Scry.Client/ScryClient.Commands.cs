@@ -214,6 +214,9 @@ public sealed partial class ScryClient :
 
         // No route at all is a server with commands off, which allows nothing.
         SetCapabilities(read?.Commands ?? [], context, read?.Refused, read?.ReadOnly);
+
+        // Said by a server that keeps a mailbox for this caller, and left unsaid by one that does not.
+        serverMailbox = read?.Mailbox == true ? mailboxKept : mailboxAbsent;
     }
 
     void SetCapabilities(IReadOnlyCollection<string> commands, SynchronizationContext? context, IReadOnlyList<CommandRefusal>? refused = null, string? readOnly = null)
@@ -318,6 +321,7 @@ public sealed partial class ScryClient :
         var sent = DateTimeOffset.Now;
         var context = SynchronizationContext.Current;
         var reading = CancelSource.CreateLinkedTokenSource(disposing.Token);
+        Sending(request.Id);
         ReportCommand(request, ScryCommandActivityKind.Sent, attempt: 1);
 
         IAsyncEnumerator<CommandReceipt>? receipts = null;
@@ -365,6 +369,19 @@ public sealed partial class ScryClient :
             if (TargetGone(request, exception) is { } gone)
             {
                 return gone;
+            }
+
+            // Cut before the server answered, where it keeps a mailbox: the command may have been
+            // accepted, and is asked for once by its id before that is given up on.
+            if (await Reattached(request, exception) is { } reattached)
+            {
+                if (reattached.IsCompleted)
+                {
+                    return await reattached;
+                }
+
+                var relisted = List(request, model, command, sent, reattached, context);
+                return ScryCommandOutcome.InFlight(request.Command, request.Id, relisted, reattached);
             }
 
             Refuse(request, exception, cancel);
@@ -494,6 +511,12 @@ public sealed partial class ScryClient :
             var disposed = reading.IsCancellationRequested;
             reading.Dispose();
             following.TryRemove(request.Id, out var _);
+            if (!disposed &&
+                await Reattached(request, exception).ConfigureAwait(false) is { } reattached)
+            {
+                return await reattached.ConfigureAwait(false);
+            }
+
             return Unanswered(request, exception, disposed);
         }
 
@@ -580,6 +603,7 @@ public sealed partial class ScryClient :
             _ = QuietlyRefreshCapabilities();
         }
 
+        NotSent(request.Id);
         ReportCommand(request, ScryCommandActivityKind.Failed, attempt: 1, failure: exception);
         var body = ScryJson.TryDeserializeError(gone.Body);
         return ScryCommandOutcome.Final(request.Command, request.Id, ScryCommandStatus.Failed, result: null, body?.Error ?? gone.Message, body?.Errors);
@@ -589,6 +613,7 @@ public sealed partial class ScryClient :
     // where it was the caller that stopped.
     void Refuse(CommandRequest request, Exception exception, Cancel cancel)
     {
+        NotSent(request.Id);
         ReportCommand(request, ScryCommandActivityKind.Refused, attempt: 1, failure: exception);
 
         // What this caller may do has moved since it was last read, or the button would not have been
@@ -643,7 +668,7 @@ public sealed partial class ScryClient :
                         quietSince = Stopwatch.GetTimestamp();
                         if (receipt.Status != CommandStatus.Pending)
                         {
-                            return Finished(request, receipt, attempt);
+                            return Finished(request, receipt, attempt, followed: true);
                         }
                     }
                 }
@@ -747,8 +772,9 @@ public sealed partial class ScryClient :
             _ => CommandEnding.Refused
         };
 
-    ScryCommandOutcome Finished(CommandRequest request, CommandReceipt receipt, int attempt)
+    ScryCommandOutcome Finished(CommandRequest request, CommandReceipt receipt, int attempt, bool followed = false)
     {
+        Settled(request.Id, followed);
         if (receipt.Status == CommandStatus.Completed)
         {
             ReportCommand(request, ScryCommandActivityKind.Completed, attempt, receipt);
@@ -761,6 +787,8 @@ public sealed partial class ScryClient :
 
     ScryCommandOutcome Lost(CommandRequest request, int attempt, Exception? failure, string why)
     {
+        // Not remembered as settled: should the mailbox come to know how it ended, that is shown.
+        NotSent(request.Id);
         ReportCommand(request, ScryCommandActivityKind.Unknown, attempt, failure: failure);
         return ScryCommandOutcome.Final(request.Command, request.Id, ScryCommandStatus.Unknown, result: null, why);
     }
@@ -843,6 +871,16 @@ public sealed partial class ScryClient :
     {
         await disposing.CancelAsync().ConfigureAwait(false);
         await Task.WhenAll(following.Values).ConfigureAwait(false);
+        Task? reading;
+        lock (mailboxSync)
+        {
+            reading = mailboxReading;
+        }
+
+        if (reading is not null)
+        {
+            await reading.ConfigureAwait(false);
+        }
     }
 
     IAsyncEnumerable<CommandReceipt> PostCommandAsync(HttpClient http, string endpoint, CommandRequest request, Cancel cancel) =>

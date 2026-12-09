@@ -75,6 +75,22 @@ public sealed class ScryPendingWorkStore
         Post(context, Raise);
     }
 
+    // A command listed from the mailbox that has left it with nothing here to show.
+    internal void Remove(ScryPendingCommand item)
+    {
+        SynchronizationContext? context;
+        lock (sync)
+        {
+            context = items.FirstOrDefault(_ => ReferenceEquals(_.Item, item)).Context;
+            if (items.RemoveAll(_ => ReferenceEquals(_.Item, item)) == 0)
+            {
+                return;
+            }
+        }
+
+        Post(context, Raise);
+    }
+
     // The item changes where it is read — on the context it was sent from — so a component rendering
     // from Changed sees it whole.
     internal void Finish(ScryPendingCommand item, ScryCommandOutcome outcome)

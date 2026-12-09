@@ -9,6 +9,10 @@ class Program
     /// write to make in one terminal while another runs <c>--live</c>.
     /// <c>--server &lt;url&gt;</c> points at a server other than Sample.WebServer — one of the
     /// backplane samples.
+    /// <c>--as &lt;name&gt;</c> names the caller, to a server that takes its callers' word for it:
+    /// Sample.NServiceBusServer, which keeps each caller a command mailbox.
+    /// <c>--mailbox</c> follows that mailbox, printing what the caller's commands came to, whichever
+    /// console sent them.
     /// </param>
     static async Task<int> Main(string[] args)
     {
@@ -24,12 +28,24 @@ class Program
         var query = new ScryQuery(ScryClient.ForHttp(http, "/api/query"));
         // end-snippet
 
+        // Who is calling, for the one sample server that asks: a header it takes on trust, which is a
+        // demonstration and not how a real client says who it is.
+        if (Value(args, "--as") is { } name)
+        {
+            http.DefaultRequestHeaders.Add("X-Demo-User", name);
+        }
+
         try
         {
             if (args.Contains("--live"))
             {
                 await WatchOrders(query);
                 return 0;
+            }
+
+            if (args.Contains("--mailbox"))
+            {
+                return await WatchMailbox(server, http);
             }
 
             if (Value(args, "--reprice") is { } id)
@@ -132,6 +148,49 @@ class Program
                 await Console.Error.WriteLineAsync($"Whether order {id} was repriced is unknown: {outcome.Error}");
                 return 1;
         }
+    }
+    // end-snippet
+
+    // The caller's command mailbox: what the server is still handling for them and what it finished
+    // that nobody has been told, whichever of their clients sent it. Followed, each is listed in the
+    // client's pending work as a command this client sent is, and acknowledged once its outcome has
+    // arrived here, which is what stops the server telling it again.
+    // begin-snippet: consoleMailbox
+    static async Task<int> WatchMailbox(string server, HttpClient http)
+    {
+        using var leaving = new CancelSource();
+        Console.CancelKeyPress += (_, pressed) =>
+        {
+            pressed.Cancel = true;
+            leaving.Cancel();
+        };
+
+        await using var client = ScryClient.ForHttp(http, "/api/query");
+        client.CommandActivity += _ => Console.WriteLine($"{DateTime.Now:T} {_.Command} {_.Id:D}: {_.Kind} {_.Receipt?.Error}");
+
+        try
+        {
+            await client.FollowMailboxAsync(leaving.Token);
+        }
+        catch (Exception exception)
+            when (exception is NotSupportedException or ScryPermissionException)
+        {
+            await Console.Error.WriteLineAsync($"{server} keeps this caller no mailbox: {exception.Message}");
+            await Console.Error.WriteLineAsync("Sample.NServiceBusServer keeps one, for a caller named with --as.");
+            return 1;
+        }
+
+        Console.WriteLine("Following the mailbox. Ctrl+C to stop.");
+        try
+        {
+            await Task.Delay(Timeout.Infinite, leaving.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // Ctrl+C.
+        }
+
+        return 0;
     }
     // end-snippet
 

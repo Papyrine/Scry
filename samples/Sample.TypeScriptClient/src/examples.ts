@@ -158,3 +158,17 @@ export async function hire(): Promise<void> {
   // end-snippet
   show(JSON.stringify(deletable));
 }
+
+export async function followMailbox(): Promise<void> {
+  // begin-snippet: typescriptMailbox
+  const commands = createCommands<Commands>(scry);
+  commands.onPendingChanged(() => {
+    for (const command of commands.pending) {
+      if (command.sentElsewhere) {
+        show(`${command.command} ${command.keys.join(", ")}: ${command.status}`);
+      }
+    }
+  });
+  await commands.followMailbox();
+  // end-snippet
+}

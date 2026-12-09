@@ -17,6 +17,7 @@ public partial class ScryPendingWork :
     int pendingSeen;
     CancelSource? ticking;
     ScryPendingWorkStore? work;
+    bool following;
 
     // What the store listed at its last change. Taken once per change rather than read from the store
     // as the markup draws, which would copy it for every read and could draw a count and rows that
@@ -47,6 +48,49 @@ public partial class ScryPendingWork :
     /// </summary>
     [Parameter]
     public string? StylesHref { get; set; } = ScryCommandStyles.DefaultHref;
+
+    /// <summary>
+    /// Whether the panel also lists what the caller's command mailbox holds: the commands sent from
+    /// another tab or machine, or from this page before it was reloaded, that are still pending or
+    /// whose outcome nobody has been told. Off unless set. Follows the mailbox of the client
+    /// registered by <c>AddScryClient</c>, as <see cref="ScryClient.FollowMailboxAsync"/> does.
+    /// </summary>
+    /// <remarks>
+    /// Where the server keeps no mailbox, or the caller has no name to keep one under, the panel lists
+    /// this client's own commands as it does without this.
+    /// </remarks>
+    [Parameter]
+    public bool Mailbox { get; set; }
+
+    // After the first render, so a page rendered ahead of time on a server opens no connection there.
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!Mailbox ||
+            following)
+        {
+            return;
+        }
+
+        following = true;
+        var client = Services.GetService<ScryClient>() ??
+                     throw new InvalidOperationException(
+                         "ScryPendingWork needs a ScryClient to follow the mailbox of: register the client with AddScryClient, or leave Mailbox off and call FollowMailboxAsync on the client yourself.");
+        _ = Follow(client);
+    }
+
+    // A server with no mailbox, or one that will not keep this caller one, leaves the panel as it is
+    // without one.
+    static async Task Follow(ScryClient client)
+    {
+        try
+        {
+            await client.FollowMailboxAsync();
+        }
+        catch
+        {
+            // Nothing to list from it.
+        }
+    }
 
     protected override void OnParametersSet()
     {

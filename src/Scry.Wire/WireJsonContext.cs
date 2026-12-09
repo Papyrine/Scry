@@ -23,5 +23,7 @@
 [JsonSerializable(typeof(CommandRequest))]
 [JsonSerializable(typeof(CommandReceipt))]
 [JsonSerializable(typeof(CommandCapabilities))]
+[JsonSerializable(typeof(CommandMailbox))]
+[JsonSerializable(typeof(CommandAcknowledgement))]
 sealed partial class WireJsonContext :
     JsonSerializerContext;

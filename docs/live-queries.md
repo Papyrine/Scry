@@ -155,7 +155,7 @@ static async Task WatchOrders(ScryQuery query)
     }
 }
 ```
-<sup><a href='/samples/Sample.ConsoleClient/Program.cs#L70-L103' title='Snippet source file'>snippet source</a> | <a href='#snippet-consoleLive' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.ConsoleClient/Program.cs#L86-L119' title='Snippet source file'>snippet source</a> | <a href='#snippet-consoleLive' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 

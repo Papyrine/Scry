@@ -54,6 +54,56 @@ public class CommandHubTests
         await Assert.That((await outcome.Completion.WaitAsync(patience)).Status).IsEqualTo(ScryCommandStatus.Completed);
     }
 
+    // Two clients on one connection are two of the caller's clients, as two tabs are: what one sent is
+    // listed by the other from the mailbox, completed there, and acknowledged from there.
+    [Test]
+    public async Task TheMailboxIsFollowedOverTheHub()
+    {
+        var store = new ScryMemoryCommandStore();
+        await using var server = await Server.Start(
+            database,
+            _ =>
+            {
+                _.CommandSyncWindow = TimeSpan.Zero;
+                _.UseCommandMailbox(store, _ => _.Grace = TimeSpan.Zero);
+            },
+            user: "ann-hub");
+        var gate = server.Gate();
+        server.Client.CommandWait = TimeSpan.FromMilliseconds(100);
+        await using var other = ScrySignalRClient.Create(server.Connection);
+
+        var sent = await server.Client.SendCommandAsync(new RenameLedgerRequest {Id = 1, Name = "Cash"});
+        await other.FollowMailboxAsync().WaitAsync(patience);
+        var listed = other.PendingWork.Items.Single();
+        gate.SetResult();
+        var outcome = await listed.Completion.WaitAsync(patience);
+
+        var deadline = DateTime.UtcNow + patience;
+        while ((await store.Find(sent.Id, "ann-hub", Cancel.None))?.Acknowledged is null &&
+               DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(20);
+        }
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(sent.Status).IsEqualTo(ScryCommandStatus.Pending);
+            await Assert.That(listed.Id).IsEqualTo(sent.Id);
+            await Assert.That(listed.SentElsewhere).IsTrue();
+            await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Completed);
+            await Assert.That((await store.Find(sent.Id, "ann-hub", Cancel.None))!.Acknowledged).IsNotNull();
+        }
+    }
+
+    // A hub whose server keeps no mailbox says so, as the HTTP routes do by not being there.
+    [Test]
+    public async Task AHubWithNoMailboxRefusesOne()
+    {
+        await using var server = await Server.Start(database, user: "ann-hub-off");
+
+        await Assert.That(() => server.Client.FollowMailboxAsync()).ThrowsException();
+    }
+
     // The connection goes while the command is in flight. The command does not: the server finishes
     // it, and the client asks for it again by id once there is a connection to ask on.
     [Test]
