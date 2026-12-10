@@ -61,15 +61,16 @@ jobs:
           }
           $info
 
-      # The PostgreSQL command store's tests run against the runner's own PostgreSQL, which the image
-      # installs stopped and disabled, as user postgres with password root. On CI those tests fail
-      # rather than skip where ScryPostgres is not set, so a server that did not start fails here.
+      # The PostgreSQL command store's tests, and the HTTP mailbox tests' PostgreSQL runs, use the
+      # runner's own PostgreSQL, which the image installs stopped and disabled, as user postgres with
+      # password root. On CI those tests fail rather than skip where ScryPostgres is not set, so a
+      # server that did not start fails here.
       - name: Start PostgreSQL
         shell: pwsh
         run: |
           $service = Get-Service -Name 'postgresql*' | Select-Object -First 1
           if ($null -eq $service) {
-            throw "PostgreSQL is not on this image. Scry.Server.Commands.Tests needs it."
+            throw "PostgreSQL is not on this image. Scry.Server.Commands.Tests and IntegrationTests need it."
           }
           Set-Service -Name $service.Name -StartupType Manual
           Start-Service -Name $service.Name
