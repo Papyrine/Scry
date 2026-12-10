@@ -870,7 +870,7 @@ _.UseCommandMailbox();
 <sup><a href='/samples/Sample.WebServer/Program.cs#L121-L132' title='Snippet source file'>snippet source</a> | <a href='#snippet-sampleWebCommandMailbox' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A deployment of several nodes, or one that has to keep outcomes across a restart, needs a store they share. [Scry.Server.Commands.SqlServer](https://nuget.org/packages/Scry.Server.Commands.SqlServer/) keeps it in SQL Server, as `Sample.NServiceBusServer` does:
+A deployment of several nodes, or one that has to keep outcomes across a restart, needs a store they share. [Scry.Server.Commands.SqlServer](https://nuget.org/packages/Scry.Server.Commands.SqlServer/) keeps it in SQL Server, as `Sample.NServiceBusServer` does, and [Scry.Server.Commands.PostgreSql](https://nuget.org/packages/Scry.Server.Commands.PostgreSql/) keeps it in PostgreSQL ([The PostgreSQL store](#the-postgresql-store)):
 
 <!-- snippet: sampleCommandMailbox -->
 <a id='snippet-sampleCommandMailbox'></a>
@@ -908,12 +908,18 @@ The SQL Server store keeps one table, `[scry].[Commands]`, in the database its c
 | Setting | Default | Means |
 | --- | --- | --- |
 | `Schema` | `scry` | The schema the table is in. |
-| `CreateTables` | `true` | Whether the server creates the table when it starts, under an application lock, so two nodes starting at once do not collide. With it off, a migration runs `ScrySqlServerCommandStore.Script(schema)`, or calls `EnsureCreatedAsync`. |
+| `CreateTables` | `true` | Whether the server creates the table when it starts, under an application lock, so two nodes starting at once do not collide. With it off, a migration runs the statements in the store's `Script` property, or calls `EnsureCreatedAsync`. |
 | `CommandTimeout` | 15 seconds | How long one statement may take. |
 
 The store's connections never join an ambient transaction. So a command's row is written, and later finished, whatever becomes of a transaction the host has open around the request.
 
-A store of the host's own implements `IScryCommandStore`. `ScryMemoryCommandStore` is the reference for what each member does, and both stores pass one contract suite (`CommandStoreContract` in `Scry.Server.Commands.Tests`).
+#### The PostgreSQL store
+
+The PostgreSQL store keeps one table, `scry.commands`, in the database its connection string names, and needs PostgreSQL 13 or later. `UsePostgreSqlCommandMailbox(connectionString, store, configure)` takes the same three arguments as the SQL Server method, and the store the same three settings. With `CreateTables` on, the server creates the table under an advisory lock. A migration that runs the store's `Script` itself runs it in one transaction, because the lock lasts until the transaction ends. Its connections never join an ambient transaction either.
+
+Other nodes hear of a change once every transaction that started writing before it has ended. PostgreSQL numbers transactions across the whole server, so this counts transactions in every database on it, not only in the store's. A writing transaction left open for a long time anywhere on the server delays what the other nodes hear of a command, and loses nothing. The SQL Server store waits the same way, but only for transactions in its own database that wrote a `rowversion` column.
+
+A store of the host's own implements `IScryCommandStore`. `ScryMemoryCommandStore` is the reference for what each member does, and the SQL Server and PostgreSQL stores pass the same contract suite (`CommandStoreContract` in `Scry.Server.Commands.Tests`). A store hands every time back exactly as it was given, to the microsecond. Each call that changes entries gives them a version greater than any before, and the entries one call changes may share it. A page of `ChangesSince` that would stop among entries sharing a version runs on to the last of them.
 
 ### What is kept
 

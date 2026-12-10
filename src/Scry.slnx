@@ -25,6 +25,7 @@
   <Project Path="Scry.Server.Disclosure.SqlServer/Scry.Server.Disclosure.SqlServer.csproj" />
   <Project Path="Scry.Server.Disclosure.Explorer/Scry.Server.Disclosure.Explorer.csproj" />
   <Project Path="Scry.Server.Commands.SqlServer/Scry.Server.Commands.SqlServer.csproj" />
+  <Project Path="Scry.Server.Commands.PostgreSql/Scry.Server.Commands.PostgreSql.csproj" />
     <Project Path="Scry.Server.Explorer/Scry.Server.Explorer.csproj" />
   <Project Path="Scry.Explorer.Core/Scry.Explorer.Core.csproj" />
   <Project Path="Scry.SourceGenerator/Scry.SourceGenerator.csproj" />

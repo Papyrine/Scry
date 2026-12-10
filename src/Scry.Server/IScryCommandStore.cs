@@ -20,9 +20,13 @@ namespace Scry;
 /// its own data, and for no longer than <see cref="Expire"/> says.
 /// </para>
 /// <para>
-/// Every change to an entry — accepted, marked, finished, acknowledged — gives it a
-/// <see cref="ScryStoredCommand.Version"/> greater than any the store has given before, which is what
-/// <see cref="ChangesSince"/> reads by.
+/// Every call that changes entries — accepting, marking, finishing, acknowledging — gives the entries
+/// it changes a <see cref="ScryStoredCommand.Version"/> greater than any the store has given before,
+/// which is what <see cref="ChangesSince"/> reads by. The entries one call changes may share a version.
+/// </para>
+/// <para>
+/// The times a server hands a store are whole microseconds, and a store hands each back exactly as it
+/// was given: a server tells the entry it wrote from another by its <see cref="ScryStoredCommand.Accepted"/>.
 /// </para>
 /// </remarks>
 public interface IScryCommandStore
@@ -63,9 +67,16 @@ public interface IScryCommandStore
     /// version to start from: whatever changes after the call is seen by the next one.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Never skips a change. A store whose versions can become visible out of order — a database, where
     /// a transaction that took a lower version may commit later — answers only up to the point below
     /// which nothing is still to come, and hands back that point as the version to ask from next.
+    /// </para>
+    /// <para>
+    /// Entries that share a version are answered together: a store whose page would stop among them
+    /// answers past <paramref name="limit"/> to the last of them, since the next call asks from after
+    /// that version.
+    /// </para>
     /// </remarks>
     ValueTask<ScryCommandChanges> ChangesSince(long? version, int limit, Cancel cancel);
 

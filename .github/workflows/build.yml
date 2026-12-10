@@ -61,6 +61,24 @@ jobs:
           }
           $info
 
+      # The PostgreSQL command store's tests run against the runner's own PostgreSQL, which the image
+      # installs stopped and disabled, as user postgres with password root. On CI those tests fail
+      # rather than skip where ScryPostgres is not set, so a server that did not start fails here.
+      - name: Start PostgreSQL
+        shell: pwsh
+        run: |
+          $service = Get-Service -Name 'postgresql*' | Select-Object -First 1
+          if ($null -eq $service) {
+            throw "PostgreSQL is not on this image. Scry.Server.Commands.Tests needs it."
+          }
+          Set-Service -Name $service.Name -StartupType Manual
+          Start-Service -Name $service.Name
+          & (Join-Path $env:PGBIN pg_isready.exe) -h localhost -t 60
+          if ($LASTEXITCODE -ne 0) {
+            throw "$($service.Name) did not start accepting connections."
+          }
+          "ScryPostgres=Host=localhost;Username=postgres;Password=root" >> $env:GITHUB_ENV
+
       - name: Cache Playwright browsers
         uses: actions/cache@v6
         with:

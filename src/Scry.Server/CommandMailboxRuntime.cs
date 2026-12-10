@@ -34,7 +34,17 @@ sealed class CommandMailboxRuntime(ScryCommandMailboxOptions settings)
 
     public ScryCommandMailboxOptions Settings => settings;
 
-    public DateTimeOffset Now => settings.Clock.GetUtcNow();
+    // Whole microseconds, the finest time a store is asked to keep, since PostgreSQL keeps no finer:
+    // an entry read back then carries the very time it was written with, which is how TakeBack tells
+    // the entry it offered from the same id sent again.
+    public DateTimeOffset Now
+    {
+        get
+        {
+            var now = settings.Clock.GetUtcNow();
+            return now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond));
+        }
+    }
 
     /// <summary>
     /// What the processor does about a change the loop found: lands a command in flight here that
@@ -219,7 +229,8 @@ sealed class CommandMailboxRuntime(ScryCommandMailboxOptions settings)
                     await Deliver(change);
                 }
 
-                if (changes.Changes.Count == page)
+                // A store may answer past the page to finish the version it stopped in.
+                if (changes.Changes.Count >= page)
                 {
                     continue;
                 }

@@ -500,6 +500,33 @@ public class CommandMailboxTests
         }
     }
 
+    // The same, on a store that keeps times to the microsecond and no finer, as PostgreSQL does, with
+    // a clock that reads half a microsecond past one. The server hands the store whole microseconds,
+    // so the entry it reads back is the one it offered, and is taken back.
+    [Test]
+    public async Task ACommandIsTakenBackFromAStoreThatKeepsMicroseconds()
+    {
+        var kept = new ScryMemoryCommandStore();
+        var store = new Faulty(new Microseconds(kept));
+        var clock = new TestClock();
+        clock.Advance(TimeSpan.FromTicks(5));
+        await using var node = await Node("MailboxTakenBackMicroseconds", store, _ => _.Clock = clock);
+        var id = Guid.NewGuid();
+
+        store.AcceptLosesItsAnswer = true;
+        await Assert.ThrowsAsync<IOException>(() => node.Send("RenameShift", rename, "ann", id));
+        store.AcceptLosesItsAnswer = false;
+        await node.Processor.SweepMailbox(node.Services);
+        // Bounded: a command not taken back is still in flight, and asking for it would wait on.
+        var asked = await Receipts(node.Processor.Receipt(id, node.Services, "ann", Cancel.None)).WaitAsync(patience);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(asked.Single().Error).IsEqualTo("The command was not accepted.");
+            await Assert.That((await node.Processor.ReadMailbox(node.Services, "ann")).Entries).IsEmpty();
+        }
+    }
+
     // A report of how a command ended is written to the store and the answer lost, so whatever
     // brought it brings it again: the second time it is still the one that finished the command.
     [Test]
@@ -633,6 +660,43 @@ public class CommandMailboxTests
 
         public void Advance(TimeSpan by) =>
             now += by;
+    }
+
+    // A store that keeps times to the microsecond and no finer, as PostgreSQL does.
+    sealed class Microseconds(IScryCommandStore inner) :
+        IScryCommandStore
+    {
+        public ValueTask<bool> Accept(ScryStoredCommand command, Cancel cancel) =>
+            inner.Accept(
+                command with
+                {
+                    Accepted = Cut(command.Accepted)
+                },
+                cancel);
+
+        public ValueTask<bool> MarkPending(Guid id, Cancel cancel) =>
+            inner.MarkPending(id, cancel);
+
+        public ValueTask<ScryStoredCommand?> Finish(Guid id, ReadOnlyMemory<byte> outcome, DateTimeOffset at, Cancel cancel) =>
+            inner.Finish(id, outcome, Cut(at), cancel);
+
+        public ValueTask<ScryStoredCommand?> Find(Guid id, string caller, Cancel cancel) =>
+            inner.Find(id, caller, cancel);
+
+        public ValueTask<IReadOnlyList<ScryStoredCommand>> Waiting(string caller, int limit, Cancel cancel) =>
+            inner.Waiting(caller, limit, cancel);
+
+        public ValueTask<ScryCommandChanges> ChangesSince(long? version, int limit, Cancel cancel) =>
+            inner.ChangesSince(version, limit, cancel);
+
+        public ValueTask<int> Acknowledge(string caller, IReadOnlyList<Guid> ids, DateTimeOffset at, Cancel cancel) =>
+            inner.Acknowledge(caller, ids, Cut(at), cancel);
+
+        public ValueTask<ScryCommandExpired> Expire(ScryCommandExpiry expiry, Cancel cancel) =>
+            inner.Expire(expiry, cancel);
+
+        static DateTimeOffset Cut(DateTimeOffset at) =>
+            at.AddTicks(-(at.Ticks % TimeSpan.TicksPerMicrosecond));
     }
 
     // A store that can be made to refuse a read of one command, or the writing of an outcome.
