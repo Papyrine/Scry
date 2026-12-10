@@ -10,9 +10,9 @@
        frameworks: it would move these to 11.0.0 and fail the restore. NuGet audit still reports one
        that falls behind a security fix, and that is the time to bump it. -->
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
-    <PackageVersion Include="Microsoft.AspNetCore.Components.Web" Version="10.0.15" Pinned="true" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.15" Pinned="true" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.15" Pinned="true" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.Web" Version="10.0.16" Pinned="true" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" Pinned="true" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.16" Pinned="true" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' != 'net10.0'">
     <PackageVersion Include="Microsoft.AspNetCore.Components.Web" Version="11.0.1" />
