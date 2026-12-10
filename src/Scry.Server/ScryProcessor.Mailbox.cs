@@ -328,13 +328,15 @@ public sealed partial class ScryProcessor
     }
 
     // What the mailbox's loop found changed in the store, on any node.
-    async ValueTask Landed(ScryCommandChange change)
+    ValueTask Landed(ScryCommandChange change)
     {
         if (change.State is ScryStoredCommandState.Finished or ScryStoredCommandState.Acknowledged &&
             tracker.Held(change.Id) is {Kept: true} held)
         {
-            await Land(held, services: null, Cancel.None);
+            return Land(held, services: null, Cancel.None);
         }
+
+        return ValueTask.CompletedTask;
     }
 
     // Keeps an accepted command in the mailbox before it goes anywhere, or refuses it: a command whose

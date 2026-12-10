@@ -568,11 +568,14 @@ public sealed partial class ScryClient :
     // only before accepting it. A coded refusal, a denial, a stale client, or a server that serves no
     // commands; a failure the server could not name, or one from something in the way, says nothing.
     static bool WasRefused(Exception exception) =>
-        exception is ScryPermissionException or ScryStaleClientException or NotSupportedException ||
-        exception is ScryRequestException
-        {
-            Code: not (ScryErrorCode.ExecutionFailed or ScryErrorCode.Unknown)
-        };
+        exception is
+            ScryPermissionException or
+            ScryStaleClientException or
+            NotSupportedException or
+            ScryRequestException
+            {
+                Code: not (ScryErrorCode.ExecutionFailed or ScryErrorCode.Unknown)
+            };
 
     ScryPendingCommand List(
         CommandRequest request,
