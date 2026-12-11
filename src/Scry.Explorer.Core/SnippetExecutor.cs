@@ -68,7 +68,7 @@ public sealed class SnippetExecutor
         ScryIntrospection introspection,
         IReadOnlyList<MetadataReference> scryReferences) =>
         new(
-            [.. Net100.References.All, .. scryReferences],
+            [.. Net110.References.All, .. scryReferences],
             ModelSynthesizer.Synthesize(introspection, executable: true));
 
     public QueryRequest Translate(string snippet)
