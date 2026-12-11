@@ -599,6 +599,7 @@ public class WireSerializationTests
     [Test]
     public async Task LiveEndRoundTrips()
     {
+        // language=json
         var bytes = ScryJson.SerializeToUtf8(
             new ScryLiveEnd(true)
             {
@@ -619,6 +620,7 @@ public class WireSerializationTests
     [Test]
     public async Task ALiveEndWithoutAReasonReadsBack()
     {
+        // language=json
         var bytes = ScryJson.SerializeToUtf8(new ScryLiveEnd(false));
 
         await Assert.That(Encoding.UTF8.GetString(bytes)).IsEqualTo("""{"reconnect":false}""");
@@ -640,6 +642,7 @@ public class WireSerializationTests
             Code = ScryErrorCode.SubscriptionLimit
         };
 
+        // language=json
         var bytes = ScryJson.SerializeToUtf8(error);
 
         using (Assert.Multiple())

@@ -425,7 +425,7 @@ public sealed class ScryPostgreSqlCommandStore :
                 TypedValue = at.ToUniversalTime()
             });
 
-    static void Bytes(NpgsqlCommand command, string name, ReadOnlyMemory<byte> bytes) =>
+    static void Bytes(NpgsqlCommand command, string name, [Any] ReadOnlyMemory<byte> bytes) =>
         command.Parameters.Add(
             new NpgsqlParameter<ReadOnlyMemory<byte>>(name, NpgsqlDbType.Bytea)
             {

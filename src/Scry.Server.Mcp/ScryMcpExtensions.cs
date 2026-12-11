@@ -30,7 +30,7 @@ public static class ScryMcpExtensions
     /// Runs the same startup checks <c>MapScry</c> does. Authorization goes on what this returns, and
     /// applies to every tool; a row policy then narrows what that caller sees, as it does over HTTP.
     /// </remarks>
-    public static IEndpointConventionBuilder MapScryMcp(this IEndpointRouteBuilder endpoints, string pattern)
+    public static IEndpointConventionBuilder MapScryMcp(this IEndpointRouteBuilder endpoints, [Syntax("Route")] string pattern)
     {
         var services = endpoints.ServiceProvider;
         var options = services.GetRequiredService<ScryOptions>();

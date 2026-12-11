@@ -391,6 +391,6 @@ public class BatchTests
             WriteIndented = true
         };
 
-    static string Pretty([StringSyntax(StringSyntaxAttribute.Json)] string json) =>
-        JsonSerializer.Serialize(JsonSerializer.Deserialize<JsonElement>(json), indented);
+    static string Pretty([Json] string text) =>
+        JsonSerializer.Serialize(JsonSerializer.Deserialize<JsonElement>(text), indented);
 }

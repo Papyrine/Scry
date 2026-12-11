@@ -6,7 +6,7 @@
 /// </summary>
 public class ExplorerPageTests
 {
-    static ExplorerPage Build(string html, string route = "/scry", string? queryEndpoint = null)
+    static ExplorerPage Build(string html, string route = "/scry", [Uri] string? queryEndpoint = null)
     {
         var options = new ScryExplorerOptions();
         if (queryEndpoint is not null)
@@ -100,7 +100,7 @@ public class ExplorerPageTests
     [Test]
     [Arguments("/query", DisplayName = "a relative endpoint is the origin's own")]
     [Arguments("ftp://api.example.com/query", DisplayName = "a scheme the page cannot fetch over")]
-    public async Task ConnectSrcIsTheOriginAloneFor(string queryEndpoint)
+    public async Task ConnectSrcIsTheOriginAloneFor([Uri] string queryEndpoint)
     {
         var page = Build("<p></p>", queryEndpoint: queryEndpoint);
 
@@ -233,6 +233,6 @@ public class ExplorerPageTests
     [Arguments("https://api.example.com/query", "/app", "https://api.example.com/query")]
     [Arguments("//api.example.com/query", "/app", "//api.example.com/query")]
     [Arguments("api/query", "/app", "api/query")]
-    public async Task TheQueryEndpointIsWrittenUnderThePrefix(string endpoint, string? pathBase, string expected) =>
+    public async Task TheQueryEndpointIsWrittenUnderThePrefix([Uri] string endpoint, string? pathBase, string expected) =>
         await Assert.That(ScryExplorerExtensions.QueryEndpointUnder(endpoint, pathBase)).IsEqualTo(expected);
 }

@@ -28,6 +28,7 @@ public partial class RowView
     string? shown;
     DisclosureLink link = DisclosureLink.Home;
     List<RowLine> rows = [];
+    [Json]
     string? readAs;
     PageMark? next;
     string? failure;

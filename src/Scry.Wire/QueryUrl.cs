@@ -93,16 +93,16 @@ public static class QueryUrl
             throw new ScryWireException($"The '{Parameter}' query parameter is required.");
         }
 
-        byte[] utf8;
+        byte[] utf8Json;
         try
         {
-            utf8 = Base64Url.DecodeFromChars(encoded);
+            utf8Json = Base64Url.DecodeFromChars(encoded);
         }
         catch (FormatException exception)
         {
             throw new ScryWireException($"The '{Parameter}' query parameter is not valid base64url.", exception);
         }
 
-        return ScryJson.DeserializeRequest(utf8);
+        return ScryJson.DeserializeRequest(utf8Json);
     }
 }

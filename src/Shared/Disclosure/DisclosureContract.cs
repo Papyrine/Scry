@@ -37,7 +37,7 @@ sealed record RowQuestion(string Source, string Key, DateTimeOffset? From = null
 /// <param name="Key">The key the question was read as: what the record holds a row by.</param>
 /// <param name="Rows">Each time the row left, newest first.</param>
 /// <param name="Next">Where to ask on from, or null where this was the last of them.</param>
-sealed record RowAnswer(string Key, IReadOnlyList<RowLine> Rows, PageMark? Next);
+sealed record RowAnswer([Json] string Key, IReadOnlyList<RowLine> Rows, PageMark? Next);
 
 /// <summary>One time a row left the server, or one time a reviewer was since shown the event it left in.</summary>
 /// <param name="Event">The event that released it.</param>
@@ -112,7 +112,7 @@ sealed record EventAnswer(
 /// </remarks>
 sealed record UnitLine(int Ordinal, string Address, string Kind, int Length, string State, bool Released, string? Text, IReadOnlyList<EntityLine> Rows);
 
-sealed record EntityLine(string Source, string Key, string Via);
+sealed record EntityLine(string Source, [Json] string Key, string Via);
 
 /// <summary>How the store stands, and what has lately been done to it and asked of it.</summary>
 /// <remarks>
@@ -156,7 +156,7 @@ sealed record RetentionLine(TimeSpan? RollAfter, long? RollAtBytes, int? Keep, T
 
 sealed record CheckLine(DateTimeOffset At, long Records, bool Intact, long? BrokenAt);
 
-sealed record ErasureLine(DateTimeOffset At, string? By, string Source, string Key, int Units);
+sealed record ErasureLine(DateTimeOffset At, string? By, string Source, [Json] string Key, int Units);
 
 sealed record VerifyQuestion(long? From = null, int Count = 10_000);
 

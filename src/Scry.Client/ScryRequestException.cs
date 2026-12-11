@@ -19,5 +19,6 @@ public sealed class ScryRequestException(HttpStatusCode statusCode, ScryErrorCod
     /// </summary>
     public ScryErrorCode Code { get; } = code;
 
+    [Syntax(Syntax.Any)]
     public string Body { get; } = body;
 }

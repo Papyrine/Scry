@@ -10,6 +10,7 @@ static class SidecarJson
     /// Re-serializes JSON with indentation for display. Anything that does not parse — a proxy's
     /// HTML error page, say — is shown as it arrived rather than hidden behind a failure.
     /// </summary>
+    [return: Json]
     public static string Prettify(string json)
     {
         try
@@ -23,6 +24,7 @@ static class SidecarJson
         }
     }
 
+    [return: Json]
     public static string Prettify(ReadOnlySpan<byte> utf8)
     {
         try

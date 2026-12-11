@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 /// <summary>
 /// A row's key as somebody types it, read into the values the record holds a row by.
 /// </summary>
@@ -38,7 +36,7 @@ static class DisclosureKeys
             .Intersect(again.Select(ScryDisclosureEntity.KeyOf))
             .Any();
 
-    static bool TryValues(string? text, [NotNullWhen(true)] out IReadOnlyList<object?>? values)
+    static bool TryValues([Any] string? text, [NotNullWhen(true)] out IReadOnlyList<object?>? values)
     {
         values = null;
         if (string.IsNullOrWhiteSpace(text))

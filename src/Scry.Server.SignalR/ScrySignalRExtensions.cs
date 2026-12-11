@@ -31,11 +31,11 @@ public static class ScrySignalRExtensions
         /// ending at the same moment.
         /// </para>
         /// </remarks>
-        public HubEndpointConventionBuilder MapScryHub(string pattern) =>
+        public HubEndpointConventionBuilder MapScryHub([Syntax("Route")] string pattern) =>
             endpoints.MapScryHub<ScryHub>(pattern);
 
         /// <summary>The same, for a hub derived from <see cref="ScryHub"/>.</summary>
-        public HubEndpointConventionBuilder MapScryHub<THub>(string pattern)
+        public HubEndpointConventionBuilder MapScryHub<THub>([Syntax("Route")] string pattern)
             where THub : ScryHub
         {
             endpoints.ServiceProvider

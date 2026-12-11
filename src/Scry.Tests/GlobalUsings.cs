@@ -21,3 +21,6 @@ global using Microsoft.AspNetCore.Http;
 global using Microsoft.AspNetCore.TestHost;
 global using Microsoft.Extensions.Logging;
 global using TUnit.Assertions.Enums;
+// [Json] is StringSyntaxAttributeAnalyzer's shortcut attribute. Without the alias it is ambiguous with
+// System.Text.Json.Serialization's JsonAttribute, imported above.
+global using JsonAttribute = StringSyntaxAttributeAnalyzer.JsonAttribute;

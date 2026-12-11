@@ -11,7 +11,7 @@
 /// <param name="Keys">The target's key values as a JSON array, each written as a response writes it. Null where it has no target.</param>
 /// <param name="DisclosureKey">The target's key as the disclosure audit records keys, where the audit is on.</param>
 /// <param name="Carried">Whether a dispatcher carried it, rather than its being handled in the request that sent it.</param>
-sealed record CommandDetail(CommandRequest Request, string? Target, string? Keys, string? DisclosureKey, bool Carried)
+sealed record CommandDetail(CommandRequest Request, string? Target, [Json] string? Keys, [Json] string? DisclosureKey, bool Carried)
 {
     public string Command => Request.Command;
 }
@@ -32,6 +32,7 @@ static class StoredCommands
     // guess at it: the entry is then answered as one this server does not hold.
     const int format = 1;
 
+    [return: Json]
     public static byte[] Write(CommandDetail detail)
     {
         using var buffer = new PooledBufferWriter();
@@ -64,7 +65,7 @@ static class StoredCommands
         return buffer.WrittenMemory.ToArray();
     }
 
-    public static CommandDetail ReadDetail(ReadOnlyMemory<byte> bytes)
+    public static CommandDetail ReadDetail([Json] ReadOnlyMemory<byte> bytes)
     {
         using var document = JsonDocument.Parse(bytes);
         var root = Known(document);
@@ -126,7 +127,7 @@ static class StoredCommands
         return buffer.WrittenMemory.ToArray();
     }
 
-    public static CommandOutcome ReadOutcome(ReadOnlyMemory<byte> bytes)
+    public static CommandOutcome ReadOutcome([Json] ReadOnlyMemory<byte> bytes)
     {
         using var document = JsonDocument.Parse(bytes);
         var root = Known(document);
@@ -150,7 +151,7 @@ static class StoredCommands
     }
 
     /// <summary>A kept command's key values as the wire carries them, or null where it has no target.</summary>
-    public static IReadOnlyList<JsonElement>? Keys(string? keys)
+    public static IReadOnlyList<JsonElement>? Keys([Json] string? keys)
     {
         if (keys is null)
         {
@@ -172,9 +173,11 @@ static class StoredCommands
         return root;
     }
 
+    [return: Json]
     static byte[] Raw(JsonElement element) =>
         Encoding.UTF8.GetBytes(element.GetRawText());
 
+    [ReturnSyntax(Syntax.Any)]
     static string? Text(JsonElement owner, ReadOnlySpan<byte> name)
     {
         if (owner.TryGetProperty(name, out var value))
@@ -185,6 +188,7 @@ static class StoredCommands
         return null;
     }
 
+    [return: Json]
     static string? RawText(JsonElement owner, ReadOnlySpan<byte> name)
     {
         if (owner.TryGetProperty(name, out var value))

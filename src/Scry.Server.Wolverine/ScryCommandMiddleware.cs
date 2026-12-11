@@ -38,11 +38,11 @@ public static class ScryCommandMiddleware
             .AsTask();
     }
 
-    internal static void SetResult(Envelope envelope, string json, string? rows = null) =>
+    internal static void SetResult(Envelope envelope, string json, [Json] string? rows = null) =>
         results.AddOrUpdate(envelope, new(json, rows));
 
     // What a handler answered with, and the rows it said the answer was made from.
-    sealed record Answer(string Json, string? Rows);
+    sealed record Answer(string Json, [Json] string? Rows);
 
     internal static async ValueTask Failed(IWolverineRuntime runtime, IEnvelopeLifecycle lifecycle, Exception exception)
     {
@@ -69,7 +69,7 @@ public static class ScryCommandMiddleware
         await lifecycle.FlushOutgoingMessagesAsync();
     }
 
-    static bool TryRead([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Envelope? envelope, out Guid id)
+    static bool TryRead([NotNullWhen(true)] Envelope? envelope, out Guid id)
     {
         id = default;
         return envelope is not null &&

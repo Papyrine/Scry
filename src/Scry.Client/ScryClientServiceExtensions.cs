@@ -21,7 +21,7 @@ public static class ScryClientServiceExtensions
         /// <see cref="HttpClient"/> has no handler pipeline, so a WebAssembly app that adds a handler — the
         /// debug sidecar's, or the 304 cache's — uses the named overload too.
         /// </remarks>
-        public IServiceCollection AddScryClient(string endpoint)
+        public IServiceCollection AddScryClient([Syntax(Syntax.Uri)] string endpoint)
         {
             services.AddScoped(_ => Labelled(_, ScryClient.ForHttp(_.GetRequiredService<HttpClient>(), endpoint)));
             return AddClientStores(services);
@@ -46,7 +46,7 @@ public static class ScryClientServiceExtensions
         /// transient. Its <see cref="ScryClient.PendingWork"/> is registered beside it, at the same lifetime.
         /// </para>
         /// </remarks>
-        public IServiceCollection AddScryClient(string endpoint,
+        public IServiceCollection AddScryClient([Syntax(Syntax.Uri)] string endpoint,
             Func<IServiceProvider, HttpClient> httpClient)
         {
             services.AddScoped(_ => Labelled(_, ScryClient.ForHttp(httpClient(_), endpoint)));

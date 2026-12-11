@@ -312,6 +312,7 @@ public sealed class ScrySidecarStore(ScrySidecarOptions options)
         }
     }
 
+    [return: Json]
     string? Kept(QueryResponse answer)
     {
         try

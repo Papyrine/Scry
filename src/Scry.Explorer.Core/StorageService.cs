@@ -54,6 +54,8 @@ public sealed class StorageService(IStorageBackend backend, string ns = "scry")
     string FullKey(string key) =>
         Prefix + key;
 
+    // Whatever was stored under the key: JSON for some keys, a plain value for others.
+    [ReturnSyntax(Syntax.Any)]
     public string? Get(string key)
     {
         var value = backend.Get(FullKey(key));
@@ -77,7 +79,7 @@ public sealed class StorageService(IStorageBackend backend, string ns = "scry")
     /// Stores the value. An empty value removes the key. False means the quota was exceeded or storage
     /// refused the write — which a debug convenience reports rather than throws.
     /// </summary>
-    public bool Set(string key, string value)
+    public bool Set(string key, [Syntax(Syntax.Any)] string value)
     {
         if (value.Length == 0)
         {

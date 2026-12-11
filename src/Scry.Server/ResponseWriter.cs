@@ -286,7 +286,7 @@ static class ResponseWriter
     /// entry's <c>response</c> is — so it is inserted as it stands rather than parsed back into a
     /// document to be written out again.
     /// </summary>
-    public static void WriteEntry(Utf8JsonWriter json, ReadOnlySpan<byte> written)
+    public static void WriteEntry(Utf8JsonWriter json, [Json] ReadOnlySpan<byte> written)
     {
         json.WriteStartObject();
         json.WritePropertyName(response);

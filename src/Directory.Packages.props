@@ -94,4 +94,7 @@
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
     <PackageVersion Include="DiffEngine" Version="21.2.2" />
   </ItemGroup>
+  <ItemGroup>
+    <GlobalPackageReference Include="StringSyntaxAttributeAnalyzer" Version="1.6.0" />
+  </ItemGroup>
 </Project>

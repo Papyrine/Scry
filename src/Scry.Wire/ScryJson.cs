@@ -196,7 +196,7 @@ public static class ScryJson
     /// holding the line's bytes has no reason to build a document out of them first, only for the row
     /// to be written back out and re-read.
     /// </summary>
-    public static T? DeserializeRow<T>(ReadOnlySpan<byte> row, IReadOnlyList<EnumAlias>? aliases, IReadOnlyList<byte[]>? parts = null)
+    public static T? DeserializeRow<T>([Syntax(Syntax.Json)] ReadOnlySpan<byte> row, IReadOnlyList<EnumAlias>? aliases, IReadOnlyList<byte[]>? parts = null)
     {
         EnumAliasScope.Current = aliases ?? [];
         BinaryPartScope.Current = parts;
@@ -211,18 +211,23 @@ public static class ScryJson
         }
     }
 
+    [ReturnSyntax(Syntax.Json)]
     public static string Serialize(QueryRequest request) =>
         JsonSerializer.Serialize(request, requestInfo);
 
+    [ReturnSyntax(Syntax.Json)]
     public static string Serialize(QueryResponse response) =>
         JsonSerializer.Serialize(response, responseInfo);
 
+    [ReturnSyntax(Syntax.Json)]
     public static string Serialize(AttachmentRequest request) =>
         JsonSerializer.Serialize(request, attachmentRequestInfo);
 
+    [ReturnSyntax(Syntax.Json)]
     public static string Serialize(ScryIntrospection introspection) =>
         JsonSerializer.Serialize(introspection, introspectionInfo);
 
+    [ReturnSyntax(Syntax.Json)]
     public static string Serialize(QueryBatchRequest request) =>
         JsonSerializer.Serialize(request, batchRequestInfo);
 
@@ -230,21 +235,27 @@ public static class ScryJson
     // transcode to UTF-16 only for the transport to transcode straight back. These skip both passes and
     // the string that existed to be discarded — and hand the caller the exact bytes that go on the wire,
     // which is what a caller fingerprinting a request wants to hash.
+    [ReturnSyntax(Syntax.Json)]
     public static byte[] SerializeToUtf8(QueryRequest request) =>
         JsonSerializer.SerializeToUtf8Bytes(request, requestInfo);
 
+    [ReturnSyntax(Syntax.Json)]
     public static byte[] SerializeToUtf8(QueryResponse response) =>
         JsonSerializer.SerializeToUtf8Bytes(response, responseInfo);
 
+    [ReturnSyntax(Syntax.Json)]
     public static byte[] SerializeToUtf8(AttachmentRequest request) =>
         JsonSerializer.SerializeToUtf8Bytes(request, attachmentRequestInfo);
 
+    [ReturnSyntax(Syntax.Json)]
     public static byte[] SerializeToUtf8(QueryBatchRequest request) =>
         JsonSerializer.SerializeToUtf8Bytes(request, batchRequestInfo);
 
+    [ReturnSyntax(Syntax.Json)]
     public static byte[] SerializeToUtf8(QueryBatchResponse response) =>
         JsonSerializer.SerializeToUtf8Bytes(response, batchResponseInfo);
 
+    [ReturnSyntax(Syntax.Json)]
     public static string Serialize(QueryBatchResponse response) =>
         JsonSerializer.Serialize(response, batchResponseInfo);
 
@@ -258,10 +269,12 @@ public static class ScryJson
         JsonSerializer.Serialize(writer, response, responseInfo);
 
     /// <summary>Writes one line of a streamed result — an opening or closing marker.</summary>
+    [ReturnSyntax(Syntax.Json)]
     public static string Serialize(ScryStreamMarker marker) =>
         JsonSerializer.Serialize(marker, markerInfo);
 
     /// <summary>Writes the data of the event that closes a live query the server chose to end.</summary>
+    [ReturnSyntax(Syntax.Json)]
     public static byte[] SerializeToUtf8(ScryLiveEnd end) =>
         JsonSerializer.SerializeToUtf8Bytes(end, liveEndInfo);
 
@@ -269,62 +282,74 @@ public static class ScryJson
     /// Writes a failure as the bytes an endpoint answers with. What a transport that is not an HTTP
     /// status line has to say it with — the data of a live query's closing event, a reply over a hub.
     /// </summary>
+    [ReturnSyntax(Syntax.Json)]
     public static byte[] SerializeToUtf8(ScryError error) =>
         JsonSerializer.SerializeToUtf8Bytes(error, errorInfo);
 
     /// <inheritdoc cref="SerializeToUtf8(ScryError)"/>
+    [ReturnSyntax(Syntax.Json)]
     public static string Serialize(ScryError error) =>
         JsonSerializer.Serialize(error, errorInfo);
 
+    [ReturnSyntax(Syntax.Json)]
     public static string Serialize(CommandRequest request) =>
         JsonSerializer.Serialize(request, commandRequestInfo);
 
+    [ReturnSyntax(Syntax.Json)]
     public static byte[] SerializeToUtf8(CommandRequest request) =>
         JsonSerializer.SerializeToUtf8Bytes(request, commandRequestInfo);
 
+    [ReturnSyntax(Syntax.Json)]
     public static string Serialize(CommandReceipt receipt) =>
         JsonSerializer.Serialize(receipt, receiptInfo);
 
     /// <summary>Writes a receipt as the bytes an endpoint answers with, or the data of one event of a streamed answer.</summary>
+    [ReturnSyntax(Syntax.Json)]
     public static byte[] SerializeToUtf8(CommandReceipt receipt) =>
         JsonSerializer.SerializeToUtf8Bytes(receipt, receiptInfo);
 
+    [ReturnSyntax(Syntax.Json)]
     public static string Serialize(CommandCapabilities capabilities) =>
         JsonSerializer.Serialize(capabilities, capabilitiesInfo);
 
+    [ReturnSyntax(Syntax.Json)]
     public static byte[] SerializeToUtf8(CommandCapabilities capabilities) =>
         JsonSerializer.SerializeToUtf8Bytes(capabilities, capabilitiesInfo);
 
+    [ReturnSyntax(Syntax.Json)]
     public static string Serialize(CommandMailbox mailbox) =>
         JsonSerializer.Serialize(mailbox, mailboxInfo);
 
     /// <summary>Writes a mailbox document as the data of one event of a mailbox stream.</summary>
+    [ReturnSyntax(Syntax.Json)]
     public static byte[] SerializeToUtf8(CommandMailbox mailbox) =>
         JsonSerializer.SerializeToUtf8Bytes(mailbox, mailboxInfo);
 
+    [ReturnSyntax(Syntax.Json)]
     public static string Serialize(CommandAcknowledgement acknowledgement) =>
         JsonSerializer.Serialize(acknowledgement, acknowledgementInfo);
 
+    [ReturnSyntax(Syntax.Json)]
     public static byte[] SerializeToUtf8(CommandAcknowledgement acknowledgement) =>
         JsonSerializer.SerializeToUtf8Bytes(acknowledgement, acknowledgementInfo);
 
     /// <summary>Reads a mailbox document, refusing a newer version as a receipt does.</summary>
-    public static CommandMailbox DeserializeMailbox([StringSyntax(StringSyntaxAttribute.Json)] string json) =>
+    public static CommandMailbox DeserializeMailbox([Syntax(Syntax.Json)] string json) =>
         Versioned(Deserialize(json, mailboxInfo, "command mailbox"));
 
     /// <inheritdoc cref="DeserializeMailbox(string)"/>
-    public static CommandMailbox DeserializeMailbox(ReadOnlySpan<byte> utf8) =>
+    public static CommandMailbox DeserializeMailbox([Syntax(Syntax.Json)] ReadOnlySpan<byte> utf8) =>
         Versioned(Deserialize(utf8, mailboxInfo, "command mailbox"));
 
     /// <summary>
     /// Reads an acknowledgement. The version it carries is checked by the server, as a command's is:
     /// this only refuses what is not readable as the shape at all.
     /// </summary>
-    public static CommandAcknowledgement DeserializeAcknowledgement([StringSyntax(StringSyntaxAttribute.Json)] string json) =>
+    public static CommandAcknowledgement DeserializeAcknowledgement([Syntax(Syntax.Json)] string json) =>
         Deserialize(json, acknowledgementInfo, "command acknowledgement");
 
     /// <inheritdoc cref="DeserializeAcknowledgement(string)"/>
-    public static CommandAcknowledgement DeserializeAcknowledgement(ReadOnlySpan<byte> utf8) =>
+    public static CommandAcknowledgement DeserializeAcknowledgement([Syntax(Syntax.Json)] ReadOnlySpan<byte> utf8) =>
         Deserialize(utf8, acknowledgementInfo, "command acknowledgement");
 
     /// <summary>
@@ -332,58 +357,58 @@ public static class ScryJson
     /// payload is left as the JSON it arrived as: it is bound on the server, into the server's own
     /// command type, and nowhere else.
     /// </summary>
-    public static CommandRequest DeserializeCommandRequest([StringSyntax(StringSyntaxAttribute.Json)] string json) =>
+    public static CommandRequest DeserializeCommandRequest([Syntax(Syntax.Json)] string json) =>
         Deserialize(json, commandRequestInfo, "command request");
 
     /// <inheritdoc cref="DeserializeCommandRequest(string)"/>
-    public static CommandRequest DeserializeCommandRequest(ReadOnlySpan<byte> utf8) =>
+    public static CommandRequest DeserializeCommandRequest([Syntax(Syntax.Json)] ReadOnlySpan<byte> utf8) =>
         Deserialize(utf8, commandRequestInfo, "command request");
 
     /// <summary>
     /// Reads a receipt, refusing one stamped with a newer version than this client reads: its result
     /// would be in an encoding this client was not built against.
     /// </summary>
-    public static CommandReceipt DeserializeReceipt([StringSyntax(StringSyntaxAttribute.Json)] string json) =>
+    public static CommandReceipt DeserializeReceipt([Syntax(Syntax.Json)] string json) =>
         Versioned(Deserialize(json, receiptInfo, "command receipt"));
 
     /// <inheritdoc cref="DeserializeReceipt(string)"/>
-    public static CommandReceipt DeserializeReceipt(ReadOnlySpan<byte> utf8) =>
+    public static CommandReceipt DeserializeReceipt([Syntax(Syntax.Json)] ReadOnlySpan<byte> utf8) =>
         Versioned(Deserialize(utf8, receiptInfo, "command receipt"));
 
     /// <summary>Reads the commands a caller may send, refusing a newer version as a receipt does.</summary>
-    public static CommandCapabilities DeserializeCapabilities([StringSyntax(StringSyntaxAttribute.Json)] string json) =>
+    public static CommandCapabilities DeserializeCapabilities([Syntax(Syntax.Json)] string json) =>
         Versioned(Deserialize(json, capabilitiesInfo, "command capabilities"));
 
     /// <inheritdoc cref="DeserializeCapabilities(string)"/>
-    public static CommandCapabilities DeserializeCapabilities(ReadOnlySpan<byte> utf8) =>
+    public static CommandCapabilities DeserializeCapabilities([Syntax(Syntax.Json)] ReadOnlySpan<byte> utf8) =>
         Versioned(Deserialize(utf8, capabilitiesInfo, "command capabilities"));
 
-    public static QueryRequest DeserializeRequest([StringSyntax(StringSyntaxAttribute.Json)] string json) =>
+    public static QueryRequest DeserializeRequest([Syntax(Syntax.Json)] string json) =>
         Deserialize(json, requestInfo, "request");
 
-    public static QueryBatchRequest DeserializeBatchRequest([StringSyntax(StringSyntaxAttribute.Json)] string json) =>
+    public static QueryBatchRequest DeserializeBatchRequest([Syntax(Syntax.Json)] string json) =>
         Deserialize(json, batchRequestInfo, "batch request");
 
     /// <summary>
     /// Reads a request for an attachment's bytes. The version it carries is checked by the server as
     /// it is for a query: this only refuses what is not readable as the shape at all.
     /// </summary>
-    public static AttachmentRequest DeserializeAttachmentRequest([StringSyntax(StringSyntaxAttribute.Json)] string json) =>
+    public static AttachmentRequest DeserializeAttachmentRequest([Syntax(Syntax.Json)] string json) =>
         Deserialize(json, attachmentRequestInfo, "attachment request");
 
     // The mirror of SerializeToUtf8: a body arrives as UTF-8 and the reader wants UTF-8, so decoding it
     // to a string on the way in transcodes twice for nothing. These read the received bytes directly.
-    public static QueryRequest DeserializeRequest(ReadOnlySpan<byte> utf8) =>
+    public static QueryRequest DeserializeRequest([Syntax(Syntax.Json)] ReadOnlySpan<byte> utf8) =>
         Deserialize(utf8, requestInfo, "request");
 
-    public static QueryBatchRequest DeserializeBatchRequest(ReadOnlySpan<byte> utf8) =>
+    public static QueryBatchRequest DeserializeBatchRequest([Syntax(Syntax.Json)] ReadOnlySpan<byte> utf8) =>
         Deserialize(utf8, batchRequestInfo, "batch request");
 
-    public static AttachmentRequest DeserializeAttachmentRequest(ReadOnlySpan<byte> utf8) =>
+    public static AttachmentRequest DeserializeAttachmentRequest([Syntax(Syntax.Json)] ReadOnlySpan<byte> utf8) =>
         Deserialize(utf8, attachmentRequestInfo, "attachment request");
 
     /// <summary>Reads a server's introspection document.</summary>
-    public static ScryIntrospection DeserializeIntrospection([StringSyntax(StringSyntaxAttribute.Json)] string json) =>
+    public static ScryIntrospection DeserializeIntrospection([Syntax(Syntax.Json)] string json) =>
         Deserialize(json, introspectionInfo, "introspection");
 
     /// <summary>
@@ -392,7 +417,7 @@ public static class ScryJson
     /// name is read. What it is told apart from is not tokenised here: the caller reads that into a
     /// type of its own, and reading every property to learn that none is the marker parsed it twice.
     /// </summary>
-    public static bool IsMarker(ReadOnlySpan<byte> utf8)
+    public static bool IsMarker([Syntax(Syntax.Json)] ReadOnlySpan<byte> utf8)
     {
         var reader = new Utf8JsonReader(utf8);
         return reader.Read() &&
@@ -412,13 +437,13 @@ public static class ScryJson
             throw new ScryWireException("Stream marker deserialized to null."));
 
     /// <summary>Reads a marker from the UTF-8 line it arrived as.</summary>
-    public static ScryStreamMarker DeserializeMarker(ReadOnlySpan<byte> line) =>
+    public static ScryStreamMarker DeserializeMarker([Syntax(Syntax.Json)] ReadOnlySpan<byte> line) =>
         Versioned(
             JsonSerializer.Deserialize(line, markerInfo) ??
             throw new ScryWireException("Stream marker deserialized to null."));
 
     /// <summary>Reads the data of the event that closes a live query the server chose to end.</summary>
-    public static ScryLiveEnd DeserializeLiveEnd(ReadOnlySpan<byte> utf8) =>
+    public static ScryLiveEnd DeserializeLiveEnd([Syntax(Syntax.Json)] ReadOnlySpan<byte> utf8) =>
         Deserialize(utf8, liveEndInfo, "subscription end");
 
     // An opening marker carrying a newer wire version fails closed as a response does: the rows
@@ -444,7 +469,7 @@ public static class ScryJson
     /// proxy or other middleware is in the way — so an unreadable body is a "not one of ours" rather
     /// than a failure of its own.
     /// </summary>
-    public static ScryError? TryDeserializeError([StringSyntax(StringSyntaxAttribute.Json)] string json)
+    public static ScryError? TryDeserializeError([Syntax(Syntax.Json)] string json)
     {
         try
         {
@@ -457,7 +482,7 @@ public static class ScryJson
     }
 
     /// <summary>Reads a non-success response body from the UTF-8 it arrived as, or null when it is not one.</summary>
-    public static ScryError? TryDeserializeError(ReadOnlySpan<byte> utf8)
+    public static ScryError? TryDeserializeError([Syntax(Syntax.Json)] ReadOnlySpan<byte> utf8)
     {
         try
         {
@@ -469,14 +494,14 @@ public static class ScryJson
         }
     }
 
-    public static QueryBatchResponse DeserializeBatchResponse([StringSyntax(StringSyntaxAttribute.Json)] string json) =>
+    public static QueryBatchResponse DeserializeBatchResponse([Syntax(Syntax.Json)] string json) =>
         Versioned(Deserialize(json, batchResponseInfo, "batch response"));
 
     /// <summary>
     /// Reads a batch response from the UTF-8 it arrived as, keeping each entry's payload bytes for
     /// <see cref="DeserializePayload{T}"/> — see the single-response overload for what that saves.
     /// </summary>
-    public static QueryBatchResponse DeserializeBatchResponse(ReadOnlyMemory<byte> utf8)
+    public static QueryBatchResponse DeserializeBatchResponse([Syntax(Syntax.Json)] ReadOnlyMemory<byte> utf8)
     {
         var (response, ranges) = ReadEnvelope(utf8, batchResponseInfo, "batch response");
         Versioned(response);
@@ -513,7 +538,7 @@ public static class ScryJson
         return response with {Results = results};
     }
 
-    public static QueryResponse DeserializeResponse([StringSyntax(StringSyntaxAttribute.Json)] string json) =>
+    public static QueryResponse DeserializeResponse([Syntax(Syntax.Json)] string json) =>
         Versioned(Deserialize(json, responseInfo, "response"));
 
     /// <summary>
@@ -526,7 +551,7 @@ public static class ScryJson
     /// The memory is held by the returned response, so it must not be written to afterwards — the
     /// transports pass a buffer they have just read and do not reuse.
     /// </remarks>
-    public static QueryResponse DeserializeResponse(ReadOnlyMemory<byte> utf8)
+    public static QueryResponse DeserializeResponse([Syntax(Syntax.Json)] ReadOnlyMemory<byte> utf8)
     {
         var (response, ranges) = ReadEnvelope(utf8, responseInfo, "response");
         Versioned(response);
@@ -600,12 +625,13 @@ public static class ScryJson
     static ScryWireException Unsupported(int version) =>
         new($"Unsupported response wire version {version}; this client supports up to {WireFormat.Version}. The server is newer than the client.");
 
-    static ReadOnlyMemory<byte> Slice(ReadOnlyMemory<byte> utf8, (int Start, int End) range) =>
+    [return: Json]
+    static ReadOnlyMemory<byte> Slice([Json] ReadOnlyMemory<byte> utf8, (int Start, int End) range) =>
         utf8[range.Start..range.End];
 
     // Reads an envelope while stepping over the payloads inside it, returning where each one sat.
     static (T Value, List<(int Start, int End)> Ranges) ReadEnvelope<T>(
-        ReadOnlyMemory<byte> utf8,
+        [Json] ReadOnlyMemory<byte> utf8,
         JsonTypeInfo<T> info,
         string what)
     {
@@ -623,7 +649,7 @@ public static class ScryJson
         }
     }
 
-    static T Deserialize<T>([StringSyntax(StringSyntaxAttribute.Json)] string json, JsonTypeInfo<T> info, string what)
+    static T Deserialize<T>(string json, JsonTypeInfo<T> info, string what)
     {
         try
         {
@@ -639,11 +665,11 @@ public static class ScryJson
     // Duplicated rather than sharing a body with the string overload: a span cannot be captured, so the
     // two cannot funnel into one without buffering the very copy this exists to avoid. Only the read
     // itself is duplicated — what surrounds it is the two helpers below.
-    static T Deserialize<T>(ReadOnlySpan<byte> utf8, JsonTypeInfo<T> info, string what)
+    static T Deserialize<T>(ReadOnlySpan<byte> utf8Json, JsonTypeInfo<T> info, string what)
     {
         try
         {
-            return NotNull(JsonSerializer.Deserialize(utf8, info), what);
+            return NotNull(JsonSerializer.Deserialize(utf8Json, info), what);
         }
         catch (Exception exception)
             when (IsMalformed(exception))

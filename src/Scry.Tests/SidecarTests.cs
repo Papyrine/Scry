@@ -518,6 +518,7 @@ public class SidecarTests
                 return new(HttpStatusCode.OK) {Content = served};
             });
 
+        // language=json
         var body = """{"version":1,"root":"Person","member":"Photo","keys":[]}""";
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/query/attachment")
         {

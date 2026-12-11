@@ -1234,6 +1234,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         public ScryDisclosureField? Field { get; init; }
 
         /// <summary>The row's key as the disclosure audit records keys, where the row has one it can name.</summary>
+        [Json]
         public string? Key { get; init; }
 
         public ScryAttachmentResult Finish(object? row)

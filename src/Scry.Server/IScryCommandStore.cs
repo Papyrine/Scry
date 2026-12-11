@@ -98,7 +98,7 @@ public interface IScryCommandStore
 /// <param name="Caller">Who sent it, as <see cref="ScryOptions.Caller"/> said: whose mailbox it is in.</param>
 /// <param name="Accepted">When it was accepted.</param>
 /// <param name="Detail">What the server needs of the command to answer for it later. Opaque to a store.</param>
-public sealed record ScryStoredCommand(Guid Id, string Caller, DateTimeOffset Accepted, ReadOnlyMemory<byte> Detail)
+public sealed record ScryStoredCommand(Guid Id, string Caller, DateTimeOffset Accepted, [Syntax(Syntax.Json)] ReadOnlyMemory<byte> Detail)
 {
     /// <summary>Whether its sender was told it is pending. Set by <see cref="IScryCommandStore.MarkPending"/>.</summary>
     public bool Pending { get; init; }

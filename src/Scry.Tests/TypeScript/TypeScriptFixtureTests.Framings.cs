@@ -95,7 +95,7 @@ public partial class TypeScriptFixtureTests
         return app;
     }
 
-    static async Task<Exchange> Send(HttpClient http, string name, HttpMethod method, string path, string? body, params string[] more)
+    static async Task<Exchange> Send(HttpClient http, string name, HttpMethod method, [Uri] string path, [Json] string? body, params string[] more)
     {
         using var request = new HttpRequestMessage(method, path);
         if (body is not null)
@@ -121,8 +121,9 @@ public partial class TypeScriptFixtureTests
 
     // A live query never ends on its own, so only its first event is read, and the connection is then
     // dropped.
-    static async Task<Exchange> FirstEvent(HttpClient http, string name, string body)
+    static async Task<Exchange> FirstEvent(HttpClient http, string name, [Json] string body)
     {
+        // language=uri
         var path = $"/api/query/{ScryLive.Route}";
         using var cancel = new CancelSource(TimeSpan.FromSeconds(30));
         using var request = new HttpRequestMessage(HttpMethod.Post, path);
@@ -151,7 +152,7 @@ public partial class TypeScriptFixtureTests
     }
 
     // As the client sends a body.
-    static ByteArrayContent JsonBody(string body)
+    static ByteArrayContent JsonBody([Json] string body)
     {
         var content = new ByteArrayContent(Encoding.UTF8.GetBytes(body));
         content.Headers.ContentType = new("application/json")
@@ -189,14 +190,14 @@ public partial class TypeScriptFixtureTests
     sealed record Exchange(
         string Name,
         string Method,
-        string Path,
-        string? RequestBody,
+        [Uri] string Path,
+        [Json] string? RequestBody,
         int Status,
         IReadOnlyList<(string Name, string Value)> Headers,
         string? Body,
         string? BodyBase64)
     {
-        public static Exchange From(string name, HttpMethod method, string path, string? requestBody, HttpResponseMessage response, byte[] bytes, params string[] more)
+        public static Exchange From(string name, HttpMethod method, [Uri] string path, [Json] string? requestBody, HttpResponseMessage response, byte[] bytes, params string[] more)
         {
             var stamp = Header(response, WireFormat.SchemaStampHeader);
             var contentType = Header(response, "Content-Type");

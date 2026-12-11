@@ -543,7 +543,7 @@ public sealed partial class ScryClient
         return follower;
     }
 
-    async IAsyncEnumerable<CommandMailbox> GetMailboxAsync(HttpClient http, string endpoint, [EnumeratorCancellation] Cancel cancel)
+    async IAsyncEnumerable<CommandMailbox> GetMailboxAsync(HttpClient http, [Uri] string endpoint, [EnumeratorCancellation] Cancel cancel)
     {
         using var message = new HttpRequestMessage(HttpMethod.Get, endpoint);
         message.Headers.Accept.Add(new(ScryLive.ContentType));
@@ -552,6 +552,7 @@ public sealed partial class ScryClient
         RecordServerHeaders(response);
         if (!response.IsSuccessStatusCode)
         {
+            // language=json
             var error = await response.Content.ReadAsByteArrayAsync(cancel);
 
             // No such route, and no word from the endpoint: the server keeps no mailbox.
@@ -591,7 +592,7 @@ public sealed partial class ScryClient
         }
     }
 
-    async Task PostAcknowledgementAsync(HttpClient http, string endpoint, CommandAcknowledgement acknowledgement, Cancel cancel)
+    async Task PostAcknowledgementAsync(HttpClient http, [Uri] string endpoint, CommandAcknowledgement acknowledgement, Cancel cancel)
     {
         using var message = new HttpRequestMessage(HttpMethod.Post, endpoint);
         message.Content = JsonBody(ScryJson.SerializeToUtf8(acknowledgement));
@@ -603,6 +604,7 @@ public sealed partial class ScryClient
             return;
         }
 
+        // language=json
         var error = await response.Content.ReadAsByteArrayAsync(cancel);
         if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed &&
             ScryJson.TryDeserializeError(error) is not {Error.Length: > 0})

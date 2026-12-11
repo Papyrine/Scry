@@ -804,7 +804,7 @@ public class LiveQueryClientTests
                     Code = code
                 }));
 
-    static string Event(string name, string? id, string data)
+    static string Event(string name, string? id, [Json] string data)
     {
         if (id is null)
         {

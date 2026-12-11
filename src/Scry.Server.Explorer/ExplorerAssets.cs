@@ -99,6 +99,7 @@ sealed partial class ExplorerAssets
     /// mounted at, and the build it is. What both explorers serve, and what they hash and tag — so this
     /// runs first, and a token that ever moves inside a script takes its hash with it.
     /// </summary>
+    [return: Html]
     public static string Rewrite(string html, string basePath) =>
         html
             .Replace("__SCRY_BASE__", basePath.TrimEnd('/') + "/")
@@ -155,6 +156,8 @@ sealed partial class ExplorerAssets
         return false;
     }
 
+    // An embedded asset of any kind: the page, a script, a stylesheet.
+    [return: Any]
     public string ReadText(string path)
     {
         using var stream = assembly.GetManifestResourceStream(pathToResource[Normalize(path)])!;

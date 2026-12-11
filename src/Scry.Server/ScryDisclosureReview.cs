@@ -67,4 +67,4 @@ public enum ScryDisclosureQuestion : byte
 /// <param name="Source">The source the row belongs to.</param>
 /// <param name="Key">The row's key, as an entity ref records it.</param>
 /// <param name="Units">How many pieces of content were removed.</param>
-public sealed record ScryDisclosureErasure(DateTimeOffset At, string? By, string Source, string Key, int Units);
+public sealed record ScryDisclosureErasure(DateTimeOffset At, string? By, string Source, [Syntax(Syntax.Json)] string Key, int Units);

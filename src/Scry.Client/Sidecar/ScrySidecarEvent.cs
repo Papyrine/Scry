@@ -29,5 +29,6 @@ public sealed record ScrySidecarEvent
     /// see <see cref="ScrySidecarOptions.MaxRetainedAnswers"/> and
     /// <see cref="ScrySidecarOptions.MaxRetainedAnswerBytes"/>. Null where only the size is known.
     /// </summary>
+    [Syntax(Syntax.Json)]
     public string? Json { get; init; }
 }

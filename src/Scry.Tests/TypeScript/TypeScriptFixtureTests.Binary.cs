@@ -53,6 +53,7 @@ public partial class TypeScriptFixtureTests
         }
     }
 
+    [return: Json]
     static string Attachment(params AttachmentKey[] keys) =>
         Encoding.UTF8.GetString(ScryJson.SerializeToUtf8(AttachmentRequest.Create("Contract", "Document", keys)));
 }

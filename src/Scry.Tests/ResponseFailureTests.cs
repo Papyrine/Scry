@@ -14,6 +14,7 @@ public class ResponseFailureTests
     [Arguments(ScryErrorCode.ExecutionFailed, HttpStatusCode.InternalServerError)]
     public async Task ACodeCarriesTheStatusItWouldHaveHad(ScryErrorCode code, HttpStatusCode status)
     {
+        // language=json
         var body = ScryJson.SerializeToUtf8(
             new ScryError("Refused.")
             {

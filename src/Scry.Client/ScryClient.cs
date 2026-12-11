@@ -144,6 +144,7 @@ public sealed partial class ScryClient
         IReadOnlyList<EnumAlias>? aliases = null;
         await foreach (var line in lines.WithCancellation(cancel))
         {
+            // language=json
             var utf8 = Encoding.UTF8.GetBytes(line);
             if (!IsMarker(utf8))
             {
@@ -164,15 +165,21 @@ public sealed partial class ScryClient
 
     // The HTTP transport is an instance method so each response can record the server's advertised
     // schema stamp; a static one could not reach the client it belongs to.
-    ScryClient(HttpClient http, string endpoint)
+    ScryClient(HttpClient http, [Uri] string endpoint)
     {
         // Made once rather than in each transport, which would make them again on every call.
         var root = endpoint.TrimEnd('/');
+        // language=uri
         var stream = $"{root}/stream";
+        // language=uri
         var batch = $"{root}/batch";
+        // language=uri
         var attachment = $"{root}/attachment";
+        // language=uri
         var live = $"{root}/{ScryLive.Route}";
+        // language=uri
         var command = $"{root}/{ScryCommandProtocol.Route}";
+        // language=uri
         var capabilities = $"{root}/{ScryCommandProtocol.CapabilitiesRoute}";
         transport = (request, call, cancel) => PostAsync(http, endpoint, request, call, cancel);
         streamTransport = (request, call, cancel) => StreamAsync(http, stream, request, call, cancel);
@@ -201,7 +208,7 @@ public sealed partial class ScryClient
 
     // base64url carries nothing a query string would have to escape, so the encoded request is appended
     // as it stands. An endpoint that already carries parameters of its own keeps them.
-    static string Url(string endpoint, string encoded)
+    static string Url([Uri] string endpoint, string encoded)
     {
         if (endpoint.Contains('?'))
         {
@@ -271,7 +278,7 @@ public sealed partial class ScryClient
     /// Creates a client that sends queries to an HTTP endpoint — as a URL where the query fits in one
     /// and as a body where it does not, which <see cref="QueryUrl"/> explains.
     /// </summary>
-    public static ScryClient ForHttp(HttpClient http, string endpoint) =>
+    public static ScryClient ForHttp(HttpClient http, [Syntax(Syntax.Uri)] string endpoint) =>
         new(http, endpoint);
 
     /// <summary>
@@ -483,7 +490,7 @@ public sealed partial class ScryClient
     /// </summary>
     async IAsyncEnumerable<StreamedRow> StreamAsync(
         HttpClient http,
-        string endpoint,
+        [Uri] string endpoint,
         QueryRequest request,
         ScryCall? call,
         [EnumeratorCancellation] Cancel cancel)
@@ -508,6 +515,7 @@ public sealed partial class ScryClient
 
         if (!response.IsSuccessStatusCode)
         {
+            // language=json
             var body = await response.Content.ReadAsByteArrayAsync(cancel);
             throw ResponseFailure.Read(response.StatusCode, body);
         }
@@ -639,14 +647,14 @@ public sealed partial class ScryClient
     /// row is not tokenised here: the caller materializes it into its own type, and reading every
     /// property to learn that none is the marker parsed each row twice.
     /// </summary>
-    static bool IsMarker(ReadOnlySpan<byte> line) =>
+    static bool IsMarker([Json] ReadOnlySpan<byte> line) =>
         ScryJson.IsMarker(line);
 
     // The stream's own markers are consumed rather than surfaced: the opening one records the server's
     // stamp and its enum aliases, and the closing one decides whether the rows are the whole result.
     // Returns whether the marker closes the stream, and the aliases in force after it.
     (bool Ended, IReadOnlyList<EnumAlias>? Aliases) HandleMarker(
-        ReadOnlySpan<byte> line,
+        [Json] ReadOnlySpan<byte> line,
         IReadOnlyList<EnumAlias>? aliases)
     {
         var marker = ScryJson.DeserializeMarker(line);
@@ -683,7 +691,7 @@ public sealed partial class ScryClient
 
     async Task<QueryResponse> PostAsync(
         HttpClient http,
-        string endpoint,
+        [Uri] string endpoint,
         QueryRequest request,
         ScryCall? call,
         Cancel cancel)
@@ -825,6 +833,7 @@ public sealed partial class ScryClient
         // first transcodes the whole response to UTF-16 only for the reader to transcode it back. The
         // bytes are also what the response keeps, so the payload is parsed once, straight into the
         // caller's type. Only a failure below needs text, and one is small.
+        // language=json
         var body = await ResponseBody.ReadAsync(response.Content, cancel);
         if (response.IsSuccessStatusCode)
         {
@@ -858,7 +867,7 @@ public sealed partial class ScryClient
     /// </summary>
     async Task<Stream?> PostAttachmentAsync(
         HttpClient http,
-        string endpoint,
+        [Uri] string endpoint,
         AttachmentRequest request,
         Cancel cancel)
     {
@@ -892,6 +901,7 @@ public sealed partial class ScryClient
                 return new AttachmentStream(body, response);
             }
 
+            // language=json
             var error = await response.Content.ReadAsByteArrayAsync(cancel);
             throw ResponseFailure.Read(response.StatusCode, error);
         }
@@ -911,7 +921,7 @@ public sealed partial class ScryClient
     /// </summary>
     async Task<QueryBatchResponse> PostBatchAsync(
         HttpClient http,
-        string endpoint,
+        [Uri] string endpoint,
         QueryBatchRequest request,
         Cancel cancel)
     {
@@ -935,6 +945,7 @@ public sealed partial class ScryClient
             return ScryJson.DeserializeBatchResponse(envelope) with {BinaryParts = parts};
         }
 
+        // language=json
         var body = await ResponseBody.ReadAsync(response.Content, cancel);
         if (response.IsSuccessStatusCode)
         {

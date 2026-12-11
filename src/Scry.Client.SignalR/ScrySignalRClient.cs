@@ -46,7 +46,7 @@ public static class ScrySignalRClient
     static async IAsyncEnumerable<CommandReceipt> Receipts(
         HubConnection connection,
         string method,
-        string argument,
+        [Syntax(Syntax.Any)] string argument,
         [EnumeratorCancellation] Cancel cancel)
     {
         using var stopping = CancelSource.CreateLinkedTokenSource(cancel);
@@ -188,8 +188,10 @@ public static class ScrySignalRClient
         stopping.CancelAsync();
 
     // The bytes of an answer, or the exception for the failure it turned out to be.
+    [return: Json]
     static byte[] Answer(string answer)
     {
+        // language=json
         var bytes = Encoding.UTF8.GetBytes(answer);
         if (ScryJson.IsMarker(bytes))
         {

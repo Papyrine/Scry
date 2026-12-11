@@ -132,6 +132,7 @@ public sealed class TabStore
         return null;
     }
 
+    [ReturnSyntax(Syntax.Json)]
     public string Serialize() =>
         JsonSerializer.Serialize(
             new Persisted
@@ -151,7 +152,7 @@ public sealed class TabStore
     /// before the button that clears the storage was reachable. A missing tab is dropped; a tab
     /// missing its text is a blank one, and one missing its id is given one.
     /// </remarks>
-    public void Load(string? json)
+    public void Load([Syntax(Syntax.Json)] string? json)
     {
         if (Read(json) is not { } read)
         {
@@ -174,7 +175,7 @@ public sealed class TabStore
     /// own. A tab this window has held before — open now, or closed here — is not adopted again.
     /// </summary>
     /// <returns>Whether anything was adopted.</returns>
-    public bool Merge(string? stored)
+    public bool Merge([Syntax(Syntax.Json)] string? stored)
     {
         if (Read(stored) is not { } written)
         {

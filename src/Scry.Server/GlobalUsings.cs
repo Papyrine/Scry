@@ -29,3 +29,6 @@ global using Microsoft.Extensions.DependencyInjection.Extensions;
 global using Microsoft.Extensions.Hosting;
 global using Microsoft.Net.Http.Headers;
 global using Microsoft.Win32.SafeHandles;
+// [Json] is StringSyntaxAttributeAnalyzer's shortcut attribute. Without the alias it is ambiguous with
+// System.Text.Json.Serialization's JsonAttribute, imported above.
+global using JsonAttribute = StringSyntaxAttributeAnalyzer.JsonAttribute;

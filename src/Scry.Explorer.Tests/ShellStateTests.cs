@@ -157,6 +157,7 @@ public class ShellStateTests
     {
         var mine = new TabStore("Query.Employee");
         mine.Add("Query.Department");
+        // language=json
         var written = mine.Serialize();
         mine.Close(1);
 

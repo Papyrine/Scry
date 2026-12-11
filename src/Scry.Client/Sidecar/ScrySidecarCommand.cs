@@ -34,6 +34,7 @@ public sealed class ScrySidecarCommand
     public string? Error { get; private set; }
 
     /// <summary>What it answered with, pretty-printed, for a completed command that has a result.</summary>
+    [Syntax(Syntax.Json)]
     public string? ResultJson { get; private set; }
 
     /// <summary>Which connection it is being answered on, counting from one.</summary>

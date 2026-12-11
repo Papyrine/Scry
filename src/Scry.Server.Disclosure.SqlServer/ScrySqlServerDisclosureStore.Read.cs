@@ -296,7 +296,7 @@ public sealed partial class ScrySqlServerDisclosureStore
         List<(int Segment, DateTimeOffset At, Guid EventId, int Ordinal)> receipts,
         byte[] row,
         string source,
-        string text,
+        [Json] string text,
         Cancel cancel)
     {
         var found = new List<ScryRowDisclosure>(receipts.Count);
@@ -360,7 +360,7 @@ public sealed partial class ScrySqlServerDisclosureStore
         List<(int Segment, Guid EventId, int Ordinal)> strayed,
         byte[] row,
         string source,
-        string text,
+        [Json] string text,
         List<ScryRowDisclosure> found,
         Cancel cancel)
     {

@@ -294,6 +294,7 @@ public partial class App
 
             if (!response.IsSuccessStatusCode)
             {
+                // language=json
                 var body = await response.Content.ReadAsStringAsync();
                 error = ScryJson.TryDeserializeError(body) is {Error.Length: > 0} failure ? failure.Error : body;
                 return;
@@ -391,6 +392,7 @@ public partial class App
 
             using var content = new StringContent(json, Encoding.UTF8, "application/json");
             using var response = await Http.PostAsync("sql", content);
+            // language=json
             var body = await response.Content.ReadAsStringAsync();
             if (run != generation)
             {
@@ -561,6 +563,7 @@ public partial class App
             // Not read as a string: a result carrying [BinaryTransfer] values arrives as multipart,
             // and the reader folds its parts back into the envelope as base64 — so a diverted member
             // renders, exports, and tabulates as the byte[] it is either way.
+            // language=json
             var body = await BinaryResponseReader.ReadAsync(response);
             if (run != generation)
             {
@@ -788,7 +791,7 @@ public partial class App
     Task CopyQuery() =>
         editor.GetValue().ContinueWith(_ => Copy(_.Result, "query"), TaskScheduler.Current).Unwrap();
 
-    async Task Copy(string text, string key)
+    async Task Copy([Any] string text, string key)
     {
         // Whether it landed is the browser's answer, not an assumption: the clipboard refuses a
         // document without focus, and a permission the user declined.
@@ -821,7 +824,7 @@ public partial class App
     Task CopySql() =>
         CopyIfAny(sqlText, "sql");
 
-    Task CopyIfAny(string? text, string key)
+    Task CopyIfAny([Any] string? text, string key)
     {
         if (text is null)
         {
@@ -1118,6 +1121,7 @@ public partial class App
     {
         var utf8 = Encoding.UTF8.GetBytes(json);
         var encoded = QueryUrl.Encode(utf8);
+        // language=uri
         var endpoint = introspection!.QueryEndpoint;
         if (requiresBody ||
             !QueryUrl.WithinLimit(encoded, introspection.QueryUrlLimit))
@@ -1131,6 +1135,7 @@ public partial class App
 
     static readonly JsonSerializerOptions indented = new() { WriteIndented = true };
 
+    [return: Json]
     static string Prettify(string json)
     {
         try
@@ -1144,7 +1149,8 @@ public partial class App
         }
     }
 
-    static string Prettify(ReadOnlyMemory<byte> utf8)
+    [return: Json]
+    static string Prettify([Json] ReadOnlyMemory<byte> utf8)
     {
         try
         {
@@ -1170,7 +1176,7 @@ public partial class App
     // render to the next until a run replaces it.
     static MarkupString Highlighted(
         ref (string? Text, MarkupString Markup) cache,
-        string text,
+        [Any] string text,
         Func<string, MarkupString> highlight)
     {
         if (!ReferenceEquals(cache.Text, text))

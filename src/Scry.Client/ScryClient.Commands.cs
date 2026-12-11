@@ -900,10 +900,10 @@ public sealed partial class ScryClient :
         }
     }
 
-    IAsyncEnumerable<CommandReceipt> PostCommandAsync(HttpClient http, string endpoint, CommandRequest request, Cancel cancel) =>
+    IAsyncEnumerable<CommandReceipt> PostCommandAsync(HttpClient http, [Uri] string endpoint, CommandRequest request, Cancel cancel) =>
         ReceiptsAsync(http, HttpMethod.Post, endpoint, ScryJson.SerializeToUtf8(request), bareRefusalIsNotServing: true, cancel);
 
-    IAsyncEnumerable<CommandReceipt> GetReceiptAsync(HttpClient http, string endpoint, Guid id, Cancel cancel) =>
+    IAsyncEnumerable<CommandReceipt> GetReceiptAsync(HttpClient http, [Uri] string endpoint, Guid id, Cancel cancel) =>
         ReceiptsAsync(http, HttpMethod.Get, $"{endpoint}/{id:D}", body: null, bareRefusalIsNotServing: false, cancel);
 
     /// <summary>
@@ -914,7 +914,7 @@ public sealed partial class ScryClient :
     async IAsyncEnumerable<CommandReceipt> ReceiptsAsync(
         HttpClient http,
         HttpMethod method,
-        string endpoint,
+        [Uri] string endpoint,
         byte[]? body,
         bool bareRefusalIsNotServing,
         [EnumeratorCancellation] Cancel cancel)
@@ -934,6 +934,7 @@ public sealed partial class ScryClient :
 
         if (!response.IsSuccessStatusCode)
         {
+            // language=json
             var error = await response.Content.ReadAsByteArrayAsync(cancel);
 
             // No such route, and no word from the endpoint: the server has not said how many commands
@@ -983,7 +984,7 @@ public sealed partial class ScryClient :
         }
     }
 
-    async Task<CommandCapabilities?> GetCapabilitiesAsync(HttpClient http, string endpoint, Cancel cancel)
+    async Task<CommandCapabilities?> GetCapabilitiesAsync(HttpClient http, [Uri] string endpoint, Cancel cancel)
     {
         using var message = new HttpRequestMessage(HttpMethod.Get, endpoint);
         message.Headers.Accept.Add(new("application/json"));
@@ -996,6 +997,7 @@ public sealed partial class ScryClient :
             return null;
         }
 
+        // language=json
         var body = await ResponseBody.ReadAsync(response.Content, cancel);
         if (!response.IsSuccessStatusCode)
         {

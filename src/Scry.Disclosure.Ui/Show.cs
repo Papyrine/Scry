@@ -87,7 +87,7 @@ static class Show
     /// JSON laid out to be read, where the text is JSON. Anything else — SQL, a marker for content
     /// the store no longer holds — is shown as it is.
     /// </summary>
-    public static string Json(string? text)
+    public static string Json([StringSyntax(Syntax.Any)] string? text)
     {
         if (string.IsNullOrEmpty(text))
         {
@@ -126,6 +126,7 @@ static class Show
     // field the browser draws would show it in the reader's own order of day and month, under a
     // heading that says UTC, and be read differently by two people looking at one link. The last form
     // is the one an address carries a day's last instant in.
+    [DateTimeFormat]
     static string[] forms =
     [
         "yyyy-MM-dd",

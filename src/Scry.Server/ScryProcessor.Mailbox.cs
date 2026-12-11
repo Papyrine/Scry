@@ -344,6 +344,7 @@ public sealed partial class ScryProcessor
     async ValueTask Keep(CommandRecord record, CommandMeta meta, IReadOnlyList<object> keys, bool carried, IServiceProvider services, Cancel cancel)
     {
         var box = mailbox!;
+        // language=json
         string? written = null;
         if (meta.Target is not null)
         {
@@ -949,7 +950,7 @@ readonly record struct ReceiptSubject(
     CommandRequest Request,
     ScrySource? Target,
     string? TargetName,
-    string? DisclosureKey,
+    [Json] string? DisclosureKey,
     IReadOnlyList<ScryDisclosureEntity> Rows)
 {
     public static ReceiptSubject Of(CommandRecord record) =>

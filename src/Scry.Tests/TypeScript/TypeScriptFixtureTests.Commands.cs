@@ -30,6 +30,7 @@ public partial class TypeScriptFixtureTests
         {
             using var http = app.GetTestClient();
 
+            // language=json
             var created = Command(
                 "CreateShift",
                 1,
@@ -39,13 +40,21 @@ public partial class TypeScriptFixtureTests
                     name = "Late <shift> & \"night\" \u00e9",
                     perks = new List<Perks> {Perks.Parking | Perks.Gym, Perks.None}
                 });
+            // language=json
             var renamed = Command("RenameShift", 2, new {id = 1, name = "Night"});
+            // language=json
             var refused = Command("CreateShift", 3, new {day = new Date(2026, 3, 4), name = "Night", perks = new List<Perks>(), colour = "red"});
+            // language=json
             var absent = Command("SealContract", 4, new {contractId = 999});
+            // language=json
             var pending = Command("RenameShift", 5, new {id = 1, name = "Slow"});
+            // language=json
             var refusedRow = Command("CloseShift", 6, new {id = 2});
+            // language=json
             var invalid = Command("CreateShift", 7, new {day = new Date(2026, 3, 4), name = "", perks = new List<Perks>()});
+            // language=json
             var faulted = Command("CreateShift", 8, new {day = new Date(2026, 3, 4), name = "Evening", perks = new List<Perks> {Perks.Gym, Perks.None}});
+            // language=json
             var frozen = Command("CreateShift", 9, new {day = new Date(2026, 3, 4), name = "Night", perks = new List<Perks>()});
 
             var answeredAtOnce = await Send(http, "A command answered at once, with its result", HttpMethod.Post, "/api/query/command", created);
@@ -133,6 +142,7 @@ public partial class TypeScriptFixtureTests
     static Guid Id(int value) =>
         new($"00000000-0000-0000-0000-{value:D12}");
 
+    [return: Json]
     static string Command(string name, int id, object payload) =>
         Encoding.UTF8.GetString(ScryJson.SerializeToUtf8(CommandRequest.Create(name, Id(id), JsonSerializer.SerializeToElement(payload, ScryJson.Options))));
 
@@ -173,8 +183,9 @@ public partial class TypeScriptFixtureTests
 
     // Carried by the worker and held past the sync window, so the server answers with a stream: the
     // pending receipt is read first, then the worker is let go, and the stream read to its end.
-    static async Task<Exchange> Pending(HttpClient http, FixtureCommandScript script, string name, string body)
+    static async Task<Exchange> Pending(HttpClient http, FixtureCommandScript script, string name, [Json] string body)
     {
+        // language=uri
         const string path = "/api/query/command";
         script.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         using var cancel = new CancelSource(TimeSpan.FromSeconds(30));

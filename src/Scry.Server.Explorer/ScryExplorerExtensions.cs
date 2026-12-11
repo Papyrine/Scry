@@ -15,6 +15,7 @@ public static class ScryExplorerExtensions
             var options = new ScryExplorerOptions();
             configure(options);
 
+            // language=route
             var basePath = "/" + options.Route.Trim('/');
             var assets = ExplorerAssets.Instance;
             if (!assets.HasAssets)
@@ -181,7 +182,8 @@ public static class ScryExplorerExtensions
     /// against its origin, so without the prefix a host mounted under one would be asked at an address
     /// nothing answers. An absolute URL, and a path relative to the page, are handed on as they are.
     /// </summary>
-    internal static string QueryEndpointUnder(string endpoint, string? pathBase)
+    [return: Uri]
+    internal static string QueryEndpointUnder([Uri] string endpoint, string? pathBase)
     {
         if (!endpoint.StartsWith('/') ||
             endpoint.StartsWith("//", StringComparison.Ordinal))
@@ -220,6 +222,7 @@ public static class ScryExplorerExtensions
                 statusCode: StatusCodes.Status415UnsupportedMediaType);
         }
 
+        // language=json
         string body;
         using (var reader = new StreamReader(context.Request.Body))
         {

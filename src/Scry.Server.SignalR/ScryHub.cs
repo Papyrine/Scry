@@ -34,7 +34,7 @@ public class ScryHub(ScryProcessor processor, ScryOptions options, IServiceProvi
     Hub
 {
     /// <summary>Answers one query.</summary>
-    public async Task<string> Query(string request)
+    public async Task<string> Query([Syntax(Syntax.Json)] string request)
     {
         if (Parse(request, out var parsed) is { } malformed)
         {
@@ -65,7 +65,7 @@ public class ScryHub(ScryProcessor processor, ScryOptions options, IServiceProvi
     }
 
     /// <summary>Answers several queries at once.</summary>
-    public async Task<string> Batch(string request)
+    public async Task<string> Batch([Syntax(Syntax.Json)] string request)
     {
         QueryBatchRequest parsed;
         try
@@ -104,7 +104,7 @@ public class ScryHub(ScryProcessor processor, ScryOptions options, IServiceProvi
     /// Answers one query a row at a time: the lines the stream endpoint writes, its opening and
     /// closing markers included, so the client reads them with the reader it already has.
     /// </summary>
-    public async IAsyncEnumerable<string> Stream(string request, [EnumeratorCancellation] Cancel cancel)
+    public async IAsyncEnumerable<string> Stream([Syntax(Syntax.Json)] string request, [EnumeratorCancellation] Cancel cancel)
     {
         if (Parse(request, out var parsed) is { } malformed)
         {
@@ -191,7 +191,7 @@ public class ScryHub(ScryProcessor processor, ScryOptions options, IServiceProvi
     /// authenticated as any new connection is.
     /// </para>
     /// </remarks>
-    public async IAsyncEnumerable<string> Subscribe(string request, [EnumeratorCancellation] Cancel cancel)
+    public async IAsyncEnumerable<string> Subscribe([Syntax(Syntax.Json)] string request, [EnumeratorCancellation] Cancel cancel)
     {
         if (Parse(request, out var parsed) is { } malformed)
         {
@@ -329,7 +329,7 @@ public class ScryHub(ScryProcessor processor, ScryOptions options, IServiceProvi
     /// a dispatcher carries has been handed on, so stopping the stream stops only the waiting, and the
     /// command is asked for again with <see cref="Receipt"/>.
     /// </remarks>
-    public async IAsyncEnumerable<string> Command(string request, [EnumeratorCancellation] Cancel cancel)
+    public async IAsyncEnumerable<string> Command([Syntax(Syntax.Json)] string request, [EnumeratorCancellation] Cancel cancel)
     {
         if (CommandsOff() is { } off)
         {
@@ -426,7 +426,7 @@ public class ScryHub(ScryProcessor processor, ScryOptions options, IServiceProvi
     /// A client saying which outcomes reached it, as the acknowledgement endpoint takes it. Answers
     /// null, or a coded marker where it was refused.
     /// </summary>
-    public async Task<string?> Acknowledge(string request)
+    public async Task<string?> Acknowledge([Syntax(Syntax.Json)] string request)
     {
         if (MailboxOff() is { } off)
         {
@@ -454,6 +454,7 @@ public class ScryHub(ScryProcessor processor, ScryOptions options, IServiceProvi
     }
 
     // As an HTTP host with no mailbox maps no route for one.
+    [return: Json]
     string? MailboxOff()
     {
         if (CommandsOff() is { } off)
@@ -506,6 +507,7 @@ public class ScryHub(ScryProcessor processor, ScryOptions options, IServiceProvi
 
     // Over HTTP a server with no limit set maps no command route; here, as for live queries, the
     // nearest thing is a method that says the capability is absent.
+    [return: Json]
     string? CommandsOff()
     {
         if (options.MaxPendingCommands > 0)
@@ -560,7 +562,8 @@ public class ScryHub(ScryProcessor processor, ScryOptions options, IServiceProvi
         stamp != processor.SchemaStamp;
 
     // Null when the request was read; otherwise what to answer instead.
-    static string? Parse(string request, out QueryRequest parsed)
+    [return: Json]
+    static string? Parse([Json] string request, out QueryRequest parsed)
     {
         var started = Stopwatch.GetTimestamp();
         try
@@ -577,7 +580,8 @@ public class ScryHub(ScryProcessor processor, ScryOptions options, IServiceProvi
         }
     }
 
-    static string? ParseCommand(string request, out CommandRequest parsed)
+    [return: Json]
+    static string? ParseCommand([Json] string request, out CommandRequest parsed)
     {
         try
         {
@@ -616,6 +620,7 @@ public class ScryHub(ScryProcessor processor, ScryOptions options, IServiceProvi
             _ => Failure("Command dispatch failed.", ErrorCodes.Failed(drifted))
         };
 
+    [return: Json]
     static string Failure(string message, ScryErrorCode code, IReadOnlyList<CommandError>? errors = null) =>
         ScryJson.Serialize(
             new ScryStreamMarker

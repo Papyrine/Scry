@@ -189,6 +189,7 @@ sealed class SseTee(
 
     // Kept only for what carries something worth reading, and only when all of it arrived: half a
     // payload shown as if it were whole would be worse than a size on its own.
+    [return: Json]
     static string? Kept(SseFrame frame)
     {
         if (frame.Truncated ||

@@ -706,6 +706,7 @@ sealed class DisclosurePlanner(Schema schema, Func<IModel> model, ScryDisclosure
     /// model's order. Left as they arrive, a row of two key values would be recorded as one row by a
     /// query and as another by a fetch of the same row.
     /// </remarks>
+    [return: Json]
     public static string? OrderedKey(
         IModel model,
         ScryDisclosureOptions audit,

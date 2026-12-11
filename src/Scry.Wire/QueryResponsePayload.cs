@@ -82,5 +82,6 @@ public sealed partial record QueryResponse
     /// beside it.
     /// </remarks>
     [JsonIgnore]
+    [Json]
     internal ReadOnlyMemory<byte> RawPayload { get; init; }
 }

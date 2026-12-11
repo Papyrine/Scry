@@ -38,6 +38,7 @@ public static class ScryDisclosureExplorerExtensions
                 throw new ArgumentException($"{nameof(ScryDisclosureExplorerOptions)}.{nameof(options.ExportLimit)} must be greater than zero. {nameof(options.EnableExport)} is what turns exporting off.");
             }
 
+            // language=route
             var basePath = "/" + options.Route.Trim('/');
             var assets = ExplorerAssets.Instance;
             if (!assets.HasAssets)

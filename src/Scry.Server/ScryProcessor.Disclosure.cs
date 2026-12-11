@@ -295,6 +295,7 @@ public sealed partial class ScryProcessor
         }
 
         var source = "";
+        // language=json
         string? targetKey = null;
         if (record.Target is null)
         {

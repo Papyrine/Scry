@@ -119,7 +119,7 @@ static class Highlight
         return new(builder.ToString());
     }
 
-    static bool IsJson(string text)
+    static bool IsJson([StringSyntax(Syntax.Any)] string text)
     {
         try
         {

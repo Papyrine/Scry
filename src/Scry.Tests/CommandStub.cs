@@ -238,8 +238,8 @@ sealed class CommandStub
             Error = error
         };
 
-    static string Event(string name, string data) =>
-        $"event: {name}\ndata: {data}\n\n";
+    static string Event(string name, string json) =>
+        $"event: {name}\ndata: {json}\n\n";
 
     sealed class StubHandler(CommandStub stub) :
         HttpMessageHandler

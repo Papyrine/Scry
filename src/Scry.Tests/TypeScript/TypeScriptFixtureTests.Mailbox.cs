@@ -23,7 +23,9 @@ public partial class TypeScriptFixtureTests
         try
         {
             using var http = app.GetTestClient();
+            // language=uri
             const string command = "/api/query/command";
+            // language=uri
             const string mailbox = "/api/query/command/mailbox";
 
             // Still pending when the mailbox is read: its connection is left once it has said so.
@@ -129,7 +131,7 @@ public partial class TypeScriptFixtureTests
 
     // A stream read for so many events and then left, as a client that has heard enough leaves it:
     // after each event but the last, the next step of the story is taken.
-    static async Task<Exchange> Opened(HttpClient http, string name, HttpMethod method, string path, string? body, int events, Action? next = null)
+    static async Task<Exchange> Opened(HttpClient http, string name, HttpMethod method, [Uri] string path, [Json] string? body, int events, Action? next = null)
     {
         using var cancel = new CancelSource(TimeSpan.FromSeconds(30));
         using var request = new HttpRequestMessage(method, path);

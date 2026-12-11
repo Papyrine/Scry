@@ -17,6 +17,7 @@ sealed class JsStorageBackend(IJSInProcessRuntime js) :
 
     public bool Set(string key, string value)
     {
+        // language=json
         var result = js.Invoke<string>("scry.storageSet", key, value);
         using var document = JsonDocument.Parse(result);
         return document.RootElement.GetProperty("ok").GetBoolean();

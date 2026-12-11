@@ -218,6 +218,7 @@ static class DisclosureBatchCodec
             var ordinal = reader.Int32();
             var slot = reader.Int32();
             var source = reader.Named(table);
+            // language=json
             var key = reader.Text();
             var via = reader.Named(table);
             entities[index] = new(ordinal, slot, source, key, via)
@@ -349,7 +350,7 @@ static class DisclosureBatchCodec
         }
 
         // Null is a length of minus one, so an absent caller reads back absent rather than empty.
-        public void String(string? value)
+        public void String([Syntax(Syntax.Any)] string? value)
         {
             if (value is null)
             {
@@ -440,6 +441,7 @@ static class DisclosureBatchCodec
             return Encoding.UTF8.GetString(Take(length));
         }
 
+        [ReturnSyntax(Syntax.Any)]
         public string Text() =>
             String() ?? throw new FormatException("A disclosure batch left out a name it has to carry.");
 

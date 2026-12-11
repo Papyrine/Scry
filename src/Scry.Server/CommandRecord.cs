@@ -64,6 +64,7 @@ sealed class CommandRecord(CommandRequest request, CommandMeta meta, string? cal
     /// command has a target. Worked out when the command is accepted, which is the one time the model
     /// that says what order a key is in is to hand.
     /// </summary>
+    [Json]
     public string? DisclosureKey { get; set; }
 
     /// <summary>

@@ -132,7 +132,7 @@ sealed class DisclosureManifest
 
     // Each piece of text behind its length, so that where one ends and the next begins is part of
     // what is hashed.
-    static void Text(IncrementalHash hash, Span<byte> buffer, string value)
+    static void Text(IncrementalHash hash, Span<byte> buffer, [Syntax(Syntax.Any)] string value)
     {
         var bytes = Encoding.UTF8.GetBytes(value);
         Number(hash, buffer, bytes.Length);

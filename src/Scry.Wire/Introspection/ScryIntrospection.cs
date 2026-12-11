@@ -26,6 +26,7 @@ public sealed record ScryIntrospection(
     public IReadOnlyList<ScryCapabilityInfo>? Capabilities { get; init; }
 
     /// <summary>The query endpoint the explorer sends translated requests to (set by the explorer host).</summary>
+    [Syntax(Syntax.Uri)]
     public string QueryEndpoint { get; init; } = "/api/query";
 
     /// <summary>

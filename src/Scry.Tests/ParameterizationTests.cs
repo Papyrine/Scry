@@ -33,7 +33,9 @@ public class ParameterizationTests
     {
         // The point of binding: one plan serves every value, so a client cannot flood the plan cache
         // by varying the values it sends.
+        // language=sql
         var first = SqlFor(Named("Alice"));
+        // language=sql
         var second = SqlFor(Named("Carol"));
 
         await Assert.That(Statement(first)).IsEqualTo(Statement(second));
@@ -65,7 +67,9 @@ public class ParameterizationTests
     [Test]
     public async Task TwoInValueSetsProduceTheSameStatement()
     {
+        // language=sql
         var first = SqlFor(NamedIn("Alice", "Bob"));
+        // language=sql
         var second = SqlFor(NamedIn("Carol", "Dave"));
 
         await Assert.That(Statement(first)).IsEqualTo(Statement(second));
@@ -79,7 +83,9 @@ public class ParameterizationTests
         // repeating the last value, so nearby arities share the statement text and the database
         // plans behind it. Either way the values stay bound — an inlined array would produce a
         // distinct statement per request.
+        // language=sql
         var six = SqlFor(NamedIn("A", "B", "C", "D", "E", "F"));
+        // language=sql
         var eight = SqlFor(NamedIn("A", "B", "C", "D", "E", "F", "G", "H"));
 
         await Assert.That(Statement(six)).IsEqualTo(Statement(eight));
@@ -99,7 +105,9 @@ public class ParameterizationTests
     [Test]
     public async Task TwoSkipTakeValuesProduceTheSameStatement()
     {
+        // language=sql
         var first = SqlFor(Window(skip: 1, take: 2));
+        // language=sql
         var second = SqlFor(Window(skip: 5, take: 7));
 
         await Assert.That(Statement(first)).IsEqualTo(Statement(second));
@@ -118,7 +126,9 @@ public class ParameterizationTests
     [Test]
     public async Task TwoPageSizesProduceTheSameStatement()
     {
+        // language=sql
         var first = SqlFor(Paged(2));
+        // language=sql
         var second = SqlFor(Paged(3));
 
         await Assert.That(Statement(first)).IsEqualTo(Statement(second));
@@ -138,6 +148,7 @@ public class ParameterizationTests
     static string Statement(string sql) =>
         sql[sql.IndexOf("SELECT", StringComparison.Ordinal)..];
 
+    [return: Sql]
     static string SqlFor(QueryRequest request)
     {
         using var seeded = TestContext.CreateSeeded();

@@ -157,6 +157,7 @@ public sealed class HistoryStore
         return builder.ToString();
     }
 
+    [ReturnSyntax(Syntax.Json)]
     public string Serialize() =>
         JsonSerializer.Serialize(items, StorageJson.Options);
 
@@ -170,7 +171,7 @@ public sealed class HistoryStore
     /// render — before the button that clears the storage was reachable. Those entries are dropped and
     /// the rest are kept.
     /// </remarks>
-    public void Load(string? json)
+    public void Load([Syntax(Syntax.Json)] string? json)
     {
         items.Clear();
         if (string.IsNullOrEmpty(json))

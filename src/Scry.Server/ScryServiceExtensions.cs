@@ -155,7 +155,7 @@ public static partial class ScryServiceExtensions
     }
 
     /// <summary>Maps the query-execution endpoint at <paramref name="pattern"/>.</summary>
-    public static IEndpointConventionBuilder MapScry(this IEndpointRouteBuilder endpoints, string pattern)
+    public static IEndpointConventionBuilder MapScry(this IEndpointRouteBuilder endpoints, [Syntax("Route")] string pattern)
     {
         ScryOptions options;
         bool hasCapabilities;
@@ -312,6 +312,7 @@ public static partial class ScryServiceExtensions
         }
 
         var started = Stopwatch.GetTimestamp();
+        // language=json
         var body = await ReadBody(context);
 
         QueryRequest request;
@@ -463,6 +464,7 @@ public static partial class ScryServiceExtensions
         }
 
         var started = Stopwatch.GetTimestamp();
+        // language=json
         var body = await ReadBody(context);
 
         QueryBatchRequest request;
@@ -558,6 +560,7 @@ public static partial class ScryServiceExtensions
     /// trusted as the amount to read. A body shorter than its Content-Length stays what it is today — a
     /// short buffer, so a parse failure and a 400 — rather than an exhausted read surfacing as a 500.
     /// </remarks>
+    [return: Json]
     internal static async Task<byte[]> ReadBody(HttpContext context)
     {
         if (context.Request.ContentLength is > 0 and <= PresizeCeiling)
@@ -799,6 +802,7 @@ public static partial class ScryServiceExtensions
         }
 
         var started = Stopwatch.GetTimestamp();
+        // language=json
         var body = await ReadBody(context);
 
         AttachmentRequest request;

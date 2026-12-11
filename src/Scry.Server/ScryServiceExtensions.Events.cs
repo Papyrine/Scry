@@ -82,7 +82,7 @@ public static partial class ScryServiceExtensions
                 return;
             }
 
-            await WriteEvent(context, ScryLive.Ping, id: null, data: default);
+            await WriteEvent(context, ScryLive.Ping, id: null, json: default);
 
             // Kept to the clock rather than measured from this write. Work that found nothing to say
             // happens on its own task and never delays this one, so a heartbeat is never late for a
@@ -173,16 +173,16 @@ public static partial class ScryServiceExtensions
     /// parser does not dispatch an event without one. The data is one line by construction — it is
     /// JSON from a writer that does not indent, and JSON escapes a line break inside a string.
     /// </remarks>
-    static async Task WriteEvent(HttpContext context, string name, string? id, ReadOnlyMemory<byte> data)
+    static async Task WriteEvent(HttpContext context, string name, string? id, ReadOnlyMemory<byte> json)
     {
-        Debug.Assert(data.Span.IndexOf((byte)'\n') < 0, "A server-sent event's data must be one line.");
+        Debug.Assert(json.Span.IndexOf((byte)'\n') < 0, "A server-sent event's data must be one line.");
 
         var cancel = context.RequestAborted;
         var body = context.Response.Body;
         await body.WriteAsync(Head(name, id), cancel);
-        if (!data.IsEmpty)
+        if (!json.IsEmpty)
         {
-            await body.WriteAsync(data, cancel);
+            await body.WriteAsync(json, cancel);
         }
 
         await body.WriteAsync(eventEnd, cancel);

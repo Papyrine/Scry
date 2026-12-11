@@ -406,7 +406,7 @@ public sealed class ScrySqlServerCommandStore :
     static void At(SqlCommand command, string name, DateTimeOffset at) =>
         command.Parameters.Add(name, SqlDbType.DateTimeOffset).Value = at;
 
-    static void Bytes(SqlCommand command, string name, ReadOnlyMemory<byte> bytes) =>
+    static void Bytes(SqlCommand command, string name, [Any] ReadOnlyMemory<byte> bytes) =>
         command.Parameters.Add(name, SqlDbType.VarBinary, -1).Value = bytes.ToArray();
 
     SqlCommand Command(SqlConnection connection, string text) =>

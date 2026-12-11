@@ -58,7 +58,7 @@ sealed class DisclosureClient(HttpClient http)
 
     const string unreachable = "The server could not be reached.";
 
-    async Task<Reply<T>> Get<T>(string path, JsonTypeInfo<T> type, Cancel cancel)
+    async Task<Reply<T>> Get<T>([Uri] string path, JsonTypeInfo<T> type, Cancel cancel)
         where T : class
     {
         try
@@ -73,7 +73,7 @@ sealed class DisclosureClient(HttpClient http)
     }
 
     async Task<Reply<TAnswer>> Post<TQuestion, TAnswer>(
-        string path,
+        [Uri] string path,
         TQuestion question,
         JsonTypeInfo<TQuestion> asked,
         JsonTypeInfo<TAnswer> answered,
