@@ -6,9 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <PackageReadmeFile>nuget-readme.md</PackageReadmeFile>
     <Description>An opt-in, browser-Roslyn query explorer (GraphiQL-style) for the Scry server API: write LINQ with IntelliSense, inspect the wire request, and run it.</Description>
-    <!-- net10.0: the explorer page stays a major behind the rest; see the note on Microsoft.CodeAnalysis
-         in Directory.Packages.props. -->
-    <ExplorerUiPublishDir>$(MSBuildThisFileDirectory)..\Scry.Explorer.Ui\bin\$(Configuration)\net10.0\publish\wwwroot</ExplorerUiPublishDir>
+    <ExplorerUiPublishDir>$(MSBuildThisFileDirectory)..\Scry.Explorer.Ui\bin\$(Configuration)\net11.0\publish\wwwroot</ExplorerUiPublishDir>
   </PropertyGroup>
   <ItemGroup>
     <!-- The host page is built once per mapping - its base href written in, its inline scripts hashed
@@ -52,7 +50,7 @@
              Properties="Configuration=$(Configuration)" />
     <MSBuild Projects="..\Scry.Explorer.Ui\Scry.Explorer.Ui.csproj"
              Targets="Publish"
-             Properties="Configuration=$(Configuration);TargetFramework=net10.0" />
+             Properties="Configuration=$(Configuration);TargetFramework=net11.0" />
     <ItemGroup>
       <!-- Two-step with qualified metadata: a single glob Include with unqualified %(Filename) does
            not batch inside a target, so every item collapses to the same LogicalName. -->

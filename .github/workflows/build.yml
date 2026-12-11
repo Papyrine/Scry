@@ -38,7 +38,7 @@ jobs:
 
       # The disclosure explorer's page leaves out the time zone database, which relinks the runtime and
       # needs the WebAssembly build tools. That page is net11, the SDK's own major, so the plain workload;
-      # the query explorer's page is net10 but relinks nothing, so it needs none.
+      # the query explorer's page needs none, though it is relinked where the workload is installed.
       - name: Install wasm-tools workload
         run: dotnet workload install wasm-tools
 

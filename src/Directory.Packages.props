@@ -3,23 +3,20 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
-  <!-- The query explorer's page cannot run on net11 (see the note on Microsoft.CodeAnalysis below), so it
-       and what it hosts build for net10 too: Scry.Wire and Scry.Client target both, and
-       Scry.Explorer.Core/.Ui/.Tests net10 alone. The 11.0.0 packages carry no net10 build, so a net10
-       build takes the 10.0.x line instead. Pinned because PackageUpdate does not look at target
-       frameworks: it would move these to 11.0.0 and fail the restore. NuGet audit still reports one
-       that falls behind a security fix, and that is the time to bump it. -->
+  <!-- Scry.Wire and Scry.Client build for net10 as well as net11, and Scry.Client references
+       Components.Web. Its 11.0 packages carry no net10 build, so a net10 build takes the 10.0.x line
+       instead. Pinned because PackageUpdate does not look at target frameworks: it would move it to
+       11.0.x and fail the restore. NuGet audit still reports it when it falls behind a security fix,
+       and that is the time to bump it. -->
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
     <PackageVersion Include="Microsoft.AspNetCore.Components.Web" Version="10.0.16" Pinned="true" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" Pinned="true" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.16" Pinned="true" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' != 'net10.0'">
     <PackageVersion Include="Microsoft.AspNetCore.Components.Web" Version="11.0.1" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.1" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="11.0.1" />
   </ItemGroup>
   <ItemGroup>
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="11.0.1" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.1" />
     <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="11.0.1" />
     <!-- Scry.Client.SignalR's one dependency. The server half needs none: a hub is the shared framework's. -->
@@ -52,31 +49,28 @@
     <!-- Pinned only to lift Microsoft.Data.SqlClient's vulnerable transitive (GHSA-jhxf-6qff-p2jg).
          Drop it once SqlClient depends on a patched version. -->
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
-    <!-- Pinned to 5.3.0 (do not bump without running the Explorer UI tests). 5.6.0 is the next published
-         version — nuget.org has no 5.4.x/5.5.x — and it calls System.Threading.Volatile.ReadBarrier, which
-         the net10 mono-wasm interpreter does not implement: the managed fallback recurses into itself and
-         kills the Blazor WASM explorer with a fatal, uncatchable StackOverflowException the first time
-         in-browser completion runs. RunAOTCompilation is off in Scry.Explorer.Ui (the interpreter is
-         required for QueryTranslator's Expression.Compile), which is exactly where the intrinsic breaks.
+    <!-- Pinned to 5.3.0 (do not bump without running the Explorer UI tests). The query explorer runs this
+         Roslyn in the browser, on the single-threaded wasm runtime with the IL interpreter
+         (RunAOTCompilation is off in Scry.Explorer.Ui, since QueryTranslator needs Expression.Compile), and
+         a version that works on desktop CoreCLR can still fail there. Two such failures have been seen:
+           dotnet/runtime#124477  5.6.0 calls System.Threading.Volatile.ReadBarrier, which the net10
+                                  interpreter did not implement: its managed fallback recursed into itself
+                                  and killed the page with an uncatchable StackOverflowException the first
+                                  time completion ran. Fixed in .NET 11 by dotnet/runtime#124538.
+           dotnet/roslyn#84615    AdhocWorkspace.AddProject takes a blocking SemaphoreSlim.Wait, which every
+                                  11.0 build up to rc.3 refused on single-threaded wasm, 5.3.0 included.
+                                  Fixed in 11.0.0 by dotnet/runtime#135987: a wait now throws only when it
+                                  would actually block.
+         The explorer's page is net11, so neither applies now, but no Roslyn newer than 5.3.0 has been run in
+         the browser since. The runtime still throws on a wait that would really block (a held semaphore,
+         Task.Wait on an unfinished task), so a Roslyn path that waits on a held lock fails there and nowhere
+         else. WasmEnableThreads=true would permit such waits, but Blazor never renders with it
+         (dotnet/runtime#128601).
 
-         That intrinsic is fixed by dotnet/runtime#124538 (issue dotnet/runtime#124477) and ships in .NET 11
-         — but do NOT reach for net11 as the way out for the explorer's page, which is why it alone stays on
-         net10 while the rest of the tree is on net11. Verified against 11.0.0 (GA): the barrier crash is
-         gone, and Roslyn still cannot run in the browser, for two further reasons, both filed:
-           dotnet/roslyn#84615    AdhocWorkspace.AddProject takes a blocking SemaphoreSlim.Wait, which net11
-                                  rejects on single-threaded wasm. Reproduces on 5.3.0 too, so pinning is no
-                                  defence — the explorer cannot even construct its workspace. No switch gets
-                                  round it: that runtime's CoreLib compiles IsMultithreadingSupported to a
-                                  constant false, and SemaphoreSlim.WaitCore throws on it unconditionally.
-           dotnet/runtime#128601  WasmEnableThreads=true, the documented way to permit blocking waits: the
-                                  runtime loads (cross-origin isolated, with its workers), and Blazor then
-                                  never renders. Filed as #131311, closed as a duplicate of this one.
-         Stay on net10 + 5.3.0 until both are resolved.
-
-         Mind the blind spot common to all three: the in-process Roslyn layer (Scry.Explorer.Tests, desktop
-         CoreCLR) is unaffected by every one of them, so `dotnet test` on src/ stays green and hides the
-         breakage. Only the Explorer UI tests in samples/Sample.Tests catch it, and they present as timeouts
-         rather than errors. -->
+         Mind the blind spot: the in-process Roslyn layer (Scry.Explorer.Tests, desktop CoreCLR) is
+         unaffected by all of these, so `dotnet test` on src/ stays green and hides the breakage. Only the
+         Explorer UI tests in samples/Sample.Tests catch it, and they present as timeouts rather than
+         errors. -->
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.3.0" Pinned="true" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Features" Version="5.3.0" Pinned="true" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.3.0" Pinned="true" />
@@ -86,7 +80,7 @@
          runtime compiler's own floor of 5.0.0 would resolve the rest of the family off the pin. -->
     <PackageVersion Include="Microsoft.CodeAnalysis" Version="5.3.0" Pinned="true" />
     <PackageVersion Include="Microsoft.CodeAnalysis.Scripting" Version="5.3.0" Pinned="true" />
-    <PackageVersion Include="Basic.Reference.Assemblies.Net100" Version="1.8.15" />
+    <PackageVersion Include="Basic.Reference.Assemblies.Net110" Version="1.8.15" />
     <PackageVersion Include="BlazorMonaco" Version="3.5.0" />
     <PackageVersion Include="TUnit" Version="1.90.6" />
     <PackageVersion Include="Verify" Version="33.9.0" />
