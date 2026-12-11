@@ -354,7 +354,7 @@ Responses are JSON with camelCased keys and enums as names:
 <a id='snippet-ExecutionTests.GroupByWithAggregates.verified.txt'></a>
 ```txt
 {
-  "version": 2,
+  "version": 1,
   "kind": "List",
   "payload": [
     {

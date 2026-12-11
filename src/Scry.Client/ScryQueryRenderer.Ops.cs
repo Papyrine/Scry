@@ -511,7 +511,7 @@ partial class QueryRenderer
         var outerScope = new Scope("_", currentModel, Grouped: false, Depth: 0);
 
         builder.Append('.').Append(method).Append("(Query.").Append(op.Root);
-        AppendSideOps(op.InnerOps, op.InnerPredicate, innerScope);
+        AppendSideOps(op.InnerOps, innerScope);
 
         builder.Append(", _ => ");
         RenderJoinKey(op.OuterKey, outerScope);
@@ -604,27 +604,17 @@ partial class QueryRenderer
         var scope = new Scope("x", operandModel, Grouped: false, Depth: 1);
 
         builder.Append('.').Append(method).Append("(Query.").Append(op.Root);
-        AppendSideOps(op.OperandOps, op.Predicate, scope);
+        AppendSideOps(op.OperandOps, scope);
         builder.Append(".Select(x => ");
         RenderProjection(op.Projection, scope);
         builder.Append("))");
     }
 
     // The pipeline a join's inner side or a set operand carries: filters, then an ordering bounded
-    // by paging — or, in the older spelling, a single folded predicate.
-    void AppendSideOps(IReadOnlyList<QueryOp>? ops, Node? predicate, Scope scope)
+    // by paging.
+    void AppendSideOps(IReadOnlyList<QueryOp>? ops, Scope scope)
     {
-        if (ops is null)
-        {
-            if (predicate is not null)
-            {
-                SideLambda("Where", predicate, scope);
-            }
-
-            return;
-        }
-
-        foreach (var op in ops)
+        foreach (var op in ops ?? [])
         {
             switch (op)
             {

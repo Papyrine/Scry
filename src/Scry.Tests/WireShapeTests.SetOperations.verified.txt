@@ -184,7 +184,7 @@ client.Source<Order>("Order").Select(_ => new OrderRow(_.Region, _.Amount)).Exce
 
 client.Source<Order>("Order").Select(_ => new OrderRow(_.Region, _.Amount)).Union(client.Source<Order>("Order").Where(_ => _.Grade == 'A').OrderBy(_ => _.Amount).Take(2).Select(_ => new OrderRow(_.Region, _.Amount))).ToListAsync()
 {
-  "version": 2,
+  "version": 1,
   "root": "Order",
   "pipeline": [
     {

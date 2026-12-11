@@ -118,7 +118,6 @@ public class StreamingTests
                     JoinKind.Inner,
                     new MemberNode(["DepartmentId"]),
                     new MemberNode(["Id"]),
-                    InnerPredicate: null,
                     [
                         new("Employee", JoinSide.Outer, ["Name"]),
                         new("Department", JoinSide.Inner, ["Name"])

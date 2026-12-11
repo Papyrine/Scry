@@ -195,7 +195,6 @@ public class FlattenNarrowPolicyTests
                     JoinKind.Right,
                     new MemberNode(["FleetId"]),
                     new MemberNode(["Id"]),
-                    null,
                     [new("Machine", JoinSide.Outer, ["Name"]), new("Fleet", JoinSide.Inner, ["Name"])])
             ]);
 

@@ -31,7 +31,7 @@ test("queries collected in a batch are sent as one request, each answered or ref
   await assert.rejects(refused, (error: unknown) => error instanceof ScryRequestError && error.code === "Validation" && error.status === 400);
   assert.equal(seen.length, 1);
   assert.equal(seen[0]!.url, `${endpoint}/batch`);
-  assert.match(String(seen[0]!.body), /^\{"version":2,"queries":\[\{"version":1,"root":"Employee",/);
+  assert.match(String(seen[0]!.body), /^\{"version":1,"queries":\[\{"version":1,"root":"Employee",/);
 });
 
 test("a batch that fails to send fails every entry", async () => {

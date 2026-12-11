@@ -793,7 +793,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
             // The inner side reads the joined source as a list, narrowed by the filters it carries.
             if (!buildOnly &&
                 schema.TryGetSource(join.Root, out var joinedSource) &&
-                ProbeSideSource(joinedSource, db, scope, side => SideFilters(builder, side, joinedSource.ClrType, join.InnerOps, join.InnerPredicate)) is { } innerProbe)
+                ProbeSideSource(joinedSource, db, scope, side => SideFilters(builder, side, joinedSource.ClrType, join.InnerOps)) is { } innerProbe)
             {
                 probes.Add(innerProbe);
             }
@@ -823,7 +823,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
             // The operand reads its source as a list, narrowed by the filters it carries.
             if (!buildOnly &&
                 schema.TryGetSource(set.Root, out var operandSource) &&
-                ProbeSideSource(operandSource, db, scope, side => SideFilters(builder, side, operandSource.ClrType, set.OperandOps, set.Predicate)) is { } operandProbe)
+                ProbeSideSource(operandSource, db, scope, side => SideFilters(builder, side, operandSource.ClrType, set.OperandOps)) is { } operandProbe)
             {
                 probes.Add(operandProbe);
             }
@@ -834,10 +834,6 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
             if (set.OperandOps is { } operandOps)
             {
                 otherSource = ApplySideOps(builder, otherSource, operandOps, otherType);
-            }
-            else if (set.Predicate is { } otherPredicate)
-            {
-                otherSource = Apply(otherSource, "Where", builder.BuildPredicate(otherPredicate, otherType));
             }
 
             if (builder.BuildDistinctRow(set.Projection, otherType) is not var (rightSelector, _, _, rightLeftOut) ||
@@ -1029,10 +1025,6 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         if (join.InnerOps is { } innerOps)
         {
             inner = ApplySideOps(builder, inner, innerOps, innerType);
-        }
-        else if (join.InnerPredicate is { } predicate)
-        {
-            inner = Apply(inner, "Where", builder.BuildPredicate(predicate, innerType));
         }
 
         var (outerKey, innerKey) = builder.BuildJoinKeys(join.OuterKey, outerType, join.InnerKey, innerType);
@@ -1606,26 +1598,16 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         return DeniedRowProbe.Rows(Side(use => !use.Errors(DeniedPosition.RootList)), Side(include: null), db);
     }
 
-    // The filters a side pipeline carries — the operators before its ordering and paging, which the
-    // validator has pinned to come first — or the one predicate the older shape carries instead.
-    static IQueryable SideFilters(ExpressionBuilder builder, IQueryable side, Type elementType, IReadOnlyList<QueryOp>? ops, Node? predicate)
+    // The filters a side pipeline carries: the operators before its ordering and paging, which the
+    // validator has pinned to come first.
+    static IQueryable SideFilters(ExpressionBuilder builder, IQueryable side, Type elementType, IReadOnlyList<QueryOp>? ops)
     {
-        if (ops is not null)
+        foreach (var where in ops?.OfType<WhereOp>() ?? [])
         {
-            foreach (var where in ops.OfType<WhereOp>())
-            {
-                side = Apply(side, "Where", builder.BuildPredicate(where.Predicate, elementType));
-            }
-
-            return side;
+            side = Apply(side, "Where", builder.BuildPredicate(where.Predicate, elementType));
         }
 
-        if (predicate is null)
-        {
-            return side;
-        }
-
-        return Apply(side, "Where", builder.BuildPredicate(predicate, elementType));
+        return side;
     }
 
     /// <summary>

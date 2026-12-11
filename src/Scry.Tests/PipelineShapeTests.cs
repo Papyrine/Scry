@@ -85,7 +85,7 @@ public class PipelineShapeTests
             "OrderBy" => byName,
             "OfType" => new OfTypeOp("Employee"),
             "SelectMany" => new SelectManyOp(["PreviousAddresses"]),
-            _ => new JoinOp("Department", JoinKind.Inner, new MemberNode(["DepartmentId"]), new MemberNode(["Id"]), null, [new("Name", JoinSide.Outer, ["Name"])])
+            _ => new JoinOp("Department", JoinKind.Inner, new MemberNode(["DepartmentId"]), new MemberNode(["Id"]), [new("Name", JoinSide.Outer, ["Name"])])
         };
 
         await Assert.That(Rejects("Employee", [selectName, after])).Contains("not allowed after Select");
@@ -96,7 +96,7 @@ public class PipelineShapeTests
     [Arguments("first")]
     public async Task ATerminalPredicateAfterAJoinIsRefused(string terminal)
     {
-        var join = new JoinOp("Department", JoinKind.Inner, new MemberNode(["DepartmentId"]), new MemberNode(["Id"]), null, [new("Name", JoinSide.Outer, ["Name"])]);
+        var join = new JoinOp("Department", JoinKind.Inner, new MemberNode(["DepartmentId"]), new MemberNode(["Id"]), [new("Name", JoinSide.Outer, ["Name"])]);
         QueryOp predicated = terminal == "count"
             ? new CountOp(new MemberNode(["Active"]))
             : new FirstOp(OrDefault: false, new MemberNode(["Active"]));
@@ -107,7 +107,7 @@ public class PipelineShapeTests
     [Test]
     public async Task PageAfterAJoinIsRefused()
     {
-        var join = new JoinOp("Department", JoinKind.Inner, new MemberNode(["DepartmentId"]), new MemberNode(["Id"]), null, [new("Name", JoinSide.Outer, ["Name"])]);
+        var join = new JoinOp("Department", JoinKind.Inner, new MemberNode(["DepartmentId"]), new MemberNode(["Id"]), [new("Name", JoinSide.Outer, ["Name"])]);
 
         await Assert.That(Rejects("Employee", [byName, join, new PageOp(Size: 1)])).Contains("may follow a Join");
     }
@@ -115,7 +115,7 @@ public class PipelineShapeTests
     [Test]
     public async Task PageAfterASetOperationIsRefused()
     {
-        var set = new SetOp(SetKind.Union, "Employee", null, new([new("Name", new NodeValue(new MemberNode(["Name"])))]));
+        var set = new SetOp(SetKind.Union, "Employee", new([new("Name", new NodeValue(new MemberNode(["Name"])))]));
 
         await Assert.That(Rejects("Employee", [byName, selectName, set, new PageOp(Size: 1)])).Contains("may follow a set operation");
     }

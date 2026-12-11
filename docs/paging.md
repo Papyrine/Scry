@@ -167,7 +167,7 @@ On the wire, `ToPageAsync` is the [`page` terminal](wire-format.md#operators), w
 <a id='snippet-ExecutionTests.PagedFirstPageReportsMore.verified.txt'></a>
 ```txt
 {
-  "version": 2,
+  "version": 1,
   "kind": "Page",
   "payload": {
     "items": [

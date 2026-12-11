@@ -212,7 +212,6 @@ public class ValidatorLimitTests
             JoinKind.Inner,
             new MemberNode(["DepartmentId"]),
             new MemberNode(["Id"]),
-            null,
             [new("Employee", JoinSide.Outer, ["Name"]), new("Department", JoinSide.Inner, ["Name"])]);
 
         await Assert.That(Rejects("Employee", [join], _ => _.MaxProjectionMembers = 1)).Contains("join projecting 2 members exceeds the maximum of 1");
@@ -224,7 +223,7 @@ public class ValidatorLimitTests
     public async Task ASetOperandProjectionIsCountedOnItsOwn()
     {
         Projection two = new([new("Name", new NodeValue(new MemberNode(["Name"]))), new("Id", new NodeValue(new MemberNode(["Id"])))]);
-        QueryOp[] ops = [new SelectOp(two), new SetOp(SetKind.Union, "Employee", null, two), new CountOp()];
+        QueryOp[] ops = [new SelectOp(two), new SetOp(SetKind.Union, "Employee", two), new CountOp()];
 
         await using var context = TestContext.CreateSeeded();
         var processor = ScryProcessor.Create<TestContext>(options =>
@@ -338,7 +337,6 @@ public class ValidatorLimitTests
         new SetOp(
             SetKind.Union,
             "OrderLine",
-            null,
             new(
             [
                 new("Name", new NodeValue(new MemberNode(["Sku"]))),

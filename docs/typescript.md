@@ -440,7 +440,7 @@ const deleted = await scry.notice
   .select(_ => ({ title: _.title }))
   .toList();
 ```
-<sup><a href='/clients/typescript/test/query.test.ts#L107-L113' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptIgnoreQueryFilters' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/clients/typescript/test/query.test.ts#L99-L105' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptIgnoreQueryFilters' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It applies to the whole query, so the request carries it first wherever in the chain it is written, and it is refused on a query used as a join's inner side, a set operation's operand or a membership test's source. See [Query filters](query-filters.md).

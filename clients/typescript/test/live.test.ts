@@ -26,7 +26,7 @@ test("the recorded first event is a result, with its id and the response as its 
   assert.equal(read.length, 1);
   assert.equal(read[0]!.event, "result");
   assert.equal(read[0]!.id, "{fingerprint}");
-  assert.match(read[0]!.data, /^\{"version":2,"kind":"List"/);
+  assert.match(read[0]!.data, /^\{"version":1,"kind":"List"/);
 });
 
 test("events are read as the specification reads them", async () => {

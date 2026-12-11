@@ -14,24 +14,12 @@
 public sealed record SetOp(
     SetKind Kind,
     string Root,
-    Node? Predicate,
     Projection Projection) :
     QueryOp
 {
-    // The wire's constructor: only the members a request has to carry. The predicate may be absent, and
-    // reaches the reader through its init accessor instead, since an optional parameter would have to
-    // trail and the declared order is the one callers write.
-    [JsonConstructor]
-    public SetOp(SetKind kind, string root, Projection projection) :
-        this(kind, root, null, projection)
-    {
-    }
-
     /// <summary>
-    /// The operand's own pipeline, present when it carries more than a predicate: filters, then an
-    /// ordering bounded by Skip/Take. Replaces <see cref="Predicate"/> — a request carries one
-    /// spelling or the other, never both — and travels under wire version 2, so a server predating it
-    /// rejects the request whole rather than reading the operand partially.
+    /// The operand's own pipeline: filters, then an ordering bounded by Skip/Take. Absent where the
+    /// operand is the whole source.
     /// </summary>
     public IReadOnlyList<QueryOp>? OperandOps { get; init; }
 }

@@ -70,7 +70,6 @@ export {
 export type { Operand, Plain } from "./query/operators.ts";
 export * from "./query/functions.ts";
 export { serializeRequest, serializeBatch } from "./request/json.ts";
-export { requiredVersion } from "./request/version.ts";
 export type * from "./wire.ts";
 export { base64Url, encodeQuery, formFor } from "./request/url.ts";
 export type { Form } from "./request/url.ts";

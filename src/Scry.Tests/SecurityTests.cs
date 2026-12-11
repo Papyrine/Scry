@@ -87,7 +87,6 @@ public class SecurityTests
                         JoinKind.Group,
                         new MemberNode(["Id"]),
                         new MemberNode(["Id"]),
-                        InnerPredicate: null,
                         [
                             new("Name", JoinSide.Outer, ["Name"]),
                             new("Hit", JoinSide.Inner, [])
@@ -310,7 +309,6 @@ public class SecurityTests
                         JoinKind.Inner,
                         new MemberNode(["DepartmentId"]),
                         new MemberNode(["Id"]),
-                        null,
                         [new("Name", JoinSide.Outer, ["Name"])])
                     {
                         InnerOps = [..Enumerable.Range(0, 5).Select(_ => InnerFilter())]
@@ -327,7 +325,7 @@ public class SecurityTests
                 "Employee",
                 [
                     new SelectOp(new([new("Name", new NodeValue(new MemberNode(["Name"])))])),
-                    new SetOp(SetKind.Union, "Department", null, new([new("Name", new NodeValue(new MemberNode(["Name"])))]))
+                    new SetOp(SetKind.Union, "Department", new([new("Name", new NodeValue(new MemberNode(["Name"])))]))
                     {
                         OperandOps = [..Enumerable.Range(0, 5).Select(_ => InnerFilter())]
                     },
@@ -378,7 +376,6 @@ public class SecurityTests
                         JoinKind.Inner,
                         new MemberNode(["DepartmentId"]),
                         new MemberNode(["Id"]),
-                        null,
                         [..Enumerable.Range(0, 5).Select(_ => new JoinMember($"Name{_}", JoinSide.Outer, ["Name"]))]),
                     new CountOp()
                 ]),
@@ -661,7 +658,6 @@ public class SecurityTests
                     JoinKind.Inner,
                     new MemberNode(["DepartmentId"]),
                     new MemberNode(["Id"]),
-                    null,
                     [new("$scry", JoinSide.Outer, ["Name"])])
             ]);
 
@@ -682,7 +678,6 @@ public class SecurityTests
                     JoinKind.Inner,
                     new MemberNode(["DepartmentId"]),
                     new MemberNode(["Id"]),
-                    null,
                     [new("Name", JoinSide.Outer, ["Name"]), new("Name", JoinSide.Inner, ["Name"])])
             ]);
 

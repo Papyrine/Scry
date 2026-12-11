@@ -143,7 +143,6 @@ public class SetOperationTests
                 new SetOp(
                     SetKind.Union,
                     "OrderLine",
-                    null,
                     new([new("Sku", new NodeValue(new MemberNode(["Sku"])))]))
             ]);
 
@@ -165,7 +164,6 @@ public class SetOperationTests
                 new SetOp(
                     SetKind.Union,
                     "OrderLine",
-                    null,
                     new([new("Value", new NodeValue(new MemberNode(["Price"])))]))
             ]);
 
@@ -187,7 +185,6 @@ public class SetOperationTests
                 new SetOp(
                     SetKind.Union,
                     "Employee",
-                    null,
                     new([new("Value", new NodeValue(new MemberNode(["Salary"])))]))
             ]);
 

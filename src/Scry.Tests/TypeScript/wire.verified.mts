@@ -85,7 +85,7 @@ export const ScryWireException = {
 } as const;
 
 export const WireFormat = {
-  Version: 2,
+  Version: 1,
   SchemaStampHeader: "Scry-Schema-Stamp",
   UrlLimitHeader: "Scry-Url-Limit",
 } as const;
@@ -596,7 +596,6 @@ export interface JoinOp {
   kind: JoinKind;
   outerKey: Node;
   innerKey: Node;
-  innerPredicate?: Node;
   result: JoinMember[];
   innerOps?: QueryOp[];
 }
@@ -897,7 +896,6 @@ export interface SetOp {
   $type: "set";
   kind: SetKind;
   root: string;
-  predicate?: Node;
   projection: Projection;
   operandOps?: QueryOp[];
 }

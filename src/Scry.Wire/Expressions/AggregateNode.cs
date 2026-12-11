@@ -11,16 +11,14 @@ public sealed record AggregateNode(AggregateFn Function, Node? Selector = null, 
 {
     /// <summary>
     /// Filters the group's rows before the fold — <c>g.Where(pred).Sum(…)</c>, or the
-    /// <c>Count(pred)</c> that abbreviates it. Read against the group's element. Travels under wire
-    /// version 2, so a server predating it rejects the request rather than folding unfiltered.
+    /// <c>Count(pred)</c> that abbreviates it. Read against the group's element.
     /// </summary>
     public Node? Predicate { get; init; }
 
     /// <summary>
     /// Folds only the distinct selected values — <c>g.Select(sel).Distinct().Agg()</c>. Requires a
     /// <see cref="Selector"/>, <see cref="AggregateFn.Count"/> included, which is the one shape Count
-    /// carries one in. Travels under wire version 2, like <see cref="Predicate"/>; omitted from the
-    /// wire when false, so a version-1 request keeps its exact bytes.
+    /// carries one in. Omitted from the wire when false.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Distinct { get; init; }

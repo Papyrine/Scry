@@ -6,12 +6,9 @@ namespace Scry;
 /// </summary>
 public sealed record QueryRequest(int Version, string Root, IReadOnlyList<QueryOp> Pipeline)
 {
-    /// <summary>
-    /// Creates a request stamped with the lowest <see cref="WireFormat"/> version that can carry its
-    /// pipeline whole — see <see cref="WireFormat.RequiredVersion"/>.
-    /// </summary>
+    /// <summary>Creates a request stamped with the current <see cref="WireFormat.Version"/>.</summary>
     public static QueryRequest Create(string root, IReadOnlyList<QueryOp> pipeline, string? stamp = null) =>
-        new(WireFormat.RequiredVersion(pipeline), root, pipeline)
+        new(WireFormat.Version, root, pipeline)
         {
             Stamp = stamp
         };

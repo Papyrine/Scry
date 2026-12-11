@@ -268,7 +268,7 @@ Recorded at the socket with the audit off, the two requests look like this. Both
       Scry-Schema-Stamp: {Scrubbed},
       Scry-Url-Limit: 4096
     },
-    ResponseContent: {"version":2,"kind":"List","payload":[{"name":"Aaron"},{"name":"Alice"}],"stamp":"{scrubbed stamp}"}
+    ResponseContent: {"version":1,"kind":"List","payload":[{"name":"Aaron"},{"name":"Alice"}],"stamp":"{scrubbed stamp}"}
   },
   {
     RequestUri: {

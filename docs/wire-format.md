@@ -59,7 +59,7 @@ A client generated from the model DLL learns the schema from the generator; any 
 
 Because `root` is part of the contract, prefer setting `Name` over relying on the type name if the CLR type is likely to be renamed.
 
-`QueryRequest.Create(root, pipeline)` fills in the lowest wire version that can carry the pipeline (`WireFormat.RequiredVersion`), and takes an optional schema stamp.
+`QueryRequest.Create(root, pipeline)` fills in the current wire version (`WireFormat.Version`), and takes an optional schema stamp.
 
 
 ### One spelling per request
@@ -127,8 +127,8 @@ Each pipeline entry is an object whose `$type` names the operator:
 | `groupBy` | `keys: Node[]` | Groups by one to eight keys. Must be followed by `select`. |
 | `distinct` | — | Deduplicates the projected rows. At most one. |
 | `reverse` | — | Inverts the ordering. Needs an ordering before it. |
-| `join` | `root`, `kind`, `outerKey`, `innerKey`, `result`, optional `innerPredicate` or `innerOps` | Joins a second source. See [`join`](#join). |
-| `set` | `kind`, `root`, `projection`, optional `predicate` or `operandOps` | Combines the projected rows with a second source. See [`set`](#set). |
+| `join` | `root`, `kind`, `outerKey`, `innerKey`, `result`, optional `innerOps` | Joins a second source. See [`join`](#join). |
+| `set` | `kind`, `root`, `projection`, optional `operandOps` | Combines the projected rows with a second source. See [`set`](#set). |
 | `count` / `longCount` | optional `predicate: Node` | Terminal, scalar. |
 | `any` | optional `predicate: Node` | Terminal, scalar. |
 | `all` | `predicate: Node` | Terminal, scalar. |
@@ -165,8 +165,7 @@ Where each operator may stand is set out in [Ordering rules](querying.md#orderin
 | `kind` | Which rows the join keeps (below). |
 | `outerKey`, `innerKey` | Scalar expressions, each read against its own side. A composite key is a [`compositeKey`](#compositekey) on both sides, with the same number of parts. The two keys must produce the same type. |
 | `result` | The join's projection. Each member has a `name`, the `side` it reads (`Outer` or `Inner`), and a `path` on that side. In a `Group` join, an inner member carries an `aggregate` instead, written without `$type` and with an empty `path`, because the group can only be folded. |
-| `innerPredicate` | Optional. A single filter on the inner side. |
-| `innerOps` | Optional. A side pipeline on the inner side: `where` operators, then an `orderBy` with any `thenBy`, bounded by `skip`, `take` or both. Needs wire version 2. |
+| `innerOps` | Optional. A side pipeline on the inner side: `where` operators, then an `orderBy` with any `thenBy`, bounded by `skip`, `take` or both. Absent when the join reads the whole inner source. |
 
 | `kind` | C# | Keeps |
 | --- | --- | --- |
@@ -175,7 +174,7 @@ Where each operator may stand is set out in [Ordering rules](querying.md#orderin
 | `Right` | `RightJoin` | Every inner row, with nulls where the outer side has no match. The outer side cannot be narrowed: a `where`, `ofType`, `skip` or `take` before the join, or a row policy on the outer source, is refused. |
 | `Group` | `GroupJoin` | Every outer row, paired with its matching inner rows as a group. The group is only ever aggregated, because a projected group would make the response nested. |
 
-A join has its own projection, `result`, rather than a following `select`, and a query has at most one join. It cannot follow a `groupBy`, a `select` or a `distinct`. Only `count`, `longCount`, `any`, `first` and `single` can follow a `join`, each without a predicate; with none of them, the joined rows are returned as a list. The inner side is filtered with `innerPredicate` or with `innerOps`, never both.
+A join has its own projection, `result`, rather than a following `select`, and a query has at most one join. It cannot follow a `groupBy`, a `select` or a `distinct`. Only `count`, `longCount`, `any`, `first` and `single` can follow a `join`, each without a predicate; with none of them, the joined rows are returned as a list.
 
 
 ### `set`
@@ -201,7 +200,7 @@ A join has its own projection, `result`, rather than a following `select`, and a
 | `Intersect` | `Intersect` | Rows on both sides. |
 | `Except` | `Except` | Rows on the first side that are not on the second. |
 
-A `set` follows the query's `select` and combines its rows with the rows of the source `root`. A query has at most one, and it cannot follow a `groupBy`, a `distinct` or a `join`. `projection` is the second side's own projection. It must list the same member names, in the same order, as the first side's, and both must be flat lists of at most eight members. The second side can be filtered with `predicate`, or with `operandOps`, a side pipeline under the same rules as a join's `innerOps`, which also needs wire version 2. Only `count`, `longCount` and `any` can follow a `set`, each without a predicate.
+A `set` follows the query's `select` and combines its rows with the rows of the source `root`. A query has at most one, and it cannot follow a `groupBy`, a `distinct` or a `join`. `projection` is the second side's own projection. It must list the same member names, in the same order, as the first side's, and both must be flat lists of at most eight members. The second side can carry `operandOps`, a side pipeline under the same rules as a join's `innerOps`. Only `count`, `longCount` and `any` can follow a `set`, each without a predicate.
 
 
 ## Expressions
@@ -514,7 +513,7 @@ Tests whether `value`, read from the row, is among the `selector` values of the 
 | `distinct: bool` | `_.Select(sel).Distinct().Count()` | Folds only the distinct selected values. Needs a `selector`, `Count` included. Omitted when false. |
 | `separator: string` | `string.Join(", ", _.Select(sel))` | Required by `Join`, and refused by every other function. `Join` takes no `predicate` or `distinct`. |
 
-A request that uses `predicate` or `distinct` needs wire version 2. An `aggregate` node is valid in the `select` or `where` that follows a `groupBy`, and as the `aggregate` of a `Group` join's inner member. The `aggregate` operator folds a whole sequence instead, and carries only `function` and `selector`.
+An `aggregate` node is valid in the `select` or `where` that follows a `groupBy`, and as the `aggregate` of a `Group` join's inner member. The `aggregate` operator folds a whole sequence instead, and carries only `function` and `selector`.
 
 
 ### `groupKey`
@@ -577,7 +576,7 @@ A projection must have at least one member. Outside a grouped select, a `node` v
 
 ```json
 {
-  "version": 2,
+  "version": 1,
   "kind": "List",
   "payload": [ { "name": "Alice", "status": "FullTime" } ],
   "stamp": "9PcWs1g22NAOclcT"
@@ -610,7 +609,7 @@ A `first`, `single` or `last` that found no row is answered, not refused, with a
 
 ```json
 {
-  "version": 2,
+  "version": 1,
   "kind": "List",
   "payload": [ { "name": "Carol", "status": "Contractor" } ],
   "stamp": "9PcWs1g22NAOclcT",
@@ -632,7 +631,7 @@ Past the threshold, the status is already sent, so a later failure cannot become
 A request sent to the [`…/stream` endpoint](server.md#mapping-the-endpoint) gets a newline-delimited JSON response (`application/x-ndjson`) instead: one JSON value per line, with a marker line before and after the rows.
 
 ```
-{"$scry":"begin","version":2,"stamp":"WsQ9hxzDNvqFuufg"}
+{"$scry":"begin","version":1,"stamp":"WsQ9hxzDNvqFuufg"}
 {"name":"Aaron","status":"FullTime"}
 {"name":"Alice","status":"FullTime"}
 {"$scry":"end"}
@@ -657,7 +656,7 @@ A request sent to the [`…/batch` endpoint](server.md#mapping-the-endpoint) con
 
 ```json
 {
-  "version": 2,
+  "version": 1,
   "queries": [
     { "version": 1, "root": "Employee", "pipeline": [ { "$type": "count" } ] },
     { "version": 1, "root": "Department", "pipeline": [ { "$type": "count" } ] }
@@ -669,9 +668,9 @@ The response has one result per entry, in the same order as the entries, and is 
 
 ```json
 {
-  "version": 2,
+  "version": 1,
   "results": [
-    { "response": { "version": 2, "kind": "Scalar", "payload": 4, "stamp": "WsQ9hxzDNvqFuufg" } },
+    { "response": { "version": 1, "kind": "Scalar", "payload": 4, "stamp": "WsQ9hxzDNvqFuufg" } },
     { "error": "Unknown source 'Secret'.", "status": "BadRequest", "code": "Validation" }
   ],
   "stamp": "WsQ9hxzDNvqFuufg"
@@ -695,7 +694,7 @@ A request sent to the [`…/subscribe` endpoint](server.md#mapping-the-endpoint)
 ```
 event: result
 id: 3q2-7wEJk1xP…
-data: {"version":2,"kind":"List","payload":[…],"stamp":"WsQ9hxzDNvqFuufg"}
+data: {"version":1,"kind":"List","payload":[…],"stamp":"WsQ9hxzDNvqFuufg"}
 
 event: ping
 data:
@@ -1052,17 +1051,16 @@ A header a query attaches with [`WithHeader`](querying.md#headers) travels besid
 
 ## Versioning
 
-The current wire format version is 2 (`WireFormat.Version`).
+The current wire format version is 1 (`WireFormat.Version`).
 
-`QueryResponse.Create` stamps the current version. `QueryRequest.Create` stamps the lowest version that can carry the request's pipeline, so a query that uses nothing newer keeps working against an older server. The server rejects a request whose `version` is **greater** than its own, so a newer client talking to an older server fails closed instead of being partly understood. Older requests are still accepted, down to version 1.
+`QueryRequest.Create` and `QueryResponse.Create` stamp the current version. The server rejects a request whose `version` is **greater** than its own, so a newer client talking to an older server fails closed instead of being partly understood.
 
 The `ScryJson` options, the `$type` discriminator strings, and the enum member names are all part of the contract. Changing any of them is a wire break.
 
 What a change to the vocabulary does to the version depends on whether an older server could misread it:
 
-- **A new operator, node type or function** does not bump the version. A request that uses only the older vocabulary stays byte-identical, so it keeps working against an older server, and bumping the version would break those requests for no reason. A request that does use the new name reaches an older server as an unknown `$type` or enum name, and deserialization fails closed instead of partly understanding it. That is the same guarantee the version check gives, reached from the other direction.
-- **A new member on an existing operator or node** does bump it. This server refuses a member it does not name, but an older server could skip the member and answer a different query, so a request that uses one is stamped with the version that introduced it. That is what version 2 is: a side pipeline on a join or a set operation (`innerOps`, `operandOps`), and an aggregate's `predicate` or `distinct`.
-- **Removing or renaming** anything is a break, and would bump the version.
+- **A new operator, node type, function or member** does not bump the version. A request that uses only the older vocabulary stays byte-identical, so it keeps working against an older server, and bumping the version would break those requests for no reason. A request that does use the new name reaches an older server as an unknown `$type`, enum name or member, and deserialization fails closed instead of partly understanding it, because the server refuses a member it does not name rather than skipping it. That is the same guarantee the version check gives, reached from the other direction.
+- **Changing what an existing name means, removing it or renaming it** is a break, and bumps the version.
 
 
 ## Schema stamp
@@ -1229,7 +1227,7 @@ Over HTTP, request and response look like this:
       Scry-Schema-Stamp: {Scrubbed},
       Scry-Url-Limit: 4096
     },
-    ResponseContent: {"version":2,"kind":"List","payload":[{"name":"Aaron","status":"FullTime","manager":"Alice","department":"Engineering"},{"name":"Alice","status":"FullTime","manager":null,"department":"Engineering"},{"name":"Carol","status":"Contractor","manager":null,"department":"Sales"}],"stamp":"{scrubbed stamp}"}
+    ResponseContent: {"version":1,"kind":"List","payload":[{"name":"Aaron","status":"FullTime","manager":"Alice","department":"Engineering"},{"name":"Alice","status":"FullTime","manager":null,"department":"Engineering"},{"name":"Carol","status":"Contractor","manager":null,"department":"Sales"}],"stamp":"{scrubbed stamp}"}
   }
 ]
 ```

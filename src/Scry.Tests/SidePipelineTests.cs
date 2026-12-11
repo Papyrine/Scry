@@ -1,9 +1,6 @@
 /// <summary>
-/// The richer side pipelines: a join's inner side and a set operand may carry filters and an ordering
-/// bounded by Skip/Take, not only a predicate. The wire carries them as <c>InnerOps</c> /
-/// <c>OperandOps</c> under version 2, so a server predating the shape rejects the request whole
-/// rather than reading the side partially — an ignored bound would answer with more rows than the
-/// query asked for.
+/// Side pipelines: a join's inner side and a set operand may carry filters and an ordering bounded by
+/// Skip/Take. The wire carries them as <c>InnerOps</c> / <c>OperandOps</c>.
 /// </summary>
 public class SidePipelineTests
 {
@@ -97,34 +94,6 @@ public class SidePipelineTests
         await Assert.That(rows.Select(_ => _.Code).Order()).IsEquivalentTo(["40", "40", "8"], CollectionOrdering.Matching);
     }
 
-    // A request is stamped with the lowest version that carries it whole, so only the queries that
-    // need the new shape are refused by a server predating it.
-    [Test]
-    public async Task StampsTheVersionThePipelineNeeds()
-    {
-        var plain = QueryRequest.Create("Order", [new CountOp()]);
-        var richer = QueryRequest.Create(
-            "Order",
-            [
-                new JoinOp(
-                    "Order",
-                    JoinKind.Inner,
-                    new MemberNode(["Region"]),
-                    new MemberNode(["Region"]),
-                    null,
-                    [new("Code", JoinSide.Outer, ["Code"])])
-                {
-                    InnerOps = [new OrderByOp(new MemberNode(["Amount"]), Descending: true), new TakeOp(1)]
-                }
-            ]);
-
-        using (Assert.Multiple())
-        {
-            await Assert.That(plain.Version).IsEqualTo(1);
-            await Assert.That(richer.Version).IsEqualTo(2);
-        }
-    }
-
     [Test]
     public async Task AnUnboundedOrderingIsRefusedAtTranslation()
     {
@@ -175,7 +144,6 @@ public class SidePipelineTests
                     JoinKind.Inner,
                     new MemberNode(["Region"]),
                     new MemberNode(["Region"]),
-                    null,
                     [new("Code", JoinSide.Outer, ["Code"])])
                 {
                     InnerOps = [new OrderByOp(new MemberNode(["Amount"]), Descending: false)]
@@ -186,32 +154,6 @@ public class SidePipelineTests
             () => SharedProcessor.Instance.Execute(request, context));
 
         await Assert.That(exception.Message).Contains("bounded by Skip or Take");
-    }
-
-    [Test]
-    public async Task BothSpellingsOfTheInnerFilterAreRefused()
-    {
-        await using var context = TestContext.CreateSeeded();
-
-        var request = QueryRequest.Create(
-            "Order",
-            [
-                new JoinOp(
-                    "Order",
-                    JoinKind.Inner,
-                    new MemberNode(["Region"]),
-                    new MemberNode(["Region"]),
-                    new BinaryNode(BinaryOp.Equal, new MemberNode(["Grade"]), new ConstNode("A", ClrTypeTag.String)),
-                    [new("Code", JoinSide.Outer, ["Code"])])
-                {
-                    InnerOps = [new WhereOp(new BinaryNode(BinaryOp.Equal, new MemberNode(["Grade"]), new ConstNode("A", ClrTypeTag.String)))]
-                }
-            ]);
-
-        var exception = Assert.ThrowsExactly<ScryValidationException>(
-            () => SharedProcessor.Instance.Execute(request, context));
-
-        await Assert.That(exception.Message).Contains("never both");
     }
 
     [Test]
@@ -227,7 +169,6 @@ public class SidePipelineTests
                     JoinKind.Inner,
                     new MemberNode(["Region"]),
                     new MemberNode(["Region"]),
-                    null,
                     [new("Code", JoinSide.Outer, ["Code"])])
                 {
                     InnerOps = [new GroupByOp([new MemberNode(["Region"])])]

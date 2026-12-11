@@ -800,7 +800,7 @@ The client takes the shared navigation (`_.Department`) out of the nested member
 <a id='snippet-ExecutionTests.WhereOrderByNestedProjection.verified.txt'></a>
 ```txt
 {
-  "version": 2,
+  "version": 1,
   "kind": "List",
   "payload": [
     {
@@ -920,7 +920,7 @@ An aggregate can **compose** operators over the group before it folds. The gramm
 - **A filter.** `_.Where(_ => _.Amount > 90).Count()` folds only the rows the filter keeps, and `_.Count(_ => _.Amount > 90)` is a shorter form of it. The provider puts the filter inside the aggregate itself, as `SUM(CASE WHEN … END)`.
 - **Distinct values.** `_.Select(_ => _.Grade).Distinct().Count()` folds only the distinct selected values, which is SQL's `COUNT(DISTINCT …)`. Over an optional member, a distinct fold skips missing values on every source, as SQL's distinct aggregates do.
 
-The text aggregate (`string.Join`, and `string.Concat`, which is the same with an empty separator) cannot be composed: filter the rows before grouping instead. The composed forms also work in a [group filter](#filtering-groups), and need a server that reads wire version 2 (see [Older servers](#older-servers)).
+The text aggregate (`string.Join`, and `string.Concat`, which is the same with an empty separator) cannot be composed: filter the rows before grouping instead. The composed forms also work in a [group filter](#filtering-groups).
 
 Constraints:
 
@@ -1017,11 +1017,11 @@ A joined row has two roots, and three rules follow from that:
 
 - The join **has its own projection**, rather than being followed by a `Select`. A projected member has to say which side it reads, and an ordinary member path has no way to say that. Each member is a plain member path on its side, never a computed expression.
 - Only a list terminal may follow a join, or `CountAsync`, `LongCountAsync`, `AnyAsync`, `FirstAsync` or `SingleAsync` (and their `OrDefault` forms) without a predicate. `ToPageAsync`, `LastAsync`, `AllAsync`, the aggregate terminals and any other operator are refused. Every other operator has a single root and could not name a side; filter each side before joining instead.
-- The inner side can have a small pipeline of its own: filters, then an ordering bounded by `Skip`/`Take`, to join against the top N of something. Grouping or projecting there would describe rows the join has already consumed. An ordering must be bounded and paging must be ordered: without a bound, a subquery discards its ordering, and without an ordering, a slice has no defined rows. A bounded inner side needs a server that reads wire version 2 (see [Older servers](#older-servers)).
+- The inner side can have a small pipeline of its own: filters, then an ordering bounded by `Skip`/`Take`, to join against the top N of something. Grouping or projecting there would describe rows the join has already consumed. An ordering must be bounded and paging must be ordered: without a bound, a subquery discards its ordering, and without an ordering, a slice has no defined rows.
 
 Naming an outer member on the inner side is rejected. The two key selectors must produce the same type.
 
-A key can be **composite**, such as `new {_.Region, _.Grade}` on both sides. The join then matches on every part at once, comparing them position by position. C# already guarantees that the two sides build the same shape, since `Join` takes one key type. The wire sends the parts as one composite key, which an [older server](#older-servers) refuses rather than joining on only part of the key. A composite key can have up to eight parts, the same as a composite `GroupBy` key.
+A key can be **composite**, such as `new {_.Region, _.Grade}` on both sides. The join then matches on every part at once, comparing them position by position. C# already guarantees that the two sides build the same shape, since `Join` takes one key type. The wire sends the parts as one composite key. A composite key can have up to eight parts, the same as a composite `GroupBy` key.
 
 #### Aggregating the matches
 
@@ -1072,7 +1072,7 @@ Each side has **its own projection**, and the two must match: the same member na
 
 Each combined row is materialized with one property per projected member, so the projection must have the same flat shape, of at most eight members, that a [deduplicated query](#deduplicating) needs.
 
-The second source can have a small pipeline of its own: filters, then an ordering bounded by `Skip`/`Take`, then the `Select`. The `Select` comes last because the shape both sides share is the final step of each side. An ordering must be bounded and paging must be ordered: without a bound, a subquery discards its ordering, and without an ordering, a slice has no defined rows. A bounded operand needs a server that reads wire version 2 (see [Older servers](#older-servers)).
+The second source can have a small pipeline of its own: filters, then an ordering bounded by `Skip`/`Take`, then the `Select`. The `Select` comes last because the shape both sides share is the final step of each side. An ordering must be bounded and paging must be ordered: without a bound, a subquery discards its ordering, and without an ordering, a slice has no defined rows.
 
 
 ### Membership of another source
@@ -1389,8 +1389,3 @@ The server bounds every query by configuration, and refuses one past a bound wit
 | `MaxBatchSize` | The queries in one [batch](batching.md). |
 | `MaxStreamRows` | The rows in one [stream](#streaming-rows). Unset by default. |
 | `MaxResponseBytes` | The bytes one response accumulates. Unset by default. A live query's answer is bounded by `MaxSubscriptionBytes` instead. |
-
-
-### Older servers
-
-A request is stamped with the lowest wire version that can carry it, so a query that uses nothing newer keeps working against an older server. Three things on this page need wire version 2: a bounded pipeline on a [join's inner side](#joins), the same on a [set operation's](#set-operations) second source, and an [aggregate composed over a group](#grouping-and-aggregates) (a filter or a `Distinct` before the fold). A server older than that rejects such a request outright, rather than ignoring the part it does not know and answering a different query: returning more rows than the bound allows, or folding without the filter. A [composite join key](#joins) is a node an older server does not know at all, so it refuses that request too, rather than joining on only part of the key. [Versioning](wire-format.md#versioning) sets out the rule.

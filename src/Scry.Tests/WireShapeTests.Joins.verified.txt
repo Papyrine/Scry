@@ -48,19 +48,6 @@ client.Source<Employee>("Employee").Join(client.Source<Department>("Department")
         "$type": "member",
         "path": "Id"
       },
-      "innerPredicate": {
-        "$type": "binary",
-        "op": "Equal",
-        "left": {
-          "$type": "member",
-          "path": "Name"
-        },
-        "right": {
-          "$type": "const",
-          "value": "Engineering",
-          "tag": "String"
-        }
-      },
       "result": [
         {
           "name": "Employee",
@@ -71,6 +58,24 @@ client.Source<Employee>("Employee").Join(client.Source<Department>("Department")
           "name": "Department",
           "side": "Inner",
           "path": "Name"
+        }
+      ],
+      "innerOps": [
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "binary",
+            "op": "Equal",
+            "left": {
+              "$type": "member",
+              "path": "Name"
+            },
+            "right": {
+              "$type": "const",
+              "value": "Engineering",
+              "tag": "String"
+            }
+          }
         }
       ]
     }
@@ -232,7 +237,7 @@ client.Source<Order>("Order").Join(client.Source<Order>("Order"), _ => new {_.Re
 
 client.Source<Order>("Order").Join(client.Source<Order>("Order").Where(_ => _.Grade == 'A').OrderByDescending(_ => _.Amount).Take(1), _ => _.Region, _ => _.Region, (outer, inner) => new {outer.Code, Matched = inner.Amount}).ToListAsync()
 {
-  "version": 2,
+  "version": 1,
   "root": "Order",
   "pipeline": [
     {

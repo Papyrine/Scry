@@ -4,7 +4,7 @@
 public class BinaryResponseTests
 {
     static string Envelope(string payload) =>
-        $$"""{"version":2,"kind":"List","payload":{{payload}},"stamp":"abc"}""";
+        $$"""{"version":1,"kind":"List","payload":{{payload}},"stamp":"abc"}""";
 
     // The reader works in UTF-8; the expectations stay as text so they read as the JSON they are.
     static string Inline(string envelope, IReadOnlyList<byte[]> parts) =>
