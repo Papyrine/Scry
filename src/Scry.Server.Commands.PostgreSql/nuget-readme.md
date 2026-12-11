@@ -1,6 +1,6 @@
 # Scry.Server.Commands.PostgreSql
 
-A PostgreSQL store for the [Scry](https://github.com/Papyrine/Scry) [command mailbox](https://github.com/Papyrine/Scry/blob/main/docs/commands.md#the-command-mailbox): where a server keeps how each command ended until the person who sent it has been told.
+A PostgreSQL store for the [Scry](https://github.com/Papyrine/Scry) [command mailbox](https://github.com/Papyrine/Scry/blob/main/docs/command-mailbox.md): where a server keeps how each command ended until the person who sent it has been told.
 
 ```cs
 builder.Services.AddScry<SampleContext>(
@@ -19,4 +19,4 @@ Other nodes hear of a change once every transaction that started writing before 
 
 Docs:
 
-- [The command mailbox](https://github.com/Papyrine/Scry/blob/main/docs/commands.md#the-command-mailbox)
+- [The command mailbox](https://github.com/Papyrine/Scry/blob/main/docs/command-mailbox.md)

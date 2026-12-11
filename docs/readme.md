@@ -55,6 +55,7 @@ Type-safe, serializable LINQ from a client to a server-side EF Core model. This 
 | [Live queries](live-queries.md) | A query answered again whenever its answer changes, read as a stream, a callback or an observable. Also what signals a change, backplanes, SignalR, and the limits. |
 | [Commands](commands.md) | Writes: declaring `[Command]` classes, handling and sending them, outcomes and pending work, and the per-row `Can*` members. |
 | [Command policies](command-policies.md) | The checks a host writes for commands: who may send one and against which rows, the reasons a refusal gives, payload errors and validation, and the read-only switch. |
+| [The command mailbox](command-mailbox.md) | How each command a bus carries ended, kept for its caller until one of their clients has been told: turning it on, the SQL Server and PostgreSQL stores, following it from a client, and the wire. |
 | [Commands over NServiceBus](commands-nservicebus.md) | Sending commands to a worker endpoint over NServiceBus, the worker's reply, and how the reply travels with the worker's change event. |
 | [Commands over MassTransit](commands-masstransit.md) | Publishing commands to MassTransit consumers, and how a consumer's success or fault completes them. |
 | [Commands over Rebus](commands-rebus.md) | Sending commands to Rebus handlers, and the reply sent inside each message's transaction. |
@@ -128,8 +129,8 @@ Every package below is on nuget.org except `scry-client`, which is on npm. Keep 
 | [Scry.Server.MassTransit](https://nuget.org/packages/Scry.Server.MassTransit/) | Opt-in: carries [commands](/docs/commands-masstransit.md) over [MassTransit](https://masstransit.io/). |
 | [Scry.Server.Rebus](https://nuget.org/packages/Scry.Server.Rebus/) | Opt-in: carries [commands](/docs/commands-rebus.md) over [Rebus](https://github.com/rebus-org/Rebus). |
 | [Scry.Server.Wolverine](https://nuget.org/packages/Scry.Server.Wolverine/) | Opt-in: carries [commands](/docs/commands-wolverine.md) over [Wolverine](https://wolverinefx.net/). |
-| [Scry.Server.Commands.SqlServer](https://nuget.org/packages/Scry.Server.Commands.SqlServer/) | Opt-in: keeps the [command mailbox](/docs/commands.md#the-command-mailbox), how each command ended until its caller has been told, in SQL Server, for every node to read. |
-| [Scry.Server.Commands.PostgreSql](https://nuget.org/packages/Scry.Server.Commands.PostgreSql/) | Opt-in: keeps the same [command mailbox](/docs/commands.md#the-postgresql-store) in PostgreSQL. |
+| [Scry.Server.Commands.SqlServer](https://nuget.org/packages/Scry.Server.Commands.SqlServer/) | Opt-in: keeps the [command mailbox](/docs/command-mailbox.md), how each command ended until its caller has been told, in SQL Server, for every node to read. |
+| [Scry.Server.Commands.PostgreSql](https://nuget.org/packages/Scry.Server.Commands.PostgreSql/) | Opt-in: keeps the same [command mailbox](/docs/command-mailbox.md#the-postgresql-store) in PostgreSQL. |
 | [Scry.Server.Disclosure.SqlServer](https://nuget.org/packages/Scry.Server.Disclosure.SqlServer/) | Opt-in: stores the [disclosure audit](/docs/disclosure-audit.md), a record of everything the server sent to each caller, in SQL Server. |
 | [Scry.Server.Disclosure.Explorer](https://nuget.org/packages/Scry.Server.Disclosure.Explorer/) | Opt-in: a browser explorer over that record, for anyone who has to find out who saw what. |
 

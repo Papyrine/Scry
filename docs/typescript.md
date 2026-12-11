@@ -759,7 +759,7 @@ Each entry in `errors` has a `message`. Where the error is about one value, it a
 
 ### The command mailbox
 
-Where the server keeps [a command mailbox](commands.md#the-command-mailbox), the commands follow it with one call:
+Where the server keeps [a command mailbox](command-mailbox.md), the commands follow it with one call:
 
 <!-- snippet: typescriptMailbox -->
 <a id='snippet-typescriptMailbox'></a>

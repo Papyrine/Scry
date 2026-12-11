@@ -89,7 +89,7 @@ Each [command](commands.md) gets its own activity, `scry.command {name}`. It is 
 | `scry.server.command.handling.duration` | histogram | `s` | `scry.command`, `scry.outcome` — from acceptance to the outcome, however the command was carried |
 | `scry.server.commands.pending` | up-down counter | `{command}` | |
 | `scry.server.command.audit.failures` | counter | `{failure}` | `scry.command`, `error.type` — an auditor threw while recording the end of a command that was answered pending |
-| `scry.server.command.mailbox.readers` | up-down counter | `{reader}` | — clients reading their caller's [mailbox](commands.md#the-command-mailbox) on this node |
+| `scry.server.command.mailbox.readers` | up-down counter | `{reader}` | — clients reading their caller's [mailbox](command-mailbox.md) on this node |
 | `scry.server.command.mailbox.delivered` | counter | `{entry}` | — mailbox entries handed to a client, each time one was |
 | `scry.server.command.mailbox.acknowledged` | counter | `{outcome}` | — outcomes a client acknowledged |
 | `scry.server.command.mailbox.abandoned` | counter | `{outcome}` | — outcomes forgotten with nobody having acknowledged them |

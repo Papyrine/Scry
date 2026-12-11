@@ -595,7 +595,7 @@ dotnet run --project samples/Sample.ConsoleClient -- --live --server http://loca
 dotnet run --project samples/Sample.ConsoleClient -- --reprice 1 --server http://localhost:5101
 ```
 
-The server also keeps [a command mailbox](commands.md#the-command-mailbox) in the same database, for a caller who says who they are. The sample takes a header's word for that, which is a demonstration and nothing to copy. Follow the mailbox as `alice` in one terminal, and send the command as `alice` from another, through either node:
+The server also keeps [a command mailbox](command-mailbox.md) in the same database, for a caller who says who they are. The sample takes a header's word for that, which is a demonstration and nothing to copy. Follow the mailbox as `alice` in one terminal, and send the command as `alice` from another, through either node:
 
 ```bash
 dotnet run --project samples/Sample.ConsoleClient -- --mailbox --as alice --server http://localhost:5102
@@ -751,7 +751,7 @@ sealed class RenameEmployeeCommand(
 
 The **Mailbox** link opens a live table of employees with their status, and a button on each row that moves the employee to the next status. The button sends `SetEmployeeStatus`, which `Sample.WebServer` does not handle in the request. It hands the command to `Payroll`, a queue and a worker in the same process that stand in for a message bus and another process. Payroll waits five seconds, then makes the change and reports the outcome. The server reports the command as `Pending` after its one-second window, and the outcome arrives later.
 
-The server keeps [a command mailbox](commands.md#the-command-mailbox) in memory for each caller with a name. The page has a demo sign-in that gives the visitor a name: the server accepts any name typed and sets a cookie, with no password. This is a demonstration and nothing to copy. A real app's callers have names from its authentication, and `ScryOptions.Caller` reads them from the signed-in user by default.
+The server keeps [a command mailbox](command-mailbox.md) in memory for each caller with a name. The page has a demo sign-in that gives the visitor a name: the server accepts any name typed and sets a cookie, with no password. This is a demonstration and nothing to copy. A real app's callers have names from its authentication, and `ScryOptions.Caller` reads them from the signed-in user by default.
 
 <!-- snippet: sampleWebCommandMailbox -->
 <a id='snippet-sampleWebCommandMailbox'></a>

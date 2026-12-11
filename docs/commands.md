@@ -361,7 +361,7 @@ Nothing makes a command run exactly once. A handler can be asked to do the same 
   Each send has an id of its own, which the client chooses. So the second send is a new command to the server, with nothing to connect it to the first.
 - **A bus delivers a message again.** A bus delivers at least once: a worker that handled a command and stopped before acknowledging the message is handed it again, with the same `ScryCommandHeaders.CommandId`.
 
-The server itself does little about either. It refuses a second command with an id it still holds, which stops a replayed request and nothing else, since that is one node's memory for `CommandRetention`, or the [mailbox](#the-command-mailbox)'s store for as long as it keeps the command. A second report that a command finished changes nothing. The clients never send a command again on their own.
+The server itself does little about either. It refuses a second command with an id it still holds, which stops a replayed request and nothing else, since that is one node's memory for `CommandRetention`, or the [mailbox](command-mailbox.md)'s store for as long as it keeps the command. A second report that a command finished changes nothing. The clients never send a command again on their own.
 
 So a handler whose work must not be done twice has to see to it itself. Any one of these is enough:
 
@@ -532,9 +532,9 @@ Sending a command returns a `ScryCommandOutcome`:
 | `The caller left before the command finished.` | `Failed` | The connection ended while the command's in-process handler was running. |
 | `The server stopped before the command finished.` | `Failed` | The same, while the application was stopping: the host ended a request it had waited on for as long as it allows. |
 | `No completion was received.` | `Failed` | No outcome arrived within twelve times `CommandRetention`. |
-| `The command was not accepted.` | `Failed` | The [mailbox](#the-command-mailbox)'s store kept the command and the server could not tell, so the send was refused and the command never handed on. Told only to a sender that asks again by id. |
+| `The command was not accepted.` | `Failed` | The [mailbox](command-mailbox.md)'s store kept the command and the server could not tell, so the send was refused and the command never handed on. Told only to a sender that asks again by id. |
 | `The server no longer holds this command's outcome. It may have run.` | `Unknown` | Asking again by id was answered `404`. |
-| `Its outcome was read by another of this caller's clients.` | `Unknown` | A command listed from [the mailbox](#the-command-mailbox) left it before this client was told how it ended. |
+| `Its outcome was read by another of this caller's clients.` | `Unknown` | A command listed from [the mailbox](command-mailbox.md) left it before this client was told how it ended. |
 | `The server would not say what became of this command (…). It may have run.` | `Unknown` | Asking again was refused. The parentheses hold the refusal's message, or its status. |
 | `The command's connection ended before its outcome, and the retry policy declined to ask for it again.` | `Unknown` | `Reconnect` gave up. |
 | `The command's connection ended before its outcome, and this client's transport cannot ask for it again.` | `Unknown` | The client was given no `receiptTransport`. |
@@ -651,7 +651,7 @@ sequenceDiagram
 
 ### Pending work
 
-A Blazor app renders the pending-work panel once, next to the router. The sample sets `Mailbox` for a visitor who has signed in, so that the panel also lists what they sent from another tab or browser ([Following the mailbox from a client](#following-the-mailbox-from-a-client)):
+A Blazor app renders the pending-work panel once, next to the router. The sample sets `Mailbox` for a visitor who has signed in, so that the panel also lists what they sent from another tab or browser ([Following the mailbox from a client](command-mailbox.md#following-the-mailbox-from-a-client)):
 
 <!-- snippet: pendingWorkMarkup -->
 <a id='snippet-pendingWorkMarkup'></a>
@@ -670,7 +670,7 @@ The panel opens when a command goes pending and shows each command until it ends
 | Parameter | Default | Means |
 | --- | --- | --- |
 | `Store` | the client's `PendingWork`, registered by `AddScryClient` | The store to list. |
-| `Mailbox` | `false` | Whether the panel also follows [the command mailbox](#the-command-mailbox), and lists what the caller sent from somewhere else. |
+| `Mailbox` | `false` | Whether the panel also follows [the command mailbox](command-mailbox.md), and lists what the caller sent from somewhere else. |
 | `AutoOpen` | `true` | Whether the panel opens by itself when a command goes pending. |
 | `StylesHref` | the package's stylesheet | The stylesheet the panel is drawn with; `null` links none. |
 
@@ -688,7 +688,7 @@ services.AddScryCommandLabels(_ => _.Add<SetEmployeeStatus>(_ => $"Set 'Employee
 <sup><a href='/samples/Sample.WebClient/Program.cs#L38-L40' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandLabels' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A client created without a container adds labels to its `CommandLabels` property instead. For a command the client sent, the label is made from the command object it sent. For a command listed from [the mailbox](#following-the-mailbox-from-a-client), it is made from the payload the server kept, read into the generated class, so every tab shows the same label. A label that throws, or a payload the client cannot read, falls back to the default.
+A client created without a container adds labels to its `CommandLabels` property instead. For a command the client sent, the label is made from the command object it sent. For a command listed from [the mailbox](command-mailbox.md#following-the-mailbox-from-a-client), it is made from the payload the server kept, read into the generated class, so every tab shows the same label. A label that throws, or a payload the client cannot read, falls back to the default.
 
 
 ## Seeing what a command wrote
@@ -791,257 +791,7 @@ A command with no policy is allowed. A policy decides who may send it and, for a
 
 ## The command mailbox
 
-A command a bus carries is answered `Pending`, and its outcome arrives later. Without a mailbox, that outcome is held in the memory of the node that accepted the command, and only the client that sent the command knows its id. So the person who sent it never learns how it ended if the node restarts, if the worker's report reaches another node, or if they have moved to another tab, another browser or another machine.
-
-With a mailbox, the outcome belongs to the caller rather than to a connection. The server keeps each such command in a store every node shares, under the name of the caller that sent it, and tells every client of that caller that follows the mailbox what is still being handled and how each one ended. An outcome stays there until one of those clients acknowledges it, or until the server gives up keeping it. Delivery is at least once: an outcome nobody acknowledged is told again on every connection.
-
-The mailbox is off unless it is turned on. Off, no route is mapped, nothing is stored, and every response is byte for byte what it was.
-
-### Turning the mailbox on
-
-<!-- snippet: scryOptionsCommandMailbox -->
-<a id='snippet-scryOptionsCommandMailbox'></a>
-```cs
-/// <summary>
-/// Keeps each command a dispatcher carries for the caller that sent it, with how it ended, until
-/// one of that caller's clients acknowledges the outcome or
-/// <see cref="ScryCommandMailboxOptions.Retention"/> passes. Kept in this process's memory: see the
-/// overloads for a store every node shares.
-/// </summary>
-/// <remarks>
-/// <para>
-/// Off, a command's outcome is held by the node that accepted it, for the client that sent it, and
-/// a restart or another device loses it. On, the outcome is the caller's: any node answers for it,
-/// and any client of that caller that reads the mailbox is given it, at least once.
-/// </para>
-/// <para>
-/// A mailbox is addressed by <see cref="Caller"/>, so that has to name one person, and the same
-/// person on every device. A command sent by nobody Scry can name is not kept.
-/// </para>
-/// <para>
-/// A command that cannot be written to the store is refused before it is handed on, so nothing
-/// finishes without its outcome having somewhere to go.
-/// </para>
-/// </remarks>
-public void UseCommandMailbox(Action<ScryCommandMailboxOptions>? configure = null) =>
-    Mailbox(configure);
-
-/// <summary>The same, kept in <paramref name="store"/>.</summary>
-public void UseCommandMailbox(IScryCommandStore store, Action<ScryCommandMailboxOptions>? configure = null) =>
-    Mailbox(configure).Store = store;
-
-/// <summary>The same, for a store built from the host's services — a connection, a path from configuration.</summary>
-public void UseCommandMailbox(Func<IServiceProvider, IScryCommandStore> factory, Action<ScryCommandMailboxOptions>? configure = null) =>
-    Mailbox(configure).StoreFactory = factory;
-
-/// <summary>
-/// The same, for a store that needs services of its own beside it. <paramref name="services"/> is
-/// run by <c>AddScry</c>.
-/// </summary>
-public void UseCommandMailbox(
-    Func<IServiceProvider, IScryCommandStore> factory,
-    Action<IServiceCollection> services,
-    Action<ScryCommandMailboxOptions>? configure = null)
-{
-    var mailbox = Mailbox(configure);
-    mailbox.StoreFactory = factory;
-    mailbox.Services = services;
-}
-```
-<sup><a href='/src/Scry.Server/ScryOptions.cs#L423-L469' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsCommandMailbox' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-`UseCommandMailbox()` keeps the mailbox in the process's memory, which is enough for one node: an outcome then reaches the caller's other tabs and devices, and is lost when the process restarts. `Sample.WebServer` keeps one this way, for the command its stand-in payroll worker carries:
-
-<!-- snippet: sampleWebCommandMailbox -->
-<a id='snippet-sampleWebCommandMailbox'></a>
-```cs
-// SetEmployeeStatus goes to payroll rather than being handled in the request. The server
-// reports it as pending, and payroll reports how it ended a few seconds later.
-_.AddDispatcher<Payroll>();
-
-// What became of each command payroll carries, kept for the caller who sent it: every tab
-// and browser they sign in from is told, and reloading the page loses nothing. Kept in
-// this process's memory, which is enough for one node. A restart loses it, as it loses
-// payroll's queue. The caller is the signed-in user, which is ScryOptions.Caller's
-// default, so nothing here names one: see DemoSignIn.
-_.UseCommandMailbox();
-```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L121-L132' title='Snippet source file'>snippet source</a> | <a href='#snippet-sampleWebCommandMailbox' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-A deployment of several nodes, or one that has to keep outcomes across a restart, needs a store they share. [Scry.Server.Commands.SqlServer](https://nuget.org/packages/Scry.Server.Commands.SqlServer/) keeps it in SQL Server, as `Sample.NServiceBusServer` does, and [Scry.Server.Commands.PostgreSql](https://nuget.org/packages/Scry.Server.Commands.PostgreSql/) keeps it in PostgreSQL ([The PostgreSQL store](#the-postgresql-store)):
-
-<!-- snippet: sampleCommandMailbox -->
-<a id='snippet-sampleCommandMailbox'></a>
-```cs
-// What became of each command the bus carries, kept per caller in the database both
-// nodes share: so the worker's reply may land on either node, a node may restart with
-// a command still out, and the caller is told how it ended wherever they next connect.
-_.UseSqlServerCommandMailbox(database);
-
-// A mailbox is addressed to a caller, so the caller needs a name. The sample reads one
-// from a header, which is a demonstration and nothing to copy: leave Caller alone and
-// it is the authenticated user's.
-_.Caller = DemoCaller.Name;
-```
-<sup><a href='/samples/Sample.NServiceBusServer/NServiceBusServerHost.cs#L37-L47' title='Snippet source file'>snippet source</a> | <a href='#snippet-sampleCommandMailbox' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-Two things have to be true of a host with a mailbox:
-
-- **Commands are on.** A mailbox with `MaxPendingCommands` at zero stops the server from starting.
-- **A caller has a name.** A mailbox is addressed by `ScryOptions.Caller`, which is the authenticated user's name unless set. That name has to identify one person, and the same person on every device, since whoever calls under it is told what was sent under it. A command sent by a caller with no name is not kept, and behaves as it does with no mailbox.
-
-| Setting | Default | Means |
-| --- | --- | --- |
-| `Retention` | 7 days | How long an outcome nobody acknowledged is kept. After it the server gives up telling it. |
-| `MaxPerCaller` | 100 | How many unacknowledged outcomes one caller may have kept. Past it, their oldest are forgotten. |
-| `MaxReadersPerCaller` | 10 | How many of one caller's clients may read the mailbox at once on one node. One more is refused with `429 CommandLimit`, and a client asks again under its retry policy. |
-| `Grace` | 2 seconds | How long a command that finished without ever being answered `Pending` is left for its sender to acknowledge before it is offered to the caller's other clients. |
-| `PollInterval` | 1 second | How often a node with something waiting asks the store what the other nodes changed. A change made on the node itself is seen at once. |
-| `Keep<TCommand>()`, `KeepAll()` | none | Keeps a command that is handled in its request too. See [What is kept](#what-is-kept). |
-| `Skip<TCommand>()` | none | Leaves a command out of the mailbox, however it is handled. |
-
-The SQL Server store keeps one table, `[scry].[Commands]`, in the database its connection string names. The application's own database is the usual choice. `UseSqlServerCommandMailbox(connectionString, store, configure)` takes the store's settings second and the mailbox's third:
-
-| Setting | Default | Means |
-| --- | --- | --- |
-| `Schema` | `scry` | The schema the table is in. |
-| `CreateTables` | `true` | Whether the server creates the table when it starts, under an application lock, so two nodes starting at once do not collide. With it off, a migration runs the statements in the store's `Script` property, or calls `EnsureCreatedAsync`. |
-| `CommandTimeout` | 15 seconds | How long one statement may take. |
-
-The store's connections never join an ambient transaction. So a command's row is written, and later finished, whatever becomes of a transaction the host has open around the request.
-
-#### The PostgreSQL store
-
-The PostgreSQL store keeps one table, `scry.commands`, in the database its connection string names, and needs PostgreSQL 13 or later. `UsePostgreSqlCommandMailbox(connectionString, store, configure)` takes the same three arguments as the SQL Server method, and the store the same three settings. With `CreateTables` on, the server creates the table under an advisory lock. A migration that runs the store's `Script` itself runs it in one transaction, because the lock lasts until the transaction ends. Its connections never join an ambient transaction either.
-
-Other nodes hear of a change once every transaction that started writing before it has ended. PostgreSQL numbers transactions across the whole server, so this counts transactions in every database on it, not only in the store's. A writing transaction left open for a long time anywhere on the server delays what the other nodes hear of a command, and loses nothing. The SQL Server store waits the same way, but only for transactions in its own database that wrote a `rowversion` column.
-
-A store of the host's own implements `IScryCommandStore`. `ScryMemoryCommandStore` is the reference for what each member does, and the SQL Server and PostgreSQL stores pass the same contract suite (`CommandStoreContract` in `Scry.Server.Commands.Tests`). A store hands every time back exactly as it was given, to the microsecond. Each call that changes entries gives them a version greater than any before, and the entries one call changes may share it. A page of `ChangesSince` that would stop among entries sharing a version runs on to the last of them.
-
-### What is kept
-
-- **Every command a dispatcher carries**, once the mailbox is on and the caller has a name. These are the commands that are answered `Pending`.
-- **A command handled in its request, only where the host opts it in** with `Keep<TCommand>()` or `KeepAll()`. Such a command is answered with its outcome, so keeping it serves one case: the connection ended after the command was handled, and the answer was lost on the way back. It costs two writes to the store for each command.
-- **Not a command the host leaves out** with `Skip<TCommand>()`, whichever of the two it is. That is for a command sent in such numbers that it would crowd a caller's other outcomes out past `MaxPerCaller`, one nobody waits on, or one whose payload or result should not sit in the store for as long as `Retention`. Naming one command in both `Keep` and `Skip` refuses to start.
-
-A command left out is as every command is on a host with no mailbox: its outcome is held by the node that accepted it and nowhere else. So the worker's report of it has to reach that node, a restart loses it, and only the client that sent it is told. A host that leaves any carried command out still needs each bus page's routing for those.
-
-A kept command is written to the store before it is handed to the bus. If the store cannot be written to, the command is refused with a `500` and nothing is dispatched, so no command finishes without somewhere for its outcome to go.
-
-An entry holds names and bytes, never types: the command's name, its target and key, when it was accepted, and the receipt. So an outcome outlives a deployment that renames or removes its command.
-
-An entry is told to a caller's clients once either of these holds:
-
-- The server answered `Pending` for it. It is listed at once, and listed again with its outcome when it ends.
-- It finished without having been answered `Pending`, and nobody acknowledged it within `Grace`. The wait keeps a command that finished at once out of the sender's other tabs.
-
-The server gives up on an entry in three ways:
-
-| Entry | Forgotten |
-| --- | --- |
-| Acknowledged | `CommandRetention` after it was acknowledged, so its sender can still ask for it by id until then. |
-| Finished, and never acknowledged | `Retention` after it finished, or sooner where the caller has more than `MaxPerCaller` of them. |
-| Still pending | Twelve times `CommandRetention` after it was accepted, it is failed with `No completion was received.`, which is told as any other outcome is. |
-
-### What changes on the server
-
-- **Any node finishes a command.** `ScryProcessor.CompleteCommandAsync` and `FailCommandAsync` finish a command in the store first, so a worker's report no longer has to reach the node that accepted the command. The bus packages call them. Where two reports race, one wins and the other changes nothing.
-- **Any node answers for a command.** Asking again by id, `GET {pattern}/command/{id}`, is answered from the store where the node holds nothing in memory: after a restart, or on a node that never saw the command. Only the caller that sent it is answered, as before.
-- **A second command with an id is refused by every node**, not only by the one that still remembers the first.
-- **The second [audit](observability.md) entry is written by the node that finishes the command**, where the command had been answered `Pending`.
-- **The capabilities read says so**: `mailbox` is `true` for a caller the server keeps a mailbox for.
-
-### Following the mailbox from a client
-
-A client follows the mailbox with one call:
-
-<!-- snippet: consoleMailbox -->
-<a id='snippet-consoleMailbox'></a>
-```cs
-static async Task<int> WatchMailbox(string server, HttpClient http)
-{
-    using var leaving = new CancelSource();
-    Console.CancelKeyPress += (_, pressed) =>
-    {
-        pressed.Cancel = true;
-        leaving.Cancel();
-    };
-
-    await using var client = ScryClient.ForHttp(http, "/api/query");
-    client.CommandActivity += _ => Console.WriteLine($"{DateTime.Now:T} {_.Command} {_.Id:D}: {_.Kind} {_.Receipt?.Error}");
-
-    try
-    {
-        await client.FollowMailboxAsync(leaving.Token);
-    }
-    catch (Exception exception)
-        when (exception is NotSupportedException or ScryPermissionException)
-    {
-        await Console.Error.WriteLineAsync($"{server} keeps this caller no mailbox: {exception.Message}");
-        await Console.Error.WriteLineAsync("Sample.WebServer and Sample.NServiceBusServer keep one, for a caller named with --as.");
-        return 1;
-    }
-
-    Console.WriteLine("Following the mailbox. Ctrl+C to stop.");
-    try
-    {
-        await Task.Delay(Timeout.Infinite, leaving.Token);
-    }
-    catch (OperationCanceledException)
-    {
-        // Ctrl+C.
-    }
-
-    return 0;
-}
-```
-<sup><a href='/samples/Sample.ConsoleClient/Program.cs#L165-L202' title='Snippet source file'>snippet source</a> | <a href='#snippet-consoleMailbox' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
-
-`FollowMailboxAsync()` opens one connection, kept open and opened again under `Reconnect` until the client is disposed, and completes once the mailbox has been read for the first time. It throws `NotSupportedException` where the server keeps no mailbox, and `ScryPermissionException` where the caller has no name.
-
-What the mailbox lists is in `PendingWork`, beside the commands this client sent:
-
-- A command sent from **somewhere else** is listed with `SentElsewhere` set: another tab, another machine, or this page before it was reloaded. Its `Completion` completes when the mailbox says how it ended, and `CommandActivity` is raised for it.
-- A command **this client sent** is not listed twice. Its own follower has it.
-- A command that leaves the mailbox before this client heard how it ended, because another client acknowledged it, leaves the list, and its `Completion` ends `Unknown` with `Its outcome was read by another of this caller's clients.`
-
-A Blazor app turns it on with the panel's `Mailbox` parameter. The panel then follows the mailbox of the client `AddScryClient` registered, and marks what was sent elsewhere. The sample sets it only for a visitor who has signed in, as [Pending work](#pending-work) shows. A visitor who has not signed in has no mailbox: the server refuses the request, and the panel would list only that client's own commands anyway.
-
-**Delivered means it reached a client.** A client acknowledges, by itself, every outcome it surfaced: one the mailbox told it, and one of its own, whether the server's first answer was the outcome or the client followed the command from `Pending` to its end. For a command that finished without being answered `Pending`, the server waits `Grace` for that acknowledgement before it tells the caller's other clients. Set `ScryClient.AcknowledgeOutcomes` to `false` to decide that in the application instead, and call `AcknowledgeAsync(ids)` once a person has seen the outcome. Until somebody acknowledges it, an outcome is told again to every client of the caller that connects.
-
-Two more things change in a client that knows its server keeps a mailbox:
-
-- A command whose connection ended before the server's first answer is asked for once by its id, since a command the server accepted is in the store. Found, it is followed as any pending command is. Not found, the send throws as it does without a mailbox.
-- A client sends acknowledgements only once the server has said it keeps a mailbox, through its capabilities or by answering for one. A server with none is never sent one.
-
-The TypeScript client has the same: [`followMailbox`](typescript.md#the-command-mailbox), `acknowledge`, and `sentElsewhere` on a pending command.
-
-### The mailbox on the wire
-
-| Request | Answers |
-| --- | --- |
-| `GET {pattern}/command/mailbox` | `200 text/event-stream`, in a live query's framing. Each `result` event is a `CommandMailbox`: the first lists everything the mailbox holds and is marked `whole`, and each one after lists what changed. `403` for a caller with no name, `429 CommandLimit` for one reader too many. |
-| `POST {pattern}/command/mailbox/ack` | `204`. The body is a `CommandAcknowledgement`, the ids of at most 1,000 commands. An id that is not the caller's, or has not finished, changes nothing. |
-
-An entry carries the command's id and name, when it was accepted, its target and key for a targeted command, the payload its caller sent, and its `CommandReceipt`. A client that did not send the command uses the payload to [label](#labelling-a-command) it. An entry that has left the mailbox is sent once more with `acknowledged` set and no receipt. Every connection begins with the whole mailbox, so there is no `Last-Event-ID` to send. [Wire format](wire-format.md#the-command-mailbox) has the shapes.
-
-Over a SignalR hub the same two are the `Mailbox` stream and the `Acknowledge` method, which `ScrySignalRClient` uses. Over [MCP](mcp.md), a server with `ScryMcpAccess.ReadWrite` and a mailbox adds the `command_mailbox` and `acknowledge_commands` tools. A host's own transport calls `ScryProcessor.Mailbox`, `ReadMailbox` and `AcknowledgeCommands`, and gives the `ScryClient` constructor a `mailboxTransport` and an `acknowledgeTransport`.
-
-Where the [disclosure audit](disclosure-audit.md) is on, each receipt a mailbox sends is recorded before it is sent, as a receipt sent any other way is. An entry's payload is what the caller sent, not data the server read, so it is not recorded.
-
-### What the mailbox does not do
-
-- **It does not deliver exactly once.** An outcome is told to every client that connects until one acknowledges it, and two clients connected at once are both told. A client tells each command apart by its id.
-- **It does not make the audit's second entry certain.** A node that stops between finishing a command in the store and writing the entry leaves the command finished and the entry unwritten.
-- **It does not join the handler's transaction.** A command handled in its request and kept is finished in the store after its transaction commits. Where the store cannot be written to then, the sender is told the outcome all the same and the node offers it to the store again, each minute, until it is taken. A node that stops before the store has it leaves the command pending there, until it is failed with `No completion was received.`: its sender was told that it completed and its changes are kept, and the caller's other clients are told that it failed.
-- **It does not make the limits cluster-wide.** `MaxPendingCommands` and `MaxPendingCommandsPerCaller` are counted by each node, as before.
-- **It does not announce what it forgot.** A connected client hears that an outcome expired only when it next connects, and the whole mailbox no longer lists it.
-- On SQL Server, a node reads what other nodes changed only up to the oldest transaction still open in the database. A long transaction of the host's in the same database delays what other nodes hear, and loses nothing.
-
+A command a bus carries is answered `Pending`, and without a mailbox its outcome is held by the node that accepted it and told only to the client that sent it. The [command mailbox](command-mailbox.md) keeps the outcome under the caller's name instead, in a store every node shares, and tells every client of that caller how the command ended. It is off unless turned on. [The command mailbox](command-mailbox.md) covers turning it on, the SQL Server and PostgreSQL stores, following it from a client, and the wire.
 
 ## Transports
 
@@ -1075,7 +825,7 @@ The server sends the command with two headers, `ScryCommandHeaders.CommandId` an
 - A handler on a worker cannot report errors to the sender the way an in-process handler can. A handler that throws is retried as far as the bus is set to retry, and a command whose message runs out of retries fails with the fixed message `Command execution failed.`
 - A bus delivers a message at least once, so a worker can be handed a command it has already handled. A handler whose work must not be done twice sees to that itself: see [Idempotent handlers](commands.md#idempotent-handlers).
 - Nothing orders commands carried over a bus.
-- Only the node that accepted a command holds its outcome, so the report of how the command ended has to reach that node. How it gets there differs by bus, and each bus's page says how. A host that keeps [the command mailbox](commands.md#the-command-mailbox) in a store its nodes share has no such need for a command the mailbox keeps: any node finishes it, and the caller is told how it ended wherever they next connect. That is a command from a caller with a name that the host has not left out with `Skip<TCommand>()`. Any other is never kept, so its report still has to reach the node that accepted it, and a node it reaches instead drops it. The same holds while a deployment is turning the mailbox on: a node still running without it drops the report of any command it did not accept. So change how reports are routed only once every node keeps the mailbox, and only where every carried command is kept.
+- Only the node that accepted a command holds its outcome, so the report of how the command ended has to reach that node. How it gets there differs by bus, and each bus's page says how. A host that keeps [the command mailbox](command-mailbox.md) in a store its nodes share has no such need for a command the mailbox keeps: any node finishes it, and the caller is told how it ended wherever they next connect. That is a command from a caller with a name that the host has not left out with `Skip<TCommand>()`. Any other is never kept, so its report still has to reach the node that accepted it, and a node it reaches instead drops it. The same holds while a deployment is turning the mailbox on: a node still running without it drops the report of any command it did not accept. So change how reports are routed only once every node keeps the mailbox, and only where every carried command is kept.
 - A worker's writes reach live queries when the server reports a targeted command's target as changed on completion, through a change probe, or through the poll. A worker on NServiceBus can also publish its changes, as described in [Changes from the worker](commands-nservicebus.md#changes-from-the-worker). The outcome and the live query's next answer can arrive in either order: see [Seeing what a command wrote](commands.md#seeing-what-a-command-wrote).<!-- endInclude -->
 
 
@@ -1117,7 +867,7 @@ The packages send `Command` as the bus message, with `Id` in the `ScryCommandHea
 | `CompleteCommand(id, result, rows)` | The same, with the rows the result was made from, read back with `ScryDisclosureRow.Parse`. Where the [disclosure audit](disclosure-audit.md) is on, the receipt carrying the result is recorded as carrying them. |
 | `FailCommand(id, message)` | That the command failed. `message` is exactly what the client is shown (cut to 1,024 characters), so it says only what a caller may read. |
 
-Each has an asynchronous form, `CompleteCommandAsync` and `FailCommandAsync`, which also takes the services of the scope the report is handled in, and is the one to call where the host keeps [a mailbox](#the-command-mailbox): it finishes the command in the mailbox's store, on whichever node it runs.
+Each has an asynchronous form, `CompleteCommandAsync` and `FailCommandAsync`, which also takes the services of the scope the report is handled in, and is the one to call where the host keeps [a mailbox](command-mailbox.md): it finishes the command in the mailbox's store, on whichever node it runs.
 
 Each returns `false` where the command is not one this server holds in flight: unknown, already finished, or pruned. So a redelivered report changes nothing, and neither does one that reaches a node that did not accept the command, unless the host keeps a mailbox, where any node finishes it. Each package gets the report to the node that accepted the command in its own way: Rebus and NServiceBus reply to the address the command came from, MassTransit hands every report to every node, and Wolverine replies where the transport carries a reply address and otherwise publishes the report for the application to route ([Commands over Wolverine](commands-wolverine.md#on-the-server)).
 
@@ -1125,7 +875,7 @@ What happens next is the same as for an in-process handler. A command whose repo
 
 ### Hosting without HTTP
 
-`ScryProcessor.SendCommand` is the programmatic form of the command endpoint, for a host's own transport. It enforces every bound (validation, policies, the target check, the limits) and yields the receipts. It throws for each refusal before anything is dispatched. `Receipt` is the programmatic re-attach, and `Capabilities` reads the capabilities. On the client, the `ScryClient` constructor takes `commandTransport`, `receiptTransport` and `capabilitiesTransport` alongside the query delegates, and `mailboxTransport` and `acknowledgeTransport` for [the mailbox](#the-mailbox-on-the-wire). Without them, sending a command throws a `NotSupportedException` that says which transport to supply, and `Can` returns `false`.
+`ScryProcessor.SendCommand` is the programmatic form of the command endpoint, for a host's own transport. It enforces every bound (validation, policies, the target check, the limits) and yields the receipts. It throws for each refusal before anything is dispatched. `Receipt` is the programmatic re-attach, and `Capabilities` reads the capabilities. On the client, the `ScryClient` constructor takes `commandTransport`, `receiptTransport` and `capabilitiesTransport` alongside the query delegates, and `mailboxTransport` and `acknowledgeTransport` for [the mailbox](command-mailbox.md#the-mailbox-on-the-wire). Without them, sending a command throws a `NotSupportedException` that says which transport to supply, and `Can` returns `false`.
 
 
 ## Security
@@ -1134,7 +884,7 @@ What happens next is the same as for an in-process handler. A command whose repo
 - A target the caller may not act on gets exactly the same response as one that does not exist. The exception is a row the caller can read whose `ICommandReasons` policy refuses it. That row's `WhyNot*` member already shows the reason, so the `409` carrying it tells the caller nothing new. A reason shows a value of the row only as part of a joined reason, and the server reads that value the way a query reads it: allow-listed, masked and audited. See [Showing the row's own values](command-policies.md#showing-the-rows-own-values).
 - When the [disclosure audit](disclosure-audit.md) is on, each receipt sent to a caller is recorded with the row the command was sent against, and so is the list of commands a caller may send. A handler whose result contains data from other rows names those rows, with `context.Discloses` in process or `SetScryResult(result, rows)` on a bus. The receipt carrying the result is then recorded as carrying them. See [What host code sends](disclosure-audit.md#what-host-code-sends).
 - A command's outcome is returned again only to the caller that sent it. Anyone else who requests it by its id gets the same response as for an unknown command.
-- [The mailbox](#the-command-mailbox) is addressed by the caller's name and by nothing else. A caller reads and acknowledges only what was sent under their own name, and a caller with no name is refused one. So `ScryOptions.Caller` has to name one person: a name two people share shows each of them the other's commands.
+- [The mailbox](command-mailbox.md) is addressed by the caller's name and by nothing else. A caller reads and acknowledges only what was sent under their own name, and a caller with no name is refused one. So `ScryOptions.Caller` has to name one person: a name two people share shows each of them the other's commands.
 - The read-only switch is asked before anything about the caller or the command, so its refusal tells every caller the same thing.
 - An error names only a member the sender set, or none. One naming anything else fails the command with the fixed message. A validator is asked only once the caller is allowed to send the payload, so it cannot be used to learn whether a name is taken.
 - Capabilities are advisory. They decide what a screen enables, never what the server accepts.
@@ -1150,7 +900,7 @@ See [Security](security.md#commands) for the full security model.
 - Nothing runs in the server once the request that sent a command has ended. An in-process handler is as long-lived as its request, and work that has to outlast one, or survive a restart, goes to a [message bus](#over-a-message-bus).
 - The client neither retries a refused command nor queues one while offline. The caller decides what to do about a refusal.
 - Nothing makes a command run exactly once. One sent again after an answer that did not say whether it ran, or delivered again by a bus, reaches its handler twice: see [Idempotent handlers](#idempotent-handlers).
-- Without [a mailbox](#the-command-mailbox), re-attaching works only on the same node. The node that accepted a command keeps its outcome, so a client that asks a different node is told the command is unknown, and so is one that asks after a restart. Turn the mailbox on with a store the nodes share, pin a client to its node, or accept `Unknown` outcomes across a deployment.
+- Without [a mailbox](command-mailbox.md), re-attaching works only on the same node. The node that accepted a command keeps its outcome, so a client that asks a different node is told the command is unknown, and so is one that asks after a restart. Turn the mailbox on with a store the nodes share, pin a client to its node, or accept `Unknown` outcomes across a deployment.
 
 
 ## From F#

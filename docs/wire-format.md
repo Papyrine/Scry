@@ -34,7 +34,7 @@ None of these can be configured; [Why the options aren't configurable](#why-the-
 | `POST` | `{pattern}/command` | When `MaxPendingCommands` is above 0 | [A command](#commands) | A receipt, or events |
 | `GET` | `{pattern}/command/{id}` | When `MaxPendingCommands` is above 0 | — | The same as the command's own response |
 | `GET` | `{pattern}/capabilities` | When `MaxPendingCommands` is above 0, or the model declares a [capability](capabilities.md) | — | [What the caller may do](#commands) |
-| `GET` | `{pattern}/command/mailbox` | When commands are on and the host keeps [a command mailbox](commands.md#the-command-mailbox) | — | [Events](#the-command-mailbox), each a `CommandMailbox` |
+| `GET` | `{pattern}/command/mailbox` | When commands are on and the host keeps [a command mailbox](command-mailbox.md) | — | [Events](#the-command-mailbox), each a `CommandMailbox` |
 | `POST` | `{pattern}/command/mailbox/ack` | The same | A `CommandAcknowledgement` | `204` |
 
 A client generated from the model DLL learns the schema from the generator; any other client can read it from the server's [introspection](introspection.md) document.
@@ -866,7 +866,7 @@ A command's name, payload and result are part of the [schema stamp](#schema-stam
 
 ### The command mailbox
 
-A host that keeps [a command mailbox](commands.md#the-command-mailbox) maps two more routes. Neither is mapped without one, and nothing else on the wire changes: the mailbox adds `mailbox` to the capabilities document and nothing to a request or a receipt.
+A host that keeps [a command mailbox](command-mailbox.md) maps two more routes. Neither is mapped without one, and nothing else on the wire changes: the mailbox adds `mailbox` to the capabilities document and nothing to a request or a receipt.
 
 `GET …/command/mailbox` answers `200 text/event-stream`, in a live query's framing, with its heartbeat and its lifetime. Each `result` event carries a `CommandMailbox`:
 
