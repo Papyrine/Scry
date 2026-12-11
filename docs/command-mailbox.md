@@ -219,8 +219,12 @@ static async Task<int> WatchMailbox(string server, HttpClient http)
     catch (Exception exception)
         when (exception is NotSupportedException or ScryPermissionException)
     {
-        await Console.Error.WriteLineAsync($"{server} keeps this caller no mailbox: {exception.Message}");
-        await Console.Error.WriteLineAsync("Sample.WebServer and Sample.NServiceBusServer keep one, for a caller named with --as.");
+        // Not leaving's token: a Ctrl+C now would cancel the writes and throw out of the sample,
+        // and why it cannot follow the mailbox is owed all the same.
+        await Console.Error.WriteLineAsync($"{server} keeps this caller no mailbox: {exception.Message}".AsMemory(), Cancel.None);
+        await Console.Error.WriteLineAsync(
+            "Sample.WebServer and Sample.NServiceBusServer keep one, for a caller named with --as.".AsMemory(),
+            Cancel.None);
         return 1;
     }
 
@@ -237,7 +241,7 @@ static async Task<int> WatchMailbox(string server, HttpClient http)
     return 0;
 }
 ```
-<sup><a href='/samples/Sample.ConsoleClient/Program.cs#L165-L202' title='Snippet source file'>snippet source</a> | <a href='#snippet-consoleMailbox' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.ConsoleClient/Program.cs#L165-L206' title='Snippet source file'>snippet source</a> | <a href='#snippet-consoleMailbox' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `FollowMailboxAsync()` opens one connection, kept open and opened again under `Reconnect` until the client is disposed, and completes once the mailbox has been read for the first time. It throws `NotSupportedException` where the server keeps no mailbox, and `ScryPermissionException` where the caller has no name.

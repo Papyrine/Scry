@@ -1,8 +1,6 @@
 // UseSqlServer only — importing the whole Microsoft.EntityFrameworkCore namespace would pull in EF
 // Core's own ToListAsync/CountAsync IQueryable extensions and collide with the Scry client terminals.
 
-using Microsoft.AspNetCore.Http.Connections;
-using Microsoft.AspNetCore.SignalR.Client;
 using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
 using SampleContext = Sample.Model.SampleContext;
 // These drive a live query's enumerator by hand and end it by disposing it, which is what the
@@ -574,8 +572,8 @@ public class SignalRTests
     {
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
-            var principal = new System.Security.Claims.ClaimsPrincipal(
-                new System.Security.Claims.ClaimsIdentity([new("name", "reader")], "Test", "name", "role"));
+            var principal = new ClaimsPrincipal(
+                new ClaimsIdentity([new("name", "reader")], "Test", "name", "role"));
             var properties = new AuthenticationProperties
             {
                 ExpiresUtc = Options.Expires

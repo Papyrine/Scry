@@ -230,7 +230,7 @@ public class PostgresCommandStoreTests :
             Skip.Test("Set the ScryPostgres environment variable to a PostgreSQL connection string to run this.");
         }
 
-        return server!;
+        return server;
     }
 
     // The tests' database, made once a run where the server has none yet. It is kept between runs:

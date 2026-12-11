@@ -1,6 +1,4 @@
-using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR;
-using Microsoft.AspNetCore.SignalR.Client;
 // UseSqlServer only — importing the whole Microsoft.EntityFrameworkCore namespace would pull in EF
 // Core's own IQueryable extensions and collide with the Scry client terminals.
 using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
@@ -211,7 +209,7 @@ public class CommandHubTests
     {
         public const string Reason = "The books are closed for the year.";
 
-        public string? ReadOnly(ScryPolicyContext context) =>
+        public string ReadOnly(ScryPolicyContext context) =>
             Reason;
     }
 

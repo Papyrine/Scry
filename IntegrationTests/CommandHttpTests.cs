@@ -1,7 +1,3 @@
-using System.Linq.Expressions;
-using System.Net.ServerSentEvents;
-using System.Security.Claims;
-using Microsoft.AspNetCore.Http;
 // UseSqlServer only — importing the whole Microsoft.EntityFrameworkCore namespace would pull in EF
 // Core's own IQueryable extensions and collide with the Scry client terminals.
 using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;

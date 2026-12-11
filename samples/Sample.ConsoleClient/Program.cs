@@ -182,8 +182,12 @@ class Program
         catch (Exception exception)
             when (exception is NotSupportedException or ScryPermissionException)
         {
-            await Console.Error.WriteLineAsync($"{server} keeps this caller no mailbox: {exception.Message}");
-            await Console.Error.WriteLineAsync("Sample.WebServer and Sample.NServiceBusServer keep one, for a caller named with --as.");
+            // Not leaving's token: a Ctrl+C now would cancel the writes and throw out of the sample,
+            // and why it cannot follow the mailbox is owed all the same.
+            await Console.Error.WriteLineAsync($"{server} keeps this caller no mailbox: {exception.Message}".AsMemory(), Cancel.None);
+            await Console.Error.WriteLineAsync(
+                "Sample.WebServer and Sample.NServiceBusServer keep one, for a caller named with --as.".AsMemory(),
+                Cancel.None);
             return 1;
         }
 
