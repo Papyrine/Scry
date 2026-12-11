@@ -266,7 +266,12 @@ public static partial class QueryBuilder
     /// </summary>
     public static BuilderQuery? RemoveCodeColumn(BuilderQuery query, string? group, string code)
     {
-        var columns = (query.Columns ?? []).ToList();
+        if (query.Columns is not {Count: > 0} existing)
+        {
+            return null;
+        }
+
+        var columns = existing.ToList();
         if (group is null)
         {
             var position = columns.FindIndex(_ => _ is CodeColumn column && column.Code == code);
