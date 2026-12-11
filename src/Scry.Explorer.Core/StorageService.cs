@@ -92,9 +92,8 @@ public sealed class StorageService(IStorageBackend backend, string ns = "scry")
         backend.Remove(FullKey(key));
 
     /// <summary>
-    /// Reads a key stored outside the namespace. Two of them exist: the theme, which an inline script
-    /// in index.html reads before first paint and so cannot be renamed, and the history key used
-    /// before entries carried labels.
+    /// Reads a key stored outside the namespace. One exists: the theme, which an inline script in
+    /// index.html reads before first paint and so cannot be renamed.
     /// </summary>
     public string? RawGet(string key) =>
         backend.Get(key);

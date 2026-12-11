@@ -409,7 +409,6 @@ public partial class App
     {
         storage.Clear();
         storage.RawRemove(ThemeKey);
-        storage.RawRemove(HistoryStore.LegacyKey);
         history.Load(null);
 
         tabs.Reset(opening);

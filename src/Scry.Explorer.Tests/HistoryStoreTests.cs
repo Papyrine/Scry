@@ -229,39 +229,4 @@ public class HistoryStoreTests
 
         await Assert.That(store.Items.Select(_ => _.Query)).IsEquivalentTo(["Query.Employee"], CollectionOrdering.Matching);
     }
-
-    // The value written before entries carried labels: a plain array of query strings.
-    [Test]
-    public async Task AdoptsTheLegacyShape()
-    {
-        var store = new HistoryStore();
-        store.LoadLegacy("""["two","one"]""");
-
-        await Assert.That(store.Items.Select(_ => _.Query)).IsEquivalentTo(["two", "one"], CollectionOrdering.Matching);
-        await Assert.That(store.Items.All(_ => _.Label is null)).IsTrue();
-        await Assert.That(store.Items.All(_ => !_.Favorite)).IsTrue();
-    }
-
-    [Test]
-    public async Task CapsTheLegacyShapeToo()
-    {
-        var store = new HistoryStore();
-        store.LoadLegacy(
-            JsonSerializer.Serialize(
-                Enumerable.Range(0, HistoryStore.MaxItems + 5).Select(_ => $"query {_}")));
-
-        await Assert.That(store.Count).IsEqualTo(HistoryStore.MaxItems);
-    }
-
-    [Test]
-    [Arguments(null)]
-    [Arguments("")]
-    [Arguments("not json")]
-    public async Task StartsEmptyOnALegacyValueItCannotRead(string? json)
-    {
-        var store = new HistoryStore();
-        store.LoadLegacy(json);
-
-        await Assert.That(store.Count).IsZero();
-    }
 }

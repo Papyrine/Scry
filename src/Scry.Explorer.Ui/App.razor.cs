@@ -1000,28 +1000,8 @@ public partial class App
         });
     }
 
-    // A value under the legacy key is a plain array of query strings from before entries carried
-    // labels and favorites. It is adopted once and then rewritten in the current shape, so an upgrade
-    // does not discard anyone's history.
-    void LoadHistory()
-    {
-        var json = storage.Get(HistoryStore.Key);
-        if (json is not null)
-        {
-            history.Load(json);
-            return;
-        }
-
-        var legacy = storage.RawGet(HistoryStore.LegacyKey);
-        if (legacy is null)
-        {
-            return;
-        }
-
-        history.LoadLegacy(legacy);
-        SaveHistory();
-        storage.RawRemove(HistoryStore.LegacyKey);
-    }
+    void LoadHistory() =>
+        history.Load(storage.Get(HistoryStore.Key));
 
     void SaveHistory() =>
         storage.Set(HistoryStore.Key, history.Serialize());
