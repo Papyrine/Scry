@@ -497,10 +497,11 @@ public static class ScryJson
                 results.Add(
                     result with
                     {
-                        Response = entry with
-                        {
-                            RawPayload = Slice(utf8, ranges[next++])
-                        }
+                        Response = entry
+                            with
+                            {
+                                RawPayload = Slice(utf8, ranges[next++])
+                            }
                     });
             }
             else

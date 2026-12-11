@@ -558,11 +558,12 @@ public sealed partial class ScryClient
                             parts = null;
                         }
 
-                        yield return StreamedRow.FromUtf8(line) with
-                        {
-                            Aliases = aliases,
-                            Parts = parts
-                        };
+                        yield return StreamedRow.FromUtf8(line)
+                            with
+                            {
+                                Aliases = aliases,
+                                Parts = parts
+                            };
                         pending.Clear();
                         continue;
                     }

@@ -473,10 +473,11 @@ public static partial class QueryBuilder
                     var inner = Keep(index, to, [.. prefix, nested.Member], nested.Columns);
                     if (inner.Count > 0)
                     {
-                        kept.Add(nested with
-                        {
-                            Columns = inner
-                        });
+                        kept.Add(nested
+                            with
+                            {
+                                Columns = inner
+                            });
                     }
 
                     break;
