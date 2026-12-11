@@ -1,4 +1,4 @@
-// Linked into Scry.Server (net10.0) and Scry.SourceGenerator, so the two sides agree on exactly which
+// Linked into Scry.Server and Scry.SourceGenerator, so the two sides agree on exactly which
 // source names are expressible. The generator also multi-targets netstandard2.0 — the target Roslyn
 // loads as an analyzer — so this file must compile there too. The alias keeps it independent of what
 // each project happens to carry in its global usings.
