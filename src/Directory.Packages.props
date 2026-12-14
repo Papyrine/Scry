@@ -28,10 +28,10 @@
     <PackageVersion Include="MassTransit" Version="9.3.0" />
     <PackageVersion Include="Rebus" Version="8.11.0" />
     <PackageVersion Include="Rebus.ServiceProvider" Version="10.8.0" />
-    <PackageVersion Include="WolverineFx" Version="7.1.0" />
+    <PackageVersion Include="WolverineFx" Version="7.1.1" />
     <!-- Core Wolverine no longer compiles handler chains at runtime. The adapter needs neither; the tests
          run in dynamic mode, so they bring the compiler. A host picks this or static codegen itself. -->
-    <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="7.1.0" />
+    <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="7.1.1" />
     <!-- Scry.Server.Mcp's one dependency: the official MCP SDK's streamable-HTTP server. -->
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
     <PackageVersion Include="Delta.EF" Version="10.0.0" />
@@ -92,7 +92,7 @@
     <PackageVersion Include="HttpMultipart" Version="1.1.0" />
     <PackageVersion Include="Polyfill" Version="12.0.0" />
     <PackageVersion Include="ProjectDefaults" Version="1.0.194" />
-    <PackageVersion Include="MarkdownSnippets.MsBuild" Version="30.0.1" />
+    <PackageVersion Include="MarkdownSnippets.MsBuild" Version="31.0.0" />
     <PackageVersion Include="NaughtyStrings" Version="3.0.0" />
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
     <PackageVersion Include="DiffEngine" Version="21.2.2" />
