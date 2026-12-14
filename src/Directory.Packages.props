@@ -49,7 +49,7 @@
     <!-- Pinned only to lift Microsoft.Data.SqlClient's vulnerable transitive (GHSA-jhxf-6qff-p2jg).
          Drop it once SqlClient depends on a patched version. -->
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
-    <!-- Pinned to 5.3.0 (do not bump without running the Explorer UI tests). The query explorer runs this
+    <!-- Pinned to 5.12.0 (do not bump without running the Explorer UI tests). The query explorer runs this
          Roslyn in the browser, on the single-threaded wasm runtime with the IL interpreter
          (RunAOTCompilation is off in Scry.Explorer.Ui, since QueryTranslator needs Expression.Compile), and
          a version that works on desktop CoreCLR can still fail there. Two such failures have been seen:
@@ -61,25 +61,28 @@
                                   11.0 build up to rc.3 refused on single-threaded wasm, 5.3.0 included.
                                   Fixed in 11.0.0 by dotnet/runtime#135987: a wait now throws only when it
                                   would actually block.
-         The explorer's page is net11, so neither applies now, but no Roslyn newer than 5.3.0 has been run in
-         the browser since. The runtime still throws on a wait that would really block (a held semaphore,
-         Task.Wait on an unfinished task), so a Roslyn path that waits on a held lock fails there and nowhere
-         else. WasmEnableThreads=true would permit such waits, but Blazor never renders with it
-         (dotnet/runtime#128601).
+         The explorer's page is net11, so neither applies now, and 5.12.0 passed the Explorer UI tests on the
+         11.0.101 SDK when it replaced 5.3.0. The runtime still throws on a wait that would really block (a
+         held semaphore, Task.Wait on an unfinished task), so a Roslyn path that waits on a held lock fails
+         there and nowhere else. WasmEnableThreads=true would permit such waits, but Blazor never renders
+         with it (dotnet/runtime#128601).
 
          Mind the blind spot: the in-process Roslyn layer (Scry.Explorer.Tests, desktop CoreCLR) is
          unaffected by all of these, so `dotnet test` on src/ stays green and hides the breakage. Only the
          Explorer UI tests in samples/Sample.Tests catch it, and they present as timeouts rather than
          errors. -->
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.3.0" Pinned="true" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Features" Version="5.3.0" Pinned="true" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.3.0" Pinned="true" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.3.0" Pinned="true" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" Pinned="true" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Features" Version="5.12.0" Pinned="true" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.12.0" Pinned="true" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.12.0" Pinned="true" />
     <!-- The same pin, for the parts of Roslyn only WolverineFx.RuntimeCompilation brings in, and only to
          Scry.Server.Bus.Tests: Wolverine compiles its handler chains at runtime, and without these two the
-         runtime compiler's own floor of 5.0.0 would resolve the rest of the family off the pin. -->
-    <PackageVersion Include="Microsoft.CodeAnalysis" Version="5.3.0" Pinned="true" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.Scripting" Version="5.3.0" Pinned="true" />
+         runtime compiler's own floor would resolve the rest of the family off the pin. That floor is also
+         the lowest the whole pin can go: WolverineFx.RuntimeCompilation 7.x depends on
+         JasperFx.RuntimeCompiler 6.0.0, which asks for 5.9.0, and a lower pin fails the src restore with
+         NU1109. -->
+    <PackageVersion Include="Microsoft.CodeAnalysis" Version="5.12.0" Pinned="true" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.Scripting" Version="5.12.0" Pinned="true" />
     <PackageVersion Include="Basic.Reference.Assemblies.Net110" Version="1.8.15" />
     <PackageVersion Include="BlazorMonaco" Version="3.5.0" />
     <PackageVersion Include="TUnit" Version="1.92.1" />
