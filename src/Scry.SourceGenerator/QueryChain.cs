@@ -79,7 +79,7 @@ static class QueryChain
     {
         var declared = new Dictionary<ILocalSymbol, IOperation?>(SymbolEqualityComparer.Default);
         var reassigned = new HashSet<ILocalSymbol>(SymbolEqualityComparer.Default);
-        foreach (var operation in ExpressionRules.Descendants(root))
+        foreach (var operation in root.Descendants())
         {
             if (operation is ISimpleAssignmentOperation {Target: ILocalReferenceOperation assigned})
             {

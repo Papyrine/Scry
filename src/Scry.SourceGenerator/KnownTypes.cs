@@ -34,8 +34,9 @@ sealed class KnownTypes
     }
 
     /// <summary>
-    /// Null when nothing in the compilation was generated against a Scry model, which is the common
-    /// case for a project that merely has the package restored somewhere in its graph.
+    /// Null when the compilation does not reference Scry.Client. That is never true where the analyzer
+    /// came from the package, which ships it beside the model attribute: whether a project has any
+    /// model is not known without reading every type, so the per-call checks rule out the rest.
     /// </summary>
     public static KnownTypes? For(Compilation compilation)
     {
