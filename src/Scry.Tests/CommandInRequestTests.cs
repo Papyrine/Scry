@@ -93,6 +93,9 @@ public class CommandInRequestTests
         {
             _.AddPocoSource<Holiday>(_ => Holiday.Seed());
             _.AllowUnmappedSources = true;
+            // The test model's Announcement carries a policy Post does not, to pin that a policy
+            // inherits downwards only.
+            _.AllowUnpolicedBaseSources = true;
             _.AllowIgnoringQueryFilters();
             _.MaxPendingCommands = 10;
             _.AddDispatcher<ClaimsAllButRename>();

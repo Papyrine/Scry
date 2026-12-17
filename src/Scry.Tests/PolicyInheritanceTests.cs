@@ -93,6 +93,64 @@ public class PolicyInheritanceTests
         await Assert.That(rows.Select(_ => _.Name)).IsEquivalentTo(["Live notice", "Unpinned notice"], CollectionOrdering.Matching);
     }
 
+    // Post returns and counts the unpinned announcement that Announcement's own policy hides, so a
+    // filter over Post's members asks about a row no query of Announcement could return. Startup
+    // names the pair rather than leaving it to be found.
+    [Test]
+    public async Task ABaseSourceLackingASubclassPolicyIsRefusedAtStartup()
+    {
+        await using var context = TestContext.CreateSeeded();
+
+        var exception = Assert.ThrowsExactly<Exception>(() => SharedProcessor.Instance.EnsureBaseSourcesPolicied(context));
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(exception.Message).Contains("Source 'Announcement' carries 'PinnedAnnouncementsOnlyPolicy', which source 'Post', a base it derives from, does not.");
+            await Assert.That(exception.Message).Contains("AllowUnpolicedBaseSources");
+        }
+    }
+
+    // Every source is named at once, so one startup is enough to see all that needs covering.
+    [Test]
+    public async Task EverySourceLackingCoverIsNamed()
+    {
+        await using var context = TestContext.CreateSeeded();
+        var processor = Processor(_ => _.AddPolicy<Vehicle, TwoWheeledVehiclesOnlyPolicy>());
+
+        var exception = Assert.ThrowsExactly<Exception>(() => processor.EnsureBaseSourcesPolicied(context));
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(exception.Message).Contains("Source 'Announcement' carries 'PinnedAnnouncementsOnlyPolicy'");
+            await Assert.That(exception.Message).Contains("Source 'Vehicle' carries 'TwoWheeledVehiclesOnlyPolicy', which source 'Asset', a base it derives from, does not.");
+        }
+    }
+
+    // A policy on the base is inherited by every source below it, so none of them is uncovered.
+    [Test]
+    public async Task APolicyOnTheBaseCoversTheSourcesBelowIt()
+    {
+        await using var context = TestContext.CreateSeeded();
+        var processor = Processor(_ => _.AddPolicy<Asset, VisibleAssetsOnlyPolicy>());
+
+        var exception = Assert.ThrowsExactly<Exception>(() => processor.EnsureBaseSourcesPolicied(context));
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(exception.Message).DoesNotContain("'Vehicle'");
+            await Assert.That(exception.Message).DoesNotContain("'Building'");
+        }
+    }
+
+    [Test]
+    public async Task TheRefusalIsWaivedWhereReadingThroughTheBaseIsIntended()
+    {
+        await using var context = TestContext.CreateSeeded();
+        var processor = Processor(_ => _.AllowUnpolicedBaseSources = true);
+
+        await Assert.That(() => processor.EnsureBaseSourcesPolicied(context)).ThrowsNothing();
+    }
+
     static ScryProcessor Processor(Action<ScryOptions> extra) =>
         ScryProcessor.Create<TestContext>(options =>
         {

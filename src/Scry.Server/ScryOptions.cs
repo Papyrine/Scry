@@ -642,6 +642,15 @@ public sealed class ScryOptions(Type contextType)
     public bool AllowUnmappedSources { get; set; }
 
     /// <summary>
+    /// Whether <c>MapScry</c> may start with a source carrying a row policy that a source it derives
+    /// from does not. Off by default: a policy inherits downwards only, so the base source returns and
+    /// counts the rows that policy hides, and a filter over the base's members asks about them. Such
+    /// a source is refused at startup naming both. Set this where reading those rows through the base
+    /// is intended.
+    /// </summary>
+    public bool AllowUnpolicedBaseSources { get; set; }
+
+    /// <summary>
     /// The assembly read for opted-in types and commands — the one a client's <c>ScryModelDll</c>
     /// names. Defaults to the context's own assembly. Set it where the annotated types ship apart
     /// from the context: a model package whose context the host declares, or derives from one the
