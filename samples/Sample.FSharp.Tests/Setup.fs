@@ -1,5 +1,6 @@
 namespace Sample.FSharp.Tests
 
+open System
 open System.Text
 open System.Text.RegularExpressions
 open System.Threading.Tasks
@@ -24,4 +25,5 @@ type Setup() =
 
     [<Before(HookType.TestSession)>]
     static member Init() =
+        VerifierSettings.AddExtraSettings(fun s -> s.OmitTrailingIndentSpace <- Nullable true)
         VerifierSettings.AddScrubber scrubStamps

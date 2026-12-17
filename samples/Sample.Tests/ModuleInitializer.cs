@@ -18,6 +18,7 @@ public static class ModuleInitializer
     [ModuleInitializer]
     public static void Init()
     {
+        VerifierSettings.AddExtraSettings(_ => _.OmitTrailingIndentSpace = true);
         VerifyBunit.Initialize();
         // Downloads the Chromium build on first run so the UI tests work on a clean machine / CI.
         VerifyPlaywright.Initialize(installPlaywright: true);

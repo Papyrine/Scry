@@ -116,7 +116,7 @@
       Name: RegionSummary,
       Kind: View,
       Model: RegionSummaryQueryModel,
-      Obsolete: 
+      Obsolete:
     },
     {
       Name: Report,
