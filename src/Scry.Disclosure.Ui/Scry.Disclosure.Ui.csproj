@@ -28,10 +28,15 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <InvariantTimezone>true</InvariantTimezone>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- The loading screen shows the build the server says it is: Scry.Server.Disclosure.Explorer
+         writes ExplorerAssets.Version into index.html as it serves it, so BlazorBoot's own version
+         script would only be a second request for the same text. -->
+    <BlazorBootWriteVersion>false</BlazorBootWriteVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" PrivateAssets="all" />
+    <PackageReference Include="BlazorBoot" />
     <!-- What the page and the server say to each other, compiled into both. -->
     <Compile Include="..\Shared\Disclosure\*.cs" LinkBase="Shared" />
   </ItemGroup>

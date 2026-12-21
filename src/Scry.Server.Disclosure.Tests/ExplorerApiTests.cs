@@ -453,7 +453,7 @@ public class ExplorerApiTests
         using (Assert.Multiple())
         {
             await Assert.That(page.Html).Contains("""<base href="/audit/" />""");
-            await Assert.That(page.Html).Contains($"""<p class="loading-version">{ExplorerAssets.Version}</p>""");
+            await Assert.That(page.Html).Contains($"""<p class="blazor-boot-version">{ExplorerAssets.Version}</p>""");
             await Assert.That(page.Html).DoesNotContain("__SCRY_");
             await Assert.That(hashes).Count().IsEqualTo(2);
             await Assert.That(page.Policy).Contains($"script-src 'self' 'wasm-unsafe-eval' {string.Join(' ', hashes)};");

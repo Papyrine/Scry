@@ -145,7 +145,7 @@ public class ExplorerPageTests
         {
             await Assert.That(page.Html).Contains("""<base href="/tools/scry/" />""");
             await Assert.That(page.Html).DoesNotContain("__SCRY_BASE__");
-            await Assert.That(page.Html).Contains($"""<p class="loading-version">{ExplorerAssets.Version}</p>""");
+            await Assert.That(page.Html).Contains($"""<p class="blazor-boot-version">{ExplorerAssets.Version}</p>""");
             await Assert.That(page.Html).DoesNotContain("__SCRY_VERSION__");
             await Assert.That(hashes).Count().IsEqualTo(2);
             await Assert.That(page.Policy).Contains($"script-src 'self' 'wasm-unsafe-eval' {string.Join(' ', hashes)};");

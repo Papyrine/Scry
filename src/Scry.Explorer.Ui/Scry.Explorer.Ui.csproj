@@ -25,11 +25,16 @@
          it only leaves the icudt_*.dat files out, and Roslyn's diagnostics read their messages from
          the English resources above. -->
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- The loading screen shows the build the server says it is: Scry.Server.Explorer writes
+         ExplorerAssets.Version into index.html as it serves it, so BlazorBoot's own version script
+         would only be a second request for the same text. -->
+    <BlazorBootWriteVersion>false</BlazorBootWriteVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" PrivateAssets="all" />
     <PackageReference Include="BlazorMonaco" />
+    <PackageReference Include="BlazorBoot" />
     <ProjectReference Include="..\Scry.Explorer.Core\Scry.Explorer.Core.csproj" />
     <ProjectReference Include="..\Scry.Wire\Scry.Wire.csproj" />
   </ItemGroup>
