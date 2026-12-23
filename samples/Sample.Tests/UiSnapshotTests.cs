@@ -182,6 +182,21 @@ public class UiSnapshotTests :
         await Assert.That(runTooltip).Contains("Ctrl+Enter");
     }
 
+    // An explorer that cannot start links to a new issue on Scry's repository. The server it is
+    // mounted in is not Scry's, so the issue does not name it.
+    [Test]
+    public async Task ExplorerThatCannotStartLinksToAnIssue()
+    {
+        var page = await NewPageAsync();
+        await page.RouteAsync("**/_framework/blazor.webassembly*.js", _ => _.AbortAsync());
+        await page.GotoAsync($"{BaseUrl}/scry");
+
+        var link = await page.WaitForSelectorAsync(".blazor-boot-report", 30);
+        var address = await link!.GetAttributeAsync("href");
+        await Assert.That(address).StartsWith("https://github.com/Papyrine/Scry/issues/new?title=Scry+Explorer+could+not+start");
+        await Assert.That(address).DoesNotContain(new Uri(BaseUrl).Host);
+    }
+
     // Snapshots the explorer's own rendered markup (the App.razor chrome: heading, action bar, and
     // the conditional result panes) as a regression guard on the page structure. Monaco's editor DOM is
     // non-deterministic (dynamic ids, measure spans), so it is reduced to its host element before the

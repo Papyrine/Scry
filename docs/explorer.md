@@ -294,6 +294,8 @@ The page is published and embedded as manifest resources inside the `Scry.Server
 
 Every asset is served with an `ETag` from its content hash and `Cache-Control: no-cache`, so a browser revalidates it on each visit. An unchanged asset gets a 304, so the Roslyn bundle is not downloaded again. After an upgrade the browser gets the new bytes, instead of a cached copy that fails the boot manifest's integrity check.
 
+An explorer that cannot start says why on its loading screen, with a link that opens a new issue on Scry's GitHub repository. The issue is filled in with the error, the explorer's version and the browser, and leaves out the server's address. Nothing is sent to GitHub until the link is followed, and nothing is filed until the issue is submitted.
+
 The page is served with a `Content-Security-Policy`. Only the page carries it, and it also covers the assets the page loads. Every source it allows is the explorer's own origin, plus only what the page cannot run without:
 
 - `'wasm-unsafe-eval'` for the .NET runtime.

@@ -732,4 +732,6 @@ The explorer's settings, on `ScryDisclosureExplorerOptions`:
 
 **The content security policy** the page is served under is narrower than the query explorer's, which has an editor to run: `script-src 'self' 'wasm-unsafe-eval'` and the hashes of its own inline scripts, `style-src 'self'`, `connect-src 'self'`, `frame-ancestors 'none'`, `form-action 'none'`. Whatever the page displays cannot be sent anywhere else.
 
+**A page that cannot start** says why on its loading screen, with a link that opens a new issue on Scry's GitHub repository. The issue is filled in with the error, the explorer's version and the browser, and leaves out the server's address and the question in the page's fragment. The record has not been read by then, so none of it is in the error. Nothing is sent to GitHub until the link is followed, and nothing is filed until the issue is submitted.
+
 **Where it runs.** On a host that serves queries, with the audit configured through `AddScry`, or on an admin application apart from the serving nodes, with no model: see [A host with no model](#a-host-with-no-model). Either way it records its questions through the store the serving nodes record to. How the page is built is in [internals](disclosure-audit-internals.md#how-the-explorer-is-built).

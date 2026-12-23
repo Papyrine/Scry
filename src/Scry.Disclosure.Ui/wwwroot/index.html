@@ -39,10 +39,12 @@
         BlazorBoot starts Blazor, rather than Blazor starting itself: it retries a framework download
         that fails, and writes a boot that fails, or a browser without WebAssembly, on the loading screen
         in place of the spinner. The version it shows is the one the server wrote into the loading screen.
+        A failure there links to a new issue on Scry's repository, without the server's address.
     -->
     <script>
         BlazorBoot.start({
             name: 'Scry Disclosures',
+            gitHubRepo: 'Papyrine/Scry',
             version: document.querySelector('.blazor-boot-version').textContent
         });
     </script>
