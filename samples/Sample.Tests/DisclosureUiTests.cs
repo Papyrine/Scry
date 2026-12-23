@@ -18,6 +18,22 @@ public class DisclosureUiTests :
         Timeout = 30_000
     };
 
+    // A page that cannot start links to a new issue on Scry's repository. The issue is public, so it
+    // names neither the server the page is mounted in nor the caller the page's address asks about.
+    [Test]
+    public async Task APageThatCannotStartLinksToAnIssue()
+    {
+        var page = await SignedIn(Reviewer);
+        await page.RouteAsync("**/_framework/blazor.webassembly*.js", _ => _.AbortAsync());
+        await page.GotoAsync($"{BaseUrl}/scry-disclosures/#caller?caller=ann.private");
+
+        var link = await page.WaitForSelectorAsync(".blazor-boot-report", 30);
+        var address = await link!.GetAttributeAsync("href");
+        await Assert.That(address).StartsWith("https://github.com/Papyrine/Scry/issues/new?title=Scry+Disclosures+could+not+start");
+        await Assert.That(address).DoesNotContain(new Uri(BaseUrl).Host);
+        await Assert.That(address).DoesNotContain("ann.private");
+    }
+
     // A link to a question opens that question: the form shows what is being asked, and the answer
     // says who was sent the row, which members went with it, and flags the one the model marks sensitive.
     [Test]
