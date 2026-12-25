@@ -55,7 +55,7 @@ public static class SessionEndpoints
 
     // A login is unique across the three tables by how the seed names them, and staff are looked for
     // first, so a customer could never sign in as a member of staff by sharing a name with one.
-    static async Task<Caller?> Find(ClaimsContext data, string login, Cancel cancel)
+    internal static async Task<Caller?> Find(ClaimsContext data, string login, Cancel cancel)
     {
         var member = await data.Staff
             .Where(_ => _.Login == login && _.Active)

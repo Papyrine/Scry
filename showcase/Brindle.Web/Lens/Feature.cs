@@ -219,6 +219,13 @@ public static class Features
         "a held response each, as server-sent events. The queries, the policies and the answers are the same either way.",
         "live-queries.md");
 
+    public static Feature DisclosureAudit { get; } = new(
+        "disclosure-audit",
+        "Disclosure audit",
+        "What you are reading here was written to a record before it was sent: which rows, which members, to whom and when. " +
+        "The privacy officer can ask that record who has seen this person, and read back the answer each of them was given.",
+        "disclosure-audit.md");
+
     public static IReadOnlyList<Feature> All { get; } =
     [
         TypedQueries,
@@ -250,6 +257,7 @@ public static class Features
         ReadOnly,
         LiveQueries,
         ChangeSignals,
-        SignalR
+        SignalR,
+        DisclosureAudit
     ];
 }

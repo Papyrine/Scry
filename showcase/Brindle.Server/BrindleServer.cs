@@ -6,6 +6,9 @@ public static class BrindleServer
     /// <summary>The cookie a sign-in is kept in.</summary>
     public const string SessionCookie = "brindle-session";
 
+    /// <summary>The scheme every endpoint is held to: a person's cookie or an agent's key, whichever was sent.</summary>
+    public const string SignIn = "Brindle";
+
     /// <summary>
     /// The database, the sign-in, and Scry over the model with every policy in place.
     /// </summary>
@@ -15,7 +18,6 @@ public static class BrindleServer
         var services = builder.Services;
         var connection = builder.Configuration.GetConnectionString(BrindleDatabase.ConnectionName) ?? BrindleDatabase.LocalConnection;
 
-        services.AddHttpContextAccessor();
         services.AddScoped<CurrentCaller>();
 
         // The interceptor reports what this context saves, so that the live queries reading those rows
@@ -25,11 +27,66 @@ public static class BrindleServer
                 .UseBrindle(connection)
                 .AddInterceptors(provider.GetRequiredService<ScryChangeInterceptor>()));
 
+        AddSignIn(services);
+
+        // What failed, in this host's log: Scry tells the client nothing and keeps no log of its own.
+        services.AddSingleton<IScryAuditor, FailureLog>();
+
+        // And a line for everything asked, for whoever is watching the host run.
+        services.AddSingleton<IScryAuditor, RequestLog>();
+
+        // Read here and not inside the options: a node that cannot page with the others should
+        // refuse to start, and say why, before it has registered anything.
+        var key = SharedKey.Read(builder.Configuration, builder.Environment);
+
+        services.AddBrindleCommands();
+
+        services.AddScry<ClaimsContext>(
+            _ =>
+            {
+                BrindleScry.Configure(_);
+                _.UseBrindleCommands(builder.Configuration);
+                _.CursorKey = key;
+                _.UseBrindleRecord(builder.Configuration, builder.Environment);
+                scry?.Invoke(_);
+            });
+
+        return builder;
+    }
+
+    /// <summary>
+    /// The sign-in alone, with the database its keys are kept in: for a host that answers people and
+    /// serves no queries, which is the audit host. A cookie any node wrote is read here too.
+    /// </summary>
+    public static IHostApplicationBuilder AddBrindleSignIn(this IHostApplicationBuilder builder)
+    {
+        builder.AddBrindleData();
+        builder.Services.AddScoped<CurrentCaller>();
+        AddSignIn(builder.Services);
+        return builder;
+    }
+
+    static void AddSignIn(IServiceCollection services)
+    {
+        services.AddHttpContextAccessor();
+
         // Before the sign-in that depends on it: any node must be able to read a cookie any node wrote.
         services.AddDatabaseKeys();
 
-        services
-            .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+        var schemes = services.AddAuthentication(SignIn);
+
+        // begin-snippet: brindleSignInSchemes
+        // A person holds a cookie and an agent holds a key. Which of the two a request carries
+        // says which of the two checks it, and everything after that reads one principal.
+        schemes.AddPolicyScheme(
+            SignIn,
+            null,
+            _ => _.ForwardDefaultSelector = context =>
+                AgentKeys.Carried(context.Request) ? AgentKeys.SchemeName : CookieAuthenticationDefaults.AuthenticationScheme);
+        schemes.AddScheme<AuthenticationSchemeOptions, AgentKeys>(AgentKeys.SchemeName, null);
+        // end-snippet
+
+        schemes
             .AddCookie(
                 _ =>
                 {
@@ -53,26 +110,6 @@ public static class BrindleServer
                     };
                 });
         services.AddAuthorization();
-
-        // What failed, in this host's log: Scry tells the client nothing and keeps no log of its own.
-        services.AddSingleton<IScryAuditor, FailureLog>();
-
-        // Read here and not inside the options: a node that cannot page with the others should
-        // refuse to start, and say why, before it has registered anything.
-        var key = SharedKey.Read(builder.Configuration, builder.Environment);
-
-        services.AddBrindleCommands();
-
-        services.AddScry<ClaimsContext>(
-            _ =>
-            {
-                BrindleScry.Configure(_);
-                _.UseBrindleCommands(builder.Configuration);
-                _.CursorKey = key;
-                scry?.Invoke(_);
-            });
-
-        return builder;
     }
 
     /// <summary>

@@ -8,6 +8,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddBrindleData();
 builder.AddBrindleMessaging(MessagingRole.Worker);
 builder.AddBrindleHealth();
+builder.AddBrindleTelemetry("brindle-worker");
 
 var app = builder.Build();
 app.MapBrindleHealth();

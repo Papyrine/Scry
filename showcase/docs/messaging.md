@@ -32,13 +32,14 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddBrindleData();
 builder.AddBrindleMessaging(MessagingRole.Worker);
 builder.AddBrindleHealth();
+builder.AddBrindleTelemetry("brindle-worker");
 
 var app = builder.Build();
 app.MapBrindleHealth();
 
 await app.RunAsync();
 ```
-<sup><a href='/showcase/Brindle.Worker/Program.cs#L3-L16' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWorker' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Worker/Program.cs#L3-L17' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWorker' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A handler is a Wolverine handler, and knows nothing of Scry:

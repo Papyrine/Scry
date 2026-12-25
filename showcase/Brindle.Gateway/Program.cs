@@ -8,7 +8,7 @@ builder.WebHost.UseStaticWebAssets();
 
 builder.Services
     .AddReverseProxy()
-    .LoadFromMemory(Routing.Routes, Routing.Clusters(builder.Configuration));
+    .LoadFromMemory(Routing.Routes(builder.Configuration), Routing.Clusters(builder.Configuration));
 
 var app = builder.Build();
 

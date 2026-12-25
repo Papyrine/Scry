@@ -28,12 +28,15 @@ public static class ContentPolicy
 
     /// <summary>
     /// Sets the policy, and two headers that go with it, on everything the gateway answers itself.
-    /// What it passes on from the API is the nodes' own and is left as it came.
+    /// What it passes on, from the API and from the audit host, is that host's own and is left as it
+    /// came: the record's explorer is served under a policy of its own, and a second one laid over
+    /// it would refuse what the first allows.
     /// </summary>
     public static void UseContentPolicy(this WebApplication app) =>
         app.Use((context, next) =>
         {
-            if (!context.Request.Path.StartsWithSegments(Routing.ApiPrefix))
+            if (!context.Request.Path.StartsWithSegments(Routing.ApiPrefix) &&
+                !context.Request.Path.StartsWithSegments(Routing.AuditPrefix))
             {
                 var headers = context.Response.Headers;
                 headers.ContentSecurityPolicy = Value;

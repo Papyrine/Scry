@@ -14,21 +14,50 @@ public static class Routing
 {
     const string api = "api";
 
+    const string audit = "audit";
+
+    /// <summary>The path the audit host answers under.</summary>
+    public const string AuditPrefix = "/audit";
+
     /// <summary>The path everything forwarded to a node starts with.</summary>
     public const string ApiPrefix = "/api";
 
-    public static IReadOnlyList<RouteConfig> Routes { get; } =
-    [
-        new()
-        {
-            RouteId = api,
-            ClusterId = api,
-            Match = new()
+    public static IReadOnlyList<RouteConfig> Routes(IConfiguration configuration)
+    {
+        List<RouteConfig> routes =
+        [
+            new()
             {
-                Path = ApiPrefix + "/{**rest}"
+                RouteId = api,
+                ClusterId = api,
+                Match = new()
+                {
+                    Path = ApiPrefix + "/{**rest}"
+                }
             }
+        ];
+
+        // The record's explorer, where a deployment has an audit host. Without one the address is
+        // the staff app's, which shows that it has no such page.
+        if (AuditAddress(configuration) is not null)
+        {
+            routes.Add(
+                new()
+                {
+                    RouteId = audit,
+                    ClusterId = audit,
+                    Match = new()
+                    {
+                        Path = AuditPrefix + "/{**rest}"
+                    }
+                });
         }
-    ];
+
+        return routes;
+    }
+
+    static string? AuditAddress(IConfiguration configuration) =>
+        configuration["Gateway:Audit"] is {Length: > 0} address ? address : null;
 
     public static IReadOnlyList<ClusterConfig> Clusters(IConfiguration configuration)
     {
@@ -47,7 +76,7 @@ public static class Routing
         }
 
         // begin-snippet: brindleGatewayCluster
-        return
+        List<ClusterConfig> clusters =
         [
             new()
             {
@@ -74,5 +103,23 @@ public static class Routing
             }
         ];
         // end-snippet
+
+        if (AuditAddress(configuration) is { } address)
+        {
+            clusters.Add(
+                new()
+                {
+                    ClusterId = audit,
+                    Destinations = new Dictionary<string, DestinationConfig>
+                    {
+                        [audit] = new()
+                        {
+                            Address = address
+                        }
+                    }
+                });
+        }
+
+        return clusters;
     }
 }

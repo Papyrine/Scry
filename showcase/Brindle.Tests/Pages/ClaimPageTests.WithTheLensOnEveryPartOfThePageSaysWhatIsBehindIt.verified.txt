@@ -1,6 +1,6 @@
 ﻿{
   Actions: command-capabilities, commands, command-reasons, validation, carried-commands, read-only,
-  Customer and policy: batching, joins, row-policies, masks,
+  Customer and policy: batching, joins, row-policies, masks, disclosure-audit,
   Documents: batching, row-policies, binary-transfer, attachments,
   Notes: batching, row-policies,
   Other people: batching, derived-types, row-policies,

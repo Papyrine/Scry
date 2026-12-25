@@ -23,7 +23,8 @@ public partial class ClaimPage :
         Features.Batching,
         Features.Joins,
         Features.RowPolicies,
-        Features.Masks
+        Features.Masks,
+        Features.DisclosureAudit
     ];
 
     static readonly Feature[] partFeatures =
@@ -216,11 +217,19 @@ public partial class ClaimPage :
                         await Task.Delay(25);
                     }
 
-                    // The first answer is the file as it was just read.
-                    if (first ||
-                        before == now ||
+                    if (before == now ||
                         now == OnScreen ||
                         claim != Id)
+                    {
+                        return;
+                    }
+
+                    // The first answer is nearly always the file as it was just read, and is then
+                    // what is on screen. Where it is not, something was written between the page
+                    // reading and this query being held, and nothing else will ever say so. A page
+                    // showing part of the file has nothing to compare with, and takes it as read.
+                    if (first &&
+                        OnScreen is null)
                     {
                         return;
                     }

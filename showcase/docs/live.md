@@ -196,11 +196,19 @@ void Watch()
                     await Task.Delay(25);
                 }
 
-                // The first answer is the file as it was just read.
-                if (first ||
-                    before == now ||
+                if (before == now ||
                     now == OnScreen ||
                     claim != Id)
+                {
+                    return;
+                }
+
+                // The first answer is nearly always the file as it was just read, and is then
+                // what is on screen. Where it is not, something was written between the page
+                // reading and this query being held, and nothing else will ever say so. A page
+                // showing part of the file has nothing to compare with, and takes it as read.
+                if (first &&
+                    OnScreen is null)
                 {
                     return;
                 }
@@ -210,7 +218,7 @@ void Watch()
             }));
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L186-L232' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveClaimPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L187-L241' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveClaimPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The workboard has a harder case, since a list somebody is part way down cannot be swapped for another under them. A board still on its first page is read again where it stands. One that has been scrolled further says it has changed and waits to be asked:
@@ -304,10 +312,14 @@ public static void Configure(WebApplicationBuilder builder)
     // Sends the commands the worker handles, and hears how each ended.
     builder.AddBrindleMessaging(MessagingRole.Api);
     builder.AddBrindleHealth();
+    builder.AddBrindleTelemetry("brindle-api");
     builder.Services.AddProblemDetails();
 
     // The same queries over one socket, for a page that holds several open at once.
     builder.Services.AddBrindleHub();
+
+    // And once more for an agent, as tools.
+    builder.Services.AddScryMcp();
 }
 
 public static void Map(WebApplication app)
@@ -328,12 +340,28 @@ public static void Map(WebApplication app)
     // page on another site cannot open one in a visitor's name.
     app.MapScryHub(HubRoute).RequireAuthorization();
 
+    // An agent's door: the same sign-in, by the key it was issued, and the same policies, masks
+    // and record as the person it asks for.
+    app.MapScryMcp(McpRoute).RequireAuthorization();
+
+    // Somewhere to write a query and see what it is sent as and what comes back. For staff, on
+    // a developer's machine or where the host is told to serve it. What it asks goes through
+    // the endpoint above as anybody's does.
+    app.MapScryExplorer(
+        _ =>
+        {
+            _.Route = ExplorerRoute;
+            _.QueryEndpoint = QueryRoute;
+            _.EnableGuard = ExplorerOffered;
+            _.EnableSqlPreview = ExplorerOffered;
+        });
+
     // What a query would run, for the Lens. A demonstration's endpoint, mapped only where
     // the host's configuration asks for it.
     app.MapBrindleLens();
 }
 ```
-<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L18-L54' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApiHost' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L24-L82' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApiHost' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A call over a hub has no request of its own, so the policies cannot find their caller where they find it for HTTP. A hub filter tells each call's services who the connection belongs to, and from there on a policy cannot tell which way a query came:

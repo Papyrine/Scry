@@ -113,7 +113,9 @@ public class CommandJourneyTests :
     // end-snippet
 
     // begin-snippet: brindleFreezeInTheBrowser
+    // After the test that takes a picture of the same claim's file: this one adds a note to it.
     [Test]
+    [DependsOn(nameof(APaymentPastTheReserveIsRefusedAtItsField))]
     public async Task TheDeskIsFrozenAndEveryButtonSaysSo()
     {
         var finance = await SignedIn("felix");

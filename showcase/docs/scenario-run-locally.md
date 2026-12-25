@@ -39,17 +39,27 @@ var database = builder.AddConnectionString("Brindle");
 // and every write to the claims database costs every client its cached answers.
 var messages = builder.AddConnectionString("messages");
 
+// The record of what is sent and to whom, in a third. Beside the claims every recorded answer would
+// be a write there, and no client would ever be told that its copy of anything still stands.
+var record = builder.AddConnectionString("BrindleRecord");
+
 // Brings the schema up to date and seeds an empty database, then exits. Nothing that reads the
 // database starts until it has.
 var migrator = builder
     .AddDotnetProject("migrator", "../Brindle.Migrator/Brindle.Migrator.csproj")
     .WithReference(database)
-    .WithReference(messages);
+    .WithReference(messages)
+    .WithReference(record);
 
 // The key the nodes seal a page's cursor with, which they must share for either to carry on a page
 // the other began. Made here on each run, so a cursor does not outlive the run: a board open in a
 // browser across a restart starts again from its top. A deployment keeps one as a secret.
 var cursorKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+
+// And the key the record's addresses are made under, which the audit host needs to find what the
+// nodes wrote. This one has to outlast the run, since the record does: a deployment keeps it as a
+// secret, and here it is a fixed value that protects nothing.
+const string recordKey = "QnJpbmRsZSBkZW1vbnN0cmF0aW9uIHJlY29yZCBrZXk=";
 
 // Two API nodes, each a resource of its own with a name of its own, so that either can be stopped
 // from the dashboard while the other carries on. Every response says which of them answered.
@@ -67,7 +77,19 @@ builder
     .WithHttpHealthCheck("/health/ready")
     .WaitForCompletion(migrator);
 
-// The one address a browser uses. It serves the staff app and shares /api between the nodes.
+// The record, read back: the disclosure explorer, for the privacy officer. Reached through the
+// gateway at /audit, so that the cookie the staff app was given is the one it reads.
+var audit = builder
+    .AddDotnetProject("audit", "../Brindle.Audit/Brindle.Audit.csproj", OwnEndpoints)
+    .WithHttpEndpoint(port: 5430)
+    .WithReference(database)
+    .WithReference(record)
+    .WithEnvironment("Brindle__RecordKey", recordKey)
+    .WithHttpHealthCheck("/health/ready")
+    .WaitForCompletion(migrator);
+
+// The one address a browser uses. It serves the staff app, shares /api between the nodes, and
+// passes /audit to the audit host.
 builder
     .AddDotnetProject("gateway", "../Brindle.Gateway/Brindle.Gateway.csproj", OwnEndpoints)
     .WithHttpEndpoint(port: 5400)
@@ -75,6 +97,7 @@ builder
     .WithEnvironment(
         "Gateway__Api",
         ReferenceExpression.Create($"{first.GetEndpoint("http")};{second.GetEndpoint("http")}"))
+    .WithEnvironment("Gateway__Audit", audit.GetEndpoint("http"))
     .WithHttpHealthCheck("/health/live")
     .WaitFor(first)
     .WaitFor(second);
@@ -87,9 +110,20 @@ IResourceBuilder<DotnetProjectResource> Node(string name, int port) =>
         .WithHttpEndpoint(port: port)
         .WithReference(database)
         .WithReference(messages)
+        .WithReference(record)
         .WithEnvironment("Messaging__Transport", "SqlServer")
         .WithEnvironment("Brindle__Node", name)
         .WithEnvironment("Brindle__CursorKey", cursorKey)
+        .WithEnvironment("Brindle__RecordKey", recordKey)
+
+        // An agent's key, and whose eyes it reads with: the fraud analyst's. A demonstration's,
+        // printed in the docs. A deployment issues its own and keeps them as secrets.
+        .WithEnvironment("Brindle__Agents__0__Name", "claims-assistant")
+        .WithEnvironment("Brindle__Agents__0__Key", "brindle-demo-agent-key")
+        .WithEnvironment("Brindle__Agents__0__As", "dana")
+
+        // The query explorer, at /api/explorer, for anyone signed in as staff.
+        .WithEnvironment("Brindle__Explorer", "true")
 
         // The Lens may ask a node what SQL a query would run. A demonstration's switch: a
         // production node leaves it off and has no such endpoint.
@@ -102,12 +136,14 @@ IResourceBuilder<DotnetProjectResource> Node(string name, int port) =>
 static void OwnEndpoints(ProjectResourceOptions options) =>
     options.ExcludeLaunchProfile = true;
 ```
-<sup><a href='/showcase/Brindle.AppHost/Program.cs#L4-L78' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAppHost' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.AppHost/Program.cs#L4-L112' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAppHost' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-1. **The migrator runs and exits.** It applies any migration the database has not had, writes the first signing key where there is none, and seeds a database that is empty. On a database that is up to date it does nothing.
-2. **The two nodes start**, once the migrator has finished, and each is ready when it can reach the database.
-3. **The gateway starts**, once both nodes are ready, told their addresses.
+1. **The migrator runs and exits.** It applies any migration the database has not had, writes the first signing key where there is none, makes the messages database and the record's with their tables, and seeds a claims database that is empty. On databases that are up to date it does nothing.
+2. **The two nodes, the worker and the audit host start**, once the migrator has finished, and each is ready when it can reach the database.
+3. **The gateway starts**, once both nodes are ready, told their addresses and the audit host's.
+
+Aspire's dashboard is also where the telemetry goes. Every host is told where to send it, so the Traces tab shows a page's request with each query inside it as a span, and the Metrics tab has Scry's counters. [Architecture](architecture.md#telemetry) has what is sent.
 
 The hosts are named by path and built by Aspire as it starts. The app host references none of them.
 
@@ -161,6 +197,8 @@ That is one node on port 5410 and the gateway on 5400, which is where the gatewa
 - Type in the search, switch the board to All, and drag its scrollbar to the foot. The network tab shows the top of a board as one `POST` and each stretch of rows after it as one `GET`, asked for when it is scrolled to. See [Queries](queries.md#the-workboard).
 - Open the browser's network tab and reload. The request to `/api/query` is the LINQ the page wrote, as a syntax tree, and the response's `Brindle-Node` header alternates between the two nodes.
 - Stop a node from the dashboard and keep going.
+- Open a claim as Priya Nair, then become Olive Brandt, the privacy officer, and follow The record in the rail. Ask who received that claim. See [The record](audit.md).
+- Point an MCP client at `http://localhost:5400/api/mcp`, or open `http://localhost:5400/api/explorer/` signed in as a member of staff. See [Agents and the explorer](agents-and-explorer.md).
 
 
 ## Files the run leaves

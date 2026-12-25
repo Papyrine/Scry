@@ -71,6 +71,12 @@ static class BrindleScry
         options.UseDeltaChanges<ClaimsContext>();
         // end-snippet
 
+        // begin-snippet: brindleMcpOption
+        // An agent may ask what the person it works for may ask, over MCP, and may change nothing:
+        // every change at Brindle is a decision somebody is answerable for.
+        options.Mcp = ScryMcpAccess.Read;
+        // end-snippet
+
         // What a cached answer belongs to: the caller. Most of what this server answers depends on who
         // asked, and an answer cached for one person must never be handed to the next to sign in.
         options.CacheScope = _ => _.User.Identity?.Name;

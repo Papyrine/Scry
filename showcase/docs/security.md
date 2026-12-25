@@ -568,6 +568,15 @@ Reading is half of it. Everything that changes a claim is a command, and a comma
 - **The worker trusts the API.** It has no sign-in, and does what is on its queue. What reaches the queue was checked by the node that put it there, and the queue is a table only the hosts can write to.
 
 
+## What was sent, afterwards
+
+Everything above decides what a caller is sent. [The record](audit.md) proves it afterwards: every answer is written, with its caller, its rows and its bytes, before it leaves, and a node outside Development will not start with nowhere to write it. Reading the record is the privacy officer's alone, through a host of its own, and each reading is recorded too.
+
+An agent is a caller: a program that signs in with a key and asks as one member of staff. It is shown what that person is shown, may change nothing, and is named beside them in the record. The query explorer is the same endpoint with an editor in front of it, served to staff. [Agents and the explorer](agents-and-explorer.md) has both.
+
+The gateway sets the staff app's content policy on what it serves itself. What it forwards, from the API and from the audit host, carries that host's own policy and no second one.
+
+
 ## Not in place yet
 
 Brindle is part-built, and these are the gaps that matter to this page. Each is planned, and none is hidden by the app.
@@ -575,4 +584,5 @@ Brindle is part-built, and these are the gaps that matter to this page. Each is 
 - **The signing keys are unencrypted at rest**, as [above](#signing-keys).
 - **No transport security is configured.** Every scenario runs on plain HTTP on one machine, and the cookie is marked secure only when the request was. Behind TLS the cookie's policy becomes `Always`, and a host behind a proxy needs forwarded headers.
 - **Scry's other limits are at their defaults.** Only `MaxPageSize` has been set on purpose.
-- **Only failures are recorded.** Who was sent which customer's data is the disclosure audit's job, which is not on yet.
+- **An agent's key is a setting.** As the persona picker stands in for an identity provider, a configured key stands in for a token one would issue. [Agents](agents-and-explorer.md) says what replaces it.
+- **The record's key and the cursor key are settings too**, and a deployment keeps both as secrets.

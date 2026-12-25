@@ -50,6 +50,12 @@ jobs:
         with:
           global-json-file: global.json
 
+      # The audit host serves Scry's disclosure explorer, and building that page relinks the
+      # WebAssembly runtime, which needs the build tools. The library's own workflow installs them
+      # for the same reason.
+      - name: Install wasm-tools workload
+        run: dotnet workload install wasm-tools
+
       - name: Cache NuGet packages
         uses: actions/cache@v6
         with:

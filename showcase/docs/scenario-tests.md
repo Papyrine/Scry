@@ -107,6 +107,14 @@ public static async Task<BrindleApp> Start(string name, Action<Microsoft.Extensi
     // at the seed's moment has long expired by the time a live query asks how long it may be held.
     builder.Configuration["Brindle:Clock"] = Seed.ReferenceTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
 
+    // What is sent is recorded, as it is anywhere Brindle is deployed, in the process.
+    builder.Configuration[Brindle.Server.BrindleRecord.StoreSetting] = nameof(Brindle.Server.RecordStore.Memory);
+
+    // One agent, with a key of its own, reading as the fraud analyst reads.
+    builder.Configuration["Brindle:Agents:0:Name"] = "claims-assistant";
+    builder.Configuration["Brindle:Agents:0:Key"] = AgentKey;
+    builder.Configuration["Brindle:Agents:0:As"] = "dana";
+
     // The stand-ins for the bank and the screening run, quick enough for a test to wait out and
     // slow enough for a command to be seen pending first.
     builder.Configuration["Brindle:Work:BankDelay"] = "00:00:00.600";
@@ -121,7 +129,7 @@ public static async Task<BrindleApp> Start(string name, Action<Microsoft.Extensi
     return new(app, database, log);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Setup/BrindleApp.cs#L30-L64' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTestServer' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Setup/BrindleApp.cs#L30-L72' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTestServer' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `SharedApp.Instance` is one such server for every test that only reads. A test that writes starts a server of its own, under a name of its own.
@@ -132,6 +140,8 @@ public static async Task<BrindleApp> Start(string name, Action<Microsoft.Extensi
 ## What the tests are of
 
 **Who may change what.** `CommandTests`, `FreezeTests` and `CarriedCommandTests` send every command as the people who may and may not, and read back what was written. In this scenario the API is its own worker and the queues are in memory, so a command that a worker would do is tested like any other. Tests that write do it in an application of their own, and find the seed's story claims once, when it starts: a test running beside them may since have changed the figure a story was known by. [Commands](commands.md) and [Messaging](messaging.md) quote them.
+
+**What was sent, afterwards.** Every test server records what it sends, in memory, as every deployed node records it in SQL Server. `RecordTests` asks that record who received a claim, reads an answer back as it was sent, and erases a customer from it; each has an application of its own, so that its record holds what the test asked. `AgentTests` connects as an agent does, with a key and over MCP, and finds it answered as its person is and named beside them. [The record](audit.md#tests) and [Agents](agents-and-explorer.md) quote them.
 
 **What a page is told without asking.** `LiveTests` holds queries open as a stream and writes as somebody else: a note reaching a claim held open, a note its holder may not read reaching nobody, the freeze reaching everyone. `LivePageTests` does it to rendered pages. [Live queries](live.md#tests) quotes them.
 

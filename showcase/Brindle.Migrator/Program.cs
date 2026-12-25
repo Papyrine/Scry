@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging;
 //   ConnectionStrings:Brindle        the claims database. LocalDB where nothing says otherwise.
 //   ConnectionStrings:messages       the database queues and the command mailbox are kept in. Created,
 //                                    with their tables, where it is named.
-//   ConnectionStrings:BrindleRecord  the disclosure record's database. Created empty where it is named.
+//   ConnectionStrings:BrindleRecord  the disclosure record's database. Created, with its tables, where it is named.
 //   Brindle:Seed                     Demo (the default), Tests, Benchmarks, or None.
 //   Brindle:Reset                    true drops the claims database first. LocalDB only: for a demo
 //                                    whose data has aged, and refused anywhere a database matters.
@@ -69,7 +69,8 @@ if (configuration.GetConnectionString(BrindleMessaging.ConnectionName) is { } me
 if (configuration.GetConnectionString(BrindleDatabase.RecordConnectionName) is { } record)
 {
     await Migrate.EnsureExists(record);
-    logger.LogInformation("The record database is there");
+    await BrindleRecord.EnsureCreated(record);
+    logger.LogInformation("The record database is there, with the tables the record is kept in");
 }
 
 var seed = configuration["Brindle:Seed"] ?? nameof(SeedSize.Demo);

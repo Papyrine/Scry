@@ -13,6 +13,9 @@
     <ProjectReference Include="..\..\src\Scry.Server.SignalR\Scry.Server.SignalR.csproj" />
     <ProjectReference Include="..\..\src\Scry.Server.Wolverine\Scry.Server.Wolverine.csproj" />
     <ProjectReference Include="..\..\src\Scry.Server.Commands.SqlServer\Scry.Server.Commands.SqlServer.csproj" />
+    <ProjectReference Include="..\..\src\Scry.Server.Disclosure.SqlServer\Scry.Server.Disclosure.SqlServer.csproj" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
     <PackageReference Include="WolverineFx.SqlServer" />
     <!-- Wolverine compiles its handler chains as the host starts, which needs the compiler beside it. -->
     <PackageReference Include="WolverineFx.RuntimeCompilation" />

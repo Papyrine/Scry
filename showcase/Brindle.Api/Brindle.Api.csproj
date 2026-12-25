@@ -5,5 +5,8 @@
   -->
   <ItemGroup>
     <ProjectReference Include="..\Brindle.Server\Brindle.Server.csproj" />
+    <!-- The two doors only this host has: an agent's, and the query explorer. -->
+    <ProjectReference Include="..\..\src\Scry.Server.Mcp\Scry.Server.Mcp.csproj" />
+    <ProjectReference Include="..\..\src\Scry.Server.Explorer\Scry.Server.Explorer.csproj" />
   </ItemGroup>
 </Project>

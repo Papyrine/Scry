@@ -17,6 +17,7 @@
     <PackageReference Include="DiffEngine" />
     <PackageReference Include="EfLocalDb" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    <PackageReference Include="ModelContextProtocol.Core" />
     <ProjectReference Include="..\Brindle.Client\Brindle.Client.csproj" />
     <ProjectReference Include="..\Brindle.Database\Brindle.Database.csproj" />
     <ProjectReference Include="..\Brindle.Server\Brindle.Server.csproj" />
@@ -28,6 +29,7 @@
     <ProjectReference Include="..\Brindle.Api\Brindle.Api.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\Brindle.Gateway\Brindle.Gateway.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\Brindle.Worker\Brindle.Worker.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\Brindle.Audit\Brindle.Audit.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\Brindle.Migrator\Brindle.Migrator.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

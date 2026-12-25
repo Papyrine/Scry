@@ -12,7 +12,7 @@ static class CallerClaims
     const string region = "brindle:region";
     const string limit = "brindle:limit";
 
-    public static ClaimsPrincipal Write(Caller caller)
+    public static ClaimsPrincipal Write(Caller caller, string scheme = CookieAuthenticationDefaults.AuthenticationScheme, string? agent = null)
     {
         // The identity's name is the login, which is what ScryOptions.Caller reads by default: the
         // mailbox, the per-caller limits and the audit are all kept under it without being told to.
@@ -40,7 +40,13 @@ static class CallerClaims
             claims.Add(new(region, regionName));
         }
 
-        return new(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme));
+        // What is asking in their name, where something is. The record keeps it beside the caller.
+        if (agent is not null)
+        {
+            claims.Add(new(BrindleRecord.AgentClaim, agent));
+        }
+
+        return new(new ClaimsIdentity(claims, scheme));
     }
 
     public static Caller Read(ClaimsPrincipal? user)

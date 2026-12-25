@@ -502,6 +502,7 @@ A region is tagged with entries from that list and nowhere else, so the chips on
 | `live-queries` | Live query | The same query held open, and answered again whenever its answer is no longer what was sent |
 | `change-signals` | Change signals | A write wakes the held queries that read what it touched, on the node that wrote and on every other |
 | `signalr` | SignalR transport | Every query a window holds open shares one web socket, in place of a held response each |
+| `disclosure-audit` | Disclosure audit | What is on screen was written to a record before it was sent: which rows, which members, to whom |
 
 
 ## Tests

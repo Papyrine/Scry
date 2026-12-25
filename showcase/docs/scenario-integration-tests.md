@@ -18,7 +18,7 @@ dotnet test --project showcase/Brindle.IntegrationTests --treenode-filter "/*/*/
 
 ## What is started
 
-`Topology` is the running application: a database cloned from the same template scenario 1 uses, a second database for the queues and the mailbox, a worker, two API nodes started together, and a gateway told where the nodes are.
+`Topology` is the running application: a database cloned from the same template scenario 1 uses, a second database for the queues and the mailbox, a third for the record of what is sent, a worker, two API nodes started together, the audit host, and a gateway told where they are.
 
 <!-- snippet: brindleTopology -->
 <a id='snippet-brindleTopology'></a>
@@ -32,8 +32,14 @@ public async Task InitializeAsync()
     messages = await TestDatabase.Empty($"Launch{launch}Messages");
     await Brindle.Server.MessageStore.EnsureCreated(messages);
 
+    // The record of what is sent, in a third: beside the claims, every answer recorded would
+    // be a write there, and no client would be told its copy still stands.
+    record = await TestDatabase.Empty($"Launch{launch}Record");
+    await Brindle.Server.BrindleRecord.EnsureCreated(record);
+
     Worker = await HostProcess.Start("Brindle.Worker", "/health/ready", Settings("worker"));
     Nodes = await Task.WhenAll(StartNode("node-a"), StartNode("node-b"));
+    Audit = await HostProcess.Start("Brindle.Audit", "/health/ready", Settings("audit"));
 
     Gateway = await HostProcess.Start(
         "Brindle.Gateway",
@@ -41,6 +47,7 @@ public async Task InitializeAsync()
         new Dictionary<string, string?>
         {
             ["Gateway:Api"] = string.Join(';', Nodes.Select(_ => _.Url)),
+            ["Gateway:Audit"] = Audit.Url,
 
             // Asked every second, so that a test of a node leaving is not mostly waiting.
             ["Gateway:HealthSeconds"] = "1",
@@ -57,10 +64,16 @@ public Dictionary<string, string?> Settings(string name) =>
     {
         [$"ConnectionStrings:{BrindleDatabase.ConnectionName}"] = database.ConnectionString,
         [$"ConnectionStrings:{Brindle.Server.BrindleMessaging.ConnectionName}"] = messages,
+        [$"ConnectionStrings:{BrindleDatabase.RecordConnectionName}"] = record,
+        [Brindle.Server.BrindleRecord.KeySetting] = recordKey,
         ["Messaging:Transport"] = "SqlServer",
         ["Brindle:Node"] = name,
         ["Brindle:CursorKey"] = cursorKey,
         ["Brindle:Lens:Explain"] = "true",
+        ["Brindle:Explorer"] = "true",
+        ["Brindle:Agents:0:Name"] = "claims-assistant",
+        ["Brindle:Agents:0:Key"] = AgentKey,
+        ["Brindle:Agents:0:As"] = "dana",
 
         // The moment the seed was written at, so that what a test writes is dated the same on
         // every run, and reads on a page as the browser's pinned clock expects.
@@ -72,7 +85,7 @@ public Dictionary<string, string?> Settings(string name) =>
         ["Logging:LogLevel:Default"] = "Warning"
     };
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Setup/Topology.cs#L38-L87' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTopology' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Setup/Topology.cs#L63-L125' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTopology' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Each host is `dotnet <its DLL>`, run from its own output folder, on a port the operating system had free, and configured through its environment and nothing else. That is how a deployment starts it. The hosts are built with this project and never referenced by it: a test that could call into a host's code would no longer be a test of the process.
@@ -138,6 +151,8 @@ public async Task ANodeThatStopsIsLeftOutAndOneThatReturnsIsUsedAgain()
 
 `CommandJourneyTests` does the same from a browser, also on a topology of its own, whose bank is slow enough for a page to be seen waiting. [Commands](commands.md#in-the-staff-app) and [Messaging](messaging.md#tests) quote those.
 
+`RecordNodeTests` has each node answer a caller and reads both answers out of the one record, connects an agent through the gateway over MCP, and holds the audit host to the privacy officer. `AuditJourneyTests` has the privacy officer ask the record who was sent a claim, in a browser. Each has a topology of its own, since the record is whatever has been asked so far. [The record](audit.md#tests) and [Agents](agents-and-explorer.md) quote them.
+
 `LiveNodeTests` holds a query open on one node and writes on the other, has the worker do the writing, stops and starts a node under a held query, and opens the hub through the gateway. `LiveJourneyTests` signs two people in to two browsers and has one watch what the other does. Each has a topology of its own. [Live queries](live.md#tests) quotes them.
 
 `FirstSignInTests` is the test of a bug this topology found. A node with no signing key makes one, so two nodes asked for their first sign-in in the same moment each made one, and each then wrote cookies the other could not read. [Security](security.md#signing-keys) has the fix. The test asks for the failure directly: eight sign-ins at once, half on each node, and each cookie then shown to the node that did not write it.
@@ -191,49 +206,14 @@ protected async Task<IPage> Open(string path = "")
         viewportSize: Desktop,
         locale: "en-GB",
         timezoneId: "UTC");
-    contexts.Add(context);
-
-    // The page's clock is the moment the seed was written at: a promise that was nine days away
-    // then reads as nine days away on every run. Timers still run.
-    await context.Clock.SetFixedTimeAsync(Seed.ReferenceTime.UtcDateTime);
-
-    var page = await context.NewPageAsync();
-    page.Console += (_, message) =>
-    {
-        // A Debug build of the staff app asks for hot-reload settings that only dotnet watch
-        // serves. It is not the app's own request, and a Release build does not make it.
-        if (message.Type != "error" ||
-            message.Location.Contains("/_framework/dotnet-browser-tools/", StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        // A command the server refuses is answered with a 400 or a 409, which a browser logs
-        // as an error whatever the page then does with it.
-        if (refusedCommands &&
-            message.Location.Contains("/api/query/command:", StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        if (refusing &&
-            message.Text.Contains("Content Security Policy", StringComparison.Ordinal))
-        {
-            refused.Enqueue(message.Text);
-            return;
-        }
-
-        console.Enqueue($"{message.Text} ({message.Location})");
-    };
-    page.PageError += (_, error) => console.Enqueue(error);
-
+    var page = await Watched(context);
     await page.GotoAsync($"{Running.Url}/{path}");
 
     await page.Locator(".signin, .shell").First.WaitForAsync(timeout: slow);
     return page;
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Setup/BrowserTests.cs#L91-L139' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBrowserPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Setup/BrowserTests.cs#L91-L104' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBrowserPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 - **A fixed size, locale and time zone**, so that layout and dates do not depend on the machine.

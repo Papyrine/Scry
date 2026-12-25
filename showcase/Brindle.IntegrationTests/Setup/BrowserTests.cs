@@ -95,6 +95,19 @@ public abstract class BrowserTests
             viewportSize: Desktop,
             locale: "en-GB",
             timezoneId: "UTC");
+        var page = await Watched(context);
+        await page.GotoAsync($"{Running.Url}/{path}");
+
+        await page.Locator(".signin, .shell").First.WaitForAsync(timeout: slow);
+        return page;
+    }
+    // end-snippet
+
+    /// <summary>
+    /// A page in that context whose clock is the seed's, and whose console is held against the test.
+    /// </summary>
+    protected async Task<IPage> Watched(IBrowserContext context)
+    {
         contexts.Add(context);
 
         // The page's clock is the moment the seed was written at: a promise that was nine days away
@@ -130,13 +143,8 @@ public abstract class BrowserTests
             console.Enqueue($"{message.Text} ({message.Location})");
         };
         page.PageError += (_, error) => console.Enqueue(error);
-
-        await page.GotoAsync($"{Running.Url}/{path}");
-
-        await page.Locator(".signin, .shell").First.WaitForAsync(timeout: slow);
         return page;
     }
-    // end-snippet
 
     /// <summary>A page signed in as that persona, with their first screen loaded.</summary>
     protected async Task<IPage> SignedIn(string login, string path = "")
@@ -193,7 +201,8 @@ public abstract class BrowserTests
     /// screen shows of it.
     /// </param>
     /// <param name="wider">How much wider than the usual screen, for a page with the Lens's panel beside it.</param>
-    protected static async Task<byte[]> Capture(IPage page, bool whole = false, int? wider = null)
+    /// <param name="masked">What to paint over: something on the page that no two databases agree on.</param>
+    protected static async Task<byte[]> Capture(IPage page, bool whole = false, int? wider = null, string? masked = null)
     {
         if (whole)
         {
@@ -206,8 +215,9 @@ public abstract class BrowserTests
         }
 
         // Every query the page holds open answered, so that the chip which says so reads the same
-        // in every picture. Nobody signed in holds none.
-        if (await page.Locator(".shell").CountAsync() > 0)
+        // in every picture. Nobody signed in holds none, and a page that is not the staff app's
+        // has no such chip.
+        if (await page.Locator("[data-testid='live']").CountAsync() > 0)
         {
             await Assertions.Expect(page.Locator("[data-testid='live'][data-state='Live']")).ToBeVisibleAsync(timeout: slow);
         }
@@ -216,7 +226,9 @@ public abstract class BrowserTests
         await page.EvaluateAsync("() => document.fonts.ready");
         return await page.ScreenshotAsync(
             animations: ScreenshotAnimations.Disabled,
-            caret: ScreenshotCaret.Hide);
+            caret: ScreenshotCaret.Hide,
+            mask: masked is null ? null : [page.Locator(masked)],
+            maskColor: "#8a8f98");
     }
 
     [After(Test)]

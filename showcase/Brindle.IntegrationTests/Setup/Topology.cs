@@ -18,7 +18,12 @@ public class Topology :
     // with. One for the topology, so that either node can carry on a page the other began.
     readonly string cursorKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
 
+    // And the key the record's addresses are made under, which the audit host needs to read them by.
+    readonly string recordKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+
     SqlDatabase<ClaimsContext> database = null!;
+
+    string record = null!;
 
     string messages = null!;
 
@@ -29,6 +34,26 @@ public class Topology :
     public IReadOnlyList<HostProcess> Nodes { get; private set; } = [];
 
     public HostProcess Gateway { get; private set; } = null!;
+
+    /// <summary>The host the record is read back through.</summary>
+    public HostProcess Audit { get; private set; } = null!;
+
+    /// <summary>The key the topology's agent presents. It asks as the fraud analyst.</summary>
+    public const string AgentKey = "a-key-issued-to-the-claims-assistant";
+
+    /// <summary>
+    /// The record, read as the audit host reads it and past it: the same database, under the same key.
+    /// </summary>
+    public IScryDisclosureReader Record()
+    {
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        services.AddSqlServerDisclosureRecord(
+            record,
+            _ => _.CreateTables = false,
+            _ => _.AddressKey = Convert.FromBase64String(recordKey));
+        return Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<IScryDisclosureReader>(
+            Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services));
+    }
 
     /// <summary>The address a caller uses: the gateway's.</summary>
     public string Url => Gateway.Url;
@@ -45,8 +70,14 @@ public class Topology :
         messages = await TestDatabase.Empty($"Launch{launch}Messages");
         await Brindle.Server.MessageStore.EnsureCreated(messages);
 
+        // The record of what is sent, in a third: beside the claims, every answer recorded would
+        // be a write there, and no client would be told its copy still stands.
+        record = await TestDatabase.Empty($"Launch{launch}Record");
+        await Brindle.Server.BrindleRecord.EnsureCreated(record);
+
         Worker = await HostProcess.Start("Brindle.Worker", "/health/ready", Settings("worker"));
         Nodes = await Task.WhenAll(StartNode("node-a"), StartNode("node-b"));
+        Audit = await HostProcess.Start("Brindle.Audit", "/health/ready", Settings("audit"));
 
         Gateway = await HostProcess.Start(
             "Brindle.Gateway",
@@ -54,6 +85,7 @@ public class Topology :
             new Dictionary<string, string?>
             {
                 ["Gateway:Api"] = string.Join(';', Nodes.Select(_ => _.Url)),
+                ["Gateway:Audit"] = Audit.Url,
 
                 // Asked every second, so that a test of a node leaving is not mostly waiting.
                 ["Gateway:HealthSeconds"] = "1",
@@ -70,10 +102,16 @@ public class Topology :
         {
             [$"ConnectionStrings:{BrindleDatabase.ConnectionName}"] = database.ConnectionString,
             [$"ConnectionStrings:{Brindle.Server.BrindleMessaging.ConnectionName}"] = messages,
+            [$"ConnectionStrings:{BrindleDatabase.RecordConnectionName}"] = record,
+            [Brindle.Server.BrindleRecord.KeySetting] = recordKey,
             ["Messaging:Transport"] = "SqlServer",
             ["Brindle:Node"] = name,
             ["Brindle:CursorKey"] = cursorKey,
             ["Brindle:Lens:Explain"] = "true",
+            ["Brindle:Explorer"] = "true",
+            ["Brindle:Agents:0:Name"] = "claims-assistant",
+            ["Brindle:Agents:0:Key"] = AgentKey,
+            ["Brindle:Agents:0:As"] = "dana",
 
             // The moment the seed was written at, so that what a test writes is dated the same on
             // every run, and reads on a page as the browser's pinned clock expects.
@@ -113,6 +151,40 @@ public class Topology :
             BaseAddress = new(origin + "/")
         };
 
+    /// <summary>
+    /// Waits until everything the nodes have recorded can be read back. An answer is accepted into
+    /// the record before it is sent, and moved to where it is read from a moment after.
+    /// </summary>
+    public async Task RecordSettled()
+    {
+        for (var attempt = 0; attempt < 300; attempt++)
+        {
+            await using var connection = new SqlConnection(record);
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT COUNT(*) FROM [scry].[DisclosureOutbox]";
+            if ((int) (await command.ExecuteScalarAsync())! == 0)
+            {
+                return;
+            }
+
+            await Task.Delay(100);
+        }
+
+        throw new TimeoutException("The record still had answers waiting to be moved on after thirty seconds.");
+    }
+
+    /// <summary>A client that presents the agent's key, at that address, and holds no cookie.</summary>
+    public static HttpClient Agent(string origin)
+    {
+        var http = new HttpClient
+        {
+            BaseAddress = new(origin + "/")
+        };
+        http.DefaultRequestHeaders.Authorization = new("Bearer", AgentKey);
+        return http;
+    }
+
     /// <summary>Asks the database one thing, past the API: for a test to check what was written.</summary>
     public async Task<T> Scalar<T>(string sql)
     {
@@ -134,6 +206,12 @@ public class Topology :
         foreach (var node in Nodes)
         {
             await node.DisposeAsync();
+        }
+
+        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+        if (Audit is not null)
+        {
+            await Audit.DisposeAsync();
         }
 
         // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract

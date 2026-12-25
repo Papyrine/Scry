@@ -15,6 +15,12 @@ public static class ApiHost
     /// <summary>Where the hub is. Under /api, so the gateway forwards it with everything else.</summary>
     public const string HubRoute = "/api/query-hub";
 
+    /// <summary>Where an agent connects, over MCP.</summary>
+    public const string McpRoute = "/api/mcp";
+
+    /// <summary>Where the query explorer is, on a host that serves it.</summary>
+    public const string ExplorerRoute = "/api/explorer";
+
     // begin-snippet: brindleApiHost
     public static void Configure(WebApplicationBuilder builder)
     {
@@ -23,10 +29,14 @@ public static class ApiHost
         // Sends the commands the worker handles, and hears how each ended.
         builder.AddBrindleMessaging(MessagingRole.Api);
         builder.AddBrindleHealth();
+        builder.AddBrindleTelemetry("brindle-api");
         builder.Services.AddProblemDetails();
 
         // The same queries over one socket, for a page that holds several open at once.
         builder.Services.AddBrindleHub();
+
+        // And once more for an agent, as tools.
+        builder.Services.AddScryMcp();
     }
 
     public static void Map(WebApplication app)
@@ -47,9 +57,35 @@ public static class ApiHost
         // page on another site cannot open one in a visitor's name.
         app.MapScryHub(HubRoute).RequireAuthorization();
 
+        // begin-snippet: brindleMapAgents
+        // An agent's door: the same sign-in, by the key it was issued, and the same policies, masks
+        // and record as the person it asks for.
+        app.MapScryMcp(McpRoute).RequireAuthorization();
+
+        // Somewhere to write a query and see what it is sent as and what comes back. For staff, on
+        // a developer's machine or where the host is told to serve it. What it asks goes through
+        // the endpoint above as anybody's does.
+        app.MapScryExplorer(
+            _ =>
+            {
+                _.Route = ExplorerRoute;
+                _.QueryEndpoint = QueryRoute;
+                _.EnableGuard = ExplorerOffered;
+                _.EnableSqlPreview = ExplorerOffered;
+            });
+        // end-snippet
+
         // What a query would run, for the Lens. A demonstration's endpoint, mapped only where
         // the host's configuration asks for it.
         app.MapBrindleLens();
     }
     // end-snippet
+
+    static bool ExplorerOffered(HttpContext context)
+    {
+        var services = context.RequestServices;
+        return services.GetRequiredService<CurrentCaller>().Value.IsStaff &&
+               (services.GetRequiredService<IHostEnvironment>().IsDevelopment() ||
+                services.GetRequiredService<IConfiguration>().GetValue<bool>("Brindle:Explorer"));
+    }
 }

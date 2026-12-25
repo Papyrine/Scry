@@ -27,14 +27,17 @@ static class DeskClocks
     {
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton(
+            // For the tests that take pictures of the app: a page that shows when something was
+            // written has to show the same moment on every run.
             _ =>
             {
-                // For the tests that take pictures of the app: a page that shows when something was
-                // written has to show the same moment on every run.
-                var moment = _.GetRequiredService<IConfiguration>()["Brindle:Clock"];
-                return new DeskClock(
-                    _.GetRequiredService<TimeProvider>(),
-                    moment is null ? null : DateTimeOffset.Parse(moment, CultureInfo.InvariantCulture));
+                return From(_.GetRequiredService<IConfiguration>(), _.GetRequiredService<TimeProvider>());
             });
+    }
+
+    public static DeskClock From(IConfiguration configuration, TimeProvider host)
+    {
+        var moment = configuration["Brindle:Clock"];
+        return new(host, moment is null ? null : DateTimeOffset.Parse(moment, CultureInfo.InvariantCulture));
     }
 }

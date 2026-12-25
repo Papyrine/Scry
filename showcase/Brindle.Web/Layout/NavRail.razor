@@ -40,6 +40,17 @@
                     <span>Running the desk</span>
                 </NavLink>
             </li>
+            @if (Session.Current.Role == "PrivacyOfficer")
+            {
+                @* Another application, served by the audit host at this origin. The target is what
+                   has the browser go there, in place of the app looking for a page of its own. *@
+                <li>
+                    <a class="rail-link" href="@Routes.Audit/" target="_top" data-testid="nav-record">
+                        <Iconify Value="Lucide.ScrollText" Width="18" Height="18" />
+                        <span>The record</span>
+                    </a>
+                </li>
+            }
         }
     </ul>
 

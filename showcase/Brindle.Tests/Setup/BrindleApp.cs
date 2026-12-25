@@ -48,6 +48,14 @@ public sealed class BrindleApp :
         // at the seed's moment has long expired by the time a live query asks how long it may be held.
         builder.Configuration["Brindle:Clock"] = Seed.ReferenceTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
 
+        // What is sent is recorded, as it is anywhere Brindle is deployed, in the process.
+        builder.Configuration[Brindle.Server.BrindleRecord.StoreSetting] = nameof(Brindle.Server.RecordStore.Memory);
+
+        // One agent, with a key of its own, reading as the fraud analyst reads.
+        builder.Configuration["Brindle:Agents:0:Name"] = "claims-assistant";
+        builder.Configuration["Brindle:Agents:0:Key"] = AgentKey;
+        builder.Configuration["Brindle:Agents:0:As"] = "dana";
+
         // The stand-ins for the bank and the screening run, quick enough for a test to wait out and
         // slow enough for a command to be seen pending first.
         builder.Configuration["Brindle:Work:BankDelay"] = "00:00:00.600";
@@ -107,6 +115,20 @@ public sealed class BrindleApp :
         // Signing in is not what any test counts.
         traffic.Clear();
         return new(http, scry, new(scry), session, traffic);
+    }
+
+    /// <summary>The key the test server's agent presents. It asks as the fraud analyst.</summary>
+    public const string AgentKey = "a-key-issued-to-the-claims-assistant";
+
+    /// <summary>A client that presents a key, as an agent does, and holds no cookie.</summary>
+    public HttpClient Agent(string key = AgentKey)
+    {
+        var http = new HttpClient(app.GetTestServer().CreateHandler())
+        {
+            BaseAddress = new("http://localhost/")
+        };
+        http.DefaultRequestHeaders.Authorization = new("Bearer", key);
+        return http;
     }
 
     /// <summary>The database itself, past every policy: for a test to arrange a row or to check one.</summary>

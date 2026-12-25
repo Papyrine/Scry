@@ -57,12 +57,31 @@ public class StartupTests
         await Assert.That(app.Services.GetRequiredService<ScryOptions>().CursorKey!).IsEquivalentTo(key, CollectionOrdering.Matching);
     }
 
-    static WebApplicationBuilder Builder(string environment) =>
-        WebApplication.CreateBuilder(
+    // begin-snippet: brindleRecordRequired
+    [Test]
+    public async Task OutsideDevelopmentANodeWillNotStartWithNowhereToRecordWhatItSends()
+    {
+        var builder = Builder("Production");
+        builder.Configuration["Brindle:CursorKey"] = Convert.ToBase64String(new byte[32]);
+        builder.Configuration[Brindle.Server.BrindleRecord.StoreSetting] = null;
+
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => Configure(builder));
+
+        await Assert.That(refused!.Message).Contains("Nothing says where the record of what is sent is kept");
+    }
+    // end-snippet
+
+    // Recording in the process, as the other tests do: what these are about is the key.
+    static WebApplicationBuilder Builder(string environment)
+    {
+        var builder = WebApplication.CreateBuilder(
             new WebApplicationOptions
             {
                 EnvironmentName = environment
             });
+        builder.Configuration[Brindle.Server.BrindleRecord.StoreSetting] = nameof(Brindle.Server.RecordStore.Memory);
+        return builder;
+    }
 
     static Task Configure(WebApplicationBuilder builder)
     {
