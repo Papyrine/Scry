@@ -933,3 +933,341 @@ public async Task TheBrowserSendsOneRequestForTheWholePage()
 <!-- endSnippet -->
 
 A query added to the page moves the counts in the second, and a query made outside the batch fails all three.
+
+
+## The dashboard
+
+<img src="../Brindle.IntegrationTests/Browser/ScreenshotTests.Dashboard.verified.png" border="1" alt="The dashboard as a supervisor: four figures across the top, open claims by region and by type of loss drawn as bars, payments by stage, four declared catastrophes, and the six latest notes and payments">
+
+What the desk has open and where it stands, for staff. No claim comes to the browser to be counted: every figure on the page is worked out by the database, over the rows the caller may read, and sent as a number. An adjuster's dashboard is their region's, from the same request as a supervisor's.
+
+It is ten queries over five sources, and each part of the page is there for a different reason.
+
+
+### Four numbers
+
+The figures across the top are queries that end in an aggregate, `CountAsync` three times and `SumAsync` once. Each comes back as one value.
+
+The reserve is [masked](security.md#which-values) from everyone outside Brindle. A masked value reads as null, and a sum passes over a null, so the sum of a figure a caller is not shown is nought: what a caller with no claims at all is answered. A total cannot be used to learn what the rows would not say.
+
+
+### A view
+
+The regions are a database view, `RegionWorkload`, opted in to the model like a table:
+
+<!-- snippet: brindleView -->
+<a id='snippet-brindleView'></a>
+```cs
+public static IQueryable<RegionLoad> Workload(this ScryQuery query) =>
+    query
+        .RegionWorkload
+        .OrderBy(_ => _.Region)
+        .Select(_ => new RegionLoad(_.Region, _.Open, _.Unassigned, _.Reserve));
+```
+<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L55-L61' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleView' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+It is a view and not a grouped query for one reason: it is written from the regions outward, so a region with nothing open still has its line. A query that grouped the claims would have no group for it. A view has no key and nothing can be written to it, and its [row policy](security.md#who-reads-what) narrows it like any other source: an adjuster is answered with one line.
+
+The view once counted overdue claims too, by reading the server's clock, and [that was taken out](database.md#a-view-that-read-the-clock).
+
+
+### Grouped
+
+The kinds of loss are grouped on the server, with two counts and a sum for each group:
+
+<!-- snippet: brindleGroupBy -->
+<a id='snippet-brindleGroupBy'></a>
+```cs
+public static IQueryable<LossShare> OpenByLoss(this ScryQuery query, DateTimeOffset now) =>
+    query
+        .Open()
+        .GroupBy(_ => _.LossType)
+        .Select(_ => new LossShare(
+            _.Key,
+            _.Count(),
+            _.Count(claim => claim.DueAt < now),
+            _.Sum(claim => claim.ClaimedAmount)));
+```
+<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L70-L80' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleGroupBy' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The second count is of the claims in the group that are late. The moment they are late by is the caller's and travels as a value in the request, so the database is never asked what time it is, and the same question at the same moment has the same answer wherever it is asked from. A test pins that moment, and so does a screenshot.
+
+A grouped answer has no order a query can ask for, since its rows are no longer rows of the source. The page's order, most claims first, is made in the browser from the six groups that came back.
+
+A group can be keyed on two things, one of them read through a navigation:
+
+<!-- snippet: brindleGroupByTwo -->
+<a id='snippet-brindleGroupByTwo'></a>
+```cs
+public static IQueryable<Exposure> OpenByRegionAndLoss(this ScryQuery query) =>
+    query
+        .Open()
+        .GroupBy(_ => new {Region = _.Region!.Code, _.LossType})
+        .Select(_ => new Exposure(_.Key.Region, _.Key.LossType, _.Count()));
+```
+<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L90-L96' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleGroupByTwo' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+
+### Rows that are in no table
+
+The declared catastrophes come from an industry feed. The model marks the type `[QueryablePoco]` and the server hands Scry its rows, held in memory. The query is written like any other and is checked against the same allow-list:
+
+<!-- snippet: brindlePoco -->
+<a id='snippet-brindlePoco'></a>
+```cs
+public static IQueryable<Catastrophe> Catastrophes(this ScryQuery query) =>
+    query
+        .CatastropheEvent
+        .OrderByDescending(_ => _.DeclaredOn)
+        .Select(_ => new Catastrophe(_.Code, _.Name, _.LossType, _.DeclaredOn, _.RegionCode));
+```
+<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L102-L108' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePoco' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Beside each catastrophe is how many claims of its kind its region has open, which the page reads off the grouped answer above. The feed says nothing about a person or a claim and has no policy. What it is read beside does: an adjuster in the North sees the feed entire and a count for the North alone.
+
+
+### Two sources as one list
+
+The latest on the desk is the newest notes and the newest payments together. The two sources have nothing in common but that each row is something that happened to a claim at a moment, so each side is cut to its newest few, given the one shape, and the two are put end to end:
+
+<!-- snippet: brindleConcat -->
+<a id='snippet-brindleConcat'></a>
+```cs
+public static IQueryable<DeskEvent> Latest(this ScryQuery query) =>
+    query
+        .ClaimNote
+        .OrderByDescending(_ => _.WrittenAt)
+        .Take(Newest)
+        .Select(_ => new DeskEvent(_.ClaimId, _.Claim!.Number, _.WrittenAt, _.Text))
+        .Concat(
+            query
+                .Payment
+                .OrderByDescending(_ => _.ProposedAt)
+                .Take(Newest)
+                .Select(_ => new DeskEvent(_.ClaimId, _.Claim!.Number, _.ProposedAt, "Payment proposed to " + _.Payee)));
+```
+<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L119-L132' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleConcat' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Each side is narrowed by its own row policy before the two are combined. A customer who sent this would be answered with payments and no notes, the desk's notes being closed to them.
+
+Three things about it are worth knowing before reaching for one:
+
+- A combined row does not say which side it came from. Here the payment side says so in its own text, which is built on the server from a member of the row.
+- The combined list has no order, and none can be asked for. Each side is ordered and cut before it is projected, and the twelve rows that come back are put in order where they arrive.
+- Each side's shape has to match the other's: the same names, in the same order, of the same types.
+
+Where two lists are shown apart, two queries in the batch are the better tool, since each keeps its own shape. This is one list.
+
+
+### One request
+
+All ten go as one batch:
+
+<!-- snippet: brindleDashboard -->
+<a id='snippet-brindleDashboard'></a>
+```cs
+public static async Task<Dashboard> ReadDashboard(
+    this ScryClient client,
+    ScryQuery query,
+    DateTimeOffset now,
+    Cancel cancel = default)
+{
+    var batch = client.Batch();
+
+    // Four numbers. Each is a query that ends in an aggregate, so each comes back as one value.
+    var open = query.Open().InBatch(batch).CountAsync();
+    var overdue = query.Open().Where(_ => _.DueAt < now).InBatch(batch).CountAsync();
+    var unassigned = query.Open().Where(_ => _.AdjusterId == null).InBatch(batch).CountAsync();
+    var reserve = query.Open().InBatch(batch).SumAsync(_ => _.Reserve);
+
+    var regions = query.Workload().InBatch(batch).ToListAsync();
+    var losses = query.OpenByLoss(now).InBatch(batch).ToListAsync();
+    var payments = query.PaymentsByStatus().InBatch(batch).ToListAsync();
+    var catastrophes = query.Catastrophes().InBatch(batch).ToListAsync();
+    var exposures = query.OpenByRegionAndLoss().InBatch(batch).ToListAsync();
+    var latest = query.Latest().InBatch(batch).ToListAsync();
+
+    await batch.SendAsync(cancel);
+
+    return new(
+        new(await open, await overdue, await unassigned, await reserve),
+        await regions,
+
+        // A grouped answer has no order the query can ask for, so the page's order is made here.
+        [.. (await losses).OrderByDescending(_ => _.Claims).ThenBy(_ => _.Loss)],
+        [.. (await payments).OrderBy(_ => _.Status)],
+        await catastrophes,
+        [.. (await exposures).OrderBy(_ => _.Region, StringComparer.Ordinal).ThenBy(_ => _.Loss)],
+        [.. (await latest).OrderByDescending(_ => _.At).ThenBy(_ => _.What).Take(Newest)]);
+}
+```
+<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L136-L171' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDashboard' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Held, like every page, at three distances. The call, counted at the API:
+
+<!-- snippet: brindleDashboardRoundTrip -->
+<a id='snippet-brindleDashboardRoundTrip'></a>
+```cs
+[Test]
+public async Task TheWholeDashboardIsOneRequest()
+{
+    var app = await SharedApp.Instance;
+    var desk = await app.As("marcus");
+
+    await desk.Scry.ReadDashboard(desk.Query, Seed.ReferenceTime);
+
+    // Ten queries over five sources, one of them not a table at all, and one round trip.
+    var sent = desk.Traffic.Requests.Single();
+    string[] expected =
+    [
+        "Claim", "Claim", "Claim", "Claim",
+        "RegionWorkload", "Claim", "Payment", "CatastropheEvent", "Claim", "ClaimNote"
+    ];
+    await Assert.That(sent.Path).IsEqualTo($"{ApiHost.QueryRoute}/batch");
+    await Assert.That(sent.Batch).IsEquivalentTo(expected, CollectionOrdering.Matching);
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Api/DashboardTests.cs#L29-L48' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDashboardRoundTrip' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The page in bUnit:
+
+<!-- snippet: brindleDashboardBudget -->
+<a id='snippet-brindleDashboardBudget'></a>
+```cs
+[Test]
+public async Task TheWholePageIsOneRoundTrip()
+{
+    await using var context = await PageHost.SignedIn("marcus");
+
+    await Open(context);
+
+    var sent = context.Services.GetRequiredService<Traffic>().Requests;
+    await Assert.That(sent).HasSingleItem();
+    await Assert.That(sent[0].Batch.Count).IsEqualTo(10);
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Pages/DashboardPageTests.cs#L22-L34' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDashboardBudget' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+And the browser, through the gateway, where the headline is also checked against the workboard's own count:
+
+<!-- snippet: brindleDashboardJourney -->
+<a id='snippet-brindleDashboardJourney'></a>
+```cs
+[Test]
+public async Task TheDashboardIsOneRequestAndItsFiguresAreTheBoards()
+{
+    var page = await SignedIn("marcus");
+    var board = await page.Locator("[data-testid='board-count']").InnerTextAsync();
+    var asked = new ConcurrentQueue<string>();
+    page.Request += (_, request) =>
+    {
+        var path = new Uri(request.Url).AbsolutePath;
+        if (path.StartsWith("/api/", StringComparison.Ordinal))
+        {
+            asked.Enqueue($"{request.Method} {path}");
+        }
+    };
+
+    await page.Locator("[data-testid='nav-dashboard']").ClickAsync();
+    await DashboardLoaded(page);
+
+    // Four figures, three breakdowns, a feed that is not a table and a list made of two
+    // sources. The network saw one request.
+    string[] expected = [$"POST {Routes.Query}/batch"];
+    await Assert.That(asked).IsEquivalentTo(expected);
+
+    // And the headline is the workboard's own count, reached another way.
+    var open = await page.Locator("[data-testid='total-open']").InnerTextAsync();
+    await Assert.That(board).IsEqualTo($"{open.Trim()} open");
+    await Assertions.Expect(page.Locator("[data-testid='regions'] tbody tr")).ToHaveCountAsync(4);
+    await Assertions.Expect(page.Locator("[data-testid='catastrophes'] .feed-item")).ToHaveCountAsync(4);
+}
+```
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/DashboardTests.cs#L9-L39' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDashboardJourney' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+
+### Three ways to the same claims
+
+The headline is four aggregates, the regions are a view written in SQL, and the kinds of loss are a grouped query. They are three routes to the same claims through the same policy, and a dashboard is only worth reading if they agree. One test adds them up against one another and against the workboard, for every desk:
+
+<!-- snippet: brindleDashboardAgrees -->
+<a id='snippet-brindleDashboardAgrees'></a>
+```cs
+[Test]
+[MethodDataSource(nameof(Staff))]
+public async Task EveryFigureIsTheSameClaimsCountedAnotherWay(string login)
+{
+    // The headline is four aggregates, the regions are a view written in SQL, and the kinds of
+    // loss are a grouped query. Three ways to the same claims, narrowed by the same policy, and
+    // they have to add up to one another for every desk.
+    var app = await SharedApp.Instance;
+    var desk = await app.As(login);
+
+    var dashboard = await desk.Scry.ReadDashboard(desk.Query, Seed.ReferenceTime);
+    var board = await desk.Query.OpenClaims().Take(200).ToListAsync();
+
+    await Assert.That(dashboard.Totals.Open).IsEqualTo(board.Count);
+    await Assert.That(dashboard.Totals.Overdue).IsEqualTo(board.Count(_ => _.DueAt < Seed.ReferenceTime));
+    await Assert.That(dashboard.Totals.Unassigned).IsEqualTo(board.Count(_ => _.Adjuster is null));
+    await Assert.That(dashboard.Regions.Sum(_ => _.Open)).IsEqualTo(board.Count);
+    await Assert.That(dashboard.Regions.Sum(_ => _.Unassigned)).IsEqualTo(dashboard.Totals.Unassigned);
+    await Assert.That(dashboard.Regions.Sum(_ => _.Reserve)).IsEqualTo(dashboard.Totals.Reserve ?? 0);
+    await Assert.That(dashboard.Losses.Sum(_ => _.Claims)).IsEqualTo(board.Count);
+    await Assert.That(dashboard.Losses.Sum(_ => _.Overdue)).IsEqualTo(dashboard.Totals.Overdue);
+    await Assert.That(dashboard.Losses.Sum(_ => _.Claimed)).IsEqualTo(board.Sum(_ => _.ClaimedAmount));
+    await Assert.That(dashboard.Exposures.Sum(_ => _.Claims)).IsEqualTo(board.Count);
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Api/DashboardTests.cs#L50-L75' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDashboardAgrees' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+`DashboardTests.TheDashboardAsEachDeskReadsIt` keeps the whole answer for a supervisor, an adjuster, finance and a repair firm as reviewed records beside the test.
+
+
+### Who it is for
+
+The page is offered to staff, and a repair firm or a customer who opens its address is told what it is for and nothing is asked on their behalf. That is the page's manners and no part of the security. The request is theirs to send all the same, and it is answered like any other:
+
+<!-- snippet: brindleDashboardOutside -->
+<a id='snippet-brindleDashboardOutside'></a>
+```cs
+[Test]
+public async Task AskedFromOutsideTheDashboardIsOnlyTheCallersOwn()
+{
+    // The page is not offered to a repair firm or a customer. The request is theirs to send all
+    // the same, and it is answered like any other: from the rows they may read. The workload
+    // view is management information and has no line for them, the desk's notes are not theirs,
+    // and the reserve is masked. A masked value reads as null and a sum skips a null, so the
+    // sum of a figure nobody showed them is nought: the answer a caller with no claims gets.
+    var app = await SharedApp.Instance;
+    var firm = await app.As("tomas");
+    var customer = await app.As("harriet");
+
+    var asFirm = await firm.Scry.ReadDashboard(firm.Query, Seed.ReferenceTime);
+    var asCustomer = await customer.Scry.ReadDashboard(customer.Query, Seed.ReferenceTime);
+
+    await Assert.That(asFirm.Totals.Open).IsEqualTo(1);
+    await Assert.That(asFirm.Totals.Reserve).IsEqualTo(0);
+    await Assert.That(asFirm.Regions).IsEmpty();
+    await Assert.That(asFirm.Payments).IsEmpty();
+    await Assert.That(asFirm.Latest).IsEmpty();
+    await Assert.That(asFirm.Losses.Single().Claimed).IsEqualTo(0);
+
+    await Assert.That(asCustomer.Totals.Reserve).IsEqualTo(0);
+    await Assert.That(asCustomer.Regions).IsEmpty();
+    await Assert.That(asCustomer.Latest.All(_ => _.What.StartsWith("Payment proposed to ", StringComparison.Ordinal))).IsTrue();
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Api/DashboardTests.cs#L129-L156' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDashboardOutside' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The bars are drawn as SVG, each bar's length an attribute of the drawing. A length set with an inline style would be refused by the [content policy](security.md#what-a-browser-is-told) the page is served under.

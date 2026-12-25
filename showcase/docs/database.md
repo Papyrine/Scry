@@ -126,6 +126,43 @@ public async Task AClaimClosedBeforeEveryClaimHadAPromiseDateIsGivenOne()
 On a table of millions of rows the `UPDATE` would be run in batches ahead of the deployment, and the migration left to find nothing to do. Brindle's has thousands.
 
 
+### A view that read the clock
+
+`RegionWorkload` first had a fifth column, the overdue claims in each region, counted against `SYSDATETIMEOFFSET()`. It was wrong in a way no test of the view alone would show. A page is tested at a pinned moment, the moment the seed was written at, and the database's clock cannot be pinned: the [dashboard](queries.md#the-dashboard) said one claim was late in its headline and the view, read months after the seed's moment, said all of them were.
+
+The column was taken out, and the count is now [a query that is handed the moment it means](queries.md#grouped). The scaffolder writes nothing for a view, so `WorkloadWithoutAClock` is by hand in both directions:
+
+<!-- snippet: brindleViewChange -->
+<a id='snippet-brindleViewChange'></a>
+```cs
+// The view counted overdue claims by reading SYSDATETIMEOFFSET(), so what it said depended on
+// when it was asked, and a page shown at one moment disagreed with the view read at the next.
+// The count is now a query that is handed the moment it means. The scaffolder writes nothing
+// for a view, so both directions are by hand: a view's columns are changed by making it again.
+migrationBuilder.Sql(
+    """
+    CREATE OR ALTER VIEW [RegionWorkload] AS
+    SELECT
+        r.[Name] AS [Region],
+        ISNULL(COUNT(c.[Id]), 0) AS [Open],
+        ISNULL(SUM(CASE WHEN c.[Id] IS NOT NULL AND c.[AdjusterId] IS NULL THEN 1 ELSE 0 END), 0) AS [Unassigned],
+        ISNULL(CAST(SUM(c.[Reserve]) AS decimal(18, 2)), 0) AS [Reserve]
+    FROM [Regions] r
+    LEFT JOIN [Claims] c
+        ON c.[RegionId] = r.[Id]
+        AND c.[Archived] = 0
+        AND c.[Status] IN (0, 1, 2)
+    GROUP BY r.[Name]
+    """);
+```
+<sup><a href='/showcase/Brindle.Database/Migrations/20261225072848_WorkloadWithoutAClock.cs#L13-L33' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleViewChange' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Nothing in the model's snapshot describes a view either, so `EveryModelChangeHasAMigration` cannot tell whether this migration matches the model. `MigrationTests.TheWorkloadViewCanBeTakenBackAndBroughtForward` runs it down and up on a seeded database and reads the view's columns each way, and `MigratorTests` holds the view's columns in its snapshot of the schema.
+
+A rule worth keeping from it: a view, a computed column or a default that reads the clock makes whatever reads it untestable at a fixed time. Hand the moment in.
+
+
 ## The migrator
 
 A console program that runs to completion. A deployment runs it before the new build takes traffic, the [app host](scenario-run-locally.md) runs it before the nodes start, and it is safe to run again.

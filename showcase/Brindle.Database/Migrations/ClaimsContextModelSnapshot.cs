@@ -17,7 +17,7 @@ partial class ClaimsContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225063552_PromiseOnEveryClaim";
+    public override string LastMigrationId => "20261225072848_WorkloadWithoutAClock";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -479,9 +479,6 @@ partial class ClaimsContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("Brindle.Model.RegionWorkload", b =>
             {
                 b.Property<int>("Open")
-                    .HasColumnType("int");
-
-                b.Property<int>("Overdue")
                     .HasColumnType("int");
 
                 b.Property<string>("Region")

@@ -104,7 +104,6 @@ view RegionWorkload
   Region: nvarchar(60)
   Open: int
   Unassigned: int
-  Overdue: int
   Reserve: decimal(18,2)
 
 table RepairJobs

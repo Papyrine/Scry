@@ -9,34 +9,34 @@ static class CatastropheFeed
     [
         new()
         {
-            Code = "CAT-2611",
+            Code = "CAT-2605",
             Name = "Storm Odalys",
             LossType = LossType.Storm,
-            DeclaredOn = new(2026, 11, 14),
+            DeclaredOn = new(2026, 5, 14),
             RegionCode = "NTH"
         },
         new()
         {
-            Code = "CAT-2609",
+            Code = "CAT-2603",
             Name = "Severn valley flooding",
             LossType = LossType.Water,
-            DeclaredOn = new(2026, 9, 3),
+            DeclaredOn = new(2026, 3, 3),
             RegionCode = "WST"
         },
         new()
         {
-            Code = "CAT-2605",
-            Name = "Spring hailstorms",
+            Code = "CAT-2511",
+            Name = "Autumn hailstorms",
             LossType = LossType.Storm,
-            DeclaredOn = new(2026, 5, 22),
+            DeclaredOn = new(2025, 11, 22),
             RegionCode = "MID"
         },
         new()
         {
-            Code = "CAT-2602",
+            Code = "CAT-2508",
             Name = "Storm Ferdia",
             LossType = LossType.Storm,
-            DeclaredOn = new(2026, 2, 8),
+            DeclaredOn = new(2025, 8, 8),
             RegionCode = "STH"
         }
     ];

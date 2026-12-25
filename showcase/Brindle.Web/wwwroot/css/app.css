@@ -1223,6 +1223,134 @@ svg {
     text-overflow: ellipsis;
 }
 
+/* ---- The dashboard ---- */
+
+.dash {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.stats {
+    display: grid;
+    gap: 16px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin: 0;
+}
+
+.stat {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 14px 18px 16px;
+}
+
+.stat dt {
+    color: var(--text-soft);
+    font-size: 11.5px;
+    font-weight: 650;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.stat dd {
+    align-items: center;
+    display: flex;
+    font-size: 30px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 650;
+    gap: 8px;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+    margin: 0;
+}
+
+.stat-flag {
+    color: var(--bad);
+    display: inline-flex;
+}
+
+.stat-note {
+    color: var(--text-faint);
+    font-size: 12.5px;
+}
+
+.dash-columns {
+    align-items: start;
+    display: grid;
+    gap: 16px;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+
+.dash-column {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+}
+
+/* A bar and the number it draws, side by side. One colour: every bar on the page is a count or a
+   sum of the same kind of thing, and the number beside it is what is read. */
+.measure {
+    align-items: center;
+    display: inline-flex;
+    gap: 10px;
+    white-space: nowrap;
+}
+
+.measure-value {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+}
+
+.bar {
+    flex: none;
+}
+
+.bar-track {
+    fill: var(--quiet-soft);
+}
+
+.bar-fill {
+    fill: var(--calm);
+}
+
+.feed {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.feed-item {
+    align-items: center;
+    border-bottom: 1px solid var(--line-soft);
+    display: flex;
+    gap: 12px;
+    padding: 10px 16px;
+}
+
+.feed-item:last-child {
+    border-bottom: 0;
+}
+
+.feed-text {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+@media (max-width: 1100px) {
+    .stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .dash-columns {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
 /* ---- Blazor's own error bar ---- */
 
 #blazor-error-ui {

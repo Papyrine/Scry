@@ -21,6 +21,10 @@ A page is as many regions as it has parts that were asked for differently. A cla
 
 <img src="../Brindle.IntegrationTests/Browser/ScreenshotTests.ClaimWithTheLensOn.verified.png" border="1" alt="A claim with the Lens on: the claim, its notes, documents, payments and repair work, the customer and policy, and the other people are each outlined and carry their own chips, among them One round trip, Joins, Masked values and Derived types">
 
+And the dashboard has six, since no two parts of it were asked for the same way:
+
+<img src="../Brindle.IntegrationTests/Browser/ScreenshotTests.DashboardWithTheLensOn.verified.png" border="1" alt="An adjuster's dashboard with the Lens on: the headline figures, the regions, the kinds of loss, the payments, the catastrophes and the latest are each outlined and carry their own chips, among them Aggregates, Database views, Grouping, Sources with no table and Set operations">
+
 This is the first stage of it. An inspector for a region (the LINQ as written, the request on the wire, what came back and what the server did with it), a timeline of every exchange, and a tour of every feature are planned and not built.
 
 
@@ -151,6 +155,11 @@ A region is tagged with entries from that list and nowhere else, so the chips on
 | `batching` | One round trip | Everything on the page was asked for in one request, each query answered for itself |
 | `derived-types` | Derived types | One table holds several kinds of row, and the query narrowed to one kind to read its own members |
 | `joins` | Joins | Two sources matched on the server, each narrowed by its own row policy first |
+| `aggregates` | Aggregates | Each figure is a query that ends in a count or a sum, worked out by the database and sent as one number |
+| `grouping` | Grouping | Grouped on the server by a key the query names, with a count and a sum for each group |
+| `set-operations` | Set operations | Two sources put together as one list, each narrowed by its own row policy and given the one shape first |
+| `views` | Database views | Read from a view written in SQL, which the model opts in like a table |
+| `poco-sources` | Sources with no table | The rows are held in memory by the server, and the same typed query is answered over them |
 
 
 ## Tests
@@ -162,5 +171,6 @@ A region is tagged with entries from that list and nowhere else, so the chips on
 | `LensTests.TogglingRedrawsEveryRegion` | The button reaches regions already on screen |
 | `WorkboardPageTests.WithTheLensOnTheTableSaysWhatIsBehindIt` | The workboard's region carries its nine features |
 | `ClaimPageTests.WithTheLensOnEveryPartOfThePageSaysWhatIsBehindIt` | Each of a claim's seven regions and its features, as a snapshot |
+| `DashboardPageTests.WithTheLensOnEveryPartOfThePageSaysWhatIsBehindIt` | Each of the dashboard's six regions and its features, as a snapshot |
 | `StaffAppTests.TheLensIsOffUntilAskedForAndThenRemembered` | In a browser: off at first, on after a click, still on after a reload |
 | `StaffAppTests.ALinkCanTurnTheLensOn` | `?lens=1` |

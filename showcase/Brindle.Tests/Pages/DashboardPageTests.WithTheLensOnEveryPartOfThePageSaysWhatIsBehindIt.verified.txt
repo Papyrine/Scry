@@ -1,0 +1,8 @@
+﻿{
+  Catastrophes: poco-sources, grouping, batching,
+  Headline: aggregates, batching, row-policies, masks,
+  Kinds of loss: grouping, batching, row-policies, masks,
+  Latest: set-operations, functions, batching, row-policies,
+  Payments: grouping, batching, row-policies,
+  Regions: views, batching, row-policies
+}

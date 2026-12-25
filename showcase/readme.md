@@ -53,6 +53,15 @@ Opening a claim from the workboard asks for everything on its page at once: the 
 A supervisor is sent the fraud score and the note carrying legal advice. The adjuster working the claim is sent neither, the customer reads their own bank account and no note at all, and the firm doing the repair is sent neither what was claimed nor what the policy insures. [Queries](docs/queries.md) covers how the page asks, and [Security](docs/security.md) who is sent what.
 
 
+## The dashboard
+
+What the desk has open, counted by the database and never by the browser: four aggregates, a database view, three grouped queries, a feed the server holds in memory, and two sources put together as one list. Ten queries, one request.
+
+<img src="Brindle.IntegrationTests/Browser/ScreenshotTests.Dashboard.verified.png" border="1" alt="The dashboard as a supervisor: four figures across the top, open claims by region and by type of loss drawn as bars, payments by stage, four declared catastrophes, and the latest notes and payments">
+
+An adjuster's is their own region's, from the same request. [Queries](docs/queries.md#the-dashboard) takes it a part at a time.
+
+
 ## The Lens
 
 The app explains itself. A toggle in the top bar turns on the Lens, which outlines each part of the screen that Scry answered and names the features behind it. Off, which is how it starts, the page carries no trace of it.
@@ -99,6 +108,6 @@ Signing in is a choice of who to be: eight seeded people, no passwords. It is a 
 
 ## How far it has got
 
-Brindle is being built in stages, and this is the first: the foundations. In place are the model and its migrations, the seed, sign-in by persona, row policies over every source, masks over the members only some callers read, the workboard with its search and a list read a page at a time by cursor, an archive that a query filter hides and a capability offers to those who may read it, a claim's page asked for in one request, two API nodes behind a gateway, the Lens's badges, and the first three scenarios with their tests.
+Brindle is being built in stages, and this is the first: the foundations. In place are the model and its migrations, the seed, sign-in by persona, row policies over every source, masks over the members only some callers read, the workboard with its search and a list read a page at a time by cursor, an archive that a query filter hides and a capability offers to those who may read it, a claim's page asked for in one request, a dashboard of aggregates, grouped queries, a database view and a feed that is in no table, two API nodes behind a gateway, the Lens's badges, and the first three scenarios with their tests.
 
-Not built yet, in the order planned: the rest of the reading pages (the dashboard, reference data, documents) and the Lens's inspector; commands, with slow work carried by Wolverine to a worker; live queries; the disclosure audit and its explorer; the policyholder portal in TypeScript and an operations CLI; the contract migration scenarios; benchmarks; and the Azure deployment. [Security](docs/security.md#not-in-place-yet) lists what that leaves open today.
+Not built yet, in the order planned: the rest of the reading pages (reference data, documents) and the Lens's inspector; commands, with slow work carried by Wolverine to a worker; live queries; the disclosure audit and its explorer; the policyholder portal in TypeScript and an operations CLI; the contract migration scenarios; benchmarks; and the Azure deployment. [Security](docs/security.md#not-in-place-yet) lists what that leaves open today.

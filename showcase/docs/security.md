@@ -359,6 +359,7 @@ The same holds for an ordering and for a sum, and `MaskTests` asks for each. The
 | A page's cursor with one character changed | 400. A cursor is sealed, and one that was altered is no cursor |
 | The rest of a list, with a cursor issued to somebody who reads more of it | The asker's own rows from that place on. A cursor says where a page ended and carries no permission |
 | A member masked from the caller, by filtering, ordering or adding it up | The null it reads as. See [Which values](#which-values) |
+| The whole dashboard, as a repair firm or a customer | Their own few rows counted, no line of the workload view, and nought for the sum of a reserve they are not shown. See [who it is for](queries.md#who-it-is-for) |
 | A query that is allowed and fails in the database | 500, with nothing of the database in it |
 
 Cached answers are scoped to the caller, `CacheScope`, so an answer for one person is never handed to the next to sign in.

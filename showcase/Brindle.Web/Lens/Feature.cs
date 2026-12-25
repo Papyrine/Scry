@@ -87,6 +87,41 @@ public static class Features
         "That is advice to the page: the server decides again when it is asked for.",
         "capabilities.md");
 
+    public static Feature Aggregates { get; } = new(
+        "aggregates",
+        "Aggregates",
+        "Each figure is a query that ends in a count or a sum. The database works it out over the rows you may read, " +
+        "and one number is sent: no claim came to the browser to be counted.",
+        "querying.md");
+
+    public static Feature Grouping { get; } = new(
+        "grouping",
+        "Grouping",
+        "Grouped on the server, by a key the query names, with a count and a sum for each group. " +
+        "A group holds only rows you may read, so the same query is a different breakdown to each desk.",
+        "querying.md");
+
+    public static Feature Views { get; } = new(
+        "views",
+        "Database views",
+        "Read from a view written in SQL, which the model opts in like a table. It has no key and nothing can be written to it, " +
+        "and a row policy narrows it like any other source.",
+        "annotations.md");
+
+    public static Feature PocoSources { get; } = new(
+        "poco-sources",
+        "Sources with no table",
+        "These rows are not in the database. The server holds them in memory and answers the same typed query over them, " +
+        "checked against the same allow-list.",
+        "annotations.md");
+
+    public static Feature SetOperations { get; } = new(
+        "set-operations",
+        "Set operations",
+        "Two sources put together as one list. Each side is narrowed by its own row policies and given the one shape " +
+        "before they are combined, so the list holds nothing a query of either side would not.",
+        "querying.md");
+
     public static IReadOnlyList<Feature> All { get; } =
     [
         TypedQueries,
@@ -99,6 +134,11 @@ public static class Features
         Capabilities,
         Batching,
         DerivedTypes,
-        Joins
+        Joins,
+        Aggregates,
+        Grouping,
+        SetOperations,
+        Views,
+        PocoSources
     ];
 }

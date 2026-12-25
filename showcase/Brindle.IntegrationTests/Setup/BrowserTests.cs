@@ -124,7 +124,12 @@ public abstract class BrowserTests
     {
         var page = await Open(path);
         await page.Locator($"[data-persona='{login}']").ClickAsync();
-        await Loaded(page);
+
+        // Whichever page the address is for, answered and drawn.
+        await page
+            .Locator("[data-testid='workboard'] .row, [data-testid='board-empty'], [data-testid='totals'], [data-testid='staff-only']")
+            .First
+            .WaitForAsync(timeout: slow);
         return page;
     }
 
@@ -151,6 +156,10 @@ public abstract class BrowserTests
     /// <summary>Waits for a claim's page to have been answered with a claim.</summary>
     protected static Task ClaimLoaded(IPage page) =>
         page.Locator("[data-testid='claim']").WaitForAsync(timeout: slow);
+
+    /// <summary>Waits for the dashboard to have been answered and drawn.</summary>
+    protected static Task DashboardLoaded(IPage page) =>
+        page.Locator("[data-testid='totals']").WaitForAsync(timeout: slow);
 
     /// <summary>Signs in as someone else from the menu, which starts the page again where it is.</summary>
     protected static async Task SwitchTo(IPage page, string name)

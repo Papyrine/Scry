@@ -16,6 +16,15 @@
                 <span>@WorkboardName</span>
             </NavLink>
         </li>
+        @if (Session.Current?.IsStaff == true)
+        {
+            <li>
+                <NavLink class="rail-link" href="dashboard" data-testid="nav-dashboard">
+                    <Iconify Value="Lucide.ChartColumn" Width="18" Height="18" />
+                    <span>Dashboard</span>
+                </NavLink>
+            </li>
+        }
     </ul>
 
     <p class="rail-foot">Brindle Mutual · a Scry showcase</p>

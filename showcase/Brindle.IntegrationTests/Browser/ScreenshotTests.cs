@@ -96,6 +96,25 @@ public class ScreenshotTests :
         await Verify(await Capture(page), "png");
     }
 
+    [Test]
+    public async Task Dashboard()
+    {
+        var page = await SignedIn("marcus", "dashboard");
+        await DashboardLoaded(page);
+
+        await Verify(await Capture(page, whole: true), "png");
+    }
+
+    [Test]
+    public async Task DashboardWithTheLensOn()
+    {
+        // An adjuster's: one region's line, and what is behind each part of the page.
+        var page = await SignedIn("priya", "dashboard?lens=1");
+        await DashboardLoaded(page);
+
+        await Verify(await Capture(page, whole: true), "png");
+    }
+
     /// <param name="whole">
     /// The page from top to bottom, for one whose point is how much is on it, and not only what a
     /// screen shows of it.

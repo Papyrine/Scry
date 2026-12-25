@@ -1,0 +1,259 @@
+@page "/dashboard"
+
+<PageTitle>Dashboard · Brindle Claims</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1>Dashboard</h1>
+        <p class="page-sub">What the desk has open, and where it stands.</p>
+    </div>
+</div>
+
+@if (!Staff)
+{
+    <div class="card empty" data-testid="staff-only">
+        <h1>For Brindle's staff</h1>
+        <p class="page-sub">The dashboard is the claims desk's own. <a href="">Back to your claims.</a></p>
+    </div>
+}
+else if (error is not null)
+{
+    <div class="card">
+        <p class="notice notice-error" role="alert">@error</p>
+    </div>
+}
+else if (dashboard is null)
+{
+    <div class="card">
+        <p class="notice" role="status">Adding up the desk…</p>
+    </div>
+}
+else
+{
+    var totals = dashboard.Totals;
+    var mostOpen = dashboard.Regions.Select(_ => _.Open).DefaultIfEmpty().Max();
+    var mostClaims = dashboard.Losses.Select(_ => _.Claims).DefaultIfEmpty().Max();
+    var mostPaid = dashboard.Payments.Select(_ => _.Amount).DefaultIfEmpty().Max();
+
+    <div class="dash">
+        <LensRegion Name="Headline" Features="totalFeatures">
+            <dl class="stats" data-testid="totals">
+                <div class="stat card">
+                    <dt>Open claims</dt>
+                    <dd data-testid="total-open">@totals.Open</dd>
+                    <span class="stat-note">Lodged, assessing or approved</span>
+                </div>
+                <div class="stat card">
+                    <dt>Overdue</dt>
+                    <dd data-testid="total-overdue">
+                        @totals.Overdue
+                        @if (totals.Overdue > 0)
+                        {
+                            <span class="stat-flag" title="Past their promise">
+                                <Iconify Value="Lucide.TriangleExclamationPoint" Width="16" Height="16" />
+                            </span>
+                        }
+                    </dd>
+                    <span class="stat-note">Past the date promised</span>
+                </div>
+                <div class="stat card">
+                    <dt>Unassigned</dt>
+                    <dd data-testid="total-unassigned">@totals.Unassigned</dd>
+                    <span class="stat-note">Open, with no adjuster yet</span>
+                </div>
+                <div class="stat card">
+                    <dt>Reserve held</dt>
+                    <dd data-testid="total-reserve">@Format.Money(totals.Reserve ?? 0)</dd>
+                    <span class="stat-note">Set aside against open claims</span>
+                </div>
+            </dl>
+        </LensRegion>
+
+        <div class="dash-columns">
+            <div class="dash-column">
+                <LensRegion Name="Regions" Features="regionFeatures">
+                    <Panel Title="Open claims by region" TestId="regions">
+                        <table class="grid grid-fit">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Region</th>
+                                    <th scope="col">Open</th>
+                                    <th scope="col" class="num">Unassigned</th>
+                                    <th scope="col" class="num">Reserve</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var region in dashboard.Regions)
+                                {
+                                    <tr @key="region.Region">
+                                        <td>@region.Region</td>
+                                        <td>
+                                            <span class="measure" title="@Claims(region.Open) in @region.Region">
+                                                <svg class="bar" width="@barWidth" height="8" aria-hidden="true">
+                                                    <rect class="bar-track" width="@barWidth" height="8" rx="4" />
+                                                    <rect class="bar-fill" width="@Bar(region.Open, mostOpen)" height="8" rx="4" />
+                                                </svg>
+                                                <span class="measure-value">@region.Open</span>
+                                            </span>
+                                        </td>
+                                        <td class="num">@region.Unassigned</td>
+                                        <td class="num">@Format.Money(region.Reserve)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </Panel>
+                </LensRegion>
+
+                <LensRegion Name="Kinds of loss" Features="lossFeatures">
+                    <Panel Title="Open claims by kind of loss" TestId="losses">
+                        @if (dashboard.Losses.Count == 0)
+                        {
+                            <p class="notice">Nothing open.</p>
+                        }
+                        else
+                        {
+                            <table class="grid grid-fit">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Loss</th>
+                                        <th scope="col">Open</th>
+                                        <th scope="col" class="num">Overdue</th>
+                                        <th scope="col" class="num">Claimed</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var loss in dashboard.Losses)
+                                    {
+                                        <tr @key="loss.Loss">
+                                            <td>
+                                                <span class="loss">
+                                                    <LossIcon Loss="loss.Loss" />
+                                                    @Format.Loss(loss.Loss)
+                                                </span>
+                                            </td>
+                                            <td>
+                                                <span class="measure" title="@Claims(loss.Claims): @Format.Loss(loss.Loss).ToLowerInvariant()">
+                                                    <svg class="bar" width="@barWidth" height="8" aria-hidden="true">
+                                                        <rect class="bar-track" width="@barWidth" height="8" rx="4" />
+                                                        <rect class="bar-fill" width="@Bar(loss.Claims, mostClaims)" height="8" rx="4" />
+                                                    </svg>
+                                                    <span class="measure-value">@loss.Claims</span>
+                                                </span>
+                                            </td>
+                                            <td class="num">
+                                                @if (loss.Overdue > 0)
+                                                {
+                                                    <span class="due due-late">@loss.Overdue</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="muted">0</span>
+                                                }
+                                            </td>
+                                            <td class="num">@Format.Money(loss.Claimed ?? 0)</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
+                    </Panel>
+                </LensRegion>
+
+                <LensRegion Name="Payments" Features="paymentFeatures">
+                    <Panel Title="Payments" TestId="payments">
+                        @if (dashboard.Payments.Count == 0)
+                        {
+                            <p class="notice">No payments.</p>
+                        }
+                        else
+                        {
+                            <table class="grid grid-fit">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Stage</th>
+                                        <th scope="col">Amount</th>
+                                        <th scope="col" class="num">Payments</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var share in dashboard.Payments)
+                                    {
+                                        <tr @key="share.Status">
+                                            <td><span class="pill pill-payment-@share.Status.ToString().ToLowerInvariant()">@Format.Words(share.Status)</span></td>
+                                            <td>
+                                                <span class="measure" title="@Format.Money(share.Amount) @Format.Words(share.Status).ToLowerInvariant()">
+                                                    <svg class="bar" width="@barWidth" height="8" aria-hidden="true">
+                                                        <rect class="bar-track" width="@barWidth" height="8" rx="4" />
+                                                        <rect class="bar-fill" width="@Bar(share.Amount, mostPaid)" height="8" rx="4" />
+                                                    </svg>
+                                                    <span class="measure-value">@Format.Money(share.Amount)</span>
+                                                </span>
+                                            </td>
+                                            <td class="num">@share.Payments</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
+                    </Panel>
+                </LensRegion>
+            </div>
+
+            <div class="dash-column">
+                <LensRegion Name="Catastrophes" Features="catastropheFeatures">
+                    <Panel Title="Declared catastrophes" Count="dashboard.Catastrophes.Count" TestId="catastrophes">
+                        <ul class="feed">
+                            @foreach (var catastrophe in dashboard.Catastrophes)
+                            {
+                                var exposed = Exposed(catastrophe);
+                                <li class="feed-item" @key="catastrophe.Code">
+                                    <LossIcon Loss="catastrophe.Loss" />
+                                    <div class="feed-text">
+                                        <strong>@catastrophe.Name</strong>
+                                        <span class="sub muted">
+                                            <span class="mono">@catastrophe.Code</span> · @catastrophe.Region · declared @Format.Date(catastrophe.DeclaredOn)
+                                        </span>
+                                    </div>
+                                    @if (exposed > 0)
+                                    {
+                                        <span class="tag" title="Open @Format.Loss(catastrophe.Loss).ToLowerInvariant() claims in @catastrophe.Region">@Claims(exposed)</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="muted">None open</span>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    </Panel>
+                </LensRegion>
+
+                <LensRegion Name="Latest" Features="latestFeatures">
+                    <Panel Title="Latest on the desk" TestId="latest">
+                        @if (dashboard.Latest.Count == 0)
+                        {
+                            <p class="notice">Nothing written or paid yet.</p>
+                        }
+                        else
+                        {
+                            <ul class="feed">
+                                @foreach (var happened in dashboard.Latest)
+                                {
+                                    <li class="feed-item">
+                                        <div class="feed-text">
+                                            <span>@happened.What</span>
+                                            <span class="sub muted">
+                                                <a class="mono" href="claims/@happened.ClaimId">@happened.Claim</a> · @Format.Moment(happened.At)
+                                            </span>
+                                        </div>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </Panel>
+                </LensRegion>
+            </div>
+        </div>
+    </div>
+}

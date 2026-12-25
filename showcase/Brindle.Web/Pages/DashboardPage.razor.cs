@@ -1,0 +1,109 @@
+namespace Brindle.Web.Pages;
+
+public partial class DashboardPage
+{
+    static readonly Feature[] totalFeatures =
+    [
+        Features.Aggregates,
+        Features.Batching,
+        Features.RowPolicies,
+        Features.Masks
+    ];
+
+    static readonly Feature[] regionFeatures =
+    [
+        Features.Views,
+        Features.Batching,
+        Features.RowPolicies
+    ];
+
+    static readonly Feature[] lossFeatures =
+    [
+        Features.Grouping,
+        Features.Batching,
+        Features.RowPolicies,
+        Features.Masks
+    ];
+
+    static readonly Feature[] paymentFeatures =
+    [
+        Features.Grouping,
+        Features.Batching,
+        Features.RowPolicies
+    ];
+
+    static readonly Feature[] catastropheFeatures =
+    [
+        Features.PocoSources,
+        Features.Grouping,
+        Features.Batching
+    ];
+
+    static readonly Feature[] latestFeatures =
+    [
+        Features.SetOperations,
+        Features.Functions,
+        Features.Batching,
+        Features.RowPolicies
+    ];
+
+    // How wide a bar is drawn at its longest, in pixels. A bar's length is an attribute of the
+    // drawing and not a style, which is what lets it through the page's content policy.
+    const int barWidth = 140;
+
+    [Inject]
+    public required ScryClient Client { get; set; }
+
+    [Inject]
+    public required ScryQuery Query { get; set; }
+
+    [Inject]
+    public required SessionState Session { get; set; }
+
+    [Inject]
+    public required TimeProvider Clock { get; set; }
+
+    Dashboard? dashboard;
+    string? error;
+
+    bool Staff => Session.Current?.IsStaff == true;
+
+    // begin-snippet: brindleDashboardPage
+    protected override async Task OnInitializedAsync()
+    {
+        // The dashboard is the desk's. A repair firm or a customer who finds their way here is not
+        // asked on behalf of: the server would answer them with their own few rows, which is no
+        // dashboard, so the page says what it is for instead.
+        if (!Staff)
+        {
+            return;
+        }
+
+        try
+        {
+            // The moment a promise is late by is this screen's, and goes with the request.
+            dashboard = await Client.ReadDashboard(Query, Clock.GetUtcNow());
+        }
+        catch (Exception exception) when (exception is ScryRequestException or ScryPermissionException)
+        {
+            error = Format.Failure(exception);
+        }
+    }
+    // end-snippet
+
+    /// <summary>How long a bar is, for a value against the largest it is drawn beside.</summary>
+    static string Bar(decimal value, decimal most) =>
+        most <= 0
+            ? "0"
+            : Math.Round(value / most * barWidth, 1).ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>How many open claims of a catastrophe's kind its region has.</summary>
+    int Exposed(Catastrophe catastrophe) =>
+        dashboard!
+            .Exposures
+            .Where(_ => _.Region == catastrophe.Region && _.Loss == catastrophe.Loss)
+            .Sum(_ => _.Claims);
+
+    static string Claims(int count) =>
+        count == 1 ? "1 open claim" : $"{count} open claims";
+}

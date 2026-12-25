@@ -64,6 +64,31 @@ public class MigrationTests
     }
     // end-snippet
 
+    [Test]
+    public async Task TheWorkloadViewCanBeTakenBackAndBroughtForward()
+    {
+        // A view is not in the model's snapshot, so nothing checks a migration of one but running
+        // it. Back to the view that read the clock, and forward to the one that does not.
+        await using var database = await TestDatabase.Build("View");
+        var options = new DbContextOptionsBuilder<ClaimsContext>();
+        options.UseBrindle(database.ConnectionString);
+        await using var context = new ClaimsContext(options.Options);
+        var migrator = context.GetService<IMigrator>();
+        FormattableString columns = $"SELECT COUNT(*) AS [Value] FROM sys.columns WHERE [object_id] = OBJECT_ID('RegionWorkload')";
+        FormattableString clock = $"SELECT COUNT(*) AS [Value] FROM sys.sql_modules WHERE [object_id] = OBJECT_ID('RegionWorkload') AND [definition] LIKE '%SYSDATETIMEOFFSET%'";
+
+        await migrator.MigrateAsync("PromiseOnEveryClaim");
+        await Assert.That(await Count(context, columns)).IsEqualTo(5);
+        await Assert.That(await Count(context, clock)).IsEqualTo(1);
+
+        await migrator.MigrateAsync();
+        await Assert.That(await Count(context, columns)).IsEqualTo(4);
+        await Assert.That(await Count(context, clock)).IsEqualTo(0);
+
+        // And it still answers: a line for each region, through the model.
+        await Assert.That(await context.RegionWorkloads.CountAsync()).IsEqualTo(4);
+    }
+
     static Task<int> Count(ClaimsContext context, FormattableString sql) =>
         context.Database
             .SqlQuery<int>(sql)
