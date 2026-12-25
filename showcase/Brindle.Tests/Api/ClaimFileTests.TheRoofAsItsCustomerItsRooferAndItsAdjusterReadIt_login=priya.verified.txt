@@ -10,7 +10,8 @@
     ClaimedAmount: 4800.00,
     Reserve: 4200.00,
     Region: North,
-    Adjuster: Priya Nair
+    Adjuster: Priya Nair,
+    Archived: false
   },
   Policy: {
     Number: POL-0000001,

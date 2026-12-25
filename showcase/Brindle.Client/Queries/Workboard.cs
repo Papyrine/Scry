@@ -1,5 +1,6 @@
 using Scry;
 using Scry.Generated;
+using Scry.Linq;
 
 namespace Brindle.Client;
 
@@ -26,7 +27,14 @@ public enum Stage
     /// <summary>Declined, settled or withdrawn.</summary>
     Closed,
 
-    All
+    /// <summary>Open and closed together. Not the archive, which is on no list but its own.</summary>
+    All,
+
+    /// <summary>
+    /// Closed long enough ago to have been archived. The model hides these from every query, and
+    /// only a caller with <c>ReadArchive</c> is answered when a query asks to read past that.
+    /// </summary>
+    Archived
 }
 
 /// <summary>What a board is narrowed to. With nothing set it is every open claim.</summary>
@@ -74,6 +82,10 @@ public static class WorkboardQueries
                 _.Status == ClaimStatus.Declined ||
                 _.Status == ClaimStatus.Settled ||
                 _.Status == ClaimStatus.Withdrawn),
+
+            // Past the model's filter, to the claims it hides. The server asks its own policy
+            // whether this caller may, and answers 403 where not.
+            Stage.Archived => query.Claim.IgnoreQueryFilters().Where(_ => _.Archived),
             _ => query.Claim
         };
 

@@ -55,6 +55,18 @@ public class ScreenshotTests :
     }
 
     [Test]
+    public async Task WorkboardArchive()
+    {
+        // The archive, which a supervisor is offered and an adjuster is not.
+        var page = await SignedIn("marcus");
+        await page.Locator("[data-testid='stage-archived']").ClickAsync();
+        await Assertions.Expect(page.Locator("[data-testid='board-count']")).ToHaveTextAsync("17 archived");
+        await Loaded(page);
+
+        await Verify(await Capture(page), "png");
+    }
+
+    [Test]
     public async Task Claim()
     {
         // The kitchen fire as a supervisor reads it: everything on file, counsel's advice included.

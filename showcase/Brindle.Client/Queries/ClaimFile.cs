@@ -22,7 +22,8 @@ public sealed record ClaimDetail(
     decimal? Reserve,
     int? FraudScore,
     string Region,
-    string? Adjuster);
+    string? Adjuster,
+    bool Archived);
 
 /// <summary>The policy a claim is made against. The two sums are masked from a repair firm.</summary>
 public sealed record PolicyDetail(string Number, string Cover, decimal? SumInsured, decimal? Excess);
@@ -116,7 +117,8 @@ public static class ClaimFileQueries
                 _.Reserve,
                 _.FraudScore,
                 _.Region!.Name,
-                _.Adjuster!.Name));
+                _.Adjuster!.Name,
+                _.Archived));
 
     // The policy and the customer are asked of their own sources, and found by the claim. Reading
     // them off the claim instead, as _.Policy.Policyholder.Name and a dozen more like it, is one
@@ -221,16 +223,26 @@ public static class ClaimFileQueries
     /// A claim and the parts of its file asked for, in one round trip. Null where there is no such
     /// claim, or none this caller may read: the two are one answer, and are meant to be.
     /// </summary>
+    /// <param name="archive">
+    /// Whether to read past the filter that hides archived claims. For a caller with
+    /// <c>ReadArchive</c>: the server refuses the whole request from anyone else.
+    /// </param>
     // begin-snippet: brindleClaimFile
-    public static async Task<ClaimFile?> ReadClaimFile(this ScryClient client, ScryQuery query, int id, ClaimParts parts, Cancel cancel = default)
+    public static async Task<ClaimFile?> ReadClaimFile(
+        this ScryClient client,
+        ScryQuery query,
+        int id,
+        ClaimParts parts,
+        bool archive = false,
+        Cancel cancel = default)
     {
         var batch = client.Batch();
 
         // Each terminal hands back a task and sends nothing. The batch is the request, and every
         // task completes when it comes back.
-        var claim = query.ClaimById(id).InBatch(batch).SingleOrDefaultAsync();
-        var policy = query.PolicyOf(id).InBatch(batch).SingleOrDefaultAsync();
-        var customer = query.CustomerOf(id).InBatch(batch).SingleOrDefaultAsync();
+        var claim = Past(query.ClaimById(id)).InBatch(batch).SingleOrDefaultAsync();
+        var policy = Past(query.PolicyOf(id)).InBatch(batch).SingleOrDefaultAsync();
+        var customer = Past(query.CustomerOf(id)).InBatch(batch).SingleOrDefaultAsync();
         var notes = Asked(ClaimParts.Notes, query.NotesOn(id));
         var documents = Asked(ClaimParts.Documents, query.DocumentsOn(id));
         var payments = Asked(ClaimParts.Payments, query.PaymentsOn(id));
@@ -266,8 +278,13 @@ public static class ClaimFileQueries
                 return [];
             }
 
-            return await rows.Take(most).InBatch(batch).ToListAsync();
+            return await Past(rows).Take(most).InBatch(batch).ToListAsync();
         }
+
+        // An archived claim's notes, payments and the rest are hidden by the same filter as the
+        // claim, so the whole file is read past it or none is.
+        IQueryable<T> Past<T>(IQueryable<T> rows) =>
+            archive ? rows.IgnoreQueryFilters() : rows;
     }
     // end-snippet
 }

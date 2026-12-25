@@ -6,7 +6,7 @@ namespace Brindle.Web.Shared;
 /// policy let through, values a mask showed, a cache. Starting again is the one way to be sure none of
 /// it outlives the sign-in it belonged to.
 /// </remarks>
-public sealed class SessionState(SessionClient client, NavigationManager navigation)
+public sealed class SessionState(SessionClient client, ScryClient scry, NavigationManager navigation)
 {
     /// <summary>The caller, or null where nobody is signed in. Meaningless until <see cref="Loaded"/>.</summary>
     public Session? Current { get; private set; }
@@ -23,7 +23,16 @@ public sealed class SessionState(SessionClient client, NavigationManager navigat
         }
 
         Current = await client.Current();
-        Personas = await client.Personas();
+        var personas = client.Personas();
+
+        // What this caller may do, asked once and with the sign-in it belongs to. A page reads it
+        // as a property from here on and never waits on it.
+        if (Current is not null)
+        {
+            await scry.Ready;
+        }
+
+        Personas = await personas;
         Loaded = true;
     }
 

@@ -354,6 +354,8 @@ The same holds for an ordering and for a sum, and `MaskTests` asks for each. The
 | Notes carrying legal advice, as an adjuster | No rows |
 | Who approved a payment, as the customer it is to be paid to | Null |
 | What was claimed and what the policy insures, as the firm doing the repair | Null, on a policy and a claim it may otherwise read |
+| Archived claims, by a query that asks to read past the filter hiding them, as an adjuster, a firm or a customer | 403. See [the archive](queries.md#the-archive) |
+| An archived claim, by its id or through its notes or its policy, without asking past the filter | No rows, for a caller who may read the archive as for one who may not |
 | A page's cursor with one character changed | 400. A cursor is sealed, and one that was altered is no cursor |
 | The rest of a list, with a cursor issued to somebody who reads more of it | The asker's own rows from that place on. A cursor says where a page ended and carries no permission |
 | A member masked from the caller, by filtering, ordering or adding it up | The null it reads as. See [Which values](#which-values) |

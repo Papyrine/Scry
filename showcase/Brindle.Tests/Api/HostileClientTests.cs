@@ -136,6 +136,40 @@ public class HostileClientTests
         await Assert.That(await supervisor.Query.ClaimNote.CountAsync(_ => _.Privileged)).IsGreaterThan(0);
     }
 
+    // begin-snippet: brindleHostileArchive
+    [Test]
+    [Arguments("priya")]
+    [Arguments("tomas")]
+    [Arguments("harriet")]
+    public async Task TheArchiveIsNotReadByAskingPastItsFilter(string login)
+    {
+        // A query may ask to read past the filter that hides archived claims, and anyone can write
+        // one. From a caller without the archive it is refused outright. Answering it with the
+        // claims the filter leaves would look, to the caller, like an archive with nothing in it.
+        var app = await SharedApp.Instance;
+        var desk = await app.As(login);
+
+        // A 403, which reaches a client as an exception of its own: asking again will not help.
+        await Assert.ThrowsAsync<ScryPermissionException>(
+            () => desk.Query.Claim.IgnoreQueryFilters().CountAsync());
+    }
+    // end-snippet
+
+    [Test]
+    public async Task AnArchivedClaimIsNotReachedThroughSomethingElse()
+    {
+        // The filter is on the claim and on everything filed under one, so an archived claim's
+        // payments are not found by asking for payments. The supervisor reads the archive, and
+        // without saying so in the query reads none of it.
+        var app = await SharedApp.Instance;
+        var desk = await app.As("marcus");
+        var archived = Stories.Archived(app);
+
+        await Assert.That(await desk.Query.Claim.CountAsync(_ => _.Id == archived)).IsEqualTo(0);
+        await Assert.That(await desk.Query.ClaimNote.CountAsync(_ => _.ClaimId == archived)).IsEqualTo(0);
+        await Assert.That(await desk.Query.Policy.CountAsync(_ => _.Claims.Any(made => made.Id == archived))).IsEqualTo(0);
+    }
+
     [Test]
     public async Task AskingForMoreRowsThanTheLimitIsRefused()
     {

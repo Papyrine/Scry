@@ -42,4 +42,11 @@ public sealed record Caller(
 
     /// <summary>Whether they may read a note carrying legal advice.</summary>
     public bool ReadsPrivileged => Is(StaffRole.Supervisor) || Is(StaffRole.FraudAnalyst);
+
+    /// <summary>
+    /// Whether they may read claims that have been archived. The people with a reason to look back:
+    /// a supervisor reviewing how a claim was handled, the fraud team looking for a pattern, and the
+    /// privacy officer answering someone who asked what Brindle holds about them.
+    /// </summary>
+    public bool ReadsArchive => Is(StaffRole.Supervisor) || Is(StaffRole.FraudAnalyst) || Is(StaffRole.PrivacyOfficer);
 }

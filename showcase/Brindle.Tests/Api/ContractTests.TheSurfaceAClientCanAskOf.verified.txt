@@ -244,3 +244,6 @@ enum StaffRole : int
   Finance = 3
   PrivacyOfficer = 4
   OpsAdmin = 5
+
+capabilities
+  ReadArchive

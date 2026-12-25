@@ -12,7 +12,8 @@
     Reserve: 16000.00,
     FraudScore: 12,
     Region: North,
-    Adjuster: Priya Nair
+    Adjuster: Priya Nair,
+    Archived: false
   },
   Policy: {
     Number: POL-0000003,

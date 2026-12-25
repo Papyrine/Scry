@@ -71,6 +71,36 @@ public class ClaimPageTests
     }
 
     [Test]
+    public async Task AnArchivedClaimOpensForACallerWithTheArchiveAndSaysWhatItIs()
+    {
+        var app = await SharedApp.Instance;
+        await using var context = await PageHost.SignedIn("marcus");
+
+        var page = await Open(context, Stories.Archived(app));
+
+        await Assert.That(page.Find("[data-testid='archived']").TextContent).IsEqualTo("Archived");
+
+        // Still the one request, and asked past the filter because this caller may.
+        await Assert.That(context.Services.GetRequiredService<Traffic>().Requests).HasSingleItem();
+    }
+
+    [Test]
+    public async Task AnArchivedClaimIsNotThereForACallerWithoutTheArchive()
+    {
+        // Sam keeps the desk running and reads every region's claims. The archive is not his, so
+        // his page asks as any query does, and the filter answers.
+        var app = await SharedApp.Instance;
+        await using var context = await PageHost.SignedIn("sam");
+
+        var page = context.Render<ClaimPage>(_ => _.Add(claim => claim.Id, Stories.Archived(app)));
+        await page.WaitForStateAsync(
+            () => page.FindAll("[data-testid='no-claim']").Count == 1,
+            TimeSpan.FromSeconds(20));
+
+        await Assert.That(page.FindAll("[role='alert']").Count).IsEqualTo(1);
+    }
+
+    [Test]
     public async Task AClaimTheCallerMayNotReadIsNotThere()
     {
         var app = await SharedApp.Instance;

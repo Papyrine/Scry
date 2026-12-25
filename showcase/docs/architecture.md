@@ -69,7 +69,7 @@ public static IQueryable<WorkboardRow> Board(this ScryQuery query, BoardFilter f
             _.DueAt,
             _.ClaimedAmount));
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L113-L131' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoard' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L125-L143' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoard' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A page calls the method and adds nothing to the question. [Queries](queries.md) follows each page's from the screen to the server.
@@ -117,6 +117,12 @@ public static void Configure(ScryOptions options)
     options.AddMaskPolicy<Policyholder, NationalIdMask>(_ => _.NationalId);
     options.AddMaskPolicy<StaffMember, StaffOnly<StaffMember>>(_ => _.Login, _ => _.AuthorityLimit);
 
+    // Archived claims are hidden by the model's own query filter. A query may ask to read past it,
+    // that filter and no other, and the policy decides who is answered. The same policy decides the
+    // capability a screen reads to know whether to offer the archive.
+    options.AllowIgnoringQueryFilters<ArchivePolicy>(ClaimsContext.ArchivedFilter);
+    options.AddCapabilityPolicy<ReadArchive, ArchivePolicy>();
+
     // The most the app asks for at once is a hundred rows, of one part of a claim's file. Twice
     // that leaves room, and stops one request from asking for a table.
     options.MaxPageSize = 200;
@@ -126,7 +132,7 @@ public static void Configure(ScryOptions options)
     options.CacheScope = _ => _.User.Identity?.Name;
 }
 ```
-<sup><a href='/showcase/Brindle.Server/BrindleScry.cs#L7-L49' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleScryOptions' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/BrindleScry.cs#L7-L55' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleScryOptions' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A host's own startup is then only what is its own. This is the whole of the API's:

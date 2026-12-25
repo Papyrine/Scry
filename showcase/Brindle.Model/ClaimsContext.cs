@@ -73,6 +73,7 @@ public sealed class ClaimsContext(DbContextOptions<ClaimsContext> options) :
         claim.HasOne(_ => _.Adjuster).WithMany().HasForeignKey(_ => _.AdjusterId).OnDelete(DeleteBehavior.Restrict);
         claim.HasOne(_ => _.Region).WithMany().HasForeignKey(_ => _.RegionId).OnDelete(DeleteBehavior.Restrict);
 
+        // begin-snippet: brindleArchivedFilter
         // Named, so that a query a supervisor sends can lift this one filter and nothing else.
         claim.HasQueryFilter(ArchivedFilter, _ => !_.Archived);
 
@@ -83,6 +84,7 @@ public sealed class ClaimsContext(DbContextOptions<ClaimsContext> options) :
         builder.Entity<Payment>().HasQueryFilter(ArchivedFilter, _ => !_.Claim!.Archived);
         builder.Entity<RepairJob>().HasQueryFilter(ArchivedFilter, _ => !_.Claim!.Archived);
         builder.Entity<Party>().HasQueryFilter(ArchivedFilter, _ => !_.Claim!.Archived);
+        // end-snippet
 
         var note = builder.Entity<ClaimNote>();
         note.HasIndex(_ => new {_.ClaimId, _.WrittenAt});

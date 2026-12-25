@@ -2,7 +2,7 @@
 
 Brindle is a demonstration of Scry that looks like an application, which leaves a question on every screen: which part of this did Scry do? The Lens answers it in place. Turned on, it outlines each part of the screen that a query answered and names the features behind it. Turned off, which is how the app starts, it is not there at all.
 
-<img src="../Brindle.IntegrationTests/Browser/ScreenshotTests.WorkboardWithTheLensOn.verified.png" border="1" alt="The workboard with the Lens on: the search, the filters and the table of claims are outlined and labelled Claims, with the chips Typed LINQ, Projection, Functions, Keyset paging, One round trip, Row policies, Masked values and Query filters">
+<img src="../Brindle.IntegrationTests/Browser/ScreenshotTests.WorkboardWithTheLensOn.verified.png" border="1" alt="The workboard with the Lens on: the search, the filters and the table of claims are outlined and labelled Claims, with the chips Typed LINQ, Projection, Functions, Keyset paging, One round trip, Row policies, Masked values, Query filters and Capabilities">
 
 
 ## Turning it on
@@ -147,6 +147,7 @@ A region is tagged with entries from that list and nowhere else, so the chips on
 | `row-policies` | Row policies | The server narrowed the answer to what this caller may read before anything the query asked |
 | `masks` | Masked values | Some values here are sent to some callers and not to others, and read as null for the rest wherever a query reads them |
 | `query-filters` | Query filters | Archived claims are hidden by the model's own filter, the same for every caller |
+| `capabilities` | Capabilities | The server said whether this caller may do something that is not a query, and the page offers it or leaves it out |
 | `batching` | One round trip | Everything on the page was asked for in one request, each query answered for itself |
 | `derived-types` | Derived types | One table holds several kinds of row, and the query narrowed to one kind to read its own members |
 | `joins` | Joins | Two sources matched on the server, each narrowed by its own row policy first |
@@ -159,7 +160,7 @@ A region is tagged with entries from that list and nowhere else, so the chips on
 | `LensTests.OffARegionIsItsContentAndNothingElse` | Off is absent |
 | `LensTests.OnItNamesItsFeatures` | What a region renders when on, as a snapshot |
 | `LensTests.TogglingRedrawsEveryRegion` | The button reaches regions already on screen |
-| `WorkboardPageTests.WithTheLensOnTheTableSaysWhatIsBehindIt` | The workboard's region carries its eight features |
+| `WorkboardPageTests.WithTheLensOnTheTableSaysWhatIsBehindIt` | The workboard's region carries its nine features |
 | `ClaimPageTests.WithTheLensOnEveryPartOfThePageSaysWhatIsBehindIt` | Each of a claim's seven regions and its features, as a snapshot |
 | `StaffAppTests.TheLensIsOffUntilAskedForAndThenRemembered` | In a browser: off at first, on after a click, still on after a reload |
 | `StaffAppTests.ALinkCanTurnTheLensOn` | `?lens=1` |

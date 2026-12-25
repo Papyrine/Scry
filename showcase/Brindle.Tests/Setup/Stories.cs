@@ -22,6 +22,31 @@ static class Stories
     public static int Burglary(BrindleApp app) =>
         Find(app, _ => _.Summary == "Jewellery and laptop stolen while away" && _.ClaimedAmount == 23_900 && _.FraudScore == 87);
 
+    /// <summary>
+    /// A claim closed long enough ago to have been archived, with notes on its file. The first of
+    /// them, read past the filter that hides it from everything else here.
+    /// </summary>
+    public static int Archived(BrindleApp app)
+    {
+        using var context = app.NewContext();
+        return Unfiltered(context)
+            .Where(_ => _.Archived && _.Notes.Any())
+            .OrderBy(_ => _.Id)
+            .Select(_ => _.Id)
+            .First();
+    }
+
+    /// <summary>How many claims there are, archived or not.</summary>
+    public static int EveryClaim(BrindleApp app)
+    {
+        using var context = app.NewContext();
+        return Unfiltered(context).Count();
+    }
+
+    // Named in full: Scry has an IgnoreQueryFilters of its own, for a client's query.
+    static IQueryable<Brindle.Model.Claim> Unfiltered(Brindle.Model.ClaimsContext context) =>
+        Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.IgnoreQueryFilters(context.Claims);
+
     /// <summary>The number a claim goes by, which is what a person would type to find it.</summary>
     public static string Number(BrindleApp app, int id)
     {

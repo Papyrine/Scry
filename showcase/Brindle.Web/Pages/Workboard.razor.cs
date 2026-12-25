@@ -12,10 +12,13 @@ public partial class Workboard :
         Features.Batching,
         Features.RowPolicies,
         Features.Masks,
-        Features.QueryFilters
+        Features.QueryFilters,
+        Features.Capabilities
     ];
 
     static readonly Stage[] stages = [Stage.Open, Stage.Closed, Stage.All];
+
+    static readonly Stage[] stagesWithArchive = [.. stages, Stage.Archived];
 
     static readonly LossType[] losses = Enum.GetValues<LossType>();
 
@@ -63,6 +66,10 @@ public partial class Workboard :
 
     bool Staff => Session.Current?.IsStaff == true;
 
+    // The archive is offered to a caller the server says may read it. That is advice to the page,
+    // and the server decides again on every query that asks to read past the filter.
+    Stage[] Stages => Query.Commands.CanReadArchive ? stagesWithArchive : stages;
+
     // The page asks one question whoever is signed in. What differs is the answer, and so the name.
     string Heading =>
         Session.Current?.Kind switch
@@ -97,6 +104,7 @@ public partial class Workboard :
         {
             Stage.Open => $"{listing.Total} open",
             Stage.Closed => $"{listing.Total} closed",
+            Stage.Archived => $"{listing.Total} archived",
             _ => listing.Total == 1 ? "1 claim" : $"{listing.Total} claims"
         };
 
@@ -129,12 +137,19 @@ public partial class Workboard :
                 error = null;
             }
         }
-        catch (ScryRequestException exception)
+        catch (Exception exception) when (exception is ScryRequestException or ScryPermissionException)
         {
+            if (exception is ScryPermissionException)
+            {
+                // Refused for who is asking, on a board the page offered: what the page was told
+                // this caller may do is out of date. Asked again, so the page stops offering it.
+                await Client.RefreshCapabilitiesAsync();
+            }
+
             if (mine == asked)
             {
                 listing = null;
-                error = exception.Message;
+                error = Format.Failure(exception);
             }
         }
     }
@@ -183,6 +198,13 @@ public partial class Workboard :
                 error = exception.Message;
             }
 
+            StateHasChanged();
+            return new([], 0);
+        }
+        catch (ScryPermissionException exception)
+        {
+            listing = null;
+            error = Format.Failure(exception);
             StateHasChanged();
             return new([], 0);
         }

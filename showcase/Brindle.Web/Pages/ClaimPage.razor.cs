@@ -8,7 +8,8 @@ public partial class ClaimPage
         Features.Projections,
         Features.RowPolicies,
         Features.Masks,
-        Features.Batching
+        Features.Batching,
+        Features.QueryFilters
     ];
 
     static readonly Feature[] customerFeatures =
@@ -91,12 +92,13 @@ public partial class ClaimPage
         error = null;
         try
         {
-            // The whole page, in one request.
-            file = await Client.ReadClaimFile(Query, Id, Parts);
+            // The whole page, in one request. A caller who may read the archive asks past the
+            // filter that hides an archived claim, so a link to one opens it.
+            file = await Client.ReadClaimFile(Query, Id, Parts, Query.Commands.CanReadArchive);
         }
-        catch (ScryRequestException exception)
+        catch (Exception exception) when (exception is ScryRequestException or ScryPermissionException)
         {
-            error = exception.Message;
+            error = Format.Failure(exception);
         }
 
         loaded = true;

@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Brindle.Web.Pages;
+using Brindle.Web.Shared;
 
 /// <summary>
 /// The real page, rendered against the real API in this process. One page, three callers: what
@@ -115,6 +116,56 @@ public class WorkboardPageTests
         await Assert.That(promises).IsEquivalentTo(expected);
     }
 
+    // begin-snippet: brindleArchiveOffered
+    [Test]
+    [Arguments("marcus", true)]
+    [Arguments("olive", true)]
+    [Arguments("priya", false)]
+    [Arguments("harriet", false)]
+    public async Task TheArchiveIsOfferedToThoseTheServerSaysMayReadIt(string login, bool offered)
+    {
+        // The page has no list of roles. It reads the capability, which the server decided.
+        await using var context = await PageHost.SignedIn(login);
+
+        var page = await Open(context);
+
+        await Assert.That(page.FindAll("[data-testid='stage-archived']").Count).IsEqualTo(offered ? 1 : 0);
+    }
+    // end-snippet
+
+    [Test]
+    public async Task TheArchiveListsWhatNoOtherStageDoes()
+    {
+        await using var context = await PageHost.SignedIn("marcus");
+        var page = await Open(context);
+        var listed = page.FindAll(".row td.mono").Select(_ => _.TextContent).ToList();
+
+        page.Find("[data-testid='stage-archived']").Click();
+        await page.WaitForStateAsync(() => Count(page).EndsWith(" archived", StringComparison.Ordinal), patience);
+        var total = Total(page);
+        await page.WaitForStateAsync(() => page.FindAll(".row").Count == total, patience);
+
+        var archived = page.FindAll(".row td.mono").Select(_ => _.TextContent).ToList();
+        await Assert.That(total).IsGreaterThan(0);
+        await Assert.That(archived.Intersect(listed)).IsEmpty();
+        await Assert.That(page.FindAll("[role='alert']")).IsEmpty();
+    }
+
+    [Test]
+    public async Task ABoardTheServerRefusesIsSaidSoOnThePage()
+    {
+        // The page offers the archive to nobody the server would refuse. Were it to, by a role
+        // changed since it asked, the refusal is a notice on the page and not the end of the app.
+        await using var context = await PageHost.SignedIn("priya");
+        context.Services.GetRequiredService<BoardState>().Filter = new(Stage: Stage.Archived);
+
+        var page = context.Render<Workboard>();
+        await page.WaitForStateAsync(() => page.FindAll("[role='alert']").Count == 1, patience);
+
+        await Assert.That(page.Find("[role='alert']").TextContent).IsEqualTo("You do not have access to this.");
+        await Assert.That(page.FindAll("[data-testid='stage-archived']")).IsEmpty();
+    }
+
     [Test]
     public async Task TheBoardIsFoundAsItWasLeft()
     {
@@ -188,7 +239,8 @@ public class WorkboardPageTests
             "batching",
             "row-policies",
             "masks",
-            "query-filters"
+            "query-filters",
+            "capabilities"
         ];
 
         await Assert.That(features).IsEquivalentTo(expected);

@@ -80,6 +80,13 @@ public static class Features
         "The hundredth page costs what the first did.",
         "paging.md");
 
+    public static Feature Capabilities { get; } = new(
+        "capabilities",
+        "Capabilities",
+        "The server said whether you may do something that is not a query, and the page offers it or leaves it out. " +
+        "That is advice to the page: the server decides again when it is asked for.",
+        "capabilities.md");
+
     public static IReadOnlyList<Feature> All { get; } =
     [
         TypedQueries,
@@ -89,6 +96,7 @@ public static class Features
         RowPolicies,
         Masks,
         QueryFilters,
+        Capabilities,
         Batching,
         DerivedTypes,
         Joins

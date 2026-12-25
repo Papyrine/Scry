@@ -38,6 +38,12 @@ static class BrindleScry
         options.AddMaskPolicy<Policyholder, NationalIdMask>(_ => _.NationalId);
         options.AddMaskPolicy<StaffMember, StaffOnly<StaffMember>>(_ => _.Login, _ => _.AuthorityLimit);
 
+        // Archived claims are hidden by the model's own query filter. A query may ask to read past it,
+        // that filter and no other, and the policy decides who is answered. The same policy decides the
+        // capability a screen reads to know whether to offer the archive.
+        options.AllowIgnoringQueryFilters<ArchivePolicy>(ClaimsContext.ArchivedFilter);
+        options.AddCapabilityPolicy<ReadArchive, ArchivePolicy>();
+
         // The most the app asks for at once is a hundred rows, of one part of a claim's file. Twice
         // that leaves room, and stops one request from asking for a table.
         options.MaxPageSize = 200;

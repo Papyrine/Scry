@@ -52,6 +52,19 @@ public static class Format
 
     public static string Loss(LossType loss) => loss.ToString();
 
+    /// <summary>
+    /// What a page says when the server would not answer. A refusal for who is asking is put in the
+    /// page's words: the server's say which rule refused, which is nothing the reader can act on.
+    /// </summary>
+    public static string Failure(Exception exception) =>
+        exception is ScryPermissionException
+            ? "You do not have access to this."
+            : exception.Message;
+
+    /// <summary>What the board calls each of its stages. The archive is a place, the rest are states.</summary>
+    public static string Stage(Stage stage) =>
+        stage == Brindle.Client.Stage.Archived ? "Archive" : stage.ToString();
+
     /// <summary>One of the model's enums as words: ThirdParty reads "Third party".</summary>
     public static string Words<T>(T value)
         where T : struct, Enum =>

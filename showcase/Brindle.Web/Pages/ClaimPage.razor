@@ -42,6 +42,10 @@ else
                         <span class="mono">@claim.Number</span>
                         <h1>@claim.Summary</h1>
                     </div>
+                    @if (claim.Archived)
+                    {
+                        <span class="pill pill-archived" data-testid="archived">Archived</span>
+                    }
                     <span class="pill pill-@claim.Status.ToString().ToLowerInvariant()">@Format.Status(claim.Status)</span>
                 </div>
                 <dl class="facts facts-strip">

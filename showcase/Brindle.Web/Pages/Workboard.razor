@@ -25,14 +25,14 @@
                    data-testid="board-search" />
         </label>
         <div class="segmented" role="group" aria-label="Stage">
-            @foreach (var stage in stages)
+            @foreach (var stage in Stages)
             {
                 <button type="button"
                         class="@(Board.Filter.Stage == stage ? "segment segment-on" : "segment")"
                         aria-pressed="@(Board.Filter.Stage == stage ? "true" : "false")"
                         @onclick="() => Staged(stage)"
                         data-testid="stage-@stage.ToString().ToLowerInvariant()">
-                    @stage
+                    @Format.Stage(stage)
                 </button>
             }
         </div>

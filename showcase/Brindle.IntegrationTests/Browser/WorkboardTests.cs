@@ -92,6 +92,39 @@ public class WorkboardTests :
         await Assertions.Expect(page.Locator("[data-testid='workboard'] .row")).ToHaveCountAsync(1);
     }
 
+    // begin-snippet: brindleArchiveJourney
+    [Test]
+    public async Task TheArchiveOpensFromTheBoardAndAnArchivedClaimFromItsRow()
+    {
+        var page = await SignedIn("marcus");
+
+        await page.Locator("[data-testid='stage-archived']").ClickAsync();
+        await Assertions.Expect(page.Locator("[data-testid='board-count']")).ToHaveTextAsync(new Regex("^\\d+ archived$"));
+        var first = page.Locator("[data-testid='workboard'] .row a").First;
+        var number = await first.InnerTextAsync();
+
+        await first.ClickAsync();
+        await ClaimLoaded(page);
+
+        // The claim's page asked past the filter too, or there would be no claim here.
+        await Assertions.Expect(page.Locator("[data-testid='claim']")).ToContainTextAsync(number);
+        await Assertions.Expect(page.Locator("[data-testid='archived']")).ToBeVisibleAsync();
+
+        await page.Locator(".back").ClickAsync();
+
+        await Assertions.Expect(page.Locator("[data-testid='stage-archived']")).ToHaveAttributeAsync("aria-pressed", "true");
+    }
+    // end-snippet
+
+    [Test]
+    public async Task AnAdjusterIsNotOfferedTheArchive()
+    {
+        var page = await SignedIn("priya");
+
+        await Assertions.Expect(page.Locator("[data-testid='stage-all']")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator("[data-testid='stage-archived']")).ToHaveCountAsync(0);
+    }
+
     [Test]
     public async Task OnlyStaffAreOfferedTheOverdueClaims()
     {

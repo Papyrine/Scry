@@ -8,7 +8,8 @@
     LodgedAt: DateTimeOffset_1,
     DueAt: DateTimeOffset_2,
     Region: North,
-    Adjuster: Priya Nair
+    Adjuster: Priya Nair,
+    Archived: false
   },
   Policy: {
     Number: POL-0000001,

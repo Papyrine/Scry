@@ -33,6 +33,10 @@ public static IQueryable<ClaimQueryModel> Matching(this ScryQuery query, BoardFi
             _.Status == ClaimStatus.Declined ||
             _.Status == ClaimStatus.Settled ||
             _.Status == ClaimStatus.Withdrawn),
+
+        // Past the model's filter, to the claims it hides. The server asks its own policy
+        // whether this caller may, and answers 403 where not.
+        Stage.Archived => query.Claim.IgnoreQueryFilters().Where(_ => _.Archived),
         _ => query.Claim
     };
 
@@ -60,7 +64,7 @@ public static IQueryable<ClaimQueryModel> Matching(this ScryQuery query, BoardFi
     return claims;
 }
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L64-L103' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoardFilter' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L72-L115' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoardFilter' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 What was typed travels as a value in the request. The server never reads it as part of a query, so nothing typed can change what is asked: `WorkboardTests.WhatIsTypedIsAValueAndNeverPartOfTheQuery` types a quote, a wildcard and a bracket, and each is searched for as the characters it is.
@@ -91,7 +95,7 @@ public static IQueryable<WorkboardRow> Board(this ScryQuery query, BoardFilter f
             _.DueAt,
             _.ClaimedAmount));
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L113-L131' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoard' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L125-L143' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoard' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A board is read a page at a time, and the question is what "the next page" means. Counting rows off from the top is the obvious answer and the wrong one for a list this long: the database reads and throws away every row before the page asked for, and a claim that closes while someone scrolls shifts every row after it by one. Scry pages by [keyset](/docs/paging.md) instead. Each page comes with a cursor, and the next page is a seek to the row the last one ended on, as cheap for page forty as for page two.
@@ -157,7 +161,7 @@ public static async Task<BoardStart> StartBoard(
     return new(await page, await total);
 }
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L141-L155' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoardStart' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L153-L167' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoardStart' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Each page after the first is a query by itself, and small enough that the client sends it as a `GET` with the query in the address:
@@ -175,7 +179,7 @@ public static Task<ScryPage<WorkboardRow>> MoreOfBoard(
         .Board(filter)
         .ToPageAsync(size, cursor, cancel);
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L158-L168' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoardMore' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L170-L180' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoardMore' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -201,12 +205,19 @@ async Task Show(BoardFilter filter, bool restarted = false)
             error = null;
         }
     }
-    catch (ScryRequestException exception)
+    catch (Exception exception) when (exception is ScryRequestException or ScryPermissionException)
     {
+        if (exception is ScryPermissionException)
+        {
+            // Refused for who is asking, on a board the page offered: what the page was told
+            // this caller may do is out of date. Asked again, so the page stops offering it.
+            await Client.RefreshCapabilitiesAsync();
+        }
+
         if (mine == asked)
         {
             listing = null;
-            error = exception.Message;
+            error = Format.Failure(exception);
         }
     }
 }
@@ -258,6 +269,13 @@ async ValueTask<ItemsProviderResult<WorkboardRow>> More(ItemsProviderRequest req
         StateHasChanged();
         return new([], 0);
     }
+    catch (ScryPermissionException exception)
+    {
+        listing = null;
+        error = Format.Failure(exception);
+        StateHasChanged();
+        return new([], 0);
+    }
     finally
     {
         board.Gate.Release();
@@ -266,7 +284,7 @@ async ValueTask<ItemsProviderResult<WorkboardRow>> More(ItemsProviderRequest req
     return new(board.Rows.Skip(request.StartIndex).Take(request.Count), board.Reach);
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/Workboard.razor.cs#L116-L196' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWorkboardPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/Workboard.razor.cs#L124-L218' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWorkboardPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Three things about it were learned from the running app, and each is now held by a test or a comment where it is decided.
@@ -319,7 +337,7 @@ public async Task ABoardWhoseCursorTheServerNoLongerTakesStartsAgain()
     await Assert.That(page.FindAll("[role='alert']")).IsEmpty();
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/WorkboardPageTests.cs#L136-L168' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLostCursor' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/WorkboardPageTests.cs#L187-L219' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLostCursor' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -377,7 +395,7 @@ public async Task ABoardReadPastItsFirstPageAsksOnceForTheRowsItLacks()
     await Assert.That(numbers.Distinct().Count()).IsEqualTo(total);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/WorkboardPageTests.cs#L50-L69' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoardPages' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/WorkboardPageTests.cs#L51-L70' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoardPages' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 And in a browser, which is the one place a row can be off the screen:
@@ -420,6 +438,214 @@ public async Task TheNextPageIsAskedForWhenItIsScrolledToAndNoSooner()
 <!-- endSnippet -->
 
 
+## The archive
+
+<img src="../Brindle.IntegrationTests/Browser/ScreenshotTests.WorkboardArchive.verified.png" border="1" alt="The workboard as a supervisor with its fourth stage, Archive, chosen: seventeen archived claims from the year before, each settled, declined or withdrawn">
+
+A claim closed for long enough is archived. It is not deleted and nobody is being kept from it. It is off every list, so that a board, a count and a search are of the work in hand. That is a rule of the data and the same for every caller, so it is the model's own [query filter](/docs/query-filters.md) and not a policy:
+
+<!-- snippet: brindleArchivedFilter -->
+<a id='snippet-brindleArchivedFilter'></a>
+```cs
+// Named, so that a query a supervisor sends can lift this one filter and nothing else.
+claim.HasQueryFilter(ArchivedFilter, _ => !_.Archived);
+
+// What hangs off a claim is archived with it. Under the same name, so that lifting the filter
+// shows an archived claim whole and not as a claim with nothing on it.
+builder.Entity<ClaimNote>().HasQueryFilter(ArchivedFilter, _ => !_.Claim!.Archived);
+builder.Entity<ClaimDocument>().HasQueryFilter(ArchivedFilter, _ => !_.Claim!.Archived);
+builder.Entity<Payment>().HasQueryFilter(ArchivedFilter, _ => !_.Claim!.Archived);
+builder.Entity<RepairJob>().HasQueryFilter(ArchivedFilter, _ => !_.Claim!.Archived);
+builder.Entity<Party>().HasQueryFilter(ArchivedFilter, _ => !_.Claim!.Archived);
+```
+<sup><a href='/showcase/Brindle.Model/ClaimsContext.cs#L76-L87' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleArchivedFilter' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Every query Brindle sends is answered without archived claims, and without anything filed under one, having said nothing about it.
+
+
+### Reading past the filter
+
+The people with a reason to look back can: a supervisor reviewing how a claim was handled, the fraud team looking for a pattern, the privacy officer answering someone who asked what Brindle holds about them. A query of theirs says so with `IgnoreQueryFilters()`, as an EF Core query would. On the workboard that is the fourth stage, and one line of [the filter](#what-it-is-narrowed-to):
+
+```cs
+Stage.Archived => query.Claim.IgnoreQueryFilters().Where(_ => _.Archived),
+```
+
+It applies to the whole query. An archived claim's notes, payments and repair work are hidden by the same filter under the same name, so a claim's page read past it is the whole file. The page asks past it whenever its caller may, which is what lets a link to an archived claim open: see `Past` in [the batch below](#a-claim).
+
+A server lifts nothing until its host says so. Brindle's allows that one filter by name, and names who may ask:
+
+<!-- snippet: brindleArchivePolicy -->
+<a id='snippet-brindleArchivePolicy'></a>
+```cs
+sealed class ArchivePolicy :
+    IQueryFilterPolicy,
+    ICapabilityPolicy<ReadArchive>
+{
+    public bool Allow(ScryPolicyContext context) =>
+        Refuse(context) is null;
+
+    public string? Refuse(ScryPolicyContext context)
+    {
+        var caller = context.Services.GetRequiredService<CurrentCaller>().Value;
+        if (caller.ReadsArchive)
+        {
+            return null;
+        }
+
+        return "The archive is open to supervisors, the fraud team and the privacy officer.";
+    }
+}
+```
+<sup><a href='/showcase/Brindle.Server/Policies/ArchivePolicy.cs#L10-L29' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleArchivePolicy' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Lifting the filter lifts no policy and no mask. The privacy officer reads the archive, and still reads no note carrying legal advice, archived or not: `ArchiveTests.ReadingPastTheFilterLiftsNoPolicy`.
+
+
+### Whether to offer it
+
+An adjuster's board has three stages and a supervisor's has four. The page does not work that out from a role. It reads a [capability](/docs/capabilities.md), which is something a caller may or may not do that is not a command:
+
+<!-- snippet: brindleCapability -->
+<a id='snippet-brindleCapability'></a>
+```cs
+[Capability]
+public class ReadArchive;
+```
+<sup><a href='/showcase/Brindle.Model/Capabilities/ReadArchive.cs#L11-L14' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCapability' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The class is all there is to it in the model. The server decides it with the policy above, the same class that decides the query, so a stage offered and a query refused cannot come apart. The client asks once, with the sign-in, and a page then reads the answer as a property:
+
+```cs
+Stage[] Stages => Query.Commands.CanReadArchive ? stagesWithArchive : stages;
+```
+
+That is advice to the page and enforces nothing. A caller without the archive who writes the query anyway is answered 403, and not with the claims the filter leaves, which would look like an archive with nothing in it.
+
+One test asks both questions of every persona, and its snapshot is the reviewed record of who reads the archive:
+
+<!-- snippet: brindleArchiveWho -->
+<a id='snippet-brindleArchiveWho'></a>
+```cs
+[Test]
+public async Task WhoMayReadTheArchive()
+{
+    // A line for each persona: what the capability tells their screen, and what the server does
+    // when a query of theirs asks to read past the filter. The first is advice and the second
+    // is the decision, and on every line here the two agree.
+    var app = await SharedApp.Instance;
+    var record = new Dictionary<string, object>();
+    foreach (var login in everyone)
+    {
+        var desk = await app.As(login);
+        await desk.Scry.Ready;
+
+        string asked;
+        try
+        {
+            var count = await desk.Query.Claim.IgnoreQueryFilters().Where(_ => _.Archived).CountAsync();
+            asked = $"{count} archived claims";
+        }
+        catch (ScryPermissionException refused)
+        {
+            // What a 403 reaches a client as.
+            asked = $"Refused. {refused.Message}";
+        }
+
+        record[login] = new
+        {
+            Can = desk.Query.Commands.CanReadArchive,
+            WhyNot = desk.Query.Commands.WhyNotReadArchive,
+            Asked = asked
+        };
+    }
+
+    await Verify(record);
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Api/ArchiveTests.cs#L13-L49' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleArchiveWho' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+<!-- snippet: ArchiveTests.WhoMayReadTheArchive.verified.txt -->
+<a id='snippet-ArchiveTests.WhoMayReadTheArchive.verified.txt'></a>
+```txt
+{
+  dana: {
+    Can: true,
+    Asked: 17 archived claims
+  },
+  felix: {
+    Can: false,
+    WhyNot: The archive is open to supervisors, the fraud team and the privacy officer.,
+    Asked: Refused. This caller may not lift the query filters.
+  },
+  harriet: {
+    Can: false,
+    WhyNot: The archive is open to supervisors, the fraud team and the privacy officer.,
+    Asked: Refused. This caller may not lift the query filters.
+  },
+  marcus: {
+    Can: true,
+    Asked: 17 archived claims
+  },
+  olive: {
+    Can: true,
+    Asked: 17 archived claims
+  },
+  priya: {
+    Can: false,
+    WhyNot: The archive is open to supervisors, the fraud team and the privacy officer.,
+    Asked: Refused. This caller may not lift the query filters.
+  },
+  sam: {
+    Can: false,
+    WhyNot: The archive is open to supervisors, the fraud team and the privacy officer.,
+    Asked: Refused. This caller may not lift the query filters.
+  },
+  tomas: {
+    Can: false,
+    WhyNot: The archive is open to supervisors, the fraud team and the privacy officer.,
+    Asked: Refused. This caller may not lift the query filters.
+  }
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Api/ArchiveTests.WhoMayReadTheArchive.verified.txt#L1-L39' title='Snippet source file'>snippet source</a> | <a href='#snippet-ArchiveTests.WhoMayReadTheArchive.verified.txt' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+In a browser, from the board to an archived claim and back:
+
+<!-- snippet: brindleArchiveJourney -->
+<a id='snippet-brindleArchiveJourney'></a>
+```cs
+[Test]
+public async Task TheArchiveOpensFromTheBoardAndAnArchivedClaimFromItsRow()
+{
+    var page = await SignedIn("marcus");
+
+    await page.Locator("[data-testid='stage-archived']").ClickAsync();
+    await Assertions.Expect(page.Locator("[data-testid='board-count']")).ToHaveTextAsync(new Regex("^\\d+ archived$"));
+    var first = page.Locator("[data-testid='workboard'] .row a").First;
+    var number = await first.InnerTextAsync();
+
+    await first.ClickAsync();
+    await ClaimLoaded(page);
+
+    // The claim's page asked past the filter too, or there would be no claim here.
+    await Assertions.Expect(page.Locator("[data-testid='claim']")).ToContainTextAsync(number);
+    await Assertions.Expect(page.Locator("[data-testid='archived']")).ToBeVisibleAsync();
+
+    await page.Locator(".back").ClickAsync();
+
+    await Assertions.Expect(page.Locator("[data-testid='stage-archived']")).ToHaveAttributeAsync("aria-pressed", "true");
+}
+```
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/WorkboardTests.cs#L95-L117' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleArchiveJourney' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+
 ## A claim
 
 <img src="../Brindle.IntegrationTests/Browser/ScreenshotTests.Claim.verified.png" border="1" alt="A claim's page as a supervisor reads it: the claim and its figures across the top, then notes, documents, payments and repair work, with the customer, the policy and the other people involved down the side">
@@ -429,15 +655,21 @@ A claim's page is the claim, its policy, its customer, and up to seven lists: no
 <!-- snippet: brindleClaimFile -->
 <a id='snippet-brindleClaimFile'></a>
 ```cs
-public static async Task<ClaimFile?> ReadClaimFile(this ScryClient client, ScryQuery query, int id, ClaimParts parts, Cancel cancel = default)
+public static async Task<ClaimFile?> ReadClaimFile(
+    this ScryClient client,
+    ScryQuery query,
+    int id,
+    ClaimParts parts,
+    bool archive = false,
+    Cancel cancel = default)
 {
     var batch = client.Batch();
 
     // Each terminal hands back a task and sends nothing. The batch is the request, and every
     // task completes when it comes back.
-    var claim = query.ClaimById(id).InBatch(batch).SingleOrDefaultAsync();
-    var policy = query.PolicyOf(id).InBatch(batch).SingleOrDefaultAsync();
-    var customer = query.CustomerOf(id).InBatch(batch).SingleOrDefaultAsync();
+    var claim = Past(query.ClaimById(id)).InBatch(batch).SingleOrDefaultAsync();
+    var policy = Past(query.PolicyOf(id)).InBatch(batch).SingleOrDefaultAsync();
+    var customer = Past(query.CustomerOf(id)).InBatch(batch).SingleOrDefaultAsync();
     var notes = Asked(ClaimParts.Notes, query.NotesOn(id));
     var documents = Asked(ClaimParts.Documents, query.DocumentsOn(id));
     var payments = Asked(ClaimParts.Payments, query.PaymentsOn(id));
@@ -473,11 +705,16 @@ public static async Task<ClaimFile?> ReadClaimFile(this ScryClient client, ScryQ
             return [];
         }
 
-        return await rows.Take(most).InBatch(batch).ToListAsync();
+        return await Past(rows).Take(most).InBatch(batch).ToListAsync();
     }
+
+    // An archived claim's notes, payments and the rest are hidden by the same filter as the
+    // claim, so the whole file is read past it or none is.
+    IQueryable<T> Past<T>(IQueryable<T> rows) =>
+        archive ? rows.IgnoreQueryFilters() : rows;
 }
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L224-L272' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimFile' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L230-L289' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimFile' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 That call is the whole of what the page fetches:
@@ -493,18 +730,19 @@ protected override async Task OnParametersSetAsync()
     error = null;
     try
     {
-        // The whole page, in one request.
-        file = await Client.ReadClaimFile(Query, Id, Parts);
+        // The whole page, in one request. A caller who may read the archive asks past the
+        // filter that hides an archived claim, so a link to one opens it.
+        file = await Client.ReadClaimFile(Query, Id, Parts, Query.Commands.CanReadArchive);
     }
-    catch (ScryRequestException exception)
+    catch (Exception exception) when (exception is ScryRequestException or ScryPermissionException)
     {
-        error = exception.Message;
+        error = Format.Failure(exception);
     }
 
     loaded = true;
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L85-L104' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L86-L106' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The claim comes back null where there is no such claim, and where there is one the caller may not read. The server gives one answer for both, and so does the page.
@@ -543,7 +781,7 @@ public static IQueryable<CustomerDetail> CustomerOf(this ScryQuery query, int cl
                 holder.BankAccount,
                 holder.NationalId));
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L126-L150' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRootedQueries' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L128-L152' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRootedQueries' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The customer is found with [a join](/docs/querying.md#joins), since the claim is two steps away and Scry refuses a subquery inside a subquery. Each side of a join is narrowed by its own row policy before the two are matched, so a customer the caller may not read is not found by way of a policy they may.
@@ -564,7 +802,7 @@ public static IQueryable<ThirdPartyRow> ThirdPartiesOn(this ScryQuery query, int
         .OrderBy(_ => _.Id)
         .Select(_ => new ThirdPartyRow(_.Id, _.Name, _.Phone, _.Insurer, _.VehicleRegistration));
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L194-L202' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOfType' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L196-L204' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOfType' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The row policy on `Party` covers all three, so asking for a kind by name is no way round it.
@@ -587,7 +825,7 @@ ClaimParts Parts =>
         _ => ClaimParts.All
     };
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L69-L79' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimParts' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L70-L80' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimParts' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 That is economy, and it protects nothing. A firm that asked for the notes would be sent none: `HostileClientTests` asks for them as the firm, directly and through a claim it may read. Each query in a batch answers for itself, through its own source's policy, so nothing is reached by being asked for beside a claim.
