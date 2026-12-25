@@ -2,6 +2,7 @@
 @implements IDisposable
 @inject SessionState Session
 @inject LensState Lens
+@inject ScryClient Client
 
 @if (!Session.Loaded)
 {
@@ -20,11 +21,23 @@ else
         <NavRail />
         <div class="shell-main">
             <TopBar />
+            @if (Client.ReadOnly is { } frozen)
+            {
+                @* The server's one reason for refusing every write, read with what this caller may do. *@
+                <p class="freeze-banner" role="status" data-testid="freeze-banner">
+                    <Iconify Value="Lucide.Snowflake" Width="16" Height="16" />
+                    @frozen
+                </p>
+            }
             <main class="content">
                 @Body
             </main>
         </div>
         <LensInspector />
+
+        @* Work the server accepted and has not finished, sent from this window or any other this
+           person has open: it follows the mailbox the server keeps for them. *@
+        <ScryPendingWork Mailbox="true" />
     </div>
 }
 
@@ -33,11 +46,18 @@ else
     protected override async Task OnInitializedAsync()
     {
         Lens.Changed += StateHasChanged;
+        Client.CapabilitiesChanged += Redraw;
         await Lens.Load();
         await Session.Load();
     }
 
-    public void Dispose() =>
+    void Redraw() =>
+        _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
         Lens.Changed -= StateHasChanged;
+        Client.CapabilitiesChanged -= Redraw;
+    }
 
 }

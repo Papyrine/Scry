@@ -139,6 +139,125 @@ else
             </section>
         </LensRegion>
 
+        @if (file.Actions is { } may && AnyOffered)
+        {
+            @* Each button is a command. Whether it is on is a member of the claim's row, read with
+               the rest of the page: the server's own answer for this caller and this claim. *@
+            <LensRegion Name="Actions" Features="actionFeatures">
+                <section class="card actions" data-testid="actions">
+                    <div class="action-bar">
+                        @if (Offered(nameof(AssignClaim)))
+                        {
+                            <CommandButton TestId="do-assign" Can="may.CanAssign" Why="@may.WhyNotAssign" Busy="Busy" OnClick="@(() => Show("assign"))">
+                                <Iconify Value="Lucide.UserPlus" Width="15" Height="15" />
+                                Assign
+                            </CommandButton>
+                        }
+                        @if (Offered(nameof(SetReserve)))
+                        {
+                            <CommandButton TestId="do-reserve" Can="may.CanReserve" Why="@may.WhyNotReserve" Busy="Busy" OnClick="@(() => Show("reserve"))">
+                                <Iconify Value="Lucide.Landmark" Width="15" Height="15" />
+                                Set reserve
+                            </CommandButton>
+                        }
+                        @if (Offered(nameof(ProposePayment)))
+                        {
+                            <CommandButton TestId="do-propose" Can="may.CanPropose" Why="@may.WhyNotPropose" Busy="Busy" OnClick="@(() => Show("propose"))">
+                                <Iconify Value="Lucide.Banknote" Width="15" Height="15" />
+                                Propose payment
+                            </CommandButton>
+                        }
+                        @if (Offered(nameof(ScreenClaim)))
+                        {
+                            <CommandButton TestId="do-screen" Can="may.CanScreen" Why="@may.WhyNotScreen" Busy="Busy" OnClick="Screen">
+                                <Iconify Value="Lucide.ScanSearch" Width="15" Height="15" />
+                                Screen for fraud
+                            </CommandButton>
+                        }
+                        @if (Offered(nameof(WithdrawClaim)))
+                        {
+                            <CommandButton TestId="do-withdraw" Can="may.CanWithdraw" Why="@may.WhyNotWithdraw" Busy="Busy" OnClick="@(() => Show("withdraw"))">
+                                <Iconify Value="Lucide.Undo2" Width="15" Height="15" />
+                                Withdraw
+                            </CommandButton>
+                        }
+                        @if (Offered(nameof(ReopenClaim)))
+                        {
+                            <CommandButton TestId="do-reopen" Can="may.CanReopen" Why="@may.WhyNotReopen" Busy="Busy" OnClick="Reopen">
+                                <Iconify Value="Lucide.RotateCcw" Width="15" Height="15" />
+                                Reopen
+                            </CommandButton>
+                        }
+                    </div>
+
+                    @if (form == "assign")
+                    {
+                        <form class="action-form" data-testid="form-assign" @onsubmit="Assign">
+                            <label class="field">
+                                <span>Give it to</span>
+                                <select @bind="adjuster" data-testid="assign-to">
+                                    @foreach (var person in adjusters)
+                                    {
+                                        <option value="@person.Id">@person.Name, @person.Region</option>
+                                    }
+                                </select>
+                                <FieldError Message="@sending.For(nameof(AssignClaim.AdjusterId))" TestId="error-adjuster" />
+                            </label>
+                            <button type="submit" class="action action-primary" disabled="@Busy" data-testid="submit-assign">Assign</button>
+                        </form>
+                    }
+                    else if (form == "reserve")
+                    {
+                        <form class="action-form" data-testid="form-reserve" @onsubmit="Reserve">
+                            <label class="field">
+                                <span>Reserve, in pounds</span>
+                                <input type="number" min="0" step="1" @bind="amount" data-testid="reserve-amount" />
+                                <FieldError Message="@sending.For(nameof(SetReserve.Amount))" TestId="error-amount" />
+                            </label>
+                            <button type="submit" class="action action-primary" disabled="@Busy" data-testid="submit-reserve">Set reserve</button>
+                        </form>
+                    }
+                    else if (form == "propose")
+                    {
+                        <form class="action-form" data-testid="form-propose" @onsubmit="Propose">
+                            <label class="field">
+                                <span>Amount, in pounds</span>
+                                <input type="number" min="0" step="1" @bind="amount" data-testid="propose-amount" />
+                                <FieldError Message="@sending.For(nameof(ProposePayment.Amount))" TestId="error-amount" />
+                            </label>
+                            <label class="field field-wide">
+                                <span>Pay to</span>
+                                <input type="text" @bind="payee" data-testid="propose-payee" />
+                                <FieldError Message="@sending.For(nameof(ProposePayment.Payee))" TestId="error-payee" />
+                            </label>
+                            <button type="submit" class="action action-primary" disabled="@Busy" data-testid="submit-propose">Propose</button>
+                        </form>
+                    }
+                    else if (form == "withdraw")
+                    {
+                        <form class="action-form" data-testid="form-withdraw" @onsubmit="Withdraw">
+                            <label class="field field-wide">
+                                <span>Why it is being withdrawn</span>
+                                <input type="text" @bind="reason" data-testid="withdraw-reason" />
+                                <FieldError Message="@sending.For(nameof(WithdrawClaim.Reason))" TestId="error-reason" />
+                            </label>
+                            <button type="submit" class="action action-primary" disabled="@Busy" data-testid="submit-withdraw">Withdraw the claim</button>
+                        </form>
+                    }
+                </section>
+            </LensRegion>
+        }
+
+        @* What the server said of the last thing sent from this page, whichever part sent it. *@
+        @if (sending.Error is not null)
+        {
+            <p class="card action-said action-refused" role="alert" data-testid="action-error">@sending.Error</p>
+        }
+        @if (sending.Note is not null)
+        {
+            <p class="card action-said" role="status" data-testid="action-note">@sending.Note</p>
+        }
+
         <div class="claim-columns">
             <div class="claim-main">
                 @if (Asked(ClaimParts.Notes))
@@ -170,6 +289,20 @@ else
                                         </li>
                                     }
                                 </ol>
+                            }
+                            @if (file.Actions is {CanNote: true})
+                            {
+                                <form class="note-form" data-testid="form-note" @onsubmit="Note">
+                                    <textarea rows="2" placeholder="Add to the file" aria-label="Note" @bind="noteText" data-testid="note-text"></textarea>
+                                    <FieldError Message="@sending.For(nameof(AddNote.Text))" TestId="error-text" />
+                                    <div class="note-form-foot">
+                                        <label class="check">
+                                            <input type="checkbox" @bind="privileged" data-testid="note-privileged" />
+                                            Legal advice
+                                        </label>
+                                        <button type="submit" class="action action-primary" disabled="@Busy" data-testid="submit-note">Add note</button>
+                                    </div>
+                                </form>
                             }
                         </Panel>
                     </LensRegion>
@@ -263,6 +396,10 @@ else
                                             }
                                             <th scope="col">Proposed</th>
                                             <th scope="col">Paid</th>
+                                            @if (PaymentActions)
+                                            {
+                                                <th scope="col"><span class="visually-hidden">Actions</span></th>
+                                            }
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -293,6 +430,31 @@ else
                                                         <span class="mono muted">@payment.Reference</span>
                                                     }
                                                 </td>
+                                                @if (PaymentActions)
+                                                {
+                                                    @* The row's own answer: an amount over this caller's authority turns
+                                                       the button off, and the reason is the one the server would give. *@
+                                                    <td class="row-actions" data-testid="payment-actions">
+                                                        @if (payment.Status == PaymentStatus.Proposed && Offered(nameof(ApprovePayment)))
+                                                        {
+                                                            <CommandButton TestId="do-approve" Class="action-small" Can="payment.CanApprove" Why="@payment.WhyNotApprove" Busy="Busy" OnClick="@(() => Approve(payment))">
+                                                                <Iconify Value="Lucide.Check" Width="14" Height="14" />
+                                                                Approve
+                                                            </CommandButton>
+                                                            @if (!payment.CanApprove && Client.ReadOnly is null)
+                                                            {
+                                                                <span class="why" data-testid="why-not-approve">@payment.WhyNotApprove</span>
+                                                            }
+                                                        }
+                                                        @if (payment.Status == PaymentStatus.Approved && Offered(nameof(IssuePayment)))
+                                                        {
+                                                            <CommandButton TestId="do-issue" Class="action-small" Can="payment.CanIssue" Why="@payment.WhyNotIssue" Busy="Busy" OnClick="@(() => Issue(payment))">
+                                                                <Iconify Value="Lucide.Send" Width="14" Height="14" />
+                                                                Issue
+                                                            </CommandButton>
+                                                        }
+                                                    </td>
+                                                }
                                             </tr>
                                         }
                                     </tbody>

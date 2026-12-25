@@ -52,7 +52,11 @@ public class MigratorTests
         {
             [$"ConnectionStrings:{BrindleDatabase.ConnectionName}"] = claims,
             [$"ConnectionStrings:{Brindle.Server.BrindleMessaging.ConnectionName}"] = messages,
-            ["Brindle:Seed"] = "None"
+            ["Brindle:Seed"] = "None",
+
+            // As a deployment runs it. Wolverine makes no table of its own accord outside
+            // Development, so this is the environment in which the migrator has to.
+            ["DOTNET_ENVIRONMENT"] = "Production"
         };
 
         var first = await HostProcess.Run(project, settings);

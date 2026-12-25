@@ -133,14 +133,18 @@ The parts are held in an `AsyncLocal` while the request is sent, and a handler u
 protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, Cancel cancel)
 {
     var path = request.RequestUri!.AbsolutePath;
-    if (!path.StartsWith(Routes.Query, StringComparison.Ordinal))
+    // The mailbox stream is left out: it is one connection held open for as long as the app is,
+    // not something a page asked, and its answers are the pending-work panel's to show.
+    if (!path.StartsWith(Routes.Query, StringComparison.Ordinal) ||
+        request.Method == HttpMethod.Get && path.EndsWith("/command/mailbox", StringComparison.Ordinal))
     {
         return await base.SendAsync(request, cancel);
     }
 
     // What each query is for was said by whoever built the request, in this process, and is
     // not in the request: the server is sent exactly what it would be sent with the Lens off.
-    var queries = await Read(request, path, Purpose.Parts, cancel);
+    var command = await Sent(request, path, cancel);
+    var queries = Commands(path) ? [] : await Read(request, path, Purpose.Parts, cancel);
     var at = clock.GetUtcNow();
     var started = Stopwatch.GetTimestamp();
     var tagged = request.Headers.IfNoneMatch.Count > 0;
@@ -159,18 +163,25 @@ protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage 
                 Stopwatch.GetElapsedTime(started),
                 response.Headers.TryGetValues("Brindle-Node", out var node) ? node.FirstOrDefault() : null,
                 tagged,
-                null));
+                null)
+            {
+                Command = command
+            });
         return response;
     }
     catch (Exception exception) when (exception is not OperationCanceledException)
     {
         var took = Stopwatch.GetElapsedTime(started);
-        log.Add(new(log.NextId(), at, request.Method.Method, path, queries, null, null, took, null, tagged, exception.Message));
+        log.Add(
+            new(log.NextId(), at, request.Method.Method, path, queries, null, null, took, null, tagged, exception.Message)
+            {
+                Command = command
+            });
         throw;
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Lens/LensLog.cs#L79-L119' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLensTap' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Lens/LensLog.cs#L88-L139' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLensTap' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The handler is in the pipeline whether the Lens is on or off, and keeps the last sixty requests in memory. It adds no header and changes no byte: `LensInspectorTests.WhatAPartIsForIsNotSent` reads the dashboard's request as it leaves, and finds no header of the Lens's and none of the parts' names in its body.
@@ -478,6 +489,14 @@ A region is tagged with entries from that list and nowhere else, so the chips on
 | `caching` | 304 Not Modified | Reference data here was asked for as a URL, and asked again the server says only whether it has changed |
 | `attachments` | Attachments | No query read these files: each row came with a handle, and a file is fetched by its key when somebody opens it |
 | `binary-transfer` | Binary parts | The previews came with their rows as bytes, in a part of their own beside the JSON |
+| `commands` | Commands | Every change is a message the server checks before a handler runs. Nothing writes a row directly |
+| `command-capabilities` | Can and WhyNot | Whether each button is on was read with the row, as two of its members |
+| `command-reasons` | Refusals with reasons | A command refused says why, in words written for the person |
+| `validation` | Validation | Every problem with what was typed comes back at once, each naming its field and, in a list, its line |
+| `carried-commands` | Work handed on | Some commands outlast the request: the API checks and queues them, and a worker does them |
+| `mailbox` | Command mailbox | Work sent from one tab is listed in every other, and survives a browser closing or a node restarting |
+| `read-only` | Read-only mode | One policy stops every write at once, with a reason, and every button says so |
+| `transactions` | One transaction | The checks, the handler and everything it saved are kept together or not at all |
 
 
 ## Tests

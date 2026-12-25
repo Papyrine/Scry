@@ -1,4 +1,5 @@
 ﻿{
+  Actions: command-capabilities, commands, command-reasons, validation, carried-commands, read-only,
   Customer and policy: batching, joins, row-policies, masks,
   Documents: batching, row-policies, binary-transfer, attachments,
   Notes: batching, row-policies,

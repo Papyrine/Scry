@@ -148,7 +148,7 @@ public class ClaimPageTests :
 
         await OpenClaim(page, roof);
 
-        await Assertions.Expect(page.Locator("[data-lens-region]")).ToHaveCountAsync(7);
+        await Assertions.Expect(page.Locator("[data-lens-region]")).ToHaveCountAsync(8);
         await Assertions.Expect(page.Locator("[data-lens-region='Customer and policy'] [data-lens-feature='joins']")).ToHaveCountAsync(1);
     }
 }

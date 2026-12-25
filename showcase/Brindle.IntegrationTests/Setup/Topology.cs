@@ -1,3 +1,4 @@
+using System.Globalization;
 using Brindle.Model;
 
 /// <summary>
@@ -5,7 +6,7 @@ using Brindle.Model;
 /// its own process. A test reaches it through <see cref="Url"/>, the gateway's address, as a caller
 /// would, and can also go to a node directly to say something about that node.
 /// </summary>
-public sealed class Topology :
+public class Topology :
     IAsyncInitializer,
     IAsyncDisposable
 {
@@ -63,7 +64,8 @@ public sealed class Topology :
     Task<HostProcess> StartNode(string name) =>
         HostProcess.Start("Brindle.Api", "/health/ready", Settings(name));
 
-    Dictionary<string, string?> Settings(string name) =>
+    /// <summary>What every host of this topology is started with, for a test that starts one more.</summary>
+    public Dictionary<string, string?> Settings(string name) =>
         new()
         {
             [$"ConnectionStrings:{BrindleDatabase.ConnectionName}"] = database.ConnectionString,
@@ -73,12 +75,19 @@ public sealed class Topology :
             ["Brindle:CursorKey"] = cursorKey,
             ["Brindle:Lens:Explain"] = "true",
 
+            // The moment the seed was written at, so that what a test writes is dated the same on
+            // every run, and reads on a page as the browser's pinned clock expects.
+            ["Brindle:Clock"] = Seed.ReferenceTime.ToString("O", CultureInfo.InvariantCulture),
+
             // The stand-ins for the bank and the screening run, slow enough to be seen waiting.
-            ["Brindle:Work:BankDelay"] = "00:00:02",
+            ["Brindle:Work:BankDelay"] = BankDelay.ToString(),
             ["Brindle:Work:ScreeningDelay"] = "00:00:01",
             ["Logging:LogLevel:Default"] = "Warning"
         };
     // end-snippet
+
+    /// <summary>How long the stand-in for the bank takes over a payment.</summary>
+    protected virtual TimeSpan BankDelay => TimeSpan.FromSeconds(2);
 
     /// <summary>Signs in through the gateway, and hands back what a front end would then hold.</summary>
     public Task<Desk> As(string login) =>
@@ -176,4 +185,14 @@ public sealed class AnsweredBy(CookieContainer cookies) :
 
         return response;
     }
+}
+
+/// <summary>
+/// The same topology with a bank that takes longer than a browser waits for an answer, so that a
+/// payment sent from a page is seen waiting there.
+/// </summary>
+public sealed class SlowBankTopology :
+    Topology
+{
+    protected override TimeSpan BankDelay => TimeSpan.FromSeconds(8);
 }

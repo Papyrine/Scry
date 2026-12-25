@@ -1,6 +1,6 @@
 # Architecture
 
-Brindle is several processes over one database. A browser talks to one address, the gateway, which serves the staff app and shares the API's requests between however many API nodes there are. A node keeps nothing of its own, which is what makes "however many" true.
+Brindle is several processes over one database of claims. A browser talks to one address, the gateway, which serves the staff app and shares the API's requests between however many API nodes there are. A node keeps nothing of its own, which is what makes "however many" true.
 
 ```mermaid
 flowchart LR
@@ -8,16 +8,25 @@ flowchart LR
     gateway["Brindle.Gateway<br/>static files, and /api shared in turn"]
     a["Brindle.Api<br/>node-a"]
     b["Brindle.Api<br/>node-b"]
+    worker["Brindle.Worker<br/>the work that outlasts a request"]
     migrator["Brindle.Migrator<br/>runs first, then exits"]
     db[("SQL Server<br/>claims database")]
+    messages[("SQL Server<br/>queues and the mailbox")]
 
     browser --> gateway
     gateway -- "/api" --> a
     gateway -- "/api" --> b
     a --> db
     b --> db
+    a -- "work" --> messages
+    b -- "work" --> messages
+    messages --> worker
+    worker --> db
     migrator --> db
+    migrator --> messages
 ```
+
+A command that takes longer than a request is put on a queue by the node that accepted it and done by the worker, and the queues are tables in a second database: [Messaging](messaging.md) says why they are not in the first.
 
 The same shape runs in all three scenarios. The [integration tests](scenario-integration-tests.md) start it as processes on free ports, and [the AppHost](scenario-run-locally.md) starts it on fixed ones.
 
@@ -152,6 +161,9 @@ A host's own startup is then only what is its own. This is the whole of the API'
 public static void Configure(WebApplicationBuilder builder)
 {
     builder.AddBrindle();
+
+    // Sends the commands the worker handles, and hears how each ended.
+    builder.AddBrindleMessaging(MessagingRole.Api);
     builder.AddBrindleHealth();
     builder.Services.AddProblemDetails();
 }
@@ -174,7 +186,7 @@ public static void Map(WebApplication app)
     app.MapBrindleLens();
 }
 ```
-<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L15-L40' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApiHost' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L15-L43' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApiHost' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It is a class and not a `Program.cs` so that [the tests](scenario-tests.md) host the same startup on a test server, with nothing about it restated.

@@ -33,7 +33,8 @@ Brindle is built against the library by project reference, and shares its build 
 | `Brindle.Database` | The EF Core migrations and the seed. |
 | `Brindle.Migrator` | Brings a database up to date, writes the first signing key and seeds an empty database. Runs to completion before anything else starts. |
 | `Brindle.Server` | What every host shares: who the caller is, the row policies, how the database is opened and how Scry is set up over it. |
-| `Brindle.Api` | The query endpoint and the sign-in. Stateless, so any number run side by side. |
+| `Brindle.Api` | The query endpoint, the commands and the sign-in. Stateless, so any number run side by side. |
+| `Brindle.Worker` | Does the work that outlasts a request: payments sent to the bank, screening runs, claims moved in bulk. |
 | `Brindle.Gateway` | The one address a browser talks to. Serves the staff app and shares `/api` between the API nodes. |
 | `Brindle.Client` | The generated query types and every named query. The staff app, the tests and later clients all ask through it. |
 | `Brindle.Web` | The staff app: Blazor WebAssembly. |
@@ -101,6 +102,8 @@ Signing in is a choice of who to be: eight seeded people, no passwords. It is a 
 | [Running locally](docs/scenario-run-locally.md) | Scenario 3: the whole app from one command |
 | [Database](docs/database.md) | Migrations, the migrator, the seed, and moving from LocalDB to SQL Server |
 | [Queries](docs/queries.md) | What each screen asks the server, and what the asking costs |
+| [Commands](docs/commands.md) | How anything is changed: who may, why not, what a form got wrong, and the month-end freeze |
+| [Messaging](docs/messaging.md) | Work carried to a worker by Wolverine, and the mailbox that tells whoever asked |
 | [Security](docs/security.md) | Sign-in, signing keys, who reads what, and what a hostile client is refused |
 | [Contracts](docs/contracts.md) | What a client may ask, and how a change to it is reviewed |
 | [The Lens](docs/lens.md) | The overlay that names the features in use |
@@ -108,6 +111,6 @@ Signing in is a choice of who to be: eight seeded people, no passwords. It is a 
 
 ## How far it has got
 
-Brindle is being built in stages, and this is the first: the foundations. In place are the model and its migrations, the seed, sign-in by persona, row policies over every source, masks over the members only some callers read, the workboard with its search and a list read a page at a time by cursor, an archive that a query filter hides and a capability offers to those who may read it, a claim's page asked for in one request, a dashboard of aggregates, grouped queries, a database view and a feed that is in no table, reference data asked for once and confirmed with a `304` after that, a claim's documents with previews in the list and files fetched only when opened, two API nodes behind a gateway, the Lens with its badges, its panel for a part of a page (the LINQ, the request, and the SQL the server ran for that caller) and its list of everything asked, and the first three scenarios with their tests.
+Brindle is being built in stages, and two are done: reading, and writing. In place are the model and its migrations, the seed, sign-in by persona, row policies over every source, masks over the members only some callers read, the workboard with its search and a list read a page at a time by cursor, an archive that a query filter hides and a capability offers to those who may read it, a claim's page asked for in one request, a dashboard of aggregates, grouped queries, a database view and a feed that is in no table, reference data asked for once and confirmed with a `304` after that, a claim's documents with previews in the list and files fetched only when opened, two API nodes behind a gateway, the Lens with its badges, its panel for a part of a page (the LINQ, the request, and the SQL the server ran for that caller) and its list of everything asked, thirteen commands with their policies, reasons, validators and one transaction each, a month-end freeze that stops all but two of them, a worker that Wolverine carries three of them to over queues in SQL Server, a mailbox that tells whoever sent one how it ended in every window they have open, and the first three scenarios with their tests.
 
-Not built yet, in the order planned: commands, with slow work carried by Wolverine to a worker; live queries; the disclosure audit and its explorer; the policyholder portal in TypeScript and an operations CLI; the contract migration scenarios; benchmarks; and the Azure deployment. [Security](docs/security.md#not-in-place-yet) lists what that leaves open today.
+Not built yet, in the order planned: live queries; the disclosure audit and its explorer; the policyholder portal in TypeScript and an operations CLI; the contract migration scenarios; benchmarks; and the Azure deployment. [Security](docs/security.md#not-in-place-yet) lists what that leaves open today.

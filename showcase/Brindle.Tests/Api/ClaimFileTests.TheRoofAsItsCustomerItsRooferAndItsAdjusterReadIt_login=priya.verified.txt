@@ -13,6 +13,18 @@
     Adjuster: Priya Nair,
     Archived: false
   },
+  Actions: {
+    CanAssign: false,
+    WhyNotAssign: Claims are given out by a supervisor.,
+    CanNote: true,
+    CanReserve: true,
+    CanPropose: true,
+    CanWithdraw: true,
+    CanReopen: false,
+    WhyNotReopen: A closed claim is reopened by a supervisor.,
+    CanScreen: false,
+    WhyNotScreen: Screening is run by the fraud team.
+  },
   Policy: {
     Number: POL-0000001,
     Cover: Home buildings,

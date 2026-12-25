@@ -87,6 +87,16 @@
             <p>Loss adjuster visit booked.</p>
           </li>
         </ol>
+        <form class="note-form" data-testid="form-note" blazor:onsubmit="1">
+          <textarea rows="2" placeholder="Add to the file" aria-label="Note" data-testid="note-text" value="" blazor:onchange="2"></textarea>
+          <div class="note-form-foot">
+            <label class="check">
+              <input type="checkbox" data-testid="note-privileged" blazor:onchange="3">
+              Legal advice
+            </label>
+            <button type="submit" class="action action-primary" data-testid="submit-note">Add note</button>
+          </div>
+        </form>
       </section>
       <section class="panel card" data-testid="documents">
         <header class="panel-head">
@@ -100,7 +110,7 @@
             <span class="muted">Photo</span>
             <span class="muted num">3 KB</span>
             <span class="muted">22 May</span>
-            <button type="button" class="file-open" data-testid="file-open" title="Look at this photo" blazor:onclick="1">
+            <button type="button" class="file-open" data-testid="file-open" title="Look at this photo" blazor:onclick="4">
               <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24">
                 <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
                   <path d="M2.062 12.348a1 1 0 0 1 0-.696a10.75 10.75 0 0 1 19.876 0a1 1 0 0 1 0 .696a10.75 10.75 0 0 1-19.876 0"></path>
@@ -122,7 +132,7 @@
             <span class="muted">Report</span>
             <span class="muted num">1 KB</span>
             <span class="muted">26 May</span>
-            <button type="button" class="file-open" data-testid="file-open" title="Save this file" blazor:onclick="2">
+            <button type="button" class="file-open" data-testid="file-open" title="Save this file" blazor:onclick="5">
               <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24">
                 <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
                   <path d="M12 15V3m9 12v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>

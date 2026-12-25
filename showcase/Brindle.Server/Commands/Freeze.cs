@@ -71,7 +71,7 @@ sealed class FreezePolicy(FreezeState state) :
 }
 // end-snippet
 
-sealed class StartFreezeHandler(ClaimsContext data, CurrentCaller caller, TimeProvider clock, FreezeState state) :
+sealed class StartFreezeHandler(ClaimsContext data, CurrentCaller caller, DeskClock clock, FreezeState state) :
     ICommandHandler<StartFreeze>
 {
     public async Task Handle(StartFreeze command, ScryCommandContext context, Cancel cancel)

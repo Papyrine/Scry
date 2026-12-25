@@ -40,6 +40,9 @@ public abstract class BrowserTests
     [ClassDataSource<Topology>(Shared = SharedType.PerTestSession)]
     public required Topology Topology { get; init; }
 
+    /// <summary>The topology this class drives: the one every reading test shares, unless it writes.</summary>
+    protected virtual Topology Running => Topology;
+
     [ClassDataSource<Browsers>(Shared = SharedType.PerTestSession)]
     public required Browsers Browsers { get; init; }
 
@@ -49,6 +52,7 @@ public abstract class BrowserTests
     readonly ConcurrentQueue<string> refused = new();
     readonly ConcurrentBag<IBrowserContext> contexts = [];
     volatile bool refusing;
+    volatile bool refusedCommands;
 
     /// <summary>
     /// How long, in milliseconds, to wait for anything that follows the app starting: downloading
@@ -72,6 +76,13 @@ public abstract class BrowserTests
         refusing = true;
         return refused;
     }
+
+    /// <summary>
+    /// For a test that sends a command the server will refuse. The browser's own line about that
+    /// response is then not held against the test; anything else it logs still is.
+    /// </summary>
+    protected void ExpectARefusedCommand() =>
+        refusedCommands = true;
 
     /// <summary>
     /// A page with storage of its own, nobody signed in, at the app's first screen.
@@ -101,6 +112,14 @@ public abstract class BrowserTests
                 return;
             }
 
+            // A command the server refuses is answered with a 400 or a 409, which a browser logs
+            // as an error whatever the page then does with it.
+            if (refusedCommands &&
+                message.Location.Contains("/api/query/command:", StringComparison.Ordinal))
+            {
+                return;
+            }
+
             if (refusing &&
                 message.Text.Contains("Content Security Policy", StringComparison.Ordinal))
             {
@@ -112,7 +131,7 @@ public abstract class BrowserTests
         };
         page.PageError += (_, error) => console.Enqueue(error);
 
-        await page.GotoAsync($"{Topology.Url}/{path}");
+        await page.GotoAsync($"{Running.Url}/{path}");
 
         await page.Locator(".signin, .shell").First.WaitForAsync(timeout: slow);
         return page;
@@ -167,6 +186,30 @@ public abstract class BrowserTests
         await page.Locator(".persona-button").ClickAsync();
         await page.Locator(".persona-item", hasText: name).ClickAsync();
         await Assertions.Expect(page.Locator(".persona-button")).ToContainTextAsync(name, timeout: slow);
+    }
+
+    /// <param name="whole">
+    /// The page from top to bottom, for one whose point is how much is on it, and not only what a
+    /// screen shows of it.
+    /// </param>
+    /// <param name="wider">How much wider than the usual screen, for a page with the Lens's panel beside it.</param>
+    protected static async Task<byte[]> Capture(IPage page, bool whole = false, int? wider = null)
+    {
+        if (whole)
+        {
+            // A taller screen, and not Playwright's full-page capture: the rail is as tall as the
+            // screen, and would stop partway down a picture that is taller than one.
+            var width = Desktop.Width + (wider ?? 0);
+            await page.SetViewportSizeAsync(width, Desktop.Height);
+            var height = await page.EvaluateAsync<int>("() => document.documentElement.scrollHeight");
+            await page.SetViewportSizeAsync(width, height);
+        }
+
+        // Nothing moving, and no caret: a capture taken mid-transition is a different picture each time.
+        await page.EvaluateAsync("() => document.fonts.ready");
+        return await page.ScreenshotAsync(
+            animations: ScreenshotAnimations.Disabled,
+            caret: ScreenshotCaret.Hide);
     }
 
     [After(Test)]

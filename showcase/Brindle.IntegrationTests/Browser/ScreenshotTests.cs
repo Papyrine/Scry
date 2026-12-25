@@ -163,28 +163,4 @@ public class ScreenshotTests :
     static Task Settled(IPage page) =>
         page.EvaluateAsync(
             "() => document.querySelectorAll('.lens-took').forEach(_ => _.textContent = ' \u00b7 answered by api-1 \u00b7 12 ms')");
-
-    /// <param name="whole">
-    /// The page from top to bottom, for one whose point is how much is on it, and not only what a
-    /// screen shows of it.
-    /// </param>
-    /// <param name="wider">How much wider than the usual screen, for a page with the Lens's panel beside it.</param>
-    static async Task<byte[]> Capture(IPage page, bool whole = false, int? wider = null)
-    {
-        if (whole)
-        {
-            // A taller screen, and not Playwright's full-page capture: the rail is as tall as the
-            // screen, and would stop partway down a picture that is taller than one.
-            var width = Desktop.Width + (wider ?? 0);
-            await page.SetViewportSizeAsync(width, Desktop.Height);
-            var height = await page.EvaluateAsync<int>("() => document.documentElement.scrollHeight");
-            await page.SetViewportSizeAsync(width, height);
-        }
-
-        // Nothing moving, and no caret: a capture taken mid-transition is a different picture each time.
-        await page.EvaluateAsync("() => document.fonts.ready");
-        return await page.ScreenshotAsync(
-            animations: ScreenshotAnimations.Disabled,
-            caret: ScreenshotCaret.Hide);
-    }
 }

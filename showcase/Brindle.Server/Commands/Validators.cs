@@ -3,7 +3,7 @@
 /// at once, each against the field it is about, so the form is corrected in one go.
 /// </summary>
 // begin-snippet: brindleLodgeValidator
-sealed class LodgeClaimValidator(TimeProvider clock) :
+sealed class LodgeClaimValidator(DeskClock clock) :
     ICommandValidator<LodgeClaim>
 {
     public async ValueTask Validate(LodgeClaim command, ScryCommandErrors<LodgeClaim> errors, ScryPolicyContext context, Cancel cancel)

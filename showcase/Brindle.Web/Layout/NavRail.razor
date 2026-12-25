@@ -1,4 +1,5 @@
 @inject SessionState Session
+@inject ScryClient Client
 
 <nav class="rail" aria-label="Main">
     <a class="rail-brand" href="">
@@ -22,6 +23,21 @@
                 <NavLink class="rail-link" href="dashboard" data-testid="nav-dashboard">
                     <Iconify Value="Lucide.ChartColumn" Width="18" Height="18" />
                     <span>Dashboard</span>
+                </NavLink>
+            </li>
+            @if (Client.Can(nameof(LodgeClaim)) || Client.ReadOnly is not null)
+            {
+                <li>
+                    <NavLink class="rail-link" href="lodge" data-testid="nav-lodge">
+                        <Iconify Value="Lucide.FilePlus2" Width="18" Height="18" />
+                        <span>Lodge a claim</span>
+                    </NavLink>
+                </li>
+            }
+            <li>
+                <NavLink class="rail-link" href="desk" data-testid="nav-desk">
+                    <Iconify Value="Lucide.SlidersHorizontal" Width="18" Height="18" />
+                    <span>Running the desk</span>
                 </NavLink>
             </li>
         }

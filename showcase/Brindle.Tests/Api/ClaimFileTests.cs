@@ -17,13 +17,15 @@ public class ClaimFileTests
 
         await Assert.That(file).IsNotNull();
 
-        // One round trip, and in it the ten queries the page is made of: the claim, its policy and
-        // its customer, four parts of its file, and the three kinds of other people.
+        // One round trip, and in it the eleven queries the page is made of: the claim, what may be
+        // done to it, its policy and its customer, four parts of its file, and the three kinds of
+        // other people.
         var sent = desk.Traffic.Requests;
         await Assert.That(sent).HasSingleItem();
         await Assert.That(sent[0].Path).IsEqualTo($"{ApiHost.QueryRoute}/batch");
         string[] expected =
         [
+            "Claim",
             "Claim",
             "Policy",
             "Policyholder",
@@ -48,7 +50,7 @@ public class ClaimFileTests
         var file = await desk.Scry.ReadClaimFile(desk.Query, Stories.Roof(app), ClaimParts.Documents | ClaimParts.Jobs);
 
         await Assert.That(file).IsNotNull();
-        string[] expected = ["Claim", "Policy", "Policyholder", "ClaimDocument", "RepairJob"];
+        string[] expected = ["Claim", "Claim", "Policy", "Policyholder", "ClaimDocument", "RepairJob"];
         await Assert.That(desk.Traffic.Requests.Single().Batch).IsEquivalentTo(expected);
     }
 

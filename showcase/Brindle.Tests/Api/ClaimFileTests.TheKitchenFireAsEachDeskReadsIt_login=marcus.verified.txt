@@ -15,6 +15,17 @@
     Adjuster: Priya Nair,
     Archived: false
   },
+  Actions: {
+    CanAssign: true,
+    CanNote: true,
+    CanReserve: true,
+    CanPropose: true,
+    CanWithdraw: true,
+    CanReopen: false,
+    WhyNotReopen: It is still open.,
+    CanScreen: false,
+    WhyNotScreen: Screening is run by the fraud team.
+  },
   Policy: {
     Number: POL-0000003,
     Cover: Home buildings,
@@ -84,7 +95,10 @@
       Id: 27,
       Amount: 15650.00,
       Payee: Edwin Marlow,
-      ProposedAt: DateTimeOffset_8
+      ProposedAt: DateTimeOffset_8,
+      CanApprove: true,
+      CanIssue: false,
+      WhyNotIssue: Payments are issued by finance.
     }
   ]
 }

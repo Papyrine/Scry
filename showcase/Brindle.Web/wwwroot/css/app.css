@@ -1656,3 +1656,333 @@ svg {
     color: #ffffff;
     margin-left: 12px;
 }
+
+/* Commands: the buttons that send one, the forms that fill one in, and what the server said back. */
+
+.action {
+    align-items: center;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: var(--text);
+    cursor: pointer;
+    display: inline-flex;
+    font-weight: 550;
+    gap: 6px;
+    padding: 7px 12px;
+    white-space: nowrap;
+}
+
+.action:hover:not(:disabled) {
+    border-color: var(--brindle);
+    color: var(--brindle-deep);
+}
+
+.action:disabled {
+    background: var(--quiet-soft);
+    color: var(--text-faint);
+    cursor: not-allowed;
+}
+
+.action-primary {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #ffffff;
+}
+
+.action-primary:hover:not(:disabled) {
+    background: var(--ink-soft);
+    border-color: var(--ink-soft);
+    color: #ffffff;
+}
+
+.action-small {
+    font-size: 13px;
+    padding: 4px 9px;
+}
+
+.actions {
+    padding: 14px 18px;
+}
+
+.action-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.action-form {
+    align-items: flex-start;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 14px;
+}
+
+/* A form's button sits beside its fields, level with the boxes and not with their labels,
+   and stays there when an error appears under one of them. */
+.action-form > button {
+    margin-top: 21px;
+}
+
+.field {
+    display: flex;
+    flex: 0 1 200px;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.field > span:first-child {
+    color: var(--text-soft);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.field-wide {
+    flex: 1 1 320px;
+}
+
+.field-full {
+    flex: 1 1 100%;
+}
+
+.field input,
+.field select,
+.note-form textarea {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: var(--text);
+    font: inherit;
+    padding: 7px 10px;
+    width: 100%;
+}
+
+.field input:focus,
+.field select:focus,
+.note-form textarea:focus {
+    border-color: var(--brindle);
+    box-shadow: 0 0 0 3px var(--brindle-soft);
+    outline: none;
+}
+
+.field-error {
+    color: var(--bad);
+    font-size: 12.5px;
+}
+
+.action-said {
+    background: var(--calm-soft);
+    border-radius: 8px;
+    color: var(--calm);
+    margin: 14px 0 0;
+    padding: 9px 12px;
+}
+
+.action-said.card {
+    border-color: transparent;
+    box-shadow: none;
+    margin: 0;
+}
+
+.action-refused {
+    background: var(--bad-soft);
+    color: var(--bad);
+}
+
+.action-done {
+    background: var(--good-soft);
+    color: var(--good);
+}
+
+.why {
+    color: var(--text-soft);
+    font-size: 12.5px;
+}
+
+.row-actions {
+    white-space: nowrap;
+}
+
+.row-actions .why {
+    display: block;
+    margin-top: 3px;
+    white-space: normal;
+}
+
+.note-form {
+    border-top: 1px solid var(--line-soft);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px 18px 16px;
+}
+
+.note-form textarea {
+    resize: vertical;
+}
+
+.note-form-foot {
+    align-items: center;
+    display: flex;
+    justify-content: space-between;
+}
+
+.check {
+    align-items: center;
+    color: var(--text-soft);
+    display: inline-flex;
+    gap: 6px;
+}
+
+.visually-hidden {
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+}
+
+.icon-button {
+    align-items: center;
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: var(--text-soft);
+    cursor: pointer;
+    display: inline-flex;
+    padding: 8px;
+}
+
+.icon-button:hover:not(:disabled) {
+    border-color: var(--line);
+    color: var(--bad);
+}
+
+.icon-button:disabled {
+    color: var(--line);
+    cursor: default;
+}
+
+.lodge {
+    max-width: 760px;
+    padding: 20px 22px;
+}
+
+.lodge-fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+}
+
+.lines {
+    border: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 20px 0 0;
+    padding: 0;
+}
+
+.lines legend {
+    color: var(--text-soft);
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 6px;
+    padding: 0;
+}
+
+.line {
+    align-items: flex-start;
+    display: flex;
+    gap: 10px;
+}
+
+.line .field {
+    flex-basis: 140px;
+}
+
+.line .field-wide {
+    flex-basis: 320px;
+}
+
+.lodge-foot {
+    align-items: center;
+    border-top: 1px solid var(--line-soft);
+    display: flex;
+    justify-content: space-between;
+    margin-top: 20px;
+    padding-top: 16px;
+}
+
+.desk {
+    display: grid;
+    gap: 16px;
+    max-width: 760px;
+}
+
+.desk .panel {
+    padding-bottom: 18px;
+}
+
+.desk .action-form,
+.desk .action-said,
+.desk .why,
+.desk-text,
+.desk-state,
+.desk-foot {
+    margin-left: 18px;
+    margin-right: 18px;
+}
+
+.desk-state {
+    align-items: center;
+    display: flex;
+    font-weight: 600;
+    gap: 8px;
+    margin-bottom: 4px;
+    margin-top: 14px;
+}
+
+.desk-frozen {
+    color: var(--calm);
+}
+
+.desk-text {
+    color: var(--text-soft);
+    margin-bottom: 0;
+    margin-top: 4px;
+    max-width: 62ch;
+}
+
+.desk-foot {
+    align-items: center;
+    display: flex;
+    gap: 12px;
+    margin-top: 14px;
+}
+
+.desk .why {
+    margin-top: 10px;
+}
+
+.freeze-banner {
+    align-items: center;
+    background: var(--calm-soft);
+    border-bottom: 1px solid #cfdcf3;
+    color: var(--calm);
+    display: flex;
+    font-weight: 550;
+    gap: 8px;
+    margin: 0;
+    padding: 9px 28px;
+}
+
+/* Scry's pending-work panel sits bottom left by default, which here is the rail. Moved clear of it;
+   two classes, so that this wins whichever stylesheet the browser reads last. */
+.shell .scry-commands,
+.shell .scry-commands-launcher {
+    bottom: 16px;
+    left: 248px;
+}

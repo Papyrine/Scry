@@ -143,6 +143,61 @@ public static class Features
         "text a third longer.",
         "annotations.md");
 
+    public static Feature Commands { get; } = new(
+        "commands",
+        "Commands",
+        "A write is a message: a small class in the model, sent by name. The server binds it into its own class, " +
+        "checks who is asking and which row it is aimed at, and only then runs the handler. Nothing here writes a row directly.",
+        "commands.md");
+
+    public static Feature CommandCapabilities { get; } = new(
+        "command-capabilities",
+        "Can and WhyNot",
+        "Whether each button is on was read with the row, as two of its members: the command's own policy, run in the database " +
+        "for this caller and this row. Sending the command anyway is decided by the same policy again.",
+        "command-policies.md");
+
+    public static Feature CommandReasons { get; } = new(
+        "command-reasons",
+        "Refusals with reasons",
+        "A command refused says why, in words written for the person: over your authority, already closed. " +
+        "A row the caller cannot read gives no reason at all, since it is not there.",
+        "command-policies.md");
+
+    public static Feature Validation { get; } = new(
+        "validation",
+        "Validation",
+        "What was typed is checked on the server, by the command's attributes and then by a validator that can read the database. " +
+        "Every problem comes back at once, each naming its field and, in a list, its line.",
+        "commands.md");
+
+    public static Feature CarriedCommands { get; } = new(
+        "carried-commands",
+        "Work handed on",
+        "Some commands outlast the request. The API checks them, puts them on a queue, and answers that they were accepted; " +
+        "a worker does them, and the outcome finds its way back to whoever asked.",
+        "commands-wolverine.md");
+
+    public static Feature Mailbox { get; } = new(
+        "mailbox",
+        "Command mailbox",
+        "The server keeps each caller's accepted commands and their outcomes for them, so work sent from one tab is listed " +
+        "in every other, and survives the browser closing or a node restarting.",
+        "command-mailbox.md");
+
+    public static Feature ReadOnly { get; } = new(
+        "read-only",
+        "Read-only mode",
+        "One policy can stop every write at once, with a reason. While it does, every button here is off and says so, " +
+        "except the commands the model marks as allowed all the same.",
+        "commands.md");
+
+    public static Feature Transactions { get; } = new(
+        "transactions",
+        "One transaction",
+        "The checks, the handler and everything it saved run inside one transaction. A command that fails half way leaves nothing behind.",
+        "commands.md");
+
     public static IReadOnlyList<Feature> All { get; } =
     [
         TypedQueries,
@@ -163,6 +218,14 @@ public static class Features
         PocoSources,
         Caching,
         Attachments,
-        BinaryTransfer
+        BinaryTransfer,
+        Commands,
+        CommandCapabilities,
+        CommandReasons,
+        Validation,
+        Transactions,
+        CarriedCommands,
+        Mailbox,
+        ReadOnly
     ];
 }

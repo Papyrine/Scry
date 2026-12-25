@@ -12,6 +12,21 @@
     Adjuster: Priya Nair,
     Archived: false
   },
+  Actions: {
+    CanAssign: false,
+    WhyNotAssign: Claims are given out by a supervisor.,
+    CanNote: false,
+    WhyNotNote: Notes on a file are written by Brindle's staff.,
+    CanReserve: false,
+    WhyNotReserve: Reserves are set by the claims desk.,
+    CanPropose: false,
+    WhyNotPropose: Payments are proposed by the claims desk.,
+    CanWithdraw: true,
+    CanReopen: false,
+    WhyNotReopen: A closed claim is reopened by a supervisor.,
+    CanScreen: false,
+    WhyNotScreen: Screening is run by the fraud team.
+  },
   Policy: {
     Number: POL-0000001,
     Cover: Home buildings,

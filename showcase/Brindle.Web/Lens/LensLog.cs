@@ -31,6 +31,15 @@ public sealed record Exchange(
     /// <summary>The question of what this caller may do, which carries no query.</summary>
     public bool Capabilities => Path.EndsWith("/capabilities", StringComparison.Ordinal);
 
+    /// <summary>The command it sent, by name, where it sent one.</summary>
+    public string? Command { get; init; }
+
+    /// <summary>An outcome acknowledged to the mailbox, so that it is not offered to this caller again.</summary>
+    public bool Mailbox => Path.Contains("/command/mailbox", StringComparison.Ordinal);
+
+    /// <summary>A command's outcome asked for by its id, after its first answer said it was pending.</summary>
+    public bool Followed => !Mailbox && Path.Contains("/command/", StringComparison.Ordinal);
+
     /// <summary>The parts of the page it was for, each once, in the order they were asked.</summary>
     public IReadOnlyList<string> Parts => [.. Queries.Select(_ => _.Part).OfType<string>().Distinct()];
 }
@@ -80,14 +89,18 @@ public sealed class LensTap(LensLog log, TimeProvider clock) :
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, Cancel cancel)
     {
         var path = request.RequestUri!.AbsolutePath;
-        if (!path.StartsWith(Routes.Query, StringComparison.Ordinal))
+        // The mailbox stream is left out: it is one connection held open for as long as the app is,
+        // not something a page asked, and its answers are the pending-work panel's to show.
+        if (!path.StartsWith(Routes.Query, StringComparison.Ordinal) ||
+            request.Method == HttpMethod.Get && path.EndsWith("/command/mailbox", StringComparison.Ordinal))
         {
             return await base.SendAsync(request, cancel);
         }
 
         // What each query is for was said by whoever built the request, in this process, and is
         // not in the request: the server is sent exactly what it would be sent with the Lens off.
-        var queries = await Read(request, path, Purpose.Parts, cancel);
+        var command = await Sent(request, path, cancel);
+        var queries = Commands(path) ? [] : await Read(request, path, Purpose.Parts, cancel);
         var at = clock.GetUtcNow();
         var started = Stopwatch.GetTimestamp();
         var tagged = request.Headers.IfNoneMatch.Count > 0;
@@ -106,17 +119,49 @@ public sealed class LensTap(LensLog log, TimeProvider clock) :
                     Stopwatch.GetElapsedTime(started),
                     response.Headers.TryGetValues("Brindle-Node", out var node) ? node.FirstOrDefault() : null,
                     tagged,
-                    null));
+                    null)
+                {
+                    Command = command
+                });
             return response;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             var took = Stopwatch.GetElapsedTime(started);
-            log.Add(new(log.NextId(), at, request.Method.Method, path, queries, null, null, took, null, tagged, exception.Message));
+            log.Add(
+                new(log.NextId(), at, request.Method.Method, path, queries, null, null, took, null, tagged, exception.Message)
+                {
+                    Command = command
+                });
             throw;
         }
     }
     // end-snippet
+
+    static bool Commands(string path) =>
+        path.EndsWith("/command", StringComparison.Ordinal) ||
+        path.Contains("/command/", StringComparison.Ordinal);
+
+    // A command is a message with a name, and the name is all the Lens reads of it.
+    static async Task<string?> Sent(HttpRequestMessage request, string path, Cancel cancel)
+    {
+        if (request.Content is not { } content ||
+            !path.EndsWith("/command", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        try
+        {
+            await content.LoadIntoBufferAsync(cancel);
+            var body = await content.ReadAsByteArrayAsync(cancel);
+            return JsonSerializer.Deserialize<CommandRequest>(body, ScryJson.Options)?.Command;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 
     static async Task<IReadOnlyList<AskedQuery>> Read(HttpRequestMessage request, string path, IReadOnlyList<string>? parts, Cancel cancel)
     {

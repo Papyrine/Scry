@@ -35,9 +35,9 @@ public class ClaimPageTests
 
     // begin-snippet: brindlePageBudget
     [Test]
-    [Arguments("marcus", 10)]
-    [Arguments("harriet", 6)]
-    [Arguments("tomas", 5)]
+    [Arguments("marcus", 11)]
+    [Arguments("harriet", 7)]
+    [Arguments("tomas", 6)]
     public async Task ThePageIsOneRoundTripWhoeverOpensIt(string login, int queries)
     {
         var app = await SharedApp.Instance;

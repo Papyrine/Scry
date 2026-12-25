@@ -91,7 +91,7 @@ public class LensInspectorTests
         var newest = panel.FindAll(".lens-exchange")[0];
         await Assert.That(newest.QuerySelector("code")!.TextContent).IsEqualTo($"POST {ApiHost.QueryRoute}/batch");
         await Assert.That(newest.QuerySelectorAll(".lens-chip-part").Select(_ => _.TextContent)).IsEquivalentTo(
-            ["The claim", "Customer and policy", "Notes", "Documents", "Payments", "Repair work", "Other people"],
+            ["The claim", "Actions", "Customer and policy", "Notes", "Documents", "Payments", "Repair work", "Other people"],
             CollectionOrdering.Matching);
     }
 

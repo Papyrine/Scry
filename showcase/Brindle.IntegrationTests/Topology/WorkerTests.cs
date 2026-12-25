@@ -103,6 +103,34 @@ public class WorkerTests
     }
     // end-snippet
 
+    // begin-snippet: brindleWorkerAsDeployed
+    [Test]
+    public async Task AWorkerStartsAsADeploymentRunsIt()
+    {
+        // Every other host in these tests runs as Development. Wolverine behaves differently
+        // outside it: by default it wants handler code written at build time and makes no tables.
+        // A second worker, started as Production against the same databases, takes work like the
+        // first.
+        var settings = Topology.Settings("worker-as-deployed");
+        settings["DOTNET_ENVIRONMENT"] = "Production";
+        await using var worker = await HostProcess.Start("Brindle.Worker", "/health/ready", settings);
+        await Topology.Worker.Stop();
+        try
+        {
+            var desk = await Topology.As("dana");
+            var claim = (await desk.Query.Claim.Where(_ => _.CanScreenClaim).OrderBy(_ => _.Id).Skip(1).Select(_ => new {_.Id}).FirstAsync())!.Id;
+            var sent = await desk.Query.Commands.ScreenClaim(new() {Id = claim});
+            var ended = await sent.Completion.WaitAsync(patience);
+
+            await Assert.That(ended.Status).IsEqualTo(ScryCommandStatus.Completed).Because(worker.Output);
+        }
+        finally
+        {
+            await Topology.Worker.Start();
+        }
+    }
+    // end-snippet
+
     static async Task<T> Eventually<T>(Func<T?> read)
         where T : class
     {

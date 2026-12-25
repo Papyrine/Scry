@@ -16,7 +16,7 @@ static class Promise
 /// validator. What is left is the write.
 /// </summary>
 // begin-snippet: brindleLodgeHandler
-sealed class LodgeClaimHandler(ClaimsContext data, CurrentCaller caller, TimeProvider clock) :
+sealed class LodgeClaimHandler(ClaimsContext data, CurrentCaller caller, DeskClock clock) :
     ICommandHandler<LodgeClaim, ClaimLodged>
 {
     public async Task<ClaimLodged> Handle(LodgeClaim command, ScryCommandContext context, Cancel cancel)
@@ -73,7 +73,7 @@ sealed class LodgeClaimHandler(ClaimsContext data, CurrentCaller caller, TimePro
 }
 // end-snippet
 
-sealed class AssignClaimHandler(ClaimsContext data, TimeProvider clock) :
+sealed class AssignClaimHandler(ClaimsContext data, DeskClock clock) :
     ICommandHandler<AssignClaim>
 {
     public async Task Handle(AssignClaim command, ScryCommandContext context, Cancel cancel)
@@ -91,7 +91,7 @@ sealed class AssignClaimHandler(ClaimsContext data, TimeProvider clock) :
 }
 
 // begin-snippet: brindleNoteHandler
-sealed class AddNoteHandler(ClaimsContext data, CurrentCaller caller, TimeProvider clock) :
+sealed class AddNoteHandler(ClaimsContext data, CurrentCaller caller, DeskClock clock) :
     ICommandHandler<AddNote>
 {
     // No save: the pipeline saves the request's context once this returns, and the save is what
@@ -122,7 +122,7 @@ sealed class SetReserveHandler(ClaimsContext data) :
     }
 }
 
-sealed class WithdrawClaimHandler(ClaimsContext data, CurrentCaller caller, TimeProvider clock) :
+sealed class WithdrawClaimHandler(ClaimsContext data, CurrentCaller caller, DeskClock clock) :
     ICommandHandler<WithdrawClaim>
 {
     public async Task Handle(WithdrawClaim command, ScryCommandContext context, Cancel cancel)
@@ -146,7 +146,7 @@ sealed class WithdrawClaimHandler(ClaimsContext data, CurrentCaller caller, Time
     }
 }
 
-sealed class ReopenClaimHandler(ClaimsContext data, CurrentCaller caller, TimeProvider clock) :
+sealed class ReopenClaimHandler(ClaimsContext data, CurrentCaller caller, DeskClock clock) :
     ICommandHandler<ReopenClaim>
 {
     public async Task Handle(ReopenClaim command, ScryCommandContext context, Cancel cancel)
@@ -170,7 +170,7 @@ sealed class ReopenClaimHandler(ClaimsContext data, CurrentCaller caller, TimePr
     }
 }
 
-sealed class ProposePaymentHandler(ClaimsContext data, TimeProvider clock) :
+sealed class ProposePaymentHandler(ClaimsContext data, DeskClock clock) :
     ICommandHandler<ProposePayment, PaymentProposed>
 {
     public async Task<PaymentProposed> Handle(ProposePayment command, ScryCommandContext context, Cancel cancel)

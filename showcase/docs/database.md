@@ -190,21 +190,36 @@ await Migrate.Run(context);
 SigningKeys.EnsureFirst(connection);
 logger.LogInformation("The key sign-ins are protected with is there");
 ```
-<sup><a href='/showcase/Brindle.Migrator/Program.cs#L38-L58' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMigrator' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Migrator/Program.cs#L40-L60' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMigrator' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-In order: it applies every migration the database has not had, creating the database where there is none and the login may; it writes the first [signing key](security.md#signing-keys) where there is none; it creates the record database empty where one is named; and it seeds a database that holds no data.
+In order: it applies every migration the database has not had, creating the database where there is none and the login may; it writes the first [signing key](security.md#signing-keys) where there is none; it creates the record database empty where one is named; it creates [the messages database](#the-messages-database), its queues and the mailbox where one is named; and it seeds a database that holds no data.
 
 | Setting | Meaning |
 | --- | --- |
 | `ConnectionStrings:Brindle` | The claims database. LocalDB where nothing says otherwise |
 | `ConnectionStrings:BrindleRecord` | A second database, created empty. Reserved for the record of what was disclosed to whom, which nothing writes yet |
+| `ConnectionStrings:messages` | A third database, for the queues and the command mailbox. Created with its tables where named, and left out where not |
 | `Brindle:Seed` | `Demo` (the default), `Tests`, `Benchmarks` or `None` |
 | `Brindle:Reset` | `true` drops the claims database first |
 
 It exits with 0 when the database is ready, and with 1 when it refused.
 
 The migrator runs before the nodes, and during a rolling deployment the previous build's nodes are still answering while it does. A migration therefore has to leave the previous build working: add first, and take away in a later release.
+
+
+### The messages database
+
+The queues Wolverine carries work in and the mailbox Scry keeps each caller's commands in are tables, and they are in a database of their own. [Messaging](messaging.md#the-messages-database) has the reason, which is the claims database's log: a queue is written to whether or not there is work, and every write there would cost every client its cached answers.
+
+| Schema | Tables | Whose | Made by |
+| --- | --- | --- | --- |
+| `wolverine` | The `work` and `done` queues, each with a table of scheduled messages, and Wolverine's own inbox, outbox, dead letters and node records | Wolverine | The migrator, through a host that starts, makes them and stops |
+| `scry` | `Commands`, the mailbox | Scry | The migrator, through `ScrySqlServerCommandStore.EnsureCreatedAsync` |
+
+Nothing in it is migrated by EF, and nothing in it is the application's own data: what is waiting in a queue and what a caller has not yet been told. `MigratorTests` holds the list of its tables in a snapshot.
+
+Neither library makes its tables when a node starts. Wolverine makes them without being asked only in Development, and a node tells Scry not to (`CreateTables = false`). So an API node or a worker needs no right to change a schema, in either database.
 
 
 ### The seed

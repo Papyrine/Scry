@@ -29,7 +29,7 @@ static class BrindleCommands
     /// <summary>The handlers that run in the request, and what the policies and validators are resolved with.</summary>
     public static void AddBrindleCommands(this IServiceCollection services)
     {
-        services.TryAddSingleton(TimeProvider.System);
+        services.AddDeskClock();
         services.AddSingleton<FreezeState>();
         services.AddSingleton<FreezePolicy>();
         services.AddScoped<LodgeClaimValidator>();
@@ -98,15 +98,22 @@ static class BrindleCommands
         // they next are: another tab, another node, after a restart.
         if (BrindleMessaging.InMemory(configuration))
         {
-            options.UseCommandMailbox();
+            options.UseCommandMailbox(configure: Mailbox);
         }
         else
         {
             // The migrator made the table. A node that could make it could also drop it.
             options.UseSqlServerCommandMailbox(
                 BrindleMessaging.Connection(configuration),
-                _ => _.CreateTables = false);
+                _ => _.CreateTables = false,
+                Mailbox);
         }
     }
+
+    // Scry lets one caller read their mailbox from ten places at once, which is generous for a
+    // person. Brindle's callers are eight personas that everyone trying it signs in as, so one of
+    // them is many people, each with a window or three.
+    static void Mailbox(ScryCommandMailboxOptions mailbox) =>
+        mailbox.MaxReadersPerCaller = 200;
     // end-snippet
 }

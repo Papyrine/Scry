@@ -18,15 +18,21 @@ dotnet test --project showcase/Brindle.IntegrationTests --treenode-filter "/*/*/
 
 ## What is started
 
-`Topology` is the running application: a database cloned from the same template scenario 1 uses, two API nodes started together on it, and a gateway told where the nodes are.
+`Topology` is the running application: a database cloned from the same template scenario 1 uses, a second database for the queues and the mailbox, a worker, two API nodes started together, and a gateway told where the nodes are.
 
 <!-- snippet: brindleTopology -->
 <a id='snippet-brindleTopology'></a>
 ```cs
 public async Task InitializeAsync()
 {
-    database = await TestDatabase.Build($"Launch{Interlocked.Increment(ref launches)}");
+    var launch = Interlocked.Increment(ref launches);
+    database = await TestDatabase.Build($"Launch{launch}");
 
+    // The queues and the mailbox, in a database of their own, made as the migrator makes them.
+    messages = await TestDatabase.Empty($"Launch{launch}Messages");
+    await Brindle.Server.MessageStore.EnsureCreated(messages);
+
+    Worker = await HostProcess.Start("Brindle.Worker", "/health/ready", Settings("worker"));
     Nodes = await Task.WhenAll(StartNode("node-a"), StartNode("node-b"));
 
     Gateway = await HostProcess.Start(
@@ -43,19 +49,30 @@ public async Task InitializeAsync()
 }
 
 Task<HostProcess> StartNode(string name) =>
-    HostProcess.Start(
-        "Brindle.Api",
-        "/health/ready",
-        new Dictionary<string, string?>
-        {
-            [$"ConnectionStrings:{BrindleDatabase.ConnectionName}"] = database.ConnectionString,
-            ["Brindle:Node"] = name,
-            ["Brindle:CursorKey"] = cursorKey,
-            ["Brindle:Lens:Explain"] = "true",
-            ["Logging:LogLevel:Default"] = "Warning"
-        });
+    HostProcess.Start("Brindle.Api", "/health/ready", Settings(name));
+
+/// <summary>What every host of this topology is started with, for a test that starts one more.</summary>
+public Dictionary<string, string?> Settings(string name) =>
+    new()
+    {
+        [$"ConnectionStrings:{BrindleDatabase.ConnectionName}"] = database.ConnectionString,
+        [$"ConnectionStrings:{Brindle.Server.BrindleMessaging.ConnectionName}"] = messages,
+        ["Messaging:Transport"] = "SqlServer",
+        ["Brindle:Node"] = name,
+        ["Brindle:CursorKey"] = cursorKey,
+        ["Brindle:Lens:Explain"] = "true",
+
+        // The moment the seed was written at, so that what a test writes is dated the same on
+        // every run, and reads on a page as the browser's pinned clock expects.
+        ["Brindle:Clock"] = Seed.ReferenceTime.ToString("O", CultureInfo.InvariantCulture),
+
+        // The stand-ins for the bank and the screening run, slow enough to be seen waiting.
+        ["Brindle:Work:BankDelay"] = BankDelay.ToString(),
+        ["Brindle:Work:ScreeningDelay"] = "00:00:01",
+        ["Logging:LogLevel:Default"] = "Warning"
+    };
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Setup/Topology.cs#L32-L64' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTopology' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Setup/Topology.cs#L38-L87' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTopology' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Each host is `dotnet <its DLL>`, run from its own output folder, on a port the operating system had free, and configured through its environment and nothing else. That is how a deployment starts it. The hosts are built with this project and never referenced by it: a test that could call into a host's code would no longer be a test of the process.
@@ -116,6 +133,10 @@ public async Task ANodeThatStopsIsLeftOutAndOneThatReturnsIsUsedAgain()
 ```
 <sup><a href='/showcase/Brindle.IntegrationTests/Topology/FailoverTests.cs#L10-L28' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleFailover' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
+
+`WorkerTests` covers the work a node hands on: a payment approved by one person and issued by another through the worker, a command accepted by one node and followed from the other, work that waits for a worker that is down, and a worker started the way a deployment starts one. They write, so the class has a topology of its own. [Messaging](messaging.md) quotes each.
+
+`CommandJourneyTests` does the same from a browser, also on a topology of its own, whose bank is slow enough for a page to be seen waiting. [Commands](commands.md#in-the-staff-app) and [Messaging](messaging.md#tests) quote those.
 
 `FirstSignInTests` is the test of a bug this topology found. A node with no signing key makes one, so two nodes asked for their first sign-in in the same moment each made one, and each then wrote cookies the other could not read. [Security](security.md#signing-keys) has the fix. The test asks for the failure directly: eight sign-ins at once, half on each node, and each cookie then shown to the node that did not write it.
 
@@ -185,6 +206,14 @@ protected async Task<IPage> Open(string path = "")
             return;
         }
 
+        // A command the server refuses is answered with a 400 or a 409, which a browser logs
+        // as an error whatever the page then does with it.
+        if (refusedCommands &&
+            message.Location.Contains("/api/query/command:", StringComparison.Ordinal))
+        {
+            return;
+        }
+
         if (refusing &&
             message.Text.Contains("Content Security Policy", StringComparison.Ordinal))
         {
@@ -196,13 +225,13 @@ protected async Task<IPage> Open(string path = "")
     };
     page.PageError += (_, error) => console.Enqueue(error);
 
-    await page.GotoAsync($"{Topology.Url}/{path}");
+    await page.GotoAsync($"{Running.Url}/{path}");
 
     await page.Locator(".signin, .shell").First.WaitForAsync(timeout: slow);
     return page;
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Setup/BrowserTests.cs#L80-L120' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBrowserPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Setup/BrowserTests.cs#L91-L139' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBrowserPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 - **A fixed size, locale and time zone**, so that layout and dates do not depend on the machine.

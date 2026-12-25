@@ -15,6 +15,7 @@ It needs the .NET SDK named in `global.json` and SQL Server LocalDB. It starts n
 | http://localhost:5400 | The app, through the gateway. The only address a browser needs |
 | http://localhost:5411 | `node-a`, directly |
 | http://localhost:5412 | `node-b`, directly |
+| http://localhost:5420 | The worker. It serves its health and nothing else |
 | http://localhost:5490 | The Aspire dashboard. The console prints its address with a sign-in token |
 
 Ctrl+C stops all of it.
@@ -33,11 +34,17 @@ var builder = DistributedApplication.CreateBuilder(args);
 // LocalDB, named in this project's appsettings.json, and anything else is a setting away.
 var database = builder.AddConnectionString("Brindle");
 
+// Where work waits: the queues between the API and the worker, and the mailbox a command's outcome
+// is kept in for whoever sent it. A database of its own, since a queue is written to all the time
+// and every write to the claims database costs every client its cached answers.
+var messages = builder.AddConnectionString("messages");
+
 // Brings the schema up to date and seeds an empty database, then exits. Nothing that reads the
 // database starts until it has.
 var migrator = builder
     .AddDotnetProject("migrator", "../Brindle.Migrator/Brindle.Migrator.csproj")
-    .WithReference(database);
+    .WithReference(database)
+    .WithReference(messages);
 
 // The key the nodes seal a page's cursor with, which they must share for either to carry on a page
 // the other began. Made here on each run, so a cursor does not outlive the run: a board open in a
@@ -48,6 +55,17 @@ var cursorKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
 // from the dashboard while the other carries on. Every response says which of them answered.
 var first = Node("node-a", 5411);
 var second = Node("node-b", 5412);
+
+// Does what outlasts a request: the bank, the screening run, moving an adjuster's claims. Stop it
+// from the dashboard and commands wait in the queue; start it and they are done.
+builder
+    .AddDotnetProject("worker", "../Brindle.Worker/Brindle.Worker.csproj", OwnEndpoints)
+    .WithHttpEndpoint(port: 5420)
+    .WithReference(database)
+    .WithReference(messages)
+    .WithEnvironment("Messaging__Transport", "SqlServer")
+    .WithHttpHealthCheck("/health/ready")
+    .WaitForCompletion(migrator);
 
 // The one address a browser uses. It serves the staff app and shares /api between the nodes.
 builder
@@ -68,6 +86,8 @@ IResourceBuilder<DotnetProjectResource> Node(string name, int port) =>
         .AddDotnetProject(name, "../Brindle.Api/Brindle.Api.csproj", OwnEndpoints)
         .WithHttpEndpoint(port: port)
         .WithReference(database)
+        .WithReference(messages)
+        .WithEnvironment("Messaging__Transport", "SqlServer")
         .WithEnvironment("Brindle__Node", name)
         .WithEnvironment("Brindle__CursorKey", cursorKey)
 
@@ -82,7 +102,7 @@ IResourceBuilder<DotnetProjectResource> Node(string name, int port) =>
 static void OwnEndpoints(ProjectResourceOptions options) =>
     options.ExcludeLaunchProfile = true;
 ```
-<sup><a href='/showcase/Brindle.AppHost/Program.cs#L4-L59' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAppHost' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.AppHost/Program.cs#L4-L78' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAppHost' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 1. **The migrator runs and exits.** It applies any migration the database has not had, writes the first signing key where there is none, and seeds a database that is empty. On a database that is up to date it does nothing.

@@ -14,6 +14,21 @@
     Adjuster: Priya Nair,
     Archived: false
   },
+  Actions: {
+    CanAssign: false,
+    WhyNotAssign: Claims are given out by a supervisor.,
+    CanNote: true,
+    CanReserve: false,
+    WhyNotReserve: Reserves are set by the claims desk.,
+    CanPropose: false,
+    WhyNotPropose: Payments are proposed by the claims desk.,
+    CanWithdraw: false,
+    WhyNotWithdraw: A claim is withdrawn by the claims desk, or by the customer.,
+    CanReopen: false,
+    WhyNotReopen: A closed claim is reopened by a supervisor.,
+    CanScreen: false,
+    WhyNotScreen: Screening is run by the fraud team.
+  },
   Policy: {
     Number: POL-0000003,
     Cover: Home buildings,
@@ -77,7 +92,11 @@
       Id: 27,
       Amount: 15650.00,
       Payee: Edwin Marlow,
-      ProposedAt: DateTimeOffset_7
+      ProposedAt: DateTimeOffset_7,
+      CanApprove: false,
+      WhyNotApprove: Payments are approved by the claims desk.,
+      CanIssue: false,
+      WhyNotIssue: It has not been approved.
     }
   ]
 }

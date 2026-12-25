@@ -49,6 +49,19 @@
       </div>
     </dl>
   </section>
+  <section class="card actions" data-testid="actions">
+    <div class="action-bar">
+      <button type="button" class="action " data-testid="do-withdraw" blazor:onclick="1">
+        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24">
+          <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+            <path d="M9 14L4 9l5-5"></path>
+            <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"></path>
+          </g>
+        </svg>
+        Withdraw
+      </button>
+    </div>
+  </section>
   <div class="claim-columns">
     <div class="claim-main">
       <section class="panel card" data-testid="documents">
@@ -63,7 +76,7 @@
             <span class="muted">Photo</span>
             <span class="muted num">3 KB</span>
             <span class="muted">26 May</span>
-            <button type="button" class="file-open" data-testid="file-open" title="Look at this photo" blazor:onclick="1">
+            <button type="button" class="file-open" data-testid="file-open" title="Look at this photo" blazor:onclick="2">
               <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24">
                 <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
                   <path d="M2.062 12.348a1 1 0 0 1 0-.696a10.75 10.75 0 0 1 19.876 0a1 1 0 0 1 0 .696a10.75 10.75 0 0 1-19.876 0"></path>
@@ -78,7 +91,7 @@
             <span class="muted">Photo</span>
             <span class="muted num">3 KB</span>
             <span class="muted">26 May</span>
-            <button type="button" class="file-open" data-testid="file-open" title="Look at this photo" blazor:onclick="2">
+            <button type="button" class="file-open" data-testid="file-open" title="Look at this photo" blazor:onclick="3">
               <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24">
                 <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
                   <path d="M2.062 12.348a1 1 0 0 1 0-.696a10.75 10.75 0 0 1 19.876 0a1 1 0 0 1 0 .696a10.75 10.75 0 0 1-19.876 0"></path>
@@ -100,7 +113,7 @@
             <span class="muted">Quote</span>
             <span class="muted num">1 KB</span>
             <span class="muted">27 May</span>
-            <button type="button" class="file-open" data-testid="file-open" title="Save this file" blazor:onclick="3">
+            <button type="button" class="file-open" data-testid="file-open" title="Save this file" blazor:onclick="4">
               <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24">
                 <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
                   <path d="M12 15V3m9 12v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>

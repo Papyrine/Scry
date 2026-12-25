@@ -205,6 +205,21 @@
             return "a file";
         }
 
+        if (exchange.Command is { } command)
+        {
+            return $"the command {command}";
+        }
+
+        if (exchange.Mailbox)
+        {
+            return "an outcome acknowledged";
+        }
+
+        if (exchange.Followed)
+        {
+            return "a pending command, asked after";
+        }
+
         return exchange.Capabilities
             ? "what this caller may do"
             : Count(exchange.Queries.Count, "query", "queries");

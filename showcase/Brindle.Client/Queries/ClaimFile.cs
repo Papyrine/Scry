@@ -65,7 +65,32 @@ public sealed record PaymentRow(
     string? ApprovedBy,
     DateTimeOffset ProposedAt,
     DateTimeOffset? IssuedAt,
-    string? Reference);
+    string? Reference,
+    bool CanApprove,
+    string? WhyNotApprove,
+    bool CanIssue,
+    string? WhyNotIssue);
+
+/// <summary>
+/// What this caller may do to a claim, and where not, why. Each pair is a member of the claim's row,
+/// decided by the server for this caller and this claim: the same policy the command itself is held
+/// to when it is sent. A page reads it to offer a button, turn one off, and say why.
+/// </summary>
+public sealed record ClaimActions(
+    bool CanAssign,
+    string? WhyNotAssign,
+    bool CanNote,
+    string? WhyNotNote,
+    bool CanReserve,
+    string? WhyNotReserve,
+    bool CanPropose,
+    string? WhyNotPropose,
+    bool CanWithdraw,
+    string? WhyNotWithdraw,
+    bool CanReopen,
+    string? WhyNotReopen,
+    bool CanScreen,
+    string? WhyNotScreen);
 
 public sealed record JobRow(int Id, string? Firm, string? Trade, string Scope, JobStatus Status, decimal Quote, DateOnly? BookedFor);
 
@@ -95,6 +120,7 @@ public enum ClaimParts
 /// <summary>Everything a claim's page shows, as one answer.</summary>
 public sealed record ClaimFile(
     ClaimDetail Claim,
+    ClaimActions? Actions,
     PolicyDetail? Policy,
     CustomerDetail? Customer,
     IReadOnlyList<NoteRow> Notes,
@@ -130,6 +156,28 @@ public static class ClaimFileQueries
                 _.Region!.Name,
                 _.Adjuster!.Name,
                 _.Archived));
+
+    // begin-snippet: brindleClaimActions
+    public static IQueryable<ClaimActions> ActionsOn(this ScryQuery query, int id) =>
+        query
+            .Claim
+            .Where(_ => _.Id == id)
+            .Select(_ => new ClaimActions(
+                _.CanAssignClaim,
+                _.WhyNotAssignClaim,
+                _.CanAddNote,
+                _.WhyNotAddNote,
+                _.CanSetReserve,
+                _.WhyNotSetReserve,
+                _.CanProposePayment,
+                _.WhyNotProposePayment,
+                _.CanWithdrawClaim,
+                _.WhyNotWithdrawClaim,
+                _.CanReopenClaim,
+                _.WhyNotReopenClaim,
+                _.CanScreenClaim,
+                _.WhyNotScreenClaim));
+    // end-snippet
 
     // The policy and the customer are asked of their own sources, and found by the claim. Reading
     // them off the claim instead, as _.Policy.Policyholder.Name and a dozen more like it, is one
@@ -193,7 +241,11 @@ public static class ClaimFileQueries
                 _.ApprovedBy!.Name,
                 _.ProposedAt,
                 _.IssuedAt,
-                _.Reference));
+                _.Reference,
+                _.CanApprovePayment,
+                _.WhyNotApprovePayment,
+                _.CanIssuePayment,
+                _.WhyNotIssuePayment));
 
     public static IQueryable<JobRow> JobsOn(this ScryQuery query, int claim) =>
         query
@@ -253,6 +305,7 @@ public static class ClaimFileQueries
         // Each terminal hands back a task and sends nothing. The batch is the request, and every
         // task completes when it comes back.
         var claim = asking.For("The claim", Past(query.ClaimById(id))).SingleOrDefaultAsync();
+        var actions = asking.For("Actions", Past(query.ActionsOn(id))).SingleOrDefaultAsync();
         var policy = asking.For("Customer and policy", Past(query.PolicyOf(id))).SingleOrDefaultAsync();
         var customer = asking.For("Customer and policy", Past(query.CustomerOf(id))).SingleOrDefaultAsync();
         var notes = Asked(ClaimParts.Notes, "Notes", query.NotesOn(id));
@@ -272,6 +325,7 @@ public static class ClaimFileQueries
 
         return new(
             detail,
+            await actions,
             await policy,
             await customer,
             await notes,

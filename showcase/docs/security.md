@@ -556,6 +556,17 @@ public async Task EverythingTheGatewayServesCarriesThePolicy(string path)
 The Lens can show the SQL a query became, and asks the API for it at `/api/lens/explain`. The endpoint validates the query and applies the caller's row policies and masks as for an answer, so it shows nobody a row or a value, and a query refused as a query is refused there too. What it does show is the schema: table and column names, and the shape of each policy. That is for a demonstration and not for production, so it is mapped in Development and otherwise only where `Brindle:Lens:Explain` is `true`. It requires a signed-in caller, and off it is a 404. [The Lens](lens.md#what-the-server-ran) has the code and its tests.
 
 
+## Who may change what
+
+Reading is half of it. Everything that changes a claim is a command, and a command is checked in the same place as a query's rows, by classes written the same way: the server asks who is sending it before it reads what was sent, finds the row through the row policies above, and only then asks the command's own rule. A row its caller cannot read is, to a command as to a query, not there.
+
+[Commands](commands.md) has the order of those checks, the table of who may send which, and `CommandTests.WhoMaySendWhat`, the reviewed record of it. Three things about them belong on this page:
+
+- **What a page offers is what the server would take.** A button's state is the server's answer for that caller and that row, read with the row. Sending the command anyway meets the same rule again.
+- **A refusal tells a caller nothing they could not read.** The policies run before the validators, so somebody who may not lodge a claim is not told which policy numbers exist, and a customer who tries another customer's policy number is answered as for a number that is not there.
+- **The worker trusts the API.** It has no sign-in, and does what is on its queue. What reaches the queue was checked by the node that put it there, and the queue is a table only the hosts can write to.
+
+
 ## Not in place yet
 
 Brindle is part-built, and these are the gaps that matter to this page. Each is planned, and none is hidden by the app.

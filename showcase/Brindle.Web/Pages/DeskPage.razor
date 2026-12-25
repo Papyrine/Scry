@@ -1,0 +1,109 @@
+@page "/desk"
+
+<PageTitle>Running the desk · Brindle Claims</PageTitle>
+
+<div class="page-head">
+    <h1>Running the desk</h1>
+    <p class="page-sub">What is done to the desk as a whole, by the few who may.</p>
+</div>
+
+<div class="desk">
+    <LensRegion Name="Month end" Features="freezeFeatures">
+        <Panel Title="Month end" TestId="freeze">
+            @if (Client.ReadOnly is { } frozen)
+            {
+                <p class="desk-state desk-frozen" data-testid="freeze-state">
+                    <Iconify Value="Lucide.Snowflake" Width="16" Height="16" />
+                    @frozen
+                </p>
+                <p class="desk-text">Nothing can be changed but a claim's notes. Ending the freeze is itself allowed while it is on.</p>
+                <div class="desk-foot">
+                    <CommandButton TestId="end-freeze" Class="action-primary" Can="Query.Commands.CanEndFreeze" Why="@Query.Commands.WhyNotEndFreeze" Busy="Busy" OnClick="EndFreeze">
+                        End the freeze
+                    </CommandButton>
+                    @if (!Query.Commands.CanEndFreeze)
+                    {
+                        <span class="why" data-testid="why-not-end">@Query.Commands.WhyNotEndFreeze</span>
+                    }
+                </div>
+            }
+            else
+            {
+                <p class="desk-state" data-testid="freeze-state">The desk is open.</p>
+                <p class="desk-text">
+                    While the books close, finance freezes the desk: every command is refused with the reason given here,
+                    and every button that sends one says so.
+                </p>
+                <form class="action-form" @onsubmit="StartFreeze">
+                    <label class="field field-wide">
+                        <span>Reason, as the desk will read it</span>
+                        <input type="text" @bind="reason" disabled="@(!Query.Commands.CanStartFreeze)" data-testid="freeze-reason" />
+                        <FieldError Message="@freezing.For(nameof(Scry.Generated.StartFreeze.Reason))" TestId="error-reason" />
+                    </label>
+                    <CommandButton TestId="start-freeze" Class="action-primary" Can="Query.Commands.CanStartFreeze" Why="@Query.Commands.WhyNotStartFreeze" Busy="Busy" OnClick="StartFreeze">
+                        <Iconify Value="Lucide.Snowflake" Width="15" Height="15" />
+                        Freeze the desk
+                    </CommandButton>
+                </form>
+                @if (!Query.Commands.CanStartFreeze)
+                {
+                    <p class="why" data-testid="why-not-start">@Query.Commands.WhyNotStartFreeze</p>
+                }
+            }
+            @if (freezing.Error is not null)
+            {
+                <p class="action-said action-refused" role="alert" data-testid="freeze-error">@freezing.Error</p>
+            }
+        </Panel>
+    </LensRegion>
+
+    <LensRegion Name="Move claims" Features="moveFeatures">
+        <Panel Title="Move an adjuster's claims" TestId="reassign">
+            <p class="desk-text">
+                For someone going on leave. Every open claim of theirs goes to a colleague in the same region.
+                It is done by the worker, and the answer is how many moved.
+            </p>
+            <form class="action-form" @onsubmit="Reassign">
+                <label class="field">
+                    <span>From</span>
+                    <select @bind="from" disabled="@(!Query.Commands.CanReassignClaims)" data-testid="reassign-from">
+                        @foreach (var person in adjusters)
+                        {
+                            <option value="@person.Id">@person.Name, @person.Region</option>
+                        }
+                    </select>
+                    <FieldError Message="@moving.For(nameof(ReassignClaims.FromAdjusterId))" TestId="error-from" />
+                </label>
+                <label class="field">
+                    <span>To</span>
+                    <select @bind="to" disabled="@(!Query.Commands.CanReassignClaims)" data-testid="reassign-to">
+                        @foreach (var person in adjusters)
+                        {
+                            <option value="@person.Id">@person.Name, @person.Region</option>
+                        }
+                    </select>
+                    <FieldError Message="@moving.For(nameof(ReassignClaims.ToAdjusterId))" TestId="error-to" />
+                </label>
+                <CommandButton TestId="reassign-submit" Class="action-primary" Can="Query.Commands.CanReassignClaims" Why="@Query.Commands.WhyNotReassignClaims" Busy="Busy" OnClick="Reassign">
+                    Move them
+                </CommandButton>
+            </form>
+            @if (!Query.Commands.CanReassignClaims)
+            {
+                <p class="why" data-testid="why-not-reassign">@Query.Commands.WhyNotReassignClaims</p>
+            }
+            @if (moving.Error is not null)
+            {
+                <p class="action-said action-refused" role="alert" data-testid="reassign-error">@moving.Error</p>
+            }
+            @if (moving.Note is not null)
+            {
+                <p class="action-said" role="status" data-testid="reassign-note">@moving.Note</p>
+            }
+            @if (moved is not null)
+            {
+                <p class="action-said action-done" role="status" data-testid="reassign-done">@moved</p>
+            }
+        </Panel>
+    </LensRegion>
+</div>

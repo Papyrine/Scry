@@ -43,6 +43,16 @@ public partial class ClaimPage
         Features.RowPolicies
     ];
 
+    static readonly Feature[] actionFeatures =
+    [
+        Features.CommandCapabilities,
+        Features.Commands,
+        Features.CommandReasons,
+        Features.Validation,
+        Features.CarriedCommands,
+        Features.ReadOnly
+    ];
+
     [Parameter]
     public int Id { get; set; }
 
@@ -70,6 +80,17 @@ public partial class ClaimPage
     Shown? shown;
     int? opening;
     string? fileError;
+
+    // What is being sent from this page, and the one form that is open in it.
+    readonly Sending sending = new();
+    string? form;
+    IReadOnlyList<AdjusterRow> adjusters = [];
+    int adjuster;
+    decimal? amount;
+    string payee = "";
+    string reason = "";
+    string noteText = "";
+    bool privileged;
 
     string Kind => Session.Current?.Kind ?? "";
 
@@ -104,12 +125,20 @@ public partial class ClaimPage
     // begin-snippet: brindleClaimPage
     protected override async Task OnParametersSetAsync()
     {
-        now = Clock.GetUtcNow();
         loaded = false;
         file = null;
-        error = null;
         shown = null;
         fileError = null;
+        form = null;
+        sending.Clear();
+        await Read();
+        loaded = true;
+    }
+
+    async Task Read()
+    {
+        now = Clock.GetUtcNow();
+        error = null;
         try
         {
             // The whole page, in one request. A caller who may read the archive asks past the
@@ -120,10 +149,117 @@ public partial class ClaimPage
         {
             error = Format.Failure(exception);
         }
-
-        loaded = true;
     }
     // end-snippet
+
+    // A command is offered where this caller may ever send it. Whether they may send it against
+    // this claim is the row's to say, and turns the button on or off. While the desk is frozen the
+    // server refuses everything for one reason, so nothing is hidden and everything says why.
+    bool Offered(string command) =>
+        Client.Can(command) || Client.ReadOnly is not null;
+
+    bool AnyOffered =>
+        Offered(nameof(AssignClaim)) ||
+        Offered(nameof(SetReserve)) ||
+        Offered(nameof(ProposePayment)) ||
+        Offered(nameof(ScreenClaim)) ||
+        Offered(nameof(WithdrawClaim)) ||
+        Offered(nameof(ReopenClaim));
+
+    // The column is there only while a payment on the file is waiting for one of them: an empty
+    // column costs the table the width its paid date needs.
+    bool PaymentActions =>
+        file is not null &&
+        (Offered(nameof(ApprovePayment)) && file.Payments.Any(_ => _.Status == PaymentStatus.Proposed) ||
+         Offered(nameof(IssuePayment)) && file.Payments.Any(_ => _.Status == PaymentStatus.Approved));
+
+    bool Busy => sending.Busy is not null;
+
+    async Task Show(string which)
+    {
+        sending.Clear();
+        amount = null;
+        payee = file?.Customer?.Name ?? "";
+        reason = "";
+        form = form == which ? null : which;
+        if (form == "assign" &&
+            adjusters.Count == 0)
+        {
+            adjusters = await Query.ReadAdjusters();
+            adjuster = adjusters.FirstOrDefault(_ => _.Region == file?.Claim.Region)?.Id ?? 0;
+        }
+    }
+
+    // begin-snippet: brindleSendFromPage
+    // Every button and form on the page ends here. Done: the form closes and the page reads its
+    // one batch again, so everything on it is what the server now says. Accepted and under way:
+    // the same, once the work ends. Refused: the reason is shown where the person is looking.
+    async Task Do(string name, Func<Task<ScryCommandOutcome>> send, string? pending = null)
+    {
+        var claim = Id;
+        if (await sending.Send(name, send, pending) is not { } outcome)
+        {
+            return;
+        }
+
+        form = null;
+        noteText = "";
+        privileged = false;
+        if (outcome.Status == ScryCommandStatus.Pending)
+        {
+            _ = Follow(outcome, claim);
+            return;
+        }
+
+        await Read();
+    }
+
+    async Task Follow(ScryCommandOutcome outcome, int claim)
+    {
+        await outcome.Completion;
+
+        // Still this claim's page: read it again, with what the worker did.
+        if (claim == Id)
+        {
+            sending.Clear();
+            await Read();
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+    // end-snippet
+
+    Task Assign() =>
+        Do("assign", async () => await Query.Commands.AssignClaim(new() {Id = Id, AdjusterId = adjuster}));
+
+    Task Reserve() =>
+        Do("reserve", async () => await Query.Commands.SetReserve(new() {ClaimId = Id, Amount = amount ?? 0}));
+
+    Task Propose() =>
+        Do("propose", async () => await Query.Commands.ProposePayment(new() {ClaimId = Id, Amount = amount ?? 0, Payee = payee}));
+
+    Task Withdraw() =>
+        Do("withdraw", async () => await Query.Commands.WithdrawClaim(new() {Id = Id, Reason = reason}));
+
+    Task Reopen() =>
+        Do("reopen", async () => await Query.Commands.ReopenClaim(new() {Id = Id}));
+
+    Task Screen() =>
+        Do(
+            "screen",
+            async () => await Query.Commands.ScreenClaim(new() {Id = Id}),
+            "Screening is running. It is listed under Work until it is done, and the score will appear here.");
+
+    Task Note() =>
+        Do("note", async () => await Query.Commands.AddNote(new() {ClaimId = Id, Text = noteText, Privileged = privileged}));
+
+    Task Approve(PaymentRow payment) =>
+        Do($"approve-{payment.Id}", async () => await Query.Commands.ApprovePayment(new() {Id = payment.Id}));
+
+    Task Issue(PaymentRow payment) =>
+        Do(
+            $"issue-{payment.Id}",
+            async () => await Query.Commands.IssuePayment(new() {Id = payment.Id}),
+            $"{Format.Money(payment.Amount)} is on its way to the bank. It is listed under Work until it is paid.");
 
     // begin-snippet: brindleOpenDocument
     // The list said what the file is and carried a handle to it. This is the first time its bytes

@@ -468,7 +468,7 @@ builder.Entity<Payment>().HasQueryFilter(ArchivedFilter, _ => !_.Claim!.Archived
 builder.Entity<RepairJob>().HasQueryFilter(ArchivedFilter, _ => !_.Claim!.Archived);
 builder.Entity<Party>().HasQueryFilter(ArchivedFilter, _ => !_.Claim!.Archived);
 ```
-<sup><a href='/showcase/Brindle.Model/ClaimsContext.cs#L76-L87' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleArchivedFilter' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Model/ClaimsContext.cs#L77-L88' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleArchivedFilter' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Every query Brindle sends is answered without archived claims, and without anything filed under one, having said nothing about it.
@@ -679,6 +679,7 @@ public static async Task<ClaimFile?> ReadClaimFile(
     // Each terminal hands back a task and sends nothing. The batch is the request, and every
     // task completes when it comes back.
     var claim = asking.For("The claim", Past(query.ClaimById(id))).SingleOrDefaultAsync();
+    var actions = asking.For("Actions", Past(query.ActionsOn(id))).SingleOrDefaultAsync();
     var policy = asking.For("Customer and policy", Past(query.PolicyOf(id))).SingleOrDefaultAsync();
     var customer = asking.For("Customer and policy", Past(query.CustomerOf(id))).SingleOrDefaultAsync();
     var notes = Asked(ClaimParts.Notes, "Notes", query.NotesOn(id));
@@ -698,6 +699,7 @@ public static async Task<ClaimFile?> ReadClaimFile(
 
     return new(
         detail,
+        await actions,
         await policy,
         await customer,
         await notes,
@@ -725,7 +727,7 @@ public static async Task<ClaimFile?> ReadClaimFile(
         archive ? rows.IgnoreQueryFilters() : rows;
 }
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L241-L301' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimFile' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L293-L355' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimFile' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 That call is the whole of what the page fetches:
@@ -735,12 +737,20 @@ That call is the whole of what the page fetches:
 ```cs
 protected override async Task OnParametersSetAsync()
 {
-    now = Clock.GetUtcNow();
     loaded = false;
     file = null;
-    error = null;
     shown = null;
     fileError = null;
+    form = null;
+    sending.Clear();
+    await Read();
+    loaded = true;
+}
+
+async Task Read()
+{
+    now = Clock.GetUtcNow();
+    error = null;
     try
     {
         // The whole page, in one request. A caller who may read the archive asks past the
@@ -751,11 +761,9 @@ protected override async Task OnParametersSetAsync()
     {
         error = Format.Failure(exception);
     }
-
-    loaded = true;
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L104-L126' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L125-L153' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The claim comes back null where there is no such claim, and where there is one the caller may not read. The server gives one answer for both, and so does the page.
@@ -794,7 +802,7 @@ public static IQueryable<CustomerDetail> CustomerOf(this ScryQuery query, int cl
                 holder.BankAccount,
                 holder.NationalId));
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L139-L163' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRootedQueries' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L187-L211' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRootedQueries' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The customer is found with [a join](/docs/querying.md#joins), since the claim is two steps away and Scry refuses a subquery inside a subquery. Each side of a join is narrowed by its own row policy before the two are matched, so a customer the caller may not read is not found by way of a policy they may.
@@ -815,7 +823,7 @@ public static IQueryable<ThirdPartyRow> ThirdPartiesOn(this ScryQuery query, int
         .OrderBy(_ => _.Id)
         .Select(_ => new ThirdPartyRow(_.Id, _.Name, _.Phone, _.Insurer, _.VehicleRegistration));
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L207-L215' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOfType' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L259-L267' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOfType' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The row policy on `Party` covers all three, so asking for a kind by name is no way round it.
@@ -838,7 +846,7 @@ ClaimParts Parts =>
         _ => ClaimParts.All
     };
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L88-L98' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimParts' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L109-L119' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimParts' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 That is economy, and it protects nothing. A firm that asked for the notes would be sent none: `HostileClientTests` asks for them as the firm, directly and through a claim it may read. Each query in a batch answers for itself, through its own source's policy, so nothing is reached by being asked for beside a claim.
@@ -865,13 +873,15 @@ public async Task TheWholeFileIsOneRequest()
 
     await Assert.That(file).IsNotNull();
 
-    // One round trip, and in it the ten queries the page is made of: the claim, its policy and
-    // its customer, four parts of its file, and the three kinds of other people.
+    // One round trip, and in it the eleven queries the page is made of: the claim, what may be
+    // done to it, its policy and its customer, four parts of its file, and the three kinds of
+    // other people.
     var sent = desk.Traffic.Requests;
     await Assert.That(sent).HasSingleItem();
     await Assert.That(sent[0].Path).IsEqualTo($"{ApiHost.QueryRoute}/batch");
     string[] expected =
     [
+        "Claim",
         "Claim",
         "Policy",
         "Policyholder",
@@ -886,7 +896,7 @@ public async Task TheWholeFileIsOneRequest()
     await Assert.That(sent[0].Batch).IsEquivalentTo(expected);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Api/ClaimFileTests.cs#L9-L40' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOneRoundTrip' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Api/ClaimFileTests.cs#L9-L42' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOneRoundTrip' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The page itself, rendered in bUnit, as a supervisor, a customer and a repair firm:
@@ -895,9 +905,9 @@ The page itself, rendered in bUnit, as a supervisor, a customer and a repair fir
 <a id='snippet-brindlePageBudget'></a>
 ```cs
 [Test]
-[Arguments("marcus", 10)]
-[Arguments("harriet", 6)]
-[Arguments("tomas", 5)]
+[Arguments("marcus", 11)]
+[Arguments("harriet", 7)]
+[Arguments("tomas", 6)]
 public async Task ThePageIsOneRoundTripWhoeverOpensIt(string login, int queries)
 {
     var app = await SharedApp.Instance;
@@ -1054,7 +1064,7 @@ async Task Open(DocumentRow document)
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L128-L167' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOpenDocument' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L264-L303' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOpenDocument' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A photo is drawn in the page and anything else is handed to the browser to save:

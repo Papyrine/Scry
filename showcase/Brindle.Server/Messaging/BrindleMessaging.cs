@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using JasperFx;
 using Wolverine;
 using Wolverine.ErrorHandling;
 using Wolverine.SqlServer;
@@ -55,8 +56,14 @@ public static class BrindleMessaging
         var sends = role == MessagingRole.Api;
         var handles = role == MessagingRole.Worker || inMemory;
 
-        builder.Services.TryAddSingleton(TimeProvider.System);
+        builder.Services.AddDeskClock();
         builder.Services.Configure<WorkOptions>(configuration.GetSection("Brindle:Work"));
+
+        // Outside Development, Wolverine expects the code it runs each handler with to have been
+        // written out at build time, and will not start without it. Dynamic compiles it on first
+        // use instead, as in Development. (Auto would too, and would also write that code into
+        // the project's folder, to be compiled into the next build and go stale there.)
+        builder.Services.CritterStackDefaults(_ => _.Production.GeneratedCodeMode = JasperFx.CodeGeneration.TypeLoadMode.Dynamic);
 
         builder.UseWolverine(
             _ =>

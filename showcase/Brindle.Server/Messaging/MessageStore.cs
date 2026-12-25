@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using JasperFx;
 using Wolverine;
 using Wolverine.SqlServer;
 
@@ -29,6 +30,15 @@ public static class MessageStore
         // nothing listening, and stopped again.
         var builder = Host.CreateApplicationBuilder();
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
+
+        // Making tables is this method's whole job, so it is asked for whatever the environment:
+        // outside Development, Wolverine's own default is to make none.
+        builder.Services.CritterStackDefaults(
+            _ =>
+            {
+                _.Production.ResourceAutoCreate = JasperFx.AutoCreate.CreateOrUpdate;
+                _.Production.GeneratedCodeMode = JasperFx.CodeGeneration.TypeLoadMode.Dynamic;
+            });
         builder.UseWolverine(
             _ =>
             {

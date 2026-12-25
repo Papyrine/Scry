@@ -21,7 +21,7 @@ public sealed class WorkOptions
 // begin-snippet: brindleIssueHandler
 public static class IssuePaymentHandler
 {
-    public static async Task Handle(IssuePayment command, ClaimsContext data, IOptions<WorkOptions> work, TimeProvider clock, Cancel cancel)
+    public static async Task Handle(IssuePayment command, ClaimsContext data, IOptions<WorkOptions> work, DeskClock clock, Cancel cancel)
     {
         var payment = await data.Payments
             .IgnoreQueryFilters()
