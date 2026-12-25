@@ -551,6 +551,11 @@ public async Task EverythingTheGatewayServesCarriesThePolicy(string path)
 <!-- endSnippet -->
 
 
+## An endpoint that says what was run
+
+The Lens can show the SQL a query became, and asks the API for it at `/api/lens/explain`. The endpoint validates the query and applies the caller's row policies and masks as for an answer, so it shows nobody a row or a value, and a query refused as a query is refused there too. What it does show is the schema: table and column names, and the shape of each policy. That is for a demonstration and not for production, so it is mapped in Development and otherwise only where `Brindle:Lens:Explain` is `true`. It requires a signed-in caller, and off it is a 404. [The Lens](lens.md#what-the-server-ran) has the code and its tests.
+
+
 ## Not in place yet
 
 Brindle is part-built, and these are the gaps that matter to this page. Each is planned, and none is hidden by the app.

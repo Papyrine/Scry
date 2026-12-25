@@ -17,6 +17,14 @@
                     <span class="lens-chip" data-lens-feature="@feature.Key" title="@feature.Summary">@feature.Name</span>
                 }
             </span>
+            <button type="button"
+                    class="lens-inspect"
+                    data-testid="lens-inspect"
+                    aria-pressed="@(Lens.Inspecting?.Part == Name ? "true" : "false")"
+                    title="What this part of the page asked the server, and what the server did"
+                    @onclick="() => Lens.Inspect(Name, Features)">
+                Inspect
+            </button>
         </header>
         @ChildContent
     </section>

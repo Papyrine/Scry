@@ -247,22 +247,23 @@ public static class ClaimFileQueries
         bool archive = false,
         Cancel cancel = default)
     {
-        var batch = client.Batch();
+        // One batch, in which each query says which part of the page it is for.
+        var asking = new Asking(client);
 
         // Each terminal hands back a task and sends nothing. The batch is the request, and every
         // task completes when it comes back.
-        var claim = Past(query.ClaimById(id)).InBatch(batch).SingleOrDefaultAsync();
-        var policy = Past(query.PolicyOf(id)).InBatch(batch).SingleOrDefaultAsync();
-        var customer = Past(query.CustomerOf(id)).InBatch(batch).SingleOrDefaultAsync();
-        var notes = Asked(ClaimParts.Notes, query.NotesOn(id));
-        var documents = Asked(ClaimParts.Documents, query.DocumentsOn(id));
-        var payments = Asked(ClaimParts.Payments, query.PaymentsOn(id));
-        var jobs = Asked(ClaimParts.Jobs, query.JobsOn(id));
-        var thirdParties = Asked(ClaimParts.People, query.ThirdPartiesOn(id));
-        var witnesses = Asked(ClaimParts.People, query.WitnessesOn(id));
-        var claimants = Asked(ClaimParts.People, query.ClaimantsOn(id));
+        var claim = asking.For("The claim", Past(query.ClaimById(id))).SingleOrDefaultAsync();
+        var policy = asking.For("Customer and policy", Past(query.PolicyOf(id))).SingleOrDefaultAsync();
+        var customer = asking.For("Customer and policy", Past(query.CustomerOf(id))).SingleOrDefaultAsync();
+        var notes = Asked(ClaimParts.Notes, "Notes", query.NotesOn(id));
+        var documents = Asked(ClaimParts.Documents, "Documents", query.DocumentsOn(id));
+        var payments = Asked(ClaimParts.Payments, "Payments", query.PaymentsOn(id));
+        var jobs = Asked(ClaimParts.Jobs, "Repair work", query.JobsOn(id));
+        var thirdParties = Asked(ClaimParts.People, "Other people", query.ThirdPartiesOn(id));
+        var witnesses = Asked(ClaimParts.People, "Other people", query.WitnessesOn(id));
+        var claimants = Asked(ClaimParts.People, "Other people", query.ClaimantsOn(id));
 
-        await batch.SendAsync(cancel);
+        await asking.SendAsync(cancel);
 
         if (await claim is not { } detail)
         {
@@ -282,14 +283,14 @@ public static class ClaimFileQueries
             await claimants);
 
         // A part nobody asked for is not in the batch at all, and reads as empty.
-        async Task<IReadOnlyList<T>> Asked<T>(ClaimParts part, IQueryable<T> rows)
+        async Task<IReadOnlyList<T>> Asked<T>(ClaimParts part, string name, IQueryable<T> rows)
         {
             if (!parts.HasFlag(part))
             {
                 return [];
             }
 
-            return await Past(rows).Take(most).InBatch(batch).ToListAsync();
+            return await asking.For(name, Past(rows).Take(most)).ToListAsync();
         }
 
         // An archived claim's notes, payments and the rest are hidden by the same filter as the

@@ -8,7 +8,13 @@ var origin = new Uri(builder.HostEnvironment.BaseAddress);
 // Scry's own client, named so that the handlers it grows (a cache, the sidecar) are its alone. The
 // app is served from the same origin as the API, through the gateway, so the sign-in cookie rides
 // along on every request without being mentioned here.
-services.AddHttpClient("scry", _ => _.BaseAddress = origin);
+services
+    .AddHttpClient("scry", _ => _.BaseAddress = origin)
+
+    // The Lens notes each request on its way past, to say afterwards what a part of a page asked.
+    .AddHttpMessageHandler<LensTap>();
+services.AddSingleton<LensLog>();
+services.AddTransient<LensTap>();
 services.AddScryClient(
     Routes.Query,
     _ => _.GetRequiredService<IHttpClientFactory>().CreateClient("scry"));
@@ -19,6 +25,7 @@ services.AddScoped<ReferenceData>();
 services.AddHttpClient("brindle", _ => _.BaseAddress = origin);
 services.AddScoped(_ => new SessionClient(_.GetRequiredService<IHttpClientFactory>().CreateClient("brindle")));
 services.AddScoped<SessionState>();
+services.AddScoped(_ => new LensClient(_.GetRequiredService<IHttpClientFactory>().CreateClient("brindle")));
 
 services.AddScoped<BoardState>();
 services.AddScoped<LensState>();

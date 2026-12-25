@@ -1,0 +1,6 @@
+﻿DECLARE @region nvarchar(4000) = N'North';
+
+SELECT [r].[Region], [r].[Open], [r].[Unassigned], [r].[Reserve]
+FROM [RegionWorkload] AS [r]
+WHERE [r].[Region] = @region
+ORDER BY [r].[Region]

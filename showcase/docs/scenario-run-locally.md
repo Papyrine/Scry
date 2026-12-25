@@ -70,6 +70,10 @@ IResourceBuilder<DotnetProjectResource> Node(string name, int port) =>
         .WithReference(database)
         .WithEnvironment("Brindle__Node", name)
         .WithEnvironment("Brindle__CursorKey", cursorKey)
+
+        // The Lens may ask a node what SQL a query would run. A demonstration's switch: a
+        // production node leaves it off and has no such endpoint.
+        .WithEnvironment("Brindle__Lens__Explain", "true")
         .WithHttpHealthCheck("/health/ready")
         .WaitForCompletion(migrator);
 
@@ -78,7 +82,7 @@ IResourceBuilder<DotnetProjectResource> Node(string name, int port) =>
 static void OwnEndpoints(ProjectResourceOptions options) =>
     options.ExcludeLaunchProfile = true;
 ```
-<sup><a href='/showcase/Brindle.AppHost/Program.cs#L4-L55' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAppHost' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.AppHost/Program.cs#L4-L59' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAppHost' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 1. **The migrator runs and exits.** It applies any migration the database has not had, writes the first signing key where there is none, and seeds a database that is empty. On a database that is up to date it does nothing.

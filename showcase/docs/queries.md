@@ -159,10 +159,10 @@ public static async Task<BoardStart> StartBoard(
     int size = PageSize,
     Cancel cancel = default)
 {
-    var batch = client.Batch();
-    var page = query.Board(filter).InBatch(batch).ToPageAsync(size);
-    var total = query.Matching(filter).InBatch(batch).CountAsync();
-    await batch.SendAsync(cancel);
+    var asking = new Asking(client);
+    var page = asking.For("Claims", query.Board(filter)).ToPageAsync(size);
+    var total = asking.For("Claims", query.Matching(filter)).CountAsync();
+    await asking.SendAsync(cancel);
     return new(await page, await total);
 }
 ```
@@ -174,17 +174,22 @@ Each page after the first is a query by itself, and small enough that the client
 <!-- snippet: brindleBoardMore -->
 <a id='snippet-brindleBoardMore'></a>
 ```cs
-public static Task<ScryPage<WorkboardRow>> MoreOfBoard(
+public static async Task<ScryPage<WorkboardRow>> MoreOfBoard(
     this ScryQuery query,
     BoardFilter filter,
     string cursor,
     int size = PageSize,
-    Cancel cancel = default) =>
-    query
-        .Board(filter)
-        .ToPageAsync(size, cursor, cancel);
+    Cancel cancel = default)
+{
+    using (Purpose.Of("Claims"))
+    {
+        return await query
+            .Board(filter)
+            .ToPageAsync(size, cursor, cancel);
+    }
+}
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L181-L191' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoardMore' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L181-L196' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoardMore' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -655,7 +660,7 @@ public async Task TheArchiveOpensFromTheBoardAndAnArchivedClaimFromItsRow()
 
 <img src="../Brindle.IntegrationTests/Browser/ScreenshotTests.Claim.verified.png" border="1" alt="A claim's page as a supervisor reads it: the claim and its figures across the top, then notes, documents, payments and repair work, with the customer, the policy and the other people involved down the side">
 
-A claim's page is the claim, its policy, its customer, and up to seven lists: notes, documents, payments, repair work, and the three kinds of other people. Ten queries, and one request. Each is written as it would be alone, and [a batch](/docs/batching.md) carries them:
+A claim's page is the claim, its policy, its customer, and up to seven lists: notes, documents, payments, repair work, and the three kinds of other people. Ten queries, and one request. Each is written as it would be alone, and [a batch](/docs/batching.md) carries them. The batch here is `Asking`, Brindle's thin wrapper over `client.Batch()`, which also notes in the browser which part of the page each query is for, so that [the Lens](lens.md#which-part-a-query-was-for) can say; nothing of that is sent:
 
 <!-- snippet: brindleClaimFile -->
 <a id='snippet-brindleClaimFile'></a>
@@ -668,22 +673,23 @@ public static async Task<ClaimFile?> ReadClaimFile(
     bool archive = false,
     Cancel cancel = default)
 {
-    var batch = client.Batch();
+    // One batch, in which each query says which part of the page it is for.
+    var asking = new Asking(client);
 
     // Each terminal hands back a task and sends nothing. The batch is the request, and every
     // task completes when it comes back.
-    var claim = Past(query.ClaimById(id)).InBatch(batch).SingleOrDefaultAsync();
-    var policy = Past(query.PolicyOf(id)).InBatch(batch).SingleOrDefaultAsync();
-    var customer = Past(query.CustomerOf(id)).InBatch(batch).SingleOrDefaultAsync();
-    var notes = Asked(ClaimParts.Notes, query.NotesOn(id));
-    var documents = Asked(ClaimParts.Documents, query.DocumentsOn(id));
-    var payments = Asked(ClaimParts.Payments, query.PaymentsOn(id));
-    var jobs = Asked(ClaimParts.Jobs, query.JobsOn(id));
-    var thirdParties = Asked(ClaimParts.People, query.ThirdPartiesOn(id));
-    var witnesses = Asked(ClaimParts.People, query.WitnessesOn(id));
-    var claimants = Asked(ClaimParts.People, query.ClaimantsOn(id));
+    var claim = asking.For("The claim", Past(query.ClaimById(id))).SingleOrDefaultAsync();
+    var policy = asking.For("Customer and policy", Past(query.PolicyOf(id))).SingleOrDefaultAsync();
+    var customer = asking.For("Customer and policy", Past(query.CustomerOf(id))).SingleOrDefaultAsync();
+    var notes = Asked(ClaimParts.Notes, "Notes", query.NotesOn(id));
+    var documents = Asked(ClaimParts.Documents, "Documents", query.DocumentsOn(id));
+    var payments = Asked(ClaimParts.Payments, "Payments", query.PaymentsOn(id));
+    var jobs = Asked(ClaimParts.Jobs, "Repair work", query.JobsOn(id));
+    var thirdParties = Asked(ClaimParts.People, "Other people", query.ThirdPartiesOn(id));
+    var witnesses = Asked(ClaimParts.People, "Other people", query.WitnessesOn(id));
+    var claimants = Asked(ClaimParts.People, "Other people", query.ClaimantsOn(id));
 
-    await batch.SendAsync(cancel);
+    await asking.SendAsync(cancel);
 
     if (await claim is not { } detail)
     {
@@ -703,14 +709,14 @@ public static async Task<ClaimFile?> ReadClaimFile(
         await claimants);
 
     // A part nobody asked for is not in the batch at all, and reads as empty.
-    async Task<IReadOnlyList<T>> Asked<T>(ClaimParts part, IQueryable<T> rows)
+    async Task<IReadOnlyList<T>> Asked<T>(ClaimParts part, string name, IQueryable<T> rows)
     {
         if (!parts.HasFlag(part))
         {
             return [];
         }
 
-        return await Past(rows).Take(most).InBatch(batch).ToListAsync();
+        return await asking.For(name, Past(rows).Take(most)).ToListAsync();
     }
 
     // An archived claim's notes, payments and the rest are hidden by the same filter as the
@@ -719,7 +725,7 @@ public static async Task<ClaimFile?> ReadClaimFile(
         archive ? rows.IgnoreQueryFilters() : rows;
 }
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L241-L300' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimFile' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L241-L301' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimFile' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 That call is the whole of what the page fetches:
@@ -1494,22 +1500,24 @@ public static async Task<Dashboard> ReadDashboard(
     DateTimeOffset now,
     Cancel cancel = default)
 {
-    var batch = client.Batch();
+    // One batch. Each query says which part of the page it is for, which the Lens reads and
+    // the server never sees.
+    var asking = new Asking(client);
 
     // Four numbers. Each is a query that ends in an aggregate, so each comes back as one value.
-    var open = query.Open().InBatch(batch).CountAsync();
-    var overdue = query.Open().Where(_ => _.DueAt < now).InBatch(batch).CountAsync();
-    var unassigned = query.Open().Where(_ => _.AdjusterId == null).InBatch(batch).CountAsync();
-    var reserve = query.Open().InBatch(batch).SumAsync(_ => _.Reserve);
+    var open = asking.For("Headline", query.Open()).CountAsync();
+    var overdue = asking.For("Headline", query.Open().Where(_ => _.DueAt < now)).CountAsync();
+    var unassigned = asking.For("Headline", query.Open().Where(_ => _.AdjusterId == null)).CountAsync();
+    var reserve = asking.For("Headline", query.Open()).SumAsync(_ => _.Reserve);
 
-    var regions = query.Workload().InBatch(batch).ToListAsync();
-    var losses = query.OpenByLoss(now).InBatch(batch).ToListAsync();
-    var payments = query.PaymentsByStatus().InBatch(batch).ToListAsync();
-    var catastrophes = query.Catastrophes().InBatch(batch).ToListAsync();
-    var exposures = query.OpenByRegionAndLoss().InBatch(batch).ToListAsync();
-    var latest = query.Latest().InBatch(batch).ToListAsync();
+    var regions = asking.For("Regions", query.Workload()).ToListAsync();
+    var losses = asking.For("Kinds of loss", query.OpenByLoss(now)).ToListAsync();
+    var payments = asking.For("Payments", query.PaymentsByStatus()).ToListAsync();
+    var catastrophes = asking.For("Catastrophes", query.Catastrophes()).ToListAsync();
+    var exposures = asking.For("Catastrophes", query.OpenByRegionAndLoss()).ToListAsync();
+    var latest = asking.For("Latest", query.Latest()).ToListAsync();
 
-    await batch.SendAsync(cancel);
+    await asking.SendAsync(cancel);
 
     return new(
         new(await open, await overdue, await unassigned, await reserve),
@@ -1523,7 +1531,7 @@ public static async Task<Dashboard> ReadDashboard(
         [.. (await latest).OrderByDescending(_ => _.At).ThenBy(_ => _.What).Take(Newest)]);
 }
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L136-L171' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDashboard' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L136-L173' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDashboard' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Held, like every page, at three distances. The call, counted at the API:
@@ -1727,10 +1735,18 @@ public sealed class ReferenceData(ScryQuery query)
     Task<List<CoverRow>>? covers;
 
     public async Task<IReadOnlyList<RegionRow>> Regions() =>
-        await Once(ref regions, () => query.Regions().ToListAsync());
+        await Once(ref regions, () => Asked(query.Regions()));
 
     public async Task<IReadOnlyList<CoverRow>> CoverTypes() =>
-        await Once(ref covers, () => query.CoverTypes().ToListAsync());
+        await Once(ref covers, () => Asked(query.CoverTypes()));
+
+    static async Task<List<T>> Asked<T>(IQueryable<T> rows)
+    {
+        using (Purpose.Of("Reference data"))
+        {
+            return await rows.ToListAsync();
+        }
+    }
 
     /// <summary>Drops what is held, so the next page to ask checks with the server.</summary>
     public void Forget()
@@ -1752,7 +1768,7 @@ public sealed class ReferenceData(ScryQuery query)
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Reference.cs#L48-L79' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleReferenceData' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Reference.cs#L48-L87' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleReferenceData' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The workboard's region filter and the dashboard's region names both read from it. A supervisor's sign-in fetches the regions with the session, so neither page asks.

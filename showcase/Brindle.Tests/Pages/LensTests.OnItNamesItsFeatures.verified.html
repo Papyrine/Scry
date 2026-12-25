@@ -13,6 +13,9 @@
       <span class="lens-chip" data-lens-feature="typed-queries" title="Written as ordinary LINQ against generated types, captured in the browser and sent as a restricted syntax tree. It runs on the server, as SQL.">Typed LINQ</span>
       <span class="lens-chip" data-lens-feature="row-policies" title="The server narrows this to the rows you may read before anything the query asked is applied. Sign in as someone else and the same query answers differently.">Row policies</span>
     </span>
+    <button type="button" class="lens-inspect" data-testid="lens-inspect" aria-pressed="false" title="What this part of the page asked the server, and what the server did" blazor:onclick="1">
+      Inspect
+    </button>
   </header>
   <p>inside</p>
 </section>

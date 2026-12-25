@@ -1,0 +1,157 @@
+using System.Diagnostics;
+using System.Text.Json;
+
+namespace Brindle.Web.Lens;
+
+/// <summary>One query as it was sent, and the part of the page it was for where it said.</summary>
+public sealed record AskedQuery(string? Part, QueryRequest Request);
+
+/// <summary>One request to the query endpoint and what came back, as the app saw it.</summary>
+/// <param name="Queries">What it carried: one query, a batch of them, or none for a file.</param>
+/// <param name="Bytes">The length the response declared, where it declared one.</param>
+/// <param name="Node">Which API node answered, from the header every node sets.</param>
+/// <param name="Tagged">Whether the request carried the tag of an answer already held.</param>
+public sealed record Exchange(
+    int Id,
+    DateTimeOffset At,
+    string Method,
+    string Path,
+    IReadOnlyList<AskedQuery> Queries,
+    int? Status,
+    long? Bytes,
+    TimeSpan Took,
+    string? Node,
+    bool Tagged,
+    string? Error)
+{
+    public bool Batch => Path.EndsWith("/batch", StringComparison.Ordinal);
+
+    public bool File => Path.EndsWith("/attachment", StringComparison.Ordinal);
+
+    /// <summary>The question of what this caller may do, which carries no query.</summary>
+    public bool Capabilities => Path.EndsWith("/capabilities", StringComparison.Ordinal);
+
+    /// <summary>The parts of the page it was for, each once, in the order they were asked.</summary>
+    public IReadOnlyList<string> Parts => [.. Queries.Select(_ => _.Part).OfType<string>().Distinct()];
+}
+
+/// <summary>
+/// What the app has asked since it started, newest last, for the Lens to explain. Kept in the
+/// browser's memory and nowhere else, and only so many.
+/// </summary>
+public sealed class LensLog
+{
+    const int kept = 60;
+
+    readonly List<Exchange> exchanges = [];
+    int next;
+
+    public IReadOnlyList<Exchange> Exchanges => exchanges;
+
+    public event Action? Changed;
+
+    public int NextId() => ++next;
+
+    public void Add(Exchange exchange)
+    {
+        exchanges.Add(exchange);
+        if (exchanges.Count > kept)
+        {
+            exchanges.RemoveAt(0);
+        }
+
+        Changed?.Invoke();
+    }
+
+    /// <summary>The most recent request that carried a query for that part of a page.</summary>
+    public Exchange? Latest(string part) =>
+        exchanges.LastOrDefault(_ => _.Queries.Any(asked => asked.Part == part));
+}
+
+/// <summary>
+/// Sits under Scry's client and notes each request on its way past: what it carried, read back out
+/// of the bytes that were sent, and what the response said of itself. It changes nothing, and a
+/// request it cannot read is sent on unread.
+/// </summary>
+public sealed class LensTap(LensLog log, TimeProvider clock) :
+    DelegatingHandler
+{
+    // begin-snippet: brindleLensTap
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, Cancel cancel)
+    {
+        var path = request.RequestUri!.AbsolutePath;
+        if (!path.StartsWith(Routes.Query, StringComparison.Ordinal))
+        {
+            return await base.SendAsync(request, cancel);
+        }
+
+        // What each query is for was said by whoever built the request, in this process, and is
+        // not in the request: the server is sent exactly what it would be sent with the Lens off.
+        var queries = await Read(request, path, Purpose.Parts, cancel);
+        var at = clock.GetUtcNow();
+        var started = Stopwatch.GetTimestamp();
+        var tagged = request.Headers.IfNoneMatch.Count > 0;
+        try
+        {
+            var response = await base.SendAsync(request, cancel);
+            log.Add(
+                new(
+                    log.NextId(),
+                    at,
+                    request.Method.Method,
+                    path,
+                    queries,
+                    (int)response.StatusCode,
+                    response.Content.Headers.ContentLength,
+                    Stopwatch.GetElapsedTime(started),
+                    response.Headers.TryGetValues("Brindle-Node", out var node) ? node.FirstOrDefault() : null,
+                    tagged,
+                    null));
+            return response;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            var took = Stopwatch.GetElapsedTime(started);
+            log.Add(new(log.NextId(), at, request.Method.Method, path, queries, null, null, took, null, tagged, exception.Message));
+            throw;
+        }
+    }
+    // end-snippet
+
+    static async Task<IReadOnlyList<AskedQuery>> Read(HttpRequestMessage request, string path, IReadOnlyList<string>? parts, Cancel cancel)
+    {
+        try
+        {
+            IReadOnlyList<QueryRequest> sent = [];
+            if (request.Method == HttpMethod.Get)
+            {
+                // A single query, in the address.
+                var prefix = $"{QueryUrl.Parameter}=";
+                var encoded = request.RequestUri!.Query
+                    .TrimStart('?')
+                    .Split('&')
+                    .FirstOrDefault(_ => _.StartsWith(prefix, StringComparison.Ordinal));
+                if (encoded is not null)
+                {
+                    sent = [QueryUrl.Decode(Uri.UnescapeDataString(encoded[prefix.Length..]))];
+                }
+            }
+            else if (request.Content is { } content &&
+                     !path.EndsWith("/attachment", StringComparison.Ordinal))
+            {
+                // Buffered first, so that reading it here leaves it there to send.
+                await content.LoadIntoBufferAsync(cancel);
+                var body = await content.ReadAsByteArrayAsync(cancel);
+                sent = path.EndsWith("/batch", StringComparison.Ordinal)
+                    ? JsonSerializer.Deserialize<QueryBatchRequest>(body, ScryJson.Options)!.Queries
+                    : [JsonSerializer.Deserialize<QueryRequest>(body, ScryJson.Options)!];
+            }
+
+            return [.. sent.Select((query, index) => new AskedQuery(parts is not null && index < parts.Count ? parts[index] : null, query))];
+        }
+        catch (Exception exception) when (exception is JsonException or ScryWireException)
+        {
+            return [];
+        }
+    }
+}

@@ -52,10 +52,18 @@ public sealed class ReferenceData(ScryQuery query)
     Task<List<CoverRow>>? covers;
 
     public async Task<IReadOnlyList<RegionRow>> Regions() =>
-        await Once(ref regions, () => query.Regions().ToListAsync());
+        await Once(ref regions, () => Asked(query.Regions()));
 
     public async Task<IReadOnlyList<CoverRow>> CoverTypes() =>
-        await Once(ref covers, () => query.CoverTypes().ToListAsync());
+        await Once(ref covers, () => Asked(query.CoverTypes()));
+
+    static async Task<List<T>> Asked<T>(IQueryable<T> rows)
+    {
+        using (Purpose.Of("Reference data"))
+        {
+            return await rows.ToListAsync();
+        }
+    }
 
     /// <summary>Drops what is held, so the next page to ask checks with the server.</summary>
     public void Forget()

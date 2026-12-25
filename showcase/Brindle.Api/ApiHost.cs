@@ -32,6 +32,10 @@ public static class ApiHost
         // Nobody reads anything without signing in. The row policies would answer an anonymous caller
         // with no rows anyway; this answers them 401, which a client can act on.
         app.MapScry(QueryRoute).RequireAuthorization();
+
+        // What a query would run, for the Lens. A demonstration's endpoint, mapped only where
+        // the host's configuration asks for it.
+        app.MapBrindleLens();
     }
     // end-snippet
 }

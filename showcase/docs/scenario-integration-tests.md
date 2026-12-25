@@ -51,10 +51,11 @@ Task<HostProcess> StartNode(string name) =>
             [$"ConnectionStrings:{BrindleDatabase.ConnectionName}"] = database.ConnectionString,
             ["Brindle:Node"] = name,
             ["Brindle:CursorKey"] = cursorKey,
+            ["Brindle:Lens:Explain"] = "true",
             ["Logging:LogLevel:Default"] = "Warning"
         });
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Setup/Topology.cs#L32-L63' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTopology' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Setup/Topology.cs#L32-L64' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTopology' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Each host is `dotnet <its DLL>`, run from its own output folder, on a port the operating system had free, and configured through its environment and nothing else. That is how a deployment starts it. The hosts are built with this project and never referenced by it: a test that could call into a host's code would no longer be a test of the process.

@@ -45,6 +45,10 @@ IResourceBuilder<DotnetProjectResource> Node(string name, int port) =>
         .WithReference(database)
         .WithEnvironment("Brindle__Node", name)
         .WithEnvironment("Brindle__CursorKey", cursorKey)
+
+        // The Lens may ask a node what SQL a query would run. A demonstration's switch: a
+        // production node leaves it off and has no such endpoint.
+        .WithEnvironment("Brindle__Lens__Explain", "true")
         .WithHttpHealthCheck("/health/ready")
         .WaitForCompletion(migrator);
 

@@ -25,7 +25,314 @@ And the dashboard has six, since no two parts of it were asked for the same way:
 
 <img src="../Brindle.IntegrationTests/Browser/ScreenshotTests.DashboardWithTheLensOn.verified.png" border="1" alt="An adjuster's dashboard with the Lens on: the headline figures, the regions, the kinds of loss, the payments, the catastrophes and the latest are each outlined and carry their own chips, among them Aggregates, Database views, Grouping, Sources with no table and Set operations">
 
-This is the first stage of it. An inspector for a region (the LINQ as written, the request on the wire, what came back and what the server did with it), a timeline of every exchange, and a tour of every feature are planned and not built.
+A tour of every feature, with a tick against each one this session has used, is planned and not built.
+
+
+## Asking a part of the page
+
+Every region has an Inspect button. It opens a panel beside the page that says what that part asked the server and what the server did about it:
+
+<img src="../Brindle.IntegrationTests/Browser/ScreenshotTests.DashboardInspected.verified.png" border="1" alt="The dashboard with the Lens's panel open on its Regions part: the features at work there, that one request carried ten queries and one was for this part, the query written as LINQ, and the SQL the database was sent, which filters on the adjuster's own region">
+
+From the top:
+
+- **At work here** is each of the region's features, in the sentence its chip shows on hover.
+- **What it asked** is the most recent request that carried a query for this part: how it travelled (alone as an address, or with others in a batch, and how many of them were for this part), the status, the size, which API node answered and how long it took.
+- **The LINQ** is each of this part's queries, written back as C#.
+- **On the wire** is the request itself, as JSON.
+- **What the server ran** asks the server for the SQL that query becomes for the person signed in, on request.
+
+The LINQ is not kept from the source. It is rendered from the bytes that were sent, by `ScryQueryRenderer.TryRender`, which writes a snippet that would translate back to the same request. That is why an enum reads as its number and a date as its ticks: the request says no more. It also has no spelling for a query that ends in an aggregate or a page, and none for one that compares a `[Sensitive]` member with a value, since that value is the secret. The panel says so for those and still shows the request.
+
+
+### Which part a query was for
+
+A request does not say which part of a page it is for, and the Lens does not make it say so. A page's queries are built through `Asking`, which is a batch that also remembers, in the browser, the part each query was added for:
+
+<!-- snippet: brindleAsking -->
+<a id='snippet-brindleAsking'></a>
+```cs
+public sealed class Asking(ScryClient client)
+{
+    readonly ScryBatch batch = client.Batch();
+    readonly List<string> parts = [];
+
+    /// <summary>
+    /// Puts a query in the batch, for that part of the page. Whatever terminal follows hands back
+    /// a task and sends nothing.
+    /// </summary>
+    public IQueryable<T> For<T>(string part, IQueryable<T> rows)
+    {
+        parts.Add(part);
+        return rows.InBatch(batch);
+    }
+
+    /// <summary>One request, carrying every query put in so far.</summary>
+    public async Task SendAsync(Cancel cancel = default)
+    {
+        using (Purpose.Of(parts))
+        {
+            await batch.SendAsync(cancel);
+        }
+    }
+}
+```
+<sup><a href='/showcase/Brindle.Client/Queries/Asking.cs#L11-L36' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAsking' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+A named query uses it in place of a batch, and reads the same:
+
+<!-- snippet: brindleDashboard -->
+<a id='snippet-brindleDashboard'></a>
+```cs
+public static async Task<Dashboard> ReadDashboard(
+    this ScryClient client,
+    ScryQuery query,
+    DateTimeOffset now,
+    Cancel cancel = default)
+{
+    // One batch. Each query says which part of the page it is for, which the Lens reads and
+    // the server never sees.
+    var asking = new Asking(client);
+
+    // Four numbers. Each is a query that ends in an aggregate, so each comes back as one value.
+    var open = asking.For("Headline", query.Open()).CountAsync();
+    var overdue = asking.For("Headline", query.Open().Where(_ => _.DueAt < now)).CountAsync();
+    var unassigned = asking.For("Headline", query.Open().Where(_ => _.AdjusterId == null)).CountAsync();
+    var reserve = asking.For("Headline", query.Open()).SumAsync(_ => _.Reserve);
+
+    var regions = asking.For("Regions", query.Workload()).ToListAsync();
+    var losses = asking.For("Kinds of loss", query.OpenByLoss(now)).ToListAsync();
+    var payments = asking.For("Payments", query.PaymentsByStatus()).ToListAsync();
+    var catastrophes = asking.For("Catastrophes", query.Catastrophes()).ToListAsync();
+    var exposures = asking.For("Catastrophes", query.OpenByRegionAndLoss()).ToListAsync();
+    var latest = asking.For("Latest", query.Latest()).ToListAsync();
+
+    await asking.SendAsync(cancel);
+
+    return new(
+        new(await open, await overdue, await unassigned, await reserve),
+        await regions,
+
+        // A grouped answer has no order the query can ask for, so the page's order is made here.
+        [.. (await losses).OrderByDescending(_ => _.Claims).ThenBy(_ => _.Loss)],
+        [.. (await payments).OrderBy(_ => _.Status)],
+        await catastrophes,
+        [.. (await exposures).OrderBy(_ => _.Region, StringComparer.Ordinal).ThenBy(_ => _.Loss)],
+        [.. (await latest).OrderByDescending(_ => _.At).ThenBy(_ => _.What).Take(Newest)]);
+}
+```
+<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L136-L173' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDashboard' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The parts are held in an `AsyncLocal` while the request is sent, and a handler under Scry's client reads them there as the request goes past. The same handler reads the queries back out of what was sent, so what the panel shows is what left, and it notes what the response said of itself:
+
+<!-- snippet: brindleLensTap -->
+<a id='snippet-brindleLensTap'></a>
+```cs
+protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, Cancel cancel)
+{
+    var path = request.RequestUri!.AbsolutePath;
+    if (!path.StartsWith(Routes.Query, StringComparison.Ordinal))
+    {
+        return await base.SendAsync(request, cancel);
+    }
+
+    // What each query is for was said by whoever built the request, in this process, and is
+    // not in the request: the server is sent exactly what it would be sent with the Lens off.
+    var queries = await Read(request, path, Purpose.Parts, cancel);
+    var at = clock.GetUtcNow();
+    var started = Stopwatch.GetTimestamp();
+    var tagged = request.Headers.IfNoneMatch.Count > 0;
+    try
+    {
+        var response = await base.SendAsync(request, cancel);
+        log.Add(
+            new(
+                log.NextId(),
+                at,
+                request.Method.Method,
+                path,
+                queries,
+                (int)response.StatusCode,
+                response.Content.Headers.ContentLength,
+                Stopwatch.GetElapsedTime(started),
+                response.Headers.TryGetValues("Brindle-Node", out var node) ? node.FirstOrDefault() : null,
+                tagged,
+                null));
+        return response;
+    }
+    catch (Exception exception) when (exception is not OperationCanceledException)
+    {
+        var took = Stopwatch.GetElapsedTime(started);
+        log.Add(new(log.NextId(), at, request.Method.Method, path, queries, null, null, took, null, tagged, exception.Message));
+        throw;
+    }
+}
+```
+<sup><a href='/showcase/Brindle.Web/Lens/LensLog.cs#L79-L119' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLensTap' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The handler is in the pipeline whether the Lens is on or off, and keeps the last sixty requests in memory. It adds no header and changes no byte: `LensInspectorTests.WhatAPartIsForIsNotSent` reads the dashboard's request as it leaves, and finds no header of the Lens's and none of the parts' names in its body.
+
+
+### What the server ran
+
+The SQL comes from the server, which is the only place that knows it. The API maps one more endpoint, which validates a query, applies the caller's row policies and masks exactly as for an answer, and returns the SQL in place of running it:
+
+<!-- snippet: brindleExplain -->
+<a id='snippet-brindleExplain'></a>
+```cs
+public static void MapBrindleLens(this WebApplication app)
+{
+    if (!app.Configuration.GetValue("Brindle:Lens:Explain", app.Environment.IsDevelopment()))
+    {
+        return;
+    }
+
+    app
+        .MapPost(
+            ExplainRoute,
+            async (HttpContext http, ScryProcessor processor) =>
+            {
+                QueryRequest? request;
+                try
+                {
+                    request = await JsonSerializer.DeserializeAsync<QueryRequest>(http.Request.Body, ScryJson.Options, http.RequestAborted);
+                }
+                catch (JsonException)
+                {
+                    request = null;
+                }
+
+                if (request is null)
+                {
+                    return Results.BadRequest(new Explained(null, "That is not a query."));
+                }
+
+                try
+                {
+                    // Validated, narrowed by this caller's row policies and masked as for an
+                    // answer, then read back as SQL in place of being run.
+                    return Results.Ok(new Explained(processor.ToQueryString(request, http.RequestServices), null));
+                }
+                catch (ScryValidationException refused)
+                {
+                    return Results.Ok(new Explained(null, refused.Message));
+                }
+                catch (ScryPermissionException)
+                {
+                    return Results.StatusCode(StatusCodes.Status403Forbidden);
+                }
+            })
+        .RequireAuthorization();
+}
+```
+<sup><a href='/showcase/Brindle.Api/LensEndpoints.cs#L19-L64' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleExplain' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Asked the same query, an adjuster and a supervisor are shown different SQL, since her region is in hers and no query of hers named it. The page test holds the whole panel for an adjuster, and its snapshot is that SQL:
+
+<!-- snippet: brindleInspectorTest -->
+<a id='snippet-brindleInspectorTest'></a>
+```cs
+[Test]
+public async Task APartOfThePageSaysWhatItAskedAndWhatTheServerRan()
+{
+    await using var context = await PageHost.SignedIn("priya", lens: true);
+    var page = await Dashboard(context);
+    var panel = context.Render<LensInspector>();
+
+    await page.Find("[data-lens-region='Regions'] [data-testid='lens-inspect']").ClickAsync(new());
+
+    // Ten queries went in the page's one request, and the panel picks out the one that filled
+    // this part: each said what it was for as it was put in the batch.
+    await Assert.That(panel.Find("[data-testid='lens-travel']").TextContent.Trim())
+        .IsEqualTo("One request carried 10 queries. 1 was for this part.");
+
+    // The LINQ is written back from the bytes that were sent, not kept from the source.
+    await Assert.That(panel.Find("[data-testid='lens-linq']").TextContent).IsEqualTo(
+        """
+        Query.RegionWorkload
+        .OrderBy(_ => _.Region)
+        .ToListAsync()
+        """);
+
+    await panel.Find("[data-testid='lens-explain']").ClickAsync(new());
+    await panel.WaitForStateAsync(() => panel.FindAll("[data-testid='lens-sql']").Count == 1, TimeSpan.FromSeconds(20));
+
+    // The query named no region. The SQL does: Priya's, put there by the row policy.
+    await Verify(panel.Find("[data-testid='lens-sql']").TextContent);
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Pages/LensInspectorTests.cs#L11-L40' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleInspectorTest' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+A query that folds to one value has no SQL the server can show without running it, and the panel gives the server's reason.
+
+This is a demonstration's endpoint. SQL names tables and columns and shows the shape of every policy, which no answer does. It is mapped in Development, and anywhere else only where `Brindle:Lens:Explain` is set, which the AppHost and the integration topology do. Without it the address is not there, and the panel says that a production server has no such endpoint:
+
+<!-- snippet: brindleExplainOff -->
+<a id='snippet-brindleExplainOff'></a>
+```cs
+[Test]
+public async Task AServerNotToldToExplainHasNoSuchAddress()
+{
+    await using var app = await BrindleApp.Start("ExplainOff", _ => _["Brindle:Lens:Explain"] = "false");
+    var desk = await app.As("marcus");
+    var request = desk.Query.Workload().ToScryRequest();
+
+    using var response = await desk.Http.PostAsync(Routes.Explain, JsonContent.Create(request, options: ScryJson.Options));
+    var explained = await new LensClient(desk.Http).Explain(request);
+
+    // Not refused: absent. The Lens says so in place of the SQL, and everything else it shows
+    // is the browser's own and needs nothing of the server.
+    await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
+    await Assert.That(explained.Sql).IsNull();
+    await Assert.That(explained.Refused).Contains("does not say what it runs");
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Api/ExplainTests.cs#L58-L75' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleExplainOff' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+
+## Everything asked
+
+Beside the toggle, while the Lens is on, is Asked. It lists every request to the query endpoint since the app opened, newest first, each with what it carried and the parts of a page it was for:
+
+<img src="../Brindle.IntegrationTests/Browser/ScreenshotTests.DashboardAsked.verified.png" border="1" alt="The dashboard with the Lens's list of everything asked: a batch of ten queries for the dashboard's six parts, a batch of two for the workboard's claims, a single query sent as an address for the reference data, and the request for what the caller may do">
+
+Opening the workboard and then the dashboard is four requests: what the caller may do, the reference data as an address the browser can keep, the board and its count as one batch, and the dashboard's ten queries as another. A `304` is listed as one, with nothing changed.
+
+In a browser, through the gateway:
+
+<!-- snippet: brindleInspectorJourney -->
+<a id='snippet-brindleInspectorJourney'></a>
+```cs
+[Test]
+public async Task APartOfThePageSaysWhatItAskedAndWhatTheServerRan()
+{
+    var page = await SignedIn("priya", "dashboard?lens=1");
+    await DashboardLoaded(page);
+
+    await page.Locator("[data-lens-region='Regions'] [data-testid='lens-inspect']").ClickAsync();
+
+    // Read back out of the request the browser sent, by code running in the browser.
+    await Assertions.Expect(page.Locator("[data-testid='lens-travel']"))
+        .ToHaveTextAsync("One request carried 10 queries. 1 was for this part.");
+    await Assertions.Expect(page.Locator("[data-testid='lens-linq']")).ToContainTextAsync("Query.RegionWorkload");
+
+    // Asked of the server, through the gateway, as the person signed in.
+    await page.Locator("[data-testid='lens-explain']").ClickAsync();
+    var sql = page.Locator("[data-testid='lens-sql']");
+    await Assertions.Expect(sql).ToContainTextAsync("FROM [RegionWorkload]", timeout: slow);
+
+    // Her query named no region. Her row policy did.
+    await Assertions.Expect(sql).ToContainTextAsync("N'North'");
+}
+```
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/StaffAppTests.cs#L104-L126' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleInspectorJourney' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 
 ## Off means absent
@@ -89,6 +396,14 @@ The component is short enough to read whole:
                     <span class="lens-chip" data-lens-feature="@feature.Key" title="@feature.Summary">@feature.Name</span>
                 }
             </span>
+            <button type="button"
+                    class="lens-inspect"
+                    data-testid="lens-inspect"
+                    aria-pressed="@(Lens.Inspecting?.Part == Name ? "true" : "false")"
+                    title="What this part of the page asked the server, and what the server did"
+                    @onclick="() => Lens.Inspect(Name, Features)">
+                Inspect
+            </button>
         </header>
         @ChildContent
     </section>
@@ -119,7 +434,7 @@ else
 
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Lens/LensRegion.razor#L1-L48' title='Snippet source file'>snippet source</a> | <a href='#snippet-Lens/LensRegion.razor' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Lens/LensRegion.razor#L1-L56' title='Snippet source file'>snippet source</a> | <a href='#snippet-Lens/LensRegion.razor' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -177,3 +492,15 @@ A region is tagged with entries from that list and nowhere else, so the chips on
 | `DashboardPageTests.WithTheLensOnEveryPartOfThePageSaysWhatIsBehindIt` | Each of the dashboard's six regions and its features, as a snapshot |
 | `StaffAppTests.TheLensIsOffUntilAskedForAndThenRemembered` | In a browser: off at first, on after a click, still on after a reload |
 | `StaffAppTests.ALinkCanTurnTheLensOn` | `?lens=1` |
+| `LensInspectorTests.APartOfThePageSaysWhatItAskedAndWhatTheServerRan` | The panel for one region: how its query travelled, its LINQ, and its SQL as a snapshot |
+| `LensInspectorTests.APartFilledBySeveralQueriesShowsEachOfThem` | Four queries for one part, three with LINQ and one that says why it has none |
+| `LensInspectorTests.AQueryThatFoldsToOneValueSaysWhyThereIsNoSqlToShow` | The server's refusal is shown in its own words |
+| `LensInspectorTests.EverythingAskedIsListedNewestFirstWithThePartsItWasFor` | The list of requests, and the parts each was for |
+| `LensInspectorTests.WithTheLensOffThereIsNoPanelAndNothingToOpenOne` | Off is still absent |
+| `LensInspectorTests.WhatAPartIsForIsNotSent` | The request is the one sent with no Lens at all |
+| `ExplainTests.TheSqlIsTheCallersOwn` | Two callers, one query, different SQL |
+| `ExplainTests.AQueryTheCallerWouldBeRefusedIsNotExplained` | A query refused as a query is refused as a question about one |
+| `ExplainTests.NobodySignedInIsToldNothing` | The endpoint needs a caller |
+| `ExplainTests.AServerNotToldToExplainHasNoSuchAddress` | Off, the endpoint is a 404 |
+| `StaffAppTests.APartOfThePageSaysWhatItAskedAndWhatTheServerRan` | In a browser, through the gateway |
+| `StaffAppTests.EverythingTheAppAskedIsListedWithThePartsItWasFor` | In a browser: the list, and closing the panel |

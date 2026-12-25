@@ -140,22 +140,24 @@ public static class DashboardQueries
         DateTimeOffset now,
         Cancel cancel = default)
     {
-        var batch = client.Batch();
+        // One batch. Each query says which part of the page it is for, which the Lens reads and
+        // the server never sees.
+        var asking = new Asking(client);
 
         // Four numbers. Each is a query that ends in an aggregate, so each comes back as one value.
-        var open = query.Open().InBatch(batch).CountAsync();
-        var overdue = query.Open().Where(_ => _.DueAt < now).InBatch(batch).CountAsync();
-        var unassigned = query.Open().Where(_ => _.AdjusterId == null).InBatch(batch).CountAsync();
-        var reserve = query.Open().InBatch(batch).SumAsync(_ => _.Reserve);
+        var open = asking.For("Headline", query.Open()).CountAsync();
+        var overdue = asking.For("Headline", query.Open().Where(_ => _.DueAt < now)).CountAsync();
+        var unassigned = asking.For("Headline", query.Open().Where(_ => _.AdjusterId == null)).CountAsync();
+        var reserve = asking.For("Headline", query.Open()).SumAsync(_ => _.Reserve);
 
-        var regions = query.Workload().InBatch(batch).ToListAsync();
-        var losses = query.OpenByLoss(now).InBatch(batch).ToListAsync();
-        var payments = query.PaymentsByStatus().InBatch(batch).ToListAsync();
-        var catastrophes = query.Catastrophes().InBatch(batch).ToListAsync();
-        var exposures = query.OpenByRegionAndLoss().InBatch(batch).ToListAsync();
-        var latest = query.Latest().InBatch(batch).ToListAsync();
+        var regions = asking.For("Regions", query.Workload()).ToListAsync();
+        var losses = asking.For("Kinds of loss", query.OpenByLoss(now)).ToListAsync();
+        var payments = asking.For("Payments", query.PaymentsByStatus()).ToListAsync();
+        var catastrophes = asking.For("Catastrophes", query.Catastrophes()).ToListAsync();
+        var exposures = asking.For("Catastrophes", query.OpenByRegionAndLoss()).ToListAsync();
+        var latest = asking.For("Latest", query.Latest()).ToListAsync();
 
-        await batch.SendAsync(cancel);
+        await asking.SendAsync(cancel);
 
         return new(
             new(await open, await overdue, await unassigned, await reserve),

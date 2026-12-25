@@ -127,18 +127,58 @@ public class ScreenshotTests :
         await Verify(await Capture(page, whole: true), "png");
     }
 
+    [Test]
+    public async Task DashboardInspected()
+    {
+        // One part of the page, asked what is behind it: the LINQ, and the SQL it became for her.
+        var page = await SignedIn("priya", "dashboard?lens=1");
+        await DashboardLoaded(page);
+        await page.Locator("[data-lens-region='Regions'] [data-testid='lens-inspect']").ClickAsync();
+        await page.Locator("[data-testid='lens-explain']").ClickAsync();
+        await page.Locator("[data-testid='lens-sql']").WaitForAsync(timeout: slow);
+        await Settled(page);
+
+        await Verify(await Capture(page, whole: true, wider: panel), "png");
+    }
+
+    [Test]
+    public async Task DashboardAsked()
+    {
+        // Everything the app has asked since it opened, newest first.
+        var page = await SignedIn("priya", "?lens=1");
+        await page.Locator("[data-testid='nav-dashboard']").ClickAsync();
+        await DashboardLoaded(page);
+        await page.Locator("[data-testid='lens-timeline']").ClickAsync();
+        await page.Locator("[data-testid='lens-exchanges']").WaitForAsync();
+        await Settled(page);
+
+        await Verify(await Capture(page, whole: true, wider: panel), "png");
+    }
+
+    // The panel's own width, so that the page beside it is as wide as it is in every other picture.
+    const int panel = 440;
+
+    // Which node answered and how long it took are true of one run only, so a picture is given
+    // the same words for them every time.
+    static Task Settled(IPage page) =>
+        page.EvaluateAsync(
+            "() => document.querySelectorAll('.lens-took').forEach(_ => _.textContent = ' \u00b7 answered by api-1 \u00b7 12 ms')");
+
     /// <param name="whole">
     /// The page from top to bottom, for one whose point is how much is on it, and not only what a
     /// screen shows of it.
     /// </param>
-    static async Task<byte[]> Capture(IPage page, bool whole = false)
+    /// <param name="wider">How much wider than the usual screen, for a page with the Lens's panel beside it.</param>
+    static async Task<byte[]> Capture(IPage page, bool whole = false, int? wider = null)
     {
         if (whole)
         {
             // A taller screen, and not Playwright's full-page capture: the rail is as tall as the
             // screen, and would stop partway down a picture that is taller than one.
+            var width = Desktop.Width + (wider ?? 0);
+            await page.SetViewportSizeAsync(width, Desktop.Height);
             var height = await page.EvaluateAsync<int>("() => document.documentElement.scrollHeight");
-            await page.SetViewportSizeAsync(Desktop.Width, height);
+            await page.SetViewportSizeAsync(width, height);
         }
 
         // Nothing moving, and no caret: a capture taken mid-transition is a different picture each time.

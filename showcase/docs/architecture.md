@@ -168,9 +168,13 @@ public static void Map(WebApplication app)
     // Nobody reads anything without signing in. The row policies would answer an anonymous caller
     // with no rows anyway; this answers them 401, which a client can act on.
     app.MapScry(QueryRoute).RequireAuthorization();
+
+    // What a query would run, for the Lens. A demonstration's endpoint, mapped only where
+    // the host's configuration asks for it.
+    app.MapBrindleLens();
 }
 ```
-<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L15-L36' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApiHost' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L15-L40' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApiHost' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It is a class and not a `Program.cs` so that [the tests](scenario-tests.md) host the same startup on a test server, with nothing about it restated.

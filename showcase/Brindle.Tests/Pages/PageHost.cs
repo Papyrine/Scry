@@ -12,7 +12,13 @@ static class PageHost
     public static async Task<BunitContext> SignedIn(string login, bool lens = false, BrindleApp? app = null)
     {
         app ??= await SharedApp.Instance;
-        var desk = await app.As(login);
+
+        // The moment the seed was written at, so that every promise reads as it did then.
+        var clock = new FixedClock(Seed.ReferenceTime);
+
+        // As the app has it: the Lens's tap over the client, noting what goes past.
+        var log = new LensLog();
+        var desk = await app.As(login, above: new LensTap(log, clock));
 
         var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;
@@ -29,9 +35,9 @@ static class PageHost
         services.AddSingleton<SessionState>();
         services.AddSingleton<BoardState>();
         services.AddSingleton<LensState>();
-
-        // The moment the seed was written at, so that every promise reads as it did then.
-        services.AddSingleton<TimeProvider>(new FixedClock(Seed.ReferenceTime));
+        services.AddSingleton(log);
+        services.AddSingleton(new LensClient(desk.Http));
+        services.AddSingleton<TimeProvider>(clock);
 
         await context.Services.GetRequiredService<SessionState>().Load();
         await context.Services.GetRequiredService<LensState>().Load();

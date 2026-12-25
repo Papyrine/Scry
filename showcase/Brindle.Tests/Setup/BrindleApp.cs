@@ -28,7 +28,7 @@ public sealed class BrindleApp :
     /// holds takes its database away from under it.
     /// </param>
     // begin-snippet: brindleTestServer
-    public static async Task<BrindleApp> Start(string name)
+    public static async Task<BrindleApp> Start(string name, Action<Microsoft.Extensions.Configuration.ConfigurationManager>? configure = null)
     {
         var database = await TestDatabase.Build(name);
 
@@ -42,6 +42,7 @@ public sealed class BrindleApp :
         var log = new CapturedLog();
         builder.Logging.AddProvider(log);
         builder.Configuration[$"ConnectionStrings:{BrindleDatabase.ConnectionName}"] = database.ConnectionString;
+        configure?.Invoke(builder.Configuration);
         ApiHost.Configure(builder);
 
         var app = builder.Build();
@@ -65,7 +66,8 @@ public sealed class BrindleApp :
     /// Answers to keep, for a caller who behaves as a browser does: sends the tag of an answer it
     /// holds, and is told where nothing changed. Without one every query is answered in full.
     /// </param>
-    public async Task<Desk> As(string login, AnswerCache? cache = null)
+    /// <param name="above">A handler to put over everything else, as the app puts the Lens's.</param>
+    public async Task<Desk> As(string login, AnswerCache? cache = null, DelegatingHandler? above = null)
     {
         // The recorder is below the cache, so it lists what went to the server and what came back.
         var traffic = new Traffic(new CookieJar(app.GetTestServer().CreateHandler()));
@@ -76,6 +78,12 @@ public sealed class BrindleApp :
             {
                 InnerHandler = traffic
             };
+        }
+
+        if (above is not null)
+        {
+            above.InnerHandler = top;
+            top = above;
         }
 
         var http = new HttpClient(top)

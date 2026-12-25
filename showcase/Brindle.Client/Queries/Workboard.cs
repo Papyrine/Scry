@@ -169,24 +169,29 @@ public static class WorkboardQueries
         int size = PageSize,
         Cancel cancel = default)
     {
-        var batch = client.Batch();
-        var page = query.Board(filter).InBatch(batch).ToPageAsync(size);
-        var total = query.Matching(filter).InBatch(batch).CountAsync();
-        await batch.SendAsync(cancel);
+        var asking = new Asking(client);
+        var page = asking.For("Claims", query.Board(filter)).ToPageAsync(size);
+        var total = asking.For("Claims", query.Matching(filter)).CountAsync();
+        await asking.SendAsync(cancel);
         return new(await page, await total);
     }
     // end-snippet
 
     /// <summary>The page after the one a cursor came with.</summary>
     // begin-snippet: brindleBoardMore
-    public static Task<ScryPage<WorkboardRow>> MoreOfBoard(
+    public static async Task<ScryPage<WorkboardRow>> MoreOfBoard(
         this ScryQuery query,
         BoardFilter filter,
         string cursor,
         int size = PageSize,
-        Cancel cancel = default) =>
-        query
-            .Board(filter)
-            .ToPageAsync(size, cursor, cancel);
+        Cancel cancel = default)
+    {
+        using (Purpose.Of("Claims"))
+        {
+            return await query
+                .Board(filter)
+                .ToPageAsync(size, cursor, cancel);
+        }
+    }
     // end-snippet
 }

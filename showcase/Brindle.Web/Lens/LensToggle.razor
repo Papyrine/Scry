@@ -1,3 +1,4 @@
+@implements IDisposable
 @inject LensState Lens
 
 <button type="button"
@@ -9,3 +10,25 @@
     <span>Lens</span>
     <span class="lens-toggle-state">@(Lens.On ? "On" : "Off")</span>
 </button>
+@if (Lens.On)
+{
+    <button type="button"
+            class="lens-timeline @(Lens.Timeline ? "is-on" : null)"
+            data-testid="lens-timeline"
+            aria-pressed="@(Lens.Timeline ? "true" : "false")"
+            title="Every request the app has made, newest first"
+            @onclick="Lens.ShowTimeline">
+        <Iconify Value="Lucide.ListOrdered" Width="16" Height="16" />
+        <span>Asked</span>
+    </button>
+}
+
+@code {
+
+    protected override void OnInitialized() =>
+        Lens.Changed += StateHasChanged;
+
+    public void Dispose() =>
+        Lens.Changed -= StateHasChanged;
+
+}

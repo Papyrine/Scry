@@ -87,7 +87,7 @@ The instance is named for the context and the test project, `ClaimsContext_Brind
 <!-- snippet: brindleTestServer -->
 <a id='snippet-brindleTestServer'></a>
 ```cs
-public static async Task<BrindleApp> Start(string name)
+public static async Task<BrindleApp> Start(string name, Action<Microsoft.Extensions.Configuration.ConfigurationManager>? configure = null)
 {
     var database = await TestDatabase.Build(name);
 
@@ -101,6 +101,7 @@ public static async Task<BrindleApp> Start(string name)
     var log = new CapturedLog();
     builder.Logging.AddProvider(log);
     builder.Configuration[$"ConnectionStrings:{BrindleDatabase.ConnectionName}"] = database.ConnectionString;
+    configure?.Invoke(builder.Configuration);
     ApiHost.Configure(builder);
 
     var app = builder.Build();
@@ -109,7 +110,7 @@ public static async Task<BrindleApp> Start(string name)
     return new(app, database, log);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Setup/BrindleApp.cs#L30-L52' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTestServer' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Setup/BrindleApp.cs#L30-L53' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTestServer' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `SharedApp.Instance` is one such server for every test that only reads. A test that writes starts a server of its own, under a name of its own.

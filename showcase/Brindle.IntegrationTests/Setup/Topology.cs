@@ -58,6 +58,7 @@ public sealed class Topology :
                 [$"ConnectionStrings:{BrindleDatabase.ConnectionName}"] = database.ConnectionString,
                 ["Brindle:Node"] = name,
                 ["Brindle:CursorKey"] = cursorKey,
+                ["Brindle:Lens:Explain"] = "true",
                 ["Logging:LogLevel:Default"] = "Warning"
             });
     // end-snippet

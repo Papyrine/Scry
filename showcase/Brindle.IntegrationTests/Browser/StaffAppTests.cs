@@ -101,4 +101,45 @@ public class StaffAppTests :
 
         await Assertions.Expect(page.Locator("[data-lens-region]")).ToHaveCountAsync(1);
     }
+    // begin-snippet: brindleInspectorJourney
+    [Test]
+    public async Task APartOfThePageSaysWhatItAskedAndWhatTheServerRan()
+    {
+        var page = await SignedIn("priya", "dashboard?lens=1");
+        await DashboardLoaded(page);
+
+        await page.Locator("[data-lens-region='Regions'] [data-testid='lens-inspect']").ClickAsync();
+
+        // Read back out of the request the browser sent, by code running in the browser.
+        await Assertions.Expect(page.Locator("[data-testid='lens-travel']"))
+            .ToHaveTextAsync("One request carried 10 queries. 1 was for this part.");
+        await Assertions.Expect(page.Locator("[data-testid='lens-linq']")).ToContainTextAsync("Query.RegionWorkload");
+
+        // Asked of the server, through the gateway, as the person signed in.
+        await page.Locator("[data-testid='lens-explain']").ClickAsync();
+        var sql = page.Locator("[data-testid='lens-sql']");
+        await Assertions.Expect(sql).ToContainTextAsync("FROM [RegionWorkload]", timeout: slow);
+
+        // Her query named no region. Her row policy did.
+        await Assertions.Expect(sql).ToContainTextAsync("N'North'");
+    }
+    // end-snippet
+
+    [Test]
+    public async Task EverythingTheAppAskedIsListedWithThePartsItWasFor()
+    {
+        var page = await SignedIn("priya", "?lens=1");
+        await page.Locator("[data-testid='nav-dashboard']").ClickAsync();
+        await DashboardLoaded(page);
+
+        await page.Locator("[data-testid='lens-timeline']").ClickAsync();
+
+        var newest = page.Locator("[data-testid='lens-exchanges'] .lens-exchange").First;
+        await Assertions.Expect(newest.Locator("code")).ToHaveTextAsync($"POST {Routes.Query}/batch");
+        await Assertions.Expect(newest.Locator(".lens-chip-part")).ToHaveTextAsync(
+            ["Headline", "Regions", "Kinds of loss", "Payments", "Catastrophes", "Latest"]);
+
+        await page.Locator("[data-testid='lens-close']").ClickAsync();
+        await Assertions.Expect(page.Locator("[data-testid='lens-panel']")).ToHaveCountAsync(0);
+    }
 }
