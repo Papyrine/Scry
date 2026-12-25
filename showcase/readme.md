@@ -89,6 +89,6 @@ Signing in is a choice of who to be: eight seeded people, no passwords. It is a 
 
 ## How far it has got
 
-Brindle is being built in stages, and this is the first: the foundations. In place are the model and its migrations, the seed, sign-in by persona, row policies over every source, the workboard, two API nodes behind a gateway, the Lens's badges, and the first three scenarios with their tests.
+Brindle is being built in stages, and this is the first: the foundations. In place are the model and its migrations, the seed, sign-in by persona, row policies over every source, masks over the members only some callers read, the workboard, two API nodes behind a gateway, the Lens's badges, and the first three scenarios with their tests.
 
-Not built yet, in the order planned: the rest of the reading pages and the Lens's inspector; masked members; commands, with slow work carried by Wolverine to a worker; live queries; the disclosure audit and its explorer; the policyholder portal in TypeScript and an operations CLI; the contract migration scenarios; benchmarks; and the Azure deployment. [Security](docs/security.md#not-in-place-yet) lists what that leaves open today.
+Not built yet, in the order planned: the rest of the reading pages and the Lens's inspector; commands, with slow work carried by Wolverine to a worker; live queries; the disclosure audit and its explorer; the policyholder portal in TypeScript and an operations CLI; the contract migration scenarios; benchmarks; and the Azure deployment. [Security](docs/security.md#not-in-place-yet) lists what that leaves open today.

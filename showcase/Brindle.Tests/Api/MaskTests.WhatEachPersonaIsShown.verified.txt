@@ -1,0 +1,90 @@
+﻿[
+  {
+    Login: priya,
+    Title: Claims adjuster, North,
+    Reserve: 6 of 6 claims,
+    FraudScore: 0 of 6 claims,
+    DateOfBirth: 3 of 3 customers,
+    BankAccount: 0 of 3 customers,
+    NationalId: 0 of 3 customers,
+    AuthorityLimit: 12 of 12 staff,
+    StaffLogin: 12 of 12 staff
+  },
+  {
+    Login: marcus,
+    Title: Supervisor,
+    Reserve: 31 of 31 claims,
+    FraudScore: 31 of 31 claims,
+    DateOfBirth: 16 of 16 customers,
+    BankAccount: 0 of 16 customers,
+    NationalId: 0 of 16 customers,
+    AuthorityLimit: 12 of 12 staff,
+    StaffLogin: 12 of 12 staff
+  },
+  {
+    Login: dana,
+    Title: Fraud analyst,
+    Reserve: 31 of 31 claims,
+    FraudScore: 31 of 31 claims,
+    DateOfBirth: 16 of 16 customers,
+    BankAccount: 0 of 16 customers,
+    NationalId: 16 of 16 customers,
+    AuthorityLimit: 12 of 12 staff,
+    StaffLogin: 12 of 12 staff
+  },
+  {
+    Login: felix,
+    Title: Finance,
+    Reserve: 31 of 31 claims,
+    FraudScore: 0 of 31 claims,
+    DateOfBirth: 16 of 16 customers,
+    BankAccount: 16 of 16 customers,
+    NationalId: 0 of 16 customers,
+    AuthorityLimit: 12 of 12 staff,
+    StaffLogin: 12 of 12 staff
+  },
+  {
+    Login: olive,
+    Title: Privacy officer,
+    Reserve: 31 of 31 claims,
+    FraudScore: 0 of 31 claims,
+    DateOfBirth: 16 of 16 customers,
+    BankAccount: 0 of 16 customers,
+    NationalId: 16 of 16 customers,
+    AuthorityLimit: 12 of 12 staff,
+    StaffLogin: 12 of 12 staff
+  },
+  {
+    Login: sam,
+    Title: Operations,
+    Reserve: 31 of 31 claims,
+    FraudScore: 0 of 31 claims,
+    DateOfBirth: 16 of 16 customers,
+    BankAccount: 0 of 16 customers,
+    NationalId: 0 of 16 customers,
+    AuthorityLimit: 12 of 12 staff,
+    StaffLogin: 12 of 12 staff
+  },
+  {
+    Login: tomas,
+    Title: Reyes Roofing,
+    Reserve: 0 of 1 claims,
+    FraudScore: 0 of 1 claims,
+    DateOfBirth: 0 of 1 customers,
+    BankAccount: 0 of 1 customers,
+    NationalId: 0 of 1 customers,
+    AuthorityLimit: 0 of 1 staff,
+    StaffLogin: 0 of 1 staff
+  },
+  {
+    Login: harriet,
+    Title: Policyholder,
+    Reserve: 0 of 3 claims,
+    FraudScore: 0 of 3 claims,
+    DateOfBirth: 1 of 1 customers,
+    BankAccount: 1 of 1 customers,
+    NationalId: 1 of 1 customers,
+    AuthorityLimit: 0 of 2 staff,
+    StaffLogin: 0 of 2 staff
+  }
+]

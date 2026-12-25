@@ -173,6 +173,132 @@ Three things follow from how Scry applies a policy, and each has a test in `Host
 - **A path is as readable as its least readable step.** A repair firm may read the customer whose job it has, and may not read their policy. The workboard names a customer by way of the policy, so for a firm that name is null, and the page says "Not shown".
 
 
+## Which values
+
+A row policy decides the rows. A mask decides, on a row the caller may read, whether they read one member of it. Where they may not, the member reads as null, wherever the query reads it: returned, filtered on, ordered by or added up.
+
+The model marks the member. That is the model's to say, since a client is generated with room for the null: a masked `decimal` is a `decimal?` in every client.
+
+<!-- snippet: brindleMaskedMembers -->
+<a id='snippet-brindleMaskedMembers'></a>
+```cs
+/// <summary>
+/// What Brindle has set aside to pay it. The desk's own figure: a customer who could read it would
+/// know what Brindle expects to settle for.
+/// </summary>
+[Masked]
+public decimal Reserve { get; set; }
+
+/// <summary>
+/// 0 to 100, from the screening run. High is suspicious. Read by the people who investigate, and
+/// kept from the adjuster as well as the customer: a score that is known changes how a claim is handled.
+/// </summary>
+[Masked]
+public int FraudScore { get; set; }
+```
+<sup><a href='/showcase/Brindle.Model/Entities/Claim.cs#L56-L70' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMaskedMembers' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The host says who reads it. Every mask derives from one base, which hands it the caller as the row policies' base does:
+
+<!-- snippet: brindleCallerMask -->
+<a id='snippet-brindleCallerMask'></a>
+```cs
+abstract class CallerMask<T> :
+    IMaskPolicy<T>
+{
+    public Expression<Func<T, bool>> Visible(ScryPolicyContext context) =>
+        Visible(context.Services.GetRequiredService<CurrentCaller>().Value);
+
+    /// <summary>The rows the member is shown on, for that caller. An expression, so it runs in the database.</summary>
+    protected abstract Expression<Func<T, bool>> Visible(Caller caller);
+
+    protected static Expression<Func<T, bool>> Everywhere { get; } = _ => true;
+
+    protected static Expression<Func<T, bool>> Nowhere { get; } = _ => false;
+}
+```
+<sup><a href='/showcase/Brindle.Server/Masks/CallerMask.cs#L11-L25' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCallerMask' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+A mask is an expression over the row, as a row policy is, so it can show a member on some rows and not on others. A customer's own details are shown to the customer on their own row, and to the part of the staff whose work needs them:
+
+<!-- snippet: brindlePolicyholderMask -->
+<a id='snippet-brindlePolicyholderMask'></a>
+```cs
+abstract class PolicyholderMask :
+    CallerMask<Policyholder>
+{
+    protected sealed override Expression<Func<Policyholder, bool>> Visible(Caller caller)
+    {
+        if (caller.Kind == CallerKind.Policyholder)
+        {
+            // Their own row and no other. The row policy already keeps a customer to that row; saying
+            // it again here means the value does not depend on the policy staying as it is.
+            var holder = caller.Id;
+            return _ => _.Id == holder;
+        }
+
+        return caller.IsStaff && ToStaff(caller) ? Everywhere : Nowhere;
+    }
+
+    /// <summary>Whether that member of staff reads it.</summary>
+    protected abstract bool ToStaff(Caller caller);
+}
+
+/// <summary>Where settlements are paid: finance, who pay into it.</summary>
+sealed class BankDetailsMask :
+    PolicyholderMask
+{
+    protected override bool ToStaff(Caller caller) =>
+        caller.Is(StaffRole.Finance);
+}
+```
+<sup><a href='/showcase/Brindle.Server/Masks/PeopleMasks.cs#L6-L34' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePolicyholderMask' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+| Member | Read by |
+| --- | --- |
+| `Claim.Reserve` | Staff |
+| `Claim.FraudScore` | A supervisor and the fraud team. Not the adjuster working the claim |
+| `Policyholder.DateOfBirth` | Staff, and the customer on their own row |
+| `Policyholder.BankAccount` | Finance, and the customer on their own row |
+| `Policyholder.NationalId` | The fraud team and the privacy officer, and the customer on their own row |
+| `StaffMember.Login`, `StaffMember.AuthorityLimit` | Staff |
+
+A marked member with no policy is refused at startup, so none is shown or hidden by default. `MaskTests.WhatEachPersonaIsShown` asks as each of the eight people and records how many of the rows they read show each member, so a change to who reads what is a reviewed change to that file.
+
+`Policyholder.Login` and `Supplier.Login` are not masked. No query has a use for them, so the model hides them from every caller, with `[QueryIgnore]`.
+
+Hiding a value in the answer alone would leave it readable one question at a time, which is why the null is read everywhere:
+
+<!-- snippet: brindleMaskedFilter -->
+<a id='snippet-brindleMaskedFilter'></a>
+```cs
+[Test]
+public async Task AHiddenValueCannotBeFoundByFilteringOnIt()
+{
+    // A repair firm may read the customer whose job it has, and not their bank account. Hiding
+    // only the value it is sent would leave the account readable a character at a time: a filter
+    // on it, asked once per guess. The filter reads the null too.
+    var app = await SharedApp.Instance;
+    var firm = await app.As("tomas");
+    var finance = await app.As("felix");
+
+    var guessed = await firm.Query.Policyholder.CountAsync(_ => _.BankAccount!.StartsWith("GB"));
+    var read = await finance.Query.Policyholder.CountAsync(_ => _.BankAccount!.StartsWith("GB"));
+
+    await Assert.That(await firm.Query.Policyholder.CountAsync()).IsEqualTo(1);
+    await Assert.That(guessed).IsEqualTo(0);
+    await Assert.That(read).IsGreaterThan(0);
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Api/MaskTests.cs#L52-L70' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMaskedFilter' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The same holds for an ordering and for a sum, and `MaskTests` asks for each. The sum found a fault in Scry itself: a `Sum` over a member hidden from the caller on every row was answered 500 by SQL Server, which will not add up a `NULL` that has no type. It is fixed in the library, with tests there for every aggregate and every function over a hidden value.
+
+
 ## What a hostile client is refused
 
 `HostileClientTests` is a hostile client. Each test asks for something its caller must not have, by the most direct route, and passes only when the server says no. `SessionTests` does the same for a caller who has not signed in.
@@ -186,17 +312,88 @@ Three things follow from how Scry applies a policy, and each has a test in `Host
 | The desk's notes, as a repair firm, directly and through a claim | No rows |
 | Notes carrying legal advice, as an adjuster | No rows |
 | A customer's name through a policy the caller may not read | Null |
+| A member masked from the caller, by filtering, ordering or adding it up | The null it reads as. See [Which values](#which-values) |
+| A query that is allowed and fails in the database | 500, with nothing of the database in it |
 
 Cached answers are scoped to the caller, `CacheScope`, so an answer for one person is never handed to the next to sign in.
+
+### A failure
+
+A client can make a query fail whenever it likes: every part of a division by zero is allowed. So what a failure says matters. The message is SQL Server's and may name a table or a column, and the client is told none of it.
+
+Scry keeps no log of its own. It hands the real message to the host's auditors, and with none registered a failure is a 500 nobody can explain. Every Brindle host registers this one:
+
+<!-- snippet: brindleFailureLog -->
+<a id='snippet-brindleFailureLog'></a>
+```cs
+sealed partial class FailureLog(ILogger<FailureLog> log) :
+    IScryAuditor
+{
+    public void Record(ScryAuditEntry entry)
+    {
+        if (entry.Outcome != ScryQueryOutcome.Failed)
+        {
+            return;
+        }
+
+        var asked = entry switch
+        {
+            {Command: { } command} => $"command {command.Command}",
+            {Attachment: { } attachment} => $"attachment {attachment.Root}.{attachment.Member}",
+            {Request: { } request} => $"query on {request.Root}",
+            _ => "batch"
+        };
+        Failed(log, asked, entry.Duration.TotalMilliseconds, entry.Error);
+    }
+
+    [LoggerMessage(LogLevel.Error, "Scry {Asked} failed after {Milliseconds:0} ms: {Error}")]
+    static partial void Failed(ILogger log, string asked, double milliseconds, string? error);
+}
+```
+<sup><a href='/showcase/Brindle.Server/FailureLog.cs#L10-L34' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleFailureLog' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+`FailureTests` asks for a division by zero, and reads both what the client was told and what the host logged:
+
+<!-- snippet: brindleFailureTest -->
+<a id='snippet-brindleFailureTest'></a>
+```cs
+[Test]
+public async Task AFailureTellsTheClientNothingAndTheLogWhatItWas()
+{
+    var app = await SharedApp.Instance;
+    var desk = await app.As("marcus");
+    var zero = 0m;
+
+    // Every part of this is allowed: the member, the operator and the constant. It fails where
+    // SQL Server divides.
+    var refused = await Assert.ThrowsAsync<ScryRequestException>(
+        () => desk.Query
+            .Claim
+            .OrderBy(_ => _.Id)
+            .Select(_ => new Ratio(_.ClaimedAmount / zero))
+            .Take(1)
+            .ToListAsync());
+
+    await Assert.That(refused!.StatusCode).IsEqualTo(HttpStatusCode.InternalServerError);
+    await Assert.That(refused.Body).DoesNotContain("zero");
+
+    var logged = app.Log.Lines.Where(_ => _.Text.Contains("query on Claim")).ToList();
+    await Assert.That(logged).HasSingleItem();
+    await Assert.That(logged[0].Level).IsEqualTo(LogLevel.Error);
+    await Assert.That(logged[0].Text).Contains("Divide by zero");
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Api/FailureTests.cs#L12-L38' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleFailureTest' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 
 ## Not in place yet
 
 Brindle is part-built, and these are the gaps that matter to this page. Each is planned, and none is hidden by the app.
 
-- **No member is masked.** A caller who may read a row may read every allow-listed member of it. A customer can read the fraud score and the reserve on their own claim, and a repair firm can read the bank account, date of birth and national identifier of a customer whose job it has. Scry's `[Masked]` is how those are hidden per caller and per row, and it is the next thing to be built.
 - **The signing keys are unencrypted at rest**, as [above](#signing-keys).
 - **No transport security is configured.** Every scenario runs on plain HTTP on one machine, and the cookie is marked secure only when the request was. Behind TLS the cookie's policy becomes `Always`, and a host behind a proxy needs forwarded headers.
 - **No Content-Security-Policy** is sent with the staff app.
 - **Scry's other limits are at their defaults.** Only `MaxPageSize` has been set on purpose.
-- **Nothing is recorded.** Who was sent which customer's data is the disclosure audit's job, which is not on yet.
+- **Only failures are recorded.** Who was sent which customer's data is the disclosure audit's job, which is not on yet.

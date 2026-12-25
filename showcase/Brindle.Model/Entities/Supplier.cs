@@ -6,7 +6,8 @@ public class Supplier
 {
     public int Id { get; set; }
 
-    /// <summary>What the firm's users sign in as.</summary>
+    /// <summary>What the firm's users sign in as. The sign-in reads it, and no query does.</summary>
+    [QueryIgnore]
     [StringLength(40)]
     public string Login { get; set; } = "";
 

@@ -54,6 +54,9 @@ public static class BrindleServer
                 });
         services.AddAuthorization();
 
+        // What failed, in this host's log: Scry tells the client nothing and keeps no log of its own.
+        services.AddSingleton<IScryAuditor, FailureLog>();
+
         services.AddScry<ClaimsContext>(
             _ =>
             {

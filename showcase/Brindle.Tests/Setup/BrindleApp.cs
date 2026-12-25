@@ -1,5 +1,6 @@
 using Brindle.Model;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// The API, hosted in this process on a test server: the same <see cref="ApiHost"/> that
@@ -12,11 +13,15 @@ public sealed class BrindleApp :
     readonly WebApplication app;
     readonly SqlDatabase<ClaimsContext> database;
 
-    BrindleApp(WebApplication app, SqlDatabase<ClaimsContext> database)
+    BrindleApp(WebApplication app, SqlDatabase<ClaimsContext> database, CapturedLog log)
     {
         this.app = app;
         this.database = database;
+        Log = log;
     }
+
+    /// <summary>What the server has logged at warning or above.</summary>
+    public CapturedLog Log { get; }
 
     /// <param name="name">
     /// Names the database. Two servers alive at once need two names: building a name a live server
@@ -34,13 +39,15 @@ public sealed class BrindleApp :
                 EnvironmentName = "Development"
             });
         builder.WebHost.UseTestServer();
+        var log = new CapturedLog();
+        builder.Logging.AddProvider(log);
         builder.Configuration[$"ConnectionStrings:{BrindleDatabase.ConnectionName}"] = database.ConnectionString;
         ApiHost.Configure(builder);
 
         var app = builder.Build();
         ApiHost.Map(app);
         await app.StartAsync();
-        return new(app, database);
+        return new(app, database, log);
     }
     // end-snippet
 

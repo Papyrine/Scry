@@ -77,16 +77,18 @@ public static async Task<BrindleApp> Start(string name)
             EnvironmentName = "Development"
         });
     builder.WebHost.UseTestServer();
+    var log = new CapturedLog();
+    builder.Logging.AddProvider(log);
     builder.Configuration[$"ConnectionStrings:{BrindleDatabase.ConnectionName}"] = database.ConnectionString;
     ApiHost.Configure(builder);
 
     var app = builder.Build();
     ApiHost.Map(app);
     await app.StartAsync();
-    return new(app, database);
+    return new(app, database, log);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Setup/BrindleApp.cs#L25-L45' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTestServer' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Setup/BrindleApp.cs#L30-L52' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTestServer' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `SharedApp.Instance` is one such server for every test that only reads. A test that writes starts a server of its own, under a name of its own.

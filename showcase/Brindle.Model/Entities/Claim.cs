@@ -53,11 +53,21 @@ public class Claim
     /// <summary>What the customer asked for.</summary>
     public decimal ClaimedAmount { get; set; }
 
-    /// <summary>What Brindle has set aside to pay it.</summary>
+    // begin-snippet: brindleMaskedMembers
+    /// <summary>
+    /// What Brindle has set aside to pay it. The desk's own figure: a customer who could read it would
+    /// know what Brindle expects to settle for.
+    /// </summary>
+    [Masked]
     public decimal Reserve { get; set; }
 
-    /// <summary>0 to 100, from the screening run. High is suspicious.</summary>
+    /// <summary>
+    /// 0 to 100, from the screening run. High is suspicious. Read by the people who investigate, and
+    /// kept from the adjuster as well as the customer: a score that is known changes how a claim is handled.
+    /// </summary>
+    [Masked]
     public int FraudScore { get; set; }
+    // end-snippet
 
     /// <summary>
     /// Closed long enough ago to be off every list. Hidden by the model's own query filter rather

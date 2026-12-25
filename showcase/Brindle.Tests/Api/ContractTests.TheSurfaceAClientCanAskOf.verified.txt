@@ -44,7 +44,7 @@ type ClaimQueryModel
   ClaimedAmount: decimal
   Documents: list of <ClaimDocumentQueryModel>
   DueAt: DateTimeOffset?
-  FraudScore: int
+  FraudScore: int?
   Id: int
   Jobs: list of <RepairJobQueryModel>
   LodgedAt: DateTimeOffset
@@ -58,7 +58,7 @@ type ClaimQueryModel
   PolicyId: int
   Region: RegionQueryModel?, navigation
   RegionId: int
-  Reserve: decimal
+  Reserve: decimal?
   Status: ClaimStatus
   Summary: string
 
@@ -138,10 +138,9 @@ type PolicyQueryModel
 type PolicyholderQueryModel
   Address: AddressQueryModel?, navigation
   BankAccount: string
-  DateOfBirth: DateOnly
+  DateOfBirth: DateOnly?
   Email: string
   Id: int
-  Login: string
   Name: string
   NationalId: string, sensitive
   Phone: string
@@ -172,7 +171,7 @@ type RepairJobQueryModel
 
 type StaffMemberQueryModel
   Active: bool
-  AuthorityLimit: decimal
+  AuthorityLimit: decimal?
   Email: string
   Id: int
   Login: string
@@ -184,7 +183,6 @@ type StaffMemberQueryModel
 type SupplierQueryModel
   Id: int
   Jobs: list of <RepairJobQueryModel>
-  Login: string
   Name: string
   Preferred: bool
   Region: RegionQueryModel?, navigation

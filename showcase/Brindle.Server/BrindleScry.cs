@@ -26,6 +26,16 @@ static class BrindleScry
         options.AddPolicy<Delegation, DelegationPolicy>();
         options.AddPolicy<RegionWorkload, RegionWorkloadPolicy>();
 
+        // Which values a caller may read on a row they may read. The model marks each of these
+        // members [Masked]; a marked member with no policy here is refused at startup, so none is
+        // shown or hidden by default.
+        options.AddMaskPolicy<Claim, StaffOnly<Claim>>(_ => _.Reserve);
+        options.AddMaskPolicy<Claim, FraudScoreMask>(_ => _.FraudScore);
+        options.AddMaskPolicy<Policyholder, BankDetailsMask>(_ => _.BankAccount);
+        options.AddMaskPolicy<Policyholder, BirthDateMask>(_ => _.DateOfBirth);
+        options.AddMaskPolicy<Policyholder, NationalIdMask>(_ => _.NationalId);
+        options.AddMaskPolicy<StaffMember, StaffOnly<StaffMember>>(_ => _.Login, _ => _.AuthorityLimit);
+
         // The longest list in the app is a virtualized page of 100. Twice that leaves room, and stops
         // one request from asking for a table.
         options.MaxPageSize = 200;
