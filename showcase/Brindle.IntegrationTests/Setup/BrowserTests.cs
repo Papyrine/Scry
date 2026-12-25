@@ -46,7 +46,9 @@ public abstract class BrowserTests
     // Each test runs on an instance of its own, so these are only ever the one test's. Written from
     // Playwright's threads, hence the concurrent collections.
     readonly ConcurrentQueue<string> console = new();
+    readonly ConcurrentQueue<string> refused = new();
     readonly ConcurrentBag<IBrowserContext> contexts = [];
+    volatile bool refusing;
 
     /// <summary>
     /// How long, in milliseconds, to wait for anything that follows the app starting: downloading
@@ -60,6 +62,16 @@ public abstract class BrowserTests
         Width = 1280,
         Height = 800
     };
+
+    /// <summary>
+    /// For the one test that asks a browser to refuse something. From here on, what the page's
+    /// content policy refuses is kept here and is not held against the test.
+    /// </summary>
+    protected ConcurrentQueue<string> Refusals()
+    {
+        refusing = true;
+        return refused;
+    }
 
     /// <summary>
     /// A page with storage of its own, nobody signed in, at the app's first screen.
@@ -83,11 +95,20 @@ public abstract class BrowserTests
         {
             // A Debug build of the staff app asks for hot-reload settings that only dotnet watch
             // serves. It is not the app's own request, and a Release build does not make it.
-            if (message.Type == "error" &&
-                !message.Location.Contains("/_framework/dotnet-browser-tools/", StringComparison.Ordinal))
+            if (message.Type != "error" ||
+                message.Location.Contains("/_framework/dotnet-browser-tools/", StringComparison.Ordinal))
             {
-                console.Enqueue($"{message.Text} ({message.Location})");
+                return;
             }
+
+            if (refusing &&
+                message.Text.Contains("Content Security Policy", StringComparison.Ordinal))
+            {
+                refused.Enqueue(message.Text);
+                return;
+            }
+
+            console.Enqueue($"{message.Text} ({message.Location})");
         };
         page.PageError += (_, error) => console.Enqueue(error);
 

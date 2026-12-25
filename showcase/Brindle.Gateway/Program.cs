@@ -12,6 +12,9 @@ builder.Services
 
 var app = builder.Build();
 
+// First, so that it is on every file and on the page a deep link is answered with.
+app.UseContentPolicy();
+
 app.UseBlazorFrameworkFiles();
 app.UseStaticFiles();
 

@@ -178,11 +178,20 @@ protected async Task<IPage> Open(string path = "")
     {
         // A Debug build of the staff app asks for hot-reload settings that only dotnet watch
         // serves. It is not the app's own request, and a Release build does not make it.
-        if (message.Type == "error" &&
-            !message.Location.Contains("/_framework/dotnet-browser-tools/", StringComparison.Ordinal))
+        if (message.Type != "error" ||
+            message.Location.Contains("/_framework/dotnet-browser-tools/", StringComparison.Ordinal))
         {
-            console.Enqueue($"{message.Text} ({message.Location})");
+            return;
         }
+
+        if (refusing &&
+            message.Text.Contains("Content Security Policy", StringComparison.Ordinal))
+        {
+            refused.Enqueue(message.Text);
+            return;
+        }
+
+        console.Enqueue($"{message.Text} ({message.Location})");
     };
     page.PageError += (_, error) => console.Enqueue(error);
 
@@ -192,7 +201,7 @@ protected async Task<IPage> Open(string path = "")
     return page;
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Setup/BrowserTests.cs#L68-L99' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBrowserPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Setup/BrowserTests.cs#L80-L120' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBrowserPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 - **A fixed size, locale and time zone**, so that layout and dates do not depend on the machine.

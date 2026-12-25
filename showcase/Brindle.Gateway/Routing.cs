@@ -14,6 +14,9 @@ public static class Routing
 {
     const string api = "api";
 
+    /// <summary>The path everything forwarded to a node starts with.</summary>
+    public const string ApiPrefix = "/api";
+
     public static IReadOnlyList<RouteConfig> Routes { get; } =
     [
         new()
@@ -22,7 +25,7 @@ public static class Routing
             ClusterId = api,
             Match = new()
             {
-                Path = "/api/{**rest}"
+                Path = ApiPrefix + "/{**rest}"
             }
         }
     ];

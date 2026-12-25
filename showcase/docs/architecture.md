@@ -197,10 +197,10 @@ return
     }
 ];
 ```
-<sup><a href='/showcase/Brindle.Gateway/Routing.cs#L46-L73' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleGatewayCluster' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Gateway/Routing.cs#L49-L76' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleGatewayCluster' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Every other address is answered with the staff app, so a deep link opens the app and the app then shows the page.
+Every other address is answered with the staff app, so a deep link opens the app and the app then shows the page. Whatever the gateway serves itself carries a [content security policy](security.md#what-a-browser-is-told).
 
 
 ## What a node may keep

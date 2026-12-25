@@ -432,12 +432,123 @@ public async Task AFailureTellsTheClientNothingAndTheLogWhatItWas()
 <!-- endSnippet -->
 
 
+## What a browser is told
+
+Every page and file the gateway serves carries a content security policy, the browser's instruction for what that page may load and run:
+
+<!-- snippet: brindleContentPolicy -->
+<a id='snippet-brindleContentPolicy'></a>
+```cs
+public static string Value { get; } = string.Join(
+    "; ",
+    // Anything not named below comes from this origin or not at all.
+    "default-src 'self'",
+    // The app's own files, and the WebAssembly they compile. No inline script, and no eval.
+    "script-src 'self' 'wasm-unsafe-eval'",
+    // One stylesheet. A style attribute or a style element is refused, so the app has neither.
+    "style-src 'self'",
+    // The API is this origin, and the app talks to nothing else.
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    // Not to be shown inside anybody else's page.
+    "frame-ancestors 'none'");
+```
+<sup><a href='/showcase/Brindle.Gateway/ContentPolicy.cs#L9-L25' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleContentPolicy' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+It names no other origin and allows nothing inline. The staff app is written to fit: one stylesheet, no `style` attribute anywhere, and no script in the page that is not a file. `'wasm-unsafe-eval'` is what lets the browser compile the .NET runtime, and is the only allowance in it.
+
+Blazor encodes everything it renders, so a note that reads `<script>` is shown as those eight characters. The policy is for the day something gets past that. It is tested from both sides. Every browser test fails if its page logged a refusal, which holds the app to its own policy. And one test does what an injected note would:
+
+<!-- snippet: brindlePolicyBites -->
+<a id='snippet-brindlePolicyBites'></a>
+```cs
+[Test]
+public async Task AStyleOrAScriptWrittenIntoThePageIsRefused()
+{
+    var page = await SignedIn("priya");
+    var refusals = Refusals();
+
+    // What text that got past the encoder would try: a style element and a style attribute to
+    // hide the page, and a script of its own.
+    var outcome = await page.EvaluateAsync<string[]>(
+        """
+        () => {
+            const shell = document.querySelector('.shell');
+
+            const style = document.createElement('style');
+            style.textContent = '.shell { display: none }';
+            document.head.append(style);
+
+            shell.setAttribute('style', 'display: none');
+
+            const script = document.createElement('script');
+            script.textContent = 'window.planted = true';
+            document.head.append(script);
+
+            return [getComputedStyle(shell).display, String(window.planted === true)];
+        }
+        """);
+
+    // The page is still there, the script did not run, and the browser said so three times.
+    await Assert.That(outcome[0]).IsNotEqualTo("none");
+    await Assert.That(outcome[1]).IsEqualTo("false");
+    await Assertions.Expect(page.Locator(".shell")).ToBeVisibleAsync();
+
+    var patience = Stopwatch.StartNew();
+    while (refusals.Count < 3 &&
+           patience.Elapsed < TimeSpan.FromSeconds(10))
+    {
+        await Task.Delay(50);
+    }
+
+    await Assert.That(refusals.Count(_ => _.Contains("style-src", StringComparison.Ordinal))).IsEqualTo(2);
+    await Assert.That(refusals.Count(_ => _.Contains("script-src", StringComparison.Ordinal))).IsEqualTo(1);
+}
+```
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/ContentPolicyTests.cs#L11-L54' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePolicyBites' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The gateway adds the policy to what it answers itself. An answer from the API is JSON, is a node's own, and is passed on as it came. `GatewayTests` holds both:
+
+<!-- snippet: brindlePolicySent -->
+<a id='snippet-brindlePolicySent'></a>
+```cs
+[Test]
+[Arguments("")]
+[Arguments("claims/41")]
+[Arguments("css/app.css")]
+public async Task EverythingTheGatewayServesCarriesThePolicy(string path)
+{
+    // The app's first page, a deep link answered with that page, and a file.
+    using var client = Topology.Client(Topology.Url, new());
+
+    using var response = await client.GetAsync(path);
+
+    var policy = response.Headers.GetValues("Content-Security-Policy").Single();
+    await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+    await Assert.That(policy).Contains("default-src 'self'");
+    await Assert.That(policy).Contains("script-src 'self' 'wasm-unsafe-eval'");
+    await Assert.That(policy).Contains("style-src 'self'");
+    await Assert.That(policy).Contains("frame-ancestors 'none'");
+
+    // The two words that would undo it.
+    await Assert.That(policy).DoesNotContain("unsafe-inline");
+    await Assert.That(policy).DoesNotContain("'unsafe-eval'");
+    await Assert.That(response.Headers.GetValues("X-Content-Type-Options").Single()).IsEqualTo("nosniff");
+}
+```
+<sup><a href='/showcase/Brindle.IntegrationTests/Topology/GatewayTests.cs#L10-L34' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePolicySent' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+
 ## Not in place yet
 
 Brindle is part-built, and these are the gaps that matter to this page. Each is planned, and none is hidden by the app.
 
 - **The signing keys are unencrypted at rest**, as [above](#signing-keys).
 - **No transport security is configured.** Every scenario runs on plain HTTP on one machine, and the cookie is marked secure only when the request was. Behind TLS the cookie's policy becomes `Always`, and a host behind a proxy needs forwarded headers.
-- **No Content-Security-Policy** is sent with the staff app.
 - **Scry's other limits are at their defaults.** Only `MaxPageSize` has been set on purpose.
 - **Only failures are recorded.** Who was sent which customer's data is the disclosure audit's job, which is not on yet.
