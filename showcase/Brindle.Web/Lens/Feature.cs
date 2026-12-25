@@ -39,11 +39,42 @@ public static class Features
         "Archived claims are hidden by the model's own filter, the same for every caller, and lifted only for a query allowed to.",
         "query-filters.md");
 
+    public static Feature Masks { get; } = new(
+        "masks",
+        "Masked values",
+        "Some members here are shown to some callers and read as null to everyone else, wherever a query reads them: " +
+        "returned, filtered on, ordered by or added up. \"Not shown\" marks a value the server kept back.",
+        "masking.md");
+
+    public static Feature Batching { get; } = new(
+        "batching",
+        "One round trip",
+        "Every part of this page was asked in one request. Each query in it is checked, narrowed and answered " +
+        "exactly as it would be sent alone.",
+        "batching.md");
+
+    public static Feature DerivedTypes { get; } = new(
+        "derived-types",
+        "Derived types",
+        "Third parties, witnesses and claimants are one table. A query narrowed to one kind can name that kind's own members.",
+        "querying.md");
+
+    public static Feature Joins { get; } = new(
+        "joins",
+        "Joins",
+        "Two sources joined by the client's query. Each side is narrowed by its own row policies first, " +
+        "so a join can find nothing a direct query of either side would not.",
+        "querying.md");
+
     public static IReadOnlyList<Feature> All { get; } =
     [
         TypedQueries,
         Projections,
         RowPolicies,
-        QueryFilters
+        Masks,
+        QueryFilters,
+        Batching,
+        DerivedTypes,
+        Joins
     ];
 }

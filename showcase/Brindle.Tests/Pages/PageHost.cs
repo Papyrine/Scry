@@ -21,6 +21,7 @@ static class PageHost
 
         var services = context.Services;
         services.AddSingleton(desk.Scry);
+        services.AddSingleton(desk.Traffic);
         services.AddSingleton<ScryQuery>();
         services.AddSingleton(new SessionClient(desk.Http));
         services.AddSingleton<SessionState>();
@@ -31,6 +32,9 @@ static class PageHost
 
         await context.Services.GetRequiredService<SessionState>().Load();
         await context.Services.GetRequiredService<LensState>().Load();
+
+        // What the page sends from here on is the page's own, and a test can count it.
+        desk.Traffic.Clear();
         return context;
     }
 }

@@ -7,7 +7,7 @@ using Scry.Linq;
 /// </summary>
 public class FailureTests
 {
-    sealed record Ratio(decimal Value);
+    sealed record Ratio(decimal? Value);
 
     // begin-snippet: brindleFailureTest
     [Test]

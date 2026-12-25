@@ -27,7 +27,26 @@ public static class Format
 
     public static bool Overdue(DateTimeOffset due, DateTimeOffset now) => due < now;
 
+    /// <summary>A date with its year, for one that may be long ago: 14 Dec 2026.</summary>
+    public static string Date(DateOnly date) =>
+        date.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
+
+    /// <summary>A moment to the minute, in UTC: 14 Dec 2026, 09:30.</summary>
+    public static string Moment(DateTimeOffset moment) =>
+        moment.UtcDateTime.ToString("d MMM yyyy, HH:mm", CultureInfo.InvariantCulture);
+
+    /// <summary>A file's size as a person reads one: 840 KB, 1.4 MB.</summary>
+    public static string Size(long bytes) =>
+        bytes < 1_000_000
+            ? $"{Math.Max(1, bytes / 1000).ToString(CultureInfo.InvariantCulture)} KB"
+            : $"{(bytes / 1_000_000m).ToString("0.0", CultureInfo.InvariantCulture)} MB";
+
     public static string Status(ClaimStatus status) => status.ToString();
 
     public static string Loss(LossType loss) => loss.ToString();
+
+    /// <summary>One of the model's enums as words: ThirdParty reads "Third party".</summary>
+    public static string Words<T>(T value)
+        where T : struct, Enum =>
+        string.Concat(value.ToString().Select((ch, index) => index > 0 && char.IsUpper(ch) ? $" {char.ToLowerInvariant(ch)}" : ch.ToString()));
 }

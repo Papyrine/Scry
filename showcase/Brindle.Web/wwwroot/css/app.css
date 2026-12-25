@@ -137,13 +137,19 @@ svg {
     min-width: 0;
 }
 
+/* The rail and the bar stay where they are while a long page scrolls under them. */
 .rail {
+    align-self: flex-start;
     background: var(--ink);
     color: #c9d1de;
     display: flex;
     flex: none;
     flex-direction: column;
+    height: 100vh;
+    overflow-y: auto;
     padding: 18px 12px;
+    position: sticky;
+    top: 0;
     width: 224px;
 }
 
@@ -220,6 +226,9 @@ svg {
     justify-content: space-between;
     min-height: 56px;
     padding: 8px 24px;
+    position: sticky;
+    top: 0;
+    z-index: 5;
 }
 
 .topbar-title {
@@ -719,6 +728,355 @@ svg {
     font-size: 11.5px;
     font-weight: 600;
     padding: 1px 9px;
+}
+
+/* ---- A value the server kept back ---- */
+
+.not-shown {
+    align-items: center;
+    background: var(--quiet-soft);
+    border-radius: 6px;
+    color: var(--text-soft);
+    cursor: help;
+    display: inline-flex;
+    font-size: 12px;
+    gap: 5px;
+    padding: 1px 7px;
+    white-space: nowrap;
+}
+
+/* ---- Panels and facts ---- */
+
+.back {
+    align-items: center;
+    color: var(--text-soft);
+    display: inline-flex;
+    font-size: 13px;
+    font-weight: 600;
+    gap: 6px;
+    margin-bottom: 12px;
+    text-decoration: none;
+}
+
+.back:hover {
+    color: var(--brindle-deep);
+}
+
+.panel-head {
+    align-items: center;
+    border-bottom: 1px solid var(--line-soft);
+    display: flex;
+    gap: 8px;
+    padding: 12px 16px;
+}
+
+.panel-head h2 {
+    font-size: 13px;
+    font-weight: 650;
+    letter-spacing: 0.05em;
+    margin: 0;
+    text-transform: uppercase;
+}
+
+.panel-count {
+    background: var(--quiet-soft);
+    border-radius: 999px;
+    color: var(--text-soft);
+    font-size: 11.5px;
+    font-weight: 650;
+    padding: 0 8px;
+}
+
+.panel .notice {
+    padding: 18px 16px;
+    text-align: left;
+}
+
+.facts {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 6px 16px 10px;
+}
+
+.fact {
+    border-bottom: 1px solid var(--line-soft);
+    display: flex;
+    gap: 12px;
+    justify-content: space-between;
+    padding: 8px 0;
+}
+
+.fact:last-child {
+    border-bottom: 0;
+}
+
+.fact dt {
+    color: var(--text-soft);
+    flex: none;
+}
+
+.fact dd {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    text-align: right;
+}
+
+.facts-strip {
+    border-top: 1px solid var(--line-soft);
+    display: grid;
+    gap: 0 24px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding: 4px 20px 8px;
+}
+
+.facts-strip .fact {
+    border-bottom: 0;
+    flex-direction: column;
+    gap: 2px;
+    justify-content: flex-start;
+    padding: 10px 0;
+}
+
+.facts-strip .fact dt {
+    font-size: 11.5px;
+    font-weight: 650;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.facts-strip .fact dd {
+    font-size: 15px;
+    text-align: left;
+}
+
+.grid-fit {
+    min-width: 0;
+}
+
+.sub {
+    display: block;
+    font-size: 12.5px;
+}
+
+.tag {
+    align-items: center;
+    background: var(--quiet-soft);
+    border-radius: 6px;
+    color: var(--text-soft);
+    display: inline-flex;
+    font-size: 11.5px;
+    font-weight: 650;
+    gap: 4px;
+    padding: 1px 7px;
+    white-space: nowrap;
+}
+
+.tag-privileged {
+    background: var(--lens-soft);
+    color: var(--lens);
+}
+
+/* ---- The claim page ---- */
+
+.claim {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.claim-title {
+    align-items: center;
+    display: flex;
+    gap: 14px;
+    padding: 16px 20px;
+}
+
+.claim-title .loss-icon {
+    height: 40px;
+    width: 40px;
+}
+
+.claim-title-text {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.claim-title-text .mono {
+    color: var(--text-soft);
+}
+
+.claim-columns {
+    align-items: flex-start;
+    display: flex;
+    gap: 16px;
+}
+
+.claim-main {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+}
+
+.claim-side {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 16px;
+    width: 320px;
+}
+
+.claim-side .lens-region {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.claim-side .lens-region-head {
+    margin-bottom: -8px;
+}
+
+.score {
+    border-radius: 6px;
+    display: inline-block;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    min-width: 30px;
+    padding: 0 7px;
+    text-align: center;
+}
+
+.score-low {
+    background: var(--good-soft);
+    color: var(--good);
+}
+
+.score-middling {
+    background: var(--warn-soft);
+    color: var(--warn);
+}
+
+.score-high {
+    background: var(--bad-soft);
+    color: var(--bad);
+}
+
+.notes,
+.files,
+.people {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.note {
+    border-bottom: 1px solid var(--line-soft);
+    padding: 12px 16px;
+}
+
+.note:last-child,
+.file:last-child,
+.person:last-child {
+    border-bottom: 0;
+}
+
+.note-head {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.note p {
+    margin: 4px 0 0;
+}
+
+.note-privileged {
+    box-shadow: inset 3px 0 0 var(--lens);
+}
+
+.file {
+    align-items: center;
+    border-bottom: 1px solid var(--line-soft);
+    display: grid;
+    gap: 12px;
+    grid-template-columns: 28px minmax(0, 1fr) 70px 64px 56px;
+    padding: 9px 16px;
+}
+
+.file-icon {
+    align-items: center;
+    background: var(--quiet-soft);
+    border-radius: 7px;
+    color: var(--text-soft);
+    display: inline-flex;
+    height: 28px;
+    justify-content: center;
+    width: 28px;
+}
+
+.file-name {
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.person {
+    border-bottom: 1px solid var(--line-soft);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    padding: 10px 16px;
+}
+
+.person .sub {
+    color: var(--text-soft);
+    flex-basis: 100%;
+}
+
+.pill-payment-proposed,
+.pill-job-offered {
+    background: var(--calm-soft);
+    color: var(--calm);
+}
+
+.pill-payment-approved,
+.pill-job-accepted,
+.pill-job-booked {
+    background: var(--warn-soft);
+    color: var(--warn);
+}
+
+.pill-payment-issued,
+.pill-job-completed {
+    background: var(--good-soft);
+    color: var(--good);
+}
+
+.pill-payment-failed {
+    background: var(--bad-soft);
+    color: var(--bad);
+}
+
+.pill-job-cancelled {
+    background: var(--quiet-soft);
+    color: var(--text-soft);
+}
+
+.grid a {
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.grid a:hover {
+    text-decoration: underline;
 }
 
 /* ---- Blazor's own error bar ---- */

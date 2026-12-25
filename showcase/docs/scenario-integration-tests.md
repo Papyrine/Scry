@@ -144,10 +144,15 @@ public async Task TheSamePageIsADifferentDeskForSomeoneElse()
     await Assertions.Expect(page.Locator("h1")).ToHaveTextAsync("Your jobs", timeout: slow);
 
     await Assertions.Expect(page.Locator("[data-testid='open-count']")).ToHaveTextAsync("1 open");
-    await Assertions.Expect(page.Locator("[data-testid='workboard'] tbody tr")).ToContainTextAsync("Not shown");
+
+    // A firm is told whose roof it is, and never what was claimed for it: its desk has no
+    // column for a value the server would not send.
+    var board = page.Locator("[data-testid='workboard']");
+    await Assertions.Expect(board.Locator("tbody tr")).ToContainTextAsync("Harriet Lowe");
+    await Assertions.Expect(board.Locator("thead")).Not.ToContainTextAsync("Claimed");
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/StaffAppTests.cs#L30-L47' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBrowserTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/StaffAppTests.cs#L30-L52' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBrowserTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Every page a test opens is the same page on every machine:
@@ -193,6 +198,8 @@ protected async Task<IPage> Open(string path = "")
 - **A fixed clock.** The page's `Date.now()` is the moment the seed was written at, and Blazor's clock in the browser follows it. "Due in 9 days" reads the same next year.
 - **A console error fails the test**, whatever else the test saw: a refused script, a missing file, an exception out of the app. The one exception is a request a Debug build makes for hot-reload settings that only `dotnet watch` serves.
 
+`ClaimPageTests` opens a claim the way a person does, from its row on the workboard, and holds four things about it that only a browser can say. Its address opens it again after a reload, on whichever node answers. The whole page is one request, counted by the browser: see [Queries](queries.md#held-to-one-request). The same address is a different page for the customer and for the firm doing the repair. And a claim that is not the caller's is not there.
+
 
 ## Screenshots
 
@@ -202,7 +209,9 @@ protected async Task<IPage> Open(string path = "")
 
 To change one, change the app, let the test fail, look at the received file, and move it over the verified one. Never replace a baseline by hand.
 
-Images are compared by how they look and not byte for byte, and text is drawn in grayscale, because Chromium's subpixel colour fringing differs between one browser session and the next. The baselines were made on Windows, which is one of the two reasons CI runs there.
+A page longer than a screen is captured on a taller screen and not with Playwright's full-page capture: the rail is as tall as the screen, and would stop partway down the picture.
+
+Images are compared by how they look and not byte for byte, and text is drawn in grayscale, because Chromium's subpixel colour fringing differs between one browser session and the next. The comparison is held at a similarity of 0.999, much closer than Verify's default. Against the default, a page that had gained a chip in its Lens bar scored 0.994 and passed as the picture of itself. The baselines were made on Windows, which is one of the two reasons CI runs there.
 
 
 ## When it fails for no reason of the test's

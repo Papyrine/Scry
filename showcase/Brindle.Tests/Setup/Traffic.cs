@@ -1,0 +1,56 @@
+using System.Text.Json;
+
+/// <summary>
+/// What one caller sent, in order. A page's round trips are counted here, and for a batch so is what
+/// it carried: the source each of its queries starts from.
+/// </summary>
+public sealed class Traffic(HttpMessageHandler inner) :
+    DelegatingHandler(inner)
+{
+    readonly List<Sent> requests = [];
+
+    public IReadOnlyList<Sent> Requests
+    {
+        get
+        {
+            lock (requests)
+            {
+                return [.. requests];
+            }
+        }
+    }
+
+    /// <summary>Forgets what was sent so far: signing in, usually, which is not what a test is counting.</summary>
+    public void Clear()
+    {
+        lock (requests)
+        {
+            requests.Clear();
+        }
+    }
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, Cancel cancel)
+    {
+        var path = request.RequestUri!.AbsolutePath;
+        IReadOnlyList<string> batch = [];
+        if (path.EndsWith("/batch", StringComparison.Ordinal) &&
+            request.Content is { } content)
+        {
+            // Buffered first, so that reading it here leaves it there to send.
+            await content.LoadIntoBufferAsync(cancel);
+            var json = await content.ReadAsStringAsync(cancel);
+            var read = JsonSerializer.Deserialize<QueryBatchRequest>(json, ScryJson.Options)!;
+            batch = [.. read.Queries.Select(_ => _.Root)];
+        }
+
+        lock (requests)
+        {
+            requests.Add(new(request.Method.Method, path, batch));
+        }
+
+        return await base.SendAsync(request, cancel);
+    }
+}
+
+/// <param name="Batch">For a batch, the source of each query in it. Empty for anything else.</param>
+public sealed record Sent(string Method, string Path, IReadOnlyList<string> Batch);

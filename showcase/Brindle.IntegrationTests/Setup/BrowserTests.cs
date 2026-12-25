@@ -111,6 +111,28 @@ public abstract class BrowserTests
     protected static Task Loaded(IPage page) =>
         page.Locator("[data-testid='open-count']").WaitForAsync(timeout: slow);
 
+    /// <summary>
+    /// Opens a claim the way a person does, from its row on the workboard, and waits for its page.
+    /// </summary>
+    /// <param name="summary">What happened, which is how a story in the seed is known.</param>
+    protected static async Task OpenClaim(IPage page, string summary)
+    {
+        await page.Locator("[data-testid='workboard'] tbody tr", hasText: summary).Locator("a").ClickAsync();
+        await ClaimLoaded(page);
+    }
+
+    /// <summary>Waits for a claim's page to have been answered with a claim.</summary>
+    protected static Task ClaimLoaded(IPage page) =>
+        page.Locator("[data-testid='claim']").WaitForAsync(timeout: slow);
+
+    /// <summary>Signs in as someone else from the menu, which starts the page again where it is.</summary>
+    protected static async Task SwitchTo(IPage page, string name)
+    {
+        await page.Locator(".persona-button").ClickAsync();
+        await page.Locator(".persona-item", hasText: name).ClickAsync();
+        await Assertions.Expect(page.Locator(".persona-button")).ToContainTextAsync(name, timeout: slow);
+    }
+
     [After(Test)]
     public async Task EndTest()
     {

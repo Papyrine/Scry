@@ -39,7 +39,7 @@ public class WorkboardPageTests
             .QuerySelectorAll("[data-lens-feature]")
             .Select(_ => _.GetAttribute("data-lens-feature") ?? "")
             .ToList();
-        string[] expected = ["typed-queries", "projections", "row-policies", "query-filters"];
+        string[] expected = ["typed-queries", "projections", "row-policies", "masks", "query-filters"];
 
         await Assert.That(features).IsEquivalentTo(expected);
     }

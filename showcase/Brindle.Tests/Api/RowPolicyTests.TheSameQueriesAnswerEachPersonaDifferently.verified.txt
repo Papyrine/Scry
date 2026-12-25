@@ -133,6 +133,7 @@
     Documents: 3,
     Jobs: 1,
     Policyholders: 1,
+    Policies: 1,
     Staff: 1,
     Suppliers: 1,
     ReferenceRegions: 4,

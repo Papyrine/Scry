@@ -271,12 +271,28 @@ sealed class Seeder(ClaimsContext context, DateTimeOffset now, SeedSize size)
                 var claim = written ?? Generate(age);
                 sequence++;
                 claim.Number = $"BR-{claim.LodgedAt.Year}-{sequence:000000}";
+                OfficeHours(claim);
                 batch.Add(claim);
             }
 
             context.AddRange(batch);
             await context.SaveChangesAsync(cancel);
             context.ChangeTracker.Clear();
+        }
+    }
+
+    // Moves each note into the working day it was written on, between nine and five. A moment made
+    // from an age alone lands at any hour, and nobody at a desk writes up a file at four in the
+    // morning. Never to before the claim was lodged, nor to after the moment the seed is run at.
+    void OfficeHours(Claim claim)
+    {
+        var latest = Moment(0);
+        foreach (var note in claim.Notes)
+        {
+            var written = note.WrittenAt;
+            var moved = new DateTimeOffset(written.Year, written.Month, written.Day, 9, 0, 0, TimeSpan.Zero)
+                .AddMinutes((int)(written.TimeOfDay.TotalMinutes / 3));
+            note.WrittenAt = moved < claim.LodgedAt ? claim.LodgedAt : moved > latest ? latest : moved;
         }
     }
 
@@ -537,7 +553,8 @@ sealed class Seeder(ClaimsContext context, DateTimeOffset now, SeedSize size)
             });
     }
 
-    // A firm in the claim's region, and the roofer for a northern storm.
+    // A firm whose trade is the work, from the claim's own region where it has one: nobody sends a
+    // motor repairer to a burst pipe. And always the roofer for a northern storm.
     int Firm(int region, LossType loss)
     {
         if (region == 0 &&
@@ -547,8 +564,10 @@ sealed class Seeder(ClaimsContext context, DateTimeOffset now, SeedSize size)
         }
 
         var regionId = regions[region].Id;
-        var local = suppliers.Where(_ => _.RegionId == regionId).ToList();
-        return Pick(local).Id;
+        var trades = SeedText.Trades(loss);
+        var suited = suppliers.Where(_ => trades.Contains(_.Trade)).ToList();
+        var local = suited.Where(_ => _.RegionId == regionId).ToList();
+        return Pick(local.Count > 0 ? local : suited).Id;
     }
 
     // The claims the app is demonstrated with, written out so that they are there at every size.

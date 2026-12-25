@@ -31,6 +31,8 @@ static class BrindleScry
         // shown or hidden by default.
         options.AddMaskPolicy<Claim, StaffOnly<Claim>>(_ => _.Reserve);
         options.AddMaskPolicy<Claim, FraudScoreMask>(_ => _.FraudScore);
+        options.AddMaskPolicy<Claim, ClaimedAmountMask>(_ => _.ClaimedAmount);
+        options.AddMaskPolicy<Policy, PolicySumsMask>(_ => _.SumInsured, _ => _.Excess);
         options.AddMaskPolicy<Policyholder, BankDetailsMask>(_ => _.BankAccount);
         options.AddMaskPolicy<Policyholder, BirthDateMask>(_ => _.DateOfBirth);
         options.AddMaskPolicy<Policyholder, NationalIdMask>(_ => _.NationalId);

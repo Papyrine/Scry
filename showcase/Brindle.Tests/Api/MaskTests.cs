@@ -27,14 +27,18 @@ public class MaskTests
             var claims = await query.Claim.CountAsync();
             var customers = await query.Policyholder.CountAsync();
             var staff = await query.StaffMember.CountAsync();
+            var policies = await query.Policy.CountAsync();
 
             desks.Add(
                 new
                 {
                     persona.Login,
                     persona.Title,
+                    ClaimedAmount = Shown(await query.Claim.CountAsync(_ => _.ClaimedAmount != null), claims, "claims"),
                     Reserve = Shown(await query.Claim.CountAsync(_ => _.Reserve != null), claims, "claims"),
                     FraudScore = Shown(await query.Claim.CountAsync(_ => _.FraudScore != null), claims, "claims"),
+                    SumInsured = Shown(await query.Policy.CountAsync(_ => _.SumInsured != null), policies, "policies"),
+                    Excess = Shown(await query.Policy.CountAsync(_ => _.Excess != null), policies, "policies"),
                     DateOfBirth = Shown(await query.Policyholder.CountAsync(_ => _.DateOfBirth != null), customers, "customers"),
                     BankAccount = Shown(await query.Policyholder.CountAsync(_ => _.BankAccount != null), customers, "customers"),
                     NationalId = Shown(await query.Policyholder.CountAsync(_ => _.NationalId != null), customers, "customers"),

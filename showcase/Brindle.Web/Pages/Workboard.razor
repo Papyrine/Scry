@@ -39,14 +39,17 @@
                         <th scope="col">Adjuster</th>
                         <th scope="col">Status</th>
                         <th scope="col">Promise</th>
-                        <th scope="col" class="num">Claimed</th>
+                        @if (ShowsClaimed)
+                        {
+                            <th scope="col" class="num">Claimed</th>
+                        }
                     </tr>
                 </thead>
                 <tbody>
                     @foreach (var row in rows)
                     {
                         <tr>
-                            <td class="mono">@row.Number</td>
+                            <td class="mono"><a href="claims/@row.Id">@row.Number</a></td>
                             <td>
                                 <span class="loss">
                                     <LossIcon Loss="row.LossType" />
@@ -58,7 +61,7 @@
                                 {
                                     @* The name is read through the policy, and a row the caller may
                                        not read is null wherever a query reaches it. *@
-                                    <span class="muted" title="Read through the policy, which you cannot see">Not shown</span>
+                                    <NotShown />
                                 }
                                 else
                                 {
@@ -83,7 +86,19 @@
                                     <span class="@(Format.Overdue(due, now) ? "due due-late" : "due")">@Format.Due(due, now)</span>
                                 }
                             </td>
-                            <td class="num">@Format.Money(row.ClaimedAmount)</td>
+                            @if (ShowsClaimed)
+                            {
+                                <td class="num">
+                                    @if (row.ClaimedAmount is { } claimed)
+                                    {
+                                        @Format.Money(claimed)
+                                    }
+                                    else
+                                    {
+                                        <NotShown />
+                                    }
+                                </td>
+                            }
                         </tr>
                     }
                 </tbody>

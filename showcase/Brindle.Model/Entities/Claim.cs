@@ -50,7 +50,11 @@ public class Claim
     [StringLength(200)]
     public string Summary { get; set; } = "";
 
-    /// <summary>What the customer asked for.</summary>
+    /// <summary>
+    /// What the customer asked for. Kept from the repair firm sent to quote for the work, which would
+    /// otherwise know what to quote.
+    /// </summary>
+    [Masked]
     public decimal ClaimedAmount { get; set; }
 
     // begin-snippet: brindleMaskedMembers

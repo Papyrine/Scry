@@ -14,7 +14,7 @@ public sealed record WorkboardRow(
     string Region,
     DateTimeOffset LodgedAt,
     DateTimeOffset? DueAt,
-    decimal ClaimedAmount);
+    decimal? ClaimedAmount);
 
 /// <summary>
 /// The queries the workboard makes. Written here, once, and not in a page: the staff app, the ops

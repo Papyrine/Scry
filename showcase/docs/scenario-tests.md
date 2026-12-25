@@ -37,6 +37,14 @@ static readonly SqlInstance<ClaimsContext> instance = new(
         // As the migrator does: the key a sign-in is protected with is in the database before
         // anything that signs anyone in is started on it.
         Brindle.Server.SigningKeys.EnsureFirst(context.Database.GetConnectionString()!);
+
+        // Last, because every table was filled after its statistics were made, and EfLocalDb
+        // builds a template in which nothing brings them up to date afterwards. Left describing
+        // empty tables, they had SQL Server recompile a statement again and again wherever
+        // several were first run at the same moment, which a suite does all the time: statements
+        // of a few milliseconds ran into their thirty second timeout. A clone is the template's
+        // files, so this is done once and is true of every database built from it.
+        await context.Database.ExecuteSqlRawAsync("exec sp_updatestats");
     },
     storage: Storage.FromSuffix<ClaimsContext>(typeof(TestDatabase).Assembly.GetName().Name!.Replace(".", "", StringComparison.Ordinal)),
     timestamp: Built(),
@@ -45,14 +53,15 @@ static readonly SqlInstance<ClaimsContext> instance = new(
 public static Task<SqlDatabase<ClaimsContext>> Build(string name) =>
     instance.Build(name);
 ```
-<sup><a href='/showcase/Brindle.Tests/Setup/TestDatabase.cs#L15-L33' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTestDatabase' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Setup/TestDatabase.cs#L15-L41' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTestDatabase' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Three things about that are deliberate:
+Four things about that are deliberate:
 
 - **The template is built by `Migrate.Run`**, not by `EnsureCreated`. A model change with no migration then fails here, and so does a migration that does not apply.
 - **The seed's clock is `Seed.ReferenceTime`**, a fixed moment. A promise that was nine days away when the seed was written is nine days away in every snapshot.
-- **The template is rebuilt when any of three assemblies changes**: the model, the migrations and seed, and the server. EfLocalDb's default watches the context's assembly alone, which holds neither the migrations nor the seed.
+- **Its statistics are brought up to date last**, with `sp_updatestats`. EfLocalDb builds a template in which SQL Server never updates statistics of its own accord. This one is seeded after its tables are made, so its statistics would describe empty tables, and every copy would inherit them. With those, SQL Server recompiled a statement again and again wherever several were first run at the same moment. Queries that take milliseconds then ran into their thirty second timeout, a different few on each run. One statement at the end of the template makes the statistics true in every copy.
+- **The template is rebuilt when any of four assemblies changes**: the model, the migrations and seed, the server, and the test project, which holds the steps above. EfLocalDb's default watches the context's assembly alone, which holds neither the migrations nor the seed.
 
 The instance is named for the context and the test project, `ClaimsContext_BrindleTests`, so the two test projects never rebuild a template under one another.
 
@@ -147,7 +156,7 @@ public async Task AMemberTheModelHidesCannotBeAskedFor()
     await Verify(await response.Content.ReadAsStringAsync());
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Api/HostileClientTests.cs#L118-L138' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleHostileRequest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Api/HostileClientTests.cs#L154-L174' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleHostileRequest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 **A policy on its own.** `ClaimPolicyTests` runs the claim policy over rows held in memory, with no server and no database. A policy is an expression over the row, so it can be asked directly which rows it lets through, once for each role.
@@ -198,6 +207,7 @@ Two scrubbers from the library's own tests are linked into this project, so that
 | --- | --- | --- |
 | Every test fails to connect | LocalDB is not installed, or its instance will not start | `sqllocaldb info`, then `sqllocaldb start ClaimsContext_BrindleTests` to read the error |
 | Rows or a schema no build here would write | The instance holds a template it should have replaced | `sqllocaldb stop ClaimsContext_BrindleTests`, then `sqllocaldb delete ClaimsContext_BrindleTests`. The next run builds it again |
+| Queries time out after thirty seconds, a different few on each run | The template's statistics describe empty tables. See [The database](#the-database) | The same two commands, so that the template is built with its last step |
 | A storm of missing BCL types in `src/` files | Another tree was built or tested at the same time | `dotnet build src/Scry.slnx`, then run one tree at a time |
 
 

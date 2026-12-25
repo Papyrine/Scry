@@ -23,7 +23,11 @@ sealed class PolicyholderPolicy :
         source.Where(_ => _.Id == holder);
 }
 
-/// <summary>Policies follow their holder: an adjuster's region, or the customer's own.</summary>
+/// <summary>
+/// Policies follow their holder: an adjuster's region, or the customer's own. A repair firm reads the
+/// policy of a claim it is working, which is the way from that claim to the customer it has to ring;
+/// the sums on it are masked from a firm.
+/// </summary>
 sealed class PolicyPolicy :
     CallerPolicy<Policy>
 {
@@ -37,6 +41,9 @@ sealed class PolicyPolicy :
         var region = caller.RegionId;
         return source.Where(_ => _.Claims.Any(claim => claim.RegionId == region));
     }
+
+    protected override IQueryable<Policy> ForSupplier(IQueryable<Policy> source, int supplier, ScryPolicyContext context) =>
+        source.Where(_ => _.Claims.Any(claim => claim.Jobs.Any(job => job.SupplierId == supplier)));
 
     protected override IQueryable<Policy> ForPolicyholder(IQueryable<Policy> source, int holder, ScryPolicyContext context) =>
         source.Where(_ => _.PolicyholderId == holder);

@@ -41,8 +41,50 @@ public class ScreenshotTests :
         await Verify(await Capture(page), "png");
     }
 
-    static async Task<byte[]> Capture(IPage page)
+    [Test]
+    public async Task Claim()
     {
+        // The kitchen fire as a supervisor reads it: everything on file, counsel's advice included.
+        var page = await SignedIn("marcus");
+        await OpenClaim(page, "Kitchen fire from chip pan");
+
+        await Verify(await Capture(page, whole: true), "png");
+    }
+
+    [Test]
+    public async Task ClaimWithTheLensOn()
+    {
+        var page = await SignedIn("priya", "?lens=1");
+        await OpenClaim(page, "Roof tiles lifted in overnight gale");
+
+        await Verify(await Capture(page, whole: true), "png");
+    }
+
+    [Test]
+    public async Task ClaimAsTheFirm()
+    {
+        // The same roof as the firm re-tiling it reads it: whose it is and its own job, and nothing
+        // of what was claimed or insured.
+        var page = await SignedIn("tomas");
+        await OpenClaim(page, "Roof tiles lifted in overnight gale");
+
+        await Verify(await Capture(page), "png");
+    }
+
+    /// <param name="whole">
+    /// The page from top to bottom, for one whose point is how much is on it, and not only what a
+    /// screen shows of it.
+    /// </param>
+    static async Task<byte[]> Capture(IPage page, bool whole = false)
+    {
+        if (whole)
+        {
+            // A taller screen, and not Playwright's full-page capture: the rail is as tall as the
+            // screen, and would stop partway down a picture that is taller than one.
+            var height = await page.EvaluateAsync<int>("() => document.documentElement.scrollHeight");
+            await page.SetViewportSizeAsync(Desktop.Width, height);
+        }
+
         // Nothing moving, and no caret: a capture taken mid-transition is a different picture each time.
         await page.EvaluateAsync("() => document.fonts.ready");
         return await page.ScreenshotAsync(

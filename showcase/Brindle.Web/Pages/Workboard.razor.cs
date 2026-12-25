@@ -7,6 +7,7 @@ public partial class Workboard
         Features.TypedQueries,
         Features.Projections,
         Features.RowPolicies,
+        Features.Masks,
         Features.QueryFilters
     ];
 
@@ -39,6 +40,10 @@ public partial class Workboard
             "Policyholder" => "What you have claimed for, and where each claim has got to.",
             _ => "Open claims, soonest promise first."
         };
+
+    // What was claimed is masked from a repair firm, on every row. A column of nothing is not worth
+    // its width, so a firm's list has none. The server is what keeps the figure back.
+    bool ShowsClaimed => Session.Current?.Kind != "Supplier";
 
     // begin-snippet: brindleWorkboardPage
     protected override async Task OnInitializedAsync()

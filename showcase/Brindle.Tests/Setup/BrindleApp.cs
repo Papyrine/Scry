@@ -63,10 +63,17 @@ public sealed class BrindleApp :
     /// <summary>Signs in as that login, and hands back everything a front end would then hold.</summary>
     public async Task<Desk> As(string login)
     {
-        var http = Anonymous();
+        var traffic = new Traffic(new CookieJar(app.GetTestServer().CreateHandler()));
+        var http = new HttpClient(traffic)
+        {
+            BaseAddress = new("http://localhost/")
+        };
         var session = await new SessionClient(http).SignIn(login);
         var scry = ScryClient.ForHttp(http, ApiHost.QueryRoute);
-        return new(http, scry, new(scry), session);
+
+        // Signing in is not what any test counts.
+        traffic.Clear();
+        return new(http, scry, new(scry), session, traffic);
     }
 
     /// <summary>The database itself, past every policy: for a test to arrange a row or to check one.</summary>
@@ -84,8 +91,11 @@ public sealed class BrindleApp :
     }
 }
 
-/// <summary>One signed-in caller: their HTTP client, Scry's client over it, and the generated entry point.</summary>
-public sealed record Desk(HttpClient Http, ScryClient Scry, ScryQuery Query, Session Session);
+/// <summary>
+/// One signed-in caller: their HTTP client, Scry's client over it, the generated entry point, and
+/// everything they have sent since signing in.
+/// </summary>
+public sealed record Desk(HttpClient Http, ScryClient Scry, ScryQuery Query, Session Session, Traffic Traffic);
 
 /// <summary>
 /// One server for every test that only reads. Starting a server clones a database, which is the

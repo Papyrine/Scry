@@ -22,7 +22,15 @@ public class Policy
     public int CoverTypeId { get; set; }
     public CoverType? CoverType { get; set; }
 
+    /// <summary>
+    /// The most Brindle would pay. A repair firm reads the policy of a claim it is working, to quote
+    /// its number on an invoice and to find whose it is, and reads neither sum.
+    /// </summary>
+    [Masked]
     public decimal SumInsured { get; set; }
+
+    /// <summary>What the customer pays towards a claim before Brindle pays anything.</summary>
+    [Masked]
     public decimal Excess { get; set; }
 
     public DateOnly StartsOn { get; set; }

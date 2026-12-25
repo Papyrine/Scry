@@ -41,7 +41,7 @@ type ClaimQueryModel
   Adjuster: StaffMemberQueryModel?, navigation
   AdjusterId: int?
   Archived: bool
-  ClaimedAmount: decimal
+  ClaimedAmount: decimal?
   Documents: list of <ClaimDocumentQueryModel>
   DueAt: DateTimeOffset?
   FraudScore: int?
@@ -126,14 +126,14 @@ type PolicyQueryModel
   CoverType: CoverTypeQueryModel?, navigation
   CoverTypeId: int
   EndsOn: DateOnly
-  Excess: decimal
+  Excess: decimal?
   Id: int
   Number: string
   Policyholder: PolicyholderQueryModel?, navigation
   PolicyholderId: int
   StartsOn: DateOnly
   Status: PolicyStatus
-  SumInsured: decimal
+  SumInsured: decimal?
 
 type PolicyholderQueryModel
   Address: AddressQueryModel?, navigation

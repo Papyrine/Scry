@@ -1,0 +1,56 @@
+﻿{
+  Claim: {
+    Id: 41,
+    Number: BR-2026-000041,
+    Summary: Roof tiles lifted in overnight gale,
+    LossDate: Date_1,
+    Status: Assessing,
+    LodgedAt: DateTimeOffset_1,
+    DueAt: DateTimeOffset_2,
+    Region: North,
+    Adjuster: Priya Nair
+  },
+  Policy: {
+    Number: POL-0000001,
+    Cover: Home buildings
+  },
+  Customer: {
+    Name: Harriet Lowe,
+    Email: harriet@mail.example,
+    Phone: 01632 960318,
+    Street: 84 Kiln Lane,
+    Town: Brackley Moor,
+    Postcode: BR11 6WW
+  },
+  Documents: [
+    {
+      Id: 61,
+      FileName: damage-1.jpg,
+      Size: 1703621,
+      UploadedAt: DateTimeOffset_3
+    },
+    {
+      Id: 62,
+      FileName: damage-2.jpg,
+      Size: 1287441,
+      UploadedAt: DateTimeOffset_3
+    },
+    {
+      Id: 63,
+      FileName: repair-quote-3.pdf,
+      Kind: Quote,
+      Size: 119450,
+      UploadedAt: DateTimeOffset_4
+    }
+  ],
+  Jobs: [
+    {
+      Id: 14,
+      Firm: Reyes Roofing,
+      Trade: Roofing,
+      Scope: Strip and re-tile rear roof slope,
+      Status: Accepted,
+      Quote: 3950.00
+    }
+  ]
+}

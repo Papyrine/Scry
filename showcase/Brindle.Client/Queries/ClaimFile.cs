@@ -1,0 +1,273 @@
+using Scry;
+using Scry.Generated;
+using Scry.Linq;
+
+namespace Brindle.Client;
+
+/// <summary>A claim as its own page opens with it.</summary>
+/// <remarks>
+/// Three of these can be null for one reason: the caller may not read them. A member a mask hides
+/// reads as null, whoever asks for it and however. The page asks for all of it and shows what came back.
+/// </remarks>
+public sealed record ClaimDetail(
+    int Id,
+    string Number,
+    string Summary,
+    LossType LossType,
+    DateOnly LossDate,
+    ClaimStatus Status,
+    DateTimeOffset LodgedAt,
+    DateTimeOffset? DueAt,
+    decimal? ClaimedAmount,
+    decimal? Reserve,
+    int? FraudScore,
+    string Region,
+    string? Adjuster);
+
+/// <summary>The policy a claim is made against. The two sums are masked from a repair firm.</summary>
+public sealed record PolicyDetail(string Number, string Cover, decimal? SumInsured, decimal? Excess);
+
+/// <summary>Whose claim it is. The last three are masked, each from a different set of callers.</summary>
+public sealed record CustomerDetail(
+    string Name,
+    string Email,
+    string Phone,
+    string Street,
+    string Town,
+    string Postcode,
+    DateOnly? DateOfBirth,
+    string? BankAccount,
+    string? NationalId);
+
+/// <summary>A line of the desk's working file.</summary>
+public sealed record NoteRow(int Id, DateTimeOffset WrittenAt, string? Author, string Text, bool Privileged);
+
+/// <summary>A file on a claim: what it is, and nothing of what is in it.</summary>
+public sealed record DocumentRow(int Id, string FileName, DocumentKind Kind, long Size, DateTimeOffset UploadedAt);
+
+public sealed record PaymentRow(
+    int Id,
+    decimal Amount,
+    string Payee,
+    PaymentStatus Status,
+    string? ApprovedBy,
+    DateTimeOffset ProposedAt,
+    DateTimeOffset? IssuedAt,
+    string? Reference);
+
+public sealed record JobRow(int Id, string? Firm, string? Trade, string Scope, JobStatus Status, decimal Quote, DateOnly? BookedFor);
+
+public sealed record ThirdPartyRow(int Id, string Name, string? Phone, string? Insurer, string? VehicleRegistration);
+
+public sealed record WitnessRow(int Id, string Name, string? Phone, string? Statement);
+
+public sealed record ClaimantRow(int Id, string Name, string? Phone, string Relationship);
+
+/// <summary>
+/// The parts of a claim's file beyond the claim itself. A caller asks for the ones their screen has
+/// room for. Which rows of each they are sent is the server's decision, and asking for a part is no
+/// way to be sent one: a customer who asks for the notes is answered with none.
+/// </summary>
+[Flags]
+public enum ClaimParts
+{
+    None = 0,
+    Notes = 1,
+    Documents = 2,
+    Payments = 4,
+    Jobs = 8,
+    People = 16,
+    All = Notes | Documents | Payments | Jobs | People
+}
+
+/// <summary>Everything a claim's page shows, as one answer.</summary>
+public sealed record ClaimFile(
+    ClaimDetail Claim,
+    PolicyDetail? Policy,
+    CustomerDetail? Customer,
+    IReadOnlyList<NoteRow> Notes,
+    IReadOnlyList<DocumentRow> Documents,
+    IReadOnlyList<PaymentRow> Payments,
+    IReadOnlyList<JobRow> Jobs,
+    IReadOnlyList<ThirdPartyRow> ThirdParties,
+    IReadOnlyList<WitnessRow> Witnesses,
+    IReadOnlyList<ClaimantRow> Claimants);
+
+/// <summary>The queries a claim's page makes, and the one request that carries them.</summary>
+public static class ClaimFileQueries
+{
+    // More than any claim in the seed has of anything, and within the server's page limit.
+    const int most = 100;
+
+    public static IQueryable<ClaimDetail> ClaimById(this ScryQuery query, int id) =>
+        query
+            .Claim
+            .Where(_ => _.Id == id)
+            .Select(_ => new ClaimDetail(
+                _.Id,
+                _.Number,
+                _.Summary,
+                _.LossType,
+                _.LossDate,
+                _.Status,
+                _.LodgedAt,
+                _.DueAt,
+                _.ClaimedAmount,
+                _.Reserve,
+                _.FraudScore,
+                _.Region!.Name,
+                _.Adjuster!.Name));
+
+    // The policy and the customer are asked of their own sources, and found by the claim. Reading
+    // them off the claim instead, as _.Policy.Policyholder.Name and a dozen more like it, is one
+    // query and reads well, and costs more than it looks: a navigation into a source with a row
+    // policy is read through that policy, once for every member read through it. Asked this way,
+    // each source's policy runs once.
+    // begin-snippet: brindleRootedQueries
+    public static IQueryable<PolicyDetail> PolicyOf(this ScryQuery query, int claim) =>
+        query
+            .Policy
+            .Where(_ => _.Claims.Any(made => made.Id == claim))
+            .Select(_ => new PolicyDetail(_.Number, _.CoverType!.Name, _.SumInsured, _.Excess));
+
+    public static IQueryable<CustomerDetail> CustomerOf(this ScryQuery query, int claim) =>
+        query
+            .Policyholder
+            .Join(
+                query.Policy.Where(_ => _.Claims.Any(made => made.Id == claim)),
+                _ => _.Id,
+                _ => _.PolicyholderId,
+                (holder, policy) => new CustomerDetail(
+                    holder.Name,
+                    holder.Email,
+                    holder.Phone,
+                    holder.Address!.Line1,
+                    holder.Address!.Town,
+                    holder.Address!.Postcode,
+                    holder.DateOfBirth,
+                    holder.BankAccount,
+                    holder.NationalId));
+    // end-snippet
+
+    /// <summary>The newest first, as a file is read.</summary>
+    public static IQueryable<NoteRow> NotesOn(this ScryQuery query, int claim) =>
+        query
+            .ClaimNote
+            .Where(_ => _.ClaimId == claim)
+            .OrderByDescending(_ => _.WrittenAt)
+            .ThenByDescending(_ => _.Id)
+            .Select(_ => new NoteRow(_.Id, _.WrittenAt, _.Author!.Name, _.Text, _.Privileged));
+
+    public static IQueryable<DocumentRow> DocumentsOn(this ScryQuery query, int claim) =>
+        query
+            .ClaimDocument
+            .Where(_ => _.ClaimId == claim)
+            .OrderBy(_ => _.UploadedAt)
+            .ThenBy(_ => _.Id)
+            .Select(_ => new DocumentRow(_.Id, _.FileName, _.Kind, _.Size, _.UploadedAt));
+
+    public static IQueryable<PaymentRow> PaymentsOn(this ScryQuery query, int claim) =>
+        query
+            .Payment
+            .Where(_ => _.ClaimId == claim)
+            .OrderByDescending(_ => _.ProposedAt)
+            .ThenByDescending(_ => _.Id)
+            .Select(_ => new PaymentRow(
+                _.Id,
+                _.Amount,
+                _.Payee,
+                _.Status,
+                _.ApprovedBy!.Name,
+                _.ProposedAt,
+                _.IssuedAt,
+                _.Reference));
+
+    public static IQueryable<JobRow> JobsOn(this ScryQuery query, int claim) =>
+        query
+            .RepairJob
+            .Where(_ => _.ClaimId == claim)
+            .OrderBy(_ => _.Id)
+            .Select(_ => new JobRow(_.Id, _.Supplier!.Name, _.Supplier!.Trade, _.Scope, _.Status, _.Quote, _.BookedFor));
+
+    // The other people in a claim are one table of three kinds. Each kind is a source of its own, so
+    // narrowing to it is what makes its own members there to be named.
+    // begin-snippet: brindleOfType
+    public static IQueryable<ThirdPartyRow> ThirdPartiesOn(this ScryQuery query, int claim) =>
+        query
+            .Party
+            .Where(_ => _.ClaimId == claim)
+            .OfType<ThirdPartyQueryModel>()
+            .OrderBy(_ => _.Id)
+            .Select(_ => new ThirdPartyRow(_.Id, _.Name, _.Phone, _.Insurer, _.VehicleRegistration));
+    // end-snippet
+
+    public static IQueryable<WitnessRow> WitnessesOn(this ScryQuery query, int claim) =>
+        query
+            .Party
+            .Where(_ => _.ClaimId == claim)
+            .OfType<WitnessQueryModel>()
+            .OrderBy(_ => _.Id)
+            .Select(_ => new WitnessRow(_.Id, _.Name, _.Phone, _.Statement));
+
+    public static IQueryable<ClaimantRow> ClaimantsOn(this ScryQuery query, int claim) =>
+        query
+            .Party
+            .Where(_ => _.ClaimId == claim)
+            .OfType<ClaimantQueryModel>()
+            .OrderBy(_ => _.Id)
+            .Select(_ => new ClaimantRow(_.Id, _.Name, _.Phone, _.Relationship));
+
+    /// <summary>
+    /// A claim and the parts of its file asked for, in one round trip. Null where there is no such
+    /// claim, or none this caller may read: the two are one answer, and are meant to be.
+    /// </summary>
+    // begin-snippet: brindleClaimFile
+    public static async Task<ClaimFile?> ReadClaimFile(this ScryClient client, ScryQuery query, int id, ClaimParts parts, Cancel cancel = default)
+    {
+        var batch = client.Batch();
+
+        // Each terminal hands back a task and sends nothing. The batch is the request, and every
+        // task completes when it comes back.
+        var claim = query.ClaimById(id).InBatch(batch).SingleOrDefaultAsync();
+        var policy = query.PolicyOf(id).InBatch(batch).SingleOrDefaultAsync();
+        var customer = query.CustomerOf(id).InBatch(batch).SingleOrDefaultAsync();
+        var notes = Asked(ClaimParts.Notes, query.NotesOn(id));
+        var documents = Asked(ClaimParts.Documents, query.DocumentsOn(id));
+        var payments = Asked(ClaimParts.Payments, query.PaymentsOn(id));
+        var jobs = Asked(ClaimParts.Jobs, query.JobsOn(id));
+        var thirdParties = Asked(ClaimParts.People, query.ThirdPartiesOn(id));
+        var witnesses = Asked(ClaimParts.People, query.WitnessesOn(id));
+        var claimants = Asked(ClaimParts.People, query.ClaimantsOn(id));
+
+        await batch.SendAsync(cancel);
+
+        if (await claim is not { } detail)
+        {
+            return null;
+        }
+
+        return new(
+            detail,
+            await policy,
+            await customer,
+            await notes,
+            await documents,
+            await payments,
+            await jobs,
+            await thirdParties,
+            await witnesses,
+            await claimants);
+
+        // A part nobody asked for is not in the batch at all, and reads as empty.
+        async Task<IReadOnlyList<T>> Asked<T>(ClaimParts part, IQueryable<T> rows)
+        {
+            if (!parts.HasFlag(part))
+            {
+                return [];
+            }
+
+            return await rows.Take(most).InBatch(batch).ToListAsync();
+        }
+    }
+    // end-snippet
+}

@@ -158,7 +158,7 @@ They are registered in one place, `BrindleScry.Configure` in `Brindle.Server`, w
 | `RepairJob` | Their region's | All | Its own | Those on their own claims |
 | `Party`, `Claimant`, `ThirdParty`, `Witness` | Their region's | All | None | None |
 | `Policyholder` | Those with a claim in their region | All | Those whose claims it is working | Themselves |
-| `Policy` | Those with a claim in their region | All | None | Their own |
+| `Policy` | Those with a claim in their region | All | Those of the claims it is working, short of their sums. See [Which values](#which-values) | Their own |
 | `StaffMember` | All | All | The adjuster on the claims it is working | The adjuster on their claims |
 | `Supplier` | All | All | Itself | The firms working on their claims |
 | `Delegation` | Their own | All for a supervisor and operations, their own for the rest | None | None |
@@ -170,7 +170,46 @@ Three things follow from how Scry applies a policy, and each has a test in `Host
 
 - **A policy is inherited.** The policy on `Party` closes `Claimant`, `ThirdParty` and `Witness` too, so asking for the subclass by name is no way round it.
 - **A collection is read through its own source's policy.** A repair firm may read a claim it is working. That claim's notes are a collection of another source, and the firm reads none of them.
-- **A path is as readable as its least readable step.** A repair firm may read the customer whose job it has, and may not read their policy. The workboard names a customer by way of the policy, so for a firm that name is null, and the page says "Not shown".
+- **A path is as readable as its least readable step.** A customer may read the payments on their own claims. Who approved one is a member of staff, and the only member of staff a customer reads is the adjuster on their claim. So the approver's name, asked for through the payment, is null for the customer and a name for finance:
+
+<!-- snippet: brindleLeastReadableStep -->
+<a id='snippet-brindleLeastReadableStep'></a>
+```cs
+[Test]
+public async Task ACustomerReachesNoApproverThroughAPaymentTheyMayRead()
+{
+    // Harriet may read the payments on her claims. Who approved one is a member of staff, and a
+    // customer reads the adjuster on their claim and nobody else. A path is as readable as its
+    // least readable step, so the name at the end of it is null for her and there for finance.
+    var app = await SharedApp.Instance;
+    var customer = await app.As("harriet");
+    var finance = await app.As("felix");
+
+    var hers = await customer.Query
+        .Payment
+        .OrderBy(_ => _.Id)
+        .Select(_ => new Approval(_.Id, _.ApprovedBy!.Name))
+        .Take(200)
+        .ToListAsync();
+    var ids = hers.Select(_ => _.Id).ToList();
+    var same = await finance.Query
+        .Payment
+        .Where(_ => ids.Contains(_.Id))
+        .OrderBy(_ => _.Id)
+        .Select(_ => new Approval(_.Id, _.ApprovedBy!.Name))
+        .Take(200)
+        .ToListAsync();
+
+    await Assert.That(hers).IsNotEmpty();
+    await Assert.That(hers.All(_ => _.Approver is null)).IsTrue();
+    await Assert.That(same.Count).IsEqualTo(hers.Count);
+    await Assert.That(same.Any(_ => _.Approver is not null)).IsTrue();
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Api/HostileClientTests.cs#L61-L92' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLeastReadableStep' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The claim page asks for that name whoever opens it, and shows the column to staff alone. What a page leaves out is a matter of layout. What the caller is sent was decided on the server.
 
 
 ## Which values
@@ -196,7 +235,7 @@ public decimal Reserve { get; set; }
 [Masked]
 public int FraudScore { get; set; }
 ```
-<sup><a href='/showcase/Brindle.Model/Entities/Claim.cs#L56-L70' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMaskedMembers' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Model/Entities/Claim.cs#L60-L74' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMaskedMembers' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The host says who reads it. Every mask derives from one base, which hands it the caller as the row policies' base does:
@@ -259,8 +298,10 @@ sealed class BankDetailsMask :
 
 | Member | Read by |
 | --- | --- |
+| `Claim.ClaimedAmount` | Staff, and the customer on their own claim. Not a repair firm, which is sent the claim to quote for the work |
 | `Claim.Reserve` | Staff |
 | `Claim.FraudScore` | A supervisor and the fraud team. Not the adjuster working the claim |
+| `Policy.SumInsured`, `Policy.Excess` | Staff, and the customer on their own policy. Not a repair firm |
 | `Policyholder.DateOfBirth` | Staff, and the customer on their own row |
 | `Policyholder.BankAccount` | Finance, and the customer on their own row |
 | `Policyholder.NationalId` | The fraud team and the privacy officer, and the customer on their own row |
@@ -293,7 +334,7 @@ public async Task AHiddenValueCannotBeFoundByFilteringOnIt()
     await Assert.That(read).IsGreaterThan(0);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Api/MaskTests.cs#L52-L70' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMaskedFilter' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Api/MaskTests.cs#L56-L74' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMaskedFilter' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The same holds for an ordering and for a sum, and `MaskTests` asks for each. The sum found a fault in Scry itself: a `Sum` over a member hidden from the caller on every row was answered 500 by SQL Server, which will not add up a `NULL` that has no type. It is fixed in the library, with tests there for every aggregate and every function over a hidden value.
@@ -311,7 +352,8 @@ The same holds for an ordering and for a sum, and `MaskTests` asks for each. The
 | Another region's claims, by filtering on the region's name | No rows. The policy had already narrowed the query |
 | The desk's notes, as a repair firm, directly and through a claim | No rows |
 | Notes carrying legal advice, as an adjuster | No rows |
-| A customer's name through a policy the caller may not read | Null |
+| Who approved a payment, as the customer it is to be paid to | Null |
+| What was claimed and what the policy insures, as the firm doing the repair | Null, on a policy and a claim it may otherwise read |
 | A member masked from the caller, by filtering, ordering or adding it up | The null it reads as. See [Which values](#which-values) |
 | A query that is allowed and fails in the database | 500, with nothing of the database in it |
 

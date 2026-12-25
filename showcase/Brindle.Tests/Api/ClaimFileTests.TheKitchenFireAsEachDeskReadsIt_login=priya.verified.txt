@@ -1,0 +1,70 @@
+﻿{
+  Claim: {
+    Id: 38,
+    Number: BR-2026-000038,
+    Summary: Kitchen fire from chip pan,
+    LossType: Fire,
+    LossDate: Date_1,
+    Status: Assessing,
+    LodgedAt: DateTimeOffset_1,
+    DueAt: DateTimeOffset_2,
+    ClaimedAmount: 18500.00,
+    Reserve: 16000.00,
+    Region: North,
+    Adjuster: Priya Nair
+  },
+  Policy: {
+    Number: POL-0000003,
+    Cover: Home buildings,
+    SumInsured: 365000.00,
+    Excess: 350.00
+  },
+  Customer: {
+    Name: Edwin Marlow,
+    Email: edwin.marlow@mail.example,
+    Phone: 01632 960035,
+    Street: 29 Mill Lane,
+    Town: Brackley Moor,
+    Postcode: BR3 6MZ,
+    DateOfBirth: Date_2
+  },
+  Notes: [
+    {
+      Id: 97,
+      WrittenAt: DateTimeOffset_3,
+      Author: Priya Nair,
+      Text: Quote reviewed, within the expected range.,
+      Privileged: false
+    },
+    {
+      Id: 95,
+      WrittenAt: DateTimeOffset_4,
+      Author: Priya Nair,
+      Text: Loss adjuster visit booked.,
+      Privileged: false
+    }
+  ],
+  Documents: [
+    {
+      Id: 57,
+      FileName: damage-1.jpg,
+      Size: 1634301,
+      UploadedAt: DateTimeOffset_5
+    },
+    {
+      Id: 58,
+      FileName: assessor-report-2.pdf,
+      Kind: Report,
+      Size: 283640,
+      UploadedAt: DateTimeOffset_6
+    }
+  ],
+  Payments: [
+    {
+      Id: 27,
+      Amount: 15650.00,
+      Payee: Edwin Marlow,
+      ProposedAt: DateTimeOffset_7
+    }
+  ]
+}

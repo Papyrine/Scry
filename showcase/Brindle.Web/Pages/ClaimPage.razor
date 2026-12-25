@@ -1,0 +1,496 @@
+@page "/claims/{Id:int}"
+
+<PageTitle>@Title · Brindle Claims</PageTitle>
+
+<a class="back" href="">
+    <Iconify Value="Lucide.ArrowLeft" Width="14" Height="14" />
+    @Back
+</a>
+
+@if (error is not null)
+{
+    <div class="card">
+        <p class="notice notice-error" role="alert">@error</p>
+    </div>
+}
+else if (!loaded)
+{
+    <div class="card">
+        <p class="notice" role="status">Opening the claim…</p>
+    </div>
+}
+else if (file is null)
+{
+    @* No such claim, or none this caller may read. The server gives one answer for both, and so does the page. *@
+    <div class="card empty" role="alert" data-testid="no-claim">
+        <h1>No claim here</h1>
+        <p class="page-sub">There is no claim at this address that you can read.</p>
+    </div>
+}
+else
+{
+    var claim = file.Claim;
+    var policy = file.Policy;
+    var customer = file.Customer;
+
+    <div class="claim">
+        <LensRegion Name="The claim" Features="claimFeatures">
+            <section class="card claim-head" data-testid="claim">
+                <div class="claim-title">
+                    <LossIcon Loss="claim.LossType" />
+                    <div class="claim-title-text">
+                        <span class="mono">@claim.Number</span>
+                        <h1>@claim.Summary</h1>
+                    </div>
+                    <span class="pill pill-@claim.Status.ToString().ToLowerInvariant()">@Format.Status(claim.Status)</span>
+                </div>
+                <dl class="facts facts-strip">
+                    <div class="fact">
+                        <dt>Loss</dt>
+                        <dd>@Format.Loss(claim.LossType), @Format.Date(claim.LossDate)</dd>
+                    </div>
+                    <div class="fact">
+                        <dt>Lodged</dt>
+                        <dd>@Format.Moment(claim.LodgedAt)</dd>
+                    </div>
+                    <div class="fact">
+                        <dt>Promise</dt>
+                        <dd>
+                            @if (claim.DueAt is { } due)
+                            {
+                                <span class="@(Format.Overdue(due, now) ? "due due-late" : "due")">@Format.Due(due, now)</span>
+                            }
+                            else
+                            {
+                                <span class="muted">Closed</span>
+                            }
+                        </dd>
+                    </div>
+                    <div class="fact">
+                        <dt>Region</dt>
+                        <dd>@claim.Region</dd>
+                    </div>
+                    <div class="fact">
+                        <dt>@(Staff ? "Adjuster" : "Handled by")</dt>
+                        <dd>
+                            @if (claim.Adjuster is null)
+                            {
+                                <span class="muted">Unassigned</span>
+                            }
+                            else
+                            {
+                                @claim.Adjuster
+                            }
+                        </dd>
+                    </div>
+                    @if (Kind != "Supplier")
+                    {
+                        <div class="fact">
+                            <dt>Claimed</dt>
+                            <dd data-testid="claimed">
+                                @if (claim.ClaimedAmount is { } claimed)
+                                {
+                                    @Format.Money(claimed)
+                                }
+                                else
+                                {
+                                    <NotShown />
+                                }
+                            </dd>
+                        </div>
+                    }
+                    @if (Staff)
+                    {
+                        @* The desk's own figures. Asked for whoever is signed in, and shown where the
+                           server sent them: an adjuster reads the reserve and not the score. *@
+                        <div class="fact">
+                            <dt>Reserve</dt>
+                            <dd data-testid="reserve">
+                                @if (claim.Reserve is { } reserve)
+                                {
+                                    @Format.Money(reserve)
+                                }
+                                else
+                                {
+                                    <NotShown />
+                                }
+                            </dd>
+                        </div>
+                        <div class="fact">
+                            <dt>Fraud score</dt>
+                            <dd data-testid="fraud-score">
+                                @if (claim.FraudScore is { } score)
+                                {
+                                    <span class="score score-@Band(score)">@score</span>
+                                    <span class="muted">of 100</span>
+                                }
+                                else
+                                {
+                                    <NotShown Why="Read by a supervisor and the fraud team" />
+                                }
+                            </dd>
+                        </div>
+                    }
+                </dl>
+            </section>
+        </LensRegion>
+
+        <div class="claim-columns">
+            <div class="claim-main">
+                @if (Asked(ClaimParts.Notes))
+                {
+                    <LensRegion Name="Notes" Features="partFeatures">
+                        <Panel Title="Notes" Count="file.Notes.Count" TestId="notes">
+                            @if (file.Notes.Count == 0)
+                            {
+                                <p class="notice">Nothing written on this claim yet.</p>
+                            }
+                            else
+                            {
+                                <ol class="notes">
+                                    @foreach (var note in file.Notes)
+                                    {
+                                        <li class="note @(note.Privileged ? "note-privileged" : null)">
+                                            <div class="note-head">
+                                                <strong>@(note.Author ?? "Someone")</strong>
+                                                <span class="muted">@Format.Moment(note.WrittenAt)</span>
+                                                @if (note.Privileged)
+                                                {
+                                                    <span class="tag tag-privileged">
+                                                        <Iconify Value="Lucide.Scale" Width="12" Height="12" />
+                                                        Legal advice
+                                                    </span>
+                                                }
+                                            </div>
+                                            <p>@note.Text</p>
+                                        </li>
+                                    }
+                                </ol>
+                            }
+                        </Panel>
+                    </LensRegion>
+                }
+
+                @if (Asked(ClaimParts.Documents))
+                {
+                    <LensRegion Name="Documents" Features="partFeatures">
+                        <Panel Title="Documents" Count="file.Documents.Count" TestId="documents">
+                            @if (file.Documents.Count == 0)
+                            {
+                                <p class="notice">No files on this claim.</p>
+                            }
+                            else
+                            {
+                                <ul class="files">
+                                    @foreach (var document in file.Documents)
+                                    {
+                                        <li class="file">
+                                            <span class="file-icon">
+                                                @if (document.Kind == DocumentKind.Photo)
+                                                {
+                                                    <Iconify Value="Lucide.Image" Width="16" Height="16" />
+                                                }
+                                                else
+                                                {
+                                                    <Iconify Value="Lucide.FileText" Width="16" Height="16" />
+                                                }
+                                            </span>
+                                            <span class="file-name">@document.FileName</span>
+                                            <span class="muted">@Format.Words(document.Kind)</span>
+                                            <span class="muted num">@Format.Size(document.Size)</span>
+                                            <span class="muted">@Format.Day(document.UploadedAt)</span>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        </Panel>
+                    </LensRegion>
+                }
+
+                @if (Asked(ClaimParts.Payments))
+                {
+                    <LensRegion Name="Payments" Features="partFeatures">
+                        <Panel Title="Payments" Count="file.Payments.Count" TestId="payments">
+                            @if (file.Payments.Count == 0)
+                            {
+                                <p class="notice">Nothing has been paid or proposed.</p>
+                            }
+                            else
+                            {
+                                <table class="grid grid-fit">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col" class="num">Amount</th>
+                                            <th scope="col">To</th>
+                                            <th scope="col">Status</th>
+                                            @if (Staff)
+                                            {
+                                                <th scope="col">Approved by</th>
+                                            }
+                                            <th scope="col">Proposed</th>
+                                            <th scope="col">Paid</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var payment in file.Payments)
+                                        {
+                                            <tr>
+                                                <td class="num">@Format.Money(payment.Amount)</td>
+                                                <td>@payment.Payee</td>
+                                                <td><span class="pill pill-payment-@payment.Status.ToString().ToLowerInvariant()">@Format.Words(payment.Status)</span></td>
+                                                @if (Staff)
+                                                {
+                                                    <td>
+                                                        @if (payment.ApprovedBy is null)
+                                                        {
+                                                            <span class="muted">Nobody yet</span>
+                                                        }
+                                                        else
+                                                        {
+                                                            @payment.ApprovedBy
+                                                        }
+                                                    </td>
+                                                }
+                                                <td>@Format.Day(payment.ProposedAt)</td>
+                                                <td>
+                                                    @if (payment.IssuedAt is { } issued)
+                                                    {
+                                                        <span>@Format.Day(issued)</span>
+                                                        <span class="mono muted">@payment.Reference</span>
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            }
+                        </Panel>
+                    </LensRegion>
+                }
+
+                @if (Asked(ClaimParts.Jobs))
+                {
+                    <LensRegion Name="Repair work" Features="partFeatures">
+                        <Panel Title="Repair work" Count="file.Jobs.Count" TestId="jobs">
+                            @if (file.Jobs.Count == 0)
+                            {
+                                <p class="notice">No repair work has been sent out.</p>
+                            }
+                            else
+                            {
+                                <table class="grid grid-fit">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Firm</th>
+                                            <th scope="col">Work</th>
+                                            <th scope="col">Status</th>
+                                            <th scope="col" class="num">Quote</th>
+                                            <th scope="col">Booked</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var job in file.Jobs)
+                                        {
+                                            <tr>
+                                                <td>
+                                                    @if (job.Firm is null)
+                                                    {
+                                                        <NotShown />
+                                                    }
+                                                    else
+                                                    {
+                                                        <span>@job.Firm</span>
+                                                        <span class="muted sub">@job.Trade</span>
+                                                    }
+                                                </td>
+                                                <td>@job.Scope</td>
+                                                <td><span class="pill pill-job-@job.Status.ToString().ToLowerInvariant()">@Format.Words(job.Status)</span></td>
+                                                <td class="num">@Format.Money(job.Quote)</td>
+                                                <td>
+                                                    @if (job.BookedFor is { } booked)
+                                                    {
+                                                        @Format.Date(booked)
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            }
+                        </Panel>
+                    </LensRegion>
+                }
+            </div>
+
+            <aside class="claim-side">
+                <LensRegion Name="Customer and policy" Features="customerFeatures">
+                    <Panel Title="@(Kind == "Policyholder" ? "Your details" : "Customer")" TestId="customer">
+                        <dl class="facts">
+                            <div class="fact">
+                                <dt>Name</dt>
+                                <dd>
+                                    @if (customer is null)
+                                    {
+                                        <NotShown />
+                                    }
+                                    else
+                                    {
+                                        @customer.Name
+                                    }
+                                </dd>
+                            </div>
+                            @if (customer is not null)
+                            {
+                                <div class="fact">
+                                    <dt>Phone</dt>
+                                    <dd>@customer.Phone</dd>
+                                </div>
+                            }
+                            @if (customer is not null)
+                            {
+                                <div class="fact">
+                                    <dt>Email</dt>
+                                    <dd>@customer.Email</dd>
+                                </div>
+                            }
+                            @if (customer is not null)
+                            {
+                                <div class="fact">
+                                    <dt>Address</dt>
+                                    <dd>@customer.Street<br />@customer.Town @customer.Postcode</dd>
+                                </div>
+                            }
+                            @if (Kind != "Supplier")
+                            {
+                                @* Three of a customer's details are masked. A firm is never shown them,
+                                   so its page has no row for them. Staff are, by role. *@
+                                <div class="fact">
+                                    <dt>Date of birth</dt>
+                                    <dd data-testid="date-of-birth">
+                                        @if (customer?.DateOfBirth is { } born)
+                                        {
+                                            @Format.Date(born)
+                                        }
+                                        else
+                                        {
+                                            <NotShown />
+                                        }
+                                    </dd>
+                                </div>
+                                <div class="fact">
+                                    <dt>Bank account</dt>
+                                    <dd data-testid="bank-account">
+                                        @if (customer?.BankAccount is null)
+                                        {
+                                            <NotShown Why="Read by finance, who pay into it" />
+                                        }
+                                        else
+                                        {
+                                            <span class="mono">@customer.BankAccount</span>
+                                        }
+                                    </dd>
+                                </div>
+                                <div class="fact">
+                                    <dt>National identifier</dt>
+                                    <dd data-testid="national-id">
+                                        @if (customer?.NationalId is null)
+                                        {
+                                            <NotShown Why="Read by the fraud team and the privacy officer" />
+                                        }
+                                        else
+                                        {
+                                            <span class="mono">@customer.NationalId</span>
+                                        }
+                                    </dd>
+                                </div>
+                            }
+                        </dl>
+                    </Panel>
+
+                    <Panel Title="Policy" TestId="policy">
+                        <dl class="facts">
+                            <div class="fact">
+                                <dt>Number</dt>
+                                <dd>
+                                    @if (policy is null)
+                                    {
+                                        <NotShown />
+                                    }
+                                    else
+                                    {
+                                        <span class="mono">@policy.Number</span>
+                                    }
+                                </dd>
+                            </div>
+                            @if (policy is not null)
+                            {
+                                <div class="fact">
+                                    <dt>Cover</dt>
+                                    <dd>@policy.Cover</dd>
+                                </div>
+                            }
+                            @if (policy?.SumInsured is { } insured)
+                            {
+                                <div class="fact">
+                                    <dt>Sum insured</dt>
+                                    <dd>@Format.Money(insured)</dd>
+                                </div>
+                            }
+                            @if (policy?.Excess is { } excess)
+                            {
+                                <div class="fact">
+                                    <dt>Excess</dt>
+                                    <dd>@Format.Money(excess)</dd>
+                                </div>
+                            }
+                        </dl>
+                    </Panel>
+                </LensRegion>
+
+                @if (Asked(ClaimParts.People))
+                {
+                    <LensRegion Name="Other people" Features="peopleFeatures">
+                        <Panel Title="Other people" Count="People" TestId="people">
+                            @if (People == 0)
+                            {
+                                <p class="notice">Nobody else is involved.</p>
+                            }
+                            else
+                            {
+                                <ul class="people">
+                                    @foreach (var party in file.ThirdParties)
+                                    {
+                                        <li class="person">
+                                            <span class="tag">Third party</span>
+                                            <strong>@party.Name</strong>
+                                            <span class="muted">@party.Phone</span>
+                                            <span class="sub">@party.Insurer <span class="mono">@party.VehicleRegistration</span></span>
+                                        </li>
+                                    }
+                                    @foreach (var witness in file.Witnesses)
+                                    {
+                                        <li class="person">
+                                            <span class="tag">Witness</span>
+                                            <strong>@witness.Name</strong>
+                                            <span class="muted">@witness.Phone</span>
+                                            <span class="sub">@witness.Statement</span>
+                                        </li>
+                                    }
+                                    @foreach (var claimant in file.Claimants)
+                                    {
+                                        <li class="person">
+                                            <span class="tag">Claimant</span>
+                                            <strong>@claimant.Name</strong>
+                                            <span class="muted">@claimant.Phone</span>
+                                            <span class="sub">@claimant.Relationship</span>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        </Panel>
+                    </LensRegion>
+                }
+            </aside>
+        </div>
+    </div>
+}

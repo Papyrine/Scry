@@ -10,6 +10,8 @@ public class HostileClientTests
 
     sealed record NoteText(string Text);
 
+    sealed record Approval(int Id, string? Approver);
+
     [Test]
     public async Task ASupplierCannotReadTheDeskNotes()
     {
@@ -39,21 +41,55 @@ public class HostileClientTests
     }
 
     [Test]
-    public async Task ASupplierReachesNoCustomerThroughAPolicyItMayNotRead()
+    public async Task AFirmReadsThePolicyOfItsJobAndNoneOfItsSums()
     {
-        // A firm may read the customer whose job it has: it has to ring them. It may not read their
-        // policy. The workboard names a customer by way of the policy, and a path is as readable as
-        // its least readable step, so the name is null there and readable where it is asked directly.
+        // A firm has to ring the customer whose roof it is mending, and the way from a claim to its
+        // customer is the policy. So a firm reads that policy's row. What the policy insures, the
+        // excess on it and what the customer claimed are no part of booking a job, and are masked.
         var app = await SharedApp.Instance;
         var desk = await app.As("tomas");
 
         var rows = await desk.Query.OpenClaims().Take(200).ToListAsync();
-        var direct = await desk.Query.Policyholder.CountAsync();
 
         await Assert.That(rows).IsNotEmpty();
-        await Assert.That(rows.All(_ => _.Customer is null)).IsTrue();
-        await Assert.That(direct).IsEqualTo(1);
+        await Assert.That(rows.All(_ => _.Customer is not null)).IsTrue();
+        await Assert.That(rows.All(_ => _.ClaimedAmount is null)).IsTrue();
+        await Assert.That(await desk.Query.Policy.CountAsync()).IsEqualTo(1);
+        await Assert.That(await desk.Query.Policy.CountAsync(_ => _.SumInsured != null || _.Excess != null)).IsEqualTo(0);
     }
+
+    // begin-snippet: brindleLeastReadableStep
+    [Test]
+    public async Task ACustomerReachesNoApproverThroughAPaymentTheyMayRead()
+    {
+        // Harriet may read the payments on her claims. Who approved one is a member of staff, and a
+        // customer reads the adjuster on their claim and nobody else. A path is as readable as its
+        // least readable step, so the name at the end of it is null for her and there for finance.
+        var app = await SharedApp.Instance;
+        var customer = await app.As("harriet");
+        var finance = await app.As("felix");
+
+        var hers = await customer.Query
+            .Payment
+            .OrderBy(_ => _.Id)
+            .Select(_ => new Approval(_.Id, _.ApprovedBy!.Name))
+            .Take(200)
+            .ToListAsync();
+        var ids = hers.Select(_ => _.Id).ToList();
+        var same = await finance.Query
+            .Payment
+            .Where(_ => ids.Contains(_.Id))
+            .OrderBy(_ => _.Id)
+            .Select(_ => new Approval(_.Id, _.ApprovedBy!.Name))
+            .Take(200)
+            .ToListAsync();
+
+        await Assert.That(hers).IsNotEmpty();
+        await Assert.That(hers.All(_ => _.Approver is null)).IsTrue();
+        await Assert.That(same.Count).IsEqualTo(hers.Count);
+        await Assert.That(same.Any(_ => _.Approver is not null)).IsTrue();
+    }
+    // end-snippet
 
     [Test]
     public async Task ThePolicyOnPartyCoversTheSourcesBelowIt()

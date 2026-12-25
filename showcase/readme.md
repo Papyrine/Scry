@@ -44,11 +44,20 @@ Brindle is built against the library by project reference, and shares its build 
 [Architecture](docs/architecture.md) says how they fit together and why.
 
 
+## A claim
+
+Opening a claim from the workboard asks for everything on its page at once: the claim, its policy, its customer and seven lists, as ten queries in one request.
+
+<img src="Brindle.IntegrationTests/Browser/ScreenshotTests.Claim.verified.png" border="1" alt="A claim as a supervisor reads it: its figures across the top, then notes, documents, payments and repair work, with the customer, the policy and the other people involved down the side">
+
+A supervisor is sent the fraud score and the note carrying legal advice. The adjuster working the claim is sent neither, the customer reads their own bank account and no note at all, and the firm doing the repair is sent neither what was claimed nor what the policy insures. [Queries](docs/queries.md) covers how the page asks, and [Security](docs/security.md) who is sent what.
+
+
 ## The Lens
 
 The app explains itself. A toggle in the top bar turns on the Lens, which outlines each part of the screen that Scry answered and names the features behind it. Off, which is how it starts, the page carries no trace of it.
 
-<img src="Brindle.IntegrationTests/Browser/ScreenshotTests.WorkboardWithTheLensOn.verified.png" border="1" alt="The same workboard with the Lens on: the table of open claims is outlined and labelled Typed LINQ, Projection, Row policies and Query filters">
+<img src="Brindle.IntegrationTests/Browser/ScreenshotTests.WorkboardWithTheLensOn.verified.png" border="1" alt="The same workboard with the Lens on: the table of open claims is outlined and labelled Typed LINQ, Projection, Row policies, Masked values and Query filters">
 
 [The Lens](docs/lens.md) covers what it shows and how a page is marked up for it.
 
@@ -67,7 +76,7 @@ Signing in is a choice of who to be: eight seeded people, no passwords. It is a 
 | Felix Hartmann | Finance | Every region |
 | Olive Brandt | Privacy officer | Every region |
 | Sam Whitlock | Operations | Every region |
-| Tomas Reyes | Reyes Roofing, a repair firm | The claims it was sent work on, and no customer's policy |
+| Tomas Reyes | Reyes Roofing, a repair firm | The claims it was sent work on, and no figure of what was claimed or insured |
 | Harriet Lowe | A customer | Her own policies and claims |
 
 <img src="Brindle.IntegrationTests/Browser/ScreenshotTests.WorkboardAsACustomer.verified.png" border="1" alt="The same page signed in as a customer: it lists her own two claims, under a heading that says so">
@@ -82,6 +91,7 @@ Signing in is a choice of who to be: eight seeded people, no passwords. It is a 
 | [Integration tests](docs/scenario-integration-tests.md) | Scenario 2: real processes and a browser |
 | [Running locally](docs/scenario-run-locally.md) | Scenario 3: the whole app from one command |
 | [Database](docs/database.md) | Migrations, the migrator, the seed, and moving from LocalDB to SQL Server |
+| [Queries](docs/queries.md) | What each screen asks the server, and what the asking costs |
 | [Security](docs/security.md) | Sign-in, signing keys, who reads what, and what a hostile client is refused |
 | [Contracts](docs/contracts.md) | What a client may ask, and how a change to it is reviewed |
 | [The Lens](docs/lens.md) | The overlay that names the features in use |
@@ -89,6 +99,6 @@ Signing in is a choice of who to be: eight seeded people, no passwords. It is a 
 
 ## How far it has got
 
-Brindle is being built in stages, and this is the first: the foundations. In place are the model and its migrations, the seed, sign-in by persona, row policies over every source, masks over the members only some callers read, the workboard, two API nodes behind a gateway, the Lens's badges, and the first three scenarios with their tests.
+Brindle is being built in stages, and this is the first: the foundations. In place are the model and its migrations, the seed, sign-in by persona, row policies over every source, masks over the members only some callers read, the workboard, a claim's page asked for in one request, two API nodes behind a gateway, the Lens's badges, and the first three scenarios with their tests.
 
-Not built yet, in the order planned: the rest of the reading pages and the Lens's inspector; commands, with slow work carried by Wolverine to a worker; live queries; the disclosure audit and its explorer; the policyholder portal in TypeScript and an operations CLI; the contract migration scenarios; benchmarks; and the Azure deployment. [Security](docs/security.md#not-in-place-yet) lists what that leaves open today.
+Not built yet, in the order planned: the rest of the reading pages (search, the dashboard, documents) and the Lens's inspector; commands, with slow work carried by Wolverine to a worker; live queries; the disclosure audit and its explorer; the policyholder portal in TypeScript and an operations CLI; the contract migration scenarios; benchmarks; and the Azure deployment. [Security](docs/security.md#not-in-place-yet) lists what that leaves open today.

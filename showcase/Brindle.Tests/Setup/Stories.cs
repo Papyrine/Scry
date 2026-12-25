@@ -1,0 +1,30 @@
+using System.Linq.Expressions;
+
+/// <summary>
+/// The claims the seed tells a story with, which are there at every size of seed. A test that is
+/// about one of them finds it by what it is, since its id is whatever the seed came to.
+/// </summary>
+static class Stories
+{
+    /// <summary>Harriet's roof: in Priya's region, with a job out to Tomas's firm.</summary>
+    public static int Roof(BrindleApp app) =>
+        Find(app, _ => _.Summary == "Roof tiles lifted in overnight gale" && _.ClaimedAmount == 4_800 && _.Reserve == 4_200);
+
+    /// <summary>Harriet's car: settled, with a third party and a payment that went out.</summary>
+    public static int Car(BrindleApp app) =>
+        Find(app, _ => _.Summary == "Rear-ended at traffic lights" && _.ClaimedAmount == 2_350 && _.Reserve == 2_100);
+
+    /// <summary>Edwin's kitchen: over Priya's authority, with a privileged note and a proposed payment.</summary>
+    public static int Kitchen(BrindleApp app) =>
+        Find(app, _ => _.Summary == "Kitchen fire from chip pan" && _.ClaimedAmount == 18_500 && _.Reserve == 16_000);
+
+    /// <summary>Celia's burglary: in the South, and the one the fraud screen flagged.</summary>
+    public static int Burglary(BrindleApp app) =>
+        Find(app, _ => _.Summary == "Jewellery and laptop stolen while away" && _.ClaimedAmount == 23_900 && _.FraudScore == 87);
+
+    static int Find(BrindleApp app, Expression<Func<Brindle.Model.Claim, bool>> story)
+    {
+        using var context = app.NewContext();
+        return context.Claims.Where(story).Select(_ => _.Id).Single();
+    }
+}

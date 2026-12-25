@@ -168,4 +168,15 @@ static class SeedText
                 "Trace and repair leak, then make good"
             ]
         };
+
+    // The trades of the firms in Seeder, by the work a loss of that kind leaves behind.
+    public static string[] Trades(LossType loss) =>
+        loss switch
+        {
+            LossType.Storm => ["Roofing", "Building"],
+            LossType.Fire => ["Restoration", "Electrical", "Building"],
+            LossType.Theft => ["Glazing", "Building"],
+            LossType.Collision => ["Motor repair"],
+            _ => ["Plumbing", "Restoration", "Building"]
+        };
 }

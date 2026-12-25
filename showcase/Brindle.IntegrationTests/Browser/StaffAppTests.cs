@@ -42,7 +42,12 @@ public class StaffAppTests :
         await Assertions.Expect(page.Locator("h1")).ToHaveTextAsync("Your jobs", timeout: slow);
 
         await Assertions.Expect(page.Locator("[data-testid='open-count']")).ToHaveTextAsync("1 open");
-        await Assertions.Expect(page.Locator("[data-testid='workboard'] tbody tr")).ToContainTextAsync("Not shown");
+
+        // A firm is told whose roof it is, and never what was claimed for it: its desk has no
+        // column for a value the server would not send.
+        var board = page.Locator("[data-testid='workboard']");
+        await Assertions.Expect(board.Locator("tbody tr")).ToContainTextAsync("Harriet Lowe");
+        await Assertions.Expect(board.Locator("thead")).Not.ToContainTextAsync("Claimed");
     }
     // end-snippet
 
@@ -78,7 +83,7 @@ public class StaffAppTests :
         await page.Locator(".lens-toggle").ClickAsync();
 
         await Assertions.Expect(regions).ToHaveCountAsync(1);
-        await Assertions.Expect(page.Locator("[data-lens-region='Open claims'] [data-lens-feature]")).ToHaveCountAsync(4);
+        await Assertions.Expect(page.Locator("[data-lens-region='Open claims'] [data-lens-feature]")).ToHaveCountAsync(5);
 
         // Remembered by the browser, so it is still on after the page starts again.
         await page.ReloadAsync();

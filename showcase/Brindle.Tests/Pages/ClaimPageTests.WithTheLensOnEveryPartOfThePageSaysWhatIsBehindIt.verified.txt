@@ -1,0 +1,9 @@
+﻿{
+  Customer and policy: batching, joins, row-policies, masks,
+  Documents: batching, row-policies,
+  Notes: batching, row-policies,
+  Other people: batching, derived-types, row-policies,
+  Payments: batching, row-policies,
+  Repair work: batching, row-policies,
+  The claim: typed-queries, projections, row-policies, masks, batching
+}

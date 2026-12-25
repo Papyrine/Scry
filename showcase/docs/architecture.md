@@ -94,7 +94,7 @@ protected override async Task OnInitializedAsync()
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/Workboard.razor.cs#L43-L59' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWorkboardPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/Workboard.razor.cs#L48-L64' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWorkboardPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 So the list of what Brindle asks a server is one that can be read in one folder, called by a test, and later replayed against a new version of the contract.
@@ -133,6 +133,8 @@ public static void Configure(ScryOptions options)
     // shown or hidden by default.
     options.AddMaskPolicy<Claim, StaffOnly<Claim>>(_ => _.Reserve);
     options.AddMaskPolicy<Claim, FraudScoreMask>(_ => _.FraudScore);
+    options.AddMaskPolicy<Claim, ClaimedAmountMask>(_ => _.ClaimedAmount);
+    options.AddMaskPolicy<Policy, PolicySumsMask>(_ => _.SumInsured, _ => _.Excess);
     options.AddMaskPolicy<Policyholder, BankDetailsMask>(_ => _.BankAccount);
     options.AddMaskPolicy<Policyholder, BirthDateMask>(_ => _.DateOfBirth);
     options.AddMaskPolicy<Policyholder, NationalIdMask>(_ => _.NationalId);
@@ -147,7 +149,7 @@ public static void Configure(ScryOptions options)
     options.CacheScope = _ => _.User.Identity?.Name;
 }
 ```
-<sup><a href='/showcase/Brindle.Server/BrindleScry.cs#L7-L47' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleScryOptions' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/BrindleScry.cs#L7-L49' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleScryOptions' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A host's own startup is then only what is its own. This is the whole of the API's:
