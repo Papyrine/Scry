@@ -55,8 +55,12 @@ public sealed class ClaimsContext(DbContextOptions<ClaimsContext> options) :
         var claim = builder.Entity<Claim>();
         claim.HasIndex(_ => _.Number).IsUnique();
 
-        // The workboard's order, and the one its keyset pages seek on: what is due soonest in a
-        // region, with the key to break ties.
+        // The workboard's order, and the one its keyset pages seek on: what is due soonest, with the
+        // key to break ties. A page after the first is a seek to the row the last one ended on.
+        claim.HasIndex(_ => new {_.DueAt, _.Id});
+
+        // The same order inside one region and one stage, which is an adjuster's board and what the
+        // workload view counts.
         claim.HasIndex(_ => new {_.RegionId, _.Status, _.DueAt, _.Id});
 
         // An adjuster's own list.

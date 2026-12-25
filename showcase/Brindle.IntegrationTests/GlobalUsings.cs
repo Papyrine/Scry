@@ -5,6 +5,7 @@ global using System.Collections.Concurrent;
 global using System.Diagnostics;
 global using System.Net;
 global using System.Net.Sockets;
+global using System.Security.Cryptography;
 global using System.Text;
 global using Brindle.Client;
 global using Brindle.Database;

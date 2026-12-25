@@ -8,9 +8,10 @@ using Brindle.Web.Shared;
 static class PageHost
 {
     /// <param name="lens">Whether the browser remembers the Lens as on.</param>
-    public static async Task<BunitContext> SignedIn(string login, bool lens = false)
+    /// <param name="app">The server to sign in to, for a test that has one of its own. The shared one otherwise.</param>
+    public static async Task<BunitContext> SignedIn(string login, bool lens = false, BrindleApp? app = null)
     {
-        var app = await SharedApp.Instance;
+        app ??= await SharedApp.Instance;
         var desk = await app.As(login);
 
         var context = new BunitContext();
@@ -25,6 +26,7 @@ static class PageHost
         services.AddSingleton<ScryQuery>();
         services.AddSingleton(new SessionClient(desk.Http));
         services.AddSingleton<SessionState>();
+        services.AddSingleton<BoardState>();
         services.AddSingleton<LensState>();
 
         // The moment the seed was written at, so that every promise reads as it did then.

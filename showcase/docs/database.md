@@ -53,6 +53,79 @@ Three tests hold the schema and the model together:
 The second of those also checks that what the migrator's process builds is what every test runs on.
 
 
+### A change that needs the rows filled in
+
+`PromiseOnEveryClaim` made a claim's promise date required. Closed claims had none, and the workboard [pages in the order of that date](queries.md#an-order-a-cursor-can-resume), which the server will only do over a member that is never null.
+
+The scaffolder cannot know what date a closed claim should have. For a column that stops taking nulls it writes a default, and for a date that default is the first day of year 1: every closed claim would have sorted to the top of every board. So the migration was edited by hand. It fills the rows in first, with the date each claim's last stage ran to, and only then changes the column:
+
+<!-- snippet: brindleBackfill -->
+<a id='snippet-brindleBackfill'></a>
+```cs
+// A closed claim had no promise date. Each gets the one its last stage ran to, 28 days from
+// being lodged, which is what a claim closed from now on keeps. It runs before the column
+// stops taking nulls, and in place of the default the scaffolder offered: year 1 would have
+// sorted every closed claim to the top of a board ordered by this column.
+migrationBuilder.Sql(
+    """
+    UPDATE [Claims]
+    SET [DueAt] = DATEADD(day, 28, [LodgedAt])
+    WHERE [DueAt] IS NULL;
+    """);
+
+migrationBuilder.AlterColumn<DateTimeOffset>(
+    name: "DueAt",
+    table: "Claims",
+    type: "datetimeoffset",
+    nullable: false,
+    oldClrType: typeof(DateTimeOffset),
+    oldType: "datetimeoffset",
+    oldNullable: true);
+```
+<sup><a href='/showcase/Brindle.Database/Migrations/20261225063552_PromiseOnEveryClaim.cs#L14-L34' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBackfill' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The order matters on a database with rows in it and on no other, so a test of the migration needs one. `MigrationTests` takes a seeded database back to the migration before, where its closed claims have no date again, and brings it forward:
+
+<!-- snippet: brindleBackfillTest -->
+<a id='snippet-brindleBackfillTest'></a>
+```cs
+[Test]
+public async Task AClaimClosedBeforeEveryClaimHadAPromiseDateIsGivenOne()
+{
+    // A database of this test's own, taken back to the schema before the promise date was
+    // required: what a deployment made last month looks like the moment before it is upgraded.
+    // Going back empties the date on every closed claim, which is how they were then.
+    await using var database = await TestDatabase.Build("Backfill");
+    var options = new DbContextOptionsBuilder<ClaimsContext>();
+    options.UseBrindle(database.ConnectionString);
+    await using var context = new ClaimsContext(options.Options);
+    var migrator = context.GetService<IMigrator>();
+
+    await migrator.MigrateAsync("SigningKeys");
+    var without = await Count(context, $"SELECT COUNT(*) AS [Value] FROM [Claims] WHERE [DueAt] IS NULL");
+
+    await migrator.MigrateAsync();
+
+    // Every one of them now has the date its last stage ran to, and none was given the first
+    // day of year 1, which is what the scaffolded migration would have written.
+    var closed = await Count(context, $"SELECT COUNT(*) AS [Value] FROM [Claims] WHERE [Status] NOT IN (0, 1, 2)");
+    var filled = await Count(
+        context,
+        $"SELECT COUNT(*) AS [Value] FROM [Claims] WHERE [Status] NOT IN (0, 1, 2) AND [DueAt] = DATEADD(day, 28, [LodgedAt])");
+    var ancient = await Count(context, $"SELECT COUNT(*) AS [Value] FROM [Claims] WHERE [DueAt] < '2000-01-01'");
+    await Assert.That(without).IsGreaterThan(0);
+    await Assert.That(closed).IsEqualTo(without);
+    await Assert.That(filled).IsEqualTo(without);
+    await Assert.That(ancient).IsEqualTo(0);
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Database/MigrationTests.cs#L35-L65' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBackfillTest' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+On a table of millions of rows the `UPDATE` would be run in batches ahead of the deployment, and the migration left to find nothing to do. Brindle's has thousands.
+
+
 ## The migrator
 
 A console program that runs to completion. A deployment runs it before the new build takes traffic, the [app host](scenario-run-locally.md) runs it before the nodes start, and it is safe to run again.

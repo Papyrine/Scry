@@ -1079,6 +1079,143 @@ svg {
     text-decoration: underline;
 }
 
+/* ---- The workboard ---- */
+
+.toolbar {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.search {
+    align-items: center;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: var(--text-faint);
+    display: flex;
+    flex: 1 1 280px;
+    gap: 8px;
+    max-width: 420px;
+    padding: 0 12px;
+}
+
+.search:focus-within {
+    border-color: var(--brindle);
+    box-shadow: 0 0 0 3px var(--brindle-soft);
+}
+
+.search input {
+    background: none;
+    border: 0;
+    color: var(--text);
+    flex: 1 1 0;
+    font: inherit;
+    min-width: 0;
+    outline: none;
+    padding: 8px 0;
+}
+
+.search input::placeholder {
+    color: var(--text-faint);
+}
+
+.segmented {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+}
+
+.segment {
+    background: none;
+    border: 0;
+    border-radius: 6px;
+    color: var(--text-soft);
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 6px 14px;
+}
+
+.segment:hover {
+    background: var(--quiet-soft);
+}
+
+.segment-on,
+.segment-on:hover {
+    background: var(--ink);
+    color: #ffffff;
+}
+
+.select {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: var(--text);
+    font: inherit;
+    padding: 7px 10px;
+}
+
+.check {
+    align-items: center;
+    color: var(--text-soft);
+    cursor: pointer;
+    display: inline-flex;
+    font-size: 13px;
+    font-weight: 600;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.check input {
+    accent-color: var(--brindle);
+    margin: 0;
+}
+
+/* The board scrolls inside its card, under a header that stays where it is. The list reads only the
+   rows in view, and it is this box it measures what is in view against. */
+.board {
+    max-height: calc(100vh - 236px);
+    min-height: 120px;
+    overflow: auto;
+}
+
+.grid-board th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+}
+
+/* Every row the same height, which the list is told in Workboard.razor.cs. A row that wrapped would
+   make the list wrong about how many rows fit. */
+.grid-board .row {
+    height: 49px;
+}
+
+.grid-board .row td {
+    padding-bottom: 0;
+    padding-top: 0;
+    white-space: nowrap;
+}
+
+/* What happened is the one column with room to give: it takes what the others leave, and a long
+   summary is cut short there and not wrapped. Its title has it in full. */
+.grid-board .what {
+    max-width: 0;
+    width: 100%;
+}
+
+.loss-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 /* ---- Blazor's own error bar ---- */
 
 #blazor-error-ui {

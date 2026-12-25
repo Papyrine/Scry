@@ -39,6 +39,11 @@ var migrator = builder
     .AddDotnetProject("migrator", "../Brindle.Migrator/Brindle.Migrator.csproj")
     .WithReference(database);
 
+// The key the nodes seal a page's cursor with, which they must share for either to carry on a page
+// the other began. Made here on each run, so a cursor does not outlive the run: a board open in a
+// browser across a restart starts again from its top. A deployment keeps one as a secret.
+var cursorKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+
 // Two API nodes, each a resource of its own with a name of its own, so that either can be stopped
 // from the dashboard while the other carries on. Every response says which of them answered.
 var first = Node("node-a", 5411);
@@ -64,6 +69,7 @@ IResourceBuilder<DotnetProjectResource> Node(string name, int port) =>
         .WithHttpEndpoint(port: port)
         .WithReference(database)
         .WithEnvironment("Brindle__Node", name)
+        .WithEnvironment("Brindle__CursorKey", cursorKey)
         .WithHttpHealthCheck("/health/ready")
         .WaitForCompletion(migrator);
 
@@ -72,7 +78,7 @@ IResourceBuilder<DotnetProjectResource> Node(string name, int port) =>
 static void OwnEndpoints(ProjectResourceOptions options) =>
     options.ExcludeLaunchProfile = true;
 ```
-<sup><a href='/showcase/Brindle.AppHost/Program.cs#L3-L48' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAppHost' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.AppHost/Program.cs#L4-L55' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAppHost' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 1. **The migrator runs and exits.** It applies any migration the database has not had, writes the first signing key where there is none, and seeds a database that is empty. On a database that is up to date it does nothing.
@@ -128,6 +134,7 @@ That is one node on port 5410 and the gateway on 5400, which is where the gatewa
 
 - Sign in as Priya Nair, then use the menu at the top right to become Harriet Lowe, then Tomas Reyes. The page is the same page each time. What it lists was decided by the server.
 - Turn on the Lens in the top bar. See [The Lens](lens.md).
+- Type in the search, switch the board to All, and drag its scrollbar to the foot. The network tab shows the top of a board as one `POST` and each stretch of rows after it as one `GET`, asked for when it is scrolled to. See [Queries](queries.md#the-workboard).
 - Open the browser's network tab and reload. The request to `/api/query` is the LINQ the page wrote, as a syntax tree, and the response's `Brindle-Node` header alternates between the two nodes.
 - Stop a node from the dashboard and keep going.
 

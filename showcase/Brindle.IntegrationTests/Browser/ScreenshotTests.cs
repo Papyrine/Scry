@@ -42,6 +42,19 @@ public class ScreenshotTests :
     }
 
     [Test]
+    public async Task WorkboardSearch()
+    {
+        // A supervisor looking for a roof among every claim, open or closed.
+        var page = await SignedIn("marcus");
+        await page.Locator("[data-testid='stage-all']").ClickAsync();
+        await page.Locator("[data-testid='board-search']").FillAsync("roof");
+        await Assertions.Expect(page.Locator("[data-testid='board-count']")).ToHaveTextAsync("3 claims");
+        await Loaded(page);
+
+        await Verify(await Capture(page), "png");
+    }
+
+    [Test]
     public async Task Claim()
     {
         // The kitchen fire as a supervisor reads it: everything on file, counsel's advice included.

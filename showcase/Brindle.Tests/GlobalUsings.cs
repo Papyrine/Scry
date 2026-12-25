@@ -17,4 +17,5 @@ global using Microsoft.AspNetCore.TestHost;
 global using Microsoft.Extensions.DependencyInjection;
 global using Scry;
 global using Scry.Generated;
+global using TUnit.Assertions.Enums;
 global using static VerifyTUnit.Verifier;

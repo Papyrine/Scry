@@ -17,7 +17,7 @@ partial class ClaimsContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225042150_SigningKeys";
+    public override string LastMigrationId => "20261225063552_PromiseOnEveryClaim";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -46,7 +46,7 @@ partial class ClaimsContextModelSnapshot : ModelSnapshot
                     .HasPrecision(18, 2)
                     .HasColumnType("decimal(18,2)");
 
-                b.Property<DateTimeOffset?>("DueAt")
+                b.Property<DateTimeOffset>("DueAt")
                     .HasColumnType("datetimeoffset");
 
                 b.Property<int>("FraudScore")
@@ -98,6 +98,8 @@ partial class ClaimsContextModelSnapshot : ModelSnapshot
                 b.HasIndex("PolicyId");
 
                 b.HasIndex("AdjusterId", "Status");
+
+                b.HasIndex("DueAt", "Id");
 
                 b.HasIndex("LodgedAt", "Id")
                     .IsDescending();

@@ -17,7 +17,7 @@ public sealed record ClaimDetail(
     DateOnly LossDate,
     ClaimStatus Status,
     DateTimeOffset LodgedAt,
-    DateTimeOffset? DueAt,
+    DateTimeOffset DueAt,
     decimal? ClaimedAmount,
     decimal? Reserve,
     int? FraudScore,

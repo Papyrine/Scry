@@ -156,7 +156,7 @@ public async Task AMemberTheModelHidesCannotBeAskedFor()
     await Verify(await response.Content.ReadAsStringAsync());
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Api/HostileClientTests.cs#L154-L174' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleHostileRequest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Api/HostileClientTests.cs#L198-L218' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleHostileRequest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 **A policy on its own.** `ClaimPolicyTests` runs the claim policy over rows held in memory, with no server and no database. A policy is an expression over the row, so it can be asked directly which rows it lets through, once for each role.
@@ -180,13 +180,13 @@ public async Task TheWorkboardAsEachKindOfCaller(string login)
 
     var page = context.Render<Workboard>();
     await page.WaitForStateAsync(
-        () => page.FindAll("[data-testid='workboard']").Count == 1,
-        TimeSpan.FromSeconds(20));
+        () => page.FindAll("[data-testid='workboard'] .row").Count > 0,
+        patience);
 
     await Verify(page).UseParameters(login);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/WorkboardPageTests.cs#L9-L25' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePageTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/WorkboardPageTests.cs#L17-L33' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePageTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `PageHost.SignedIn` registers what the staff app's `Program.cs` registers, pointed at the test server, with a clock fixed at the seed's. The three snapshots that test writes are one page as an adjuster, a repair firm and a customer. They differ, and no line of the page decides how.

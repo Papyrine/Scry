@@ -46,15 +46,14 @@ flowchart TD
 
 The dotted line is the one that matters. `Brindle.Client` does not reference the model. Scry's source generator reads `Brindle.Model.dll` from disk and writes query types for the part of it the annotations allow, so nothing else in that assembly can reach a browser: not a member marked `[QueryIgnore]`, not the `DbContext`, not EF Core.
 
-`Brindle.Client` holds the only copy of the generated types, and every query the application makes is written there as a named method:
+`Brindle.Client` holds the only copy of the generated types, and every query the application makes is written there as a named method. This is the workboard's:
 
-<!-- snippet: brindleOpenClaims -->
-<a id='snippet-brindleOpenClaims'></a>
+<!-- snippet: brindleBoard -->
+<a id='snippet-brindleBoard'></a>
 ```cs
-public static IQueryable<WorkboardRow> OpenClaims(this ScryQuery query) =>
+public static IQueryable<WorkboardRow> Board(this ScryQuery query, BoardFilter filter) =>
     query
-        .Claim
-        .Where(_ => _.Status == ClaimStatus.Lodged || _.Status == ClaimStatus.Assessing || _.Status == ClaimStatus.Approved)
+        .Matching(filter)
         .OrderBy(_ => _.DueAt)
         .ThenBy(_ => _.Id)
         .Select(_ => new WorkboardRow(
@@ -70,32 +69,10 @@ public static IQueryable<WorkboardRow> OpenClaims(this ScryQuery query) =>
             _.DueAt,
             _.ClaimedAmount));
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L30-L49' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOpenClaims' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L113-L131' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoard' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A page asks through it and adds only what is the page's own, here the size of the list:
-
-<!-- snippet: brindleWorkboardPage -->
-<a id='snippet-brindleWorkboardPage'></a>
-```cs
-protected override async Task OnInitializedAsync()
-{
-    now = Clock.GetUtcNow();
-    try
-    {
-        rows = await Query
-            .OpenClaims()
-            .Take(100)
-            .ToListAsync();
-    }
-    catch (ScryRequestException exception)
-    {
-        error = exception.Message;
-    }
-}
-```
-<sup><a href='/showcase/Brindle.Web/Pages/Workboard.razor.cs#L48-L64' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWorkboardPage' title='Start of snippet'>anchor</a></sup>
-<!-- endSnippet -->
+A page calls the method and adds nothing to the question. [Queries](queries.md) follows each page's from the screen to the server.
 
 So the list of what Brindle asks a server is one that can be read in one folder, called by a test, and later replayed against a new version of the contract.
 
@@ -140,8 +117,8 @@ public static void Configure(ScryOptions options)
     options.AddMaskPolicy<Policyholder, NationalIdMask>(_ => _.NationalId);
     options.AddMaskPolicy<StaffMember, StaffOnly<StaffMember>>(_ => _.Login, _ => _.AuthorityLimit);
 
-    // The longest list in the app is a virtualized page of 100. Twice that leaves room, and stops
-    // one request from asking for a table.
+    // The most the app asks for at once is a hundred rows, of one part of a claim's file. Twice
+    // that leaves room, and stops one request from asking for a table.
     options.MaxPageSize = 200;
 
     // What a cached answer belongs to: the caller. Most of what this server answers depends on who
@@ -235,9 +212,98 @@ Nothing that another node would need. Each of these is a way a second node gets 
 | The caller's cookie | Who they are, and what a policy needs to decide what they read. Deciding costs no query. | `ASignInOnOneNodeIsReadByTheOther` |
 | The database | The keys that cookie is protected with. See [Security](security.md#signing-keys). | `NodesAskedAtOnceForTheirFirstSignInShareOneKey` |
 | The database | Every row. A node holds no copy of one, so there is nothing to go stale between two of them. | `EachNodeAnswersTheSameQuestionTheSame` |
+| Every node's configuration | One key, the same on each. See [below](#the-key-the-nodes-share). | `APageBegunOnOneNodeIsCarriedOnByTheOther` |
 | Nowhere | A session. There is none beyond the cookie. | `ANodeThatStopsIsLeftOutAndOneThatReturnsIsUsedAgain` |
 
 Every response from a node carries a `Brindle-Node` header naming it. That is how the tests know which node answered, and it is visible in a browser's network tab.
+
+
+### The key the nodes share
+
+A long list is read a page at a time, and each page comes with [a cursor](/docs/paging.md) that says where the next one starts. Scry [seals the cursor](/docs/paging.md#why-the-cursor-is-sealed) so that a client cannot read or alter it, with a key that by default each process makes for itself. That default is right for one process and wrong for two: the gateway sends the request for page two to whichever node is next, and a node holding another key refuses the cursor. The same key signs the tag on an answer a browser may cache.
+
+So every node is given the same 32 bytes, in `Brindle:CursorKey`, and a node outside Development that is given none does not start:
+
+<!-- snippet: brindleSharedKey -->
+<a id='snippet-brindleSharedKey'></a>
+```cs
+public static byte[]? Read(IConfiguration configuration, IHostEnvironment environment)
+{
+    if (configuration[Setting] is not {Length: > 0} text)
+    {
+        // One node on a developer's machine. Null leaves Scry to make a key for the process,
+        // which is right for a process that is the whole deployment.
+        if (environment.IsDevelopment())
+        {
+            return null;
+        }
+
+        throw new InvalidOperationException(
+            $"{Setting} is not set. Every node needs the same {length} random bytes there, in base64: " +
+            "a page's cursor is sealed with them, and a node holding other bytes refuses it.");
+    }
+
+    var key = new byte[length];
+    if (!Convert.TryFromBase64String(text, key, out var written) ||
+        written != length)
+    {
+        throw new InvalidOperationException($"{Setting} must be {length} bytes in base64. It is not.");
+    }
+
+    return key;
+}
+```
+<sup><a href='/showcase/Brindle.Server/SharedKey.cs#L14-L40' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSharedKey' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+A node that started with a key of its own would work until the first person scrolled, and then fail for about half of them. Refusing to start is the cheaper way to find out, and `StartupTests` holds it:
+
+<!-- snippet: brindleKeyRequired -->
+<a id='snippet-brindleKeyRequired'></a>
+```cs
+[Test]
+public async Task OutsideDevelopmentANodeWillNotStartWithoutTheSharedKey()
+{
+    var builder = Builder("Production");
+
+    var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => Configure(builder));
+
+    await Assert.That(refused!.Message).Contains("Brindle:CursorKey is not set");
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Api/StartupTests.cs#L7-L17' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleKeyRequired' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The integration tests make one key for each launch and hand it to both nodes, then read a board's first page from one node and its second from the other:
+
+<!-- snippet: brindleCursorAcrossNodes -->
+<a id='snippet-brindleCursorAcrossNodes'></a>
+```cs
+[Test]
+public async Task APageBegunOnOneNodeIsCarriedOnByTheOther()
+{
+    // The gateway sends a caller's next request wherever it likes, so the node asked for a second
+    // page is as likely as not a different one from the node that sealed the cursor to it. Both
+    // were given the same key, which is all that lets the second open what the first sealed.
+    var cookies = new CookieContainer();
+    var onFirst = await Topology.As("marcus", Topology.Nodes[0].Url, cookies);
+    var onSecond = await Topology.As("marcus", Topology.Nodes[1].Url, cookies);
+    var everything = new BoardFilter(Stage: Stage.All);
+
+    var start = await onFirst.Scry.StartBoard(onFirst.Query, everything, size: 10);
+    var next = await onSecond.Query.MoreOfBoard(everything, start.Page.Cursor!, size: 10);
+
+    var whole = await onFirst.Query.Board(everything).Take(20).ToListAsync();
+    var paged = start.Page.Items.Concat(next.Items).Select(_ => _.Id);
+    await Assert.That(paged).IsEquivalentTo(whole.Select(_ => _.Id), TUnit.Assertions.Enums.CollectionOrdering.Matching);
+    await Assert.That(onFirst.Answers.Nodes.Distinct()).IsEquivalentTo(["node-a"]);
+    await Assert.That(onSecond.Answers.Nodes.Distinct()).IsEquivalentTo(["node-b"]);
+}
+```
+<sup><a href='/showcase/Brindle.IntegrationTests/Topology/NodeTests.cs#L56-L77' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCursorAcrossNodes' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Changing the key is safe at any time. A cursor sealed with the old one is refused, and the staff app answers that by reading the list again from its top: see [Queries](queries.md#a-cursor-the-server-no-longer-takes).
 
 
 ## Health
@@ -256,6 +322,7 @@ Every setting is read through .NET configuration, so each can be an environment 
 | `ConnectionStrings:Brindle` | API, migrator | LocalDB, a database named `Brindle` |
 | `ConnectionStrings:BrindleRecord` | Migrator | None. Where it is set, the migrator creates that database empty |
 | `Brindle:Node` | API | The machine's name. What the `Brindle-Node` header says |
+| `Brindle:CursorKey` | API | None, and outside Development a node refuses to start without it. 32 random bytes in base64, the same on every node |
 | `Brindle:Seed` | Migrator | `Demo`. Also `Tests`, `Benchmarks`, `None` |
 | `Brindle:Reset` | Migrator | `false`. See [Database](database.md#starting-again) |
 | `Gateway:Api` | Gateway | `http://localhost:5410` |

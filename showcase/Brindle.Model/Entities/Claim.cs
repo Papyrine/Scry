@@ -44,8 +44,12 @@ public class Claim
     public DateOnly LossDate { get; set; }
     public DateTimeOffset LodgedAt { get; set; }
 
-    /// <summary>When the service promise runs out. Null once the claim is closed.</summary>
-    public DateTimeOffset? DueAt { get; set; }
+    /// <summary>
+    /// When the service promise for its current stage runs out, and for a closed claim when its last
+    /// one did. Never null, though a closed claim has nothing outstanding: the workboard is paged in
+    /// this order, and a page can only be resumed past a row whose place in the order is a value.
+    /// </summary>
+    public DateTimeOffset DueAt { get; set; }
 
     [StringLength(200)]
     public string Summary { get; set; } = "";

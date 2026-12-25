@@ -22,6 +22,13 @@ static class Stories
     public static int Burglary(BrindleApp app) =>
         Find(app, _ => _.Summary == "Jewellery and laptop stolen while away" && _.ClaimedAmount == 23_900 && _.FraudScore == 87);
 
+    /// <summary>The number a claim goes by, which is what a person would type to find it.</summary>
+    public static string Number(BrindleApp app, int id)
+    {
+        using var context = app.NewContext();
+        return context.Claims.Where(_ => _.Id == id).Select(_ => _.Number).Single();
+    }
+
     static int Find(BrindleApp app, Expression<Func<Brindle.Model.Claim, bool>> story)
     {
         using var context = app.NewContext();

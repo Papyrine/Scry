@@ -13,6 +13,10 @@ public sealed class Topology :
     // its database away from under it.
     static int launches;
 
+    // What a deployment keeps as a secret and hands to every node: the key a paging cursor is sealed
+    // with. One for the topology, so that either node can carry on a page the other began.
+    readonly string cursorKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+
     SqlDatabase<ClaimsContext> database = null!;
 
     /// <summary>The API nodes, in the order the gateway lists them.</summary>
@@ -53,6 +57,7 @@ public sealed class Topology :
             {
                 [$"ConnectionStrings:{BrindleDatabase.ConnectionName}"] = database.ConnectionString,
                 ["Brindle:Node"] = name,
+                ["Brindle:CursorKey"] = cursorKey,
                 ["Logging:LogLevel:Default"] = "Warning"
             });
     // end-snippet

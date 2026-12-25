@@ -43,7 +43,7 @@ type ClaimQueryModel
   Archived: bool
   ClaimedAmount: decimal?
   Documents: list of <ClaimDocumentQueryModel>
-  DueAt: DateTimeOffset?
+  DueAt: DateTimeOffset
   FraudScore: int?
   Id: int
   Jobs: list of <RepairJobQueryModel>

@@ -151,6 +151,50 @@ public class HostileClientTests
         await Assert.That(refused.Body).Contains("maximum page size");
     }
 
+    // begin-snippet: brindleHostileCursor
+    [Test]
+    public async Task ACursorThatWasAlteredIsRefused()
+    {
+        // A cursor is sealed: one character changed and it is no cursor at all. Not that it would
+        // matter if it opened, which the next test is about.
+        var app = await SharedApp.Instance;
+        var desk = await app.As("marcus");
+        var everything = new BoardFilter(Stage: Stage.All);
+        var start = await desk.Scry.StartBoard(desk.Query, everything, size: 5);
+        var cursor = start.Page.Cursor!;
+        var altered = (cursor[0] == 'A' ? 'B' : 'A') + cursor[1..];
+
+        var refused = await Assert.ThrowsAsync<ScryRequestException>(
+            () => desk.Query.MoreOfBoard(everything, altered, size: 5));
+
+        await Assert.That(refused!.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+        await Assert.That(refused.Code).IsEqualTo(ScryErrorCode.Validation);
+    }
+
+    [Test]
+    public async Task ACursorCarriesNoPermission()
+    {
+        // A cursor says where a page ended, and nothing about who may read on from there. The
+        // supervisor's, in the hands of the North's adjuster, resumes her board and not his.
+        var app = await SharedApp.Instance;
+        var supervisor = await app.As("marcus");
+        var adjuster = await app.As("priya");
+        var everything = new BoardFilter(Stage: Stage.All);
+        var start = await supervisor.Scry.StartBoard(supervisor.Query, everything, size: 5);
+        var last = start.Page.Items[^1];
+
+        var resumed = await adjuster.Query.MoreOfBoard(everything, start.Page.Cursor!, size: 200);
+
+        var hers = await adjuster.Query.Board(everything).Take(200).ToListAsync();
+        var after = hers
+            .Where(_ => _.DueAt > last.DueAt || (_.DueAt == last.DueAt && _.Id > last.Id))
+            .Select(_ => _.Id);
+        await Assert.That(hers.Count).IsLessThan(start.Total);
+        await Assert.That(resumed.Items).IsNotEmpty();
+        await Assert.That(resumed.Items.Select(_ => _.Id)).IsEquivalentTo(after, CollectionOrdering.Matching);
+    }
+    // end-snippet
+
     // begin-snippet: brindleHostileRequest
     [Test]
     public async Task AMemberTheModelHidesCannotBeAskedFor()

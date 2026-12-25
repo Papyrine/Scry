@@ -1,12 +1,41 @@
 ﻿<div class="page-head">
   <div>
     <h1>Workboard</h1>
-    <p class="page-sub">Open claims, soonest promise first.</p>
+    <p class="page-sub">Claims by promise, soonest first.</p>
   </div>
-  <span class="count" data-testid="open-count">5 open</span>
+  <span class="count" data-testid="board-count">5 open</span>
 </div>
-<div class="card">
-  <table class="grid" data-testid="workboard">
+<div class="toolbar" role="search">
+  <label class="search">
+    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+        <path d="m21 21l-4.34-4.34"></path>
+        <circle cx="11" cy="11" r="8"></circle>
+      </g>
+    </svg>
+    <input type="search" placeholder="Claim number, what happened, or customer" aria-label="Search claims" value="" blazor:oninput="1" data-testid="board-search">
+  </label>
+  <div class="segmented" role="group" aria-label="Stage">
+    <button type="button" class="segment segment-on" aria-pressed="true" blazor:onclick="7" data-testid="stage-open">Open</button>
+    <button type="button" class="segment" aria-pressed="false" blazor:onclick="8" data-testid="stage-closed">Closed</button>
+    <button type="button" class="segment" aria-pressed="false" blazor:onclick="9" data-testid="stage-all">All</button>
+  </div>
+  <select class="select" aria-label="Kind of loss" blazor:onchange="5" data-testid="board-loss">
+    <option value="" selected="">Any loss</option>
+    <option value="Storm">Storm</option>
+    <option value="Fire">Fire</option>
+    <option value="Theft">Theft</option>
+    <option value="Collision">Collision</option>
+    <option value="Water">Water</option>
+    <option value="Liability">Liability</option>
+  </select>
+  <label class="check">
+    <input type="checkbox" blazor:onchange="6" data-testid="board-late">
+    Overdue only
+  </label>
+</div>
+<div class="card board" data-testid="board">
+  <table class="grid grid-board" data-testid="workboard">
     <thead>
       <tr>
         <th scope="col">Claim</th>
@@ -20,11 +49,12 @@
       </tr>
     </thead>
     <tbody>
-      <tr>
+      <tr data-blazor-virtualize-reserved-height="0" aria-hidden="true" blazor:elementreference=""></tr>
+      <tr class="row">
         <td class="mono">
           <a href="claims/47">BR-2026-000047</a>
         </td>
-        <td>
+        <td class="what">
           <span class="loss">
             <span class="loss-icon loss-icon-theft" title="Theft">
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
@@ -35,7 +65,7 @@
                 </g>
               </svg>
             </span>
-            <span>Bicycles taken from locked shed</span>
+            <span class="loss-text" title="Bicycles taken from locked shed">Bicycles taken from locked shed</span>
           </span>
         </td>
         <td>Harriet Lowe</td>
@@ -49,11 +79,11 @@
         </td>
         <td class="num">£1,400</td>
       </tr>
-      <tr>
+      <tr class="row">
         <td class="mono">
           <a href="claims/48">BR-2026-000048</a>
         </td>
-        <td>
+        <td class="what">
           <span class="loss">
             <span class="loss-icon loss-icon-water" title="Water">
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
@@ -63,7 +93,7 @@
                 </g>
               </svg>
             </span>
-            <span>Burst pipe in loft flooded two bedrooms</span>
+            <span class="loss-text" title="Burst pipe in loft flooded two bedrooms">Burst pipe in loft flooded two bedrooms</span>
           </span>
         </td>
         <td>Edwin Marlow</td>
@@ -79,18 +109,18 @@
         </td>
         <td class="num">£6,200</td>
       </tr>
-      <tr>
+      <tr class="row">
         <td class="mono">
           <a href="claims/38">BR-2026-000038</a>
         </td>
-        <td>
+        <td class="what">
           <span class="loss">
             <span class="loss-icon loss-icon-fire" title="Fire">
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
                 <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0a5 5 0 0 1 1-3a1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4"></path>
               </svg>
             </span>
-            <span>Kitchen fire from chip pan</span>
+            <span class="loss-text" title="Kitchen fire from chip pan">Kitchen fire from chip pan</span>
           </span>
         </td>
         <td>Edwin Marlow</td>
@@ -104,11 +134,11 @@
         </td>
         <td class="num">£18,500</td>
       </tr>
-      <tr>
+      <tr class="row">
         <td class="mono">
           <a href="claims/40">BR-2026-000040</a>
         </td>
-        <td>
+        <td class="what">
           <span class="loss">
             <span class="loss-icon loss-icon-theft" title="Theft">
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
@@ -119,7 +149,7 @@
                 </g>
               </svg>
             </span>
-            <span>Bicycles taken from locked shed</span>
+            <span class="loss-text" title="Bicycles taken from locked shed">Bicycles taken from locked shed</span>
           </span>
         </td>
         <td>Jasper Northcott</td>
@@ -133,11 +163,11 @@
         </td>
         <td class="num">£6,050</td>
       </tr>
-      <tr>
+      <tr class="row">
         <td class="mono">
           <a href="claims/41">BR-2026-000041</a>
         </td>
-        <td>
+        <td class="what">
           <span class="loss">
             <span class="loss-icon loss-icon-storm" title="Storm">
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
@@ -147,7 +177,7 @@
                 </g>
               </svg>
             </span>
-            <span>Roof tiles lifted in overnight gale</span>
+            <span class="loss-text" title="Roof tiles lifted in overnight gale">Roof tiles lifted in overnight gale</span>
           </span>
         </td>
         <td>Harriet Lowe</td>
@@ -161,6 +191,7 @@
         </td>
         <td class="num">£4,800</td>
       </tr>
+      <tr aria-hidden="true" data-blazor-virtualize-reserved-height="0" data-blazor-virtualize-loop-breaker-transform="999995140" blazor:elementreference=""></tr>
     </tbody>
   </table>
 </div>

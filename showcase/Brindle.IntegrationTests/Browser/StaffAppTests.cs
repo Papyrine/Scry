@@ -22,8 +22,8 @@ public class StaffAppTests :
 
         // An adjuster in the North, so the North's open claims and no others.
         await Assertions.Expect(page.Locator("h1")).ToHaveTextAsync("Workboard");
-        await Assertions.Expect(page.Locator("[data-testid='open-count']")).ToHaveTextAsync("5 open");
-        await Assertions.Expect(page.Locator("[data-testid='workboard'] tbody tr")).ToHaveCountAsync(5);
+        await Assertions.Expect(page.Locator("[data-testid='board-count']")).ToHaveTextAsync("5 open");
+        await Assertions.Expect(page.Locator("[data-testid='workboard'] .row")).ToHaveCountAsync(5);
         await Assertions.Expect(page.Locator(".persona-button")).ToContainTextAsync("Priya Nair");
     }
 
@@ -33,7 +33,7 @@ public class StaffAppTests :
     {
         var page = await SignedIn("harriet");
         await Assertions.Expect(page.Locator("h1")).ToHaveTextAsync("Your claims");
-        await Assertions.Expect(page.Locator("[data-testid='open-count']")).ToHaveTextAsync("2 open");
+        await Assertions.Expect(page.Locator("[data-testid='board-count']")).ToHaveTextAsync("2 open");
 
         // Switching is a sign-in as someone else, and the page starts again: nothing answered for
         // one caller is left on screen for the next.
@@ -41,12 +41,12 @@ public class StaffAppTests :
         await page.Locator(".persona-item", hasText: "Reyes Roofing").ClickAsync();
         await Assertions.Expect(page.Locator("h1")).ToHaveTextAsync("Your jobs", timeout: slow);
 
-        await Assertions.Expect(page.Locator("[data-testid='open-count']")).ToHaveTextAsync("1 open");
+        await Assertions.Expect(page.Locator("[data-testid='board-count']")).ToHaveTextAsync("1 open");
 
         // A firm is told whose roof it is, and never what was claimed for it: its desk has no
         // column for a value the server would not send.
         var board = page.Locator("[data-testid='workboard']");
-        await Assertions.Expect(board.Locator("tbody tr")).ToContainTextAsync("Harriet Lowe");
+        await Assertions.Expect(board.Locator(".row")).ToContainTextAsync("Harriet Lowe");
         await Assertions.Expect(board.Locator("thead")).Not.ToContainTextAsync("Claimed");
     }
     // end-snippet
@@ -83,7 +83,7 @@ public class StaffAppTests :
         await page.Locator(".lens-toggle").ClickAsync();
 
         await Assertions.Expect(regions).ToHaveCountAsync(1);
-        await Assertions.Expect(page.Locator("[data-lens-region='Open claims'] [data-lens-feature]")).ToHaveCountAsync(5);
+        await Assertions.Expect(page.Locator("[data-lens-region='Claims'] [data-lens-feature]")).ToHaveCountAsync(8);
 
         // Remembered by the browser, so it is still on after the page starts again.
         await page.ReloadAsync();

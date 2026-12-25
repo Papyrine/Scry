@@ -7,29 +7,69 @@
         <h1>@Heading</h1>
         <p class="page-sub">@Sub</p>
     </div>
-    @if (rows is not null)
+    @if (listing is not null)
     {
-        <span class="count" data-testid="open-count">@rows.Count open</span>
+        <span class="count" data-testid="board-count">@Count</span>
     }
 </div>
 
-<LensRegion Name="Open claims" Features="features">
-    <div class="card">
+<LensRegion Name="Claims" Features="features">
+    <div class="toolbar" role="search">
+        <label class="search">
+            <Iconify Value="Lucide.Search" Width="16" Height="16" />
+            <input type="search"
+                   placeholder="@Hint"
+                   aria-label="Search claims"
+                   value="@Board.Filter.Text"
+                   @oninput="Typed"
+                   data-testid="board-search" />
+        </label>
+        <div class="segmented" role="group" aria-label="Stage">
+            @foreach (var stage in stages)
+            {
+                <button type="button"
+                        class="@(Board.Filter.Stage == stage ? "segment segment-on" : "segment")"
+                        aria-pressed="@(Board.Filter.Stage == stage ? "true" : "false")"
+                        @onclick="() => Staged(stage)"
+                        data-testid="stage-@stage.ToString().ToLowerInvariant()">
+                    @stage
+                </button>
+            }
+        </div>
+        <select class="select" aria-label="Kind of loss" @onchange="LossChosen" data-testid="board-loss">
+            <option value="" selected="@(Board.Filter.Loss is null)">Any loss</option>
+            @foreach (var loss in losses)
+            {
+                <option value="@loss" selected="@(Board.Filter.Loss == loss)">@Format.Loss(loss)</option>
+            }
+        </select>
+        @if (Staff)
+        {
+            <label class="check">
+                <input type="checkbox" checked="@(Board.Filter.DueBefore is not null)" @onchange="LateToggled" data-testid="board-late" />
+                Overdue only
+            </label>
+        }
+    </div>
+
+    @* A box for each board, and with it a list for each: a new filter starts at the top, and a
+       list that outlived its board would go on asking for rows nobody is looking at. *@
+    <div class="card board" data-testid="board" @key="listing">
         @if (error is not null)
         {
             <p class="notice notice-error" role="alert">@error</p>
         }
-        else if (rows is null)
+        else if (listing is null)
         {
             <p class="notice" role="status">Loading claims…</p>
         }
-        else if (rows.Count == 0)
+        else if (listing.Rows.Count == 0)
         {
-            <p class="notice">Nothing open. Every claim you can see is closed.</p>
+            <p class="notice" data-testid="board-empty">@Nothing</p>
         }
         else
         {
-            <table class="grid" data-testid="workboard">
+            <table class="grid grid-board" data-testid="workboard">
                 <thead>
                     <tr>
                         <th scope="col">Claim</th>
@@ -46,61 +86,71 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var row in rows)
-                    {
-                        <tr>
-                            <td class="mono"><a href="claims/@row.Id">@row.Number</a></td>
-                            <td>
-                                <span class="loss">
-                                    <LossIcon Loss="row.LossType" />
-                                    <span>@row.Summary</span>
-                                </span>
-                            </td>
-                            <td>
-                                @if (row.Customer is null)
-                                {
-                                    @* The name is read through the policy, and a row the caller may
-                                       not read is null wherever a query reaches it. *@
-                                    <NotShown />
-                                }
-                                else
-                                {
-                                    @row.Customer
-                                }
-                            </td>
-                            <td>@row.Region</td>
-                            <td>
-                                @if (row.Adjuster is null)
-                                {
-                                    <span class="muted">Unassigned</span>
-                                }
-                                else
-                                {
-                                    @row.Adjuster
-                                }
-                            </td>
-                            <td><span class="pill pill-@row.Status.ToString().ToLowerInvariant()">@Format.Status(row.Status)</span></td>
-                            <td>
-                                @if (row.DueAt is { } due)
-                                {
-                                    <span class="@(Format.Overdue(due, now) ? "due due-late" : "due")">@Format.Due(due, now)</span>
-                                }
-                            </td>
-                            @if (ShowsClaimed)
-                            {
-                                <td class="num">
-                                    @if (row.ClaimedAmount is { } claimed)
+                    <Virtualize ItemsProvider="More" ItemComparer="sameClaim" ItemSize="rowHeight" OverscanCount="overscan" SpacerElement="tr" Context="row">
+                        <ItemContent>
+                            <tr class="row" @key="row.Id">
+                                <td class="mono"><a href="claims/@row.Id">@row.Number</a></td>
+                                <td class="what">
+                                    <span class="loss">
+                                        <LossIcon Loss="row.LossType" />
+                                        <span class="loss-text" title="@row.Summary">@row.Summary</span>
+                                    </span>
+                                </td>
+                                <td>
+                                    @if (row.Customer is null)
                                     {
-                                        @Format.Money(claimed)
+                                        @* The name is read through the policy, and a row the caller may
+                                           not read is null wherever a query reaches it. *@
+                                        <NotShown />
                                     }
                                     else
                                     {
-                                        <NotShown />
+                                        @row.Customer
                                     }
                                 </td>
-                            }
-                        </tr>
-                    }
+                                <td>@row.Region</td>
+                                <td>
+                                    @if (row.Adjuster is null)
+                                    {
+                                        <span class="muted">Unassigned</span>
+                                    }
+                                    else
+                                    {
+                                        @row.Adjuster
+                                    }
+                                </td>
+                                <td><span class="pill pill-@row.Status.ToString().ToLowerInvariant()">@Format.Status(row.Status)</span></td>
+                                <td>
+                                    @if (Format.Open(row.Status))
+                                    {
+                                        <span class="@(Format.Overdue(row.DueAt, now) ? "due due-late" : "due")">@Format.Due(row.DueAt, now)</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="muted">Closed</span>
+                                    }
+                                </td>
+                                @if (ShowsClaimed)
+                                {
+                                    <td class="num">
+                                        @if (row.ClaimedAmount is { } claimed)
+                                        {
+                                            @Format.Money(claimed)
+                                        }
+                                        else
+                                        {
+                                            <NotShown />
+                                        }
+                                    </td>
+                                }
+                            </tr>
+                        </ItemContent>
+                        <Placeholder>
+                            <tr class="row row-wait">
+                                <td colspan="@Columns"><span class="muted">Loading…</span></td>
+                            </tr>
+                        </Placeholder>
+                    </Virtualize>
                 </tbody>
             </table>
         }

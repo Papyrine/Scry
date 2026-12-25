@@ -20,6 +20,12 @@ public sealed class Traffic(HttpMessageHandler inner) :
         }
     }
 
+    /// <summary>
+    /// Called with each request before it is sent on, for a test in which something happens to the
+    /// server between two of them.
+    /// </summary>
+    public Action<HttpRequestMessage>? Before { get; set; }
+
     /// <summary>Forgets what was sent so far: signing in, usually, which is not what a test is counting.</summary>
     public void Clear()
     {
@@ -48,6 +54,7 @@ public sealed class Traffic(HttpMessageHandler inner) :
             requests.Add(new(request.Method.Method, path, batch));
         }
 
+        Before?.Invoke(request);
         return await base.SendAsync(request, cancel);
     }
 }

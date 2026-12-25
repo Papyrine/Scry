@@ -107,9 +107,15 @@ public abstract class BrowserTests
         return page;
     }
 
-    /// <summary>Waits for the workboard to have been answered, with rows or with none.</summary>
+    /// <summary>
+    /// Waits for the workboard to have been answered and drawn, with rows or with none. The count
+    /// beside the heading arrives with the answer, and the list draws its rows a moment after.
+    /// </summary>
     protected static Task Loaded(IPage page) =>
-        page.Locator("[data-testid='open-count']").WaitForAsync(timeout: slow);
+        page
+            .Locator("[data-testid='workboard'] .row, [data-testid='board-empty']")
+            .First
+            .WaitForAsync(timeout: slow);
 
     /// <summary>
     /// Opens a claim the way a person does, from its row on the workboard, and waits for its page.
@@ -117,7 +123,7 @@ public abstract class BrowserTests
     /// <param name="summary">What happened, which is how a story in the seed is known.</param>
     protected static async Task OpenClaim(IPage page, string summary)
     {
-        await page.Locator("[data-testid='workboard'] tbody tr", hasText: summary).Locator("a").ClickAsync();
+        await page.Locator("[data-testid='workboard'] .row", hasText: summary).Locator("a").ClickAsync();
         await ClaimLoaded(page);
     }
 

@@ -19,6 +19,7 @@ services.AddHttpClient("brindle", _ => _.BaseAddress = origin);
 services.AddScoped(_ => new SessionClient(_.GetRequiredService<IHttpClientFactory>().CreateClient("brindle")));
 services.AddScoped<SessionState>();
 
+services.AddScoped<BoardState>();
 services.AddScoped<LensState>();
 services.AddSingleton(TimeProvider.System);
 

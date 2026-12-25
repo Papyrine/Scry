@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Aspire.Hosting.Dotnet;
 
 // begin-snippet: brindleAppHost
@@ -12,6 +13,11 @@ var database = builder.AddConnectionString("Brindle");
 var migrator = builder
     .AddDotnetProject("migrator", "../Brindle.Migrator/Brindle.Migrator.csproj")
     .WithReference(database);
+
+// The key the nodes seal a page's cursor with, which they must share for either to carry on a page
+// the other began. Made here on each run, so a cursor does not outlive the run: a board open in a
+// browser across a restart starts again from its top. A deployment keeps one as a secret.
+var cursorKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
 
 // Two API nodes, each a resource of its own with a name of its own, so that either can be stopped
 // from the dashboard while the other carries on. Every response says which of them answered.
@@ -38,6 +44,7 @@ IResourceBuilder<DotnetProjectResource> Node(string name, int port) =>
         .WithHttpEndpoint(port: port)
         .WithReference(database)
         .WithEnvironment("Brindle__Node", name)
+        .WithEnvironment("Brindle__CursorKey", cursorKey)
         .WithHttpHealthCheck("/health/ready")
         .WaitForCompletion(migrator);
 

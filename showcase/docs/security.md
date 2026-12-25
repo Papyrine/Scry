@@ -235,7 +235,7 @@ public decimal Reserve { get; set; }
 [Masked]
 public int FraudScore { get; set; }
 ```
-<sup><a href='/showcase/Brindle.Model/Entities/Claim.cs#L60-L74' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMaskedMembers' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Model/Entities/Claim.cs#L64-L78' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMaskedMembers' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The host says who reads it. Every mask derives from one base, which hands it the caller as the row policies' base does:
@@ -354,6 +354,8 @@ The same holds for an ordering and for a sum, and `MaskTests` asks for each. The
 | Notes carrying legal advice, as an adjuster | No rows |
 | Who approved a payment, as the customer it is to be paid to | Null |
 | What was claimed and what the policy insures, as the firm doing the repair | Null, on a policy and a claim it may otherwise read |
+| A page's cursor with one character changed | 400. A cursor is sealed, and one that was altered is no cursor |
+| The rest of a list, with a cursor issued to somebody who reads more of it | The asker's own rows from that place on. A cursor says where a page ended and carries no permission |
 | A member masked from the caller, by filtering, ordering or adding it up | The null it reads as. See [Which values](#which-values) |
 | A query that is allowed and fails in the database | 500, with nothing of the database in it |
 

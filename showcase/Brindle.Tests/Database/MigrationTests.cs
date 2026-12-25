@@ -1,4 +1,7 @@
+using Brindle.Model;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 /// <summary>
 /// The schema a deployment gets is what the migrations say, and the model is what the code reads and
@@ -28,4 +31,41 @@ public class MigrationTests
 
         await Assert.That(pending).IsEmpty();
     }
+
+    // begin-snippet: brindleBackfillTest
+    [Test]
+    public async Task AClaimClosedBeforeEveryClaimHadAPromiseDateIsGivenOne()
+    {
+        // A database of this test's own, taken back to the schema before the promise date was
+        // required: what a deployment made last month looks like the moment before it is upgraded.
+        // Going back empties the date on every closed claim, which is how they were then.
+        await using var database = await TestDatabase.Build("Backfill");
+        var options = new DbContextOptionsBuilder<ClaimsContext>();
+        options.UseBrindle(database.ConnectionString);
+        await using var context = new ClaimsContext(options.Options);
+        var migrator = context.GetService<IMigrator>();
+
+        await migrator.MigrateAsync("SigningKeys");
+        var without = await Count(context, $"SELECT COUNT(*) AS [Value] FROM [Claims] WHERE [DueAt] IS NULL");
+
+        await migrator.MigrateAsync();
+
+        // Every one of them now has the date its last stage ran to, and none was given the first
+        // day of year 1, which is what the scaffolded migration would have written.
+        var closed = await Count(context, $"SELECT COUNT(*) AS [Value] FROM [Claims] WHERE [Status] NOT IN (0, 1, 2)");
+        var filled = await Count(
+            context,
+            $"SELECT COUNT(*) AS [Value] FROM [Claims] WHERE [Status] NOT IN (0, 1, 2) AND [DueAt] = DATEADD(day, 28, [LodgedAt])");
+        var ancient = await Count(context, $"SELECT COUNT(*) AS [Value] FROM [Claims] WHERE [DueAt] < '2000-01-01'");
+        await Assert.That(without).IsGreaterThan(0);
+        await Assert.That(closed).IsEqualTo(without);
+        await Assert.That(filled).IsEqualTo(without);
+        await Assert.That(ancient).IsEqualTo(0);
+    }
+    // end-snippet
+
+    static Task<int> Count(ClaimsContext context, FormattableString sql) =>
+        context.Database
+            .SqlQuery<int>(sql)
+            .SingleAsync();
 }

@@ -56,9 +56,9 @@ else
                     <div class="fact">
                         <dt>Promise</dt>
                         <dd>
-                            @if (claim.DueAt is { } due)
+                            @if (Format.Open(claim.Status))
                             {
-                                <span class="@(Format.Overdue(due, now) ? "due due-late" : "due")">@Format.Due(due, now)</span>
+                                <span class="@(Format.Overdue(claim.DueAt, now) ? "due due-late" : "due")">@Format.Due(claim.DueAt, now)</span>
                             }
                             else
                             {

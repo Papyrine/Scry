@@ -38,8 +38,8 @@ static class BrindleScry
         options.AddMaskPolicy<Policyholder, NationalIdMask>(_ => _.NationalId);
         options.AddMaskPolicy<StaffMember, StaffOnly<StaffMember>>(_ => _.Login, _ => _.AuthorityLimit);
 
-        // The longest list in the app is a virtualized page of 100. Twice that leaves room, and stops
-        // one request from asking for a table.
+        // The most the app asks for at once is a hundred rows, of one part of a claim's file. Twice
+        // that leaves room, and stops one request from asking for a table.
         options.MaxPageSize = 200;
 
         // What a cached answer belongs to: the caller. Most of what this server answers depends on who

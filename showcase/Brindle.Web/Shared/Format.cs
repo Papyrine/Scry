@@ -43,6 +43,13 @@ public static class Format
 
     public static string Status(ClaimStatus status) => status.ToString();
 
+    /// <summary>
+    /// Whether a claim is still being worked. A closed claim keeps the date its last promise ran out,
+    /// and no page says how late that is.
+    /// </summary>
+    public static bool Open(ClaimStatus status) =>
+        status is ClaimStatus.Lodged or ClaimStatus.Assessing or ClaimStatus.Approved;
+
     public static string Loss(LossType loss) => loss.ToString();
 
     /// <summary>One of the model's enums as words: ThirdParty reads "Third party".</summary>

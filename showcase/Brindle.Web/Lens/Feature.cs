@@ -66,10 +66,26 @@ public static class Features
         "so a join can find nothing a direct query of either side would not.",
         "querying.md");
 
+    public static Feature Functions { get; } = new(
+        "functions",
+        "Functions",
+        "The search is matched on the server with Contains, one of a closed set of functions a query may call. " +
+        "What was typed travels as a value, and is never part of the query.",
+        "querying.md");
+
+    public static Feature KeysetPaging { get; } = new(
+        "keyset-paging",
+        "Keyset paging",
+        "Each page comes with a sealed cursor, and the next page is a seek to the row the last one ended on. " +
+        "The hundredth page costs what the first did.",
+        "paging.md");
+
     public static IReadOnlyList<Feature> All { get; } =
     [
         TypedQueries,
         Projections,
+        Functions,
+        KeysetPaging,
         RowPolicies,
         Masks,
         QueryFilters,

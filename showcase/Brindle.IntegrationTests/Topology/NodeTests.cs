@@ -53,6 +53,29 @@ public class NodeTests
         await Assert.That(onSecond.Answers.Nodes.Distinct()).IsEquivalentTo(["node-b"]);
     }
 
+    // begin-snippet: brindleCursorAcrossNodes
+    [Test]
+    public async Task APageBegunOnOneNodeIsCarriedOnByTheOther()
+    {
+        // The gateway sends a caller's next request wherever it likes, so the node asked for a second
+        // page is as likely as not a different one from the node that sealed the cursor to it. Both
+        // were given the same key, which is all that lets the second open what the first sealed.
+        var cookies = new CookieContainer();
+        var onFirst = await Topology.As("marcus", Topology.Nodes[0].Url, cookies);
+        var onSecond = await Topology.As("marcus", Topology.Nodes[1].Url, cookies);
+        var everything = new BoardFilter(Stage: Stage.All);
+
+        var start = await onFirst.Scry.StartBoard(onFirst.Query, everything, size: 10);
+        var next = await onSecond.Query.MoreOfBoard(everything, start.Page.Cursor!, size: 10);
+
+        var whole = await onFirst.Query.Board(everything).Take(20).ToListAsync();
+        var paged = start.Page.Items.Concat(next.Items).Select(_ => _.Id);
+        await Assert.That(paged).IsEquivalentTo(whole.Select(_ => _.Id), TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(onFirst.Answers.Nodes.Distinct()).IsEquivalentTo(["node-a"]);
+        await Assert.That(onSecond.Answers.Nodes.Distinct()).IsEquivalentTo(["node-b"]);
+    }
+    // end-snippet
+
     [Test]
     public async Task NobodyIsAnsweredThroughTheGatewayEither()
     {

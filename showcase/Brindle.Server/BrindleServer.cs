@@ -57,10 +57,15 @@ public static class BrindleServer
         // What failed, in this host's log: Scry tells the client nothing and keeps no log of its own.
         services.AddSingleton<IScryAuditor, FailureLog>();
 
+        // Read here and not inside the options: a node that cannot page with the others should
+        // refuse to start, and say why, before it has registered anything.
+        var key = SharedKey.Read(builder.Configuration, builder.Environment);
+
         services.AddScry<ClaimsContext>(
             _ =>
             {
                 BrindleScry.Configure(_);
+                _.CursorKey = key;
                 scry?.Invoke(_);
             });
 

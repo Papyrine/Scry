@@ -27,7 +27,7 @@ table Claims
   LossType: int
   LossDate: date
   LodgedAt: datetimeoffset
-  DueAt: datetimeoffset, null
+  DueAt: datetimeoffset
   Summary: nvarchar(200)
   ClaimedAmount: decimal(18,2)
   Reserve: decimal(18,2)

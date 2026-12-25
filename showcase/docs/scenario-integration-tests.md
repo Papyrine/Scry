@@ -50,10 +50,11 @@ Task<HostProcess> StartNode(string name) =>
         {
             [$"ConnectionStrings:{BrindleDatabase.ConnectionName}"] = database.ConnectionString,
             ["Brindle:Node"] = name,
+            ["Brindle:CursorKey"] = cursorKey,
             ["Logging:LogLevel:Default"] = "Warning"
         });
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Setup/Topology.cs#L28-L58' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTopology' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Setup/Topology.cs#L32-L63' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTopology' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Each host is `dotnet <its DLL>`, run from its own output folder, on a port the operating system had free, and configured through its environment and nothing else. That is how a deployment starts it. The hosts are built with this project and never referenced by it: a test that could call into a host's code would no longer be a test of the process.
@@ -135,7 +136,7 @@ public async Task TheSamePageIsADifferentDeskForSomeoneElse()
 {
     var page = await SignedIn("harriet");
     await Assertions.Expect(page.Locator("h1")).ToHaveTextAsync("Your claims");
-    await Assertions.Expect(page.Locator("[data-testid='open-count']")).ToHaveTextAsync("2 open");
+    await Assertions.Expect(page.Locator("[data-testid='board-count']")).ToHaveTextAsync("2 open");
 
     // Switching is a sign-in as someone else, and the page starts again: nothing answered for
     // one caller is left on screen for the next.
@@ -143,12 +144,12 @@ public async Task TheSamePageIsADifferentDeskForSomeoneElse()
     await page.Locator(".persona-item", hasText: "Reyes Roofing").ClickAsync();
     await Assertions.Expect(page.Locator("h1")).ToHaveTextAsync("Your jobs", timeout: slow);
 
-    await Assertions.Expect(page.Locator("[data-testid='open-count']")).ToHaveTextAsync("1 open");
+    await Assertions.Expect(page.Locator("[data-testid='board-count']")).ToHaveTextAsync("1 open");
 
     // A firm is told whose roof it is, and never what was claimed for it: its desk has no
     // column for a value the server would not send.
     var board = page.Locator("[data-testid='workboard']");
-    await Assertions.Expect(board.Locator("tbody tr")).ToContainTextAsync("Harriet Lowe");
+    await Assertions.Expect(board.Locator(".row")).ToContainTextAsync("Harriet Lowe");
     await Assertions.Expect(board.Locator("thead")).Not.ToContainTextAsync("Claimed");
 }
 ```
