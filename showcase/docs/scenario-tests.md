@@ -1,0 +1,204 @@
+# Scenario 1: tests
+
+Everything that can be tested in one process. The API runs on a test server, the staff app's pages render in bUnit against it, and the database is a real SQL Server LocalDB. No sockets, no browser, no second process. The whole project runs in a few seconds once its database template exists.
+
+```
+dotnet test --project showcase/Brindle.Tests
+```
+
+It needs the .NET SDK named in `global.json` and SQL Server LocalDB. `sqllocaldb info` lists the instances on a machine, and fails where LocalDB is not installed.
+
+One class, or one test:
+
+```
+dotnet test --project showcase/Brindle.Tests --treenode-filter "/*/*/RowPolicyTests/*"
+dotnet test --project showcase/Brindle.Tests --treenode-filter "/*/*/RowPolicyTests/AnAdjusterSeesOnlyTheirRegion"
+```
+
+The tests are [TUnit](https://tunit.dev), and the assertions that compare with a file are [Verify](https://github.com/VerifyTests/Verify).
+
+
+## The database
+
+A test reads the schema production has, because the same migrations made it, and the rows it reads are the same on every machine and every run, because the seed writes them from a fixed clock.
+
+[EfLocalDb](https://github.com/SimonCropp/LocalDb) builds a template database once and hands each test server a copy of it, which takes milliseconds.
+
+<!-- snippet: brindleTestDatabase -->
+<a id='snippet-brindleTestDatabase'></a>
+```cs
+static readonly SqlInstance<ClaimsContext> instance = new(
+    constructInstance: _ => new(_.Options),
+    buildTemplate: async context =>
+    {
+        await Migrate.Run(context);
+        await Seed.Run(context, Seed.ReferenceTime, SeedSize.Tests);
+
+        // As the migrator does: the key a sign-in is protected with is in the database before
+        // anything that signs anyone in is started on it.
+        Brindle.Server.SigningKeys.EnsureFirst(context.Database.GetConnectionString()!);
+    },
+    storage: Storage.FromSuffix<ClaimsContext>(typeof(TestDatabase).Assembly.GetName().Name!.Replace(".", "", StringComparison.Ordinal)),
+    timestamp: Built(),
+    sqlOptionsBuilder: _ => _.MigrationsAssembly(typeof(Seed).Assembly.GetName().Name));
+
+public static Task<SqlDatabase<ClaimsContext>> Build(string name) =>
+    instance.Build(name);
+```
+<sup><a href='/showcase/Brindle.Tests/Setup/TestDatabase.cs#L15-L33' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTestDatabase' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Three things about that are deliberate:
+
+- **The template is built by `Migrate.Run`**, not by `EnsureCreated`. A model change with no migration then fails here, and so does a migration that does not apply.
+- **The seed's clock is `Seed.ReferenceTime`**, a fixed moment. A promise that was nine days away when the seed was written is nine days away in every snapshot.
+- **The template is rebuilt when any of three assemblies changes**: the model, the migrations and seed, and the server. EfLocalDb's default watches the context's assembly alone, which holds neither the migrations nor the seed.
+
+The instance is named for the context and the test project, `ClaimsContext_BrindleTests`, so the two test projects never rebuild a template under one another.
+
+`SeedTests` snapshots what the seed wrote. Every other snapshot rests on those rows, so a seed that moved fails there first, with the reason, and not as thirty unrelated differences.
+
+
+## The API, in process
+
+`BrindleApp` hosts the API on ASP.NET Core's test server. It calls the same `ApiHost.Configure` and `ApiHost.Map` that `Brindle.Api`'s `Program.cs` calls, so a passing test is a statement about the real startup.
+
+<!-- snippet: brindleTestServer -->
+<a id='snippet-brindleTestServer'></a>
+```cs
+public static async Task<BrindleApp> Start(string name)
+{
+    var database = await TestDatabase.Build(name);
+
+    // Development, so that the container checks every registration and every scope as it starts.
+    var builder = WebApplication.CreateBuilder(
+        new WebApplicationOptions
+        {
+            EnvironmentName = "Development"
+        });
+    builder.WebHost.UseTestServer();
+    builder.Configuration[$"ConnectionStrings:{BrindleDatabase.ConnectionName}"] = database.ConnectionString;
+    ApiHost.Configure(builder);
+
+    var app = builder.Build();
+    ApiHost.Map(app);
+    await app.StartAsync();
+    return new(app, database);
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Setup/BrindleApp.cs#L25-L45' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTestServer' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+`SharedApp.Instance` is one such server for every test that only reads. A test that writes starts a server of its own, under a name of its own.
+
+`app.As("priya")` signs in through the real endpoint and hands back what a front end would then hold: an `HttpClient` carrying the cookie, a `ScryClient` over it, and the generated `ScryQuery`.
+
+
+## What the tests are of
+
+**Who reads what.** `RowPolicyTests` asks the same queries as each of the eight personas and snapshots the counts. Nothing in a query says whose rows it wants, so every difference in that snapshot was made by a row policy.
+
+<!-- snippet: brindleNarrowingTest -->
+<a id='snippet-brindleNarrowingTest'></a>
+```cs
+[Test]
+public async Task AClientFilterCanOnlyNarrowWhatThePolicyAllows()
+{
+    // Priya asks for the South's claims by name. The policy has already narrowed the query to the
+    // North, so the filter she sent has nothing left to match.
+    var app = await SharedApp.Instance;
+    var desk = await app.As("priya");
+
+    var south = await desk.Query
+        .Claim
+        .Where(_ => _.Region!.Name == "South")
+        .CountAsync();
+
+    await Assert.That(south).IsEqualTo(0);
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Api/RowPolicyTests.cs#L92-L108' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleNarrowingTest' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+**What a hostile client is refused.** Scry assumes the client is hostile, so `HostileClientTests` is one. Each test asks for something its caller must not have, by the most direct route, and passes only when the server says no. Where the generated types make the request impossible to write, the test writes the wire request by hand:
+
+<!-- snippet: brindleHostileRequest -->
+<a id='snippet-brindleHostileRequest'></a>
+```cs
+[Test]
+public async Task AMemberTheModelHidesCannotBeAskedFor()
+{
+    // Claim.Version is [QueryIgnore]: it is not in the generated model, so no query a client can
+    // write names it. A hostile client writes the request by hand instead.
+    var app = await SharedApp.Instance;
+    var desk = await app.As("marcus");
+    var request = desk.Query
+        .Claim
+        .Where(_ => _.Number == "x")
+        .ToScryRequest();
+    var json = System.Text.Json.JsonSerializer.Serialize(request, ScryJson.Options).Replace("\"Number\"", "\"Version\"");
+
+    using var content = new StringContent(json, Encoding.UTF8, "application/json");
+    using var response = await desk.Http.PostAsync(ApiHost.QueryRoute, content);
+
+    await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+    await Verify(await response.Content.ReadAsStringAsync());
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Api/HostileClientTests.cs#L118-L138' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleHostileRequest' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+**A policy on its own.** `ClaimPolicyTests` runs the claim policy over rows held in memory, with no server and no database. A policy is an expression over the row, so it can be asked directly which rows it lets through, once for each role.
+
+**The contract.** `ContractTests` snapshots everything a client can ask. See [Contracts](contracts.md).
+
+**The schema.** `MigrationTests` fails when the model has changed and no migration was added for it. See [Database](database.md).
+
+**The pages.** The real component, rendered by bUnit against the in-process API, signed in as someone:
+
+<!-- snippet: brindlePageTest -->
+<a id='snippet-brindlePageTest'></a>
+```cs
+[Test]
+[Arguments("priya")]
+[Arguments("tomas")]
+[Arguments("harriet")]
+public async Task TheWorkboardAsEachKindOfCaller(string login)
+{
+    await using var context = await PageHost.SignedIn(login);
+
+    var page = context.Render<Workboard>();
+    await page.WaitForStateAsync(
+        () => page.FindAll("[data-testid='workboard']").Count == 1,
+        TimeSpan.FromSeconds(20));
+
+    await Verify(page).UseParameters(login);
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Pages/WorkboardPageTests.cs#L9-L25' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePageTest' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+`PageHost.SignedIn` registers what the staff app's `Program.cs` registers, pointed at the test server, with a clock fixed at the seed's. The three snapshots that test writes are one page as an adjuster, a repair firm and a customer. They differ, and no line of the page decides how.
+
+**The Lens.** That a region with the Lens off is its content and nothing else, and that every feature the Lens can name has a key of its own and a page of Scry's documentation that exists. See [The Lens](lens.md).
+
+
+## Snapshots
+
+A `*.verified.*` file is an expectation, and is committed. When a test's output differs, Verify writes a `*.received.*` file beside it and fails the test. Read the difference. Where the change is intended, accept it by moving the received file over the verified one, or with a Verify diff tool. Received files are ignored by git.
+
+Two scrubbers from the library's own tests are linked into this project, so that a paging cursor and a schema stamp never reach a verified file.
+
+
+## When it fails for no reason of the test's
+
+| What is seen | Why | What to do |
+| --- | --- | --- |
+| Every test fails to connect | LocalDB is not installed, or its instance will not start | `sqllocaldb info`, then `sqllocaldb start ClaimsContext_BrindleTests` to read the error |
+| Rows or a schema no build here would write | The instance holds a template it should have replaced | `sqllocaldb stop ClaimsContext_BrindleTests`, then `sqllocaldb delete ClaimsContext_BrindleTests`. The next run builds it again |
+| A storm of missing BCL types in `src/` files | Another tree was built or tested at the same time | `dotnet build src/Scry.slnx`, then run one tree at a time |
+
+
+## In CI
+
+[`showcase.yml`](../../.github/workflows/showcase.yml) builds the solution once in Release and runs this project with `--no-build`. A snapshot that failed there is uploaded as an artifact named `showcase-received`.

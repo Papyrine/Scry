@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Scenario 1: everything that can be tested in one process. The API runs on a test server, the staff
+    app's pages render in bUnit against it, and the database is a real SQL Server LocalDB cloned from
+    a template that the migrations and the seed build once. No sockets, no browser, no other process.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Scry's own snapshot scrubbers: they keep cursors and schema stamps out of verified files. -->
+    <Compile Include="..\..\src\Shared\SnapshotScrubbers.cs" Link="SnapshotScrubbers.cs" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="TUnit" />
+    <PackageReference Include="Verify.TUnit" />
+    <PackageReference Include="Verify.Bunit" />
+    <PackageReference Include="Verify.AngleSharp" />
+    <PackageReference Include="AngleSharp" />
+    <PackageReference Include="bunit" />
+    <PackageReference Include="DiffEngine" />
+    <PackageReference Include="EfLocalDb" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    <ProjectReference Include="..\Brindle.Api\Brindle.Api.csproj" />
+    <ProjectReference Include="..\Brindle.Web\Brindle.Web.csproj" />
+  </ItemGroup>
+</Project>

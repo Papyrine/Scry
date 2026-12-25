@@ -1,0 +1,45 @@
+@inject SessionState Session
+
+@if (Session.Current is { } session)
+{
+    <div class="persona">
+        <button type="button"
+                class="persona-button"
+                aria-haspopup="menu"
+                aria-expanded="@(open ? "true" : "false")"
+                @onclick="() => open = !open">
+            <Avatar Name="@session.Name" Kind="@session.Kind" />
+            <span class="persona-text">
+                <strong>@session.Name</strong>
+                <span>@session.Title</span>
+            </span>
+            <Iconify Value="Lucide.ChevronDown" Width="16" Height="16" />
+        </button>
+
+        @if (open)
+        {
+            <div class="persona-backdrop" @onclick="() => open = false"></div>
+            <div class="persona-menu" role="menu">
+                <p class="persona-menu-head">Switch to</p>
+                @foreach (var persona in Session.Personas.Where(_ => _.Login != session.Login))
+                {
+                    <button type="button" role="menuitem" class="persona-item" @onclick="() => Session.SignIn(persona.Login)">
+                        <Avatar Name="@persona.Name" Kind="@persona.Kind" />
+                        <span class="persona-text">
+                            <strong>@persona.Name</strong>
+                            <span>@persona.Title</span>
+                        </span>
+                    </button>
+                }
+                <button type="button" role="menuitem" class="persona-item persona-signout" @onclick="Session.SignOut">
+                    <Iconify Value="Lucide.LogOut" Width="16" Height="16" />
+                    <span>Sign out</span>
+                </button>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    bool open;
+}

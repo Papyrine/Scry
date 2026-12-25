@@ -1,0 +1,35 @@
+@inject SessionState Session
+
+<nav class="rail" aria-label="Main">
+    <a class="rail-brand" href="">
+        <BrandMark />
+        <span class="rail-brand-text">
+            <strong>Brindle</strong>
+            <span>Claims</span>
+        </span>
+    </a>
+
+    <ul class="rail-links">
+        <li>
+            <NavLink class="rail-link" href="" Match="NavLinkMatch.All">
+                <Iconify Value="Lucide.LayoutList" Width="18" Height="18" />
+                <span>@WorkboardName</span>
+            </NavLink>
+        </li>
+    </ul>
+
+    <p class="rail-foot">Brindle Mutual · a Scry showcase</p>
+</nav>
+
+@code {
+
+    // The same page is a different thing to each kind of caller, because the server answers it differently.
+    string WorkboardName =>
+        Session.Current?.Kind switch
+        {
+            "Supplier" => "Your jobs",
+            "Policyholder" => "Your claims",
+            _ => "Workboard"
+        };
+
+}

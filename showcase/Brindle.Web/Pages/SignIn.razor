@@ -1,0 +1,50 @@
+@inject SessionState Session
+
+<PageTitle>Sign in · Brindle Claims</PageTitle>
+
+<div class="signin">
+    <header class="signin-head">
+        <BrandMark />
+        <div>
+            <h1>Brindle Claims</h1>
+            <p>Choose who to be. Each of them is shown a different desk by the same pages, because the server decides what a caller may read.</p>
+        </div>
+    </header>
+
+    <ul class="signin-grid">
+        @foreach (var persona in Session.Personas)
+        {
+            <li>
+                <button type="button"
+                        class="signin-card"
+                        data-persona="@persona.Login"
+                        disabled="@(busy is not null)"
+                        @onclick="() => Choose(persona.Login)">
+                    <Avatar Name="@persona.Name" Kind="@persona.Kind" />
+                    <span class="signin-card-text">
+                        <strong>@persona.Name</strong>
+                        <span class="signin-card-title">@persona.Title</span>
+                        <span class="signin-card-blurb">@persona.Blurb</span>
+                    </span>
+                    <Iconify Value="Lucide.ArrowRight" Width="18" Height="18" />
+                </button>
+            </li>
+        }
+    </ul>
+
+    <p class="signin-foot">
+        <Iconify Value="Lucide.Info" Width="14" Height="14" />
+        A demonstration sign-in: there are no passwords, and none of these people exist.
+    </p>
+</div>
+
+@code {
+    string? busy;
+
+    async Task Choose(string login)
+    {
+        busy = login;
+        await Session.SignIn(login);
+    }
+
+}

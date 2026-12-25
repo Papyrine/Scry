@@ -1,0 +1,118 @@
+name: Showcase
+
+# Brindle Claims, the showcase application under showcase/. A workflow of its own so that the
+# library's build keeps its duration, and so that a red showcase reads as what it is.
+#
+# It runs when the showcase changes and when the library under it does: Brindle is built against
+# src/ by project reference, so a library change that breaks an application shows here.
+on:
+  push:
+    branches: [main]
+    paths:
+      - showcase/**
+      - src/**
+      - global.json
+      - Directory.Build.props
+      - .github/workflows/showcase.yml
+  pull_request:
+    paths:
+      - showcase/**
+      - src/**
+      - global.json
+      - Directory.Build.props
+      - .github/workflows/showcase.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: showcase-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  DOTNET_NOLOGO: true
+
+jobs:
+  test:
+    # Windows because the database is SQL Server LocalDB, and because the screenshot baselines were
+    # rasterized there: png comparison is rasterizer-sensitive even with SSIM tolerance.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-showcase-${{ runner.os }}-${{ hashFiles('global.json', 'showcase/Directory.Packages.props', 'src/Directory.Packages.props', '**/Directory.Build.props', 'showcase/**/*.csproj', 'src/**/*.csproj') }}
+          restore-keys: nuget-showcase-${{ runner.os }}-
+
+      # Fails here, naming the reason, rather than sixty tests later as a connection timeout.
+      - name: Check LocalDB
+        shell: pwsh
+        run: |
+          $info = sqllocaldb info
+          if ($LASTEXITCODE -ne 0) {
+            throw "SQL Server LocalDB is not on this image. Both of Brindle's test projects need it (EfLocalDb)."
+          }
+          $info
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6
+        with:
+          path: ~\AppData\Local\ms-playwright
+          key: playwright-showcase-${{ hashFiles('showcase/Directory.Packages.props') }}
+
+      # One build for both scenarios. The integration tests start the hosts this wrote, from the
+      # folders it wrote them to, so they are never built a second way.
+      #
+      # GeneratePackageOnBuild=false because the library's projects pack on a Release build, and
+      # nothing here publishes a package.
+      - name: Build
+        id: build
+        run: dotnet build showcase/Brindle.slnx -c Release -p:GeneratePackageOnBuild=false
+
+      # Scenario 1: one process. The API on a test server, pages in bUnit, a database cloned from a
+      # template the migrations and the seed build. See showcase/docs/scenario-tests.md.
+      - name: Tests
+        run: dotnet test --project showcase/Brindle.Tests -c Release --no-build --report-trx
+
+      # Scenario 2: the real processes. A gateway and two API nodes on one database, and a browser.
+      # See showcase/docs/scenario-integration-tests.md.
+      #
+      # Runs even when scenario 1 failed, so that one failure does not hide the other's results, and
+      # only over a build that succeeded. The cap is the one the library's browser suite uses, for
+      # its reason: what a running browser test costs is a booted WebAssembly runtime, and a
+      # four-core agent given more of them than that times out instead of failing.
+      - name: Integration tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: dotnet test --project showcase/Brindle.IntegrationTests -c Release --no-build --report-trx --maximum-parallel-tests 4
+
+      - name: Upload test results
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: showcase-test-results
+          path: '**/*.trx'
+          if-no-files-found: ignore
+
+      # What a snapshot or screenshot failure produced, so that a baseline can be compared with the
+      # run that rejected it without reproducing it locally first.
+      - name: Upload received on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: showcase-received
+          path: 'showcase/**/*.received.*'
+          if-no-files-found: ignore
+          retention-days: 14

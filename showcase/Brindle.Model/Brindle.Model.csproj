@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The contract. Entities, enums, commands, capabilities and the context: what the generator reads
+    (by path, never by reference) and what the server builds its allow-list from. It references the
+    annotations alone, so it can ship to another team as a package without bringing a server with it.
+  -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    <ProjectReference Include="..\..\src\Scry.Annotations\Scry.Annotations.csproj" />
+  </ItemGroup>
+</Project>

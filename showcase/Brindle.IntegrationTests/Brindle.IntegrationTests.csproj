@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Scenario 2: Brindle as it is deployed. Every host is its own process, started from its build
+    output: two API nodes and the gateway in front of them, over one database. The tests reach it the
+    way a caller does, over HTTP through the gateway and with a browser.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The template database, the same one scenario 1 clones: the migrations, then the test seed. -->
+    <Compile Include="..\Brindle.Tests\Setup\TestDatabase.cs" Link="Setup\TestDatabase.cs" />
+    <PackageReference Include="TUnit" />
+    <PackageReference Include="Verify.TUnit" />
+    <PackageReference Include="Verify.Playwright" />
+    <PackageReference Include="Microsoft.Playwright" />
+    <PackageReference Include="DiffEngine" />
+    <PackageReference Include="EfLocalDb" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    <ProjectReference Include="..\Brindle.Client\Brindle.Client.csproj" />
+    <ProjectReference Include="..\Brindle.Database\Brindle.Database.csproj" />
+    <ProjectReference Include="..\Brindle.Server\Brindle.Server.csproj" />
+    <!-- Built before these tests and launched from their own output folders. None is referenced: a
+         host's Program is not something to have in scope, and a test that could call into one would
+         no longer be a test of the process. -->
+    <ProjectReference Include="..\Brindle.Api\Brindle.Api.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\Brindle.Gateway\Brindle.Gateway.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\Brindle.Migrator\Brindle.Migrator.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,210 @@
+/// <summary>
+/// One of Brindle's hosts running as its own process: the DLL the build wrote, started the way a
+/// deployment starts it, from its own folder and configured through its environment.
+/// </summary>
+public sealed class HostProcess :
+    IAsyncDisposable
+{
+    // The last of what the process wrote, kept for the message of a failure. A host that will not
+    // start has usually said why.
+    const int kept = 200;
+
+    static readonly HttpClient probe = new()
+    {
+        Timeout = TimeSpan.FromSeconds(2)
+    };
+
+    readonly ProcessStartInfo start;
+    readonly string health;
+    readonly ConcurrentQueue<string> output = new();
+    Process? process;
+
+    HostProcess(string project, string url, string health, ProcessStartInfo start)
+    {
+        Project = project;
+        Url = url;
+        this.health = health;
+        this.start = start;
+    }
+
+    /// <summary>The project this is the build of.</summary>
+    public string Project { get; }
+
+    /// <summary>The origin it listens on, with no trailing slash.</summary>
+    public string Url { get; }
+
+    public bool Running => process is {HasExited: false};
+
+    /// <summary>What the process has written, most recent last.</summary>
+    public string Output => string.Join(Environment.NewLine, output);
+
+    /// <summary>Starts a web host on a free port and waits until it answers its health address.</summary>
+    /// <param name="settings">Configuration, keyed as in appsettings: <c>Gateway:Api</c>.</param>
+    public static async Task<HostProcess> Start(string project, string health, IReadOnlyDictionary<string, string?> settings)
+    {
+        var url = $"http://127.0.0.1:{FreePort()}";
+        var start = StartInfo(project, settings);
+        start.Environment["ASPNETCORE_URLS"] = url;
+
+        var host = new HostProcess(project, url, health, start);
+        await host.Start();
+        return host;
+    }
+
+    /// <summary>Runs a host that does its work and exits, and waits for it to.</summary>
+    public static async Task<(int ExitCode, string Output)> Run(string project, IReadOnlyDictionary<string, string?> settings)
+    {
+        var host = new HostProcess(project, "", "", StartInfo(project, settings));
+        var process = host.Launch();
+        using var patience = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        await process.WaitForExitAsync(patience.Token);
+
+        // The exit is seen before the last lines are read. This waits for them.
+        process.WaitForExit();
+        return (process.ExitCode, host.Output);
+    }
+
+    /// <summary>
+    /// Starts the process again where it was stopped, on the same port and with the same settings:
+    /// a node that restarted.
+    /// </summary>
+    public async Task Start()
+    {
+        var launched = Launch();
+
+        // Generous, because the first host to start may be the one that wakes the database.
+        var deadline = Stopwatch.StartNew();
+        while (deadline.Elapsed < TimeSpan.FromMinutes(2))
+        {
+            if (launched.HasExited)
+            {
+                throw new InvalidOperationException($"{Project} exited with code {launched.ExitCode} before it was ready.{Environment.NewLine}{Output}");
+            }
+
+            try
+            {
+                using var response = await probe.GetAsync(Url + health);
+                if (response.IsSuccessStatusCode)
+                {
+                    return;
+                }
+            }
+            catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+            {
+                // Not listening yet.
+            }
+
+            await Task.Delay(100);
+        }
+
+        throw new TimeoutException($"{Project} was not ready at {Url}{health} within two minutes.{Environment.NewLine}{Output}");
+    }
+
+    /// <summary>Ends the process abruptly, as a node that crashed or was taken away ends.</summary>
+    // begin-snippet: brindleStopHost
+    public async Task Stop()
+    {
+        if (process is not {HasExited: false} running)
+        {
+            return;
+        }
+
+        // The process alone, and never what it started. LocalDB runs an instance's engine as a child
+        // of whichever process first asked for it: ending that process's tree ends the database under
+        // every other host still using it.
+        running.Kill();
+        await running.WaitForExitAsync();
+    }
+    // end-snippet
+
+    public async ValueTask DisposeAsync()
+    {
+        await Stop();
+        process?.Dispose();
+    }
+
+    Process Launch()
+    {
+        process?.Dispose();
+        process = new()
+        {
+            StartInfo = start
+        };
+        process.OutputDataReceived += (_, line) => Keep(line.Data);
+        process.ErrorDataReceived += (_, line) => Keep(line.Data);
+        process.Start();
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+        return process;
+    }
+
+    void Keep(string? line)
+    {
+        if (line is null)
+        {
+            return;
+        }
+
+        output.Enqueue(line);
+        while (output.Count > kept)
+        {
+            output.TryDequeue(out _);
+        }
+    }
+
+    static ProcessStartInfo StartInfo(string project, IReadOnlyDictionary<string, string?> settings)
+    {
+        var dll = Builds.Dll(project);
+        var start = new ProcessStartInfo("dotnet")
+        {
+            // Its own folder, where its appsettings.json is: the content root of a deployed host.
+            WorkingDirectory = Path.GetDirectoryName(dll)!,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        start.ArgumentList.Add(dll);
+
+        // Development, so that the container checks its registrations and the gateway serves the
+        // staff app from its project's build output. The one thing these tests do not exercise is a
+        // published build, which the deployment's own smoke test does.
+        start.Environment["DOTNET_ENVIRONMENT"] = "Development";
+        foreach (var (key, value) in settings)
+        {
+            start.Environment[key.Replace(":", "__", StringComparison.Ordinal)] = value;
+        }
+
+        return start;
+    }
+
+    static int FreePort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint) listener.LocalEndpoint).Port;
+        listener.Stop();
+        return port;
+    }
+}
+
+/// <summary>Where the build put each host.</summary>
+static class Builds
+{
+    public static string Dll(string project)
+    {
+        // .../showcase/Brindle.IntegrationTests/bin/<configuration>/<framework>/: the same
+        // configuration and framework of the host are the ones built beside these tests.
+        var output = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        var framework = output.Name;
+        var configuration = output.Parent!.Name;
+        var showcase = output.Parent.Parent!.Parent!.Parent!.FullName;
+
+        var dll = Path.Combine(showcase, project, "bin", configuration, framework, $"{project}.dll");
+        if (File.Exists(dll))
+        {
+            return dll;
+        }
+
+        throw new FileNotFoundException($"{project} has not been built for {configuration}. Build showcase/Brindle.slnx first.", dll);
+    }
+}

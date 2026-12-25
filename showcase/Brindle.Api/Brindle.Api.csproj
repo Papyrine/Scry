@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!--
+    The query and command endpoints. Stateless: everything a request needs is in the database or in
+    the caller's cookie, so any number of these run behind the gateway and any one of them can answer.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\Brindle.Server\Brindle.Server.csproj" />
+  </ItemGroup>
+</Project>

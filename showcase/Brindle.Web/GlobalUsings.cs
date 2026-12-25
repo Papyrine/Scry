@@ -1,0 +1,13 @@
+global using System.Globalization;
+global using Brindle.Client;
+global using Brindle.Web;
+global using Brindle.Web.Lens;
+global using Brindle.Web.Shared;
+global using IconifyBundle;
+global using Microsoft.AspNetCore.Components;
+global using Microsoft.AspNetCore.Components.Web;
+global using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
+global using Microsoft.JSInterop;
+global using Scry;
+global using Scry.Generated;
+global using Scry.Linq;

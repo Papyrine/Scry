@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    What every Brindle host shares: who the caller is, what they may read, how the database is opened,
+    and how Scry is set up over it. A host adds its own endpoints and nothing about authorization, so
+    the API, the worker and the tests cannot come to disagree on who sees what.
+  -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\Brindle.Model\Brindle.Model.csproj" />
+    <ProjectReference Include="..\Brindle.Database\Brindle.Database.csproj" />
+    <ProjectReference Include="..\..\src\Scry.Server\Scry.Server.csproj" />
+    <!-- The policies are internal, and the tests exercise each one on its own. -->
+    <InternalsVisibleTo Include="Brindle.Tests" />
+  </ItemGroup>
+</Project>

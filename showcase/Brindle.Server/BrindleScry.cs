@@ -1,0 +1,38 @@
+/// <summary>
+/// How Scry is set up over Brindle's model. One place, called by every host that answers a query or
+/// finishes a command, so that no two of them can differ on what a caller may read.
+/// </summary>
+static class BrindleScry
+{
+    // begin-snippet: brindleScryOptions
+    public static void Configure(ScryOptions options)
+    {
+        // The catastrophe feed has no table, so its rows come from here.
+        options.AddPocoSource(CatastropheFeed.Events);
+
+        // Who may read what. Every source that holds anything about a person or a claim has a policy,
+        // and a policy answers a kind of caller it was not written for with no rows. Region and
+        // CoverType have none: they are reference data, the same for everyone who has signed in.
+        options.AddPolicy<Claim, ClaimPolicy>();
+        options.AddPolicy<ClaimNote, ClaimNotePolicy>();
+        options.AddPolicy<ClaimDocument, ClaimDocumentPolicy>();
+        options.AddPolicy<Payment, PaymentPolicy>();
+        options.AddPolicy<RepairJob, RepairJobPolicy>();
+        options.AddPolicy<Party, PartyPolicy>();
+        options.AddPolicy<Policyholder, PolicyholderPolicy>();
+        options.AddPolicy<Policy, PolicyPolicy>();
+        options.AddPolicy<StaffMember, StaffMemberPolicy>();
+        options.AddPolicy<Supplier, SupplierPolicy>();
+        options.AddPolicy<Delegation, DelegationPolicy>();
+        options.AddPolicy<RegionWorkload, RegionWorkloadPolicy>();
+
+        // The longest list in the app is a virtualized page of 100. Twice that leaves room, and stops
+        // one request from asking for a table.
+        options.MaxPageSize = 200;
+
+        // What a cached answer belongs to: the caller. Most of what this server answers depends on who
+        // asked, and an answer cached for one person must never be handed to the next to sign in.
+        options.CacheScope = _ => _.User.Identity?.Name;
+    }
+    // end-snippet
+}

@@ -1,0 +1,49 @@
+namespace Brindle.Web.Lens;
+
+/// <summary>One Scry feature, as the Lens describes it.</summary>
+/// <param name="Key">A stable name: what a region is tagged with, and what the tests look for.</param>
+/// <param name="Summary">One sentence on what it does for the screen it is on.</param>
+/// <param name="Doc">The page of Scry's documentation that covers it.</param>
+public sealed record Feature(string Key, string Name, string Summary, string Doc);
+
+/// <summary>
+/// Every feature the Lens can name. A region is tagged with entries from here and nowhere else, so
+/// the badges, the tour and the feature map in the docs are one list that cannot drift apart.
+/// </summary>
+public static class Features
+{
+    public static Feature TypedQueries { get; } = new(
+        "typed-queries",
+        "Typed LINQ",
+        "Written as ordinary LINQ against generated types, captured in the browser and sent as a restricted syntax tree. It runs on the server, as SQL.",
+        "querying.md");
+
+    public static Feature Projections { get; } = new(
+        "projections",
+        "Projection",
+        "The query names the members it wants, across navigations. Only those columns are read, and only those values are sent.",
+        "querying.md");
+
+    // begin-snippet: brindleLensFeature
+    public static Feature RowPolicies { get; } = new(
+        "row-policies",
+        "Row policies",
+        "The server narrows this to the rows you may read before anything the query asked is applied. " +
+        "Sign in as someone else and the same query answers differently.",
+        "policies.md");
+    // end-snippet
+
+    public static Feature QueryFilters { get; } = new(
+        "query-filters",
+        "Query filters",
+        "Archived claims are hidden by the model's own filter, the same for every caller, and lifted only for a query allowed to.",
+        "query-filters.md");
+
+    public static IReadOnlyList<Feature> All { get; } =
+    [
+        TypedQueries,
+        Projections,
+        RowPolicies,
+        QueryFilters
+    ];
+}

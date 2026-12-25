@@ -1,0 +1,89 @@
+namespace Brindle.Server;
+
+/// <summary>Who a client is signed in as, as the client is told it.</summary>
+public sealed record Session(string Login, string Name, string Kind, string? Role, string? Region, decimal AuthorityLimit);
+
+/// <summary>What a client sends to sign in.</summary>
+public sealed record SignInRequest(string Login);
+
+/// <summary>
+/// Signing in by choosing who to be. <b>A demonstration</b>: there is no password, because the point
+/// of the app is what each caller is then shown, not how they proved who they are.
+/// </summary>
+/// <remarks>
+/// Everything after the sign-in is as a real application has it: a cookie holding claims, an
+/// authenticated principal on every request, and policies that read the caller from it. Moving to an
+/// identity provider replaces this file and the cookie's issuer, and nothing that reads
+/// <see cref="CurrentCaller"/>. See docs/security.md.
+/// </remarks>
+public static class SessionEndpoints
+{
+    public static void MapBrindleSession(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapGet("/api/personas", () => Personas.All);
+
+        endpoints.MapGet(
+            "/api/session",
+            (CurrentCaller caller) =>
+                caller.Value.Kind == CallerKind.Nobody ? Results.NoContent() : Results.Ok(Describe(caller.Value)));
+
+        endpoints.MapPost(
+            "/api/session",
+            async (SignInRequest request, ClaimsContext data, HttpContext http, Cancel cancel) =>
+            {
+                var caller = await Find(data, request.Login, cancel);
+                if (caller is null)
+                {
+                    return Results.Problem("Nobody signs in with that name.", statusCode: StatusCodes.Status400BadRequest);
+                }
+
+                await http.SignInAsync(CallerClaims.Write(caller));
+                return Results.Ok(Describe(caller));
+            });
+
+        endpoints.MapDelete(
+            "/api/session",
+            async (HttpContext http) =>
+            {
+                await http.SignOutAsync();
+                return Results.NoContent();
+            });
+    }
+
+    static Session Describe(Caller caller) =>
+        new(caller.Login, caller.Name, caller.Kind.ToString(), caller.Role?.ToString(), caller.Region, caller.AuthorityLimit);
+
+    // A login is unique across the three tables by how the seed names them, and staff are looked for
+    // first, so a customer could never sign in as a member of staff by sharing a name with one.
+    static async Task<Caller?> Find(ClaimsContext data, string login, Cancel cancel)
+    {
+        var member = await data.Staff
+            .Where(_ => _.Login == login && _.Active)
+            .Select(_ => new {_.Id, _.Login, _.Name, _.Role, _.RegionId, Region = _.Region!.Name, _.AuthorityLimit})
+            .SingleOrDefaultAsync(cancel);
+        if (member is not null)
+        {
+            return new(CallerKind.Staff, member.Id, member.Login, member.Name, member.Role, member.RegionId, member.Region, member.AuthorityLimit);
+        }
+
+        var supplier = await data.Suppliers
+            .Where(_ => _.Login == login)
+            .Select(_ => new {_.Id, _.Login, _.Name, _.RegionId, Region = _.Region!.Name})
+            .SingleOrDefaultAsync(cancel);
+        if (supplier is not null)
+        {
+            return new(CallerKind.Supplier, supplier.Id, supplier.Login, supplier.Name, RegionId: supplier.RegionId, Region: supplier.Region);
+        }
+
+        var holder = await data.Policyholders
+            .Where(_ => _.Login == login)
+            .Select(_ => new {_.Id, _.Login, _.Name})
+            .SingleOrDefaultAsync(cancel);
+        if (holder is not null)
+        {
+            return new(CallerKind.Policyholder, holder.Id, holder.Login, holder.Name);
+        }
+
+        return null;
+    }
+}

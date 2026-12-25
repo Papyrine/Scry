@@ -1,0 +1,154 @@
+# The Lens
+
+Brindle is a demonstration of Scry that looks like an application, which leaves a question on every screen: which part of this did Scry do? The Lens answers it in place. Turned on, it outlines each part of the screen that a query answered and names the features behind it. Turned off, which is how the app starts, it is not there at all.
+
+<img src="../Brindle.IntegrationTests/Browser/ScreenshotTests.WorkboardWithTheLensOn.verified.png" border="1" alt="The workboard with the Lens on: the table of open claims is outlined and labelled Open claims, with the chips Typed LINQ, Projection, Row policies and Query filters">
+
+
+## Turning it on
+
+- The **Lens** button in the top bar.
+- A link: `?lens=1` on any address turns it on, and `?lens=0` off, as the button would.
+
+The choice is remembered in the browser's local storage, so it survives a reload and a new sign-in. A browser that refuses storage still gets the Lens, and forgets it.
+
+
+## What it shows
+
+Each instrumented part of a page is a region. With the Lens on, a region is outlined, named, and carries a chip for each feature at work in it. Hovering over a chip says in a sentence what that feature is doing for this part of the screen.
+
+This is the first stage of it. An inspector for a region (the LINQ as written, the request on the wire, what came back and what the server did with it), a timeline of every exchange, and a tour of every feature are planned and not built.
+
+
+## Off means absent
+
+A region with the Lens off renders its content and nothing else: no wrapper element, no attribute, no class. A page marked up for the Lens measures and looks exactly as it would without it, which is what lets the markup stay in every page.
+
+<!-- snippet: brindleLensOff -->
+<a id='snippet-brindleLensOff'></a>
+```cs
+[Test]
+public async Task OffARegionIsItsContentAndNothingElse()
+{
+    await using var context = await PageHost.SignedIn("priya");
+
+    var region = context.Render<LensRegion>(
+        _ => _
+            .Add(region => region.Name, "Anything")
+            .Add(region => region.Features, features)
+            .AddChildContent("<p>inside</p>"));
+
+    // Not "close to": identical. A page wrapped in regions measures and looks exactly as it
+    // would without them, which is what lets the Lens be left in every page.
+    region.MarkupMatches("<p>inside</p>");
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Pages/LensTests.cs#L8-L24' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLensOff' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+`WorkboardPageTests.WithTheLensOffThePageCarriesNoTraceOfIt` says the same of a whole page.
+
+
+## Marking up a page
+
+A page wraps a part of itself in a `LensRegion`, names it, and lists its features. The workboard's table is one region:
+
+```razor
+<LensRegion Name="Open claims" Features="features">
+```
+
+The component is short enough to read whole:
+
+<!-- snippet: Lens/LensRegion.razor -->
+<a id='snippet-Lens/LensRegion.razor'></a>
+```razor
+@implements IDisposable
+@inject LensState Lens
+
+@* With the Lens off this renders its content and nothing else: no wrapper, no attribute, so a page
+   looks and measures exactly as it would without it. *@
+@if (Lens.On)
+{
+    <section class="lens-region" data-lens-region="@Name">
+        <header class="lens-region-head">
+            <span class="lens-region-name">
+                <Iconify Value="Lucide.ScanEye" Width="14" Height="14" />
+                @Name
+            </span>
+            <span class="lens-chips">
+                @foreach (var feature in Features)
+                {
+                    <span class="lens-chip" data-lens-feature="@feature.Key" title="@feature.Summary">@feature.Name</span>
+                }
+            </span>
+        </header>
+        @ChildContent
+    </section>
+}
+else
+{
+    @ChildContent
+}
+
+@code {
+
+    /// <summary>What this part of the screen is, in a word or two.</summary>
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = "";
+
+    /// <summary>The features at work in it.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<Feature> Features { get; set; } = [];
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    protected override void OnInitialized() =>
+        Lens.Changed += StateHasChanged;
+
+    public void Dispose() =>
+        Lens.Changed -= StateHasChanged;
+
+}
+```
+<sup><a href='/showcase/Brindle.Web/Lens/LensRegion.razor#L1-L48' title='Snippet source file'>snippet source</a> | <a href='#snippet-Lens/LensRegion.razor' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+
+## One catalog
+
+Every feature the Lens can name is an entry in one list, `Features` in `Brindle.Web/Lens/Feature.cs`. An entry has a stable key, a name for its chip, a sentence for its tooltip, and the page of Scry's documentation that covers it.
+
+<!-- snippet: brindleLensFeature -->
+<a id='snippet-brindleLensFeature'></a>
+```cs
+public static Feature RowPolicies { get; } = new(
+    "row-policies",
+    "Row policies",
+    "The server narrows this to the rows you may read before anything the query asked is applied. " +
+    "Sign in as someone else and the same query answers differently.",
+    "policies.md");
+```
+<sup><a href='/showcase/Brindle.Web/Lens/Feature.cs#L27-L34' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLensFeature' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+A region is tagged with entries from that list and nowhere else, so the chips on a page and the list of what Brindle demonstrates cannot drift apart. `LensTests.EveryFeatureHasAKeyOfItsOwnAndADocThatExists` fails when two entries share a key, or when an entry names a page of documentation that is not there.
+
+| Key | Chip | Says |
+| --- | --- | --- |
+| `typed-queries` | Typed LINQ | The query is ordinary LINQ against generated types, captured in the browser and run on the server as SQL |
+| `projections` | Projection | The query names the members it wants, and only those columns are read and sent |
+| `row-policies` | Row policies | The server narrowed the answer to what this caller may read before anything the query asked |
+| `query-filters` | Query filters | Archived claims are hidden by the model's own filter, the same for every caller |
+
+
+## Tests
+
+| Test | Holds |
+| --- | --- |
+| `LensTests.OffARegionIsItsContentAndNothingElse` | Off is absent |
+| `LensTests.OnItNamesItsFeatures` | What a region renders when on, as a snapshot |
+| `LensTests.TogglingRedrawsEveryRegion` | The button reaches regions already on screen |
+| `WorkboardPageTests.WithTheLensOnTheTableSaysWhatIsBehindIt` | The workboard's region carries its four features |
+| `StaffAppTests.TheLensIsOffUntilAskedForAndThenRemembered` | In a browser: off at first, on after a click, still on after a reload |
+| `StaffAppTests.ALinkCanTurnTheLensOn` | `?lens=1` |

@@ -1,0 +1,48 @@
+@implements IDisposable
+@inject LensState Lens
+
+@* With the Lens off this renders its content and nothing else: no wrapper, no attribute, so a page
+   looks and measures exactly as it would without it. *@
+@if (Lens.On)
+{
+    <section class="lens-region" data-lens-region="@Name">
+        <header class="lens-region-head">
+            <span class="lens-region-name">
+                <Iconify Value="Lucide.ScanEye" Width="14" Height="14" />
+                @Name
+            </span>
+            <span class="lens-chips">
+                @foreach (var feature in Features)
+                {
+                    <span class="lens-chip" data-lens-feature="@feature.Key" title="@feature.Summary">@feature.Name</span>
+                }
+            </span>
+        </header>
+        @ChildContent
+    </section>
+}
+else
+{
+    @ChildContent
+}
+
+@code {
+
+    /// <summary>What this part of the screen is, in a word or two.</summary>
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = "";
+
+    /// <summary>The features at work in it.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<Feature> Features { get; set; } = [];
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    protected override void OnInitialized() =>
+        Lens.Changed += StateHasChanged;
+
+    public void Dispose() =>
+        Lens.Changed -= StateHasChanged;
+
+}

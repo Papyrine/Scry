@@ -1,0 +1,93 @@
+@page "/"
+
+<PageTitle>@Heading · Brindle Claims</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1>@Heading</h1>
+        <p class="page-sub">@Sub</p>
+    </div>
+    @if (rows is not null)
+    {
+        <span class="count" data-testid="open-count">@rows.Count open</span>
+    }
+</div>
+
+<LensRegion Name="Open claims" Features="features">
+    <div class="card">
+        @if (error is not null)
+        {
+            <p class="notice notice-error" role="alert">@error</p>
+        }
+        else if (rows is null)
+        {
+            <p class="notice" role="status">Loading claims…</p>
+        }
+        else if (rows.Count == 0)
+        {
+            <p class="notice">Nothing open. Every claim you can see is closed.</p>
+        }
+        else
+        {
+            <table class="grid" data-testid="workboard">
+                <thead>
+                    <tr>
+                        <th scope="col">Claim</th>
+                        <th scope="col">What happened</th>
+                        <th scope="col">Customer</th>
+                        <th scope="col">Region</th>
+                        <th scope="col">Adjuster</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Promise</th>
+                        <th scope="col" class="num">Claimed</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in rows)
+                    {
+                        <tr>
+                            <td class="mono">@row.Number</td>
+                            <td>
+                                <span class="loss">
+                                    <LossIcon Loss="row.LossType" />
+                                    <span>@row.Summary</span>
+                                </span>
+                            </td>
+                            <td>
+                                @if (row.Customer is null)
+                                {
+                                    @* The name is read through the policy, and a row the caller may
+                                       not read is null wherever a query reaches it. *@
+                                    <span class="muted" title="Read through the policy, which you cannot see">Not shown</span>
+                                }
+                                else
+                                {
+                                    @row.Customer
+                                }
+                            </td>
+                            <td>@row.Region</td>
+                            <td>
+                                @if (row.Adjuster is null)
+                                {
+                                    <span class="muted">Unassigned</span>
+                                }
+                                else
+                                {
+                                    @row.Adjuster
+                                }
+                            </td>
+                            <td><span class="pill pill-@row.Status.ToString().ToLowerInvariant()">@Format.Status(row.Status)</span></td>
+                            <td>
+                                @if (row.DueAt is { } due)
+                                {
+                                    <span class="@(Format.Overdue(due, now) ? "due due-late" : "due")">@Format.Due(due, now)</span>
+                                }
+                            </td>
+                            <td class="num">@Format.Money(row.ClaimedAmount)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+</LensRegion>

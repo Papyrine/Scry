@@ -1,0 +1,137 @@
+# Scenario 3: the whole app, locally
+
+One command starts everything: the database is brought up to date and seeded, two API nodes start on it, and the gateway starts in front of them.
+
+```
+dotnet run --project showcase/Brindle.AppHost
+```
+
+Then open http://localhost:5400 and choose who to be.
+
+It needs the .NET SDK named in `global.json` and SQL Server LocalDB. It starts no container, so it needs no Docker. The first run builds every host, which takes a minute.
+
+| Address | What |
+| --- | --- |
+| http://localhost:5400 | The app, through the gateway. The only address a browser needs |
+| http://localhost:5411 | `node-a`, directly |
+| http://localhost:5412 | `node-b`, directly |
+| http://localhost:5490 | The Aspire dashboard. The console prints its address with a sign-in token |
+
+Ctrl+C stops all of it.
+
+
+## What starts, and in what order
+
+`Brindle.AppHost` is an [Aspire](https://aspire.dev) app host: a program whose whole content is the description of the topology.
+
+<!-- snippet: brindleAppHost -->
+<a id='snippet-brindleAppHost'></a>
+```cs
+var builder = DistributedApplication.CreateBuilder(args);
+
+// The claims database. A connection string and not a container: on a developer's machine it is
+// LocalDB, named in this project's appsettings.json, and anything else is a setting away.
+var database = builder.AddConnectionString("Brindle");
+
+// Brings the schema up to date and seeds an empty database, then exits. Nothing that reads the
+// database starts until it has.
+var migrator = builder
+    .AddDotnetProject("migrator", "../Brindle.Migrator/Brindle.Migrator.csproj")
+    .WithReference(database);
+
+// Two API nodes, each a resource of its own with a name of its own, so that either can be stopped
+// from the dashboard while the other carries on. Every response says which of them answered.
+var first = Node("node-a", 5411);
+var second = Node("node-b", 5412);
+
+// The one address a browser uses. It serves the staff app and shares /api between the nodes.
+builder
+    .AddDotnetProject("gateway", "../Brindle.Gateway/Brindle.Gateway.csproj", OwnEndpoints)
+    .WithHttpEndpoint(port: 5400)
+    .WithExternalHttpEndpoints()
+    .WithEnvironment(
+        "Gateway__Api",
+        ReferenceExpression.Create($"{first.GetEndpoint("http")};{second.GetEndpoint("http")}"))
+    .WithHttpHealthCheck("/health/live")
+    .WaitFor(first)
+    .WaitFor(second);
+
+await builder.Build().RunAsync();
+
+IResourceBuilder<DotnetProjectResource> Node(string name, int port) =>
+    builder
+        .AddDotnetProject(name, "../Brindle.Api/Brindle.Api.csproj", OwnEndpoints)
+        .WithHttpEndpoint(port: port)
+        .WithReference(database)
+        .WithEnvironment("Brindle__Node", name)
+        .WithHttpHealthCheck("/health/ready")
+        .WaitForCompletion(migrator);
+
+// A host's launch profile names the port it takes when it is run on its own. Here two nodes are
+// the same project, so each is given its port above and the profile is left out.
+static void OwnEndpoints(ProjectResourceOptions options) =>
+    options.ExcludeLaunchProfile = true;
+```
+<sup><a href='/showcase/Brindle.AppHost/Program.cs#L3-L48' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAppHost' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+1. **The migrator runs and exits.** It applies any migration the database has not had, writes the first signing key where there is none, and seeds a database that is empty. On a database that is up to date it does nothing.
+2. **The two nodes start**, once the migrator has finished, and each is ready when it can reach the database.
+3. **The gateway starts**, once both nodes are ready, told their addresses.
+
+The hosts are named by path and built by Aspire as it starts. The app host references none of them.
+
+The dashboard lists each of them with its state, its console output and its environment. A node can be stopped and started there, which is the quickest way to watch the gateway leave one out: stop `node-b`, keep using the app, and every response's `Brindle-Node` header in the browser's network tab says `node-a`.
+
+On a machine that has never trusted the ASP.NET Core development certificate, the first run may ask to. Every address here is plain HTTP.
+
+
+## The database
+
+The connection string is in `Brindle.AppHost/appsettings.json`: a database named `Brindle` on LocalDB's default instance, `(LocalDB)\MSSQLLocalDB`. LocalDB keeps a database created this way as two files in the user's profile folder, `Brindle.mdf` and `Brindle_log.ldf`.
+
+Any SQL Server will do in its place. Set the connection string for one run with an environment variable:
+
+```powershell
+$env:ConnectionStrings__Brindle = "Server=localhost;Database=Brindle;Integrated Security=true;Encrypt=true;TrustServerCertificate=true"
+dotnet run --project showcase/Brindle.AppHost
+```
+
+[Database](database.md#from-localdb-to-sql-server) covers what a real server needs.
+
+
+### Starting again
+
+The demo seed is dated back from the moment it was written, so that a new database has work due this week. Left alone for a month, the same database has a workboard that is mostly overdue. To drop it and seed it again:
+
+```
+dotnet run --project showcase/Brindle.Migrator -- --Brindle:Reset=true
+```
+
+The migrator refuses `Brindle:Reset` for any connection string that is not LocalDB.
+
+
+## One host at a time
+
+Aspire is a convenience and nothing depends on it. Each host runs on its own, from its own launch profile, in three terminals:
+
+```
+dotnet run --project showcase/Brindle.Migrator
+dotnet run --project showcase/Brindle.Api
+dotnet run --project showcase/Brindle.Gateway
+```
+
+That is one node on port 5410 and the gateway on 5400, which is where the gateway looks for a node when nothing tells it otherwise. [Architecture](architecture.md#configuration) lists every setting.
+
+
+## What to try
+
+- Sign in as Priya Nair, then use the menu at the top right to become Harriet Lowe, then Tomas Reyes. The page is the same page each time. What it lists was decided by the server.
+- Turn on the Lens in the top bar. See [The Lens](lens.md).
+- Open the browser's network tab and reload. The request to `/api/query` is the LINQ the page wrote, as a syntax tree, and the response's `Brindle-Node` header alternates between the two nodes.
+- Stop a node from the dashboard and keep going.
+
+
+## Files the run leaves
+
+Aspire's tooling writes `Brindle.AppHost/aspire.config.json`, naming the app host's project. It is committed, so that a run does not leave the tree changed.

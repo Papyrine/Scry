@@ -1,0 +1,92 @@
+using Brindle.Model;
+using Microsoft.EntityFrameworkCore;
+
+/// <summary>
+/// The API, hosted in this process on a test server: the same <see cref="ApiHost"/> that
+/// <c>Brindle.Api</c>'s <c>Program.cs</c> runs, over a database of its own. Nothing about the
+/// application is restated here, so a test that passes is a statement about the real startup.
+/// </summary>
+public sealed class BrindleApp :
+    IAsyncDisposable
+{
+    readonly WebApplication app;
+    readonly SqlDatabase<ClaimsContext> database;
+
+    BrindleApp(WebApplication app, SqlDatabase<ClaimsContext> database)
+    {
+        this.app = app;
+        this.database = database;
+    }
+
+    /// <param name="name">
+    /// Names the database. Two servers alive at once need two names: building a name a live server
+    /// holds takes its database away from under it.
+    /// </param>
+    // begin-snippet: brindleTestServer
+    public static async Task<BrindleApp> Start(string name)
+    {
+        var database = await TestDatabase.Build(name);
+
+        // Development, so that the container checks every registration and every scope as it starts.
+        var builder = WebApplication.CreateBuilder(
+            new WebApplicationOptions
+            {
+                EnvironmentName = "Development"
+            });
+        builder.WebHost.UseTestServer();
+        builder.Configuration[$"ConnectionStrings:{BrindleDatabase.ConnectionName}"] = database.ConnectionString;
+        ApiHost.Configure(builder);
+
+        var app = builder.Build();
+        ApiHost.Map(app);
+        await app.StartAsync();
+        return new(app, database);
+    }
+    // end-snippet
+
+    public IServiceProvider Services => app.Services;
+
+    /// <summary>A client that has not signed in.</summary>
+    public HttpClient Anonymous() =>
+        new(new CookieJar(app.GetTestServer().CreateHandler()))
+        {
+            BaseAddress = new("http://localhost/")
+        };
+
+    /// <summary>Signs in as that login, and hands back everything a front end would then hold.</summary>
+    public async Task<Desk> As(string login)
+    {
+        var http = Anonymous();
+        var session = await new SessionClient(http).SignIn(login);
+        var scry = ScryClient.ForHttp(http, ApiHost.QueryRoute);
+        return new(http, scry, new(scry), session);
+    }
+
+    /// <summary>The database itself, past every policy: for a test to arrange a row or to check one.</summary>
+    public ClaimsContext NewContext()
+    {
+        var options = new DbContextOptionsBuilder<ClaimsContext>();
+        options.UseBrindle(database.ConnectionString);
+        return new(options.Options);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await app.DisposeAsync();
+        await database.DisposeAsync();
+    }
+}
+
+/// <summary>One signed-in caller: their HTTP client, Scry's client over it, and the generated entry point.</summary>
+public sealed record Desk(HttpClient Http, ScryClient Scry, ScryQuery Query, Session Session);
+
+/// <summary>
+/// One server for every test that only reads. Starting a server clones a database, which is the
+/// slow part, and reads cannot disturb one another.
+/// </summary>
+public static class SharedApp
+{
+    static readonly Lazy<Task<BrindleApp>> instance = new(() => BrindleApp.Start("Shared"));
+
+    public static Task<BrindleApp> Instance => instance.Value;
+}

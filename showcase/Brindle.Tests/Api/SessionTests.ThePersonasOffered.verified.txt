@@ -1,0 +1,58 @@
+﻿[
+  {
+    Login: priya,
+    Kind: Staff,
+    Name: Priya Nair,
+    Title: Claims adjuster, North,
+    Blurb: Works the North region's claims. Approves up to £5,000 on her own.
+  },
+  {
+    Login: marcus,
+    Kind: Staff,
+    Name: Marcus Bell,
+    Title: Supervisor,
+    Blurb: Sees every region, and archived claims. Approves up to £50,000.
+  },
+  {
+    Login: dana,
+    Kind: Staff,
+    Name: Dana Okafor,
+    Title: Fraud analyst,
+    Blurb: Reads every claim's fraud score, and the notes that carry legal advice.
+  },
+  {
+    Login: felix,
+    Kind: Staff,
+    Name: Felix Hartmann,
+    Title: Finance,
+    Blurb: Issues payments and reads bank details. Starts the month-end freeze.
+  },
+  {
+    Login: olive,
+    Kind: Staff,
+    Name: Olive Brandt,
+    Title: Privacy officer,
+    Blurb: Answers who has seen a customer's data, and erases it on request.
+  },
+  {
+    Login: sam,
+    Kind: Staff,
+    Name: Sam Whitlock,
+    Title: Operations,
+    Blurb: Keeps the desk running: reference data, reassignments, the system's health.
+  },
+  {
+    Login: tomas,
+    Kind: Supplier,
+    Name: Tomas Reyes,
+    Title: Reyes Roofing,
+    Blurb: A repair firm. Sees the jobs sent to it, and nothing else.
+  },
+  {
+    Login: harriet,
+    Kind: Policyholder,
+    Name: Harriet Lowe,
+    Title: Policyholder,
+    Blurb: A customer. Sees her own policies and claims.
+  }
+]

@@ -1,0 +1,48 @@
+using Aspire.Hosting.Dotnet;
+
+// begin-snippet: brindleAppHost
+var builder = DistributedApplication.CreateBuilder(args);
+
+// The claims database. A connection string and not a container: on a developer's machine it is
+// LocalDB, named in this project's appsettings.json, and anything else is a setting away.
+var database = builder.AddConnectionString("Brindle");
+
+// Brings the schema up to date and seeds an empty database, then exits. Nothing that reads the
+// database starts until it has.
+var migrator = builder
+    .AddDotnetProject("migrator", "../Brindle.Migrator/Brindle.Migrator.csproj")
+    .WithReference(database);
+
+// Two API nodes, each a resource of its own with a name of its own, so that either can be stopped
+// from the dashboard while the other carries on. Every response says which of them answered.
+var first = Node("node-a", 5411);
+var second = Node("node-b", 5412);
+
+// The one address a browser uses. It serves the staff app and shares /api between the nodes.
+builder
+    .AddDotnetProject("gateway", "../Brindle.Gateway/Brindle.Gateway.csproj", OwnEndpoints)
+    .WithHttpEndpoint(port: 5400)
+    .WithExternalHttpEndpoints()
+    .WithEnvironment(
+        "Gateway__Api",
+        ReferenceExpression.Create($"{first.GetEndpoint("http")};{second.GetEndpoint("http")}"))
+    .WithHttpHealthCheck("/health/live")
+    .WaitFor(first)
+    .WaitFor(second);
+
+await builder.Build().RunAsync();
+
+IResourceBuilder<DotnetProjectResource> Node(string name, int port) =>
+    builder
+        .AddDotnetProject(name, "../Brindle.Api/Brindle.Api.csproj", OwnEndpoints)
+        .WithHttpEndpoint(port: port)
+        .WithReference(database)
+        .WithEnvironment("Brindle__Node", name)
+        .WithHttpHealthCheck("/health/ready")
+        .WaitForCompletion(migrator);
+
+// A host's launch profile names the port it takes when it is run on its own. Here two nodes are
+// the same project, so each is given its port above and the profile is left out.
+static void OwnEndpoints(ProjectResourceOptions options) =>
+    options.ExcludeLaunchProfile = true;
+// end-snippet

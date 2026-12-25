@@ -1,0 +1,150 @@
+using Brindle.Model;
+
+/// <summary>
+/// Brindle, running: one database, two API nodes over it, and the gateway in front of them. Each is
+/// its own process. A test reaches it through <see cref="Url"/>, the gateway's address, as a caller
+/// would, and can also go to a node directly to say something about that node.
+/// </summary>
+public sealed class Topology :
+    IAsyncInitializer,
+    IAsyncDisposable
+{
+    // Numbers each launch, to name its database. Building a name a live topology holds would take
+    // its database away from under it.
+    static int launches;
+
+    SqlDatabase<ClaimsContext> database = null!;
+
+    /// <summary>The API nodes, in the order the gateway lists them.</summary>
+    public IReadOnlyList<HostProcess> Nodes { get; private set; } = [];
+
+    public HostProcess Gateway { get; private set; } = null!;
+
+    /// <summary>The address a caller uses: the gateway's.</summary>
+    public string Url => Gateway.Url;
+
+    public string ConnectionString => database.ConnectionString;
+
+    // begin-snippet: brindleTopology
+    public async Task InitializeAsync()
+    {
+        database = await TestDatabase.Build($"Launch{Interlocked.Increment(ref launches)}");
+
+        Nodes = await Task.WhenAll(StartNode("node-a"), StartNode("node-b"));
+
+        Gateway = await HostProcess.Start(
+            "Brindle.Gateway",
+            "/health/live",
+            new Dictionary<string, string?>
+            {
+                ["Gateway:Api"] = string.Join(';', Nodes.Select(_ => _.Url)),
+
+                // Asked every second, so that a test of a node leaving is not mostly waiting.
+                ["Gateway:HealthSeconds"] = "1",
+                ["Logging:LogLevel:Default"] = "Warning"
+            });
+    }
+
+    Task<HostProcess> StartNode(string name) =>
+        HostProcess.Start(
+            "Brindle.Api",
+            "/health/ready",
+            new Dictionary<string, string?>
+            {
+                [$"ConnectionStrings:{BrindleDatabase.ConnectionName}"] = database.ConnectionString,
+                ["Brindle:Node"] = name,
+                ["Logging:LogLevel:Default"] = "Warning"
+            });
+    // end-snippet
+
+    /// <summary>Signs in through the gateway, and hands back what a front end would then hold.</summary>
+    public Task<Desk> As(string login) =>
+        As(login, Url);
+
+    /// <summary>Signs in at one address: the gateway's, or a node's own.</summary>
+    public static async Task<Desk> As(string login, string origin, CookieContainer? cookies = null)
+    {
+        var answered = new AnsweredBy(cookies ?? new());
+        var http = new HttpClient(answered)
+        {
+            BaseAddress = new(origin + "/")
+        };
+        var session = await new SessionClient(http).SignIn(login);
+        var scry = ScryClient.ForHttp(http, Routes.Query);
+        return new(http, scry, new(scry), session, answered);
+    }
+
+    /// <summary>A client at that address which has not signed in, holding those cookies.</summary>
+    public static HttpClient Client(string origin, CookieContainer cookies) =>
+        new(new AnsweredBy(cookies))
+        {
+            BaseAddress = new(origin + "/")
+        };
+
+    /// <summary>Asks the database one thing, past the API: for a test to check what was written.</summary>
+    public async Task<T> Scalar<T>(string sql)
+    {
+        await using var connection = new SqlConnection(ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return (T) (await command.ExecuteScalarAsync())!;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+        if (Gateway is not null)
+        {
+            await Gateway.DisposeAsync();
+        }
+
+        foreach (var node in Nodes)
+        {
+            await node.DisposeAsync();
+        }
+
+        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+        if (database is not null)
+        {
+            await database.DisposeAsync();
+        }
+    }
+}
+
+/// <summary>One signed-in caller, and the record of which node answered each thing they asked.</summary>
+public sealed record Desk(HttpClient Http, ScryClient Scry, ScryQuery Query, Session Session, AnsweredBy Answers);
+
+/// <summary>
+/// Keeps cookies as a browser does, and notes which node answered each request: every response from
+/// the API names its node in a header.
+/// </summary>
+public sealed class AnsweredBy(CookieContainer cookies) :
+    DelegatingHandler(
+        new HttpClientHandler
+        {
+            CookieContainer = cookies
+        })
+{
+    readonly ConcurrentQueue<string> nodes = new();
+
+    /// <summary>What a browser would be holding: the sign-in, once there is one.</summary>
+    public CookieContainer Cookies => cookies;
+
+    /// <summary>The node behind each response so far, in order.</summary>
+    public IReadOnlyList<string> Nodes => [.. nodes];
+
+    public void Clear() =>
+        nodes.Clear();
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
+    {
+        var response = await base.SendAsync(request, cancel);
+        if (response.Headers.TryGetValues(Brindle.Server.Node.Header, out var names))
+        {
+            nodes.Enqueue(names.First());
+        }
+
+        return response;
+    }
+}

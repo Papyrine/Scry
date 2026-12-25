@@ -1,0 +1,94 @@
+# Brindle Claims
+
+Brindle Claims is the claims desk of Brindle Mutual, an insurer that does not exist. It is a whole application built on [Scry](../readme.md): several processes, a schema with migrations, row policies for three audiences, tests at every level, and one command for each way of running it.
+
+The projects under [`/samples`](../docs/sample.md) each show one Scry feature on its own. Brindle shows them at work together, in a domain that needs them: an adjuster, a repair firm and a customer open the same page and are shown different rows, because the server decided so and not the page.
+
+<img src="Brindle.IntegrationTests/Browser/ScreenshotTests.Workboard.verified.png" border="1" alt="The workboard as a claims adjuster: the open claims of one region, soonest promise first, with the adjuster's name and role in the top bar">
+
+That picture is a test baseline. Every screenshot in these pages is one, so none of them can go out of date without a test failing first.
+
+
+## Four ways to run it
+
+Each is one command, run from the repository's root, and each has a page of its own.
+
+| | Command | Needs |
+| --- | --- | --- |
+| 1. [Tests](docs/scenario-tests.md) | `dotnet test --project showcase/Brindle.Tests` | The .NET SDK in `global.json`, SQL Server LocalDB |
+| 2. [Integration tests](docs/scenario-integration-tests.md) | `dotnet test --project showcase/Brindle.IntegrationTests` | The same. Chromium is downloaded by the first run |
+| 3. [The whole app, locally](docs/scenario-run-locally.md) | `dotnet run --project showcase/Brindle.AppHost` | The same. No containers |
+| 4. Somewhere cheap in Azure | Designed, and not built yet | An Azure subscription |
+
+The first three need no Docker, no Node and no service beyond LocalDB. [CI](../.github/workflows/showcase.yml) runs the first two on every change to `showcase/` or to the library under it.
+
+Brindle is built against the library by project reference, and shares its build output with the repository's other trees. Build or test one tree at a time: two at once break each other.
+
+
+## What is in the tree
+
+| Project | What it is |
+| --- | --- |
+| `Brindle.Model` | The contract: the entities, their Scry annotations and the `DbContext`. The only assembly a client is generated from. |
+| `Brindle.Database` | The EF Core migrations and the seed. |
+| `Brindle.Migrator` | Brings a database up to date, writes the first signing key and seeds an empty database. Runs to completion before anything else starts. |
+| `Brindle.Server` | What every host shares: who the caller is, the row policies, how the database is opened and how Scry is set up over it. |
+| `Brindle.Api` | The query endpoint and the sign-in. Stateless, so any number run side by side. |
+| `Brindle.Gateway` | The one address a browser talks to. Serves the staff app and shares `/api` between the API nodes. |
+| `Brindle.Client` | The generated query types and every named query. The staff app, the tests and later clients all ask through it. |
+| `Brindle.Web` | The staff app: Blazor WebAssembly. |
+| `Brindle.AppHost` | The topology, described once for Aspire: scenario 3. |
+| `Brindle.Tests` | Scenario 1. |
+| `Brindle.IntegrationTests` | Scenario 2. |
+
+[Architecture](docs/architecture.md) says how they fit together and why.
+
+
+## The Lens
+
+The app explains itself. A toggle in the top bar turns on the Lens, which outlines each part of the screen that Scry answered and names the features behind it. Off, which is how it starts, the page carries no trace of it.
+
+<img src="Brindle.IntegrationTests/Browser/ScreenshotTests.WorkboardWithTheLensOn.verified.png" border="1" alt="The same workboard with the Lens on: the table of open claims is outlined and labelled Typed LINQ, Projection, Row policies and Query filters">
+
+[The Lens](docs/lens.md) covers what it shows and how a page is marked up for it.
+
+
+## Who is who
+
+Signing in is a choice of who to be: eight seeded people, no passwords. It is a demonstration, and [Security](docs/security.md) says what replaces it.
+
+<img src="Brindle.IntegrationTests/Browser/ScreenshotTests.SignIn.verified.png" border="1" alt="The sign-in page: eight cards, one per persona, each saying what that person does and may see">
+
+| Sign in as | Who | Reads |
+| --- | --- | --- |
+| Priya Nair | Claims adjuster, North | The North's claims |
+| Marcus Bell | Supervisor | Every region, and notes that carry legal advice |
+| Dana Okafor | Fraud analyst | Every region, and notes that carry legal advice |
+| Felix Hartmann | Finance | Every region |
+| Olive Brandt | Privacy officer | Every region |
+| Sam Whitlock | Operations | Every region |
+| Tomas Reyes | Reyes Roofing, a repair firm | The claims it was sent work on, and no customer's policy |
+| Harriet Lowe | A customer | Her own policies and claims |
+
+<img src="Brindle.IntegrationTests/Browser/ScreenshotTests.WorkboardAsACustomer.verified.png" border="1" alt="The same page signed in as a customer: it lists her own two claims, under a heading that says so">
+
+
+## The pages
+
+| Page | Covers |
+| --- | --- |
+| [Architecture](docs/architecture.md) | The processes, what each may keep, and how a request travels |
+| [Tests](docs/scenario-tests.md) | Scenario 1: one process, a real database |
+| [Integration tests](docs/scenario-integration-tests.md) | Scenario 2: real processes and a browser |
+| [Running locally](docs/scenario-run-locally.md) | Scenario 3: the whole app from one command |
+| [Database](docs/database.md) | Migrations, the migrator, the seed, and moving from LocalDB to SQL Server |
+| [Security](docs/security.md) | Sign-in, signing keys, who reads what, and what a hostile client is refused |
+| [Contracts](docs/contracts.md) | What a client may ask, and how a change to it is reviewed |
+| [The Lens](docs/lens.md) | The overlay that names the features in use |
+
+
+## How far it has got
+
+Brindle is being built in stages, and this is the first: the foundations. In place are the model and its migrations, the seed, sign-in by persona, row policies over every source, the workboard, two API nodes behind a gateway, the Lens's badges, and the first three scenarios with their tests.
+
+Not built yet, in the order planned: the rest of the reading pages and the Lens's inspector; masked members; commands, with slow work carried by Wolverine to a worker; live queries; the disclosure audit and its explorer; the policyholder portal in TypeScript and an operations CLI; the contract migration scenarios; benchmarks; and the Azure deployment. [Security](docs/security.md#not-in-place-yet) lists what that leaves open today.

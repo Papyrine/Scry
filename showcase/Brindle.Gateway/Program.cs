@@ -1,0 +1,28 @@
+using Brindle.Gateway;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// The staff app's files come from its project's build output when this runs from source, in any
+// environment. A published gateway carries them in its own wwwroot and needs nothing said.
+builder.WebHost.UseStaticWebAssets();
+
+builder.Services
+    .AddReverseProxy()
+    .LoadFromMemory(Routing.Routes, Routing.Clusters(builder.Configuration));
+
+var app = builder.Build();
+
+app.UseBlazorFrameworkFiles();
+app.UseStaticFiles();
+
+// Whether this process is up. It says nothing about the API nodes: a gateway with none behind it is
+// still worth keeping, and the proxy's own health checks decide where a request may go.
+app.MapGet("/health/live", () => Results.Ok());
+
+app.MapReverseProxy();
+
+// Every other address is the staff app's to route: a deep link is answered with the app, which then
+// shows the page.
+app.MapFallbackToFile("index.html");
+
+await app.RunAsync();

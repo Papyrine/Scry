@@ -1,0 +1,248 @@
+﻿limits
+  wire version: 2
+  endpoint: /api/query
+  largest page: 200
+  longest query in a URL: 4096
+  sql preview: off
+
+sources
+  CatastropheEvent: poco of CatastropheEventQueryModel
+  Claim: entity of ClaimQueryModel
+  ClaimDocument: entity of ClaimDocumentQueryModel
+  ClaimNote: entity of ClaimNoteQueryModel
+  Claimant: entity of ClaimantQueryModel
+  CoverType: entity of CoverTypeQueryModel
+  Delegation: entity of DelegationQueryModel
+  Party: entity of PartyQueryModel
+  Payment: entity of PaymentQueryModel
+  Policy: entity of PolicyQueryModel
+  Policyholder: entity of PolicyholderQueryModel
+  Region: entity of RegionQueryModel
+  RegionWorkload: view of RegionWorkloadQueryModel
+  RepairJob: entity of RepairJobQueryModel
+  StaffMember: entity of StaffMemberQueryModel
+  Supplier: entity of SupplierQueryModel
+  ThirdParty: entity of ThirdPartyQueryModel
+  Witness: entity of WitnessQueryModel
+
+type AddressQueryModel
+  Line1: string
+  Postcode: string
+  Town: string
+
+type CatastropheEventQueryModel
+  Code: string
+  DeclaredOn: DateOnly
+  LossType: LossType
+  Name: string
+  RegionCode: string
+
+type ClaimQueryModel
+  Adjuster: StaffMemberQueryModel?, navigation
+  AdjusterId: int?
+  Archived: bool
+  ClaimedAmount: decimal
+  Documents: list of <ClaimDocumentQueryModel>
+  DueAt: DateTimeOffset?
+  FraudScore: int
+  Id: int
+  Jobs: list of <RepairJobQueryModel>
+  LodgedAt: DateTimeOffset
+  LossDate: DateOnly
+  LossType: LossType
+  Notes: list of <ClaimNoteQueryModel>
+  Number: string
+  Parties: list of <PartyQueryModel>
+  Payments: list of <PaymentQueryModel>
+  Policy: PolicyQueryModel?, navigation
+  PolicyId: int
+  Region: RegionQueryModel?, navigation
+  RegionId: int
+  Reserve: decimal
+  Status: ClaimStatus
+  Summary: string
+
+type ClaimDocumentQueryModel
+  Claim: ClaimQueryModel?, navigation
+  ClaimId: int
+  ContentType: string
+  FileName: string
+  Id: int
+  Kind: DocumentKind
+  Size: long
+  UploadedAt: DateTimeOffset
+
+type ClaimNoteQueryModel
+  Author: StaffMemberQueryModel?, navigation
+  AuthorId: int
+  Claim: ClaimQueryModel?, navigation
+  ClaimId: int
+  Id: int
+  Privileged: bool
+  Text: string
+  WrittenAt: DateTimeOffset
+
+type ClaimantQueryModel : PartyQueryModel
+  Relationship: string
+
+type CoverTypeQueryModel
+  Code: string
+  DefaultExcess: decimal
+  Id: int
+  Name: string
+  Retired: bool
+
+type DelegationQueryModel
+  From: DateOnly
+  Id: int
+  Region: RegionQueryModel?, navigation
+  RegionId: int
+  StaffMember: StaffMemberQueryModel?, navigation
+  StaffMemberId: int
+  Until: DateOnly
+
+type PartyQueryModel
+  Claim: ClaimQueryModel?, navigation
+  ClaimId: int
+  Id: int
+  Name: string
+  Phone: string
+
+type PaymentQueryModel
+  Amount: decimal
+  ApprovedBy: StaffMemberQueryModel?, navigation
+  ApprovedById: int?
+  Claim: ClaimQueryModel?, navigation
+  ClaimId: int
+  Id: int
+  IssuedAt: DateTimeOffset?
+  Payee: string
+  ProposedAt: DateTimeOffset
+  Reference: string
+  Status: PaymentStatus
+
+type PolicyQueryModel
+  Claims: list of <ClaimQueryModel>
+  CoverType: CoverTypeQueryModel?, navigation
+  CoverTypeId: int
+  EndsOn: DateOnly
+  Excess: decimal
+  Id: int
+  Number: string
+  Policyholder: PolicyholderQueryModel?, navigation
+  PolicyholderId: int
+  StartsOn: DateOnly
+  Status: PolicyStatus
+  SumInsured: decimal
+
+type PolicyholderQueryModel
+  Address: AddressQueryModel?, navigation
+  BankAccount: string
+  DateOfBirth: DateOnly
+  Email: string
+  Id: int
+  Login: string
+  Name: string
+  NationalId: string, sensitive
+  Phone: string
+  Policies: list of <PolicyQueryModel>
+
+type RegionQueryModel
+  Code: string
+  Id: int
+  Name: string
+
+type RegionWorkloadQueryModel
+  Open: int
+  Overdue: int
+  Region: string
+  Reserve: decimal
+  Unassigned: int
+
+type RepairJobQueryModel
+  BookedFor: DateOnly?
+  Claim: ClaimQueryModel?, navigation
+  ClaimId: int
+  Id: int
+  Quote: decimal
+  Scope: string
+  Status: JobStatus
+  Supplier: SupplierQueryModel?, navigation
+  SupplierId: int
+
+type StaffMemberQueryModel
+  Active: bool
+  AuthorityLimit: decimal
+  Email: string
+  Id: int
+  Login: string
+  Name: string
+  Region: RegionQueryModel?, navigation
+  RegionId: int
+  Role: StaffRole
+
+type SupplierQueryModel
+  Id: int
+  Jobs: list of <RepairJobQueryModel>
+  Login: string
+  Name: string
+  Preferred: bool
+  Region: RegionQueryModel?, navigation
+  RegionId: int
+  Trade: string
+
+type ThirdPartyQueryModel : PartyQueryModel
+  Insurer: string
+  VehicleRegistration: string
+
+type WitnessQueryModel : PartyQueryModel
+  Statement: string
+
+enum ClaimStatus : int
+  Lodged = 0
+  Assessing = 1
+  Approved = 2
+  Declined = 3
+  Settled = 4
+  Withdrawn = 5
+
+enum DocumentKind : int
+  Photo = 0
+  Quote = 1
+  Invoice = 2
+  Report = 3
+  Letter = 4
+
+enum JobStatus : int
+  Offered = 0
+  Accepted = 1
+  Booked = 2
+  Completed = 3
+  Cancelled = 4
+
+enum LossType : int
+  Storm = 0
+  Fire = 1
+  Theft = 2
+  Collision = 3
+  Water = 4
+  Liability = 5
+
+enum PaymentStatus : int
+  Proposed = 0
+  Approved = 1
+  Issued = 2
+  Failed = 3
+
+enum PolicyStatus : int
+  Active = 0
+  Lapsed = 1
+  Cancelled = 2
+
+enum StaffRole : int
+  Adjuster = 0
+  Supervisor = 1
+  FraudAnalyst = 2
+  Finance = 3
+  PrivacyOfficer = 4
+  OpsAdmin = 5

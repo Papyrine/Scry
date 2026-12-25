@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+  <!--
+    The staff app: Blazor WebAssembly, served as static files by the gateway. It references the
+    generated query types through Brindle.Client and never the model, so nothing the server did not
+    choose to expose is downloaded to a browser.
+  -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+    <!-- Icons: only the ones named in this project's code are bundled, as inline SVG. -->
+    <PackageReference Include="IconifyBundle" />
+    <PackageReference Include="IconifyBundle.Blazor" />
+    <PackageReference Include="IconifyBundle.Lucide" />
+    <ProjectReference Include="..\Brindle.Client\Brindle.Client.csproj" />
+  </ItemGroup>
+</Project>

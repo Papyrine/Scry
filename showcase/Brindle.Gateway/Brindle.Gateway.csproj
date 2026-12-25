@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!--
+    The one address a browser talks to. It serves the staff app's files and forwards everything under
+    /api to whichever API node is next, so the app and its API are one origin: no CORS, and a sign-in
+    cookie that is sent without being asked for.
+  -->
+  <ItemGroup>
+    <PackageReference Include="Yarp.ReverseProxy" />
+    <!-- Serves the WebAssembly app's framework files with the right content types and encodings. -->
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" />
+    <ProjectReference Include="..\Brindle.Web\Brindle.Web.csproj" />
+  </ItemGroup>
+</Project>

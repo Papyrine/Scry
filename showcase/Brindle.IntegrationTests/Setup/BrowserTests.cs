@@ -1,0 +1,144 @@
+/// <summary>A headless Chromium, shared by every browser test in the run.</summary>
+public sealed class Browsers :
+    IAsyncInitializer,
+    IAsyncDisposable
+{
+    IPlaywright playwright = null!;
+
+    public IBrowser Browser { get; private set; } = null!;
+
+    public async Task InitializeAsync()
+    {
+        playwright = await Playwright.CreateAsync();
+
+        // Grayscale text in place of Chromium's LCD antialiasing, whose colour fringing is not the
+        // same from one browser session to the next. Nobody reads a screenshot for subpixel fidelity,
+        // and a baseline has to reproduce.
+        Browser = await playwright.Chromium.LaunchAsync(
+            args: ["--disable-lcd-text"]);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+        if (Browser is not null)
+        {
+            await Browser.DisposeAsync();
+        }
+
+        // ReSharper disable once ConditionalAccessQualifierIsNonNullableAccordingToAPIContract
+        playwright?.Dispose();
+    }
+}
+
+/// <summary>
+/// What every test that drives the staff app shares: the running topology, a browser, pages whose
+/// clock is the seed's, and the rule that a page which logged an error has failed whatever else it did.
+/// </summary>
+public abstract class BrowserTests
+{
+    [ClassDataSource<Topology>(Shared = SharedType.PerTestSession)]
+    public required Topology Topology { get; init; }
+
+    [ClassDataSource<Browsers>(Shared = SharedType.PerTestSession)]
+    public required Browsers Browsers { get; init; }
+
+    // Each test runs on an instance of its own, so these are only ever the one test's. Written from
+    // Playwright's threads, hence the concurrent collections.
+    readonly ConcurrentQueue<string> console = new();
+    readonly ConcurrentBag<IBrowserContext> contexts = [];
+
+    /// <summary>
+    /// How long, in milliseconds, to wait for anything that follows the app starting: downloading
+    /// and starting the WebAssembly runtime is the slow part of a cold load.
+    /// </summary>
+    protected const int slow = 90_000;
+
+    /// <summary>The size a desk's screen is taken to be. Layout is what a screenshot is of, so it is fixed.</summary>
+    protected static ViewportSize Desktop { get; } = new()
+    {
+        Width = 1280,
+        Height = 800
+    };
+
+    /// <summary>
+    /// A page with storage of its own, nobody signed in, at the app's first screen.
+    /// </summary>
+    /// <param name="path">Where to open it, relative to the gateway.</param>
+    // begin-snippet: brindleBrowserPage
+    protected async Task<IPage> Open(string path = "")
+    {
+        var context = await Browsers.Browser.NewContextAsync(
+            viewportSize: Desktop,
+            locale: "en-GB",
+            timezoneId: "UTC");
+        contexts.Add(context);
+
+        // The page's clock is the moment the seed was written at: a promise that was nine days away
+        // then reads as nine days away on every run. Timers still run.
+        await context.Clock.SetFixedTimeAsync(Seed.ReferenceTime.UtcDateTime);
+
+        var page = await context.NewPageAsync();
+        page.Console += (_, message) =>
+        {
+            // A Debug build of the staff app asks for hot-reload settings that only dotnet watch
+            // serves. It is not the app's own request, and a Release build does not make it.
+            if (message.Type == "error" &&
+                !message.Location.Contains("/_framework/dotnet-browser-tools/", StringComparison.Ordinal))
+            {
+                console.Enqueue($"{message.Text} ({message.Location})");
+            }
+        };
+        page.PageError += (_, error) => console.Enqueue(error);
+
+        await page.GotoAsync($"{Topology.Url}/{path}");
+
+        await page.Locator(".signin, .shell").First.WaitForAsync(timeout: slow);
+        return page;
+    }
+    // end-snippet
+
+    /// <summary>A page signed in as that persona, with their first screen loaded.</summary>
+    protected async Task<IPage> SignedIn(string login, string path = "")
+    {
+        var page = await Open(path);
+        await page.Locator($"[data-persona='{login}']").ClickAsync();
+        await Loaded(page);
+        return page;
+    }
+
+    /// <summary>Waits for the workboard to have been answered, with rows or with none.</summary>
+    protected static Task Loaded(IPage page) =>
+        page.Locator("[data-testid='open-count']").WaitForAsync(timeout: slow);
+
+    [After(Test)]
+    public async Task EndTest()
+    {
+        while (contexts.TryTake(out var context))
+        {
+            try
+            {
+                await context.CloseAsync();
+            }
+            catch (PlaywrightException)
+            {
+                // A context whose browser is going away. Not a failure of the test that just ran.
+            }
+        }
+
+        if (TestContext.Current?.Execution.Result?.State == TestState.Failed)
+        {
+            // Already failed, and for a reason of its own. What the page logged is usually why.
+            foreach (var line in console)
+            {
+                TestContext.Current.Output.WriteLine($"Browser: {line}");
+            }
+
+            return;
+        }
+
+        // An error in the console is a failure, whatever else the test saw: a refused script, a
+        // missing file, an exception out of the app. Nothing here expects one.
+        await Assert.That(console).IsEmpty();
+    }
+}

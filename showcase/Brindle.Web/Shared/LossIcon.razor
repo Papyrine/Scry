@@ -1,0 +1,32 @@
+@* One icon per kind of loss. Each is named in code, which is what gets it bundled: an icon nobody
+   names is not in the download. *@
+<span class="loss-icon loss-icon-@Loss.ToString().ToLowerInvariant()" title="@Format.Loss(Loss)">
+    @switch (Loss)
+    {
+        case LossType.Storm:
+            <Iconify Value="Lucide.CloudLightning" Width="16" Height="16" />
+            break;
+        case LossType.Fire:
+            <Iconify Value="Lucide.Flame" Width="16" Height="16" />
+            break;
+        case LossType.Theft:
+            <Iconify Value="Lucide.LockKeyhole" Width="16" Height="16" />
+            break;
+        case LossType.Collision:
+            <Iconify Value="Lucide.Car" Width="16" Height="16" />
+            break;
+        case LossType.Water:
+            <Iconify Value="Lucide.Droplets" Width="16" Height="16" />
+            break;
+        default:
+            <Iconify Value="Lucide.Scale" Width="16" Height="16" />
+            break;
+    }
+</span>
+
+@code {
+
+    [Parameter, EditorRequired]
+    public LossType Loss { get; set; }
+
+}

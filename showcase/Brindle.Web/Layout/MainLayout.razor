@@ -1,0 +1,42 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject SessionState Session
+@inject LensState Lens
+
+@if (!Session.Loaded)
+{
+    <div class="splash" role="status">
+        <BrandMark />
+        <span>Opening the claims desk…</span>
+    </div>
+}
+else if (Session.Current is null)
+{
+    <SignIn />
+}
+else
+{
+    <div class="shell @(Lens.On ? "lens-on" : null)">
+        <NavRail />
+        <div class="shell-main">
+            <TopBar />
+            <main class="content">
+                @Body
+            </main>
+        </div>
+    </div>
+}
+
+@code {
+
+    protected override async Task OnInitializedAsync()
+    {
+        Lens.Changed += StateHasChanged;
+        await Lens.Load();
+        await Session.Load();
+    }
+
+    public void Dispose() =>
+        Lens.Changed -= StateHasChanged;
+
+}

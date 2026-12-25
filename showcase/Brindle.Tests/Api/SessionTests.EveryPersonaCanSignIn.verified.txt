@@ -1,0 +1,74 @@
+﻿[
+  {
+    Login: priya,
+    Name: Priya Nair,
+    Kind: Staff,
+    Role: Adjuster,
+    Region: North,
+    AuthorityLimit: 5000.00,
+    IsStaff: true,
+    Title: Claims adjuster, North
+  },
+  {
+    Login: marcus,
+    Name: Marcus Bell,
+    Kind: Staff,
+    Role: Supervisor,
+    Region: North,
+    AuthorityLimit: 50000.00,
+    IsStaff: true,
+    Title: Supervisor
+  },
+  {
+    Login: dana,
+    Name: Dana Okafor,
+    Kind: Staff,
+    Role: FraudAnalyst,
+    Region: South,
+    IsStaff: true,
+    Title: Fraud analyst
+  },
+  {
+    Login: felix,
+    Name: Felix Hartmann,
+    Kind: Staff,
+    Role: Finance,
+    Region: Midlands,
+    AuthorityLimit: 250000.00,
+    IsStaff: true,
+    Title: Finance
+  },
+  {
+    Login: olive,
+    Name: Olive Brandt,
+    Kind: Staff,
+    Role: PrivacyOfficer,
+    Region: South,
+    IsStaff: true,
+    Title: Privacy officer
+  },
+  {
+    Login: sam,
+    Name: Sam Whitlock,
+    Kind: Staff,
+    Role: OpsAdmin,
+    Region: Midlands,
+    IsStaff: true,
+    Title: Operations
+  },
+  {
+    Login: tomas,
+    Name: Reyes Roofing,
+    Kind: Supplier,
+    Region: North,
+    IsStaff: false,
+    Title: Supplier
+  },
+  {
+    Login: harriet,
+    Name: Harriet Lowe,
+    Kind: Policyholder,
+    IsStaff: false,
+    Title: Policyholder
+  }
+]
