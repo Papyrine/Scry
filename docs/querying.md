@@ -365,6 +365,23 @@ var request = client.Source<Employee>("Employee")
 
 `ToScryRequest` produces the wire request without contacting the server. The [worked example](wire-format.md#worked-example) shows the JSON this query becomes.
 
+The other direction is `ScryQueryRenderer.TryRender`, which writes a request back as the LINQ that produces it:
+
+<!-- snippet: renderRequest -->
+<a id='snippet-renderRequest'></a>
+```cs
+// The LINQ that writes this request, as text. Nothing is contacted.
+var rendered = ScryQueryRenderer.TryRender(request, out var code);
+```
+<sup><a href='/src/Scry.Tests/ClientRoundTripTests.cs#L66-L69' title='Snippet source file'>snippet source</a> | <a href='#snippet-renderRequest' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+It is for tooling that shows a person what a request asks, such as a debug panel or a log viewer, and is what the [sidecar](sidecar.md#open-in-explorer) opens the explorer with. A rendered snippet translates back to the same request, byte for byte, and where no such snippet exists it returns false and writes nothing:
+
+- The request compares a [`[Sensitive]`](annotations.md#sensitive) member with a constant. The constant is the secret, and a snippet is made to be shown.
+- It ends in a terminal, or has a shape, that the snippet dialect cannot spell faithfully.
+- It is over a source this process has built no query on, so the generated model it would be written against is unknown here.
+
 
 ### Live terminals
 

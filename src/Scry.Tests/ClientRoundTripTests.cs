@@ -51,6 +51,36 @@
     }
 
     [Test]
+    public async Task ARequestIsRenderedBackAsTheLinqThatWritesIt()
+    {
+        using var context = TestContext.CreateSeeded();
+        var client = ClientFor(context);
+        var prefix = "A";
+        var request = client.Source<Employee>("Employee")
+            .Where(_ => _.Active &&
+                        _.Name.StartsWith(prefix))
+            .OrderBy(_ => _.Name)
+            .Take(5)
+            .ToScryRequest();
+
+        // begin-snippet: renderRequest
+        // The LINQ that writes this request, as text. Nothing is contacted.
+        var rendered = ScryQueryRenderer.TryRender(request, out var code);
+        // end-snippet
+
+        // The closure's value is in the request as a constant, so it is in the snippet as one.
+        await Assert.That(rendered).IsTrue();
+        await Assert.That(code).IsEqualTo(
+            """
+            Query.Employee
+            .Where(_ => _.Active && _.Name.StartsWith("A"))
+            .OrderBy(_ => _.Name)
+            .Take(5)
+            .ToListAsync()
+            """);
+    }
+
+    [Test]
     public async Task WhereOrderBySelect()
     {
         await using var context = TestContext.CreateSeeded();
