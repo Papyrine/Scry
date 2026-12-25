@@ -399,7 +399,7 @@ options.AddPolicy<Employee, ActiveOnlyPolicy>(new()
     RootList = DeniedRowMode.Error
 });
 ```
-<sup><a href='/src/Scry.Tests/AsyncExecutionTests.cs#L176-L181' title='Snippet source file'>snippet source</a> | <a href='#snippet-deniedRowError' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/AsyncExecutionTests.cs#L215-L220' title='Snippet source file'>snippet source</a> | <a href='#snippet-deniedRowError' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The response is a 403 with one fixed message, `The query was denied by a server policy.`, which names no source, member, row, or policy. Returning an error already discloses that something matched; naming what matched would also disclose the shape of the policy. Clients throw `ScryPermissionException` for it on the query, stream, and batch paths alike. In a batch, the 403 is one entry's result and the other entries are answered normally. The 403 is never cached, and the outcome is recorded as `Denied` rather than as a failure, because a mode that discloses existence is worth being able to count.
