@@ -217,6 +217,8 @@ The migrator runs before the nodes, and during a rolling deployment the previous
 
 The same size and the same clock write the same rows every time, down to their keys. The tests seed at a fixed moment, `Seed.ReferenceTime`. The migrator seeds at the moment it runs, so that a new database has work due this week.
 
+A seeded document has a file: a drawn picture for a photo, a one-page PDF for anything else, made by `SeedFiles` from a number the seed drew. The repository holds no binaries, and a file opened in the app is a file.
+
 The seed writes only into a database with no regions in it. It never tops up or repairs.
 
 

@@ -77,6 +77,55 @@ public class ClaimPageTests :
         await Assertions.Expect(page.Locator("[data-testid='policy']")).Not.ToContainTextAsync("Sum insured");
     }
 
+    // begin-snippet: brindleBrowserDownload
+    [Test]
+    public async Task AReportIsFetchedWhenAskedForAndSavedAsWhatItIs()
+    {
+        var page = await SignedIn("marcus");
+        await OpenClaim(page, kitchen);
+        var asked = new ConcurrentQueue<string>();
+        page.Request += (_, request) =>
+        {
+            var path = new Uri(request.Url).AbsolutePath;
+            if (path.StartsWith("/api/", StringComparison.Ordinal))
+            {
+                asked.Enqueue($"{request.Method} {path}");
+            }
+        };
+
+        var download = await page.RunAndWaitForDownloadAsync(
+            () => page.Locator("[data-testid='documents'] .file:not(:has(img)) [data-testid='file-open']").ClickAsync());
+
+        // One request, for the one file, and the browser saved what came back under its own name.
+        string[] expected = [$"POST {Routes.Query}/attachment"];
+        await Assert.That(asked).IsEquivalentTo(expected);
+        await Assert.That(download.SuggestedFilename).IsEqualTo("assessor-report-2.pdf");
+
+        var saved = await File.ReadAllBytesAsync(await download.PathAsync());
+        await Assert.That(Encoding.ASCII.GetString(saved, 0, 5)).IsEqualTo("%PDF-");
+    }
+    // end-snippet
+
+    [Test]
+    public async Task APhotoIsDrawnInThePageUnderTheContentPolicy()
+    {
+        var page = await SignedIn("marcus");
+        await OpenClaim(page, kitchen);
+
+        // The preview came with the page's one request, and is a picture the browser decoded: a
+        // policy that refused it, or bytes that were no picture, would leave it with no width.
+        var preview = page.Locator("[data-testid='documents'] img.file-thumb");
+        await Assertions.Expect(preview).ToHaveJSPropertyAsync("naturalWidth", 96);
+
+        await page.Locator("[data-testid='documents'] .file:has(img) [data-testid='file-open']").ClickAsync();
+
+        var photo = page.Locator("[data-testid='photo'] img");
+        await Assertions.Expect(photo).ToHaveJSPropertyAsync("naturalWidth", 480);
+
+        await page.Locator("[data-testid='photo-close']").ClickAsync();
+        await Assertions.Expect(page.Locator("[data-testid='photo']")).ToHaveCountAsync(0);
+    }
+
     [Test]
     public async Task AClaimThatIsNotTheCallersIsNotThere()
     {

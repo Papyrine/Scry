@@ -49,16 +49,27 @@
   Documents: [
     {
       Id: 57,
-      FileName: damage-1.jpg,
-      Size: 1634301,
-      UploadedAt: DateTimeOffset_5
+      FileName: damage-1.png,
+      ContentType: image/png,
+      Size: 3591,
+      UploadedAt: DateTimeOffset_5,
+      Thumbnail: 1098 bytes,
+      File: {
+        Source: ClaimDocument,
+        Member: Content
+      }
     },
     {
       Id: 58,
       FileName: assessor-report-2.pdf,
       Kind: Report,
-      Size: 283640,
-      UploadedAt: DateTimeOffset_6
+      ContentType: application/pdf,
+      Size: 794,
+      UploadedAt: DateTimeOffset_6,
+      File: {
+        Source: ClaimDocument,
+        Member: Content
+      }
     }
   ],
   Payments: [

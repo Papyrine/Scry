@@ -1,6 +1,6 @@
 ﻿{
   Customer and policy: batching, joins, row-policies, masks,
-  Documents: batching, row-policies,
+  Documents: batching, row-policies, binary-transfer, attachments,
   Notes: batching, row-policies,
   Other people: batching, derived-types, row-policies,
   Payments: batching, row-policies,

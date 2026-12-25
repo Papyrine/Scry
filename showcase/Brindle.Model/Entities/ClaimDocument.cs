@@ -29,11 +29,20 @@ public class ClaimDocument
     public long Size { get; set; }
     public DateTimeOffset UploadedAt { get; set; }
 
-    /// <summary>The file itself. Not a queryable member until the server registers who may fetch it.</summary>
-    [QueryIgnore]
+    // begin-snippet: brindleDocumentModel
+    /// <summary>
+    /// The file itself. No query reads it: a row comes back with a handle, and the bytes are fetched
+    /// by the row's key when somebody opens the file. The server says who may, and what the file is
+    /// served as, since one column holds pictures and pages alike.
+    /// </summary>
+    [Attachment]
     public byte[]? Content { get; set; }
 
-    /// <summary>A small preview, drawn in lists.</summary>
-    [QueryIgnore]
+    /// <summary>
+    /// A small preview of a photo, drawn in lists. Read with the row like any other member, and
+    /// sent beside the JSON as the bytes it is.
+    /// </summary>
+    [BinaryTransfer]
     public byte[]? Thumbnail { get; set; }
+    // end-snippet
 }

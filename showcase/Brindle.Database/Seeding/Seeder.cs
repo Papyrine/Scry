@@ -437,15 +437,34 @@ sealed class Seeder(ClaimsContext context, DateTimeOffset now, SeedSize size)
             DocumentKind.Report => "assessor-report",
             _ => "letter"
         };
+
+        // The number drawn was once the file's size. It now picks the file, which has a size of
+        // its own, so the seed draws exactly what it always drew.
+        var drawn = photo ? random.Next(180_000, 2_400_000) : random.Next(40_000, 600_000);
+        var fileName = $"{name}-{number}.{(photo ? "png" : "pdf")}";
+        var (content, thumbnail) = photo
+            ? SeedFiles.Photo(drawn)
+            : (SeedFiles.Paper(Title(kind), fileName), null as byte[]);
         return new()
         {
-            FileName = $"{name}-{number}.{(photo ? "jpg" : "pdf")}",
+            FileName = fileName,
             Kind = kind,
-            ContentType = photo ? "image/jpeg" : "application/pdf",
-            Size = photo ? random.Next(180_000, 2_400_000) : random.Next(40_000, 600_000),
-            UploadedAt = uploaded
+            ContentType = photo ? "image/png" : "application/pdf",
+            Size = content.Length,
+            UploadedAt = uploaded,
+            Content = content,
+            Thumbnail = thumbnail
         };
     }
+
+    static string Title(DocumentKind kind) =>
+        kind switch
+        {
+            DocumentKind.Quote => "Repair quote",
+            DocumentKind.Invoice => "Invoice",
+            DocumentKind.Report => "Assessor's report",
+            _ => "Letter"
+        };
 
     void Payments(Claim claim, PolicyRef policy, double age)
     {

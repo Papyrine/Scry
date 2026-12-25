@@ -97,6 +97,18 @@ public class ScreenshotTests :
     }
 
     [Test]
+    public async Task ClaimPhoto()
+    {
+        // A photo of the kitchen, fetched when it was asked for and drawn under the list.
+        var page = await SignedIn("priya", "?lens=1");
+        await OpenClaim(page, "Kitchen fire from chip pan");
+        await page.Locator("[data-testid='documents'] .file:has(img) [data-testid='file-open']").ClickAsync();
+        await Assertions.Expect(page.Locator("[data-testid='photo'] img")).ToHaveJSPropertyAsync("naturalWidth", 480);
+
+        await Verify(await Capture(page, whole: true), "png");
+    }
+
+    [Test]
     public async Task Dashboard()
     {
         var page = await SignedIn("marcus", "dashboard");

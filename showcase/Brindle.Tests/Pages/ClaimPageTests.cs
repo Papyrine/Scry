@@ -114,6 +114,73 @@ public class ClaimPageTests
         await Assert.That(page.FindAll("[data-testid='claim']")).IsEmpty();
     }
 
+    // begin-snippet: brindleDocumentPage
+    [Test]
+    public async Task APhotoIsFetchedWhenItIsLookedAtAndNotBefore()
+    {
+        var app = await SharedApp.Instance;
+        await using var context = await PageHost.SignedIn("marcus");
+        var traffic = context.Services.GetRequiredService<Traffic>();
+
+        var page = await Open(context, Stories.Kitchen(app));
+
+        // The list drew the photo's preview from what came with the page's one request.
+        await Assert.That(page.FindAll("img.file-thumb").Count).IsEqualTo(1);
+        await Assert.That(traffic.Requests).HasSingleItem();
+
+        await page.Find("[data-testid='documents'] .file:has(img) [data-testid='file-open']").ClickAsync(new());
+        await page.WaitForStateAsync(() => page.FindAll("[data-testid='photo']").Count == 1, TimeSpan.FromSeconds(20));
+
+        // Looking at it was the second request, for that one file.
+        await Assert.That(traffic.Requests.Select(_ => _.Path)).IsEquivalentTo(
+            [$"{ApiHost.QueryRoute}/batch", $"{ApiHost.QueryRoute}/attachment"],
+            CollectionOrdering.Matching);
+        await Assert.That(page.Find("[data-testid='photo'] img").GetAttribute("src")).StartsWith("data:image/png;base64,");
+    }
+    // end-snippet
+
+    [Test]
+    public async Task AFileThatIsNotAPhotoIsHandedToTheBrowserToSave()
+    {
+        var app = await SharedApp.Instance;
+        await using var context = await PageHost.SignedIn("marcus");
+        var page = await Open(context, Stories.Kitchen(app));
+
+        await page.Find("[data-testid='documents'] .file:not(:has(img)) [data-testid='file-open']").ClickAsync(new());
+        await page.WaitForStateAsync(
+            () => context.JSInterop.Invocations.Any(_ => _.Identifier == "brindle.save"),
+            TimeSpan.FromSeconds(20));
+
+        // Saved under its own name, as what its row says it is.
+        var saved = context.JSInterop.Invocations.Single(_ => _.Identifier == "brindle.save");
+        await Assert.That(saved.Arguments[0]).IsEqualTo("assessor-report-2.pdf");
+        await Assert.That(saved.Arguments[1]).IsEqualTo("application/pdf");
+        await Assert.That(page.FindAll("[data-testid='photo']")).IsEmpty();
+    }
+
+    [Test]
+    public async Task AFileTheCallerIsNoLongerHandedSaysSoAndThePageStays()
+    {
+        // The list was read while the firm was on the job. By the time somebody opens a photo the
+        // job is done, and the server, asked afresh, hands over nothing.
+        await using var app = await BrindleApp.Start("DocumentsPage");
+        var roof = Stories.Roof(app);
+        await using var context = await PageHost.SignedIn("tomas", app: app);
+        var page = await Open(context, roof);
+
+        await using (var database = app.NewContext())
+        {
+            database.RepairJobs.Single(_ => _.ClaimId == roof).Status = Brindle.Model.JobStatus.Completed;
+            await database.SaveChangesAsync();
+        }
+
+        await page.Find("[data-testid='file-open']").ClickAsync(new());
+        await page.WaitForStateAsync(() => page.FindAll("[data-testid='file-error']").Count == 1, TimeSpan.FromSeconds(20));
+
+        await Assert.That(page.Find("[data-testid='file-error']").TextContent).IsEqualTo("damage-1.png is not available to you.");
+        await Assert.That(page.FindAll("[data-testid='documents'] .file").Count).IsEqualTo(3);
+    }
+
     [Test]
     public async Task WithTheLensOnEveryPartOfThePageSaysWhatIsBehindIt()
     {

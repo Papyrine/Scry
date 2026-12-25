@@ -38,6 +38,11 @@ static class BrindleScry
         options.AddMaskPolicy<Policyholder, NationalIdMask>(_ => _.NationalId);
         options.AddMaskPolicy<StaffMember, StaffOnly<StaffMember>>(_ => _.Login, _ => _.AuthorityLimit);
 
+        // A document's file is fetched by its row's key and not by a query, so no row policy is
+        // asked whether it may be handed over. This is, on every fetch; a source with a file and no
+        // such check is refused at startup.
+        options.AddAttachmentPolicy<ClaimDocument, DocumentFetchPolicy>();
+
         // Archived claims are hidden by the model's own query filter. A query may ask to read past it,
         // that filter and no other, and the policy decides who is answered. The same policy decides the
         // capability a screen reads to know whether to offer the archive.

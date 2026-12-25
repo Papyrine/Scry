@@ -15,6 +15,8 @@ public static class ContentPolicy
         "script-src 'self' 'wasm-unsafe-eval'",
         // One stylesheet. A style attribute or a style element is refused, so the app has neither.
         "style-src 'self'",
+        // A picture the app was sent as bytes is drawn from a data address. An image runs nothing.
+        "img-src 'self' data:",
         // The API is this origin, and the app talks to nothing else.
         "connect-src 'self'",
         "object-src 'none'",

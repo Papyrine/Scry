@@ -177,7 +177,7 @@ else
 
                 @if (Asked(ClaimParts.Documents))
                 {
-                    <LensRegion Name="Documents" Features="partFeatures">
+                    <LensRegion Name="Documents" Features="documentFeatures">
                         <Panel Title="Documents" Count="file.Documents.Count" TestId="documents">
                             @if (file.Documents.Count == 0)
                             {
@@ -188,24 +188,54 @@ else
                                 <ul class="files">
                                     @foreach (var document in file.Documents)
                                     {
-                                        <li class="file">
-                                            <span class="file-icon">
-                                                @if (document.Kind == DocumentKind.Photo)
-                                                {
-                                                    <Iconify Value="Lucide.Image" Width="16" Height="16" />
-                                                }
-                                                else
-                                                {
+                                        <li class="file" @key="document.Id">
+                                            @if (document.Thumbnail is { } thumbnail)
+                                            {
+                                                <img class="file-thumb" alt="" src="@Picture(document.ContentType, thumbnail)" />
+                                            }
+                                            else
+                                            {
+                                                <span class="file-icon">
                                                     <Iconify Value="Lucide.FileText" Width="16" Height="16" />
-                                                }
-                                            </span>
+                                                </span>
+                                            }
                                             <span class="file-name">@document.FileName</span>
                                             <span class="muted">@Format.Words(document.Kind)</span>
                                             <span class="muted num">@Format.Size(document.Size)</span>
                                             <span class="muted">@Format.Day(document.UploadedAt)</span>
+                                            <button type="button"
+                                                    class="file-open"
+                                                    data-testid="file-open"
+                                                    disabled="@(opening == document.Id)"
+                                                    title="@(document.Kind == DocumentKind.Photo ? "Look at this photo" : "Save this file")"
+                                                    @onclick="() => Open(document)">
+                                                @if (document.Kind == DocumentKind.Photo)
+                                                {
+                                                    <Iconify Value="Lucide.Eye" Width="15" Height="15" />
+                                                }
+                                                else
+                                                {
+                                                    <Iconify Value="Lucide.Download" Width="15" Height="15" />
+                                                }
+                                            </button>
                                         </li>
                                     }
                                 </ul>
+                                @if (fileError is not null)
+                                {
+                                    <p class="notice notice-error" data-testid="file-error">@fileError</p>
+                                }
+                                @if (shown is not null)
+                                {
+                                    <figure class="photo" data-testid="photo">
+                                        <img alt="@shown.Document.FileName" src="@Picture(shown.Document.ContentType, shown.Bytes)" />
+                                        <figcaption>
+                                            <span class="file-name">@shown.Document.FileName</span>
+                                            <button type="button" class="link" data-testid="photo-save" @onclick="() => Save(shown.Document, shown.Bytes)">Save</button>
+                                            <button type="button" class="link" data-testid="photo-close" @onclick="Close">Close</button>
+                                        </figcaption>
+                                    </figure>
+                                }
                             }
                         </Panel>
                     </LensRegion>

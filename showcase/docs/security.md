@@ -360,6 +360,8 @@ The same holds for an ordering and for a sum, and `MaskTests` asks for each. The
 | The rest of a list, with a cursor issued to somebody who reads more of it | The asker's own rows from that place on. A cursor says where a page ended and carries no permission |
 | A member masked from the caller, by filtering, ordering or adding it up | The null it reads as. See [Which values](#which-values) |
 | The whole dashboard, as a repair firm or a customer | Their own few rows counted, no line of the workload view, and nought for the sum of a reserve they are not shown. See [who it is for](queries.md#who-it-is-for) |
+| A document's file, by a key the caller guessed or was never shown | 404, the same as for a key nobody holds. See [who is handed one](queries.md#who-is-handed-one) |
+| The photos of a job, as the firm that has finished it | 404, though the firm still lists them |
 | A query that is allowed and fails in the database | 500, with nothing of the database in it |
 
 Cached answers are scoped to the caller, `CacheScope`, so an answer for one person is never handed to the next to sign in. The tag on an answer is made from who asked, so the next person to sign in on the same browser is confirmed nothing either: see [whose answer it is](queries.md#whose-answer-it-is).
@@ -450,6 +452,8 @@ public static string Value { get; } = string.Join(
     "script-src 'self' 'wasm-unsafe-eval'",
     // One stylesheet. A style attribute or a style element is refused, so the app has neither.
     "style-src 'self'",
+    // A picture the app was sent as bytes is drawn from a data address. An image runs nothing.
+    "img-src 'self' data:",
     // The API is this origin, and the app talks to nothing else.
     "connect-src 'self'",
     "object-src 'none'",
@@ -458,7 +462,7 @@ public static string Value { get; } = string.Join(
     // Not to be shown inside anybody else's page.
     "frame-ancestors 'none'");
 ```
-<sup><a href='/showcase/Brindle.Gateway/ContentPolicy.cs#L9-L25' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleContentPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Gateway/ContentPolicy.cs#L9-L27' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleContentPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It names no other origin and allows nothing inline. The staff app is written to fit: one stylesheet, no `style` attribute anywhere, and no script in the page that is not a file. `'wasm-unsafe-eval'` is what lets the browser compile the .NET runtime, and is the only allowance in it.

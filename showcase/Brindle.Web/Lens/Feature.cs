@@ -129,6 +129,20 @@ public static class Features
         "While nothing has been written the server answers with a status and no rows.",
         "caching.md");
 
+    public static Feature Attachments { get; } = new(
+        "attachments",
+        "Attachments",
+        "No query read these files. Each row came with a handle, and a file is fetched by its row's key when somebody " +
+        "opens it, in a request the server decides afresh.",
+        "attachments.md");
+
+    public static Feature BinaryTransfer { get; } = new(
+        "binary-transfer",
+        "Binary parts",
+        "The previews came with their rows as the bytes they are, in a part of their own beside the JSON, and not as " +
+        "text a third longer.",
+        "annotations.md");
+
     public static IReadOnlyList<Feature> All { get; } =
     [
         TypedQueries,
@@ -147,6 +161,8 @@ public static class Features
         SetOperations,
         Views,
         PocoSources,
-        Caching
+        Caching,
+        Attachments,
+        BinaryTransfer
     ];
 }

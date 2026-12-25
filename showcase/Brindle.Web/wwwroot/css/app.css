@@ -1013,7 +1013,7 @@ svg {
     border-bottom: 1px solid var(--line-soft);
     display: grid;
     gap: 12px;
-    grid-template-columns: 28px minmax(0, 1fr) 70px 64px 56px;
+    grid-template-columns: 40px minmax(0, 1fr) 70px 64px 56px 28px;
     padding: 9px 16px;
 }
 
@@ -1026,6 +1026,77 @@ svg {
     height: 28px;
     justify-content: center;
     width: 28px;
+}
+
+.file-thumb {
+    border: 1px solid var(--line-soft);
+    border-radius: 5px;
+    display: block;
+    height: 28px;
+    object-fit: cover;
+    width: 40px;
+}
+
+.file-open {
+    align-items: center;
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    color: var(--text-soft);
+    cursor: pointer;
+    display: inline-flex;
+    height: 28px;
+    justify-content: center;
+    padding: 0;
+    width: 28px;
+}
+
+.file-open:hover,
+.file-open:focus-visible {
+    background: var(--quiet-soft);
+    border-color: var(--line-soft);
+    color: var(--text);
+}
+
+.file-open:disabled {
+    cursor: progress;
+    opacity: 0.5;
+}
+
+.link {
+    background: none;
+    border: 0;
+    color: var(--brindle-deep);
+    cursor: pointer;
+    font: inherit;
+    font-weight: 600;
+    padding: 0;
+    text-decoration: underline;
+}
+
+.photo {
+    border-top: 1px solid var(--line-soft);
+    margin: 0;
+    padding: 14px 16px 16px;
+}
+
+.photo img {
+    border: 1px solid var(--line-soft);
+    border-radius: 8px;
+    display: block;
+    height: auto;
+    max-width: 100%;
+}
+
+.photo figcaption {
+    align-items: center;
+    display: flex;
+    gap: 14px;
+    margin-top: 10px;
+}
+
+.photo .file-name {
+    flex: 1;
 }
 
 .file-name {

@@ -719,7 +719,7 @@ public static async Task<ClaimFile?> ReadClaimFile(
         archive ? rows.IgnoreQueryFilters() : rows;
 }
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L230-L289' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimFile' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L241-L300' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimFile' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 That call is the whole of what the page fetches:
@@ -733,6 +733,8 @@ protected override async Task OnParametersSetAsync()
     loaded = false;
     file = null;
     error = null;
+    shown = null;
+    fileError = null;
     try
     {
         // The whole page, in one request. A caller who may read the archive asks past the
@@ -747,7 +749,7 @@ protected override async Task OnParametersSetAsync()
     loaded = true;
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L86-L106' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L104-L126' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The claim comes back null where there is no such claim, and where there is one the caller may not read. The server gives one answer for both, and so does the page.
@@ -786,7 +788,7 @@ public static IQueryable<CustomerDetail> CustomerOf(this ScryQuery query, int cl
                 holder.BankAccount,
                 holder.NationalId));
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L128-L152' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRootedQueries' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L139-L163' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRootedQueries' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The customer is found with [a join](/docs/querying.md#joins), since the claim is two steps away and Scry refuses a subquery inside a subquery. Each side of a join is narrowed by its own row policy before the two are matched, so a customer the caller may not read is not found by way of a policy they may.
@@ -807,7 +809,7 @@ public static IQueryable<ThirdPartyRow> ThirdPartiesOn(this ScryQuery query, int
         .OrderBy(_ => _.Id)
         .Select(_ => new ThirdPartyRow(_.Id, _.Name, _.Phone, _.Insurer, _.VehicleRegistration));
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L196-L204' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOfType' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L207-L215' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOfType' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The row policy on `Party` covers all three, so asking for a kind by name is no way round it.
@@ -830,7 +832,7 @@ ClaimParts Parts =>
         _ => ClaimParts.All
     };
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L70-L80' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimParts' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L88-L98' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimParts' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 That is economy, and it protects nothing. A firm that asked for the notes would be sent none: `HostileClientTests` asks for them as the firm, directly and through a claim it may read. Each query in a batch answers for itself, through its own source's policy, so nothing is reached by being asked for beside a claim.
@@ -938,6 +940,416 @@ public async Task TheBrowserSendsOneRequestForTheWholePage()
 <!-- endSnippet -->
 
 A query added to the page moves the counts in the second, and a query made outside the batch fails all three.
+
+
+## Documents
+
+<img src="../Brindle.IntegrationTests/Browser/ScreenshotTests.ClaimPhoto.verified.png" border="1" alt="A claim with the Lens on and a photo open: the documents list shows a small preview beside the photo and an icon beside the report, and under the list the photo itself, a drawing of a house with a scorched patch, with Save and Close beside its name">
+
+A claim's files are a photo of the damage, a repairer's quote, an assessor's report. A list of them wants to say what each is and show a small preview of a photo. It does not want the files: a page that lists six photos should not download six photos. The model says so with two attributes on two columns:
+
+<!-- snippet: brindleDocumentModel -->
+<a id='snippet-brindleDocumentModel'></a>
+```cs
+/// <summary>
+/// The file itself. No query reads it: a row comes back with a handle, and the bytes are fetched
+/// by the row's key when somebody opens the file. The server says who may, and what the file is
+/// served as, since one column holds pictures and pages alike.
+/// </summary>
+[Attachment]
+public byte[]? Content { get; set; }
+
+/// <summary>
+/// A small preview of a photo, drawn in lists. Read with the row like any other member, and
+/// sent beside the JSON as the bytes it is.
+/// </summary>
+[BinaryTransfer]
+public byte[]? Thumbnail { get; set; }
+```
+<sup><a href='/showcase/Brindle.Model/Entities/ClaimDocument.cs#L32-L47' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDocumentModel' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The seed's files are made by the seed: a drawing for a photo and a one-page PDF for anything else, each a file that opens. They are kilobytes where a real one is megabytes, and everything below is the same at either size.
+
+
+### What a list carries
+
+<!-- snippet: brindleDocumentListing -->
+<a id='snippet-brindleDocumentListing'></a>
+```cs
+[Test]
+public async Task AListCarriesAPreviewOfEachPhotoAndNoFile()
+{
+    var app = await SharedApp.Instance;
+    var desk = await app.As("marcus");
+
+    var documents = await desk.Query.DocumentsOn(Stories.Kitchen(app)).ToListAsync();
+
+    // One request, however many files there are and whatever they weigh.
+    await Assert.That(desk.Traffic.Requests.Select(_ => _.Path)).IsEquivalentTo([ApiHost.QueryRoute]);
+
+    // The photo's preview came with its row, as the bytes of a picture. A report has none.
+    var photo = documents.Single(_ => _.Kind == DocumentKind.Photo);
+    var report = documents.Single(_ => _.Kind == DocumentKind.Report);
+    await Assert.That(photo.Thumbnail!.Take(4)).IsEquivalentTo(png, CollectionOrdering.Matching);
+    await Assert.That(photo.Thumbnail!.Length).IsLessThan(2_000);
+    await Assert.That(report.Thumbnail).IsNull();
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Api/DocumentTests.cs#L14-L33' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDocumentListing' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The preview is a member like any other and is read with its row. What `[BinaryTransfer]` changes is how it travels: as a part of its own beside the JSON, in the bytes it is, where a `byte[]` otherwise goes as base64 text a third longer. The generated type is `byte[]` either way.
+
+The file is not read at all. Its member is generated as a `ScryAttachment`, a handle holding the source, the member and the row's key, and a query can do nothing with it but carry it.
+
+
+### Opening one
+
+<!-- snippet: brindleOpenDocument -->
+<a id='snippet-brindleOpenDocument'></a>
+```cs
+// The list said what the file is and carried a handle to it. This is the first time its bytes
+// are asked for, by this row's key, and the server decides again whether this caller is handed
+// them: the handle is no permission, and the answer may have changed since the list was read.
+async Task Open(DocumentRow document)
+{
+    opening = document.Id;
+    fileError = null;
+    try
+    {
+        await using var stream = await document.File.OpenAsync();
+        if (stream is null)
+        {
+            fileError = $"{document.FileName} has nothing in it.";
+            return;
+        }
+
+        var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer);
+        var bytes = buffer.ToArray();
+        if (document.Kind == DocumentKind.Photo)
+        {
+            shown = new(document, bytes);
+        }
+        else
+        {
+            await Save(document, bytes);
+        }
+    }
+    catch (ScryRequestException exception) when (exception.StatusCode == HttpStatusCode.NotFound)
+    {
+        // Refused, removed and never there are one answer, so the page cannot say which.
+        fileError = $"{document.FileName} is not available to you.";
+    }
+    finally
+    {
+        opening = null;
+    }
+}
+```
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L128-L167' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOpenDocument' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+A photo is drawn in the page and anything else is handed to the browser to save:
+
+<!-- snippet: brindleDocumentPage -->
+<a id='snippet-brindleDocumentPage'></a>
+```cs
+[Test]
+public async Task APhotoIsFetchedWhenItIsLookedAtAndNotBefore()
+{
+    var app = await SharedApp.Instance;
+    await using var context = await PageHost.SignedIn("marcus");
+    var traffic = context.Services.GetRequiredService<Traffic>();
+
+    var page = await Open(context, Stories.Kitchen(app));
+
+    // The list drew the photo's preview from what came with the page's one request.
+    await Assert.That(page.FindAll("img.file-thumb").Count).IsEqualTo(1);
+    await Assert.That(traffic.Requests).HasSingleItem();
+
+    await page.Find("[data-testid='documents'] .file:has(img) [data-testid='file-open']").ClickAsync(new());
+    await page.WaitForStateAsync(() => page.FindAll("[data-testid='photo']").Count == 1, TimeSpan.FromSeconds(20));
+
+    // Looking at it was the second request, for that one file.
+    await Assert.That(traffic.Requests.Select(_ => _.Path)).IsEquivalentTo(
+        [$"{ApiHost.QueryRoute}/batch", $"{ApiHost.QueryRoute}/attachment"],
+        CollectionOrdering.Matching);
+    await Assert.That(page.Find("[data-testid='photo'] img").GetAttribute("src")).StartsWith("data:image/png;base64,");
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Pages/ClaimPageTests.cs#L117-L140' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDocumentPage' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+In a browser the saved file is the file:
+
+<!-- snippet: brindleBrowserDownload -->
+<a id='snippet-brindleBrowserDownload'></a>
+```cs
+[Test]
+public async Task AReportIsFetchedWhenAskedForAndSavedAsWhatItIs()
+{
+    var page = await SignedIn("marcus");
+    await OpenClaim(page, kitchen);
+    var asked = new ConcurrentQueue<string>();
+    page.Request += (_, request) =>
+    {
+        var path = new Uri(request.Url).AbsolutePath;
+        if (path.StartsWith("/api/", StringComparison.Ordinal))
+        {
+            asked.Enqueue($"{request.Method} {path}");
+        }
+    };
+
+    var download = await page.RunAndWaitForDownloadAsync(
+        () => page.Locator("[data-testid='documents'] .file:not(:has(img)) [data-testid='file-open']").ClickAsync());
+
+    // One request, for the one file, and the browser saved what came back under its own name.
+    string[] expected = [$"POST {Routes.Query}/attachment"];
+    await Assert.That(asked).IsEquivalentTo(expected);
+    await Assert.That(download.SuggestedFilename).IsEqualTo("assessor-report-2.pdf");
+
+    var saved = await File.ReadAllBytesAsync(await download.PathAsync());
+    await Assert.That(Encoding.ASCII.GetString(saved, 0, 5)).IsEqualTo("%PDF-");
+}
+```
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/ClaimPageTests.cs#L80-L107' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBrowserDownload' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+One column holds pictures and pages alike, so the model declares no type for it and each fetch is served as the type its own row records:
+
+<!-- snippet: brindleDocumentOpened -->
+<a id='snippet-brindleDocumentOpened'></a>
+```cs
+[Test]
+public async Task AFileIsFetchedWhenItIsOpenedAndIsWhatItsRowSays()
+{
+    var app = await SharedApp.Instance;
+    var desk = await app.As("marcus");
+    var documents = await desk.Query.DocumentsOn(Stories.Kitchen(app)).ToListAsync();
+    var photo = documents.Single(_ => _.Kind == DocumentKind.Photo);
+    var report = documents.Single(_ => _.Kind == DocumentKind.Report);
+
+    var picture = await Bytes(photo.File);
+    var page = await Bytes(report.File);
+
+    // Each open was a request of its own, to its own address.
+    string[] paths = [ApiHost.QueryRoute, $"{ApiHost.QueryRoute}/attachment", $"{ApiHost.QueryRoute}/attachment"];
+    await Assert.That(desk.Traffic.Requests.Select(_ => _.Path)).IsEquivalentTo(paths, CollectionOrdering.Matching);
+
+    await Assert.That(picture.Take(4)).IsEquivalentTo(png, CollectionOrdering.Matching);
+    await Assert.That(picture.LongLength).IsEqualTo(photo.Size);
+    await Assert.That(Encoding.ASCII.GetString(page, 0, 5)).IsEqualTo("%PDF-");
+    await Assert.That(page.LongLength).IsEqualTo(report.Size);
+
+    // One column holds both, and each is served as the type its own row records.
+    using var asPicture = await Fetch(desk.Http, photo.Id);
+    using var asPage = await Fetch(desk.Http, report.Id);
+    await Assert.That(asPicture.Content.Headers.ContentType!.MediaType).IsEqualTo("image/png");
+    await Assert.That(asPage.Content.Headers.ContentType!.MediaType).IsEqualTo("application/pdf");
+
+    // A download and never a page: a browser sent to this address saves what it is given.
+    await Assert.That(asPicture.Content.Headers.ContentDisposition!.DispositionType).IsEqualTo("attachment");
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Api/DocumentTests.cs#L35-L66' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDocumentOpened' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+
+### Who is handed one
+
+A file is fetched by its row's key, and a key can be guessed. Two things stand in the way, and both are asked on every fetch.
+
+The first is the row policy. The fetch finds its row through the same narrowed source a query reads, so nobody is handed the file of a document they could not have listed. The second is a check that exists for attachments alone, and Scry refuses to start a server that has a file and no such check:
+
+<!-- snippet: brindleAttachmentPolicy -->
+<a id='snippet-brindleAttachmentPolicy'></a>
+```cs
+sealed class DocumentFetchPolicy :
+    IAttachmentPolicy<ClaimDocument>
+{
+    public bool Authorize(ScryAttachmentContext context)
+    {
+        var caller = context.Services.GetRequiredService<CurrentCaller>().Value;
+        if (caller.Kind == CallerKind.Nobody ||
+            context.KeyValues is not [int id])
+        {
+            return false;
+        }
+
+        var supplier = caller.Kind == CallerKind.Supplier ? caller.Id : 0;
+        var document = context.Db
+            .Set<ClaimDocument>()
+            .Where(_ => _.Id == id)
+            .Select(_ => new
+            {
+                _.ContentType,
+                Working = _.Claim!.Jobs.Any(job =>
+                    job.SupplierId == supplier &&
+                    job.Status != JobStatus.Completed &&
+                    job.Status != JobStatus.Cancelled)
+            })
+            .SingleOrDefault();
+        if (document is null)
+        {
+            return false;
+        }
+
+        // One column holds pictures and pages alike, so the model declares no type for it and each
+        // file is served as the type its row records. Read on a refusal too, so that refusing
+        // takes as long as a file that is not there.
+        context.ContentType = document.ContentType;
+        return caller.Kind != CallerKind.Supplier || document.Working;
+    }
+}
+```
+<sup><a href='/showcase/Brindle.Server/Policies/DocumentFetchPolicy.cs#L12-L50' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAttachmentPolicy' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The rule it adds is one a row policy could not: a firm goes on *listing* the photos of a job it has finished, and is no longer *handed* them.
+
+<!-- snippet: brindleDocumentFinishedJob -->
+<a id='snippet-brindleDocumentFinishedJob'></a>
+```cs
+[Test]
+public async Task AFirmIsNotHandedTheFilesOfAJobItHasFinished()
+{
+    await using var app = await BrindleApp.Start("DocumentsFinished");
+    var roof = Stories.Roof(app);
+    var firm = await app.As("tomas");
+    var listed = await firm.Query.DocumentsOn(roof).ToListAsync();
+    var photo = listed.First(_ => _.Kind == DocumentKind.Photo);
+
+    // Working on the roof, it is handed the photo of it.
+    await Assert.That((await Bytes(photo.File)).Length).IsGreaterThan(0);
+
+    await using (var context = app.NewContext())
+    {
+        var job = context.RepairJobs.Single(_ => _.ClaimId == roof);
+        job.Status = JobStatus.Completed;
+        await context.SaveChangesAsync();
+    }
+
+    // The job done, the list is what it was: the firm's record of the work. The handle it
+    // holds is the same handle, and it opens nothing.
+    var after = await firm.Query.DocumentsOn(roof).ToListAsync();
+    await Assert.That(after.Count).IsEqualTo(listed.Count);
+
+    var refused = await Assert.ThrowsAsync<ScryRequestException>(() => Bytes(photo.File));
+    await Assert.That(refused!.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Api/DocumentTests.cs#L100-L128' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDocumentFinishedJob' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+A refusal, a document hidden by the row policy and a key that was never issued are one answer, a `404` with nothing in it, so the address cannot be used to find out which documents exist. Every file on two claims, asked for by key as each persona:
+
+<!-- snippet: DocumentTests.WhoIsHandedWhichFile.verified.txt -->
+<a id='snippet-DocumentTests.WhoIsHandedWhichFile.verified.txt'></a>
+```txt
+[
+  {
+    Login: priya,
+    Title: Claims adjuster, North,
+    Handed: {
+      kitchen/assessor-report-2.pdf: 200,
+      kitchen/damage-1.png: 200,
+      roof/damage-1.png: 200,
+      roof/damage-2.png: 200,
+      roof/repair-quote-3.pdf: 200
+    }
+  },
+  {
+    Login: marcus,
+    Title: Supervisor,
+    Handed: {
+      kitchen/assessor-report-2.pdf: 200,
+      kitchen/damage-1.png: 200,
+      roof/damage-1.png: 200,
+      roof/damage-2.png: 200,
+      roof/repair-quote-3.pdf: 200
+    }
+  },
+  {
+    Login: dana,
+    Title: Fraud analyst,
+    Handed: {
+      kitchen/assessor-report-2.pdf: 200,
+      kitchen/damage-1.png: 200,
+      roof/damage-1.png: 200,
+      roof/damage-2.png: 200,
+      roof/repair-quote-3.pdf: 200
+    }
+  },
+  {
+    Login: felix,
+    Title: Finance,
+    Handed: {
+      kitchen/assessor-report-2.pdf: 200,
+      kitchen/damage-1.png: 200,
+      roof/damage-1.png: 200,
+      roof/damage-2.png: 200,
+      roof/repair-quote-3.pdf: 200
+    }
+  },
+  {
+    Login: olive,
+    Title: Privacy officer,
+    Handed: {
+      kitchen/assessor-report-2.pdf: 200,
+      kitchen/damage-1.png: 200,
+      roof/damage-1.png: 200,
+      roof/damage-2.png: 200,
+      roof/repair-quote-3.pdf: 200
+    }
+  },
+  {
+    Login: sam,
+    Title: Operations,
+    Handed: {
+      kitchen/assessor-report-2.pdf: 200,
+      kitchen/damage-1.png: 200,
+      roof/damage-1.png: 200,
+      roof/damage-2.png: 200,
+      roof/repair-quote-3.pdf: 200
+    }
+  },
+  {
+    Login: tomas,
+    Title: Reyes Roofing,
+    Handed: {
+      kitchen/assessor-report-2.pdf: 404,
+      kitchen/damage-1.png: 404,
+      roof/damage-1.png: 200,
+      roof/damage-2.png: 200,
+      roof/repair-quote-3.pdf: 200
+    }
+  },
+  {
+    Login: harriet,
+    Title: Policyholder,
+    Handed: {
+      kitchen/assessor-report-2.pdf: 404,
+      kitchen/damage-1.png: 404,
+      roof/damage-1.png: 200,
+      roof/damage-2.png: 200,
+      roof/repair-quote-3.pdf: 200
+    }
+  }
+]
+```
+<sup><a href='/showcase/Brindle.Tests/Api/DocumentTests.WhoIsHandedWhichFile.verified.txt#L1-L90' title='Snippet source file'>snippet source</a> | <a href='#snippet-DocumentTests.WhoIsHandedWhichFile.verified.txt' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The check is given the key before the row is read, and is synchronous. `DocumentFetchPolicy` needs the row's type and the state of a job, so it reads them itself in one statement, and reads them on a refusal as well so that a refusal takes as long as a file that is not there.
+
+
+### What it does not do
+
+- **Cache.** A fetch carries no tag and is never a `304`: every open is a request, decided afresh. That is the point of it, and the price.
+- **Upload.** Reading only. A file arrives with a command, which is a later stage.
+- **Stream to the page.** The staff app reads a file whole before drawing or saving it, which suits files of this size. `OpenAsync` returns a stream, and a client with somewhere to put one need not hold the file in memory.
 
 
 ## The dashboard

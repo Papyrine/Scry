@@ -62,14 +62,16 @@ type ClaimQueryModel
   Status: ClaimStatus
   Summary: string
 
-type ClaimDocumentQueryModel
+type ClaimDocumentQueryModel, key Id
   Claim: ClaimQueryModel?, navigation
   ClaimId: int
+  Content: global::Scry.ScryAttachment, attachment
   ContentType: string
   FileName: string
   Id: int
   Kind: DocumentKind
   Size: long
+  Thumbnail: byte[]
   UploadedAt: DateTimeOffset
 
 type ClaimNoteQueryModel

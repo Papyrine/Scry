@@ -161,6 +161,8 @@ A region is tagged with entries from that list and nowhere else, so the chips on
 | `views` | Database views | Read from a view written in SQL, which the model opts in like a table |
 | `poco-sources` | Sources with no table | The rows are held in memory by the server, and the same typed query is answered over them |
 | `caching` | 304 Not Modified | Reference data here was asked for as a URL, and asked again the server says only whether it has changed |
+| `attachments` | Attachments | No query read these files: each row came with a handle, and a file is fetched by its key when somebody opens it |
+| `binary-transfer` | Binary parts | The previews came with their rows as bytes, in a part of their own beside the JSON |
 
 
 ## Tests

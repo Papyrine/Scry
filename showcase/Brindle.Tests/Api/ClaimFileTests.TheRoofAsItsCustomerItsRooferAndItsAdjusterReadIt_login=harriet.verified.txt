@@ -32,22 +32,39 @@
   Documents: [
     {
       Id: 61,
-      FileName: damage-1.jpg,
-      Size: 1703621,
-      UploadedAt: DateTimeOffset_3
+      FileName: damage-1.png,
+      ContentType: image/png,
+      Size: 3988,
+      UploadedAt: DateTimeOffset_3,
+      Thumbnail: 1143 bytes,
+      File: {
+        Source: ClaimDocument,
+        Member: Content
+      }
     },
     {
       Id: 62,
-      FileName: damage-2.jpg,
-      Size: 1287441,
-      UploadedAt: DateTimeOffset_3
+      FileName: damage-2.png,
+      ContentType: image/png,
+      Size: 3591,
+      UploadedAt: DateTimeOffset_3,
+      Thumbnail: 1098 bytes,
+      File: {
+        Source: ClaimDocument,
+        Member: Content
+      }
     },
     {
       Id: 63,
       FileName: repair-quote-3.pdf,
       Kind: Quote,
-      Size: 119450,
-      UploadedAt: DateTimeOffset_4
+      ContentType: application/pdf,
+      Size: 786,
+      UploadedAt: DateTimeOffset_4,
+      File: {
+        Source: ClaimDocument,
+        Member: Content
+      }
     }
   ],
   Jobs: [

@@ -43,8 +43,19 @@ public sealed record CustomerDetail(
 /// <summary>A line of the desk's working file.</summary>
 public sealed record NoteRow(int Id, DateTimeOffset WrittenAt, string? Author, string Text, bool Privileged);
 
-/// <summary>A file on a claim: what it is, and nothing of what is in it.</summary>
-public sealed record DocumentRow(int Id, string FileName, DocumentKind Kind, long Size, DateTimeOffset UploadedAt);
+/// <summary>
+/// A file on a claim: what it is, a small preview where it is a photo, and a handle to the file
+/// itself, which is fetched only if somebody opens it.
+/// </summary>
+public sealed record DocumentRow(
+    int Id,
+    string FileName,
+    DocumentKind Kind,
+    string ContentType,
+    long Size,
+    DateTimeOffset UploadedAt,
+    byte[]? Thumbnail,
+    ScryAttachment File);
 
 public sealed record PaymentRow(
     int Id,
@@ -166,7 +177,7 @@ public static class ClaimFileQueries
             .Where(_ => _.ClaimId == claim)
             .OrderBy(_ => _.UploadedAt)
             .ThenBy(_ => _.Id)
-            .Select(_ => new DocumentRow(_.Id, _.FileName, _.Kind, _.Size, _.UploadedAt));
+            .Select(_ => new DocumentRow(_.Id, _.FileName, _.Kind, _.ContentType, _.Size, _.UploadedAt, _.Thumbnail, _.Content));
 
     public static IQueryable<PaymentRow> PaymentsOn(this ScryQuery query, int claim) =>
         query
