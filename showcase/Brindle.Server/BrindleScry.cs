@@ -57,6 +57,20 @@ static class BrindleScry
         // database's own change marker says whether anything has, in one cheap read.
         options.UseDeltaFreshness<ClaimsContext>();
 
+        // begin-snippet: brindleLiveOptions
+        // Live queries are off until a server says how many it will hold open. A page holds two or
+        // three: the freeze, and what it is showing. The per-caller figure is far above Scry's
+        // twenty because Brindle's callers are eight personas that everyone trying it shares.
+        options.MaxSubscriptions = 2000;
+        options.MaxSubscriptionsPerCaller = 500;
+
+        // A node's own saves are reported by the change interceptor, by entity and at once. This
+        // watches the database's change marker for every write that node did not make: the other
+        // node's, the worker's, a script's. So the database is what carries a change between nodes,
+        // and nothing else has to be run for it.
+        options.UseDeltaChanges<ClaimsContext>();
+        // end-snippet
+
         // What a cached answer belongs to: the caller. Most of what this server answers depends on who
         // asked, and an answer cached for one person must never be handed to the next to sign in.
         options.CacheScope = _ => _.User.Identity?.Name;

@@ -14,7 +14,9 @@ public partial class Workboard :
         Features.Masks,
         Features.QueryFilters,
         Features.Capabilities,
-        Features.Caching
+        Features.Caching,
+        Features.LiveQueries,
+        Features.ChangeSignals
     ];
 
     static readonly Stage[] stages = [Stage.Open, Stage.Closed, Stage.All];
@@ -57,6 +59,14 @@ public partial class Workboard :
 
     [Inject]
     public required TimeProvider Clock { get; set; }
+
+    [Inject]
+    public required LiveDesk Live { get; set; }
+
+    // The top of the board as filtered, held open, and whether it has moved under a board that
+    // has been read too far down to be swapped for a new one unasked.
+    IDisposable? watching;
+    bool moved;
 
     /// <summary>How many claims the board asks for at a time.</summary>
     [Parameter]
@@ -147,6 +157,8 @@ public partial class Workboard :
             {
                 listing = new(filter, start, restarted);
                 error = null;
+                moved = false;
+                Watch(filter);
             }
         }
         catch (Exception exception) when (exception is ScryRequestException or ScryPermissionException)
@@ -229,6 +241,39 @@ public partial class Workboard :
     }
     // end-snippet
 
+    // begin-snippet: brindleLiveBoardPage
+    // The board is read by cursor, a page at a time, which a live query is not. So what is held
+    // open is its top, as filtered: when that is no longer the rows on screen, a board still on its
+    // first page is read again where it stands, and one scrolled further says so and waits to be asked.
+    void Watch(BoardFilter filter)
+    {
+        watching?.Dispose();
+        watching = Live.Watch(
+            Live.Query.BoardNow(filter),
+            top => InvokeAsync(
+                async () =>
+                {
+                    if (listing is not { } board ||
+                        board.Filter != filter ||
+                        board.Rows.Take(top.Count).SequenceEqual(top.Take(board.Rows.Count)))
+                    {
+                        return;
+                    }
+
+                    if (board.Rows.Count > PageSize)
+                    {
+                        moved = true;
+                    }
+                    else
+                    {
+                        await Show(filter);
+                    }
+
+                    StateHasChanged();
+                }));
+    }
+    // end-snippet
+
     Task Staged(Stage stage) =>
         Show(Board.Filter with {Stage = stage});
 
@@ -260,8 +305,11 @@ public partial class Workboard :
         await Show(Board.Filter);
     }
 
-    public void Dispose() =>
+    public void Dispose()
+    {
         typing?.Cancel();
+        watching?.Dispose();
+    }
 
     /// <summary>One board as far as it has been read: every page so far, and where the next one starts.</summary>
     sealed class Listing(BoardFilter filter, BoardStart start, bool restarted)

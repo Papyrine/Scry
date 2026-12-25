@@ -28,6 +28,8 @@ flowchart LR
 
 A command that takes longer than a request is put on a queue by the node that accepted it and done by the worker, and the queues are tables in a second database: [Messaging](messaging.md) says why they are not in the first.
 
+A page kept current holds queries open on whichever node took them, and nothing connects the nodes to each other. A node hears of a write it did not make by reading the database's change marker, which is the whole of what a second node needs: [Live queries](live.md) has it, and the web socket the staff app holds them over.
+
 The same shape runs in all three scenarios. The [integration tests](scenario-integration-tests.md) start it as processes on free ports, and [the AppHost](scenario-run-locally.md) starts it on fixed ones.
 
 
@@ -145,12 +147,24 @@ public static void Configure(ScryOptions options)
     // database's own change marker says whether anything has, in one cheap read.
     options.UseDeltaFreshness<ClaimsContext>();
 
+    // Live queries are off until a server says how many it will hold open. A page holds two or
+    // three: the freeze, and what it is showing. The per-caller figure is far above Scry's
+    // twenty because Brindle's callers are eight personas that everyone trying it shares.
+    options.MaxSubscriptions = 2000;
+    options.MaxSubscriptionsPerCaller = 500;
+
+    // A node's own saves are reported by the change interceptor, by entity and at once. This
+    // watches the database's change marker for every write that node did not make: the other
+    // node's, the worker's, a script's. So the database is what carries a change between nodes,
+    // and nothing else has to be run for it.
+    options.UseDeltaChanges<ClaimsContext>();
+
     // What a cached answer belongs to: the caller. Most of what this server answers depends on who
     // asked, and an answer cached for one person must never be handed to the next to sign in.
     options.CacheScope = _ => _.User.Identity?.Name;
 }
 ```
-<sup><a href='/showcase/Brindle.Server/BrindleScry.cs#L7-L64' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleScryOptions' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/BrindleScry.cs#L7-L78' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleScryOptions' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A host's own startup is then only what is its own. This is the whole of the API's:
@@ -166,6 +180,9 @@ public static void Configure(WebApplicationBuilder builder)
     builder.AddBrindleMessaging(MessagingRole.Api);
     builder.AddBrindleHealth();
     builder.Services.AddProblemDetails();
+
+    // The same queries over one socket, for a page that holds several open at once.
+    builder.Services.AddBrindleHub();
 }
 
 public static void Map(WebApplication app)
@@ -181,12 +198,17 @@ public static void Map(WebApplication app)
     // with no rows anyway; this answers them 401, which a client can act on.
     app.MapScry(QueryRoute).RequireAuthorization();
 
+    // And the same again over a hub, held to the same sign-in. A browser attaches the cookie to
+    // the socket's handshake as it does to a request, and the cookie is SameSite=Strict, so a
+    // page on another site cannot open one in a visitor's name.
+    app.MapScryHub(HubRoute).RequireAuthorization();
+
     // What a query would run, for the Lens. A demonstration's endpoint, mapped only where
     // the host's configuration asks for it.
     app.MapBrindleLens();
 }
 ```
-<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L15-L43' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApiHost' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L18-L54' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApiHost' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It is a class and not a `Program.cs` so that [the tests](scenario-tests.md) host the same startup on a test server, with nothing about it restated.

@@ -83,7 +83,7 @@ public class StaffAppTests :
         await page.Locator(".lens-toggle").ClickAsync();
 
         await Assertions.Expect(regions).ToHaveCountAsync(1);
-        await Assertions.Expect(page.Locator("[data-lens-region='Claims'] [data-lens-feature]")).ToHaveCountAsync(10);
+        await Assertions.Expect(page.Locator("[data-lens-region='Claims'] [data-lens-feature]")).ToHaveCountAsync(12);
 
         // Remembered by the browser, so it is still on after the page starts again.
         await page.ReloadAsync();

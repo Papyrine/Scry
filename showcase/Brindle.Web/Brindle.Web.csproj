@@ -13,5 +13,7 @@
     <PackageReference Include="IconifyBundle.Blazor" />
     <PackageReference Include="IconifyBundle.Lucide" />
     <ProjectReference Include="..\Brindle.Client\Brindle.Client.csproj" />
+    <!-- Live queries over one web socket, where the person chooses that in place of server-sent events. -->
+    <ProjectReference Include="..\..\src\Scry.Client.SignalR\Scry.Client.SignalR.csproj" />
   </ItemGroup>
 </Project>

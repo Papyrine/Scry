@@ -119,10 +119,10 @@ public static async Task<Dashboard> ReadDashboard(
         [.. (await payments).OrderBy(_ => _.Status)],
         await catastrophes,
         [.. (await exposures).OrderBy(_ => _.Region, StringComparer.Ordinal).ThenBy(_ => _.Loss)],
-        [.. (await latest).OrderByDescending(_ => _.At).ThenBy(_ => _.What).Take(Newest)]);
+        Feed(await latest));
 }
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L136-L173' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDashboard' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L143-L180' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDashboard' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The parts are held in an `AsyncLocal` while the request is sent, and a handler under Scry's client reads them there as the request goes past. The same handler reads the queries back out of what was sent, so what the panel shows is what left, and it notes what the response said of itself:
@@ -134,8 +134,10 @@ protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage 
 {
     var path = request.RequestUri!.AbsolutePath;
     // The mailbox stream is left out: it is one connection held open for as long as the app is,
-    // not something a page asked, and its answers are the pending-work panel's to show.
+    // not something a page asked, and its answers are the pending-work panel's to show. So is
+    // a query held open, which is answered whenever its answer changes and not once.
     if (!path.StartsWith(Routes.Query, StringComparison.Ordinal) ||
+        path.EndsWith("/subscribe", StringComparison.Ordinal) ||
         request.Method == HttpMethod.Get && path.EndsWith("/command/mailbox", StringComparison.Ordinal))
     {
         return await base.SendAsync(request, cancel);
@@ -181,7 +183,7 @@ protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage 
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Lens/LensLog.cs#L88-L139' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLensTap' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Lens/LensLog.cs#L88-L141' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLensTap' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The handler is in the pipeline whether the Lens is on or off, and keeps the last sixty requests in memory. It adds no header and changes no byte: `LensInspectorTests.WhatAPartIsForIsNotSent` reads the dashboard's request as it leaves, and finds no header of the Lens's and none of the parts' names in its body.
@@ -497,6 +499,9 @@ A region is tagged with entries from that list and nowhere else, so the chips on
 | `mailbox` | Command mailbox | Work sent from one tab is listed in every other, and survives a browser closing or a node restarting |
 | `read-only` | Read-only mode | One policy stops every write at once, with a reason, and every button says so |
 | `transactions` | One transaction | The checks, the handler and everything it saved are kept together or not at all |
+| `live-queries` | Live query | The same query held open, and answered again whenever its answer is no longer what was sent |
+| `change-signals` | Change signals | A write wakes the held queries that read what it touched, on the node that wrote and on every other |
+| `signalr` | SignalR transport | Every query a window holds open shares one web socket, in place of a held response each |
 
 
 ## Tests

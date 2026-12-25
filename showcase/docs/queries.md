@@ -213,6 +213,8 @@ async Task Show(BoardFilter filter, bool restarted = false)
         {
             listing = new(filter, start, restarted);
             error = null;
+            moved = false;
+            Watch(filter);
         }
     }
     catch (Exception exception) when (exception is ScryRequestException or ScryPermissionException)
@@ -294,7 +296,7 @@ async ValueTask<ItemsProviderResult<WorkboardRow>> More(ItemsProviderRequest req
     return new(board.Rows.Skip(request.StartIndex).Take(request.Count), board.Reach);
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/Workboard.razor.cs#L136-L230' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWorkboardPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/Workboard.razor.cs#L146-L242' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWorkboardPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Three things about it were learned from the running app, and each is now held by a test or a comment where it is decided.
@@ -745,6 +747,7 @@ protected override async Task OnParametersSetAsync()
     sending.Clear();
     await Read();
     loaded = true;
+    Watch();
 }
 
 async Task Read()
@@ -763,7 +766,7 @@ async Task Read()
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L125-L153' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L155-L184' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The claim comes back null where there is no such claim, and where there is one the caller may not read. The server gives one answer for both, and so does the page.
@@ -846,7 +849,7 @@ ClaimParts Parts =>
         _ => ClaimParts.All
     };
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L109-L119' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimParts' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L139-L149' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimParts' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 That is economy, and it protects nothing. A firm that asked for the notes would be sent none: `HostileClientTests` asks for them as the firm, directly and through a claim it may read. Each query in a batch answers for itself, through its own source's policy, so nothing is reached by being asked for beside a claim.
@@ -1064,7 +1067,7 @@ async Task Open(DocumentRow document)
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L264-L303' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOpenDocument' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L377-L416' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOpenDocument' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A photo is drawn in the page and anything else is handed to the browser to save:
@@ -1397,7 +1400,7 @@ public static IQueryable<RegionLoad> Workload(this ScryQuery query) =>
         .OrderBy(_ => _.Region)
         .Select(_ => new RegionLoad(_.Region, _.Open, _.Unassigned, _.Reserve));
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L55-L61' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleView' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L62-L68' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleView' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It is a view and not a grouped query for one reason: it is written from the regions outward, so a region with nothing open still has its line. A query that grouped the claims would have no group for it. A view has no key and nothing can be written to it, and its [row policy](security.md#who-reads-what) narrows it like any other source: an adjuster is answered with one line.
@@ -1422,7 +1425,7 @@ public static IQueryable<LossShare> OpenByLoss(this ScryQuery query, DateTimeOff
             _.Count(claim => claim.DueAt < now),
             _.Sum(claim => claim.ClaimedAmount)));
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L70-L80' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleGroupBy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L77-L87' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleGroupBy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The second count is of the claims in the group that are late. The moment they are late by is the caller's and travels as a value in the request, so the database is never asked what time it is, and the same question at the same moment has the same answer wherever it is asked from. A test pins that moment, and so does a screenshot.
@@ -1440,7 +1443,7 @@ public static IQueryable<Exposure> OpenByRegionAndLoss(this ScryQuery query) =>
         .GroupBy(_ => new {Region = _.Region!.Code, _.LossType})
         .Select(_ => new Exposure(_.Key.Region, _.Key.LossType, _.Count()));
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L90-L96' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleGroupByTwo' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L97-L103' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleGroupByTwo' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -1457,7 +1460,7 @@ public static IQueryable<Catastrophe> Catastrophes(this ScryQuery query) =>
         .OrderByDescending(_ => _.DeclaredOn)
         .Select(_ => new Catastrophe(_.Code, _.Name, _.LossType, _.DeclaredOn, _.RegionCode));
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L102-L108' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePoco' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L109-L115' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePoco' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Beside each catastrophe is how many claims of its kind its region has open, which the page reads off the grouped answer above. The feed says nothing about a person or a claim and has no policy. What it is read beside does: an adjuster in the North sees the feed entire and a count for the North alone.
@@ -1483,7 +1486,7 @@ public static IQueryable<DeskEvent> Latest(this ScryQuery query) =>
                 .Take(Newest)
                 .Select(_ => new DeskEvent(_.ClaimId, _.Claim!.Number, _.ProposedAt, "Payment proposed to " + _.Payee)));
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L119-L132' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleConcat' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L126-L139' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleConcat' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Each side is narrowed by its own row policy before the two are combined. A customer who sent this would be answered with payments and no notes, the desk's notes being closed to them.
@@ -1538,10 +1541,10 @@ public static async Task<Dashboard> ReadDashboard(
         [.. (await payments).OrderBy(_ => _.Status)],
         await catastrophes,
         [.. (await exposures).OrderBy(_ => _.Region, StringComparer.Ordinal).ThenBy(_ => _.Loss)],
-        [.. (await latest).OrderByDescending(_ => _.At).ThenBy(_ => _.What).Take(Newest)]);
+        Feed(await latest));
 }
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L136-L173' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDashboard' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L143-L180' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDashboard' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Held, like every page, at three distances. The call, counted at the API:

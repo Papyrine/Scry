@@ -90,8 +90,10 @@ public sealed class LensTap(LensLog log, TimeProvider clock) :
     {
         var path = request.RequestUri!.AbsolutePath;
         // The mailbox stream is left out: it is one connection held open for as long as the app is,
-        // not something a page asked, and its answers are the pending-work panel's to show.
+        // not something a page asked, and its answers are the pending-work panel's to show. So is
+        // a query held open, which is answered whenever its answer changes and not once.
         if (!path.StartsWith(Routes.Query, StringComparison.Ordinal) ||
+            path.EndsWith("/subscribe", StringComparison.Ordinal) ||
             request.Method == HttpMethod.Get && path.EndsWith("/command/mailbox", StringComparison.Ordinal))
         {
             return await base.SendAsync(request, cancel);

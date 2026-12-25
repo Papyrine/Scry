@@ -6,6 +6,9 @@ public static class Routes
     /// <summary>Scry's endpoints. The server maps them at the same address, and a test holds the two together.</summary>
     public const string Query = "/api/query";
 
+    /// <summary>The SignalR hub that answers the same queries over one web socket.</summary>
+    public const string Hub = "/api/query-hub";
+
     /// <summary>Where a server that explains itself says what SQL a query would run. Not mapped on one that does not.</summary>
     public const string Explain = "/api/lens/explain";
 }

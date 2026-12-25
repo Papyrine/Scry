@@ -26,6 +26,11 @@ static class PageHost
             .Setup<string?>("localStorage.getItem", "brindle.lens")
             .SetResult(lens ? "1" : null);
 
+        // Held queries as held responses: there is no socket to open to a server in this process.
+        context.JSInterop
+            .Setup<string?>("localStorage.getItem", "brindle.live")
+            .SetResult("events");
+
         var services = context.Services;
         services.AddSingleton(desk.Scry);
         services.AddSingleton(desk.Traffic);
@@ -35,6 +40,7 @@ static class PageHost
         services.AddSingleton<SessionState>();
         services.AddSingleton<BoardState>();
         services.AddSingleton<LensState>();
+        services.AddSingleton<Brindle.Web.Live.LiveDesk>();
         services.AddSingleton(log);
         services.AddSingleton(new LensClient(desk.Http));
         services.AddSingleton<TimeProvider>(clock);

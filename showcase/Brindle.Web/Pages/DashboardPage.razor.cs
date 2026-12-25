@@ -1,6 +1,7 @@
 namespace Brindle.Web.Pages;
 
-public partial class DashboardPage
+public partial class DashboardPage :
+    IDisposable
 {
     static readonly Feature[] totalFeatures =
     [
@@ -14,7 +15,8 @@ public partial class DashboardPage
     [
         Features.Views,
         Features.Batching,
-        Features.RowPolicies
+        Features.RowPolicies,
+        Features.LiveQueries
     ];
 
     static readonly Feature[] lossFeatures =
@@ -45,7 +47,8 @@ public partial class DashboardPage
         Features.SetOperations,
         Features.Functions,
         Features.Batching,
-        Features.RowPolicies
+        Features.RowPolicies,
+        Features.LiveQueries
     ];
 
     // How wide a bar is drawn at its longest, in pixels. A bar's length is an attribute of the
@@ -67,6 +70,11 @@ public partial class DashboardPage
     [Inject]
     public required ReferenceData Reference { get; set; }
 
+    [Inject]
+    public required LiveDesk Live { get; set; }
+
+    IDisposable? workload;
+    IDisposable? latest;
     Dashboard? dashboard;
     IReadOnlyList<RegionRow> regions = [];
     string? error;
@@ -96,9 +104,47 @@ public partial class DashboardPage
         catch (Exception exception) when (exception is ScryRequestException or ScryPermissionException)
         {
             error = Format.Failure(exception);
+            return;
         }
+
+        // Two of the ten queries, held open: the same named queries the batch asked, ended in Live.
+        // The view names no table a change could be matched to, so the server runs it again on any
+        // change and sends it only where its answer moved.
+        workload = Live.Watch(Live.Query.WorkloadNow(), _ => Moved(_, dashboard?.Regions));
+        latest = Live.Watch(Live.Query.LatestNow(), _ => Moved(DashboardQueries.Feed(_), dashboard?.Latest));
     }
     // end-snippet
+
+    // begin-snippet: brindleLiveDashboard
+    // Told what the page already shows: nothing to do. Told anything else: every figure on the
+    // page is the same claims counted another way, so all ten are asked again, as the one batch.
+    Task Moved<T>(IReadOnlyList<T> now, IReadOnlyList<T>? shown) =>
+        InvokeAsync(
+            async () =>
+            {
+                if (shown is null ||
+                    shown.SequenceEqual(now))
+                {
+                    return;
+                }
+
+                try
+                {
+                    dashboard = await Client.ReadDashboard(Query, Clock.GetUtcNow());
+                    StateHasChanged();
+                }
+                catch (Exception exception) when (exception is ScryRequestException or ScryPermissionException)
+                {
+                    // What is on screen stays, and the next change asks again.
+                }
+            });
+    // end-snippet
+
+    public void Dispose()
+    {
+        workload?.Dispose();
+        latest?.Dispose();
+    }
 
     /// <summary>How long a bar is, for a value against the largest it is drawn beside.</summary>
     static string Bar(decimal value, decimal most) =>

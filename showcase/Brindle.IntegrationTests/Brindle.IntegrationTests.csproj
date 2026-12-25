@@ -20,6 +20,8 @@
     <ProjectReference Include="..\Brindle.Client\Brindle.Client.csproj" />
     <ProjectReference Include="..\Brindle.Database\Brindle.Database.csproj" />
     <ProjectReference Include="..\Brindle.Server\Brindle.Server.csproj" />
+    <!-- For the tests that hold a query open over the hub, as the staff app can. -->
+    <ProjectReference Include="..\..\src\Scry.Client.SignalR\Scry.Client.SignalR.csproj" />
     <!-- Built before these tests and launched from their own output folders. None is referenced: a
          host's Program is not something to have in scope, and a test that could call into one would
          no longer be a test of the process. -->

@@ -564,6 +564,7 @@ Reading is half of it. Everything that changes a claim is a command, and a comma
 
 - **What a page offers is what the server would take.** A button's state is the server's answer for that caller and that row, read with the row. Sending the command anyway meets the same rule again.
 - **A refusal tells a caller nothing they could not read.** The policies run before the validators, so somebody who may not lodge a claim is not told which policy numbers exist, and a customer who tries another customer's policy number is answered as for a number that is not there.
+- **A query held open is checked every time it runs.** A live query is the caller's query run again by the server, through the same row policies and masks, as that caller. Somebody who may not read a note is not sent it when it is written, and is not sent that anything was. The hub that carries held queries over a web socket is held to the same sign-in as the HTTP endpoint, and the cookie is `SameSite=Strict`, so a page on another site cannot open a socket in a visitor's name. [Live queries](live.md) has both.
 - **The worker trusts the API.** It has no sign-in, and does what is on its queue. What reaches the queue was checked by the node that put it there, and the queue is a table only the hosts can write to.
 
 

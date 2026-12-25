@@ -1,3 +1,5 @@
+using System.Security.Claims;
+
 namespace Brindle.Server;
 
 /// <summary>
@@ -12,5 +14,16 @@ namespace Brindle.Server;
 public sealed class CurrentCaller(IHttpContextAccessor accessor)
 {
     /// <summary>Read once per request: the sign-in does not change under it.</summary>
-    public Caller Value => field ??= CallerClaims.Read(accessor.HttpContext?.User);
+    public Caller Value
+    {
+        get => field ??= CallerClaims.Read(accessor.HttpContext?.User);
+        private set;
+    }
+
+    /// <summary>
+    /// Says who is calling where there is no request to read it from: a call over the hub, whose
+    /// connection was authenticated once, when it opened.
+    /// </summary>
+    public void Use(ClaimsPrincipal? user) =>
+        Value = CallerClaims.Read(user);
 }

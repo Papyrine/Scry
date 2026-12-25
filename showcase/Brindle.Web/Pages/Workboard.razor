@@ -62,6 +62,15 @@
         }
     </div>
 
+    @if (moved)
+    {
+        @* Read too far down to be swapped for a new board under the person reading it. *@
+        <p class="notice notice-moved" role="status" data-testid="board-moved">
+            The board has changed since it was read.
+            <button type="button" class="link" @onclick="() => Show(Board.Filter)">Show it as it is now</button>
+        </p>
+    }
+
     @* A box for each board, and with it a list for each: a new filter starts at the top, and a
        list that outlived its board would go on asking for rows nobody is looking at. *@
     <div class="card board" data-testid="board" @key="listing">

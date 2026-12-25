@@ -36,6 +36,7 @@ services.AddScoped<SessionState>();
 services.AddScoped(_ => new LensClient(_.GetRequiredService<IHttpClientFactory>().CreateClient("brindle")));
 
 services.AddScoped<BoardState>();
+services.AddScoped<LiveDesk>();
 services.AddScoped<LensState>();
 services.AddSingleton(TimeProvider.System);
 

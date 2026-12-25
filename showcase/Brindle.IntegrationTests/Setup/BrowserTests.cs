@@ -205,6 +205,13 @@ public abstract class BrowserTests
             await page.SetViewportSizeAsync(width, height);
         }
 
+        // Every query the page holds open answered, so that the chip which says so reads the same
+        // in every picture. Nobody signed in holds none.
+        if (await page.Locator(".shell").CountAsync() > 0)
+        {
+            await Assertions.Expect(page.Locator("[data-testid='live'][data-state='Live']")).ToBeVisibleAsync(timeout: slow);
+        }
+
         // Nothing moving, and no caret: a capture taken mid-transition is a different picture each time.
         await page.EvaluateAsync("() => document.fonts.ready");
         return await page.ScreenshotAsync(

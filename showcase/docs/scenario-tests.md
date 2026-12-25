@@ -103,7 +103,9 @@ public static async Task<BrindleApp> Start(string name, Action<Microsoft.Extensi
     builder.Configuration[$"ConnectionStrings:{BrindleDatabase.ConnectionName}"] = database.ConnectionString;
 
     // The moment the seed was made at, so that what a command writes is dated the same every run.
-    builder.Services.AddSingleton<TimeProvider>(new FixedClock(Seed.ReferenceTime));
+    // The desk's clock and not the host's: a sign-in is timed by the host's, and a ticket dated
+    // at the seed's moment has long expired by the time a live query asks how long it may be held.
+    builder.Configuration["Brindle:Clock"] = Seed.ReferenceTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
 
     // The stand-ins for the bank and the screening run, quick enough for a test to wait out and
     // slow enough for a command to be seen pending first.
@@ -119,7 +121,7 @@ public static async Task<BrindleApp> Start(string name, Action<Microsoft.Extensi
     return new(app, database, log);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Setup/BrindleApp.cs#L30-L62' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTestServer' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Setup/BrindleApp.cs#L30-L64' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTestServer' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `SharedApp.Instance` is one such server for every test that only reads. A test that writes starts a server of its own, under a name of its own.
@@ -130,6 +132,8 @@ public static async Task<BrindleApp> Start(string name, Action<Microsoft.Extensi
 ## What the tests are of
 
 **Who may change what.** `CommandTests`, `FreezeTests` and `CarriedCommandTests` send every command as the people who may and may not, and read back what was written. In this scenario the API is its own worker and the queues are in memory, so a command that a worker would do is tested like any other. Tests that write do it in an application of their own, and find the seed's story claims once, when it starts: a test running beside them may since have changed the figure a story was known by. [Commands](commands.md) and [Messaging](messaging.md) quote them.
+
+**What a page is told without asking.** `LiveTests` holds queries open as a stream and writes as somebody else: a note reaching a claim held open, a note its holder may not read reaching nobody, the freeze reaching everyone. `LivePageTests` does it to rendered pages. [Live queries](live.md#tests) quotes them.
 
 **Who reads what.** `RowPolicyTests` asks the same queries as each of the eight personas and snapshots the counts. Nothing in a query says whose rows it wants, so every difference in that snapshot was made by a row policy.
 

@@ -2,7 +2,8 @@ using System.Net;
 
 namespace Brindle.Web.Pages;
 
-public partial class ClaimPage
+public partial class ClaimPage :
+    IDisposable
 {
     static readonly Feature[] claimFeatures =
     [
@@ -11,7 +12,10 @@ public partial class ClaimPage
         Features.RowPolicies,
         Features.Masks,
         Features.Batching,
-        Features.QueryFilters
+        Features.QueryFilters,
+        Features.LiveQueries,
+        Features.ChangeSignals,
+        Features.SignalR
     ];
 
     static readonly Feature[] customerFeatures =
@@ -70,6 +74,32 @@ public partial class ClaimPage
 
     [Inject]
     public required IJSRuntime Script { get; set; }
+
+    [Inject]
+    public required LiveDesk Live { get; set; }
+
+    // The claim held open: what its file came to when last heard of.
+    IDisposable? watching;
+    ClaimPulse? pulse;
+    bool heard;
+
+    // Whether this page is part way through sending something and reading what came of it.
+    bool writing;
+
+    // What the file on screen comes to, where the page asked for every part of it.
+    ClaimPulse? OnScreen =>
+        file is null || Parts != ClaimParts.All
+            ? null
+            : new(
+                file.Claim.Status,
+                file.Claim.Reserve,
+                file.Claim.Adjuster,
+                file.Notes.Count,
+                file.Payments.Count,
+                file.Payments.Count(_ => _.Status == PaymentStatus.Proposed),
+                file.Payments.Count(_ => _.Status == PaymentStatus.Approved),
+                file.Payments.Count(_ => _.Status == PaymentStatus.Issued),
+                file.Jobs.Count);
 
     ClaimFile? file;
     bool loaded;
@@ -133,6 +163,7 @@ public partial class ClaimPage
         sending.Clear();
         await Read();
         loaded = true;
+        Watch();
     }
 
     async Task Read()
@@ -151,6 +182,80 @@ public partial class ClaimPage
         }
     }
     // end-snippet
+
+    // begin-snippet: brindleLiveClaimPage
+    // The page is read once, as a batch, and a live query is not asked to carry it all again each
+    // time a note is added. What is held open is a row of counts: small, and enough to say that
+    // the file is no longer what is on screen. The page then reads its batch again.
+    void Watch()
+    {
+        watching?.Dispose();
+        watching = null;
+        pulse = null;
+        heard = false;
+        if (file is null)
+        {
+            return;
+        }
+
+        var claim = Id;
+        watching = Live.Watch(
+            Live.Query.ClaimNow(claim),
+            now => InvokeAsync(
+                async () =>
+                {
+                    var first = !heard;
+                    var before = pulse;
+                    heard = true;
+                    pulse = now;
+
+                    // What this page wrote itself it reads itself, and is then told of. So the
+                    // telling waits for the reading, and is then nothing new.
+                    while (writing)
+                    {
+                        await Task.Delay(25);
+                    }
+
+                    // The first answer is the file as it was just read.
+                    if (first ||
+                        before == now ||
+                        now == OnScreen ||
+                        claim != Id)
+                    {
+                        return;
+                    }
+
+                    await Read();
+                    StateHasChanged();
+                }));
+    }
+    // end-snippet
+
+    // What this caller may do has been asked again, which is what the freeze starting or ending
+    // under an open page comes to. Whether each button is on is the claim's row to say, so the
+    // page reads its batch again.
+    protected override void OnInitialized() =>
+        Client.CapabilitiesChanged += Allowed;
+
+    void Allowed() =>
+        _ = InvokeAsync(
+            async () =>
+            {
+                if (file is null ||
+                    writing)
+                {
+                    return;
+                }
+
+                await Read();
+                StateHasChanged();
+            });
+
+    public void Dispose()
+    {
+        Client.CapabilitiesChanged -= Allowed;
+        watching?.Dispose();
+    }
 
     // A command is offered where this caller may ever send it. Whether they may send it against
     // this claim is the row's to say, and turns the button on or off. While the desk is frozen the
@@ -197,21 +302,29 @@ public partial class ClaimPage
     async Task Do(string name, Func<Task<ScryCommandOutcome>> send, string? pending = null)
     {
         var claim = Id;
-        if (await sending.Send(name, send, pending) is not { } outcome)
+        writing = true;
+        try
         {
-            return;
-        }
+            if (await sending.Send(name, send, pending) is not { } outcome)
+            {
+                return;
+            }
 
-        form = null;
-        noteText = "";
-        privileged = false;
-        if (outcome.Status == ScryCommandStatus.Pending)
+            form = null;
+            noteText = "";
+            privileged = false;
+            if (outcome.Status == ScryCommandStatus.Pending)
+            {
+                _ = Follow(outcome, claim);
+                return;
+            }
+
+            await Read();
+        }
+        finally
         {
-            _ = Follow(outcome, claim);
-            return;
+            writing = false;
         }
-
-        await Read();
     }
 
     async Task Follow(ScryCommandOutcome outcome, int claim)

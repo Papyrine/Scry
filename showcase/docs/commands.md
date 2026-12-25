@@ -993,21 +993,29 @@ A page sends a command and reads its part of the page again when the command has
 async Task Do(string name, Func<Task<ScryCommandOutcome>> send, string? pending = null)
 {
     var claim = Id;
-    if (await sending.Send(name, send, pending) is not { } outcome)
+    writing = true;
+    try
     {
-        return;
-    }
+        if (await sending.Send(name, send, pending) is not { } outcome)
+        {
+            return;
+        }
 
-    form = null;
-    noteText = "";
-    privileged = false;
-    if (outcome.Status == ScryCommandStatus.Pending)
+        form = null;
+        noteText = "";
+        privileged = false;
+        if (outcome.Status == ScryCommandStatus.Pending)
+        {
+            _ = Follow(outcome, claim);
+            return;
+        }
+
+        await Read();
+    }
+    finally
     {
-        _ = Follow(outcome, claim);
-        return;
+        writing = false;
     }
-
-    await Read();
 }
 
 async Task Follow(ScryCommandOutcome outcome, int claim)
@@ -1023,7 +1031,7 @@ async Task Follow(ScryCommandOutcome outcome, int claim)
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L193-L229' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSendFromPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L298-L342' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSendFromPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A refusal lands under the field it is about:

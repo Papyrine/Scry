@@ -274,7 +274,9 @@ public class WorkboardPageTests
             "masks",
             "query-filters",
             "capabilities",
-            "caching"
+            "caching",
+            "live-queries",
+            "change-signals"
         ];
 
         await Assert.That(features).IsEquivalentTo(expected);

@@ -138,6 +138,8 @@ public async Task ANodeThatStopsIsLeftOutAndOneThatReturnsIsUsedAgain()
 
 `CommandJourneyTests` does the same from a browser, also on a topology of its own, whose bank is slow enough for a page to be seen waiting. [Commands](commands.md#in-the-staff-app) and [Messaging](messaging.md#tests) quote those.
 
+`LiveNodeTests` holds a query open on one node and writes on the other, has the worker do the writing, stops and starts a node under a held query, and opens the hub through the gateway. `LiveJourneyTests` signs two people in to two browsers and has one watch what the other does. Each has a topology of its own. [Live queries](live.md#tests) quotes them.
+
 `FirstSignInTests` is the test of a bug this topology found. A node with no signing key makes one, so two nodes asked for their first sign-in in the same moment each made one, and each then wrote cookies the other could not read. [Security](security.md#signing-keys) has the fix. The test asks for the failure directly: eight sign-ins at once, half on each node, and each cookie then shown to the node that did not write it.
 
 

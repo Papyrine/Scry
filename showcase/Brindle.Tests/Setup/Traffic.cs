@@ -9,6 +9,23 @@ public sealed class Traffic(HttpMessageHandler inner) :
 {
     readonly List<Sent> requests = [];
     readonly List<int> statuses = [];
+    readonly List<string> held = [];
+
+    /// <summary>
+    /// The source of each query asked to be held open, in order. Kept apart from
+    /// <see cref="Requests"/>: a held query is one connection for as long as the page is, and when
+    /// it is answered is not in step with what the page asks and is answered at once.
+    /// </summary>
+    public IReadOnlyList<string> Held
+    {
+        get
+        {
+            lock (requests)
+            {
+                return [.. held];
+            }
+        }
+    }
 
     /// <summary>The status each request was answered with, in the order the answers came.</summary>
     public IReadOnlyList<int> Statuses
@@ -46,12 +63,26 @@ public sealed class Traffic(HttpMessageHandler inner) :
         {
             requests.Clear();
             statuses.Clear();
+            held.Clear();
         }
     }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, Cancel cancel)
     {
         var path = request.RequestUri!.AbsolutePath;
+        if (path.EndsWith("/subscribe", StringComparison.Ordinal) &&
+            request.Content is { } asked)
+        {
+            await asked.LoadIntoBufferAsync(cancel);
+            var live = JsonSerializer.Deserialize<QueryRequest>(await asked.ReadAsStringAsync(cancel), ScryJson.Options)!;
+            lock (requests)
+            {
+                held.Add(live.Root);
+            }
+
+            return await base.SendAsync(request, cancel);
+        }
+
         IReadOnlyList<string> batch = [];
         if (path.EndsWith("/batch", StringComparison.Ordinal) &&
             request.Content is { } content)

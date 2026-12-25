@@ -48,6 +48,13 @@ public static class DashboardQueries
     /// <summary>How many of the newest notes, and of the newest payments, the desk's feed is made from.</summary>
     public const int Newest = 6;
 
+    /// <summary>
+    /// The feed as it is shown: the newest of what the set operation answered, which has no order of
+    /// its own a query could ask for.
+    /// </summary>
+    public static IReadOnlyList<DeskEvent> Feed(IEnumerable<DeskEvent> latest) =>
+        [.. latest.OrderByDescending(_ => _.At).ThenBy(_ => _.What).Take(Newest)];
+
     static IQueryable<ClaimQueryModel> Open(this ScryQuery query) =>
         query.Matching(new());
 
@@ -168,7 +175,7 @@ public static class DashboardQueries
             [.. (await payments).OrderBy(_ => _.Status)],
             await catastrophes,
             [.. (await exposures).OrderBy(_ => _.Region, StringComparer.Ordinal).ThenBy(_ => _.Loss)],
-            [.. (await latest).OrderByDescending(_ => _.At).ThenBy(_ => _.What).Take(Newest)]);
+            Feed(await latest));
     }
     // end-snippet
 }

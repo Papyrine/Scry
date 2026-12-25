@@ -13,6 +13,7 @@ sources
   Claimant: entity of ClaimantQueryModel
   CoverType: entity of CoverTypeQueryModel
   Delegation: entity of DelegationQueryModel
+  DeskFreeze: entity of DeskFreezeQueryModel
   Party: entity of PartyQueryModel
   Payment: entity of PaymentQueryModel
   Policy: entity of PolicyQueryModel
@@ -116,6 +117,12 @@ type DelegationQueryModel
   StaffMember: StaffMemberQueryModel?, navigation
   StaffMemberId: int
   Until: DateOnly
+
+type DeskFreezeQueryModel
+  Id: int
+  Reason: string
+  StartedAt: DateTimeOffset
+  StartedBy: string
 
 type PartyQueryModel
   Claim: ClaimQueryModel?, navigation

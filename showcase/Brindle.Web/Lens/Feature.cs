@@ -198,6 +198,27 @@ public static class Features
         "The checks, the handler and everything it saved run inside one transaction. A command that fails half way leaves nothing behind.",
         "commands.md");
 
+    public static Feature LiveQueries { get; } = new(
+        "live-queries",
+        "Live query",
+        "This is also held open: the same query, answered again whenever its answer is no longer what was sent. " +
+        "Each run goes through the row policies and masks afresh, so nobody is told of a change they may not read.",
+        "live-queries.md");
+
+    public static Feature ChangeSignals { get; } = new(
+        "change-signals",
+        "Change signals",
+        "The server runs a held query again when a write touches a table it read: at once on the node that wrote, " +
+        "and within a second on every other, which watch the database's own change marker. No message bus is involved.",
+        "live-queries.md");
+
+    public static Feature SignalR { get; } = new(
+        "signalr",
+        "SignalR transport",
+        "Held queries travel over one web socket to a hub, which they all share. The Live chip in the top bar swaps that for " +
+        "a held response each, as server-sent events. The queries, the policies and the answers are the same either way.",
+        "live-queries.md");
+
     public static IReadOnlyList<Feature> All { get; } =
     [
         TypedQueries,
@@ -226,6 +247,9 @@ public static class Features
         Transactions,
         CarriedCommands,
         Mailbox,
-        ReadOnly
+        ReadOnly,
+        LiveQueries,
+        ChangeSignals,
+        SignalR
     ];
 }

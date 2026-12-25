@@ -3,6 +3,7 @@ global using Brindle.Client;
 global using Brindle.Web;
 global using Brindle.Web.Commands;
 global using Brindle.Web.Lens;
+global using Brindle.Web.Live;
 global using Brindle.Web.Shared;
 global using IconifyBundle;
 global using Microsoft.AspNetCore.Components;

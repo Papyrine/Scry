@@ -1986,3 +1986,52 @@ svg {
     bottom: 16px;
     left: 248px;
 }
+
+/* Live: whether the page is being kept current, and how. */
+.live-chip {
+    align-items: center;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--text-soft);
+    cursor: pointer;
+    display: flex;
+    font-weight: 600;
+    gap: 7px;
+    padding: 6px 12px;
+}
+
+.live-chip:hover {
+    border-color: var(--good);
+}
+
+.live-dot {
+    background: var(--text-faint);
+    border-radius: 50%;
+    height: 8px;
+    width: 8px;
+}
+
+.live-chip[data-state="Live"] .live-dot {
+    background: var(--good);
+}
+
+.live-chip[data-state="Reconnecting"] .live-dot {
+    background: var(--warn);
+}
+
+.live-by {
+    color: var(--text-faint);
+    font-weight: 500;
+}
+
+.notice-moved {
+    align-items: center;
+    background: var(--calm-soft);
+    border-radius: var(--radius);
+    color: var(--calm);
+    display: flex;
+    gap: 12px;
+    margin: 0 0 12px;
+    padding: 10px 14px;
+}

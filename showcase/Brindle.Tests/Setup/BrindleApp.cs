@@ -44,7 +44,9 @@ public sealed class BrindleApp :
         builder.Configuration[$"ConnectionStrings:{BrindleDatabase.ConnectionName}"] = database.ConnectionString;
 
         // The moment the seed was made at, so that what a command writes is dated the same every run.
-        builder.Services.AddSingleton<TimeProvider>(new FixedClock(Seed.ReferenceTime));
+        // The desk's clock and not the host's: a sign-in is timed by the host's, and a ticket dated
+        // at the seed's moment has long expired by the time a live query asks how long it may be held.
+        builder.Configuration["Brindle:Clock"] = Seed.ReferenceTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
 
         // The stand-ins for the bank and the screening run, quick enough for a test to wait out and
         // slow enough for a command to be seen pending first.
