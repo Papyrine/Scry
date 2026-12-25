@@ -23,7 +23,7 @@ public class MigratorTests
         var second = await HostProcess.Run(project, settings);
 
         await Assert.That(first.ExitCode).IsEqualTo(0).Because(first.Output);
-        await Assert.That(first.Output).Contains("Applying 4 migration(s)");
+        await Assert.That(first.Output).Contains("Applying 5 migration(s)");
         await Assert.That(first.Output).Contains("Seeded Tests data: 48 claims");
 
         // Run again, as every deployment does: nothing to apply, and the data is not seeded twice.
@@ -40,6 +40,48 @@ public class MigratorTests
         var built = await Schema(connection);
         await Assert.That(built).IsEqualTo(await Schema(reference.ConnectionString));
         await Verify(built);
+    }
+
+    // begin-snippet: brindleMessagesMigrated
+    [Test]
+    public async Task ItMakesTheQueuesAndTheMailboxWhereItIsToldOfADatabaseForThem()
+    {
+        var claims = await TestDatabase.Empty("MigratorClaims");
+        var messages = await TestDatabase.Empty("MigratorMessages");
+        var settings = new Dictionary<string, string?>
+        {
+            [$"ConnectionStrings:{BrindleDatabase.ConnectionName}"] = claims,
+            [$"ConnectionStrings:{Brindle.Server.BrindleMessaging.ConnectionName}"] = messages,
+            ["Brindle:Seed"] = "None"
+        };
+
+        var first = await HostProcess.Run(project, settings);
+        var second = await HostProcess.Run(project, settings);
+
+        await Assert.That(first.ExitCode).IsEqualTo(0).Because(first.Output);
+        await Assert.That(second.ExitCode).IsEqualTo(0).Because(second.Output);
+
+        // Every table a host will use is there before any host starts: Wolverine's, each queue's,
+        // and the mailbox. None of them is in the claims database.
+        await Verify(await Tables(messages));
+        await Assert.That(await Tables(claims)).DoesNotContain("wolverine.");
+    }
+    // end-snippet
+
+    static async Task<string> Tables(string connectionString)
+    {
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "select TABLE_SCHEMA + '.' + TABLE_NAME from INFORMATION_SCHEMA.TABLES order by 1";
+        var names = new StringBuilder();
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            names.AppendLine(reader.GetString(0));
+        }
+
+        return names.ToString();
     }
 
     [Test]

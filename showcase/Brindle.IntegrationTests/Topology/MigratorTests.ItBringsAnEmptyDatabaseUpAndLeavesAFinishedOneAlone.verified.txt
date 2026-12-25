@@ -49,6 +49,12 @@ table Delegations
   From: date
   Until: date
 
+table DeskFreezes
+  Id: int
+  Reason: nvarchar(120)
+  StartedBy: nvarchar(80)
+  StartedAt: datetimeoffset
+
 table Parties
   Id: int
   ClaimId: int

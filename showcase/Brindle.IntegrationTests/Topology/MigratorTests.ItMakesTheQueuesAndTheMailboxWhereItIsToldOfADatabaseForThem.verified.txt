@@ -1,0 +1,16 @@
+﻿scry.Commands
+wolverine.wolverine_agent_restrictions
+wolverine.wolverine_control_queue
+wolverine.wolverine_dead_letter_history
+wolverine.wolverine_dead_letters
+wolverine.wolverine_deduplicated_responses
+wolverine.wolverine_deduplication_hashed
+wolverine.wolverine_incoming_envelopes
+wolverine.wolverine_node_assignments
+wolverine.wolverine_node_records
+wolverine.wolverine_nodes
+wolverine.wolverine_outgoing_envelopes
+wolverine.wolverine_queue_done
+wolverine.wolverine_queue_done_scheduled
+wolverine.wolverine_queue_work
+wolverine.wolverine_queue_work_scheduled

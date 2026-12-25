@@ -8,6 +8,7 @@
   <Project Path="Brindle.Migrator/Brindle.Migrator.csproj" />
   <Project Path="Brindle.Server/Brindle.Server.csproj" />
   <Project Path="Brindle.Api/Brindle.Api.csproj" />
+  <Project Path="Brindle.Worker/Brindle.Worker.csproj" />
   <Project Path="Brindle.Client/Brindle.Client.csproj" />
   <Project Path="Brindle.Web/Brindle.Web.csproj" />
   <Project Path="Brindle.Gateway/Brindle.Gateway.csproj" />

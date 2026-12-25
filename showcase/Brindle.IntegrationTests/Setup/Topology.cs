@@ -19,6 +19,11 @@ public sealed class Topology :
 
     SqlDatabase<ClaimsContext> database = null!;
 
+    string messages = null!;
+
+    /// <summary>The process that does the work the API hands on.</summary>
+    public HostProcess Worker { get; private set; } = null!;
+
     /// <summary>The API nodes, in the order the gateway lists them.</summary>
     public IReadOnlyList<HostProcess> Nodes { get; private set; } = [];
 
@@ -32,8 +37,14 @@ public sealed class Topology :
     // begin-snippet: brindleTopology
     public async Task InitializeAsync()
     {
-        database = await TestDatabase.Build($"Launch{Interlocked.Increment(ref launches)}");
+        var launch = Interlocked.Increment(ref launches);
+        database = await TestDatabase.Build($"Launch{launch}");
 
+        // The queues and the mailbox, in a database of their own, made as the migrator makes them.
+        messages = await TestDatabase.Empty($"Launch{launch}Messages");
+        await Brindle.Server.MessageStore.EnsureCreated(messages);
+
+        Worker = await HostProcess.Start("Brindle.Worker", "/health/ready", Settings("worker"));
         Nodes = await Task.WhenAll(StartNode("node-a"), StartNode("node-b"));
 
         Gateway = await HostProcess.Start(
@@ -50,17 +61,23 @@ public sealed class Topology :
     }
 
     Task<HostProcess> StartNode(string name) =>
-        HostProcess.Start(
-            "Brindle.Api",
-            "/health/ready",
-            new Dictionary<string, string?>
-            {
-                [$"ConnectionStrings:{BrindleDatabase.ConnectionName}"] = database.ConnectionString,
-                ["Brindle:Node"] = name,
-                ["Brindle:CursorKey"] = cursorKey,
-                ["Brindle:Lens:Explain"] = "true",
-                ["Logging:LogLevel:Default"] = "Warning"
-            });
+        HostProcess.Start("Brindle.Api", "/health/ready", Settings(name));
+
+    Dictionary<string, string?> Settings(string name) =>
+        new()
+        {
+            [$"ConnectionStrings:{BrindleDatabase.ConnectionName}"] = database.ConnectionString,
+            [$"ConnectionStrings:{Brindle.Server.BrindleMessaging.ConnectionName}"] = messages,
+            ["Messaging:Transport"] = "SqlServer",
+            ["Brindle:Node"] = name,
+            ["Brindle:CursorKey"] = cursorKey,
+            ["Brindle:Lens:Explain"] = "true",
+
+            // The stand-ins for the bank and the screening run, slow enough to be seen waiting.
+            ["Brindle:Work:BankDelay"] = "00:00:02",
+            ["Brindle:Work:ScreeningDelay"] = "00:00:01",
+            ["Logging:LogLevel:Default"] = "Warning"
+        };
     // end-snippet
 
     /// <summary>Signs in through the gateway, and hands back what a front end would then hold.</summary>
@@ -108,6 +125,12 @@ public sealed class Topology :
         foreach (var node in Nodes)
         {
             await node.DisposeAsync();
+        }
+
+        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+        if (Worker is not null)
+        {
+            await Worker.DisposeAsync();
         }
 
         // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract

@@ -1,7 +1,7 @@
 namespace Brindle.Server;
 
 /// <summary>Who a client is signed in as, as the client is told it.</summary>
-public sealed record Session(string Login, string Name, string Kind, string? Role, string? Region, decimal AuthorityLimit);
+public sealed record Session(string Login, string Name, string Kind, string? Role, string? Region, decimal AuthorityLimit, int Id, int? RegionId);
 
 /// <summary>What a client sends to sign in.</summary>
 public sealed record SignInRequest(string Login);
@@ -51,7 +51,7 @@ public static class SessionEndpoints
     }
 
     static Session Describe(Caller caller) =>
-        new(caller.Login, caller.Name, caller.Kind.ToString(), caller.Role?.ToString(), caller.Region, caller.AuthorityLimit);
+        new(caller.Login, caller.Name, caller.Kind.ToString(), caller.Role?.ToString(), caller.Region, caller.AuthorityLimit, caller.Id, caller.RegionId);
 
     // A login is unique across the three tables by how the seed names them, and staff are looked for
     // first, so a customer could never sign in as a member of staff by sharing a name with one.

@@ -22,6 +22,7 @@ public sealed class ClaimsContext(DbContextOptions<ClaimsContext> options) :
     public DbSet<Delegation> Delegations => Set<Delegation>();
     public DbSet<RegionWorkload> RegionWorkloads => Set<RegionWorkload>();
     public DbSet<SigningKey> SigningKeys => Set<SigningKey>();
+    public DbSet<DeskFreeze> DeskFreezes => Set<DeskFreeze>();
 
     // Instants are DateTimeOffset throughout the model: a DateTime is a wall-clock time with no zone,
     // and the same value would mean a different moment to a client in another one.
@@ -117,6 +118,9 @@ public sealed class ClaimsContext(DbContextOptions<ClaimsContext> options) :
         delegation.HasIndex(_ => new {_.StaffMemberId, _.RegionId});
         delegation.HasOne(_ => _.StaffMember).WithMany().HasForeignKey(_ => _.StaffMemberId);
         delegation.HasOne(_ => _.Region).WithMany().HasForeignKey(_ => _.RegionId).OnDelete(DeleteBehavior.Restrict);
+
+        // One row or none, and the key is given, never generated: a second freeze is a key violation.
+        builder.Entity<DeskFreeze>().Property(_ => _.Id).ValueGeneratedNever();
 
         // A view the migrations create. Keyless: the server reads it and never tracks a row of it.
         builder.Entity<RegionWorkload>()

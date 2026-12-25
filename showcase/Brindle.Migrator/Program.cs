@@ -9,6 +9,8 @@ using Microsoft.Extensions.Logging;
 
 // Settings, from the command line, the environment or appsettings.json, in that order:
 //   ConnectionStrings:Brindle        the claims database. LocalDB where nothing says otherwise.
+//   ConnectionStrings:messages       the database queues and the command mailbox are kept in. Created,
+//                                    with their tables, where it is named.
 //   ConnectionStrings:BrindleRecord  the disclosure record's database. Created empty where it is named.
 //   Brindle:Seed                     Demo (the default), Tests, Benchmarks, or None.
 //   Brindle:Reset                    true drops the claims database first. LocalDB only: for a demo
@@ -56,6 +58,13 @@ await Migrate.Run(context);
 SigningKeys.EnsureFirst(connection);
 logger.LogInformation("The key sign-ins are protected with is there");
 // end-snippet
+
+if (configuration.GetConnectionString(BrindleMessaging.ConnectionName) is { } messages)
+{
+    await Migrate.EnsureExists(messages);
+    await MessageStore.EnsureCreated(messages);
+    logger.LogInformation("The messages database is there, with its queues and the mailbox");
+}
 
 if (configuration.GetConnectionString(BrindleDatabase.RecordConnectionName) is { } record)
 {

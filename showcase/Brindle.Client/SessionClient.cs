@@ -4,7 +4,9 @@ using System.Net.Http.Json;
 namespace Brindle.Client;
 
 /// <summary>Who this client is signed in as, as the server describes them.</summary>
-public sealed record Session(string Login, string Name, string Kind, string? Role, string? Region, decimal AuthorityLimit)
+/// <param name="Id">Their own row's key, for a command that names them: taking a claim, say.</param>
+/// <param name="RegionId">The region they work, where they work one.</param>
+public sealed record Session(string Login, string Name, string Kind, string? Role, string? Region, decimal AuthorityLimit, int Id = 0, int? RegionId = null)
 {
     public bool IsStaff => Kind == "Staff";
 

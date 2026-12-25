@@ -1,0 +1,122 @@
+/// <summary>
+/// Work that outlasts a request, across real processes: an API node accepts a command and puts it on
+/// a queue in SQL Server, the worker takes it from there, and its report comes back on another queue
+/// to whichever node reads it first. A topology of its own, since these tests write.
+/// </summary>
+[NotInParallel(nameof(WorkerTests))]
+public class WorkerTests
+{
+    [ClassDataSource<Topology>(Shared = SharedType.PerClass)]
+    public required Topology Topology { get; init; }
+
+    static readonly TimeSpan patience = TimeSpan.FromSeconds(60);
+
+    // begin-snippet: brindleWorkerJourney
+    [Test]
+    public async Task APaymentIsApprovedByOnePersonAndIssuedByAnotherThroughTheWorker()
+    {
+        var supervisor = await Topology.As("marcus");
+        var waiting = await supervisor.Query.Payment
+            .Where(_ => _.Status == PaymentStatus.Proposed)
+            .OrderBy(_ => _.Id)
+            .Select(_ => new {_.Id, _.CanApprovePayment})
+            .ToListAsync();
+        var payment = waiting.First(_ => _.CanApprovePayment).Id;
+
+        var approved = await supervisor.Query.Commands.ApprovePayment(new() {Id = payment});
+        await Assert.That(approved.Status).IsEqualTo(ScryCommandStatus.Completed);
+
+        // Finance sends it to the bank, which takes two seconds here. The answer to the request is
+        // that it was accepted; how it ended arrives afterwards.
+        var finance = await Topology.As("felix");
+        finance.Scry.CommandWait = TimeSpan.FromMilliseconds(100);
+        var issued = await finance.Query.Commands.IssuePayment(new() {Id = payment});
+        await Assert.That(issued.Status).IsEqualTo(ScryCommandStatus.Pending);
+
+        var ended = await issued.Completion.WaitAsync(patience);
+        await Assert.That(ended.Status).IsEqualTo(ScryCommandStatus.Completed);
+
+        var reference = await Topology.Scalar<string>($"select Reference from Payments where Id = {payment}");
+        await Assert.That(reference).StartsWith("BACS-");
+    }
+    // end-snippet
+
+    // begin-snippet: brindleAcrossNodes
+    [Test]
+    public async Task WorkAcceptedByOneNodeIsFollowedOnTheOther()
+    {
+        // The same person at each node, with no gateway between: two windows that happen to have
+        // been sent to different nodes.
+        var cookies = new CookieContainer();
+        var onFirst = await Topology.As("dana", Topology.Nodes[0].Url, cookies);
+        var onSecond = await Topology.As("dana", Topology.Nodes[1].Url, cookies);
+        onFirst.Scry.CommandWait = TimeSpan.FromMilliseconds(100);
+        _ = onSecond.Scry.FollowMailboxAsync();
+
+        // Whether a row can be screened is a member of the row, so it can be asked for like any other.
+        var claim = (await onFirst.Query.Claim.Where(_ => _.CanScreenClaim).OrderBy(_ => _.Id).Select(_ => new {_.Id}).FirstAsync())!.Id;
+        var sent = await onFirst.Query.Commands.ScreenClaim(new() {Id = claim});
+        await Assert.That(sent.Status).IsEqualTo(ScryCommandStatus.Pending);
+
+        // The second node accepted nothing. It knows of the command because the mailbox is a table
+        // both nodes read, and it tells this caller how the command ended for the same reason.
+        var elsewhere = await Eventually(() => onSecond.Scry.PendingWork.Items.SingleOrDefault(_ => _.Id == sent.Id));
+        await Assert.That(elsewhere.SentElsewhere).IsTrue();
+        var seen = await elsewhere.Completion.WaitAsync(patience);
+        await Assert.That(seen.Status).IsEqualTo(ScryCommandStatus.Completed);
+
+        var ended = await sent.Completion.WaitAsync(patience);
+        await Assert.That(ended.Status).IsEqualTo(ScryCommandStatus.Completed);
+    }
+    // end-snippet
+
+    // begin-snippet: brindleWorkerDown
+    [Test]
+    public async Task WorkWaitsForAWorkerThatIsDown()
+    {
+        var desk = await Topology.As("dana");
+        desk.Scry.CommandWait = TimeSpan.FromMilliseconds(100);
+        var claim = (await desk.Query.Claim.Where(_ => _.CanScreenClaim).OrderByDescending(_ => _.Id).Select(_ => new {_.Id}).FirstAsync())!.Id;
+
+        await Topology.Worker.Stop();
+        try
+        {
+            // Accepted all the same: the API checked it and put it on the queue, which is a table.
+            var sent = await desk.Query.Commands.ScreenClaim(new() {Id = claim});
+            await Assert.That(sent.Status).IsEqualTo(ScryCommandStatus.Pending);
+
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            await Assert.That(sent.Completion.IsCompleted).IsFalse();
+
+            // The worker comes back, finds it waiting, and does it.
+            await Topology.Worker.Start();
+            var ended = await sent.Completion.WaitAsync(patience);
+            await Assert.That(ended.Status).IsEqualTo(ScryCommandStatus.Completed);
+        }
+        finally
+        {
+            if (!Topology.Worker.Running)
+            {
+                await Topology.Worker.Start();
+            }
+        }
+    }
+    // end-snippet
+
+    static async Task<T> Eventually<T>(Func<T?> read)
+        where T : class
+    {
+        var waited = Stopwatch.StartNew();
+        while (waited.Elapsed < patience)
+        {
+            if (read() is { } value)
+            {
+                return value;
+            }
+
+            await Task.Delay(50);
+        }
+
+        throw new TimeoutException("Nothing arrived within a minute.");
+    }
+}

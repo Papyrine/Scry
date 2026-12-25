@@ -17,7 +17,7 @@ partial class ClaimsContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225072848_WorkloadWithoutAClock";
+    public override string LastMigrationId => "20261225085401_MonthEndFreeze";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -246,6 +246,29 @@ partial class ClaimsContextModelSnapshot : ModelSnapshot
                 b.HasIndex("StaffMemberId", "RegionId");
 
                 b.ToTable("Delegations");
+            });
+
+        modelBuilder.Entity("Brindle.Model.DeskFreeze", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("int");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("nvarchar(120)");
+
+                b.Property<DateTimeOffset>("StartedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("StartedBy")
+                    .IsRequired()
+                    .HasMaxLength(80)
+                    .HasColumnType("nvarchar(80)");
+
+                b.HasKey("Id");
+
+                b.ToTable("DeskFreezes");
             });
 
         modelBuilder.Entity("Brindle.Model.Party", b =>

@@ -42,6 +42,15 @@ public sealed class BrindleApp :
         var log = new CapturedLog();
         builder.Logging.AddProvider(log);
         builder.Configuration[$"ConnectionStrings:{BrindleDatabase.ConnectionName}"] = database.ConnectionString;
+
+        // The moment the seed was made at, so that what a command writes is dated the same every run.
+        builder.Services.AddSingleton<TimeProvider>(new FixedClock(Seed.ReferenceTime));
+
+        // The stand-ins for the bank and the screening run, quick enough for a test to wait out and
+        // slow enough for a command to be seen pending first.
+        builder.Configuration["Brindle:Work:BankDelay"] = "00:00:00.600";
+        builder.Configuration["Brindle:Work:ScreeningDelay"] = "00:00:00.050";
+        builder.Configuration["Brindle:CommandSyncWindow"] = "00:00:00.150";
         configure?.Invoke(builder.Configuration);
         ApiHost.Configure(builder);
 

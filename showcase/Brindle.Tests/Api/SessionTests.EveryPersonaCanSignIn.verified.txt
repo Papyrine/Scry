@@ -6,6 +6,8 @@
     Role: Adjuster,
     Region: North,
     AuthorityLimit: 5000.00,
+    Id: 1,
+    RegionId: 1,
     IsStaff: true,
     Title: Claims adjuster, North
   },
@@ -16,6 +18,8 @@
     Role: Supervisor,
     Region: North,
     AuthorityLimit: 50000.00,
+    Id: 2,
+    RegionId: 1,
     IsStaff: true,
     Title: Supervisor
   },
@@ -25,6 +29,8 @@
     Kind: Staff,
     Role: FraudAnalyst,
     Region: South,
+    Id: 3,
+    RegionId: 3,
     IsStaff: true,
     Title: Fraud analyst
   },
@@ -35,6 +41,8 @@
     Role: Finance,
     Region: Midlands,
     AuthorityLimit: 250000.00,
+    Id: 4,
+    RegionId: 2,
     IsStaff: true,
     Title: Finance
   },
@@ -44,6 +52,8 @@
     Kind: Staff,
     Role: PrivacyOfficer,
     Region: South,
+    Id: 5,
+    RegionId: 3,
     IsStaff: true,
     Title: Privacy officer
   },
@@ -53,6 +63,8 @@
     Kind: Staff,
     Role: OpsAdmin,
     Region: Midlands,
+    Id: 6,
+    RegionId: 2,
     IsStaff: true,
     Title: Operations
   },
@@ -61,6 +73,8 @@
     Name: Reyes Roofing,
     Kind: Supplier,
     Region: North,
+    Id: 1,
+    RegionId: 1,
     IsStaff: false,
     Title: Supplier
   },
@@ -68,6 +82,7 @@
     Login: harriet,
     Name: Harriet Lowe,
     Kind: Policyholder,
+    Id: 1,
     IsStaff: false,
     Title: Policyholder
   }

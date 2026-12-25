@@ -41,6 +41,13 @@ type ClaimQueryModel
   Adjuster: StaffMemberQueryModel?, navigation
   AdjusterId: int?
   Archived: bool
+  CanAddNote: bool, capability of AddNote
+  CanAssignClaim: bool, capability of AssignClaim
+  CanProposePayment: bool, capability of ProposePayment
+  CanReopenClaim: bool, capability of ReopenClaim
+  CanScreenClaim: bool, capability of ScreenClaim
+  CanSetReserve: bool, capability of SetReserve
+  CanWithdrawClaim: bool, capability of WithdrawClaim
   ClaimedAmount: decimal?
   Documents: list of <ClaimDocumentQueryModel>
   DueAt: DateTimeOffset
@@ -61,6 +68,13 @@ type ClaimQueryModel
   Reserve: decimal?
   Status: ClaimStatus
   Summary: string
+  WhyNotAddNote: string?, capability of AddNote
+  WhyNotAssignClaim: string?, capability of AssignClaim
+  WhyNotProposePayment: string?, capability of ProposePayment
+  WhyNotReopenClaim: string?, capability of ReopenClaim
+  WhyNotScreenClaim: string?, capability of ScreenClaim
+  WhyNotSetReserve: string?, capability of SetReserve
+  WhyNotWithdrawClaim: string?, capability of WithdrawClaim
 
 type ClaimDocumentQueryModel, key Id
   Claim: ClaimQueryModel?, navigation
@@ -114,6 +128,8 @@ type PaymentQueryModel
   Amount: decimal
   ApprovedBy: StaffMemberQueryModel?, navigation
   ApprovedById: int?
+  CanApprovePayment: bool, capability of ApprovePayment
+  CanIssuePayment: bool, capability of IssuePayment
   Claim: ClaimQueryModel?, navigation
   ClaimId: int
   Id: int
@@ -122,6 +138,8 @@ type PaymentQueryModel
   ProposedAt: DateTimeOffset
   Reference: string
   Status: PaymentStatus
+  WhyNotApprovePayment: string?, capability of ApprovePayment
+  WhyNotIssuePayment: string?, capability of IssuePayment
 
 type PolicyQueryModel
   Claims: list of <ClaimQueryModel>
@@ -245,6 +263,65 @@ enum StaffRole : int
   Finance = 3
   PrivacyOfficer = 4
   OpsAdmin = 5
+
+command AddNote on Claim, by ClaimId
+  ClaimId: int
+  Privileged: bool
+  Text: string
+
+command ApprovePayment on Payment, by Id
+  Id: int
+
+command AssignClaim on Claim, by Id
+  AdjusterId: int
+  Id: int
+
+command EndFreeze
+
+command IssuePayment on Payment, by Id
+  Id: int
+
+command LodgeClaim
+  Amounts: list of <decimal>
+  Items: list of <string>
+  LossDate: DateOnly
+  LossType: LossType
+  PolicyNumber: string
+  RegionId: int
+  Summary: string
+  answers ClaimLodged
+    Id: int
+    Number: string
+
+command ProposePayment on Claim, by ClaimId
+  Amount: decimal
+  ClaimId: int
+  Payee: string
+  answers PaymentProposed
+    Id: int
+
+command ReassignClaims
+  FromAdjusterId: int
+  ToAdjusterId: int
+  answers ClaimsReassigned
+    Count: int
+
+command ReopenClaim on Claim, by Id
+  Id: int
+
+command ScreenClaim on Claim, by Id
+  Id: int
+
+command SetReserve on Claim, by ClaimId
+  Amount: decimal
+  ClaimId: int
+
+command StartFreeze
+  Reason: string
+
+command WithdrawClaim on Claim, by Id
+  Id: int
+  Reason: string
 
 capabilities
   ReadArchive

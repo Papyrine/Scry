@@ -16,6 +16,9 @@ public static class ApiHost
     public static void Configure(WebApplicationBuilder builder)
     {
         builder.AddBrindle();
+
+        // Sends the commands the worker handles, and hears how each ended.
+        builder.AddBrindleMessaging(MessagingRole.Api);
         builder.AddBrindleHealth();
         builder.Services.AddProblemDetails();
     }

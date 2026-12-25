@@ -1,0 +1,47 @@
+using Microsoft.Extensions.Logging;
+using Wolverine;
+using Wolverine.SqlServer;
+
+namespace Brindle.Server;
+
+/// <summary>
+/// The tables messages are kept in: Wolverine's queues and its own bookkeeping, and the mailbox a
+/// command's outcome waits in for whoever sent it. Made by the migrator before any host starts, so
+/// that no host needs the right to create a table and no two race to.
+/// </summary>
+public static class MessageStore
+{
+    /// <summary>The schema Wolverine's tables are in.</summary>
+    public const string WolverineSchema = "wolverine";
+
+    // begin-snippet: brindleMessageStore
+    public static async Task EnsureCreated(string connection, Cancel cancel = default)
+    {
+        // The mailbox is one table, and its store knows how to make it.
+        var mailbox = new ScrySqlServerCommandStore(
+            new()
+            {
+                ConnectionString = connection
+            });
+        await mailbox.EnsureCreatedAsync(cancel);
+
+        // Wolverine makes its own as it starts. So it is started, with both queues named and
+        // nothing listening, and stopped again.
+        var builder = Host.CreateApplicationBuilder();
+        builder.Logging.SetMinimumLevel(LogLevel.Warning);
+        builder.UseWolverine(
+            _ =>
+            {
+                _.Discovery.DisableConventionalDiscovery();
+                _.Durability.Mode = DurabilityMode.Solo;
+                _.UseSqlServerPersistenceAndTransport(connection, WolverineSchema);
+                _.PublishMessage<IssuePayment>().ToSqlServerQueue(BrindleMessaging.WorkQueue);
+                _.PublishMessage<WolverineCommandCompleted>().ToSqlServerQueue(BrindleMessaging.DoneQueue);
+            });
+
+        using var host = builder.Build();
+        await host.StartAsync(cancel);
+        await host.StopAsync(cancel);
+    }
+    // end-snippet
+}

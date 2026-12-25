@@ -61,14 +61,28 @@ public static class BrindleServer
         // refuse to start, and say why, before it has registered anything.
         var key = SharedKey.Read(builder.Configuration, builder.Environment);
 
+        services.AddBrindleCommands();
+
         services.AddScry<ClaimsContext>(
             _ =>
             {
                 BrindleScry.Configure(_);
+                _.UseBrindleCommands(builder.Configuration);
                 _.CursorKey = key;
                 scry?.Invoke(_);
             });
 
+        return builder;
+    }
+
+    /// <summary>
+    /// The database alone, for a host that answers nobody: the worker, which is handed work the API
+    /// has already checked, and needs neither a sign-in nor Scry to do it.
+    /// </summary>
+    public static IHostApplicationBuilder AddBrindleData(this IHostApplicationBuilder builder)
+    {
+        var connection = builder.Configuration.GetConnectionString(BrindleDatabase.ConnectionName) ?? BrindleDatabase.LocalConnection;
+        builder.Services.AddDbContext<ClaimsContext>(_ => _.UseBrindle(connection));
         return builder;
     }
 }

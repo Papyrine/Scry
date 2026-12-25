@@ -25,6 +25,7 @@
          no longer be a test of the process. -->
     <ProjectReference Include="..\Brindle.Api\Brindle.Api.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\Brindle.Gateway\Brindle.Gateway.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\Brindle.Worker\Brindle.Worker.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\Brindle.Migrator\Brindle.Migrator.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>
