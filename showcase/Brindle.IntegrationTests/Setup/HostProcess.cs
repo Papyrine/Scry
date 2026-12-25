@@ -190,16 +190,30 @@ public sealed class HostProcess :
 /// <summary>Where the build put each host.</summary>
 static class Builds
 {
-    public static string Dll(string project)
-    {
-        // .../showcase/Brindle.IntegrationTests/bin/<configuration>/<framework>/: the same
-        // configuration and framework of the host are the ones built beside these tests.
-        var output = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-        var framework = output.Name;
-        var configuration = output.Parent!.Name;
-        var showcase = output.Parent.Parent!.Parent!.Parent!.FullName;
+    // .../showcase/Brindle.IntegrationTests/bin/<configuration>/<framework>/
+    static DirectoryInfo Output { get; } =
+        new(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
 
-        var dll = Path.Combine(showcase, project, "bin", configuration, framework, $"{project}.dll");
+    /// <summary>The showcase tree.</summary>
+    public static string Showcase { get; } = Output.Parent!.Parent!.Parent!.Parent!.FullName;
+
+    /// <summary>
+    /// The customer portal as built: what this project's build wrote with <c>npm run build</c>, or a
+    /// folder that is not there where the build was told to leave the portal out.
+    /// </summary>
+    public static string Portal { get; } = Path.Combine(Showcase, "brindle-portal", "dist");
+
+    public static bool PortalBuilt => File.Exists(Path.Combine(Portal, "index.html"));
+
+    /// <param name="assembly">The assembly's name, where it is not the project's.</param>
+    public static string Dll(string project, string? assembly = null)
+    {
+        // The same configuration and framework of the host are the ones built beside these tests.
+        var framework = Output.Name;
+        var configuration = Output.Parent!.Name;
+        var showcase = Showcase;
+
+        var dll = Path.Combine(showcase, project, "bin", configuration, framework, $"{assembly ?? project}.dll");
         if (File.Exists(dll))
         {
             return dll;

@@ -5,6 +5,9 @@ Brindle is a demonstration of Scry that looks like an application, which leaves 
 <img src="../Brindle.IntegrationTests/Browser/ScreenshotTests.WorkboardWithTheLensOn.verified.png" border="1" alt="The workboard with the Lens on: the search, the filters and the table of claims are outlined and labelled Claims, with the chips Typed LINQ, Projection, Functions, Keyset paging, One round trip, Row policies, Masked values, Query filters and Capabilities">
 
 
+The customer portal has a lighter one of its own, which lists what the page asked and no more: see [The customer portal](portal.md#the-lens). The rest of this page is the staff app's.
+
+
 ## Turning it on
 
 - The **Lens** button in the top bar.

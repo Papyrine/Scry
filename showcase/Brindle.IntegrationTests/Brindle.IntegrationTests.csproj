@@ -31,5 +31,32 @@
     <ProjectReference Include="..\Brindle.Worker\Brindle.Worker.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\Brindle.Audit\Brindle.Audit.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\Brindle.Migrator\Brindle.Migrator.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\Brindle.Cli\Brindle.Cli.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
+
+  <!--
+    The customer portal, built with Node before the tests that drive it through the gateway. It is
+    the one part of Brindle that needs Node, and only this scenario builds it: -p:BrindlePortal=false
+    leaves it out, and the portal's tests then say they were skipped. Built again only when its
+    source, its description or the TypeScript client changed.
+  -->
+  <PropertyGroup>
+    <PortalDirectory>$(MSBuildThisFileDirectory)..\brindle-portal\</PortalDirectory>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(BrindlePortal)' != 'false'">
+    <PortalInput Include="$(PortalDirectory)src\**\*;$(PortalDirectory)public\**\*" />
+    <PortalInput Include="$(PortalDirectory)index.html;$(PortalDirectory)vite.config.ts;$(PortalDirectory)package-lock.json;$(PortalDirectory)scry.description.json" />
+    <PortalInput Include="$(MSBuildThisFileDirectory)..\..\clients\typescript\src\**\*" />
+  </ItemGroup>
+  <!-- begin-snippet: brindlePortalBuild -->
+  <Target Name="BuildPortal"
+          AfterTargets="Build"
+          Condition="'$(BrindlePortal)' != 'false'"
+          Inputs="@(PortalInput)"
+          Outputs="$(PortalDirectory)dist\index.html">
+    <Exec Command="npm ci" WorkingDirectory="$(PortalDirectory)" Condition="!Exists('$(PortalDirectory)node_modules')" />
+    <Exec Command="npm run build" WorkingDirectory="$(PortalDirectory)" />
+    <Touch Files="$(PortalDirectory)dist\index.html" />
+  </Target>
+  <!-- end-snippet -->
 </Project>

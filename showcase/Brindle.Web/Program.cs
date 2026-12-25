@@ -21,11 +21,7 @@ services.AddScryClient(
 
 // What each kind of slow work is called while it is listed as pending, here and in any other window
 // the same person has open.
-services.AddScryCommandLabels(
-    _ => _
-        .Add<IssuePayment>(_ => $"Send payment {_.Id} to the bank")
-        .Add<ScreenClaim>(_ => $"Screen claim {_.Id} for fraud")
-        .Add<ReassignClaims>(_ => "Move an adjuster's claims"));
+services.AddScryCommandLabels(_ => _.AddBrindle());
 services.AddScoped<ScryQuery>();
 services.AddScoped<ReferenceData>();
 

@@ -15,4 +15,23 @@ public class ContractTests
         await Verify(ContractText.Render(processor.Describe()));
     }
     // end-snippet
+
+    /// <summary>
+    /// The customer portal is generated from a description that Brindle.Api's build writes out of
+    /// the model's DLL, with no server running. This holds that file to what a server says of
+    /// itself, byte for byte: a limit set in <c>BrindleScry.Configure</c> and not said again in
+    /// that build target would otherwise be a portal built against a model no node has.
+    /// </summary>
+    [Test]
+    public async Task ThePortalIsBuiltFromWhatANodeSaysOfItself()
+    {
+        var app = await SharedApp.Instance;
+        var processor = app.Services.GetRequiredService<ScryProcessor>();
+
+        // .../showcase/Brindle.Tests/bin/<configuration>/<framework>/
+        var written = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "brindle-portal", "scry.description.json"));
+
+        await Assert.That(File.Exists(written)).IsTrue();
+        await Assert.That(await File.ReadAllTextAsync(written)).IsEqualTo(ScryJson.Serialize(processor.Describe()));
+    }
 }

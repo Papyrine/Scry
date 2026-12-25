@@ -1,10 +1,10 @@
 # Architecture
 
-Brindle is several processes over one database of claims. A browser talks to one address, the gateway, which serves the staff app and shares the API's requests between however many API nodes there are. A node keeps nothing of its own, which is what makes "however many" true.
+Brindle is several processes over one database of claims. A browser talks to one address, the gateway, which serves the staff app and the customer portal and shares the API's requests between however many API nodes there are. A node keeps nothing of its own, which is what makes "however many" true.
 
 ```mermaid
 flowchart LR
-    browser["Browser<br/>the staff app, Blazor WebAssembly"]
+    browser["Browser<br/>the staff app, Blazor WebAssembly<br/>the customer portal, TypeScript"]
     gateway["Brindle.Gateway<br/>static files, and /api shared in turn"]
     a["Brindle.Api<br/>node-a"]
     b["Brindle.Api<br/>node-b"]
@@ -53,6 +53,8 @@ flowchart TD
     migrator["Brindle.Migrator"]
     client["Brindle.Client<br/>generated types, named queries"]
     web["Brindle.Web<br/>staff app"]
+    cli["Brindle.Cli<br/>operations tool"]
+    portal["brindle-portal<br/>customer portal, TypeScript"]
     gateway["Brindle.Gateway"]
 
     database --> model
@@ -61,7 +63,10 @@ flowchart TD
     migrator --> server
     client -. "reads the built DLL by path" .-> model
     web --> client
+    cli --> client
+    api -. "its build writes a description of the model" .-> portal
     gateway -- "serves its files" --> web
+    gateway -- "serves its files" --> portal
 ```
 
 The dotted line is the one that matters. `Brindle.Client` does not reference the model. Scry's source generator reads `Brindle.Model.dll` from disk and writes query types for the part of it the annotations allow, so nothing else in that assembly can reach a browser: not a member marked `[QueryIgnore]`, not the `DbContext`, not EF Core.
@@ -286,7 +291,7 @@ List<ClusterConfig> clusters =
 <sup><a href='/showcase/Brindle.Gateway/Routing.cs#L78-L105' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleGatewayCluster' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Every other address is answered with the staff app, so a deep link opens the app and the app then shows the page. Whatever the gateway serves itself carries a [content security policy](security.md#what-a-browser-is-told).
+Under `/portal` it serves [the customer portal](portal.md), where it was given one. Every other address is answered with the staff app, so a deep link opens the app and the app then shows the page. Whatever the gateway serves itself carries a [content security policy](security.md#what-a-browser-is-told).
 
 
 ## What a node may keep

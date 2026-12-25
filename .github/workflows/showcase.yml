@@ -11,6 +11,7 @@ on:
     paths:
       - showcase/**
       - src/**
+      - clients/typescript/**
       - global.json
       - Directory.Build.props
       - .github/workflows/showcase.yml
@@ -18,6 +19,7 @@ on:
     paths:
       - showcase/**
       - src/**
+      - clients/typescript/**
       - global.json
       - Directory.Build.props
       - .github/workflows/showcase.yml
@@ -79,6 +81,17 @@ jobs:
           path: ~\AppData\Local\ms-playwright
           key: playwright-showcase-${{ hashFiles('showcase/Directory.Packages.props') }}
 
+      # The customer portal is TypeScript. The integration tests' build runs its build (npm ci, then
+      # Vite), so Node has to be here before the build is.
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: |
+            clients/typescript/package-lock.json
+            showcase/brindle-portal/package-lock.json
+
       # One build for both scenarios. The integration tests start the hosts this wrote, from the
       # folders it wrote them to, so they are never built a second way.
       #
@@ -87,6 +100,20 @@ jobs:
       - name: Build
         id: build
         run: dotnet build showcase/Brindle.slnx -c Release -p:GeneratePackageOnBuild=false
+
+      # The portal's own checks: its model generated from the description the build just wrote, the
+      # compiler over every page, and its tests, which hold each request it sends to a snapshot. The
+      # portal uses the TypeScript client as source, by path, and the compiler follows it there, so
+      # the client's own packages are installed first.
+      - name: Install the TypeScript client
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: clients/typescript
+        run: npm ci
+
+      - name: Check the portal
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: showcase/brindle-portal
+        run: npm run check
 
       # Scenario 1: one process. The API on a test server, pages in bUnit, a database cloned from a
       # template the migrations and the seed build. See showcase/docs/scenario-tests.md.

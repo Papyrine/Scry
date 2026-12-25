@@ -6,7 +6,7 @@ Brindle as it is deployed. Every host is its own process, started from the DLL t
 dotnet test --project showcase/Brindle.IntegrationTests
 ```
 
-It needs what [scenario 1](scenario-tests.md) needs. The first run also downloads the Chromium build Playwright drives, which takes a minute and is then cached. The project runs in about fifteen seconds.
+It needs what [scenario 1](scenario-tests.md) needs. The first run also downloads the Chromium build Playwright drives, which takes a minute and is then cached. The build runs [the customer portal](portal.md#building-and-running-it)'s build too, which needs Node; `-p:BrindlePortal=false` leaves the portal and its tests out. The project runs in about fifteen seconds.
 
 The browser tests alone, or everything but them:
 
@@ -49,6 +49,9 @@ public async Task InitializeAsync()
             ["Gateway:Api"] = string.Join(';', Nodes.Select(_ => _.Url)),
             ["Gateway:Audit"] = Audit.Url,
 
+            // The customer portal, as this project's build left it.
+            ["Gateway:Portal"] = Builds.Portal,
+
             // Asked every second, so that a test of a node leaving is not mostly waiting.
             ["Gateway:HealthSeconds"] = "1",
             ["Logging:LogLevel:Default"] = "Warning"
@@ -85,7 +88,7 @@ public Dictionary<string, string?> Settings(string name) =>
         ["Logging:LogLevel:Default"] = "Warning"
     };
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Setup/Topology.cs#L63-L125' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTopology' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Setup/Topology.cs#L63-L128' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTopology' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Each host is `dotnet <its DLL>`, run from its own output folder, on a port the operating system had free, and configured through its environment and nothing else. That is how a deployment starts it. The hosts are built with this project and never referenced by it: a test that could call into a host's code would no longer be a test of the process.

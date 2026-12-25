@@ -1,0 +1,4 @@
+﻿-- answer 1
+   Claim           Due         Status     Adjuster       What happened
+   BR-2026-000047  2026-06-11  Lodged     Nadia Castell  Bicycles taken from locked shed
+   BR-2026-000041  2026-06-16  Assessing  Priya Nair     Roof tiles lifted in overnight gale

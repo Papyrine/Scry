@@ -8,11 +8,12 @@ dotnet run --project showcase/Brindle.AppHost
 
 Then open http://localhost:5400 and choose who to be.
 
-It needs the .NET SDK named in `global.json` and SQL Server LocalDB. It starts no container, so it needs no Docker. The first run builds every host, which takes a minute.
+It needs the .NET SDK named in `global.json` and SQL Server LocalDB. It starts no container, so it needs no Docker. The first run builds every host, which takes a minute. The customer portal is the one part that also needs Node, and only where it is wanted: see below.
 
 | Address | What |
 | --- | --- |
 | http://localhost:5400 | The app, through the gateway. The only address a browser needs |
+| http://localhost:5400/portal/ | [The customer portal](portal.md), once it has been built: `npm ci` and `npm run build` in `showcase/brindle-portal`. Until then the gateway logs that it has none and serves the rest |
 | http://localhost:5411 | `node-a`, directly |
 | http://localhost:5412 | `node-b`, directly |
 | http://localhost:5420 | The worker. It serves its health and nothing else |
@@ -89,7 +90,8 @@ var audit = builder
     .WaitForCompletion(migrator);
 
 // The one address a browser uses. It serves the staff app, shares /api between the nodes, and
-// passes /audit to the audit host.
+// passes /audit to the audit host. It serves the customer portal at /portal too, once that has
+// been built (npm run build in brindle-portal), and says in its log where it has not.
 builder
     .AddDotnetProject("gateway", "../Brindle.Gateway/Brindle.Gateway.csproj", OwnEndpoints)
     .WithHttpEndpoint(port: 5400)
@@ -98,6 +100,7 @@ builder
         "Gateway__Api",
         ReferenceExpression.Create($"{first.GetEndpoint("http")};{second.GetEndpoint("http")}"))
     .WithEnvironment("Gateway__Audit", audit.GetEndpoint("http"))
+    .WithEnvironment("Gateway__Portal", Path.GetFullPath("../brindle-portal/dist", builder.AppHostDirectory))
     .WithHttpHealthCheck("/health/live")
     .WaitFor(first)
     .WaitFor(second);
@@ -136,7 +139,7 @@ IResourceBuilder<DotnetProjectResource> Node(string name, int port) =>
 static void OwnEndpoints(ProjectResourceOptions options) =>
     options.ExcludeLaunchProfile = true;
 ```
-<sup><a href='/showcase/Brindle.AppHost/Program.cs#L4-L112' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAppHost' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.AppHost/Program.cs#L4-L114' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAppHost' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 1. **The migrator runs and exits.** It applies any migration the database has not had, writes the first signing key where there is none, makes the messages database and the record's with their tables, and seeds a claims database that is empty. On databases that are up to date it does nothing.
@@ -198,6 +201,8 @@ That is one node on port 5410 and the gateway on 5400, which is where the gatewa
 - Open the browser's network tab and reload. The request to `/api/query` is the LINQ the page wrote, as a syntax tree, and the response's `Brindle-Node` header alternates between the two nodes.
 - Stop a node from the dashboard and keep going.
 - Open a claim as Priya Nair, then become Olive Brandt, the privacy officer, and follow The record in the rail. Ask who received that claim. See [The record](audit.md).
+- Open `http://localhost:5400/portal/` in one window as Harriet Lowe and her roof claim in another as Priya Nair, and write a note or change the reserve. The customer's page follows without being touched. See [The customer portal](portal.md).
+- From a terminal: `dotnet run --project showcase/Brindle.Cli -- watch workload --as marcus`, then withdraw a claim in the portal. See [The operations tool](cli.md).
 - Point an MCP client at `http://localhost:5400/api/mcp`, or open `http://localhost:5400/api/explorer/` signed in as a member of staff. See [Agents and the explorer](agents-and-explorer.md).
 
 

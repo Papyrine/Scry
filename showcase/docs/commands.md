@@ -1060,6 +1060,16 @@ public async Task AButtonIsOffWithTheServersReasonAndOnForSomeoneWithTheAuthorit
     await using var supervisor = await PageHost.SignedIn("marcus", app: app);
     var traffic = supervisor.Services.GetRequiredService<Traffic>();
     var his = await Open(supervisor, kitchen);
+
+    // The page holds a query open on the claim, and its first answer is on its way. Pressed
+    // before it lands, the button's own write overtakes it: the page is then told what the
+    // file was, finds that is not what it shows, and reads once more than this test counts.
+    var live = supervisor.Services.GetRequiredService<Brindle.Web.Live.LiveDesk>();
+    for (var attempt = 0; attempt < 400 && live.State != Brindle.Web.Live.LiveState.Live; attempt++)
+    {
+        await Task.Delay(25);
+    }
+
     var approve = his.Find("[data-testid='do-approve']");
     await Assert.That(approve.HasAttribute("disabled")).IsFalse();
 
@@ -1079,7 +1089,7 @@ public async Task AButtonIsOffWithTheServersReasonAndOnForSomeoneWithTheAuthorit
         ]);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/CommandPageTests.cs#L13-L49' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleButtonTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/CommandPageTests.cs#L13-L59' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleButtonTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: brindleLodgePageTest -->
@@ -1117,7 +1127,7 @@ public async Task TheLodgeFormIsToldWhatIsWrongAtEachFieldAndEachLine()
     await page.WaitForStateAsync(() => navigation.Uri.Contains("/claims/", StringComparison.Ordinal), patience);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/CommandPageTests.cs#L109-L141' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLodgePageTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/CommandPageTests.cs#L119-L151' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLodgePageTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: brindleRefusedInTheBrowser -->

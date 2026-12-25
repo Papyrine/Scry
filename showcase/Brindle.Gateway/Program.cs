@@ -15,6 +15,10 @@ var app = builder.Build();
 // First, so that it is on every file and on the page a deep link is answered with.
 app.UseContentPolicy();
 
+// The customer portal's files, where it has been built. Before the staff app's, which would
+// otherwise answer every address under /portal with its own page.
+app.UsePortal();
+
 app.UseBlazorFrameworkFiles();
 app.UseStaticFiles();
 

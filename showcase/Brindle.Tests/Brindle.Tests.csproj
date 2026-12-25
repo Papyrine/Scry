@@ -23,5 +23,6 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
     <ProjectReference Include="..\Brindle.Api\Brindle.Api.csproj" />
     <ProjectReference Include="..\Brindle.Web\Brindle.Web.csproj" />
+    <ProjectReference Include="..\Brindle.Cli\Brindle.Cli.csproj" />
   </ItemGroup>
 </Project>

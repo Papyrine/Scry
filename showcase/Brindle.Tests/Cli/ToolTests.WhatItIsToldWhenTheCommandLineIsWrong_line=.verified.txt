@@ -1,0 +1,35 @@
+﻿{
+  Output:
+brindle <command> [options]
+
+Commands
+  whoami                    Who the tool is asking as, and which node answered.
+  export                    Every claim the caller may read, as CSV, streamed row by row.
+      --stage <stage>         open (the default), closed, all or archived
+      --loss <type>           Storm, Fire, Theft, Collision, Water or Liability
+      --text <text>           in the number, the summary or the customer's name
+      --out <file>            a file to write, in place of the terminal
+  watch <what>              A live query, printed each time its answer changes.
+      workload                each region's open claims
+      board                   the claims promised soonest
+      --over <transport>      socket (the default: the hub) or events (a held response)
+      --answers <count>       stop after this many answers
+  mailbox                   Work this caller sent that is running, or done and not yet seen.
+      --follow                keep listing as it changes
+      --acknowledge           tell the server what was listed as finished has been seen
+  screen <claim number>     Sends a claim for fraud screening, which the worker carries out.
+      --no-wait               answer once it is accepted, and leave it to the mailbox
+  soak                      Many callers at once, for a while. A load test: run it on purpose.
+      --clients <count>       callers asking at once (8)
+      --seconds <count>       how long to keep asking (30)
+      --rounds <count>        or: this many rounds each, however long they take
+      --as <logins>           who they sign in as, in turn (priya,marcus,dana,felix)
+
+Options for every command
+  --url <address>           The gateway. Or BRINDLE_URL. http://localhost:5400 otherwise.
+  --as <login>              Sign in as a person: priya, marcus, dana, felix, olive, sam.
+                            Or BRINDLE_AS.
+  --key <agent key>         Ask with an agent's key in place of a sign-in. Or BRINDLE_KEY.
+,
+  Error: 
+}

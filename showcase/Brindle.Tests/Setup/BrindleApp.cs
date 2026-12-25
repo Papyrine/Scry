@@ -73,6 +73,10 @@ public sealed class BrindleApp :
 
     public IServiceProvider Services => app.Services;
 
+    /// <summary>What carries a request to this server, for a client that brings everything else itself.</summary>
+    public HttpMessageHandler Handler() =>
+        app.GetTestServer().CreateHandler();
+
     /// <summary>A client that has not signed in.</summary>
     public HttpClient Anonymous() =>
         new(new CookieJar(app.GetTestServer().CreateHandler()))

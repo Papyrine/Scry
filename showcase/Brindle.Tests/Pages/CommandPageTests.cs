@@ -28,6 +28,16 @@ public class CommandPageTests
         await using var supervisor = await PageHost.SignedIn("marcus", app: app);
         var traffic = supervisor.Services.GetRequiredService<Traffic>();
         var his = await Open(supervisor, kitchen);
+
+        // The page holds a query open on the claim, and its first answer is on its way. Pressed
+        // before it lands, the button's own write overtakes it: the page is then told what the
+        // file was, finds that is not what it shows, and reads once more than this test counts.
+        var live = supervisor.Services.GetRequiredService<Brindle.Web.Live.LiveDesk>();
+        for (var attempt = 0; attempt < 400 && live.State != Brindle.Web.Live.LiveState.Live; attempt++)
+        {
+            await Task.Delay(25);
+        }
+
         var approve = his.Find("[data-testid='do-approve']");
         await Assert.That(approve.HasAttribute("disabled")).IsFalse();
 

@@ -8,5 +8,27 @@
     <!-- The two doors only this host has: an agent's, and the query explorer. -->
     <ProjectReference Include="..\..\src\Scry.Server.Mcp\Scry.Server.Mcp.csproj" />
     <ProjectReference Include="..\..\src\Scry.Server.Explorer\Scry.Server.Explorer.csproj" />
+    <!-- Build ordering only: WritePortalDescription below runs it. -->
+    <ProjectReference Include="..\..\src\Scry.Describe\Scry.Describe.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
+
+  <!--
+    The description the customer portal generates its client from, written from the model DLL as this
+    project builds, so no node has to be running for the portal to be built. MaxPageSize is the one
+    limit BrindleScry.Configure sets that a description carries, so it is said again here, and
+    ContractTests holds this file to what a node says of itself.
+  -->
+  <!-- begin-snippet: brindlePortalDescription -->
+  <Target Name="WritePortalDescription" AfterTargets="Build">
+    <MSBuild Projects="..\..\src\Scry.Describe\Scry.Describe.csproj" Targets="GetTargetPath">
+      <Output TaskParameter="TargetOutputs" PropertyName="ScryDescribe" />
+    </MSBuild>
+    <PropertyGroup>
+      <PortalModel>$(TargetDir)Brindle.Model.dll</PortalModel>
+      <PortalDescription>$(MSBuildThisFileDirectory)..\brindle-portal\scry.description.json</PortalDescription>
+      <PortalDescribing>--model &quot;$(PortalModel)&quot; --max-page-size 200 --output &quot;$(PortalDescription)&quot;</PortalDescribing>
+    </PropertyGroup>
+    <Exec Command="dotnet &quot;$(ScryDescribe)&quot; $(PortalDescribing)" />
+  </Target>
+  <!-- end-snippet -->
 </Project>

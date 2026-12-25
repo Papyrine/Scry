@@ -13,6 +13,7 @@
   <Project Path="Brindle.Client/Brindle.Client.csproj" />
   <Project Path="Brindle.Web/Brindle.Web.csproj" />
   <Project Path="Brindle.Gateway/Brindle.Gateway.csproj" />
+  <Project Path="Brindle.Cli/Brindle.Cli.csproj" />
   <Project Path="Brindle.AppHost/Brindle.AppHost.csproj" />
   <Project Path="Brindle.Tests/Brindle.Tests.csproj" />
   <Project Path="Brindle.IntegrationTests/Brindle.IntegrationTests.csproj" />

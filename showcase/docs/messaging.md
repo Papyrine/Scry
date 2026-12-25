@@ -414,7 +414,7 @@ public async Task WorkAcceptedByOneNodeIsFollowedOnTheOther()
 <sup><a href='/showcase/Brindle.IntegrationTests/Topology/WorkerTests.cs#L44-L71' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAcrossNodes' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Each line in the panel is worded by the app, from the command that was sent (`AddScryCommandLabels` in `Brindle.Web/Program.cs`). A window that did not send the command is given its payload by the server, and words it the same way.
+Each line in the panel is worded by the app, from the command that was sent (`Labels` in `Brindle.Client`, which the operations tool words its own list with too). A window that did not send the command is given its payload by the server, and words it the same way.
 
 Scry lets one caller read their mailbox from ten places at once and answers the eleventh `429`. Brindle raises that to two hundred (`MaxReadersPerCaller`), since its callers are eight personas that everybody trying it signs in as. An application whose callers are people would leave it alone.
 

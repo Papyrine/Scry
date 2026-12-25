@@ -63,7 +63,8 @@ var audit = builder
     .WaitForCompletion(migrator);
 
 // The one address a browser uses. It serves the staff app, shares /api between the nodes, and
-// passes /audit to the audit host.
+// passes /audit to the audit host. It serves the customer portal at /portal too, once that has
+// been built (npm run build in brindle-portal), and says in its log where it has not.
 builder
     .AddDotnetProject("gateway", "../Brindle.Gateway/Brindle.Gateway.csproj", OwnEndpoints)
     .WithHttpEndpoint(port: 5400)
@@ -72,6 +73,7 @@ builder
         "Gateway__Api",
         ReferenceExpression.Create($"{first.GetEndpoint("http")};{second.GetEndpoint("http")}"))
     .WithEnvironment("Gateway__Audit", audit.GetEndpoint("http"))
+    .WithEnvironment("Gateway__Portal", Path.GetFullPath("../brindle-portal/dist", builder.AppHostDirectory))
     .WithHttpHealthCheck("/health/live")
     .WaitFor(first)
     .WaitFor(second);

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The operations tool: Brindle from a terminal, for the people who run it. It is one more front
+    end over the same API, built on the same generated client and the same named queries as the
+    staff app, and it holds no connection string: what it can read is what its caller may.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>brindle</AssemblyName>
+    <RootNamespace>Brindle.Cli</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Brindle.Client\Brindle.Client.csproj" />
+    <!-- For watching over the hub's one web socket, as the staff app does. -->
+    <ProjectReference Include="..\..\src\Scry.Client.SignalR\Scry.Client.SignalR.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
+  </ItemGroup>
+</Project>

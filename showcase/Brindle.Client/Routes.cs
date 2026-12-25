@@ -18,6 +18,9 @@ public static class Routes
     /// <summary>The record of what was sent, read back. The audit host's, and the privacy officer's.</summary>
     public const string Audit = "/audit";
 
+    /// <summary>The customer portal, where the gateway serves one.</summary>
+    public const string Portal = "/portal";
+
     /// <summary>Where a server that explains itself says what SQL a query would run. Not mapped on one that does not.</summary>
     public const string Explain = "/api/lens/explain";
 }

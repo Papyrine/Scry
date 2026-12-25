@@ -87,6 +87,9 @@ public class Topology :
                 ["Gateway:Api"] = string.Join(';', Nodes.Select(_ => _.Url)),
                 ["Gateway:Audit"] = Audit.Url,
 
+                // The customer portal, as this project's build left it.
+                ["Gateway:Portal"] = Builds.Portal,
+
                 // Asked every second, so that a test of a node leaving is not mostly waiting.
                 ["Gateway:HealthSeconds"] = "1",
                 ["Logging:LogLevel:Default"] = "Warning"
