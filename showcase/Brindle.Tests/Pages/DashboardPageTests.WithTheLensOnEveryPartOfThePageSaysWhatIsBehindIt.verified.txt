@@ -1,5 +1,5 @@
 ﻿{
-  Catastrophes: poco-sources, grouping, batching,
+  Catastrophes: poco-sources, grouping, batching, caching,
   Headline: aggregates, batching, row-policies, masks,
   Kinds of loss: grouping, batching, row-policies, masks,
   Latest: set-operations, functions, batching, row-policies,

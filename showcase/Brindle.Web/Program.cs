@@ -13,6 +13,7 @@ services.AddScryClient(
     Routes.Query,
     _ => _.GetRequiredService<IHttpClientFactory>().CreateClient("scry"));
 services.AddScoped<ScryQuery>();
+services.AddScoped<ReferenceData>();
 
 // Everything that is not a query: signing in and out.
 services.AddHttpClient("brindle", _ => _.BaseAddress = origin);

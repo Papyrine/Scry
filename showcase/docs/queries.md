@@ -50,6 +50,11 @@ public static IQueryable<ClaimQueryModel> Matching(this ScryQuery query, BoardFi
         claims = claims.Where(_ => _.DueAt < moment);
     }
 
+    if (filter.Region is { } region)
+    {
+        claims = claims.Where(_ => _.RegionId == region);
+    }
+
     // What was typed is a value in the request, never part of the query's text. The customer's
     // name is read through the policy, so a name the caller may not read matches nothing.
     var text = filter.Text.Trim();
@@ -64,7 +69,7 @@ public static IQueryable<ClaimQueryModel> Matching(this ScryQuery query, BoardFi
     return claims;
 }
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L72-L115' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoardFilter' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L78-L126' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoardFilter' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 What was typed travels as a value in the request. The server never reads it as part of a query, so nothing typed can change what is asked: `WorkboardTests.WhatIsTypedIsAValueAndNeverPartOfTheQuery` types a quote, a wildcard and a bracket, and each is searched for as the characters it is.
@@ -95,7 +100,7 @@ public static IQueryable<WorkboardRow> Board(this ScryQuery query, BoardFilter f
             _.DueAt,
             _.ClaimedAmount));
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L125-L143' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoard' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L136-L154' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoard' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A board is read a page at a time, and the question is what "the next page" means. Counting rows off from the top is the obvious answer and the wrong one for a list this long: the database reads and throws away every row before the page asked for, and a claim that closes while someone scrolls shifts every row after it by one. Scry pages by [keyset](/docs/paging.md) instead. Each page comes with a cursor, and the next page is a seek to the row the last one ended on, as cheap for page forty as for page two.
@@ -161,7 +166,7 @@ public static async Task<BoardStart> StartBoard(
     return new(await page, await total);
 }
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L153-L167' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoardStart' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L164-L178' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoardStart' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Each page after the first is a query by itself, and small enough that the client sends it as a `GET` with the query in the address:
@@ -179,7 +184,7 @@ public static Task<ScryPage<WorkboardRow>> MoreOfBoard(
         .Board(filter)
         .ToPageAsync(size, cursor, cancel);
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L170-L180' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoardMore' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L181-L191' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoardMore' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -284,7 +289,7 @@ async ValueTask<ItemsProviderResult<WorkboardRow>> More(ItemsProviderRequest req
     return new(board.Rows.Skip(request.StartIndex).Take(request.Count), board.Reach);
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/Workboard.razor.cs#L124-L218' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWorkboardPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/Workboard.razor.cs#L136-L230' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWorkboardPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Three things about it were learned from the running app, and each is now held by a test or a comment where it is decided.
@@ -337,7 +342,7 @@ public async Task ABoardWhoseCursorTheServerNoLongerTakesStartsAgain()
     await Assert.That(page.FindAll("[role='alert']")).IsEmpty();
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/WorkboardPageTests.cs#L187-L219' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLostCursor' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/WorkboardPageTests.cs#L220-L252' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLostCursor' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -1271,3 +1276,287 @@ public async Task AskedFromOutsideTheDashboardIsOnlyTheCallersOwn()
 <!-- endSnippet -->
 
 The bars are drawn as SVG, each bar's length an attribute of the drawing. A length set with an inline style would be refused by the [content policy](security.md#what-a-browser-is-told) the page is served under.
+
+## Reference data
+
+The regions and the kinds of cover change a few times a year and are read on almost every page. They are asked for once in a session, and after that the server is asked only whether they have changed.
+
+<!-- snippet: brindleReferenceQueries -->
+<a id='snippet-brindleReferenceQueries'></a>
+```cs
+public static IQueryable<RegionRow> Regions(this ScryQuery query) =>
+    query
+        .Region
+        .OrderBy(_ => _.Name)
+        .Select(_ => new RegionRow(_.Id, _.Code, _.Name));
+
+public static IQueryable<CoverRow> CoverTypes(this ScryQuery query) =>
+    query
+        .CoverType
+        .OrderBy(_ => _.Name)
+        .Select(_ => new CoverRow(_.Id, _.Code, _.Name, _.DefaultExcess, _.Retired));
+```
+<sup><a href='/showcase/Brindle.Client/Queries/Reference.cs#L23-L35' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleReferenceQueries' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Neither has a row policy, so the answer is the same for everyone who has signed in. Each is one query, and one query leaves a client as a URL: `GET /api/query?q=...`. That makes it something HTTP already knows how to keep.
+
+
+### Once in a session
+
+`ReferenceData` is one object for the life of the app, and it holds the task and not the rows, so two pages that want the regions at the same moment share one request:
+
+<!-- snippet: brindleReferenceData -->
+<a id='snippet-brindleReferenceData'></a>
+```cs
+public sealed class ReferenceData(ScryQuery query)
+{
+    Task<List<RegionRow>>? regions;
+    Task<List<CoverRow>>? covers;
+
+    public async Task<IReadOnlyList<RegionRow>> Regions() =>
+        await Once(ref regions, () => query.Regions().ToListAsync());
+
+    public async Task<IReadOnlyList<CoverRow>> CoverTypes() =>
+        await Once(ref covers, () => query.CoverTypes().ToListAsync());
+
+    /// <summary>Drops what is held, so the next page to ask checks with the server.</summary>
+    public void Forget()
+    {
+        regions = null;
+        covers = null;
+    }
+
+    // The task is what is kept, so two pages asking at once share one request. A request that
+    // failed is not kept: the next to ask tries again.
+    static Task<T> Once<T>(ref Task<T>? held, Func<Task<T>> ask)
+    {
+        if (held is null or {IsFaulted: true} or {IsCanceled: true})
+        {
+            held = ask();
+        }
+
+        return held;
+    }
+}
+```
+<sup><a href='/showcase/Brindle.Client/Queries/Reference.cs#L48-L79' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleReferenceData' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The workboard's region filter and the dashboard's region names both read from it. A supervisor's sign-in fetches the regions with the session, so neither page asks.
+
+
+### Once changed
+
+The server gives every answer to a URL a tag, and a client that sends the tag back is told `304 Not Modified` and sent no rows:
+
+<!-- snippet: brindleNotModified -->
+<a id='snippet-brindleNotModified'></a>
+```cs
+[Test]
+public async Task ReferenceDataAskedAgainIsConfirmedAndNotSent()
+{
+    await using var app = await BrindleApp.Start("CachingRepeat");
+    var cache = new AnswerCache();
+    var desk = await app.As("priya", cache);
+
+    var first = await desk.Query.Regions().ToListAsync();
+    var second = await desk.Query.Regions().ToListAsync();
+
+    // Both went to the server, as a URL. The first was answered with the rows and a tag, the
+    // second with a status and nothing else, and the caller cannot tell them apart.
+    int[] statuses = [200, 304];
+    await Assert.That(desk.Traffic.Requests.Select(_ => _.Method)).IsEquivalentTo(["GET", "GET"]);
+    await Assert.That(desk.Traffic.Statuses).IsEquivalentTo(statuses, CollectionOrdering.Matching);
+    await Assert.That(second).IsEquivalentTo(first, CollectionOrdering.Matching);
+    await Assert.That(cache.Confirmed).IsEqualTo(1);
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Api/CachingTests.cs#L10-L29' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleNotModified' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The tag is made from four things: the model's stamp, the query, who asked, and where the database's transaction log ended when the answer was read. `UseDeltaFreshness` in [what every host shares](architecture.md#what-every-host-shares) supplies the last. Reading it is one cheap statement that touches no table, and it means the server needs no list of which query reads which table: any committed write moves the log, and every tag issued before it stops matching.
+
+<!-- snippet: brindleModified -->
+<a id='snippet-brindleModified'></a>
+```cs
+[Test]
+public async Task AWriteAnywhereMeansTheNextAskIsAnsweredInFull()
+{
+    await using var app = await BrindleApp.Start("CachingWrite");
+    var desk = await app.As("marcus", new AnswerCache());
+    await desk.Query.Regions().ToListAsync();
+
+    await using (var context = app.NewContext())
+    {
+        context.Regions.Add(
+            new()
+            {
+                Code = "ISL",
+                Name = "Islands"
+            });
+        await context.SaveChangesAsync();
+    }
+
+    var after = await desk.Query.Regions().ToListAsync();
+
+    // No stale list: the marker moved with the write, so the tag the client held matched
+    // nothing and the rows were sent again, the new one among them.
+    int[] statuses = [200, 200];
+    await Assert.That(desk.Traffic.Statuses).IsEquivalentTo(statuses, CollectionOrdering.Matching);
+    await Assert.That(after.Select(_ => _.Name)).Contains("Islands");
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Api/CachingTests.cs#L31-L58' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleModified' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+That is coarse on purpose. A note added to a claim costs every client its next `304` on the regions, which nothing about the note changed. What is bought with that is that no answer is ever confirmed stale, with nothing to register and nothing to forget.
+
+In a browser nothing in the app does any of this. The response says `Cache-Control: private, no-cache`, the browser keeps it, and on the next visit sends the tag itself:
+
+<!-- snippet: brindleBrowserNotModified -->
+<a id='snippet-brindleBrowserNotModified'></a>
+```cs
+[Test]
+public async Task ComingBackTheBrowserIsToldItsReferenceDataIsStillCurrent()
+{
+    var page = await SignedIn("marcus");
+    var answers = new ConcurrentQueue<IResponse>();
+    page.Response += (_, response) =>
+    {
+        if (new Uri(response.Url).AbsolutePath == Routes.Query)
+        {
+            answers.Enqueue(response);
+        }
+    };
+
+    // The page again, as on any later visit. The regions are asked for with the sign-in, as a
+    // URL, and the browser holds the answer it was given the first time.
+    await page.ReloadAsync();
+    await Loaded(page);
+
+    // The browser made the request, and sent with it the tag of the answer it holds. Nothing
+    // in the app did that: a query that is a URL is an ordinary cacheable GET.
+    var answer = answers.Single();
+    var sent = await answer.Request.AllHeadersAsync();
+    await Assert.That(sent.ContainsKey("if-none-match")).IsTrue();
+
+    // What the server says to that tag, asked directly with this sign-in's cookie: a status and
+    // no rows. The browser shows the page the rows it kept, and reports the exchange as a 200.
+    var asked = await page.Context.APIRequest.GetAsync(
+        answer.Url,
+        headers: new Dictionary<string, string>
+        {
+            ["If-None-Match"] = sent["if-none-match"]
+        });
+    await Assert.That(asked.Status).IsEqualTo(304);
+    await Assert.That((await asked.BodyAsync()).Length).IsEqualTo(0);
+    await Assertions.Expect(page.Locator("[data-testid='board-region'] option")).ToHaveCountAsync(5);
+}
+```
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/WorkboardTests.cs#L145-L182' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBrowserNotModified' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+A browser reports a revalidated response to the page, and to Playwright, as a `200` with the rows it kept. So the test reads the tag off the browser's own request and puts it to the server directly.
+
+A client with no browser under it has to keep the answers itself. The tests use a handler that does what a browser does, and any .NET client can:
+
+<!-- snippet: brindleAnswerCacheHandler -->
+<a id='snippet-brindleAnswerCacheHandler'></a>
+```cs
+public sealed class AnswerCacheHandler(AnswerCache cache) :
+    DelegatingHandler
+{
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, Cancel cancel)
+    {
+        // Only a query sent as a URL has an answer that can be known again by its address. A batch,
+        // a page too long for a URL and a sign-in are passed straight through.
+        if (request.Method != HttpMethod.Get ||
+            request.RequestUri is not { } address ||
+            !address.Query.StartsWith($"?{QueryUrl.Parameter}=", StringComparison.Ordinal))
+        {
+            return await base.SendAsync(request, cancel);
+        }
+
+        var key = address.ToString();
+        var held = cache.Get(key);
+        if (held is not null)
+        {
+            request.Headers.TryAddWithoutValidation("If-None-Match", held.ETag);
+        }
+
+        var response = await base.SendAsync(request, cancel);
+
+        if (response.StatusCode == HttpStatusCode.NotModified &&
+            held is not null)
+        {
+            cache.Count(notModified: true);
+            return Rebuilt(request, response, held.Body, held.Stamp);
+        }
+
+        cache.Count(notModified: false);
+        if (!response.IsSuccessStatusCode ||
+            response.Headers.ETag?.ToString() is not { } tag ||
+            response.Content.Headers.ContentType?.MediaType != "application/json")
+        {
+            // Nothing to keep: a refusal, an answer the server would not have kept, or one that is
+            // more than its JSON.
+            return response;
+        }
+
+        var body = await response.Content.ReadAsByteArrayAsync(cancel);
+        cache.Keep(key, new(tag, body, Stamp(response)));
+        return Rebuilt(request, response, body, null);
+    }
+```
+<sup><a href='/showcase/Brindle.Client/AnswerCache.cs#L94-L139' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAnswerCacheHandler' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+
+### Whose answer it is
+
+Most answers depend on who asked, and a browser profile outlives a sign-out. The tag carries the caller, so the next person to sign in on the same machine is confirmed nothing:
+
+<!-- snippet: brindleCacheScope -->
+<a id='snippet-brindleCacheScope'></a>
+```cs
+[Test]
+public async Task OneCallersTagConfirmsNothingForAnother()
+{
+    // A browser profile outlives a sign-out. Whoever signs in next sends the tags the last
+    // person was given, and must not be told that those answers are still current: they were
+    // never theirs. The tag is made from who asked, so it matches for nobody else.
+    await using var app = await BrindleApp.Start("CachingScope");
+    var cache = new AnswerCache();
+    var supervisor = await app.As("marcus", cache);
+    var all = await supervisor.Query.OpenClaims().Take(200).ToListAsync();
+
+    var adjuster = await app.As("priya", cache);
+    var hers = await adjuster.Query.OpenClaims().Take(200).ToListAsync();
+
+    await Assert.That(adjuster.Traffic.Statuses).IsEquivalentTo([200]);
+    await Assert.That(hers.Count).IsLessThan(all.Count);
+    await Assert.That(hers.All(_ => _.Region == "North")).IsTrue();
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Api/CachingTests.cs#L60-L79' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCacheScope' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Scry refuses to start with freshness on and no `CacheScope` where any source has a row policy or a mask, which is every Brindle host.
+
+
+### What is never confirmed
+
+- **A batch.** It is a `POST`, and a body is part of no cache's key. A claim's page and the dashboard are read in full on every visit, which is the price of asking once. `CachingTests.ABatchIsNeverConfirmed` holds it.
+- **Anything, straight after a write.** By design.
+- **The first few answers on a new database.** SQL Server makes statistics for a column the first time a query filters on it, and making them is a write. For its first minutes a new database moves its own log, and a tag issued then may not be confirmed. It stops once each column in use has been seen. The test template makes every column's statistics up front, since a test's database is always new: see [the database](scenario-tests.md#the-database).
+- **Anything, on a database that writes about itself.** Query Store, and a database that records every read, each move the log with no change to a row. [Database](database.md#from-localdb-to-sql-server) says what to check.
+
+| Test | Holds |
+| --- | --- |
+| `CachingTests.ReferenceDataAskedAgainIsConfirmedAndNotSent` | A repeat is a `304` |
+| `CachingTests.AWriteAnywhereMeansTheNextAskIsAnsweredInFull` | A write is seen by the next request |
+| `CachingTests.OneCallersTagConfirmsNothingForAnother` | A tag is its caller's alone |
+| `CachingTests.EveryAnswerToAUrlSaysWhoMayKeepIt` | `private, no-cache`, and a tag |
+| `CachingTests.ReferenceDataIsAskedForOnceHoweverManyPagesWantIt` | One request a session, and a `304` after it is forgotten |
+| `WorkboardTests.ComingBackTheBrowserIsToldItsReferenceDataIsStillCurrent` | The same through the gateway, two nodes and a real browser |

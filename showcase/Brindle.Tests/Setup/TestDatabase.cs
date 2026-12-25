@@ -30,15 +30,43 @@ static class TestDatabase
             // several were first run at the same moment, which a suite does all the time: statements
             // of a few milliseconds ran into their thirty second timeout. A clone is the template's
             // files, so this is done once and is true of every database built from it.
+            //
+            // Before it, statistics on every column that has none. SQL Server otherwise makes them
+            // the first time a query filters on a column, and making them is a write: the log moves,
+            // and with it the tag every cached answer was given, once for each column, in each
+            // clone. A production database does this too, in its first minutes and never again.
+            await context.Database.ExecuteSqlRawAsync("exec sp_createstats @fullscan = 'fullscan'");
             await context.Database.ExecuteSqlRawAsync("exec sp_updatestats");
         },
         storage: Storage.FromSuffix<ClaimsContext>(typeof(TestDatabase).Assembly.GetName().Name!.Replace(".", "", StringComparison.Ordinal)),
         timestamp: Built(),
         sqlOptionsBuilder: _ => _.MigrationsAssembly(typeof(Seed).Assembly.GetName().Name));
 
-    public static Task<SqlDatabase<ClaimsContext>> Build(string name) =>
-        instance.Build(name);
+    public static async Task<SqlDatabase<ClaimsContext>> Build(string name)
+    {
+        var database = await instance.Build(name);
+        await Settle(database);
+        return database;
+    }
     // end-snippet
+
+    // The server tells a client its copy of an answer is current by reading where the database's
+    // log ends. EfLocalDb makes its databases with delayed durability, under which a commit returns
+    // before the log has moved, and a query straight after a write could be told nothing changed.
+    // A production database commits durably, and so does every one a test runs on. Query Store is
+    // turned off for the opposite reason: it writes when nothing else has, and each write of its
+    // own would cost every client its next 304.
+    static async Task Settle(SqlDatabase<ClaimsContext> database)
+    {
+        await using var command = database.Connection.CreateCommand();
+        command.CommandText =
+            """
+            alter database current set delayed_durability = disabled;
+            alter database current set query_store = off;
+            exec sp_flush_log;
+            """;
+        await command.ExecuteNonQueryAsync();
+    }
 
     /// <summary>
     /// An empty database of that name on the same instance, replacing one an earlier run left, and

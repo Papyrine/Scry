@@ -160,6 +160,7 @@ A region is tagged with entries from that list and nowhere else, so the chips on
 | `set-operations` | Set operations | Two sources put together as one list, each narrowed by its own row policy and given the one shape first |
 | `views` | Database views | Read from a view written in SQL, which the model opts in like a table |
 | `poco-sources` | Sources with no table | The rows are held in memory by the server, and the same typed query is answered over them |
+| `caching` | 304 Not Modified | Reference data here was asked for as a URL, and asked again the server says only whether it has changed |
 
 
 ## Tests
@@ -169,7 +170,7 @@ A region is tagged with entries from that list and nowhere else, so the chips on
 | `LensTests.OffARegionIsItsContentAndNothingElse` | Off is absent |
 | `LensTests.OnItNamesItsFeatures` | What a region renders when on, as a snapshot |
 | `LensTests.TogglingRedrawsEveryRegion` | The button reaches regions already on screen |
-| `WorkboardPageTests.WithTheLensOnTheTableSaysWhatIsBehindIt` | The workboard's region carries its nine features |
+| `WorkboardPageTests.WithTheLensOnTheTableSaysWhatIsBehindIt` | The workboard's region carries its ten features |
 | `ClaimPageTests.WithTheLensOnEveryPartOfThePageSaysWhatIsBehindIt` | Each of a claim's seven regions and its features, as a snapshot |
 | `DashboardPageTests.WithTheLensOnEveryPartOfThePageSaysWhatIsBehindIt` | Each of the dashboard's six regions and its features, as a snapshot |
 | `StaffAppTests.TheLensIsOffUntilAskedForAndThenRemembered` | In a browser: off at first, on after a click, still on after a reload |

@@ -36,7 +36,8 @@ public partial class DashboardPage
     [
         Features.PocoSources,
         Features.Grouping,
-        Features.Batching
+        Features.Batching,
+        Features.Caching
     ];
 
     static readonly Feature[] latestFeatures =
@@ -63,7 +64,11 @@ public partial class DashboardPage
     [Inject]
     public required TimeProvider Clock { get; set; }
 
+    [Inject]
+    public required ReferenceData Reference { get; set; }
+
     Dashboard? dashboard;
+    IReadOnlyList<RegionRow> regions = [];
     string? error;
 
     bool Staff => Session.Current?.IsStaff == true;
@@ -83,6 +88,10 @@ public partial class DashboardPage
         {
             // The moment a promise is late by is this screen's, and goes with the request.
             dashboard = await Client.ReadDashboard(Query, Clock.GetUtcNow());
+
+            // The feed names a region by its code. The names are reference data, which came with
+            // the sign-in, so this asks nothing.
+            regions = await Reference.Regions();
         }
         catch (Exception exception) when (exception is ScryRequestException or ScryPermissionException)
         {
@@ -103,6 +112,10 @@ public partial class DashboardPage
             .Exposures
             .Where(_ => _.Region == catastrophe.Region && _.Loss == catastrophe.Loss)
             .Sum(_ => _.Claims);
+
+    /// <summary>A region's name, from its code. The code itself where no such region is known.</summary>
+    string Named(string code) =>
+        regions.FirstOrDefault(_ => _.Code == code)?.Name ?? code;
 
     static string Claims(int count) =>
         count == 1 ? "1 open claim" : $"{count} open claims";

@@ -142,6 +142,56 @@ public class WorkboardTests :
         await Assertions.Expect(page.Locator("[data-testid='board-count']")).ToHaveTextAsync("2 open");
     }
 
+    // begin-snippet: brindleBrowserNotModified
+    [Test]
+    public async Task ComingBackTheBrowserIsToldItsReferenceDataIsStillCurrent()
+    {
+        var page = await SignedIn("marcus");
+        var answers = new ConcurrentQueue<IResponse>();
+        page.Response += (_, response) =>
+        {
+            if (new Uri(response.Url).AbsolutePath == Routes.Query)
+            {
+                answers.Enqueue(response);
+            }
+        };
+
+        // The page again, as on any later visit. The regions are asked for with the sign-in, as a
+        // URL, and the browser holds the answer it was given the first time.
+        await page.ReloadAsync();
+        await Loaded(page);
+
+        // The browser made the request, and sent with it the tag of the answer it holds. Nothing
+        // in the app did that: a query that is a URL is an ordinary cacheable GET.
+        var answer = answers.Single();
+        var sent = await answer.Request.AllHeadersAsync();
+        await Assert.That(sent.ContainsKey("if-none-match")).IsTrue();
+
+        // What the server says to that tag, asked directly with this sign-in's cookie: a status and
+        // no rows. The browser shows the page the rows it kept, and reports the exchange as a 200.
+        var asked = await page.Context.APIRequest.GetAsync(
+            answer.Url,
+            headers: new Dictionary<string, string>
+            {
+                ["If-None-Match"] = sent["if-none-match"]
+            });
+        await Assert.That(asked.Status).IsEqualTo(304);
+        await Assert.That((await asked.BodyAsync()).Length).IsEqualTo(0);
+        await Assertions.Expect(page.Locator("[data-testid='board-region'] option")).ToHaveCountAsync(5);
+    }
+    // end-snippet
+
+    [Test]
+    public async Task ASupervisorNarrowsTheBoardToARegion()
+    {
+        var page = await SignedIn("marcus");
+
+        await page.Locator("[data-testid='board-region']").SelectOptionAsync(new SelectOptionValue {Label = "North"});
+
+        await Assertions.Expect(page.Locator("[data-testid='board-count']")).ToHaveTextAsync("5 open");
+        await Assertions.Expect(page.Locator("[data-testid='workboard'] .row")).ToHaveCountAsync(5);
+    }
+
     // What the page asks of the API from here on, as the network sees it.
     static ConcurrentQueue<string> Requests(IPage page)
     {

@@ -9,6 +9,7 @@
     <ProjectReference Include="..\Brindle.Model\Brindle.Model.csproj" />
     <ProjectReference Include="..\Brindle.Database\Brindle.Database.csproj" />
     <ProjectReference Include="..\..\src\Scry.Server\Scry.Server.csproj" />
+    <ProjectReference Include="..\..\src\Scry.Server.Delta\Scry.Server.Delta.csproj" />
     <!-- The policies are internal, and the tests exercise each one on its own. -->
     <InternalsVisibleTo Include="Brindle.Tests" />
   </ItemGroup>

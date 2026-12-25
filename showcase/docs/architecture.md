@@ -69,7 +69,7 @@ public static IQueryable<WorkboardRow> Board(this ScryQuery query, BoardFilter f
             _.DueAt,
             _.ClaimedAmount));
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L125-L143' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoard' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L136-L154' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoard' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A page calls the method and adds nothing to the question. [Queries](queries.md) follows each page's from the screen to the server.
@@ -127,12 +127,16 @@ public static void Configure(ScryOptions options)
     // that leaves room, and stops one request from asking for a table.
     options.MaxPageSize = 200;
 
+    // A query asked again while nothing has been written is answered 304, with no rows: the
+    // database's own change marker says whether anything has, in one cheap read.
+    options.UseDeltaFreshness<ClaimsContext>();
+
     // What a cached answer belongs to: the caller. Most of what this server answers depends on who
     // asked, and an answer cached for one person must never be handed to the next to sign in.
     options.CacheScope = _ => _.User.Identity?.Name;
 }
 ```
-<sup><a href='/showcase/Brindle.Server/BrindleScry.cs#L7-L55' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleScryOptions' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/BrindleScry.cs#L7-L59' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleScryOptions' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A host's own startup is then only what is its own. This is the whole of the API's:

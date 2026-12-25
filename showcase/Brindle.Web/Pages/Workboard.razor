@@ -43,6 +43,16 @@
                 <option value="@loss" selected="@(Board.Filter.Loss == loss)">@Format.Loss(loss)</option>
             }
         </select>
+        @if (regions.Count > 1)
+        {
+            <select class="select" aria-label="Region" @onchange="RegionChosen" data-testid="board-region">
+                <option value="" selected="@(Board.Filter.Region is null)">Any region</option>
+                @foreach (var region in regions)
+                {
+                    <option value="@region.Id" selected="@(Board.Filter.Region == region.Id)">@region.Name</option>
+                }
+            </select>
+        }
         @if (Staff)
         {
             <label class="check">

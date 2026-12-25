@@ -212,12 +212,12 @@ else
                                     <div class="feed-text">
                                         <strong>@catastrophe.Name</strong>
                                         <span class="sub muted">
-                                            <span class="mono">@catastrophe.Code</span> · @catastrophe.Region · declared @Format.Date(catastrophe.DeclaredOn)
+                                            <span class="mono">@catastrophe.Code</span> · @Named(catastrophe.Region) · declared @Format.Date(catastrophe.DeclaredOn)
                                         </span>
                                     </div>
                                     @if (exposed > 0)
                                     {
-                                        <span class="tag" title="Open @Format.Loss(catastrophe.Loss).ToLowerInvariant() claims in @catastrophe.Region">@Claims(exposed)</span>
+                                        <span class="tag" title="Open @Format.Loss(catastrophe.Loss).ToLowerInvariant() claims in @Named(catastrophe.Region)">@Claims(exposed)</span>
                                     }
                                     else
                                     {

@@ -122,6 +122,13 @@ public static class Features
         "before they are combined, so the list holds nothing a query of either side would not.",
         "querying.md");
 
+    public static Feature Caching { get; } = new(
+        "caching",
+        "304 Not Modified",
+        "A query sent alone travels as a URL, so the browser keeps the answer and sends its tag the next time. " +
+        "While nothing has been written the server answers with a status and no rows.",
+        "caching.md");
+
     public static IReadOnlyList<Feature> All { get; } =
     [
         TypedQueries,
@@ -139,6 +146,7 @@ public static class Features
         Grouping,
         SetOperations,
         Views,
-        PocoSources
+        PocoSources,
+        Caching
     ];
 }

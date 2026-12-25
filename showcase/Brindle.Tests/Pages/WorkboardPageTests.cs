@@ -116,6 +116,39 @@ public class WorkboardPageTests
         await Assert.That(promises).IsEquivalentTo(expected);
     }
 
+    [Test]
+    [Arguments("marcus", true)]
+    [Arguments("felix", true)]
+    [Arguments("priya", false)]
+    [Arguments("harriet", false)]
+    public async Task ARegionCanBeChosenByThoseWhoReadMoreThanOne(string login, bool offered)
+    {
+        await using var context = await PageHost.SignedIn(login);
+
+        var page = await Open(context);
+
+        // Drawn from reference data that came with the sign-in: the page itself asked once, for its claims.
+        await Assert.That(page.FindAll("[data-testid='board-region']").Count).IsEqualTo(offered ? 1 : 0);
+        await Assert.That(context.Services.GetRequiredService<Traffic>().Requests).HasSingleItem();
+    }
+
+    [Test]
+    public async Task ChoosingARegionLeavesThatRegionsClaims()
+    {
+        await using var context = await PageHost.SignedIn("marcus");
+        var page = await Open(context);
+        var options = page.FindAll("[data-testid='board-region'] option");
+        var north = options.Single(_ => _.TextContent == "North").GetAttribute("value");
+
+        await page.Find("[data-testid='board-region']").ChangeAsync(new() {Value = north});
+        await page.WaitForStateAsync(
+            () => page.Find("[data-testid='board-count']").TextContent == "5 open",
+            TimeSpan.FromSeconds(20));
+
+        // An adjuster in the North is answered with these five by her policy. A supervisor asks for them.
+        await Assert.That(options.Select(_ => _.TextContent)).IsEquivalentTo(["Any region", "Midlands", "North", "South", "West"], CollectionOrdering.Matching);
+    }
+
     // begin-snippet: brindleArchiveOffered
     [Test]
     [Arguments("marcus", true)]
@@ -240,7 +273,8 @@ public class WorkboardPageTests
             "row-policies",
             "masks",
             "query-filters",
-            "capabilities"
+            "capabilities",
+            "caching"
         ];
 
         await Assert.That(features).IsEquivalentTo(expected);

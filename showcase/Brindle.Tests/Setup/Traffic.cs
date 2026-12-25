@@ -8,6 +8,19 @@ public sealed class Traffic(HttpMessageHandler inner) :
     DelegatingHandler(inner)
 {
     readonly List<Sent> requests = [];
+    readonly List<int> statuses = [];
+
+    /// <summary>The status each request was answered with, in the order the answers came.</summary>
+    public IReadOnlyList<int> Statuses
+    {
+        get
+        {
+            lock (requests)
+            {
+                return [.. statuses];
+            }
+        }
+    }
 
     public IReadOnlyList<Sent> Requests
     {
@@ -32,6 +45,7 @@ public sealed class Traffic(HttpMessageHandler inner) :
         lock (requests)
         {
             requests.Clear();
+            statuses.Clear();
         }
     }
 
@@ -55,7 +69,13 @@ public sealed class Traffic(HttpMessageHandler inner) :
         }
 
         Before?.Invoke(request);
-        return await base.SendAsync(request, cancel);
+        var response = await base.SendAsync(request, cancel);
+        lock (requests)
+        {
+            statuses.Add((int)response.StatusCode);
+        }
+
+        return response;
     }
 }
 

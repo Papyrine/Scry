@@ -362,7 +362,7 @@ The same holds for an ordering and for a sum, and `MaskTests` asks for each. The
 | The whole dashboard, as a repair firm or a customer | Their own few rows counted, no line of the workload view, and nought for the sum of a reserve they are not shown. See [who it is for](queries.md#who-it-is-for) |
 | A query that is allowed and fails in the database | 500, with nothing of the database in it |
 
-Cached answers are scoped to the caller, `CacheScope`, so an answer for one person is never handed to the next to sign in.
+Cached answers are scoped to the caller, `CacheScope`, so an answer for one person is never handed to the next to sign in. The tag on an answer is made from who asked, so the next person to sign in on the same browser is confirmed nothing either: see [whose answer it is](queries.md#whose-answer-it-is).
 
 ### A failure
 

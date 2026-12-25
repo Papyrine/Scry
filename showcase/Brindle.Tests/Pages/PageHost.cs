@@ -24,6 +24,7 @@ static class PageHost
         services.AddSingleton(desk.Scry);
         services.AddSingleton(desk.Traffic);
         services.AddSingleton<ScryQuery>();
+        services.AddSingleton<ReferenceData>();
         services.AddSingleton(new SessionClient(desk.Http));
         services.AddSingleton<SessionState>();
         services.AddSingleton<BoardState>();

@@ -61,10 +61,24 @@ public sealed class BrindleApp :
         };
 
     /// <summary>Signs in as that login, and hands back everything a front end would then hold.</summary>
-    public async Task<Desk> As(string login)
+    /// <param name="cache">
+    /// Answers to keep, for a caller who behaves as a browser does: sends the tag of an answer it
+    /// holds, and is told where nothing changed. Without one every query is answered in full.
+    /// </param>
+    public async Task<Desk> As(string login, AnswerCache? cache = null)
     {
+        // The recorder is below the cache, so it lists what went to the server and what came back.
         var traffic = new Traffic(new CookieJar(app.GetTestServer().CreateHandler()));
-        var http = new HttpClient(traffic)
+        HttpMessageHandler top = traffic;
+        if (cache is not null)
+        {
+            top = new AnswerCacheHandler(cache)
+            {
+                InnerHandler = traffic
+            };
+        }
+
+        var http = new HttpClient(top)
         {
             BaseAddress = new("http://localhost/")
         };

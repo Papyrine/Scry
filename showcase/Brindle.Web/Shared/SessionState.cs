@@ -6,7 +6,7 @@ namespace Brindle.Web.Shared;
 /// policy let through, values a mask showed, a cache. Starting again is the one way to be sure none of
 /// it outlives the sign-in it belonged to.
 /// </remarks>
-public sealed class SessionState(SessionClient client, ScryClient scry, NavigationManager navigation)
+public sealed class SessionState(SessionClient client, ScryClient scry, ReferenceData reference, NavigationManager navigation)
 {
     /// <summary>The caller, or null where nobody is signed in. Meaningless until <see cref="Loaded"/>.</summary>
     public Session? Current { get; private set; }
@@ -30,6 +30,13 @@ public sealed class SessionState(SessionClient client, ScryClient scry, Navigati
         if (Current is not null)
         {
             await scry.Ready;
+        }
+
+        // The lists the desk's pages draw on, asked for with the sign-in too. In a browser that has
+        // been here before, the answer is a 304: the request is made and no rows are sent.
+        if (Current is {IsStaff: true})
+        {
+            await reference.Regions();
         }
 
         Personas = await personas;

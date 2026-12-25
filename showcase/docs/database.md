@@ -258,6 +258,8 @@ A node that cannot alter a table cannot be made to by a bug in it.
 
 **Size.** LocalDB has the Express edition's limits, 10 GB for a database among them. None of the seeds comes near it.
 
+**What moves the log.** A cached answer is [confirmed](queries.md#once-changed) for as long as the database's log has not moved, so anything that writes when no row changed costs every client a full answer. Three things to check on a real server. Durability: leave `DELAYED_DURABILITY` disabled, its default, or a commit can return before the log shows it and a query straight after a write be told nothing changed. Query Store: on by default on Azure SQL, and it writes on its own schedule; either turn it off for this database or accept fewer confirmations. And the disclosure audit, when it arrives: it records every read as a write, so its record goes in a second database.
+
 **The tests stay on LocalDB.** Scenarios 1 and 2 build their databases from a template on a LocalDB instance of their own, whatever the deployed application runs on. That is what makes a test's database cost milliseconds.
 
 

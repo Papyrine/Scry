@@ -48,6 +48,10 @@ static class BrindleScry
         // that leaves room, and stops one request from asking for a table.
         options.MaxPageSize = 200;
 
+        // A query asked again while nothing has been written is answered 304, with no rows: the
+        // database's own change marker says whether anything has, in one cheap read.
+        options.UseDeltaFreshness<ClaimsContext>();
+
         // What a cached answer belongs to: the caller. Most of what this server answers depends on who
         // asked, and an answer cached for one person must never be handed to the next to sign in.
         options.CacheScope = _ => _.User.Identity?.Name;

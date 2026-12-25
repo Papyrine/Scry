@@ -13,7 +13,8 @@ public partial class Workboard :
         Features.RowPolicies,
         Features.Masks,
         Features.QueryFilters,
-        Features.Capabilities
+        Features.Capabilities,
+        Features.Caching
     ];
 
     static readonly Stage[] stages = [Stage.Open, Stage.Closed, Stage.All];
@@ -52,6 +53,9 @@ public partial class Workboard :
     public required BoardState Board { get; set; }
 
     [Inject]
+    public required ReferenceData Reference { get; set; }
+
+    [Inject]
     public required TimeProvider Clock { get; set; }
 
     /// <summary>How many claims the board asks for at a time.</summary>
@@ -59,6 +63,7 @@ public partial class Workboard :
     public int PageSize { get; set; } = WorkboardQueries.PageSize;
 
     Listing? listing;
+    IReadOnlyList<RegionRow> regions = [];
     string? error;
     DateTimeOffset now;
     int asked;
@@ -113,12 +118,19 @@ public partial class Workboard :
             ? "Nothing open. Every claim you can see is closed."
             : "No claim matches.";
 
-    protected override Task OnInitializedAsync()
+    protected override async Task OnInitializedAsync()
     {
         now = Clock.GetUtcNow();
 
+        // Reference data, which came with the sign-in: nothing is asked here. Only someone who
+        // reads more than one region has a use for choosing one.
+        if (Session.Current is {IsStaff: true, Role: not "Adjuster"})
+        {
+            regions = await Reference.Regions();
+        }
+
         // As it was left: coming back from a claim finds the board where it was.
-        return Show(Board.Filter);
+        await Show(Board.Filter);
     }
 
     // begin-snippet: brindleWorkboardPage
@@ -222,6 +234,9 @@ public partial class Workboard :
 
     Task LossChosen(ChangeEventArgs change) =>
         Show(Board.Filter with {Loss = Enum.TryParse<LossType>(change.Value?.ToString(), out var loss) ? loss : null});
+
+    Task RegionChosen(ChangeEventArgs change) =>
+        Show(Board.Filter with {Region = int.TryParse(change.Value?.ToString(), CultureInfo.InvariantCulture, out var region) ? region : null});
 
     Task LateToggled(ChangeEventArgs change) =>
         Show(Board.Filter with {DueBefore = change.Value is true ? now : null});

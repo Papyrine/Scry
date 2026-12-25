@@ -44,16 +44,26 @@ static readonly SqlInstance<ClaimsContext> instance = new(
         // several were first run at the same moment, which a suite does all the time: statements
         // of a few milliseconds ran into their thirty second timeout. A clone is the template's
         // files, so this is done once and is true of every database built from it.
+        //
+        // Before it, statistics on every column that has none. SQL Server otherwise makes them
+        // the first time a query filters on a column, and making them is a write: the log moves,
+        // and with it the tag every cached answer was given, once for each column, in each
+        // clone. A production database does this too, in its first minutes and never again.
+        await context.Database.ExecuteSqlRawAsync("exec sp_createstats @fullscan = 'fullscan'");
         await context.Database.ExecuteSqlRawAsync("exec sp_updatestats");
     },
     storage: Storage.FromSuffix<ClaimsContext>(typeof(TestDatabase).Assembly.GetName().Name!.Replace(".", "", StringComparison.Ordinal)),
     timestamp: Built(),
     sqlOptionsBuilder: _ => _.MigrationsAssembly(typeof(Seed).Assembly.GetName().Name));
 
-public static Task<SqlDatabase<ClaimsContext>> Build(string name) =>
-    instance.Build(name);
+public static async Task<SqlDatabase<ClaimsContext>> Build(string name)
+{
+    var database = await instance.Build(name);
+    await Settle(database);
+    return database;
+}
 ```
-<sup><a href='/showcase/Brindle.Tests/Setup/TestDatabase.cs#L15-L41' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTestDatabase' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Setup/TestDatabase.cs#L15-L51' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTestDatabase' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Four things about that are deliberate:
@@ -61,6 +71,8 @@ Four things about that are deliberate:
 - **The template is built by `Migrate.Run`**, not by `EnsureCreated`. A model change with no migration then fails here, and so does a migration that does not apply.
 - **The seed's clock is `Seed.ReferenceTime`**, a fixed moment. A promise that was nine days away when the seed was written is nine days away in every snapshot.
 - **Its statistics are brought up to date last**, with `sp_updatestats`. EfLocalDb builds a template in which SQL Server never updates statistics of its own accord. This one is seeded after its tables are made, so its statistics would describe empty tables, and every copy would inherit them. With those, SQL Server recompiled a statement again and again wherever several were first run at the same moment. Queries that take milliseconds then ran into their thirty second timeout, a different few on each run. One statement at the end of the template makes the statistics true in every copy.
+- **Every column has statistics before that**, from `sp_createstats`. SQL Server otherwise makes a column's the first time a query filters on it, and making them is a write. The server tells a client its copy of an answer is [still current](queries.md#once-changed) by where the database's log ends, so in a database minutes old the first queries would each move it, and a tag issued a moment earlier would match nothing.
+- **Each copy commits durably and has Query Store off** (`Settle`). EfLocalDb's databases use delayed durability, under which a query straight after a write can find the log where it was, and Query Store writes when nothing else has.
 - **The template is rebuilt when any of four assemblies changes**: the model, the migrations and seed, the server, and the test project, which holds the steps above. EfLocalDb's default watches the context's assembly alone, which holds neither the migrations nor the seed.
 
 The instance is named for the context and the test project, `ClaimsContext_BrindleTests`, so the two test projects never rebuild a template under one another.
