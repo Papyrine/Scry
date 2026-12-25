@@ -224,6 +224,28 @@ test("a projection returning an attachment beside its key carries the handle whe
   assert.equal(seen[1]!.body, exchange("An attachment").requestBody);
 });
 
+test("a row read in a batch carries a handle that opens in a request of its own", async () => {
+  const { scry, seen } = client((_, index) => {
+    if (index === 0) {
+      const response = { version: 2, kind: "List", payload: [{ key: 1 }] };
+      return new Response(JSON.stringify({ version: 1, results: [{ response }] }), { headers: { "Content-Type": "application/json" } });
+    }
+
+    return answer("An attachment");
+  });
+
+  const batch = createBatch(scry);
+  const rows = batch.add(_ => _.contract.select(_ => ({ key: _.id, file: _.document })).toList());
+  await batch.send();
+  const [row] = await rows;
+  const content = await row!.file.open();
+
+  assert.equal(seen[0]!.url, `${endpoint}/batch`);
+  assert.equal(seen[1]!.url, `${endpoint}/attachment`);
+  assert.equal(seen[1]!.body, exchange("An attachment").requestBody);
+  assert.deepEqual(await content?.bytes(), new Uint8Array([0x11, 0x22, 0x33]));
+});
+
 test("an attachment one navigation away is fetched by that row's key, and a row it did not reach carries none", async () => {
   const { scry, seen } = client<sample.Sources>(() => new Response(
     JSON.stringify({ version: 2, kind: "List", payload: [{ name: "Ann", department: { id: 4 } }, { name: "Bo", department: null }] }),
