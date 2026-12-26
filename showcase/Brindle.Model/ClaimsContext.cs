@@ -74,6 +74,21 @@ public sealed class ClaimsContext(DbContextOptions<ClaimsContext> options) :
         // History, newest first.
         claim.HasIndex(_ => new {_.LodgedAt, _.Id}).IsDescending();
 
+        // The dashboard's counts and sums over the open claims, for one region or for all of them,
+        // answered from the index alone: a third of the claims are open, and a claim's whole row is
+        // several times what a figure reads of it.
+        claim
+            .HasIndex(_ => new {_.Status, _.RegionId})
+            .IncludeProperties(_ => new {_.Archived, _.LossType, _.DueAt, _.AdjusterId, _.Reserve, _.ClaimedAmount});
+
+        // What a note, a payment or a document reads of its claim to know whether its caller may
+        // see it: whether the claim is archived, and its region. The key again, with those two
+        // beside it, so that a join from every payment reads a tenth of the pages.
+        claim
+            .HasIndex(_ => _.Id)
+            .IsUnique()
+            .IncludeProperties(_ => new {_.Archived, _.RegionId});
+
         claim.HasOne(_ => _.Policy).WithMany(_ => _.Claims).HasForeignKey(_ => _.PolicyId);
         claim.HasOne(_ => _.Adjuster).WithMany().HasForeignKey(_ => _.AdjusterId).OnDelete(DeleteBehavior.Restrict);
         claim.HasOne(_ => _.Region).WithMany().HasForeignKey(_ => _.RegionId).OnDelete(DeleteBehavior.Restrict);
@@ -93,6 +108,12 @@ public sealed class ClaimsContext(DbContextOptions<ClaimsContext> options) :
 
         var note = builder.Entity<ClaimNote>();
         note.HasIndex(_ => new {_.ClaimId, _.WrittenAt});
+
+        // The newest notes of every claim, which is the dashboard's feed: read from its newest end
+        // until enough are found, in place of sorting every note there is.
+        note
+            .HasIndex(_ => _.WrittenAt)
+            .IncludeProperties(_ => new {_.ClaimId, _.Privileged});
         note.HasOne(_ => _.Claim).WithMany(_ => _.Notes).HasForeignKey(_ => _.ClaimId);
         note.HasOne(_ => _.Author).WithMany().HasForeignKey(_ => _.AuthorId).OnDelete(DeleteBehavior.Restrict);
 
@@ -101,7 +122,15 @@ public sealed class ClaimsContext(DbContextOptions<ClaimsContext> options) :
         document.HasOne(_ => _.Claim).WithMany(_ => _.Documents).HasForeignKey(_ => _.ClaimId);
 
         var payment = builder.Entity<Payment>();
-        payment.HasIndex(_ => new {_.ClaimId, _.ProposedAt});
+        // A claim's payments in order, with what the dashboard adds up beside them.
+        payment
+            .HasIndex(_ => new {_.ClaimId, _.ProposedAt})
+            .IncludeProperties(_ => new {_.Status, _.Amount});
+
+        // The newest payments of every claim, for the same feed.
+        payment
+            .HasIndex(_ => _.ProposedAt)
+            .IncludeProperties(_ => _.ClaimId);
         payment.HasIndex(_ => _.Status);
         payment.HasOne(_ => _.Claim).WithMany(_ => _.Payments).HasForeignKey(_ => _.ClaimId);
         payment.HasOne(_ => _.ApprovedBy).WithMany().HasForeignKey(_ => _.ApprovedById).OnDelete(DeleteBehavior.Restrict);

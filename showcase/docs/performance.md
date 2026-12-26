@@ -162,11 +162,16 @@ public sealed class Statements :
 | Index | What reads it |
 |---|---|
 | `Claims (DueAt, Id)` | The workboard for staff who read every region: its order and its cursor |
-| `Claims (RegionId, Status, DueAt, Id)` | An adjuster's workboard, and the workload view's counts |
+| `Claims (RegionId, Status, DueAt, Id)` | An adjuster's workboard |
+| `Claims (Status, RegionId)` with what the figures add up | The dashboard's counts and sums over the open claims, and the workload view |
+| `Claims (Id)` with `Archived` and `RegionId` | A note, a payment or a document asking whether its claim is one its caller may read |
 | `Claims (AdjusterId, Status)` | An adjuster's own list |
 | `Claims (LodgedAt, Id)` descending | History, newest first |
 | `ClaimNotes`, `ClaimDocuments`, `Payments (ClaimId, …)` | Each part of a claim's file, in the order it is listed |
+| `ClaimNotes (WrittenAt)`, `Payments (ProposedAt)` | The dashboard's feed of the newest of each, over every claim |
 | `RepairJobs (SupplierId, Status)` | A repair firm's row policy, which is a test for a job of theirs on the claim |
+
+**An index can hold what a figure reads, so that the figure never opens a claim.** The last four were added for the dashboard, after its first timing showed where its time went. Two of them carry columns beside their key: a count of the open claims by type of loss reads the status, the region and the type of loss, and a claim's whole row is several times that. The second `Claims` index is the table's own key again with two columns beside it, which looks like a mistake and is not: every query of a note or a payment joins to its claim for the archive filter and the row policy, and that join now reads a tenth of the pages.
 
 **A paged order is never null and never masked.** The server will not resume from a cursor over a member that can be either, and falls back to counting rows off from the top. `Claim.DueAt` is required for that reason ([Database](database.md#a-change-that-needs-the-rows-filled-in)).
 
@@ -538,11 +543,11 @@ Taken on 26 December 2026 with nothing else running, on Windows 11 with an AMD R
 What they say:
 
 - **A cursor does not care how far down it is.** Four hundred pages down costs under a millisecond more than one page down, and the page is a ninth of what its top costs, because the top also counts the whole board for the scrollbar.
-- **Skipping is slow from its first page.** One page down it already costs seven times the cursor's page, so the cost is not the rows skipped. It has not been looked into.
+- **Skipping is slow from its first page.** One page down it already costs seven times the cursor's page, so the cost is not the rows skipped: its statement reads some two hundred thousand pages at any depth, where the cursor's reads six hundred. Nothing in Brindle skips, so it has been left as the comparison it is.
 - **One request for a claim's file is three fifths of the time of five,** in a process with no network. Over a real connection each request saved is also a round trip saved.
 - **A `304` is three hundred times cheaper than the answer it stands for,** and the server's whole cost for it is reading the database's change marker.
 - **A mask costs nothing that can be measured.** It is a `CASE` in a statement that was going to run anyway.
-- **The dashboard is the slow page.** Ten queries over every claim the caller may read, with nothing between a visit and the database. It is the first thing to look at.
+- **The dashboard is the slow page.** Ten queries over every claim the caller may read, with nothing between a visit and the database. It was the first thing looked at, and the last four indexes [above](#in-the-database) are what came of it: this table was taken before them and is to be taken again.
 
 These are one machine's figures and a developer's machine at that. Read them for their size and for how they compare with one another.
 

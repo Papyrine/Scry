@@ -17,7 +17,7 @@ partial class ClaimsContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226003500_CoverAvailabilitySettled";
+    public override string LastMigrationId => "20261226103512_IndexesForTheDashboard";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -97,6 +97,11 @@ partial class ClaimsContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                var index = b.HasIndex("Id")
+                    .IsUnique();
+
+                SqlServerIndexBuilderExtensions.IncludeProperties(index, new[] { "Archived", "RegionId" });
+
                 b.HasIndex("Number")
                     .IsUnique();
 
@@ -108,6 +113,10 @@ partial class ClaimsContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("LodgedAt", "Id")
                     .IsDescending();
+
+                var index0 = b.HasIndex("Status", "RegionId");
+
+                SqlServerIndexBuilderExtensions.IncludeProperties(index0, new[] { "Archived", "LossType", "DueAt", "AdjusterId", "Reserve", "ClaimedAmount" });
 
                 b.HasIndex("RegionId", "Status", "DueAt", "Id");
 
@@ -185,6 +194,10 @@ partial class ClaimsContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.HasIndex("AuthorId");
+
+                var index = b.HasIndex("WrittenAt");
+
+                SqlServerIndexBuilderExtensions.IncludeProperties(index, new[] { "ClaimId", "Privileged" });
 
                 b.HasIndex("ClaimId", "WrittenAt");
 
@@ -357,9 +370,15 @@ partial class ClaimsContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("ApprovedById");
 
+                var index = b.HasIndex("ProposedAt");
+
+                SqlServerIndexBuilderExtensions.IncludeProperties(index, new[] { "ClaimId" });
+
                 b.HasIndex("Status");
 
-                b.HasIndex("ClaimId", "ProposedAt");
+                var index0 = b.HasIndex("ClaimId", "ProposedAt");
+
+                SqlServerIndexBuilderExtensions.IncludeProperties(index0, new[] { "Status", "Amount" });
 
                 b.ToTable("Payments");
             });
