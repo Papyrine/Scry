@@ -123,8 +123,9 @@ public class RecordChannel
 /// </summary>
 /// <remarks>
 /// The class was <c>ReassignClaims</c> and the command still is. A command's name is what a client
-/// sends and what a stored outcome is kept under, and nothing bridges a change to it, so the class
-/// was renamed and the name was not.
+/// sends and what a stored outcome is kept under, so the class was renamed and the name was not,
+/// which costs no client anything. Renaming the command too is a <c>[PreviousNames]</c> on the class
+/// and a new release of the contract.
 /// </remarks>
 // begin-snippet: brindleRenamedCommand
 [Command(Name = "ReassignClaims", Result = typeof(ClaimsReassigned))]

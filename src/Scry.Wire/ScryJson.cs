@@ -9,6 +9,12 @@ public static class ScryJson
     /// <summary>The shared serializer options. Stable across versions — changing these is a wire break.</summary>
     public static JsonSerializerOptions Options { get; } = Create();
 
+    // What a payload is read into is the consumer's: a generated query model, an anonymous projection,
+    // a DTO, a command's result. This assembly cannot name those, so it cannot keep their members for
+    // a trimmer either; that is the application's to do, and docs/clients.md says how.
+    const string payloadIsTheConsumers = "A payload's type is the consumer's own. An application that trims its own assemblies keeps the types it reads rows into; the wire's types come from the generated context.";
+
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = payloadIsTheConsumers)]
     static JsonSerializerOptions Create()
     {
         var options = new JsonSerializerOptions
@@ -142,6 +148,7 @@ public static class ScryJson
     /// previous one it was generated with. An unresolvable name throws
     /// <see cref="ScryStaleClientException"/> rather than a bare <see cref="JsonException"/>.
     /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = payloadIsTheConsumers)]
     public static T? DeserializePayload<T>(QueryResponse response)
     {
         // Non-null marks "inside a payload" even when the response carried no aliases, so an unknown
@@ -174,6 +181,7 @@ public static class ScryJson
     /// <see cref="DeserializePayload{T}"/>: a stream carries its enum aliases once, on the opening
     /// marker, so they are passed per row instead of read off a response.
     /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = payloadIsTheConsumers)]
     public static T? DeserializeRow<T>(JsonElement row, IReadOnlyList<EnumAlias>? aliases, IReadOnlyList<byte[]>? parts = null)
     {
         EnumAliasScope.Current = aliases ?? [];
@@ -196,6 +204,7 @@ public static class ScryJson
     /// holding the line's bytes has no reason to build a document out of them first, only for the row
     /// to be written back out and re-read.
     /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = payloadIsTheConsumers)]
     public static T? DeserializeRow<T>([Syntax(Syntax.Json)] ReadOnlySpan<byte> row, IReadOnlyList<EnumAlias>? aliases, IReadOnlyList<byte[]>? parts = null)
     {
         EnumAliasScope.Current = aliases ?? [];

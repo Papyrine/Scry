@@ -9,6 +9,9 @@ sealed class CommandMeta(string name, Type clrType)
 
     public Type ClrType { get; } = clrType;
 
+    /// <summary>The names the command used to have, which a deployed client may still send it under.</summary>
+    public List<string> PreviousNames { get; } = [];
+
     /// <summary>The source a targeted command acts on, or null for an untargeted one.</summary>
     public ScrySource? Target { get; init; }
 

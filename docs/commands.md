@@ -63,7 +63,7 @@ public class EmployeeCreated
 - `[Command(typeof(Employee))]` targets a row: the command acts on one `Employee`, and carries its key in a property named after the key member (`Id`) or as `{Target}{Key}` (`EmployeeId`). The command's policy decides row by row against the target, and the server reports the target as changed when the command completes.
 - `[Command]` alone is untargeted: `CreateEmployee` acts on no existing row.
 - `Result` names the class the command returns. The client reads it as that type.
-- `Name` sets the command's name on the wire, the same way `[Queryable(Name = ...)]` renames a source. Unlike a source, a command has no window for a rename: clients generated before it are refused. See [Renaming](annotations.md#renaming).
+- `Name` sets the command's name on the wire, the same way `[Queryable(Name = ...)]` renames a source. A renamed command keeps answering to its old name where its class lists it in `[PreviousNames]`, as a renamed source does. See [Renaming](annotations.md#renaming).
 - `IgnoreQueryFilters = true` finds a targeted command's row past the model's query filters, for a restore whose row a soft-delete filter hides. Only the filters the host lets queries lift are lifted. See [Restoring a row](query-filters.md#restoring-a-row).
 - `[CommandIgnore]` excludes a property from the payload, so the server can fill it.
 - A payload property can be a scalar, an enum declared in the model, one of the [BCL enums](annotations.md#scalars) every client has, `byte[]`, a nullable of any of these, or a list of any of these. DataAnnotations on a property are checked before anything runs.

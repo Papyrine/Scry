@@ -170,6 +170,91 @@ public class PreviousNamesTests
         await Assert.That(exception.Message).Contains("'Surname' is not allow-listed");
     }
 
+    // A command renamed in the model is still taken under the name a deployed client sends: the same
+    // class, policy and handler, since the old name is another way to say the new one.
+    [Test]
+    public async Task ARenamedCommandIsStillTakenUnderItsPreviousName()
+    {
+        await using var host = await CommandHost.Start("PreviousCommandName");
+        int early;
+        await using (var reading = host.Database.NewDbContext())
+        {
+            early = reading.Shifts.Where(_ => _.Name == "Early").Select(_ => _.Id).Single();
+        }
+
+        var receipts = await host.Send("ShutShift", new
+        {
+            id = early
+        });
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(receipts[^1].Status).IsEqualTo(CommandStatus.Completed);
+            await Assert.That(host.Script.Seen.Select(_ => _.Command)).Contains("CloseShift");
+        }
+    }
+
+    // What a caller may do is asked by name too, and the answer cannot tell an old client from a new
+    // one: a renamed command is listed under each name it answers to, decided once.
+    [Test]
+    public async Task ARenamedCommandIsListedUnderEveryNameItAnswersTo()
+    {
+        await using var host = await CommandHost.Start("PreviousCommandNameListed");
+        await using var scope = host.Services.CreateAsyncScope();
+        await using var context = host.Database.NewDbContext();
+
+        var capabilities = host.Processor.Capabilities(context, scope.ServiceProvider, new HeaderDictionary());
+        var names = capabilities.Commands.Concat((capabilities.Refused ?? []).Select(_ => _.Command)).ToList();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(names).Contains("CloseShift");
+            await Assert.That(names).Contains("ShutShift");
+            await Assert.That(capabilities.Commands.Contains("CloseShift")).IsEqualTo(capabilities.Commands.Contains("ShutShift"));
+        }
+    }
+
+    // A capability is renamed the same way, and a targeted one's two row members keep their old names
+    // as aliases of the members themselves. Nothing of it is described: the surface a client is
+    // generated from has the current names alone.
+    [Test]
+    public async Task ARenamedCapabilityStillAnswersToItsPreviousName()
+    {
+        var (assembly, _) = CompiledModel.Compile(
+            """
+            public sealed class Context : DbContext;
+
+            [Queryable]
+            public class Board
+            {
+                public int Id { get; set; }
+            }
+
+            [Capability(typeof(Board), Policy = typeof(Anyone))]
+            [PreviousNames("Stick")]
+            public class Pin;
+
+            public sealed class Anyone : ICapabilityPolicy<Pin>
+            {
+                public string? Refuse(ScryPolicyContext context) => null;
+            }
+            """);
+
+        var schema = Schema.Build(new(assembly.GetType("Context")!));
+        var resolved = schema.TryGetCapability("Stick", out var capability);
+        var board = schema.Types.Single(_ => _.ClrType.Name == "Board");
+        var described = ScryJson.Serialize(schema.Describe(new(assembly.GetType("Context")!)));
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(resolved).IsTrue();
+            await Assert.That(capability?.Name).IsEqualTo("Pin");
+            await Assert.That(board.TryGetMember("CanStick", out var can) && can.Name == "CanPin").IsTrue();
+            await Assert.That(board.TryGetMember("WhyNotStick", out var why) && why.Name == "WhyNotPin").IsTrue();
+            await Assert.That(described).DoesNotContain("Stick");
+        }
+    }
+
     // A source's previous names are its own. A derived type opted in under it has a wire name of its
     // own and claims none of them — read inheritably, it would claim each one the base does, and the
     // server would refuse the model as naming one previous name twice — so the old name still resolves

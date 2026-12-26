@@ -22,4 +22,7 @@ sealed class CapabilityMeta(string name, Type clrType, Type policy)
 
     /// <summary>The deprecation the class declares with <c>[Obsolete]</c>, in introspection's form.</summary>
     public string? Obsolete { get; init; }
+
+    /// <summary>The names the capability used to have, which a deployed client may still ask about it by.</summary>
+    public List<string> PreviousNames { get; } = [];
 }

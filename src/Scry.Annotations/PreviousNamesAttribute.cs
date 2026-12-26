@@ -1,8 +1,8 @@
 namespace Scry;
 
 /// <summary>
-/// Names this source, member, or enum value used to be exposed under, which the server keeps
-/// accepting from clients that have not been regenerated yet. Purely a server-side compatibility
+/// Names this source, member, enum value, command or capability used to be exposed under, which
+/// the server keeps accepting from clients that have not been regenerated yet. Purely a server-side compatibility
 /// affordance: generated clients only ever use the current name, and previous names are excluded
 /// from the schema stamp, so a rename still registers as drift.
 /// <para>
@@ -17,10 +17,16 @@ namespace Scry;
 /// know back to the one it was generated with.
 /// </para>
 /// <para>
+/// On a <c>[Command]</c> or <c>[Capability]</c> class, a command sent under a previous name is the
+/// command, the document saying what a caller may do lists it under each name, and a targeted one's
+/// <c>Can</c> and <c>WhyNot</c> members answer to their old names on its target. What a bus calls the
+/// message is the bus's own, and is not bridged here.
+/// </para>
+/// <para>
 /// Entries are meant to be pruned once deployed clients have refreshed — keeping them indefinitely
 /// accumulates exactly the compatibility debt the stamp is designed to avoid. Once pruned, never reuse
 /// a retired name for something else: unknown names fail loudly, but a reused one silently resolves an
-/// old client to the wrong source, member, or enum value.
+/// old client to the wrong source, member, enum value, command or capability.
 /// </para>
 /// </summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Property | AttributeTargets.Field)]

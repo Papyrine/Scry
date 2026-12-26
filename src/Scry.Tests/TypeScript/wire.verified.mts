@@ -342,6 +342,7 @@ export const ScryErrorCode = [
   "Refused",
   "InvalidPayload",
   "ReadOnly",
+  "InvalidCursor",
 ] as const;
 export type ScryErrorCode = (typeof ScryErrorCode)[number];
 

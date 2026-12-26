@@ -696,15 +696,13 @@ sealed partial class Schema
             }
             else if (PreviousNamesOf(type).Count > 0)
             {
-                // A command and a capability do have a wire name, so the wording for any other type
-                // would send their author looking for an opt-in they already have.
-                if (type.HasAttribute<CommandAttribute>(inherit: false) ||
-                    type.HasAttribute<CapabilityAttribute>(inherit: false))
+                // A command and a capability do have a wire name. Theirs are registered once every
+                // current name is known, as a source's are.
+                if (!type.HasAttribute<CommandAttribute>(inherit: false) &&
+                    !type.HasAttribute<CapabilityAttribute>(inherit: false))
                 {
-                    throw new($"[PreviousNames] on '{type.Name}' has no effect: a command or capability is known by one name only. To rename the class and keep the name clients send, set Name in its attribute to the old name.");
+                    throw new($"[PreviousNames] on '{type.Name}', which has no wire name: it is not an opted-in source, command or capability. Put it on a [Queryable]/[QueryableView]/[QueryablePoco] type, a [Command] or [Capability] class, an exposed member, or an enum value.");
                 }
-
-                throw new($"[PreviousNames] on '{type.Name}', which has no wire name: it is not an opted-in source. Put it on a [Queryable]/[QueryableView]/[QueryablePoco] type, an exposed member, or an enum value.");
             }
         }
 
@@ -811,6 +809,10 @@ sealed partial class Schema
 
         // Pass 2c': the capabilities, which add their members the same way and share the commands' names.
         BuildCapabilities(schema, options);
+
+        // Pass 2c'': the names commands and capabilities still answer to. After both, since the two
+        // share one set of names and a previous name must never shadow a current one of either.
+        RegisterActionPreviousNames(schema);
 
         // Pass 2d: the policy behind each masked member, which needs every type's members and keys.
         BuildMasks(schema, options);

@@ -145,7 +145,7 @@ Every package puts its public types in the `Scry` namespace, except the generate
 - `Scry.Wire` and `Scry.Client` target both `net10.0` and `net11.0`. `Scry.Client.SignalR` targets `net11.0`.
 - `Scry.Annotations` targets `net11.0`, so a model project that references it must target `net11.0` or later.
 - `Scry.Describe` is a .NET tool built for `net11.0`, and rolls forward to a later major runtime.
-- EF Core on the server. The client has no EF dependency, which keeps it small under trimmed Blazor WebAssembly and light in a desktop or console app.
+- EF Core on the server. The client has no EF dependency and is [trimmable](clients.md#trimming), which keeps it small under Blazor WebAssembly and light in a desktop or console app.
 - The [TypeScript client](typescript.md) (`scry-client`) runs on Node 22.18 or later, and in any browser a bundler targets.
 
 Editing these docs is covered in [CONTRIBUTING.md](../CONTRIBUTING.md).

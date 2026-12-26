@@ -31,7 +31,7 @@ sealed class ProjectionMembersConverter :
             writer.WritePropertyName("value");
             // Written through the serializer rather than by hand so the value keeps its $type
             // discriminator; the property's static type is what the polymorphism is declared on.
-            JsonSerializer.Serialize(writer, member.Value, options);
+            JsonSerializer.Serialize(writer, member.Value, (JsonTypeInfo<ProjectionValue>)options.GetTypeInfo(typeof(ProjectionValue)));
             writer.WriteEndObject();
         }
 
@@ -137,7 +137,7 @@ sealed class ProjectionMembersConverter :
                     throw new JsonException("A projection member carries its value twice.");
                 }
 
-                value = JsonSerializer.Deserialize<ProjectionValue>(ref reader, options);
+                value = JsonSerializer.Deserialize(ref reader, (JsonTypeInfo<ProjectionValue>)options.GetTypeInfo(typeof(ProjectionValue)));
                 continue;
             }
 

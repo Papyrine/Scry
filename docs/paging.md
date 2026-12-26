@@ -227,11 +227,13 @@ The key exists only on the server and never leaves it. A sealed token depends on
 
 ### Handling a rejected cursor
 
-An `Invalid paging cursor.` `400` is not always the client's fault. Besides a genuinely malformed token, a **valid** cursor also gets this response once the key that sealed it is gone: after a restart, or on a different instance, under the ephemeral default key. Treat it as *resume point lost*, and request the first page again instead of showing an error. The rows are all still there.
+Every refusal of a cursor is a `400` whose [`code`](wire-format.md#the-error-body) is `InvalidCursor`, which no other rejection carries. A client branches on it: `ScryRequestException.Code == ScryErrorCode.InvalidCursor` in C#, `error.code === "InvalidCursor"` in TypeScript, and the same code on a batch entry whose page was refused.
 
-If the same redeploy also changed the model, the rejection also carries the [stale-client marker](schema-versioning.md#when-the-break-arrives) and reaches the client as `ScryStaleClientException`. An app that already handles that exception shows its reload prompt instead, with no paging-specific work. The plain `400` is the case that needs a path to retry from the first page.
+It is not always the client's fault. Besides a genuinely malformed token (`Invalid paging cursor.`), a **valid** cursor also gets this response once the key that sealed it is gone: after a restart, or on a different instance, under the ephemeral default key. Treat the code as *resume point lost*, and request the first page again instead of showing an error. The rows are all still there.
 
-Two rejections *are* the client's own fault, and each has a message of its own:
+If the same redeploy also changed the model, the rejection carries the [stale-client code](schema-versioning.md#when-the-break-arrives) instead and reaches the client as `ScryStaleClientException`. An app that already handles that exception shows its reload prompt, with no paging-specific work. `InvalidCursor` is the case that needs a path to retry from the first page.
+
+Two rejections *are* the client's own fault. They carry the same code, and each has a message of its own:
 
 - `does not match the query's ordering` means the sort changed between pages, or a `SelectMany` or `OfType` was added or removed (see [Cursor invalidation](#cursor-invalidation)).
 - `Cursor paging requires a seek-safe query: …` means the query sent with the cursor is not [seek-safe](#the-seek-safe-rule), as when it has gained a `Skip`, or a `Where` after its ordering, since the cursor was issued.

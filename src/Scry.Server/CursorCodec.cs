@@ -206,5 +206,8 @@ static class CursorCodec
     }
 
     static ScryValidationException Reject() =>
-        new("Invalid paging cursor.");
+        new("Invalid paging cursor.")
+        {
+            InvalidCursor = true
+        };
 }

@@ -154,6 +154,7 @@ static class SensitiveModel
     public static Type Element(Type type) =>
         Unwrap(type);
 
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = Trimmed.Model)]
     static Model Describe(Type model) =>
         models.GetOrAdd(
             model,
@@ -183,6 +184,7 @@ static class SensitiveModel
 
     // A navigation is nullable and a collection stands for its element; neither changes which members
     // the next segment can name.
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = Trimmed.Enumerable)]
     static Type Unwrap(Type type)
     {
         var unwrapped = Nullable.GetUnderlyingType(type) ?? type;

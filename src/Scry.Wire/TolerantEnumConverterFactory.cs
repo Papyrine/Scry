@@ -16,6 +16,13 @@ sealed class TolerantEnumConverterFactory :
     public override bool CanConvert(Type typeToConvert) =>
         typeToConvert.IsEnum;
 
+    // Made by reflection because the enum is whatever the consumer's model declares. The dependency
+    // keeps the converter's constructor in a trimmed application, which is all the reflection reaches,
+    // and an enum needs no constructor of its own to be read.
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicConstructors, typeof(TolerantEnumConverter<>))]
+    [UnconditionalSuppressMessage("Trimming", "IL2055", Justification = "The converter is kept by the DynamicDependency above; its argument is an enum, which needs nothing kept.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2071", Justification = "The argument is an enum: the constructor the struct constraint asks for is one every value type has.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "The converter's constructors are kept by the DynamicDependency above.")]
     public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options) =>
         (JsonConverter)Activator.CreateInstance(
             typeof(TolerantEnumConverter<>).MakeGenericType(typeToConvert),
@@ -42,6 +49,14 @@ sealed class TolerantEnumConverterFactory :
             if (TryName(name, out var exact))
             {
                 return exact;
+            }
+
+            // A code from a server newer than this client is one it cannot act on, and is read as
+            // that. Failing the read would lose the error's own words, and inside a batch every
+            // other entry's answer with them.
+            if (typeof(T) == typeof(ScryErrorCode))
+            {
+                return default;
             }
 
             if (EnumAliasScope.Current is not { } aliases)

@@ -10,7 +10,7 @@
       "Scry-Schema-Stamp": "{stamp}",
       "Scry-Url-Limit": "4096"
     },
-    "body": "{\"version\":1,\"commands\":[\"CloseShift\",\"CreateShift\",\"RenameShift\",\"RestoreNotice\",\"SealContract\",\"SubmitReport\",\"ThawRota\"],\"stamp\":\"{stamp}\",\"refused\":[{\"command\":\"Pin\",\"reason\":\"Only an archivist may pin a board.\"},{\"command\":\"ViewArchive\",\"reason\":\"Only an archivist may view the archive.\"}],\"mailbox\":true}"
+    "body": "{\"version\":1,\"commands\":[\"CloseShift\",\"CreateShift\",\"RenameShift\",\"RestoreNotice\",\"SealContract\",\"ShutShift\",\"SubmitReport\",\"ThawRota\"],\"stamp\":\"{stamp}\",\"refused\":[{\"command\":\"Pin\",\"reason\":\"Only an archivist may pin a board.\"},{\"command\":\"ViewArchive\",\"reason\":\"Only an archivist may view the archive.\"}],\"mailbox\":true}"
   },
   {
     "name": "The mailbox, then a command in it ending",

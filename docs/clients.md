@@ -154,13 +154,30 @@ Resolving from the root provider instead would throw once scope validation is on
 | Scope | one for the life of the app, made by the Blazor host; a reload starts a new one | one for the life of the app, made at startup | one for the life of the process |
 | HTTP cache | the browser's | none; the [304 handler](caching.md) supplies it | none; same handler |
 | [Debug sidecar](sidecar.md) | available | not available | not available |
-| Trimming | the reason the client has no EF dependency | optional | optional |
+| [Trimming](#trimming) | on at publish; `Scry.Client` and `Scry.Wire` are trimmed | optional | optional |
 | A [live query](live-queries.md)'s callback | on the only thread; call `InvokeAsync(StateHasChanged)` | on the UI thread; no `Invoke` needed | on a thread-pool thread |
 | [`PendingWork.Changed`](commands.md#a-command-that-takes-longer) | on the context the command was sent from; the `ScryPendingWork` component redraws | on the UI thread; no `Invoke` needed | on whichever thread received the outcome |
 
 Everything else is identical: the generated models, the LINQ surface, [paging](paging.md), [batching](batching.md), [attachments](attachments.md), [row policies](policies.md), and every server-side guarantee. The server sees the same wire request whichever host sent it.
 
 The live-query row follows from `Subscribe` capturing the `SynchronizationContext` it was called on, as `await` does. The stream and `AsObservable()` capture nothing: an `await foreach` resumes wherever its own awaits resume, and an observable is scheduled by its consumer.
+
+
+## Trimming
+
+`Scry.Client` and `Scry.Wire` are marked trimmable, so a publish that trims drops from them what the application never calls. A Blazor WebAssembly publish trims by default, and only assemblies that carry the mark: without it the two were downloaded whole.
+
+Nothing has to be configured for the default. Blazor trims framework and library assemblies and leaves the application's own alone, and the types Scry reads by reflection are the application's: the generated query models, a named type a query projects into, a command and its result. They are all still whole.
+
+An application that also trims its own assemblies (`TrimMode=full`, or `IsTrimmable` on the project the generator writes into) has to keep those types, as it would for any serializer that reads them by reflection. The wire's own types need nothing: their serialization is generated at compile time ([The vocabulary is source-generated](wire-format.md#the-vocabulary-is-source-generated)). An anonymous projection needs nothing either, since the code that writes it also constructs it. A named type whose members are only ever set by the reader is the one to keep, in the application's project file:
+
+```xml
+<ItemGroup>
+  <TrimmerRootAssembly Include="MyApp.Client" />
+</ItemGroup>
+```
+
+Neither assembly is annotated for ahead-of-time compilation: capturing a query walks an expression tree and evaluates the values it closes over, which needs the interpreter.
 
 
 ## The sidecar is the exception

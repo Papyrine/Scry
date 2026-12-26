@@ -11,6 +11,7 @@ public class ResponseFailureTests
     [Arguments(ScryErrorCode.CommandLimit, HttpStatusCode.ServiceUnavailable)]
     [Arguments(ScryErrorCode.SubscriptionLimit, HttpStatusCode.ServiceUnavailable)]
     [Arguments(ScryErrorCode.Validation, HttpStatusCode.BadRequest)]
+    [Arguments(ScryErrorCode.InvalidCursor, HttpStatusCode.BadRequest)]
     [Arguments(ScryErrorCode.ExecutionFailed, HttpStatusCode.InternalServerError)]
     public async Task ACodeCarriesTheStatusItWouldHaveHad(ScryErrorCode code, HttpStatusCode status)
     {

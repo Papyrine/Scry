@@ -355,6 +355,9 @@ public static partial class ScryQueryableExtensions
     public static Task<ScryPage<T>> ToPageAsync<T>(this IQueryable<T> source, int pageSize, string? cursor, Cancel cancel = default) =>
         Page(source, new(pageSize, cursor), cancel);
 
+    // A page is read into ScryPage<T> by the serializer, through its constructor and nothing that
+    // names it: without this a trimmed application keeps the type and drops what builds it.
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(ScryPage<>))]
     static async Task<ScryPage<T>> Page<T>(IQueryable<T> source, PageOp terminal, Cancel cancel)
     {
         var (plan, pipeline) = Plan(source);

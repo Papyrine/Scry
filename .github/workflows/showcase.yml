@@ -140,6 +140,15 @@ jobs:
         shell: pwsh
         run: ./showcase/download-size.ps1
 
+      # The same suite again, over the gateway just published: the staff app trimmed, as a
+      # deployment serves it and as no build's output is. Scry's client assemblies are trimmed
+      # there, and what trimming took that the app reads by reflection shows nowhere else.
+      - name: Integration tests over the published app
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          BRINDLE_GATEWAY: ${{ github.workspace }}/showcase/artifacts/gateway/Brindle.Gateway.dll
+        run: dotnet test --project showcase/Brindle.IntegrationTests -c Release --no-build --maximum-parallel-tests 4
+
       # Every benchmark run once, at the smallest seed, with nothing timed. A hosted runner's
       # timings say nothing, so none is taken: this holds that each benchmark still runs.
       - name: Check the benchmarks

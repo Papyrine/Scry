@@ -303,6 +303,7 @@ public sealed partial class ScryClient :
         ScryCommandOutcome<TResult>.From(await SendCommand(command, cancel));
     // end-snippet
 
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = Trimmed.Model)]
     async Task<ScryCommandOutcome> SendCommand(object command, Cancel cancel)
     {
         ArgumentNullException.ThrowIfNull(command);

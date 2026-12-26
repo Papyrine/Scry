@@ -316,22 +316,31 @@ The staff app is WebAssembly, so the first visit downloads the .NET runtime and 
 pwsh showcase/download-size.ps1
 ```
 
-A first visit by a browser set to English is 81 files and 3,640 KiB, of 11,100 KiB before compression. The limit is 3,900. The largest of them:
+A first visit by a browser set to English is 81 files and 3,576 KiB, of 10,908 KiB before compression. The limit is 3,900. The largest of them:
 
 | File | KiB sent | KiB whole |
 |---|---:|---:|
 | `dotnet.native.wasm`, the runtime | 932 | 2,977 |
-| `System.Private.CoreLib.wasm` | 658 | 2,181 |
-| `Scry.Wire.wasm` | 298 | 666 |
-| `Scry.Client.wasm` | 225 | 527 |
-| `System.Text.Json.wasm` | 152 | 472 |
+| `System.Private.CoreLib.wasm` | 654 | 2,174 |
+| `Scry.Wire.wasm` | 285 | 612 |
+| `Scry.Client.wasm` | 176 | 385 |
+| `System.Text.Json.wasm` | 152 | 473 |
 | `icudt_EFIGS.dat`, language data | 151 | 607 |
-| `System.Linq.Expressions.wasm` | 113 | 355 |
+| `System.Linq.Expressions.wasm` | 112 | 355 |
 | `Microsoft.AspNetCore.Components.wasm` | 103 | 293 |
-| `Brindle.Web.wasm`, the app | 74 | 252 |
+| `Brindle.Web.wasm`, the app | 78 | 269 |
 | `Brindle.Client.wasm`, the generated types and the queries | 52 | 182 |
 
-The app and its queries are 126 KiB of it. Scry's two assemblies are 523 KiB, sent whole: neither is marked as safe to trim, so the publish leaves out none of what Brindle never calls.
+The app and its queries are 130 KiB of it. Scry's two assemblies are 461 KiB. Both are marked trimmable, so the publish leaves out what Brindle never calls: that took 62 KiB off them, most of it from the client. The wire assembly gives up little, because its serialization is generated code that names every operator and node, and a trimmer keeps what is named.
+
+What trimming removes, a build never shows: the tests of a build run the assemblies whole. So the integration suite can be pointed at the gateway this script published, and then drives the staff app as a deployment serves it:
+
+```powershell
+$env:BRINDLE_GATEWAY = "$PWD/showcase/artifacts/gateway/Brindle.Gateway.dll"
+dotnet test --project showcase/Brindle.IntegrationTests
+```
+
+CI does both, one after the other.
 
 It fails past a limit written at its top. Raise the limit in the commit that needs the bytes, and say there what they bought. Three things keep the figure where it is:
 

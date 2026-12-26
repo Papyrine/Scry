@@ -213,6 +213,15 @@ static class Builds
         var configuration = Output.Parent!.Name;
         var showcase = Showcase;
 
+        // A published gateway, where one is named: the staff app as a deployment serves it, trimmed,
+        // which a build's output never is. What trimming took that the app needed shows only there.
+        if (project == "Brindle.Gateway" &&
+            assembly is null &&
+            Environment.GetEnvironmentVariable("BRINDLE_GATEWAY") is {Length: > 0} published)
+        {
+            return published;
+        }
+
         var dll = Path.Combine(showcase, project, "bin", configuration, framework, $"{assembly ?? project}.dll");
         if (File.Exists(dll))
         {

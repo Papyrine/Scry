@@ -243,6 +243,7 @@ sealed partial class QueryTranslator
 
     // The element type of a collection navigation as the generated model types it: IReadOnlyList<T>,
     // or any other IEnumerable<T>.
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = Trimmed.Enumerable)]
     static Type CollectionElement(Type collection)
     {
         if (collection.IsArray)
@@ -434,6 +435,7 @@ sealed partial class QueryTranslator
 
     // A member path rooted at the query parameter whose value is a collection — the shape the
     // generated model gives a collection navigation.
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = Trimmed.Enumerable)]
     static bool IsRootedCollection(Expression expression, ParameterExpression root) =>
         expression is MemberExpression member &&
         IsRooted(member, root) &&

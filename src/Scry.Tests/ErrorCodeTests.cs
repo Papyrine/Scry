@@ -10,6 +10,7 @@ public class ErrorCodeTests
     [Arguments(ScryErrorCode.Validation)]
     [Arguments(ScryErrorCode.UnsupportedMedia)]
     [Arguments(ScryErrorCode.ExecutionFailed)]
+    [Arguments(ScryErrorCode.InvalidCursor)]
     public async Task ACodeWithNoRemedyOfItsOwnKeepsTheRequestException(ScryErrorCode code)
     {
         var client = StubbedClient(_ => Failure(HttpStatusCode.BadRequest, "nope", code));
@@ -93,10 +94,9 @@ public class ErrorCodeTests
     }
 
     /// <summary>
-    /// A code from a server newer than this client degrades to the status and the raw body rather
-    /// than to a parse failure. Enum names are read exactly, so the body does not deserialize and it
-    /// reads as the "not one of ours" case — which is the right answer either way: the client cannot
-    /// act on a code it does not have, and <c>Body</c> still carries everything that was said.
+    /// A code from a server newer than this client is read as no code at all, and nothing else of
+    /// the error is lost: the client cannot act on a code it does not have, and the status and the
+    /// message still say what happened.
     /// </summary>
     [Test]
     public async Task ACodeThisClientDoesNotKnowReadsAsUnknown()
@@ -112,6 +112,49 @@ public class ErrorCodeTests
         {
             await Assert.That(exception.Code).IsEqualTo(ScryErrorCode.Unknown);
             await Assert.That(exception.Body).Contains("something new");
+            await Assert.That(exception.Message).Contains("something new");
+        }
+    }
+
+    // In a batch the code is in the envelope, beside every other entry's answer. One entry's code
+    // this client does not know must not cost the entries it does.
+    [Test]
+    public async Task ABatchEntryWithACodeThisClientDoesNotKnowLeavesTheOthersRead()
+    {
+        var response = ScryJson.DeserializeBatchResponse(
+            """{"version":1,"results":[{"response":{"version":1,"kind":"Scalar","payload":3}},{"error":"something new","status":"BadRequest","code":"RateLimited"}]}""");
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(response.Results.Count).IsEqualTo(2);
+            await Assert.That(response.Results[1].Code).IsEqualTo(ScryErrorCode.Unknown);
+            await Assert.That(response.Results[1].Error).IsEqualTo("something new");
+        }
+    }
+
+    // A cursor the server will not resume from says so, however it came to be refused, alone or as
+    // one entry of a batch: the remedy is the first page again, which no other rejection shares.
+    [Test]
+    public async Task ARefusedCursorHasACodeOfItsOwn()
+    {
+        await using var context = TestContext.CreateSeeded();
+        var client = BatchingClientFor(context);
+        var paged = client.Source<Employee>("Employee").OrderBy(_ => _.Id);
+
+        // Sent alone the in-process transport hands the server's own exception back, which the endpoint
+        // classifies.
+        var alone = (await Assert.ThrowsExactlyAsync<ScryValidationException>(() => paged.ToPageAsync(2, "not-a-cursor")))!;
+
+        var batch = client.Batch();
+        var entry = paged.InBatch(batch).ToPageAsync(2, "not-a-cursor");
+        await batch.SendAsync();
+        var batched = (await Assert.ThrowsExactlyAsync<ScryRequestException>(async () => await entry))!;
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(ErrorCodes.Classify(alone)).IsEqualTo(ScryErrorCode.InvalidCursor);
+            await Assert.That(batched.Code).IsEqualTo(ScryErrorCode.InvalidCursor);
+            await Assert.That(batched.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
         }
     }
 

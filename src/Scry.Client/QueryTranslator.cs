@@ -257,6 +257,7 @@ sealed partial class QueryTranslator
     sealed class GroupResultRebinder(ParameterExpression key, ParameterExpression group, ParameterExpression grouping) :
         ExpressionVisitor
     {
+        [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The member is IGrouping<,>.Key, which the query being translated reads by name: a caller with a group's key in its result selector has kept it.")]
         protected override Expression VisitParameter(ParameterExpression node)
         {
             if (node == group)

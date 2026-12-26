@@ -202,7 +202,7 @@ public class HostileClientTests
             () => desk.Query.MoreOfBoard(everything, altered, size: 5));
 
         await Assert.That(refused!.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
-        await Assert.That(refused.Code).IsEqualTo(ScryErrorCode.Validation);
+        await Assert.That(refused.Code).IsEqualTo(ScryErrorCode.InvalidCursor);
     }
 
     [Test]

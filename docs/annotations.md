@@ -21,7 +21,7 @@ The model is **default-deny**: a type without any of the opt-in attributes is in
 | [`[Command]`](#command) | class | Declares a command: a write a client sends, bound into this class on the server. |
 | [`[Capability]`](#capability) | class | Declares something a caller may or may not do that is not a command. |
 | [`[CommandIgnore]`](#commandignore) | property | Keeps a command property out of the payload, so the server fills it. |
-| [`[PreviousNames("...")]`](#renaming) | class, struct, property, field | Keeps accepting the names a source, member, or enum value was previously exposed under. |
+| [`[PreviousNames("...")]`](#renaming) | class, struct, property, field | Keeps accepting the names a source, member, enum value, command or capability was previously exposed under. |
 
 Three attributes from outside `Scry.Annotations` are read as well: EF Core's `[Keyless]`, which makes a `[Queryable]` type a view ([`[Queryable]`](#queryable)); DataAnnotations' `[Key]`, which names the key an attachment is fetched by and a targeted command carries ([`[Attachment]`](#attachment)); and `[Obsolete]`, which the generator copies onto the client ([`[Obsolete]`](#obsolete)). The server also checks DataAnnotations validation attributes on a command's properties ([Declaring a command](commands.md#declaring-a-command)).
 
@@ -47,7 +47,7 @@ flowchart TD
     K -- QueryableComplex --> C["Member type, not a source:<br/>reached through a navigation"]
 ```
 
-Commands and capabilities have checks of their own, under [`[Command]`](#command) and [`[Capability]`](#capability). A type is also refused at startup for an attribute that does not fit what it became: `[PreviousNames]` on a type that is not a source ([Renaming](#renaming)), and a row policy on a `[QueryableComplex]` type.
+Commands and capabilities have checks of their own, under [`[Command]`](#command) and [`[Capability]`](#capability). A type is also refused at startup for an attribute that does not fit what it became: `[PreviousNames]` on a type that has no wire name ([Renaming](#renaming)), and a row policy on a `[QueryableComplex]` type.
 
 
 ## `[Queryable]`
@@ -275,7 +275,7 @@ builder.Entity<Employee>()
     .ComplexProperty(_ => _.Address)
     .ToJson();
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1313-L1317' title='Snippet source file'>snippet source</a> | <a href='#snippet-complexToJson' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1317-L1321' title='Snippet source file'>snippet source</a> | <a href='#snippet-complexToJson' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A complex type is **not a root source**: it produces no property on the generated `ScryQuery` and no server resolver. It can be reached only by navigating into it from an opted-in entity, view or POCO, for example `Employee.Address.City`. Its members follow the same exposure rules as any other type's (`[QueryIgnore]` still hides the `Zip` property), and the path depth is limited by `MaxNavigationDepth`, as for any navigation. Scry does not depend on how EF stores the type, whether as a JSON column or as separate columns: the server rebinds the member path onto EF, which translates it either way.
@@ -303,7 +303,7 @@ builder.Entity<Employee>()
     .ComplexCollection(_ => _.PreviousAddresses)
     .ToJson();
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1319-L1323' title='Snippet source file'>snippet source</a> | <a href='#snippet-complexCollectionToJson' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1323-L1327' title='Snippet source file'>snippet source</a> | <a href='#snippet-complexCollectionToJson' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 To a client, a collection of a complex type looks the same as a collection of a source: the array can be aggregated and flattened exactly like a collection of entities, and the wire request is identical to one over a collection navigation. Because a complex type is never a source, it cannot have a [row policy](policies.md). Attaching one is refused at startup rather than silently ignored, since a policy that cannot run would look like protection it does not give:
@@ -690,7 +690,7 @@ public class EmployeeCreated
 Declares a [command](commands.md): a write that the client sends through the generated `Query.Commands` and that the server binds into this class. Its public read-write properties are its payload: scalars, enums, `byte[]`, nullable versions of those, and lists of those. The payload includes properties inherited from a base in the model assembly, generic or not, in the same way as a source's members ([Inheritance](#inheritance)).
 
 - The type, if given, is the opted-in `[Queryable]` entity the command acts on. A view, a POCO or a complex type has no key to read the row by, so the generator rejects one (`SCRY009`). The command carries the target's key in a property named like the key member or `{Target}{Key}`. The target's query model gets two members computed from the command's policy: a `bool` named `Can{Command}`, and a `string?` named `WhyNot{Command}` that holds the reason when the answer is no.
-- `Name` renames the command on the wire. Unlike a source's name, it has no migration window ([Renaming](#renaming)).
+- `Name` renames the command on the wire. A renamed command keeps answering to its old name where the class lists it in `[PreviousNames]` ([Renaming](#renaming)).
 - `Result` names the class the command returns. It must be declared in the model assembly and must not be generic, open or closed; the generator rejects a generic one (`SCRY015`), and so does the server. It may derive from a generic base.
 - `Policy` names an `ICommandPolicy<TCommand>` or `ICommandPolicy<TCommand, TEntity>`. Like [`[ReturnableWith]`](#returnablewith), it is server-only: the generator ignores it. `ScryOptions.AddCommandPolicy` takes precedence over it.
 - `IgnoreQueryFilters` finds a targeted command's row past the model's query filters, for a restore whose row a soft-delete filter hides. Only the filters the host lets queries lift are lifted. See [Restoring a row](query-filters.md#restoring-a-row).
@@ -715,7 +715,7 @@ public class Pin;
 Declares a [capability](capabilities.md): something a caller may or may not do that is not a command. The client reads it the same way as a command's capability, but never sends it. Only the class name matters: Scry reads none of its members.
 
 - The type, if given, is the opted-in `[Queryable]` entity the capability is decided for, row by row (`SCRY020` otherwise). Its query model gets `Can{Capability}` and `WhyNot{Capability}`, as a targeted command's does.
-- `Name` renames the capability. A capability and a command share one set of names, and neither has a migration window for a rename ([Renaming](#renaming)).
+- `Name` renames the capability. A capability and a command share one set of names, and a renamed one keeps answering to its old name where the class lists it in `[PreviousNames]` ([Renaming](#renaming)).
 - `Policy` names an `ICapabilityPolicy<TCapability>` or `ICapabilityPolicy<TCapability, TEntity>`. It is server-only, and `ScryOptions.AddCapabilityPolicy` takes precedence over it. A capability with neither refuses to start.
 
 A capability class is not a source and not a command, and a type cannot be more than one of the three. Like `[Command]`, `[Capability]` is not inherited.
@@ -815,17 +815,17 @@ Details:
 
 ## Renaming
 
-Three kinds of name appear on the wire, and renaming any of them breaks a client that has not been regenerated:
+Five kinds of name appear on the wire, and renaming any of them breaks a client that has not been regenerated:
 
 | Wire name | Appears as | Renamed by |
 | --- | --- | --- |
 | Source | `root` of a request | renaming the CLR type, or changing/adopting/dropping `Name` |
 | Member | segments of a member path, and projection keys | renaming the property |
 | Enum value | an enum constant's value | renaming the enum member |
+| Command | the `command` of a command request, an entry of the capabilities document, and `Can{Name}` and `WhyNot{Name}` on a targeted one's target | renaming the class, or changing/adopting/dropping `Name` |
+| Capability | an entry of the capabilities document, and the same two members on a targeted one's target | the same |
 
 `[PreviousNames]` gives each of them a migration window. The server keeps accepting the old name, so deployed clients keep working until they are replaced by regenerated ones.
-
-A [command](#command)'s or [capability](#capability)'s name (its class name, or its `Name`) is on the wire too, and has **no migration window**: `[PreviousNames]` on a `[Command]` or `[Capability]` class is refused at startup. Renaming one breaks every client generated before the rename. Sending the old name is refused (`Unknown command 'RenameEmployee'.`), and so is every query that reads a targeted one's old `Can{Name}` or `WhyNot{Name}` member on its target, which a query with no `Select` does. The client throws `ScryStaleClientException` for both, and its facade's old `Can{Name}` reads `false`. To rename the class and keep the name clients send, set `Name` to the old name.
 
 On a source, it is used alongside `Name`. The [example above](#naming-a-source) was exposed as `SalesRegion` before it adopted `Name = "Region"`, so it lists the old name. Previous names belong only to the source they are written on. An opted-in type that derives from it has its own wire name and inherits none of the base's previous names, so the old name still resolves only to the base.
 
@@ -860,6 +860,29 @@ public enum Status
 <sup><a href='/src/Scry.Tests/TestModel.cs#L4-L15' title='Snippet source file'>snippet source</a> | <a href='#snippet-previousNamesEnumValue' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
+On a command or a capability, on its class:
+
+<!-- snippet: renamedCommand -->
+<a id='snippet-renamedCommand'></a>
+```cs
+[Command(typeof(Shift), Policy = typeof(CloseShiftPolicy))]
+[PreviousNames("ShutShift")]
+public class CloseShift
+{
+    public int Id { get; set; }
+}
+```
+<sup><a href='/src/Scry.Tests/TestModel.cs#L936-L943' title='Snippet source file'>snippet source</a> | <a href='#snippet-renamedCommand' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+A client generated before the rename is then still served in each place it uses the old name:
+
+- **Sending.** A command sent as `ShutShift` is `CloseShift`: the same class, policies, validators and handler.
+- **Asking what the caller may do.** The capabilities document lists a renamed command or capability under each name it answers to, decided once. That request carries nothing saying which client is asking, so the server cannot choose one name for it.
+- **Reading a row.** A targeted one's `CanShutShift` and `WhyNotShutShift` are aliases of `CanCloseShift` and `WhyNotCloseShift` on its target and every type deriving from it, so a query with no `Select`, which reads them, is still answered.
+
+Three things keep the name they were given. An audit entry, a mailbox entry and the `scry.command` metric tag hold the name the client sent, so a renamed command is counted under both until its clients have refreshed. What a bus calls the message is the bus's own: one that names a message for its class needs the old class name registered with it, in its own configuration. And a payload property is bound by its name, which nothing bridges: rename one by adding the new property and reading either.
+
 `[PreviousNames]` is deliberately **server-side only**. Generated clients never send a previous name, and previous names are excluded from introspection and from the [schema stamp](wire-format.md#schema-stamp). So a rename still changes the stamp and is still reported as drift. That is the intent: the stale client is detected and prompted to reload ([Schema versioning](schema-versioning.md#detecting-a-stale-client)) while its in-flight queries keep succeeding, rather than failing first and being diagnosed afterwards.
 
 
@@ -883,7 +906,7 @@ Details:
 
 - Previous names are the previous *wire* names, not previous CLR names. A CLR type renamed behind a fixed `Name` never changed its wire name and needs no entry.
 - They are compared ordinally and case-sensitively, like every other name on the wire.
-- The server throws at startup if a previous name is blank, collides with a current source, member or enum value, duplicates another previous name in the same scope, or is applied to something with no wire name of its own: a `[QueryableComplex]` type, a `[QueryIgnore]`d property, or a type with no opt-in attribute.
+- The server throws at startup if a previous name is blank, collides with a current source, member, enum value, command or capability, duplicates another previous name in the same scope, or is applied to something with no wire name of its own: a `[QueryableComplex]` type, a `[QueryIgnore]`d property, or a type with no opt-in attribute. Commands and capabilities are one scope, as they share one set of names, and a previous name whose `Can` or `WhyNot` member the target already answers to is refused too.
 - A renamed enum value with no matching entry is rejected as an invalid query (`'X' is not a value of enum 'Y'`), not reported as a server fault.
 
 

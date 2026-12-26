@@ -1825,7 +1825,10 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         if (!seekSafe && page.Cursor is not null)
         {
             throw new ScryValidationException(
-                "Cursor paging requires a seek-safe query: a source with a key, ordered by non-nullable, unmasked members, with no Skip or Take, and no Where, OfType or Reverse after the ordering.");
+                "Cursor paging requires a seek-safe query: a source with a key, ordered by non-nullable, unmasked members, with no Skip or Take, and no Where, OfType or Reverse after the ordering.")
+            {
+                InvalidCursor = true
+            };
         }
 
         // Stamped once the tiebreaker is known, so it describes the order actually seeked rather than
@@ -1856,10 +1859,29 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
                 if (cursorOrder != order)
                 {
                     throw new ScryValidationException(
-                        "Paging cursor does not match the query's ordering. A cursor resumes the ordering it was issued for; re-request the first page after changing the sort.");
+                        "Paging cursor does not match the query's ordering. A cursor resumes the ordering it was issued for; re-request the first page after changing the sort.")
+                    {
+                        InvalidCursor = true
+                    };
                 }
 
-                query = Apply(query, "Where", builder.BuildSeekPredicate(keys, values, elementType));
+                LambdaExpression seek;
+                try
+                {
+                    seek = builder.BuildSeekPredicate(keys, values, elementType);
+                }
+                catch (ScryValidationException exception)
+                {
+                    // The cursor opened, and a value in it does not fit the member it resumes: one
+                    // issued under another model by a server sharing this one's key. It is refused
+                    // in the words a constant would be, and as the cursor it is.
+                    throw new ScryValidationException(exception.Message)
+                    {
+                        InvalidCursor = true
+                    };
+                }
+
+                query = Apply(query, "Where", seek);
             }
         }
 

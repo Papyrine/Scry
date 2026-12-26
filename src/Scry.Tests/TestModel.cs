@@ -930,13 +930,17 @@ public class RenameShift
 
 /// <summary>
 /// A targeted command whose policy says why: the caller-wide refusal and the row refusals each carry a
-/// reason, so a refused row reads its reason and a send against one is told it.
+/// reason, so a refused row reads its reason and a send against one is told it. It was once named
+/// 'ShutShift', and still answers to that.
 /// </summary>
+// begin-snippet: renamedCommand
 [Command(typeof(Shift), Policy = typeof(CloseShiftPolicy))]
+[PreviousNames("ShutShift")]
 public class CloseShift
 {
     public int Id { get; set; }
 }
+// end-snippet
 
 // begin-snippet: commandReasons
 public sealed partial class CloseShiftPolicy :

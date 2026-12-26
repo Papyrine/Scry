@@ -20,6 +20,7 @@ public sealed class ScryCommandLabels
     /// <typeparam name="TCommand">A generated command class.</typeparam>
     /// <param name="label">Makes the label from the command.</param>
     /// <returns>These labels, to add the next one.</returns>
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = Trimmed.Model)]
     public ScryCommandLabels Add<TCommand>(Func<TCommand, string> label)
         where TCommand : class
     {

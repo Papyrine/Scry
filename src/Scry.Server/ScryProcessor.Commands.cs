@@ -291,13 +291,25 @@ public sealed partial class ScryProcessor
                     _ => new(true, null)
                 };
                 decided.Add((command.Name, decision));
+
+                // A client deployed before a rename asks by the name it was built with, and the document
+                // carries no word of who is asking: so a renamed command is listed under each name.
+                foreach (var previous in command.PreviousNames)
+                {
+                    decided.Add((previous, decision));
+                }
             }
         }
 
         // A capability is decided whether commands are on or not: it sends nothing.
         foreach (var capability in schema.Capabilities)
         {
-            decided.Add((capability.Name, CapabilityPolicy.Caller(capability.Policy, capability.ClrType, context)));
+            var decision = CapabilityPolicy.Caller(capability.Policy, capability.ClrType, context);
+            decided.Add((capability.Name, decision));
+            foreach (var previous in capability.PreviousNames)
+            {
+                decided.Add((previous, decision));
+            }
         }
 
         var allowed = new List<string>();

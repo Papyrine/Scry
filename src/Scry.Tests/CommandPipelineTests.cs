@@ -957,7 +957,7 @@ public class CommandPipelineTests
 
         using (Assert.Multiple())
         {
-            await Assert.That(open.Commands).IsEquivalentTo(["CloseShift", "CreateShift", "Pin", "RenameShift", "RestoreNotice", "SealContract", "SubmitReport", "ThawRota", "ViewArchive"], CollectionOrdering.Matching);
+            await Assert.That(open.Commands).IsEquivalentTo(["CloseShift", "CreateShift", "Pin", "RenameShift", "RestoreNotice", "SealContract", "ShutShift", "SubmitReport", "ThawRota", "ViewArchive"], CollectionOrdering.Matching);
             await Assert.That(shut.Commands).IsEquivalentTo(["CreateShift", "Pin", "RenameShift", "RestoreNotice", "SubmitReport", "ThawRota", "ViewArchive"], CollectionOrdering.Matching);
             await Assert.That(open.Stamp).IsEqualTo(host.Processor.SchemaStamp);
             await Assert.That(open.Refused).IsNull();
@@ -985,7 +985,8 @@ public class CommandPipelineTests
             .IsEquivalentTo<IReadOnlyList<CommandRefusal>, CommandRefusal>(
                 [
                     new("CloseShift", CloseShiftPolicy.Shut),
-                    new("SealContract", "Not permitted.")
+                    new("SealContract", "Not permitted."),
+                    new("ShutShift", CloseShiftPolicy.Shut)
                 ],
                 CollectionOrdering.Matching);
     }

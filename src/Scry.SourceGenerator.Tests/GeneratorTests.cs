@@ -964,6 +964,15 @@
                 public string Name { get; set; } = "";
                 public Status Status { get; set; }
             }
+
+            [Command(typeof(Employee))]
+            public class Promote
+            {
+                public int Id { get; set; }
+            }
+
+            [Capability(typeof(Employee))]
+            public class Review;
             """;
 
         const string annotated = """
@@ -981,6 +990,17 @@
                 [PreviousNames("FullName")] public string Name { get; set; } = "";
                 public Status Status { get; set; }
             }
+
+            [Command(typeof(Employee))]
+            [PreviousNames("Advance")]
+            public class Promote
+            {
+                public int Id { get; set; }
+            }
+
+            [Capability(typeof(Employee))]
+            [PreviousNames("Appraise")]
+            public class Review;
             """;
 
         await Assert.That(await GeneratedSources(annotated)).IsEquivalentTo(await GeneratedSources(bare), CollectionOrdering.Matching);

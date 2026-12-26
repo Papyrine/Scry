@@ -486,7 +486,7 @@ public async Task AClaimLodgedByTheFirstReleaseArrivedByPhone()
 <sup><a href='/showcase/Brindle.Tests/Contracts/ContractScenarioTests.cs#L93-L113' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOptionalMemberTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-**Renaming the class.** A command's name is what a client sends, what the mailbox keeps an outcome under and what the record lists. `[PreviousNames]` does not apply to a command, so the name is pinned and the class renamed behind it:
+**Renaming the class.** A command's name is what a client sends, what the mailbox keeps an outcome under and what the record lists. Renaming the class need not rename the command, and here it did not: the name is pinned and the class renamed behind it, which changes nothing a client was built with:
 
 <!-- snippet: brindleRenamedCommand -->
 <a id='snippet-brindleRenamedCommand'></a>
@@ -494,10 +494,10 @@ public async Task AClaimLodgedByTheFirstReleaseArrivedByPhone()
 [Command(Name = "ReassignClaims", Result = typeof(ClaimsReassigned))]
 public class MoveCaseload
 ```
-<sup><a href='/showcase/Brindle.Model/Commands/ClaimCommands.cs#L129-L132' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRenamedCommand' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Model/Commands/ClaimCommands.cs#L130-L133' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRenamedCommand' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The generated client's class is named for the command, so it is still `ReassignClaims` there and no client changes. The class's name does reach one other place, the queue: see [scenario 6](#6-work-in-flight-across-a-deployment).
+The generated client's class is named for the command, so it is still `ReassignClaims` there and no client changes. Renaming the command as well is a `[PreviousNames("ReassignClaims")]` on the class: a released client's send, its capability and its row members are then all still answered, and the rename is a new release of the contract like any other. The class's name does reach one other place, the queue: see [scenario 6](#6-work-in-flight-across-a-deployment).
 
 Not bridged: renaming a payload member, adding a required one, or changing a member's type. Each is a new command beside the old, with the old one kept until its clients are gone.
 

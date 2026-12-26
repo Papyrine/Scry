@@ -211,7 +211,7 @@ public partial class Workboard :
         {
             // A cursor the server will not take is a place lost, and nothing else: the rows are all
             // still there, so the board starts again from its top. Once. A second refusal is shown.
-            if (exception.Code == ScryErrorCode.Validation &&
+            if (exception.Code == ScryErrorCode.InvalidCursor &&
                 !board.Restarted)
             {
                 await Show(board.Filter, restarted: true);

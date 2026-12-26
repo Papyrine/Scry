@@ -302,9 +302,7 @@ public sealed partial class ScryClient
     bool Adopt(CommandMailboxEntry entry, CommandReceipt receipt, SynchronizationContext? context)
     {
         (ScryPendingCommand Listed, TaskCompletionSource<ScryCommandOutcome> Outcome) held;
-        var request = CommandRequest.Create(entry.Command, entry.Id, JsonSerializer.SerializeToElement(new
-        {
-        }, ScryJson.Options), SchemaStamp);
+        var request = CommandRequest.Create(entry.Command, entry.Id, noPayload, SchemaStamp);
         var added = false;
         // Made outside the lock, since a label is the application's code.
         IReadOnlyList<string?> keys = [.. (entry.Keys ?? []).Select(Key)];
@@ -362,6 +360,9 @@ public sealed partial class ScryClient
     }
 
     // A key value as a pending command carries its keys: in its wire spelling.
+    // What an adopted command is listed with: its payload was another client's to send.
+    static JsonElement noPayload = JsonDocument.Parse("{}").RootElement.Clone();
+
     static string? Key(JsonElement value) =>
         value.ValueKind switch
         {

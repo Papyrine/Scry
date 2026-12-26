@@ -109,5 +109,13 @@ public enum ScryErrorCode
     /// was wrong. A client generated from the server's model reports it as a failed outcome, and reads
     /// what the caller may do again.
     /// </summary>
-    ReadOnly
+    ReadOnly,
+
+    /// <summary>
+    /// A page was asked for after a cursor this server will not resume from: one that was altered, one
+    /// sealed under a key this server does not hold, one issued for another ordering, or one sent with
+    /// a query that cannot be resumed by cursor at all. Nothing else about the query was judged. The
+    /// remedy is the same for each, which is why they share a code: ask for the first page again.
+    /// </summary>
+    InvalidCursor
 }
