@@ -78,10 +78,10 @@ static class BrindleCommands
 
         // What a form got wrong, field by field. Asked after every policy, so somebody refused is
         // told nothing about the data.
-        options.AddCommandValidator<LodgeClaim, LodgeClaimValidator>();
-        options.AddCommandValidator<AssignClaim, AssignClaimValidator>();
-        options.AddCommandValidator<ProposePayment, ProposePaymentValidator>();
-        options.AddCommandValidator<MoveCaseload, ReassignClaimsValidator>();
+        options.AddFluentValidator<LodgeClaim, LodgeClaimValidator>();
+        options.AddFluentValidator<AssignClaim, AssignClaimValidator>();
+        options.AddFluentValidator<ProposePayment, ProposePaymentValidator>();
+        options.AddFluentValidator<MoveCaseload, ReassignClaimsValidator>();
 
         // The month-end freeze: one switch, asked before anything else about a command.
         options.UseReadOnlyPolicy<FreezePolicy>();

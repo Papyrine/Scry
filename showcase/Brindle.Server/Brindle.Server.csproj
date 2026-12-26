@@ -10,6 +10,7 @@
     <ProjectReference Include="..\Brindle.Database\Brindle.Database.csproj" />
     <ProjectReference Include="..\..\src\Scry.Server\Scry.Server.csproj" />
     <ProjectReference Include="..\..\src\Scry.Server.Delta\Scry.Server.Delta.csproj" />
+    <ProjectReference Include="..\..\src\Scry.Server.FluentValidation\Scry.Server.FluentValidation.csproj" />
     <ProjectReference Include="..\..\src\Scry.Server.SignalR\Scry.Server.SignalR.csproj" />
     <ProjectReference Include="..\..\src\Scry.Server.Wolverine\Scry.Server.Wolverine.csproj" />
     <ProjectReference Include="..\..\src\Scry.Server.Commands.SqlServer\Scry.Server.Commands.SqlServer.csproj" />

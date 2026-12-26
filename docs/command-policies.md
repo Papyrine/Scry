@@ -383,6 +383,79 @@ A validator is asked after the [payload policy](#deciding-from-the-payload) (ste
 
 DataAnnotations failures and validator errors both refuse the command before anything runs: a `400` with the code `InvalidPayload`, whose `error` says every error in one message and whose `errors` lists them.
 
+**FluentValidation.** The rules can be written as a [FluentValidation](https://docs.fluentvalidation.net) validator instead. The `Scry.Server.FluentValidation` package runs one where a command validator runs, and tells each failure as the same command error:
+
+<!-- snippet: fluentValidator -->
+<a id='snippet-fluentValidator'></a>
+```cs
+public sealed class CreateShiftRules :
+    AbstractValidator<CreateShift>
+{
+    public CreateShiftRules()
+    {
+        RuleFor(_ => _.Day)
+            .Must(_ => _.DayOfWeek != DayOfWeek.Sunday)
+            .WithMessage("No shift is worked on a Sunday.");
+
+        RuleForEach(_ => _.Perks)
+            .Must((command, perk) => perk != Perks.None || command.Perks.Count == 1)
+            .WithMessage("'None' cannot be listed beside other perks.");
+
+        // A rule that reads the database asks Scry for the request it is validating for.
+        RuleFor(_ => _)
+            .CustomAsync(
+                async (command, context, cancel) =>
+                {
+                    var day = command.Day;
+                    var shifts = await EntityFrameworkQueryableExtensions.CountAsync(
+                        context.Scry().Db.Set<Shift>(),
+                        _ => _.Day == day,
+                        cancel);
+                    if (shifts >= 3)
+                    {
+                        context.AddFailure("That day already has every shift it can take.");
+                    }
+                });
+    }
+}
+```
+<sup><a href='/src/Scry.Tests/FluentValidationTests.cs#L151-L182' title='Snippet source file'>snippet source</a> | <a href='#snippet-fluentValidator' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+It is registered with `AddFluentValidator`, on its own or beside validators of the other kind:
+
+<!-- snippet: addFluentValidatorUse -->
+<a id='snippet-addFluentValidatorUse'></a>
+```cs
+options => options.AddFluentValidator<CreateShift, CreateShiftRules>()
+```
+<sup><a href='/src/Scry.Tests/FluentValidationTests.cs#L16-L18' title='Snippet source file'>snippet source</a> | <a href='#snippet-addFluentValidatorUse' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+How a failure becomes an error:
+
+| The failure's property | The error |
+| --- | --- |
+| `Day`, from `RuleFor(_ => _.Day)` | About the member `Day`. |
+| `Perks[1]`, from `RuleForEach(_ => _.Perks)` | About element 1 of the member `Perks`. |
+| None, from `RuleFor(_ => _)` | About the command as a whole. |
+
+- A rule that reads the database asks for the request with `context.Scry()`, inside `MustAsync` or `CustomAsync`. It returns the `ScryPolicyContext` a policy is handed: `Db`, `Services` and the request's headers. A rule about several members that puts its failure beside one of them names it: `context.AddFailure(nameof(CreateShift.Day), "...")`.
+- The validator is resolved from the request's services where it is registered there, and constructed with them otherwise, so its constructor can take a clock or a repository either way.
+- The validator is always run asynchronously, so asynchronous rules need nothing more.
+- Only a failure of severity `Error` refuses the command. A `Warning` or an `Info` is dropped.
+- Property names stay as FluentValidation writes them by default. A failure under a name the command class does not declare (a global `PropertyNameResolver` that writes camel case, or an `OverridePropertyName`) is a mistake in the server and fails the request, since an error put beside a guessed field is one the sender cannot act on.
+- A null where the payload declares a value never reaches a validator of either kind: binding refuses it first, as a `400` coded `Validation`. So a `NotNull()` on a property the class declares non-nullable never fires.
+
+[ExtendedFluentValidation](https://github.com/SimonCropp/ExtendedFluentValidation) is a one-line swap: derive from its base class and the validator gains its conventions with no rule written for them.
+
+```cs
+public sealed class CreateShiftRules :
+    ExtendedValidator<CreateShift>
+```
+
+What that adds for a payload is that a string cannot be empty or white space, a `Guid` cannot be empty, and a date cannot be its minimum value (and, where the host turns it on, that a list cannot be empty). Its rule that a non-nullable property is required is the one binding has already enforced.
+
 **Handlers.** A handler that finds something wrong once it is running fails the command with the same errors, through `ScryCommandErrors<TCommand>` and `ThrowIfAny`:
 
 <!-- snippet: handlerCommandErrors -->

@@ -23,6 +23,7 @@
     <ProjectReference Include="..\Scry.Wire\Scry.Wire.csproj" />
     <ProjectReference Include="..\Scry.Annotations\Scry.Annotations.csproj" />
     <ProjectReference Include="..\Scry.Server\Scry.Server.csproj" />
+    <ProjectReference Include="..\Scry.Server.FluentValidation\Scry.Server.FluentValidation.csproj" />
     <ProjectReference Include="..\Scry.Client\Scry.Client.csproj" />
     <!-- For ExplorerPageTests alone: the explorer's host page, its policy and its tag are built from
          one another, and the builder is worth asserting directly rather than through a browser. The

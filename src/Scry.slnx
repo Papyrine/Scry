@@ -14,6 +14,7 @@
   <Project Path="Scry.Client.SignalR/Scry.Client.SignalR.csproj" />
   <Project Path="Scry.Server/Scry.Server.csproj" />
   <Project Path="Scry.Server.Delta/Scry.Server.Delta.csproj" />
+  <Project Path="Scry.Server.FluentValidation/Scry.Server.FluentValidation.csproj" />
   <Project Path="Scry.Server.MessagePipe/Scry.Server.MessagePipe.csproj" />
   <Project Path="Scry.Server.NServiceBus/Scry.Server.NServiceBus.csproj" />
   <Project Path="Scry.Server.MassTransit/Scry.Server.MassTransit.csproj" />

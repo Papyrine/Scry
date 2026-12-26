@@ -1,177 +1,199 @@
+using FluentValidation;
+
 /// <summary>
 /// What a claim form can get wrong that its attributes cannot say. Every problem is found and told
 /// at once, each against the field it is about, so the form is corrected in one go.
 /// </summary>
+/// <remarks>
+/// FluentValidation rules, run by Scry where a command validator is: after the command's policies,
+/// before anything is accepted. A rule that reads the database asks for the request it is validating
+/// for with <c>context.Scry()</c>, which is the context the command's policies were handed.
+/// </remarks>
 // begin-snippet: brindleLodgeValidator
-sealed class LodgeClaimValidator(DeskClock clock) :
-    ICommandValidator<LodgeClaim>
+sealed class LodgeClaimValidator :
+    AbstractValidator<LodgeClaim>
 {
-    public async ValueTask Validate(LodgeClaim command, ScryCommandErrors<LodgeClaim> errors, ScryPolicyContext context, Cancel cancel)
+    public LodgeClaimValidator(DeskClock clock)
     {
-        var number = command.PolicyNumber;
-        var policy = await context.Db.Set<Policy>()
-            .Where(_ => _.Number == number)
-            .Select(_ => new {_.StartsOn, _.EndsOn, _.Status})
-            .FirstOrDefaultAsync(cancel);
-        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        // The policy is read once and says one thing, against whichever field it is about.
+        RuleFor(_ => _)
+            .CustomAsync(
+                async (command, context, cancel) =>
+                {
+                    var number = command.PolicyNumber;
+                    var policy = await context.Scry().Db.Set<Policy>()
+                        .Where(_ => _.Number == number)
+                        .Select(_ => new {_.StartsOn, _.EndsOn, _.Status})
+                        .FirstOrDefaultAsync(cancel);
 
-        if (policy is null)
-        {
-            errors.Add(_ => _.PolicyNumber, $"No policy is numbered '{number}'.");
-        }
-        else if (policy.Status == PolicyStatus.Cancelled)
-        {
-            errors.Add(_ => _.PolicyNumber, "That policy was cancelled.");
-        }
-        else if (command.LossDate < policy.StartsOn ||
-                 command.LossDate > policy.EndsOn)
-        {
-            errors.Add(_ => _.LossDate, $"The policy covered {policy.StartsOn:d MMM yyyy} to {policy.EndsOn:d MMM yyyy}.");
-        }
+                    if (policy is null)
+                    {
+                        context.AddFailure(nameof(LodgeClaim.PolicyNumber), $"No policy is numbered '{number}'.");
+                    }
+                    else if (policy.Status == PolicyStatus.Cancelled)
+                    {
+                        context.AddFailure(nameof(LodgeClaim.PolicyNumber), "That policy was cancelled.");
+                    }
+                    else if (command.LossDate < policy.StartsOn ||
+                             command.LossDate > policy.EndsOn)
+                    {
+                        context.AddFailure(
+                            nameof(LodgeClaim.LossDate),
+                            $"The policy covered {policy.StartsOn:d MMM yyyy} to {policy.EndsOn:d MMM yyyy}.");
+                    }
+                });
 
-        if (command.LossDate > today)
-        {
-            errors.Add(_ => _.LossDate, "The loss cannot be in the future.");
-        }
+        RuleFor(_ => _.LossDate)
+            .Must(_ => _ <= DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime))
+            .WithMessage("The loss cannot be in the future.");
 
-        if (!await context.Db.Set<Region>().AnyAsync(_ => _.Id == command.RegionId, cancel))
-        {
-            errors.Add(_ => _.RegionId, "Choose the region it happened in.");
-        }
+        RuleFor(_ => _.RegionId)
+            .MustAsync((_, id, context, cancel) => context.Scry().Db.Set<Region>().AnyAsync(region => region.Id == id, cancel))
+            .WithMessage("Choose the region it happened in.");
 
-        if (command.Items.Count == 0)
-        {
-            errors.Add(_ => _.Items, "List at least one thing lost or damaged.");
-        }
+        RuleFor(_ => _.Items)
+            .NotEmpty()
+            .WithMessage("List at least one thing lost or damaged.");
 
-        if (command.Items.Count != command.Amounts.Count)
-        {
-            // About the form as a whole: no one field is wrong.
-            errors.Add("Every line needs a description and an amount.");
-            return;
-        }
+        // About the form as a whole: no one field is wrong.
+        RuleFor(_ => _)
+            .Must(_ => _.Items.Count == _.Amounts.Count)
+            .WithMessage("Every line needs a description and an amount.");
 
         // One error per line that is wrong, naming the line.
-        for (var index = 0; index < command.Items.Count; index++)
-        {
-            if (string.IsNullOrWhiteSpace(command.Items[index]))
+        When(
+            _ => _.Items.Count == _.Amounts.Count,
+            () =>
             {
-                errors.Add(_ => _.Items, index, "Say what this is.");
-            }
+                RuleForEach(_ => _.Items)
+                    .NotEmpty()
+                    .WithMessage("Say what this is.");
 
-            if (command.Amounts[index] <= 0)
-            {
-                errors.Add(_ => _.Amounts, index, "An amount is more than nothing.");
-            }
-        }
+                RuleForEach(_ => _.Amounts)
+                    .GreaterThan(0)
+                    .WithMessage("An amount is more than nothing.");
+            });
     }
 }
 // end-snippet
 
 /// <summary>A claim goes to an adjuster who is working, in the region the claim is in.</summary>
 sealed class AssignClaimValidator :
-    ICommandValidator<AssignClaim>
+    AbstractValidator<AssignClaim>
 {
-    public async ValueTask Validate(AssignClaim command, ScryCommandErrors<AssignClaim> errors, ScryPolicyContext context, Cancel cancel)
-    {
-        var adjuster = await context.Db.Set<StaffMember>()
-            .Where(_ => _.Id == command.AdjusterId)
-            .Select(_ => new {_.Role, _.Active, _.RegionId, _.Name})
-            .FirstOrDefaultAsync(cancel);
-        if (adjuster is not {Role: StaffRole.Adjuster})
-        {
-            errors.Add(_ => _.AdjusterId, "Choose an adjuster.");
-            return;
-        }
+    public AssignClaimValidator() =>
+        RuleFor(_ => _.AdjusterId)
+            .CustomAsync(
+                async (id, context, cancel) =>
+                {
+                    var db = context.Scry().Db;
+                    var adjuster = await db.Set<StaffMember>()
+                        .Where(_ => _.Id == id)
+                        .Select(_ => new {_.Role, _.Active, _.RegionId, _.Name})
+                        .FirstOrDefaultAsync(cancel);
+                    if (adjuster is not {Role: StaffRole.Adjuster})
+                    {
+                        context.AddFailure("Choose an adjuster.");
+                        return;
+                    }
 
-        if (!adjuster.Active)
-        {
-            errors.Add(_ => _.AdjusterId, $"{adjuster.Name} is not working at the moment.");
-        }
+                    if (!adjuster.Active)
+                    {
+                        context.AddFailure($"{adjuster.Name} is not working at the moment.");
+                    }
 
-        var region = await context.Db.Set<Claim>()
-            .IgnoreQueryFilters()
-            .Where(_ => _.Id == command.Id)
-            .Select(_ => _.RegionId)
-            .FirstOrDefaultAsync(cancel);
-        if (region != adjuster.RegionId)
-        {
-            errors.Add(_ => _.AdjusterId, $"{adjuster.Name} works another region.");
-        }
-    }
+                    var claim = context.InstanceToValidate.Id;
+                    var region = await db.Set<Claim>()
+                        .IgnoreQueryFilters()
+                        .Where(_ => _.Id == claim)
+                        .Select(_ => _.RegionId)
+                        .FirstOrDefaultAsync(cancel);
+                    if (region != adjuster.RegionId)
+                    {
+                        context.AddFailure($"{adjuster.Name} works another region.");
+                    }
+                });
 }
 
 /// <summary>Payments against a claim stay within what has been set aside for it.</summary>
 sealed class ProposePaymentValidator :
-    ICommandValidator<ProposePayment>
+    AbstractValidator<ProposePayment>
 {
-    public async ValueTask Validate(ProposePayment command, ScryCommandErrors<ProposePayment> errors, ScryPolicyContext context, Cancel cancel)
-    {
-        var claim = await context.Db.Set<Claim>()
-            .Where(_ => _.Id == command.ClaimId)
-            .Select(
-                _ => new
+    public ProposePaymentValidator() =>
+        RuleFor(_ => _.Amount)
+            .CustomAsync(
+                async (amount, context, cancel) =>
                 {
-                    _.Reserve,
-                    Committed = _.Payments
-                        .Where(payment => payment.Status != PaymentStatus.Failed)
-                        .Sum(payment => (decimal?)payment.Amount) ?? 0
-                })
-            .FirstOrDefaultAsync(cancel);
-        if (claim is null)
-        {
-            return;
-        }
+                    var id = context.InstanceToValidate.ClaimId;
+                    var claim = await context.Scry().Db.Set<Claim>()
+                        .Where(_ => _.Id == id)
+                        .Select(
+                            _ => new
+                            {
+                                _.Reserve,
+                                Committed = _.Payments
+                                    .Where(payment => payment.Status != PaymentStatus.Failed)
+                                    .Sum(payment => (decimal?)payment.Amount) ?? 0
+                            })
+                        .FirstOrDefaultAsync(cancel);
+                    if (claim is null)
+                    {
+                        return;
+                    }
 
-        var total = claim.Committed + command.Amount;
-        if (total > claim.Reserve)
-        {
-            errors.Add(
-                _ => _.Amount,
-                $"That takes payments to {Says.Money(total)}, past the reserve of {Says.Money(claim.Reserve)}. Raise the reserve first.");
-        }
-    }
+                    var total = claim.Committed + amount;
+                    if (total > claim.Reserve)
+                    {
+                        context.AddFailure($"That takes payments to {Says.Money(total)}, past the reserve of {Says.Money(claim.Reserve)}. Raise the reserve first.");
+                    }
+                });
 }
 
 /// <summary>Claims move between two different adjusters, to one who is working.</summary>
 sealed class ReassignClaimsValidator :
-    ICommandValidator<MoveCaseload>
+    AbstractValidator<MoveCaseload>
 {
-    public async ValueTask Validate(MoveCaseload command, ScryCommandErrors<MoveCaseload> errors, ScryPolicyContext context, Cancel cancel)
+    public ReassignClaimsValidator()
     {
-        if (command.FromAdjusterId == command.ToAdjusterId)
-        {
-            errors.Add(_ => _.ToAdjusterId, "Choose someone else to take them.");
-            return;
-        }
+        RuleFor(_ => _.ToAdjusterId)
+            .NotEqual(_ => _.FromAdjusterId)
+            .WithMessage("Choose someone else to take them.");
 
-        var staff = await context.Db.Set<StaffMember>()
-            .Where(_ => _.Id == command.FromAdjusterId || _.Id == command.ToAdjusterId)
-            .Select(_ => new {_.Id, _.Role, _.Active, _.RegionId, _.Name})
-            .ToListAsync(cancel);
-        var from = staff.FirstOrDefault(_ => _.Id == command.FromAdjusterId);
-        var to = staff.FirstOrDefault(_ => _.Id == command.ToAdjusterId);
+        // Who the two are is one read, and nothing is asked of it while they are the same person.
+        When(
+            _ => _.FromAdjusterId != _.ToAdjusterId,
+            () => RuleFor(_ => _)
+                .CustomAsync(
+                    async (command, context, cancel) =>
+                    {
+                        var staff = await context.Scry().Db.Set<StaffMember>()
+                            .Where(_ => _.Id == command.FromAdjusterId || _.Id == command.ToAdjusterId)
+                            .Select(_ => new {_.Id, _.Role, _.Active, _.RegionId, _.Name})
+                            .ToListAsync(cancel);
+                        var from = staff.FirstOrDefault(_ => _.Id == command.FromAdjusterId);
+                        var to = staff.FirstOrDefault(_ => _.Id == command.ToAdjusterId);
 
-        if (from is not {Role: StaffRole.Adjuster})
-        {
-            errors.Add(_ => _.FromAdjusterId, "Choose the adjuster whose claims are moving.");
-        }
+                        if (from is not {Role: StaffRole.Adjuster})
+                        {
+                            context.AddFailure(nameof(MoveCaseload.FromAdjusterId), "Choose the adjuster whose claims are moving.");
+                        }
 
-        if (to is not {Role: StaffRole.Adjuster})
-        {
-            errors.Add(_ => _.ToAdjusterId, "Choose the adjuster taking them.");
-            return;
-        }
+                        if (to is not {Role: StaffRole.Adjuster})
+                        {
+                            context.AddFailure(nameof(MoveCaseload.ToAdjusterId), "Choose the adjuster taking them.");
+                            return;
+                        }
 
-        if (!to.Active)
-        {
-            errors.Add(_ => _.ToAdjusterId, $"{to.Name} is not working at the moment.");
-        }
+                        if (!to.Active)
+                        {
+                            context.AddFailure(nameof(MoveCaseload.ToAdjusterId), $"{to.Name} is not working at the moment.");
+                        }
 
-        if (from is not null &&
-            from.RegionId != to.RegionId)
-        {
-            errors.Add(_ => _.ToAdjusterId, $"{to.Name} works another region.");
-        }
+                        if (from is not null &&
+                            from.RegionId != to.RegionId)
+                        {
+                            context.AddFailure(nameof(MoveCaseload.ToAdjusterId), $"{to.Name} works another region.");
+                        }
+                    }));
     }
 }

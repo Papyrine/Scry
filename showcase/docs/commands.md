@@ -124,10 +124,10 @@ public static void UseBrindleCommands(this ScryOptions options, IConfiguration c
 
     // What a form got wrong, field by field. Asked after every policy, so somebody refused is
     // told nothing about the data.
-    options.AddCommandValidator<LodgeClaim, LodgeClaimValidator>();
-    options.AddCommandValidator<AssignClaim, AssignClaimValidator>();
-    options.AddCommandValidator<ProposePayment, ProposePaymentValidator>();
-    options.AddCommandValidator<MoveCaseload, ReassignClaimsValidator>();
+    options.AddFluentValidator<LodgeClaim, LodgeClaimValidator>();
+    options.AddFluentValidator<AssignClaim, AssignClaimValidator>();
+    options.AddFluentValidator<ProposePayment, ProposePaymentValidator>();
+    options.AddFluentValidator<MoveCaseload, ReassignClaimsValidator>();
 
     // The month-end freeze: one switch, asked before anything else about a command.
     options.UseReadOnlyPolicy<FreezePolicy>();
@@ -374,76 +374,78 @@ public async Task APaymentIsApprovedWithinTheApproversAuthority()
 
 ## What a form got wrong
 
-The lodge form has a policy number, a region, a date, a sentence and a list of lines. The model's attributes bound the lengths. Everything else is a validator, which reads the database and answers with every problem at once, each against the property it is about:
+The lodge form has a policy number, a region, a date, a sentence and a list of lines. The model's attributes bound the lengths. Everything else is a validator, which reads the database and answers with every problem at once, each against the property it is about. Brindle's validators are [FluentValidation](https://docs.fluentvalidation.net) rules, run by Scry through `Scry.Server.FluentValidation`: a rule for a member, a rule for each line of a list, and where several fields hang on one read of the database, a custom rule that names the field each failure is about:
 
 <!-- snippet: brindleLodgeValidator -->
 <a id='snippet-brindleLodgeValidator'></a>
 ```cs
-sealed class LodgeClaimValidator(DeskClock clock) :
-    ICommandValidator<LodgeClaim>
+sealed class LodgeClaimValidator :
+    AbstractValidator<LodgeClaim>
 {
-    public async ValueTask Validate(LodgeClaim command, ScryCommandErrors<LodgeClaim> errors, ScryPolicyContext context, Cancel cancel)
+    public LodgeClaimValidator(DeskClock clock)
     {
-        var number = command.PolicyNumber;
-        var policy = await context.Db.Set<Policy>()
-            .Where(_ => _.Number == number)
-            .Select(_ => new {_.StartsOn, _.EndsOn, _.Status})
-            .FirstOrDefaultAsync(cancel);
-        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        // The policy is read once and says one thing, against whichever field it is about.
+        RuleFor(_ => _)
+            .CustomAsync(
+                async (command, context, cancel) =>
+                {
+                    var number = command.PolicyNumber;
+                    var policy = await context.Scry().Db.Set<Policy>()
+                        .Where(_ => _.Number == number)
+                        .Select(_ => new {_.StartsOn, _.EndsOn, _.Status})
+                        .FirstOrDefaultAsync(cancel);
 
-        if (policy is null)
-        {
-            errors.Add(_ => _.PolicyNumber, $"No policy is numbered '{number}'.");
-        }
-        else if (policy.Status == PolicyStatus.Cancelled)
-        {
-            errors.Add(_ => _.PolicyNumber, "That policy was cancelled.");
-        }
-        else if (command.LossDate < policy.StartsOn ||
-                 command.LossDate > policy.EndsOn)
-        {
-            errors.Add(_ => _.LossDate, $"The policy covered {policy.StartsOn:d MMM yyyy} to {policy.EndsOn:d MMM yyyy}.");
-        }
+                    if (policy is null)
+                    {
+                        context.AddFailure(nameof(LodgeClaim.PolicyNumber), $"No policy is numbered '{number}'.");
+                    }
+                    else if (policy.Status == PolicyStatus.Cancelled)
+                    {
+                        context.AddFailure(nameof(LodgeClaim.PolicyNumber), "That policy was cancelled.");
+                    }
+                    else if (command.LossDate < policy.StartsOn ||
+                             command.LossDate > policy.EndsOn)
+                    {
+                        context.AddFailure(
+                            nameof(LodgeClaim.LossDate),
+                            $"The policy covered {policy.StartsOn:d MMM yyyy} to {policy.EndsOn:d MMM yyyy}.");
+                    }
+                });
 
-        if (command.LossDate > today)
-        {
-            errors.Add(_ => _.LossDate, "The loss cannot be in the future.");
-        }
+        RuleFor(_ => _.LossDate)
+            .Must(_ => _ <= DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime))
+            .WithMessage("The loss cannot be in the future.");
 
-        if (!await context.Db.Set<Region>().AnyAsync(_ => _.Id == command.RegionId, cancel))
-        {
-            errors.Add(_ => _.RegionId, "Choose the region it happened in.");
-        }
+        RuleFor(_ => _.RegionId)
+            .MustAsync((_, id, context, cancel) => context.Scry().Db.Set<Region>().AnyAsync(region => region.Id == id, cancel))
+            .WithMessage("Choose the region it happened in.");
 
-        if (command.Items.Count == 0)
-        {
-            errors.Add(_ => _.Items, "List at least one thing lost or damaged.");
-        }
+        RuleFor(_ => _.Items)
+            .NotEmpty()
+            .WithMessage("List at least one thing lost or damaged.");
 
-        if (command.Items.Count != command.Amounts.Count)
-        {
-            // About the form as a whole: no one field is wrong.
-            errors.Add("Every line needs a description and an amount.");
-            return;
-        }
+        // About the form as a whole: no one field is wrong.
+        RuleFor(_ => _)
+            .Must(_ => _.Items.Count == _.Amounts.Count)
+            .WithMessage("Every line needs a description and an amount.");
 
         // One error per line that is wrong, naming the line.
-        for (var index = 0; index < command.Items.Count; index++)
-        {
-            if (string.IsNullOrWhiteSpace(command.Items[index]))
+        When(
+            _ => _.Items.Count == _.Amounts.Count,
+            () =>
             {
-                errors.Add(_ => _.Items, index, "Say what this is.");
-            }
+                RuleForEach(_ => _.Items)
+                    .NotEmpty()
+                    .WithMessage("Say what this is.");
 
-            if (command.Amounts[index] <= 0)
-            {
-                errors.Add(_ => _.Amounts, index, "An amount is more than nothing.");
-            }
-        }
+                RuleForEach(_ => _.Amounts)
+                    .GreaterThan(0)
+                    .WithMessage("An amount is more than nothing.");
+            });
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Commands/Validators.cs#L5-L69' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLodgeValidator' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Commands/Validators.cs#L12-L78' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLodgeValidator' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 An error in a list carries the index of its line. The page puts each where it belongs:

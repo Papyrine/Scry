@@ -35,6 +35,8 @@
     <!-- Scry.Server.Mcp's one dependency: the official MCP SDK's streamable-HTTP server. -->
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.5.0" />
     <PackageVersion Include="Delta.EF" Version="10.0.0" />
+    <!-- Scry.Server.FluentValidation's one dependency. -->
+    <PackageVersion Include="FluentValidation" Version="12.2.0" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="11.0.1" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="11.0.1" />
     <!-- Scry.Server.Disclosure.SqlServer's one dependency. At the version EfLocalDb already brings to
