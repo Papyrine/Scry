@@ -1046,7 +1046,7 @@ async Task Follow(ScryCommandOutcome outcome, int claim)
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L307-L351' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSendFromPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L331-L375' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSendFromPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A refusal lands under the field it is about:

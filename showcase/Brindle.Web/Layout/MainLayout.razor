@@ -71,7 +71,13 @@ else
             return;
         }
 
-        await Client.RefreshCapabilitiesAsync();
+        // Asked until the answer agrees: the node that gives it may not have noticed yet.
+        await Settling.Until(
+            async () =>
+            {
+                await Client.RefreshCapabilitiesAsync();
+                return disposed || notice is null == Client.ReadOnly is null;
+            });
     }
     // end-snippet
 
@@ -79,9 +85,11 @@ else
         _ = InvokeAsync(StateHasChanged);
 
     IDisposable? freeze;
+    bool disposed;
 
     public void Dispose()
     {
+        disposed = true;
         freeze?.Dispose();
         Lens.Changed -= StateHasChanged;
         Client.CapabilitiesChanged -= Redraw;

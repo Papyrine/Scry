@@ -140,7 +140,7 @@ public IDisposable Watch<T>(ScryLiveQuery<T> query, Func<T, Task> answered)
 <sup><a href='/showcase/Brindle.Web/Live/LiveDesk.cs#L139-L160' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWatch' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The layout holds the freeze. An answer that agrees with what the window already shows is every answer but a change, and a change is answered by asking again what this caller may do, which is where the banner and every button's reason come from:
+The layout holds the freeze. An answer that agrees with what the window already shows is every answer but a change, and a change is answered by asking again what this caller may do, which is where the banner and every button's reason come from. It asks until the answer agrees with what it was told, for up to three seconds: a node keeps what it last read of the freeze for a second, and the gateway may send the question to a node that has not noticed yet. The claim's page reads its buttons again the same way.
 
 <!-- snippet: brindleLiveBanner -->
 <a id='snippet-brindleLiveBanner'></a>
@@ -153,10 +153,16 @@ async Task Frozen(FreezeNotice? notice)
         return;
     }
 
-    await Client.RefreshCapabilitiesAsync();
+    // Asked until the answer agrees: the node that gives it may not have noticed yet.
+    await Settling.Until(
+        async () =>
+        {
+            await Client.RefreshCapabilitiesAsync();
+            return disposed || notice is null == Client.ReadOnly is null;
+        });
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Layout/MainLayout.razor#L65-L76' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveBanner' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Layout/MainLayout.razor#L65-L82' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveBanner' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A claim's page holds its pulse. The first answer is the file as it was read a moment before, and a pulse that agrees with what is on screen is the page's own write coming back to it. Anything else is somebody else, and the page reads its batch again:
@@ -218,7 +224,7 @@ void Watch()
             }));
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L187-L241' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveClaimPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L188-L242' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveClaimPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The workboard has a harder case, since a list somebody is part way down cannot be swapped for another under them. A board still on its first page is read again where it stands. One that has been scrolled further says it has changed and waits to be asked:

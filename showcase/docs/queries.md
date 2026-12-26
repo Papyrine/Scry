@@ -759,6 +759,7 @@ async Task Read()
 {
     now = Clock.GetUtcNow();
     error = null;
+    frozen = Client.ReadOnly ?? frozen;
     try
     {
         // The whole page, in one request. A caller who may read the archive asks past the
@@ -771,7 +772,7 @@ async Task Read()
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L156-L185' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L156-L186' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The claim comes back null where there is no such claim, and where there is one the caller may not read. The server gives one answer for both, and so does the page.
@@ -1072,7 +1073,7 @@ async Task Open(DocumentRow document)
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L386-L425' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOpenDocument' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L410-L449' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOpenDocument' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A photo is drawn in the page and anything else is handed to the browser to save:

@@ -171,6 +171,7 @@ public partial class ClaimPage :
     {
         now = Clock.GetUtcNow();
         error = null;
+        frozen = Client.ReadOnly ?? frozen;
         try
         {
             // The whole page, in one request. A caller who may read the archive asks past the
@@ -242,7 +243,8 @@ public partial class ClaimPage :
 
     // What this caller may do has been asked again, which is what the freeze starting or ending
     // under an open page comes to. Whether each button is on is the claim's row to say, so the
-    // page reads its batch again.
+    // page reads its batch again, until the row has heard of the freeze too: the node that answers
+    // the batch need not be the one that said what this caller may do.
     protected override void OnInitialized() =>
         Client.CapabilitiesChanged += Allowed;
 
@@ -250,18 +252,40 @@ public partial class ClaimPage :
         _ = InvokeAsync(
             async () =>
             {
-                if (file is null ||
-                    writing)
-                {
-                    return;
-                }
+                var claim = Id;
+                await Settling.Until(
+                    async () =>
+                    {
+                        if (disposed ||
+                            file is null ||
+                            writing ||
+                            claim != Id)
+                        {
+                            return true;
+                        }
 
-                await Read();
-                StateHasChanged();
+                        await Read();
+                        StateHasChanged();
+                        return FreezeAgrees;
+                    });
             });
+
+    // Whether the claim's row and the banner say the same of the freeze. While it is on, it is the
+    // reason every gated command is refused for, a reserve among them; once it is over, no row
+    // still gives it.
+    bool FreezeAgrees =>
+        file?.Actions is not { } may ||
+        (Client.ReadOnly is { } refusal
+            ? may.WhyNotReserve == refusal
+            : frozen is null || may.WhyNotReserve != frozen);
+
+    // Why the desk was last frozen while this page was open.
+    string? frozen;
+    bool disposed;
 
     public void Dispose()
     {
+        disposed = true;
         Client.CapabilitiesChanged -= Allowed;
         watching?.Dispose();
     }

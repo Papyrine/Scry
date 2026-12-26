@@ -33,6 +33,7 @@ static class PageHost
 
         var services = context.Services;
         services.AddSingleton(desk.Scry);
+        services.AddSingleton(desk.Scry.PendingWork);
         services.AddSingleton(desk.Traffic);
         services.AddSingleton<ScryQuery>();
         services.AddSingleton<ReferenceData>();
