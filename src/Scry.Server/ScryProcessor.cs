@@ -199,6 +199,97 @@ public sealed partial class ScryProcessor
     }
 
     /// <summary>
+    /// Confirms no source carries a row policy that a source it derives from does not, throwing a
+    /// directed error naming every one that does. A policy inherits downwards only, so the base source
+    /// returns and counts the rows that policy hides, and a filter over the base's members asks about
+    /// them, though a query of the derived source could never return them. Called once by
+    /// <c>MapScry</c>; safe for any host. Waived by <see cref="ScryOptions.AllowUnpolicedBaseSources"/>.
+    /// </summary>
+    public void EnsureBaseSourcesPolicied(DbContext data)
+    {
+        if (options.AllowUnpolicedBaseSources)
+        {
+            return;
+        }
+
+        List<string> uncovered = [];
+        foreach (var source in schema.Sources)
+        {
+            if (source.Policies.Count == 0)
+            {
+                continue;
+            }
+
+            // The base-most source lacking one of this source's policies: a policy that covers it is
+            // inherited by every source between, so it is the one fix that covers them all
+            ScrySource? lacking = null;
+            foreach (var candidate in BaseSources(source, data))
+            {
+                if (candidate.Policies.Count < source.Policies.Count)
+                {
+                    lacking = candidate;
+                }
+            }
+
+            if (lacking is null)
+            {
+                continue;
+            }
+
+            // A source's chain extends its base's, base-most first, so what the base lacks is the tail
+            var missing = string.Join(
+                ", ",
+                source.Policies
+                    .Skip(lacking.Policies.Count)
+                    .Select(_ => $"'{_.Policy.Name}'"));
+            uncovered.Add($" - Source '{source.Name}' carries {missing}, which source '{lacking.Name}', a base it derives from, does not.");
+        }
+
+        if (uncovered.Count == 0)
+        {
+            return;
+        }
+
+        throw new(
+            $"""
+             A row policy inherits downwards only, so a base source returns and counts the rows a policy on a source below it hides, and a filter over the base's members asks about them:
+             {string.Join(Environment.NewLine, uncovered)}
+             Give each base a policy that hides those rows, which every source below it then inherits, or set AllowUnpolicedBaseSources where reading them through the base is intended.
+             """);
+    }
+
+    /// <summary>
+    /// The sources whose rows include <paramref name="source"/>'s, nearest first: an entity's bases as
+    /// EF maps them, since a base's set holds its derived rows, and a POCO's bases that are POCO
+    /// sources too, a POCO hierarchy being one collection of rows.
+    /// </summary>
+    IEnumerable<ScrySource> BaseSources(ScrySource source, DbContext data)
+    {
+        if (source.Kind == SourceKind.Poco)
+        {
+            for (var type = source.ClrType.BaseType; type is not null; type = type.BaseType)
+            {
+                if (schema.TryGetSourceForType(type, out var poco) &&
+                    poco.Kind == SourceKind.Poco)
+                {
+                    yield return poco;
+                }
+            }
+
+            yield break;
+        }
+
+        // An unmapped source has no bases here: whether it may start is EnsureSourcesMapped's to say
+        for (var type = data.Model.FindEntityType(source.ClrType)?.BaseType; type is not null; type = type.BaseType)
+        {
+            if (schema.TryGetSourceForType(type.ClrType, out var entity))
+            {
+                yield return entity;
+            }
+        }
+    }
+
+    /// <summary>
     /// Confirms every query filter <see cref="ScryOptions.AllowIgnoringQueryFilters(string[])"/> names is
     /// one the context's model declares, throwing a directed error otherwise. EF lifts an unknown key
     /// without complaint, so a misspelt one would lift nothing and every query asking for the hidden
@@ -314,8 +405,8 @@ public sealed partial class ScryProcessor
 
     /// <summary>
     /// Everything a host has to establish before it serves a query, in one call: the annotations match
-    /// the live model, every source is mapped, every policy can be constructed and composes where it
-    /// is applied. Throws a directed error for the first that does not hold.
+    /// the live model, every source is mapped, every base source carries the policies of the sources
+    /// below it, and every policy can be constructed and composes where it is applied. Throws a directed error for the first that does not hold.
     /// </summary>
     /// <param name="services">
     /// The host's root services. A scope is made from them for the checks that need a context, and
@@ -334,6 +425,7 @@ public sealed partial class ScryProcessor
         var db = (DbContext)scope.ServiceProvider.GetRequiredService(options.ContextType);
         ValidateAgainstModel(db);
         EnsureSourcesMapped(db);
+        EnsureBaseSourcesPolicied(db);
         EnsureQueryFiltersDeclared(db);
         EnsureCommandTargetsMapped(db);
         EnsurePoliciesResolvable(scope.ServiceProvider);

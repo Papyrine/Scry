@@ -87,6 +87,9 @@ public class DescriptionFileTests
             options.AddPocoSource<Holiday>(_ => Holiday.Seed());
             // The test model opts in a source with no table, to pin how it is named.
             options.AllowUnmappedSources = true;
+            // The test model's Announcement carries a policy Post does not, to pin that a policy
+            // inherits downwards only.
+            options.AllowUnpolicedBaseSources = true;
         });
 
         var app = builder.Build();
