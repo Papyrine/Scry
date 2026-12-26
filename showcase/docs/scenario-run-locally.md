@@ -31,6 +31,15 @@ Ctrl+C stops all of it.
 ```cs
 var builder = DistributedApplication.CreateBuilder(args);
 
+// Asked to publish, this describes a deployment in Azure, which is Deployment.cs. Everything below
+// is the app on this machine.
+if (builder.ExecutionContext.IsPublishMode)
+{
+    Deployment.Describe(builder);
+    await builder.Build().RunAsync();
+    return;
+}
+
 // The claims database. A connection string and not a container: on a developer's machine it is
 // LocalDB, named in this project's appsettings.json, and anything else is a setting away.
 var database = builder.AddConnectionString("Brindle");
@@ -139,7 +148,7 @@ IResourceBuilder<DotnetProjectResource> Node(string name, int port) =>
 static void OwnEndpoints(ProjectResourceOptions options) =>
     options.ExcludeLaunchProfile = true;
 ```
-<sup><a href='/showcase/Brindle.AppHost/Program.cs#L4-L114' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAppHost' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.AppHost/Program.cs#L4-L123' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAppHost' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 1. **The migrator runs and exits.** It applies any migration the database has not had, writes the first signing key where there is none, makes the messages database and the record's with their tables, and seeds a claims database that is empty. On databases that are up to date it does nothing.

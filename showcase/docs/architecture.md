@@ -285,8 +285,8 @@ List<ClusterConfig> clusters =
         {
             Active = new()
             {
-                Enabled = true,
-                Interval = interval,
+                Enabled = interval > TimeSpan.Zero,
+                Interval = interval > TimeSpan.Zero ? interval : null,
                 Timeout = TimeSpan.FromSeconds(3),
                 Policy = "ConsecutiveFailures",
                 Path = "/health/ready"
@@ -295,7 +295,7 @@ List<ClusterConfig> clusters =
     }
 ];
 ```
-<sup><a href='/showcase/Brindle.Gateway/Routing.cs#L78-L105' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleGatewayCluster' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Gateway/Routing.cs#L80-L107' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleGatewayCluster' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Under `/portal` it serves [the customer portal](portal.md), where it was given one. Every other address is answered with the staff app, so a deep link opens the app and the app then shows the page. Whatever the gateway serves itself carries a [content security policy](security.md#what-a-browser-is-told).

@@ -8,4 +8,12 @@
     <PackageReference Include="Yarp.ReverseProxy" />
     <ProjectReference Include="..\Brindle.Web\Brindle.Web.csproj" />
   </ItemGroup>
+  <!--
+    A published gateway carries the customer portal, where it has been built (npm run build in
+    brindle-portal), in a folder named portal beside it: Gateway:Portal=portal then serves it. From
+    source the gateway is pointed at brindle-portal/dist instead and this does nothing.
+  -->
+  <ItemGroup>
+    <Content Include="..\brindle-portal\dist\**" Link="portal\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" CopyToOutputDirectory="Never" Pack="false" />
+  </ItemGroup>
 </Project>

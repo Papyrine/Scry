@@ -682,7 +682,7 @@ A deployment does not wait for the queues to empty. Three things written by the 
 // when the release before put its messages there. Still read under that one.
 _.RegisterMessageType(typeof(MoveCaseload), "Brindle.Model.ReassignClaims");
 ```
-<sup><a href='/showcase/Brindle.Server/Messaging/BrindleMessaging.cs#L78-L82' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMessageAlias' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Messaging/BrindleMessaging.cs#L107-L111' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMessageAlias' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: brindleQueuedMessageTest -->

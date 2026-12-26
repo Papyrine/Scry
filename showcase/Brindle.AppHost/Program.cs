@@ -4,6 +4,15 @@ using Aspire.Hosting.Dotnet;
 // begin-snippet: brindleAppHost
 var builder = DistributedApplication.CreateBuilder(args);
 
+// Asked to publish, this describes a deployment in Azure, which is Deployment.cs. Everything below
+// is the app on this machine.
+if (builder.ExecutionContext.IsPublishMode)
+{
+    Deployment.Describe(builder);
+    await builder.Build().RunAsync();
+    return;
+}
+
 // The claims database. A connection string and not a container: on a developer's machine it is
 // LocalDB, named in this project's appsettings.json, and anything else is a setting away.
 var database = builder.AddConnectionString("Brindle");

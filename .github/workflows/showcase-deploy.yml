@@ -1,0 +1,147 @@
+name: Showcase deploy
+
+# Brindle Claims in Azure: scenario 4, showcase/docs/scenario-azure.md. Started by hand and by
+# nothing else, since it creates things that are billed for. It needs an Azure subscription and
+# three settings that say which, and has never been run in this repository: until it has, read it
+# as the steps a first deployment would take and not as steps that are known to pass.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: deploy makes or updates the deployment, destroy deletes its resource group
+        type: choice
+        options: [deploy, destroy]
+        default: deploy
+      location:
+        description: The Azure region
+        default: uksouth
+      group:
+        description: The resource group, made if it is not there
+        default: brindle-showcase
+
+# The token Azure exchanges for a sign-in, and nothing kept as a secret to sign in with.
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: showcase-deploy
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  DOTNET_NOLOGO: true
+
+jobs:
+  deploy:
+    if: ${{ inputs.action == 'deploy' }}
+
+    # Linux, unlike the tests: the hosts run as Linux containers, and building their images is
+    # the one step in Brindle that wants a container runtime, which this image has.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    # An environment, so that a deployment can be made to wait for somebody's approval.
+    environment: azure
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Install wasm-tools workload
+        run: dotnet workload install wasm-tools
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Install the TypeScript client
+        working-directory: clients/typescript
+        run: npm ci
+
+      # The whole solution, as the tests build it: this is what writes the description the
+      # customer portal is generated from and then builds the portal, which the gateway's image
+      # carries.
+      - name: Build
+        run: dotnet build showcase/Brindle.slnx -c Release -p:GeneratePackageOnBuild=false
+
+      # As an app registration that trusts this repository's token for this environment. See
+      # the page for the three commands that make one.
+      - name: Sign in to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # Builds an image of each host, makes or updates everything in showcase/deploy/bicep, and
+      # points each container app at its new image. The two keys are the ones every node shares:
+      # 32 random bytes each, in base64, made once and kept as this environment's secrets.
+      - name: Deploy
+        working-directory: showcase
+        env:
+          Azure__SubscriptionId: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          Azure__Location: ${{ inputs.location }}
+          Azure__ResourceGroup: ${{ inputs.group }}
+          Parameters__cursorKey: ${{ secrets.BRINDLE_CURSOR_KEY }}
+          Parameters__recordKey: ${{ secrets.BRINDLE_RECORD_KEY }}
+        run: |
+          dotnet tool restore
+          dotnet aspire deploy --apphost Brindle.AppHost/Brindle.AppHost.csproj --non-interactive --nologo
+
+      # The migrator is a job, so deploying it runs nothing. Started here and waited for: it
+      # brings the three databases up to date and seeds an empty one. A node that started before
+      # it finished is not ready until it has, and Azure sends a request to none that is not.
+      - name: Migrate
+        run: |
+          execution=$(az containerapp job start --name migrator --resource-group "${{ inputs.group }}" --query name --output tsv)
+          echo "Started $execution"
+          for attempt in $(seq 1 90); do
+            status=$(az containerapp job execution show --name migrator --resource-group "${{ inputs.group }}" --job-execution-name "$execution" --query properties.status --output tsv)
+            echo "$status"
+            if [ "$status" = "Succeeded" ]; then
+              exit 0
+            fi
+            if [ "$status" = "Failed" ] || [ "$status" = "Stopped" ]; then
+              exit 1
+            fi
+            sleep 10
+          done
+          exit 1
+
+      - name: Find the gateway
+        id: gateway
+        run: |
+          host=$(az containerapp show --name gateway --resource-group "${{ inputs.group }}" --query properties.configuration.ingress.fqdn --output tsv)
+          echo "url=https://$host" >> "$GITHUB_OUTPUT"
+          echo "Brindle is at https://$host" >> "$GITHUB_STEP_SUMMARY"
+
+      # The first things a person would ask of it, in a browser. The deployment has only now
+      # started, so this is also the first request its containers and its databases wake for.
+      - name: Smoke test
+        env:
+          BRINDLE_SMOKE_URL: ${{ steps.gateway.outputs.url }}
+        run: dotnet test --project showcase/Brindle.IntegrationTests -c Release --no-build --treenode-filter "/*/*/SmokeTests/*"
+
+  destroy:
+    if: ${{ inputs.action == 'destroy' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: azure
+    steps:
+      - name: Sign in to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # Everything the deployment made is in the one group, so deleting the group is all of it.
+      - name: Delete the resource group
+        run: az group delete --name "${{ inputs.group }}" --yes

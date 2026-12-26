@@ -8,7 +8,9 @@ namespace Brindle.Gateway;
 /// Written in code rather than in appsettings because the only thing that varies between a
 /// developer's machine, the tests and Azure is the list of addresses, and that comes from one setting:
 /// <c>Gateway:Api</c>, the API nodes' addresses separated by semicolons. <c>Gateway:HealthSeconds</c>
-/// sets how often each is asked whether it is ready, five where nothing says.
+/// sets how often each is asked whether it is ready, five where nothing says, and nought for never:
+/// where the platform stops a node nobody is asking anything of, a gateway that asks every five
+/// seconds whether it is ready is what keeps it running.
 /// </remarks>
 public static class Routing
 {
@@ -93,8 +95,8 @@ public static class Routing
                 {
                     Active = new()
                     {
-                        Enabled = true,
-                        Interval = interval,
+                        Enabled = interval > TimeSpan.Zero,
+                        Interval = interval > TimeSpan.Zero ? interval : null,
                         Timeout = TimeSpan.FromSeconds(3),
                         Policy = "ConsecutiveFailures",
                         Path = "/health/ready"

@@ -175,9 +175,15 @@ public static IHostApplicationBuilder AddBrindleMessaging(this IHostApplicationB
                 return;
             }
 
+            if (Transport(configuration) == MessageTransport.AzureServiceBus)
+            {
+                ServiceBus(_, configuration, sends, handles);
+                return;
+            }
+
             // Queues that are tables. Nothing to install, and what is waiting survives any
             // process stopping.
-            _.UseSqlServerPersistenceAndTransport(Connection(configuration), "wolverine");
+            _.UseSqlServerPersistenceAndTransport(Connection(configuration), MessageStore.WolverineSchema);
 
             if (sends)
             {
@@ -200,7 +206,7 @@ public static IHostApplicationBuilder AddBrindleMessaging(this IHostApplicationB
     return builder;
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Messaging/BrindleMessaging.cs#L49-L137' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMessaging' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Messaging/BrindleMessaging.cs#L78-L172' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMessaging' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 | `Messaging:Transport` | Queues | Mailbox | Who handles | Used by |
@@ -609,4 +615,4 @@ public sealed class DeskClock(TimeProvider host, DateTimeOffset? pinned = null) 
 
 ## Moving to a broker
 
-The SQL Server transport is the one that needs nothing installed, which is why the first three scenarios use it. It polls, so a worker on it is never idle, and a database on it never rests. Where that matters, the transport is the only thing to change: publish and listen on the broker's queues in `AddBrindleMessaging`, in place of `ToSqlServerQueue` and `ListenToSqlServerQueue`. The handlers, the commands, the checks and the mailbox stay as they are. The Azure scenario, not built yet, is planned on Service Bus for that reason.
+The SQL Server transport is the one that needs nothing installed, which is why the first three scenarios use it. It polls, so a worker on it is never idle, and a database on it never rests. Where that matters, the transport is the only thing to change: publish and listen on the broker's queues in `AddBrindleMessaging`, in place of `ToSqlServerQueue` and `ListenToSqlServerQueue`. The handlers, the commands, the checks and the mailbox stay as they are. [The Azure scenario](scenario-azure.md#why-the-queues-move) is on Service Bus for that reason: `Messaging:Transport` set to `AzureServiceBus` is the third choice, beside `InMemory` and `SqlServer`.

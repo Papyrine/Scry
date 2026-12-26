@@ -1,0 +1,175 @@
+using Aspire.Hosting.Azure;
+using Aspire.Hosting.Dotnet;
+using Azure.Provisioning;
+using Azure.Provisioning.AppContainers;
+using Azure.Provisioning.ServiceBus;
+
+/// <summary>
+/// Brindle as it is published to Azure: the same hosts as a developer's machine runs, described
+/// for Container Apps, with everything that can stop when nobody is there made to.
+/// </summary>
+/// <remarks>
+/// Nothing here runs when the app is started locally. <c>aspire publish</c> reads it and writes
+/// Bicep, and showcase/docs/scenario-azure.md is the page for what that deploys and what it costs.
+/// </remarks>
+static class Deployment
+{
+    // The names the hosts know these by (BrindleMessaging, in Brindle.Server). Said again here
+    // because this project references no host: a reference would compile each into this one.
+    const string busName = "bus";
+
+    const string workQueue = "work";
+
+    const string doneQueue = "done";
+
+    const string deadLetterQueue = "wolverine-dead-letter-queue";
+
+    // begin-snippet: brindleDeployment
+    public static void Describe(IDistributedApplicationBuilder builder)
+    {
+        // Where the containers run. The consumption plan: a host is billed for the seconds it is
+        // running, and one with nothing to do is stopped. Aspire's own dashboard is left out, since
+        // it would be a container that never stops.
+        var logs = builder.AddAzureLogAnalyticsWorkspace("logs");
+        builder
+            .AddAzureContainerAppEnvironment("apps")
+            .WithAzureLogAnalyticsWorkspace(logs)
+            .WithDashboard(false);
+
+        // One logical server and the same three databases, each on the serverless tier under
+        // Azure's free offer, which is what Aspire asks for unless told otherwise. A database
+        // nothing has asked anything of for a while is paused, and a paused one costs no compute.
+        // No password anywhere: each host signs in as the identity it is given below.
+        var sql = builder.AddAzureSqlServer("sql");
+        var database = sql.AddDatabase("Brindle");
+        var messages = sql.AddDatabase("messages", "BrindleMessages");
+        var record = sql.AddDatabase("BrindleRecord");
+
+        // The queues between the API and the worker. Basic is the cheapest tier and has queues,
+        // which is all Brindle uses. The deployment makes them, so that no host has to be allowed to.
+        var bus = builder
+            .AddAzureServiceBus(busName)
+            .ConfigureInfrastructure(
+                _ =>
+                {
+                    var space = _.GetProvisionableResources().OfType<ServiceBusNamespace>().Single();
+                    space.Sku = new ServiceBusSku
+                    {
+                        Name = ServiceBusSkuName.Basic,
+                        Tier = ServiceBusSkuTier.Basic
+                    };
+                });
+        bus.AddServiceBusQueue(workQueue);
+        bus.AddServiceBusQueue(doneQueue);
+        bus.AddServiceBusQueue("dead", deadLetterQueue);
+
+        // The two keys every node has to share. Asked for when the deployment is made and kept as
+        // secrets of the container apps, so that they outlast any one container.
+        var cursorKey = builder.AddParameter("cursorKey", secret: true);
+        var recordKey = builder.AddParameter("recordKey", secret: true);
+
+        // A job, not an app: it is started, brings the three databases up to date, seeds an empty
+        // one, and exits. The deployment workflow starts it and waits for it before it lets a new
+        // revision of anything else take a request.
+        builder
+            .AddDotnetProject("migrator", "../Brindle.Migrator/Brindle.Migrator.csproj")
+            .WithReference(database)
+            .WithReference(messages)
+            .WithReference(record)
+            .PublishAsAzureContainerAppJob();
+
+        // One app where a developer's machine has two named nodes. Azure makes the second when the
+        // first is busy and takes both away when nobody has asked anything for five minutes. Each
+        // replica has a host name of its own, and that is the name its answers carry.
+        var api = builder
+            .AddDotnetProject("api", "../Brindle.Api/Brindle.Api.csproj", OwnEndpoints)
+            .WithHttpEndpoint(targetPort: 8080)
+            .WithReference(database)
+            .WithReference(messages)
+            .WithReference(record)
+            .WithReference(bus)
+            .WithEnvironment("Messaging__Transport", "AzureServiceBus")
+            .WithEnvironment("Brindle__CursorKey", cursorKey)
+            .WithEnvironment("Brindle__RecordKey", recordKey)
+            .PublishAsAzureContainerApp((_, app) => Scale(app, 0, 2));
+
+        // Scale(app, 0, 2) is the whole of it: an app with an address is started by a request and
+        // stopped five minutes after the last, which is Container Apps' own rule and needs none
+        // written. A report the worker sends while no node is running waits in its queue, and is
+        // read by the first node a person's next request starts.
+
+        // Stopped until there is work. What starts it is the length of the queue, which Azure reads
+        // from outside: a worker reading a queue that is a table would have to be running to look.
+        builder
+            .AddDotnetProject("worker", "../Brindle.Worker/Brindle.Worker.csproj", OwnEndpoints)
+            .WithReference(database)
+            .WithReference(messages)
+            .WithReference(bus)
+            .WithEnvironment("Messaging__Transport", "AzureServiceBus")
+            .PublishAsAzureContainerApp(
+                (infrastructure, app) =>
+                {
+                    Scale(app, 0, 1);
+                    app.Template.Scale.Rules.Add(
+                        WaitingWork(
+                            bus.Resource.NameOutputReference.AsProvisioningParameter(infrastructure),
+                            infrastructure.GetProvisionableResources()
+                                .OfType<ProvisioningParameter>()
+                                .Single(_ => _.BicepIdentifier == "worker_identity_outputs_id")));
+                });
+
+        var audit = builder
+            .AddDotnetProject("audit", "../Brindle.Audit/Brindle.Audit.csproj", OwnEndpoints)
+            .WithHttpEndpoint(targetPort: 8080)
+            .WithReference(database)
+            .WithReference(record)
+            .WithEnvironment("Brindle__RecordKey", recordKey)
+            .PublishAsAzureContainerApp((_, app) => Scale(app, 0, 1));
+
+        // The only host with an address on the internet. Its image carries the staff app and the
+        // customer portal, so it needs nothing else running to answer with a page.
+        builder
+            .AddDotnetProject("gateway", "../Brindle.Gateway/Brindle.Gateway.csproj", OwnEndpoints)
+            .WithHttpEndpoint(targetPort: 8080)
+            .WithExternalHttpEndpoints()
+            .WithEnvironment("Gateway__Api", api.GetEndpoint("http"))
+            .WithEnvironment("Gateway__Audit", audit.GetEndpoint("http"))
+            .WithEnvironment("Gateway__Portal", "portal")
+
+            // Never asks a node whether it is ready. Azure does that itself, and a gateway that
+            // asked every five seconds would be the request that keeps the nodes from stopping.
+            .WithEnvironment("Gateway__HealthSeconds", "0")
+            .PublishAsAzureContainerApp((_, app) => Scale(app, 0, 1));
+    }
+    // end-snippet
+
+    static void Scale(ContainerApp app, int least, int most)
+    {
+        app.Template.Scale.MinReplicas = least;
+        app.Template.Scale.MaxReplicas = most;
+    }
+
+    // begin-snippet: brindleDeploymentScale
+    // One worker while anything waits, none once the queue has been empty for five minutes. Azure
+    // counts the queue as the worker's own identity, so there is no key to keep here either.
+    static ContainerAppScaleRule WaitingWork(ProvisioningParameter space, ProvisioningParameter identity) =>
+        new()
+        {
+            Name = "waiting-work",
+            Custom = new()
+            {
+                CustomScaleRuleType = "azure-servicebus",
+                Metadata =
+                {
+                    ["namespace"] = space,
+                    ["queueName"] = workQueue,
+                    ["messageCount"] = "1"
+                },
+                Identity = identity
+            }
+        };
+    // end-snippet
+
+    static void OwnEndpoints(ProjectResourceOptions options) =>
+        options.ExcludeLaunchProfile = true;
+}

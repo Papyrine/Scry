@@ -17,6 +17,10 @@
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
     <PackageReference Include="WolverineFx.SqlServer" />
+    <!-- The queues of a deployment in Azure. Asked for by Messaging:Transport, and unused otherwise. -->
+    <PackageReference Include="WolverineFx.AzureServiceBus" />
+    <!-- A connection string that says Authentication=Active Directory Default needs this beside the SQL client. -->
+    <PackageReference Include="Microsoft.Data.SqlClient.Extensions.Azure" />
     <!-- Wolverine compiles its handler chains as the host starts, which needs the compiler beside it. -->
     <PackageReference Include="WolverineFx.RuntimeCompilation" />
     <!-- The policies are internal, and the tests exercise each one on its own. -->

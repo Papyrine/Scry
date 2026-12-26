@@ -146,6 +146,33 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: dotnet run -c Release --project showcase/Brindle.Benchmarks -p:GeneratePackageOnBuild=false -- --check
 
+      # Scenario 4, as far as it goes with no subscription: what the AppHost describes for Azure,
+      # written out as Bicep and held to the copy in the repository, so that a change to the
+      # deployment is a difference somebody was shown. Then each file compiled, which is the
+      # check that it is Bicep Azure would take. Nothing is signed in to and nothing is created.
+      # See showcase/docs/scenario-azure.md.
+      - name: Publish the deployment
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          ./showcase/deploy/publish.ps1
+          git add --intent-to-add showcase/deploy/bicep
+          git diff --exit-code -- showcase/deploy/bicep
+          if ($LASTEXITCODE -ne 0) {
+            throw "showcase/deploy/bicep is not what the AppHost now publishes. Run showcase/deploy/publish.ps1 and commit the result."
+          }
+
+      - name: Compile the deployment
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          foreach ($file in Get-ChildItem showcase/deploy/bicep -Recurse -Filter *.bicep) {
+            az bicep build --file $file.FullName --stdout | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+              throw "$($file.Name) does not compile"
+            }
+          }
+
       - name: Upload test results
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/upload-artifact@v7

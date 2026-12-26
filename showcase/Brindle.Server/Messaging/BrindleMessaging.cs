@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using JasperFx;
 using Wolverine;
+using Wolverine.AzureServiceBus;
 using Wolverine.ErrorHandling;
 using Wolverine.SqlServer;
 
@@ -11,6 +12,19 @@ public enum MessagingRole
 {
     Api,
     Worker
+}
+
+/// <summary>What carries a message from the host that sends it to the one that handles it.</summary>
+public enum MessageTransport
+{
+    /// <summary>Nothing: the API is its own worker. The default, and what the tests run on.</summary>
+    InMemory,
+
+    /// <summary>Queues that are tables in the messages database. Nothing to install.</summary>
+    SqlServer,
+
+    /// <summary>Azure Service Bus queues, which a worker can be woken by and so need not be running to watch.</summary>
+    AzureServiceBus
 }
 
 /// <summary>
@@ -29,12 +43,27 @@ public static class BrindleMessaging
     /// <summary>The queue the worker's reports wait in for whichever API node takes them.</summary>
     public const string DoneQueue = "done";
 
+    /// <summary>The name of the connection a deployment on Service Bus names its namespace by.</summary>
+    public const string BusName = "bus";
+
+    /// <summary>
+    /// Where Service Bus puts a message its handler gave up on. Wolverine's own name for it, said
+    /// here because the deployment has to make the queue: no host may.
+    /// </summary>
+    public const string DeadLetterQueue = "wolverine-dead-letter-queue";
+
+    /// <summary>What <c>Messaging:Transport</c> asks for.</summary>
+    public static MessageTransport Transport(IConfiguration configuration) =>
+        configuration["Messaging:Transport"] is {Length: > 0} named
+            ? Enum.Parse<MessageTransport>(named, ignoreCase: true)
+            : MessageTransport.InMemory;
+
     /// <summary>
     /// Whether messages stay in this process. The default, and what the tests run on: no broker, no
     /// tables, and the API is its own worker.
     /// </summary>
     public static bool InMemory(IConfiguration configuration) =>
-        string.Equals(configuration["Messaging:Transport"] ?? "InMemory", "InMemory", StringComparison.OrdinalIgnoreCase);
+        Transport(configuration) == MessageTransport.InMemory;
 
     /// <summary>
     /// The database queues and the command mailbox are kept in. Not the claims database: a queue is
@@ -110,9 +139,15 @@ public static class BrindleMessaging
                     return;
                 }
 
+                if (Transport(configuration) == MessageTransport.AzureServiceBus)
+                {
+                    ServiceBus(_, configuration, sends, handles);
+                    return;
+                }
+
                 // Queues that are tables. Nothing to install, and what is waiting survives any
                 // process stopping.
-                _.UseSqlServerPersistenceAndTransport(Connection(configuration), "wolverine");
+                _.UseSqlServerPersistenceAndTransport(Connection(configuration), MessageStore.WolverineSchema);
 
                 if (sends)
                 {
@@ -133,6 +168,42 @@ public static class BrindleMessaging
             });
 
         return builder;
+    }
+    // end-snippet
+
+    // begin-snippet: brindleServiceBus
+    // The same two queues, in Azure Service Bus. A queue that is a table has to be asked whether it
+    // holds anything, so a worker reading one is always running and its database never rests. A
+    // Service Bus queue is counted from outside, and that count is what starts a worker that was
+    // stopped for want of work.
+    static void ServiceBus(WolverineOptions options, IConfiguration configuration, bool sends, bool handles)
+    {
+        // What Wolverine keeps of its own stays in the messages database: a message on its way out
+        // is written there in the sender's transaction and sent once that commits.
+        options.PersistMessagesWithSqlServer(Connection(configuration), MessageStore.WolverineSchema);
+        options.Policies.UseDurableOutboxOnAllSendingEndpoints();
+        options.Policies.UseDurableInboxOnAllListeners();
+
+        // ConnectionStrings:bus names the namespace and holds no key: a host signs in as itself,
+        // with the identity its deployment gave it. No host makes a queue either. The deployment
+        // declares all three, so Wolverine's own per-node queues are off.
+        options
+            .UseAzureServiceBusUsingNamedConnection(BusName)
+            .SystemQueuesAreEnabled(false);
+
+        if (sends)
+        {
+            options.PublishMessage<IssuePayment>().ToAzureServiceBusQueue(WorkQueue);
+            options.PublishMessage<ScreenClaim>().ToAzureServiceBusQueue(WorkQueue);
+            options.PublishMessage<MoveCaseload>().ToAzureServiceBusQueue(WorkQueue);
+            options.ListenToAzureServiceBusQueue(DoneQueue);
+        }
+
+        if (handles)
+        {
+            options.ListenToAzureServiceBusQueue(WorkQueue);
+            options.PublishMessage<WolverineCommandCompleted>().ToAzureServiceBusQueue(DoneQueue);
+        }
     }
     // end-snippet
 }
