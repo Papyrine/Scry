@@ -23,7 +23,8 @@ sealed partial class ClientReleases(ILogger<ClientReleases> log, IServiceProvide
     /// </summary>
     public static IReadOnlyDictionary<string, string> Released { get; } = new Dictionary<string, string>
     {
-        ["QdHjUGNYKqEfmzLb"] = "v1"
+        ["QdHjUGNYKqEfmzLb"] = "v1",
+        ["ufnqBIAlOP6PmCFk"] = "v2"
     };
 
     static readonly Meter meter = new(MeterName);

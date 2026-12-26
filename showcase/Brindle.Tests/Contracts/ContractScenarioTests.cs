@@ -135,6 +135,37 @@ public class ContractScenarioTests
     }
     // end-snippet
 
+    // begin-snippet: brindleRemovedTest
+    [Test]
+    public async Task AClientThatStillAsksForWhatWasRemovedIsToldItIsStale()
+    {
+        // The first release's read of the cover types, as it was recorded: it selects the two
+        // members the third release took out.
+        var app = await scenarios.Value;
+        var desk = await app.As("priya");
+        var covers = Corpus
+            .Read(Releases.Read(1, "requests.json"))
+            .Single(_ => _.Name == "Reference data: cover types");
+
+        using var response = await desk.Http.PostAsync(ApiHost.QueryRoute, Json(covers.Request!));
+        var refusal = JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
+
+        // Refused whole, as any request for a member that is not there. What makes it more than a
+        // bad request is its stamp: the server sees the client was generated from another contract
+        // and says so, which a generated client raises as ScryStaleClientException and the staff
+        // app answers with its banner. Nothing says which member, to a client or to anyone.
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+        await Assert.That(refusal["code"]!.GetValue<string>()).IsEqualTo(nameof(ScryErrorCode.StaleClient));
+        await Assert.That(refusal.ToJsonString()).DoesNotContain("Retired");
+
+        // The same request with today's stamp is a client that is simply wrong.
+        covers.Request!["stamp"] = app.Services.GetRequiredService<ScryProcessor>().SchemaStamp;
+        using var wrong = await desk.Http.PostAsync(ApiHost.QueryRoute, Json(covers.Request));
+        var plain = JsonNode.Parse(await wrong.Content.ReadAsStringAsync())!;
+        await Assert.That(plain["code"]!.GetValue<string>()).IsEqualTo(nameof(ScryErrorCode.Validation));
+    }
+    // end-snippet
+
     // begin-snippet: brindleMixedFleetTest
     [Test]
     public async Task AClientNewerThanTheNodeItReachesIsRefused()

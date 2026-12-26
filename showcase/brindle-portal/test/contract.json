@@ -3,5 +3,6 @@
     "src/format.ts:145: Object literal may only specify known properties, and 'AssessorReport' does not exist in type 'Record<\"Invoice\" | \"Letter\" | \"Photo\" | \"Quote\" | \"Report\", string>'.",
     "src/queries.ts:113: Property 'visitOn' does not exist on type 'RepairJobQuery'."
   ],
-  "v2": []
+  "v2": [],
+  "v3": []
 }

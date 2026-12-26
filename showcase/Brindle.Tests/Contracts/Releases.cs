@@ -19,7 +19,7 @@ static class Releases
     /// The release being built. Raised by one in the first change after a release ships, which is
     /// what freezes the folder below it.
     /// </summary>
-    public const int Current = 2;
+    public const int Current = 3;
 
     /// <summary>
     /// The oldest release whose clients are still answered. A client older than this is told to

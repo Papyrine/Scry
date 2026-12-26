@@ -109,10 +109,8 @@ type ClaimantQueryModel : PartyQueryModel
 type CoverTypeQueryModel
   Availability: Availability
   Code: string
-  DefaultExcess: decimal, obsolete (Read the policy's own Excess. This leaves the contract in v3.)
   Id: int
   Name: string
-  Retired: bool, obsolete (Read Availability. This leaves the contract in v3.)
 
 type DelegationQueryModel
   From: DateOnly

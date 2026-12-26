@@ -23,7 +23,7 @@ public class MigratorTests
         var second = await HostProcess.Run(project, settings);
 
         await Assert.That(first.ExitCode).IsEqualTo(0).Because(first.Output);
-        await Assert.That(first.Output).Contains("Applying 6 migration(s)");
+        await Assert.That(first.Output).Contains("Applying 7 migration(s)");
         await Assert.That(first.Output).Contains("Seeded Tests data: 48 claims");
 
         // Run again, as every deployment does: nothing to apply, and the data is not seeded twice.

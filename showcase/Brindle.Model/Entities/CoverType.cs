@@ -24,19 +24,22 @@ public class CoverType
     [StringLength(60)]
     public string Name { get; set; } = "";
 
-    // begin-snippet: brindleObsoleteMembers
+    // begin-snippet: brindleRemovedMembers
     /// <summary>
-    /// What a quote started from. Pricing sets an excess for each policy now, and nothing at the
-    /// desk reads this. On its way out: marked in the second contract, gone from the third.
+    /// What a quote started from. Marked obsolete in the second contract and out of the third:
+    /// no client can ask for it. The column stays for as long as a node of the second release
+    /// may still be running, since that node reads it.
     /// </summary>
-    [Obsolete("Read the policy's own Excess. This leaves the contract in v3.")]
+    [QueryIgnore]
+    [Obsolete("Out of the contract since v3. The column goes once no v2 node is left.")]
     public decimal DefaultExcess { get; set; }
 
     /// <summary>
-    /// No longer sold. A yes or no, where there turned out to be three answers: see
-    /// <see cref="Availability"/>, which replaces it.
+    /// No longer sold. A yes or no, where there turned out to be three answers:
+    /// <see cref="Availability"/> replaced it in the second contract, and the third took it out.
     /// </summary>
-    [Obsolete("Read Availability. This leaves the contract in v3.")]
+    [QueryIgnore]
+    [Obsolete("Out of the contract since v3. The column goes once no v2 node is left.")]
     public bool Retired { get; set; }
 
     /// <summary>The member <see cref="Retired"/> became: the same fact, as one of three values.</summary>

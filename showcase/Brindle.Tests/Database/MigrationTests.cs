@@ -115,6 +115,28 @@ public class MigrationTests
     }
     // end-snippet
 
+    [Test]
+    public async Task ACoverRetiredByAnOlderNodeMidRollIsSettledByTheReleaseAfter()
+    {
+        // The expand step is in, and a node of the release before it, still running while the
+        // deployment rolls, retires a cover: it fills the column it knows and leaves the new one
+        // at its default.
+        await using var database = await TestDatabase.Build("Settled");
+        var options = new DbContextOptionsBuilder<ClaimsContext>();
+        options.UseBrindle(database.ConnectionString);
+        await using var context = new ClaimsContext(options.Options);
+        var migrator = context.GetService<IMigrator>();
+        FormattableString apart = $"SELECT COUNT(*) AS [Value] FROM [CoverTypes] WHERE [Retired] = 1 AND [Availability] = 0";
+
+        await Back(context, migrator, "IntakeChannelsAndCoverAvailability");
+        await context.Database.ExecuteSqlAsync($"UPDATE [CoverTypes] SET [Retired] = 1 WHERE [Code] = 'LAND'");
+        await Assert.That(await Count(context, apart)).IsEqualTo(1);
+
+        await migrator.MigrateAsync();
+
+        await Assert.That(await Count(context, apart)).IsEqualTo(0);
+    }
+
     // Going back drops columns, and the template has statistics on every column so that no query
     // in a test is the first to need them. SQL Server will not drop a column that has them.
     static async Task Back(ClaimsContext context, IMigrator migrator, string migration)
