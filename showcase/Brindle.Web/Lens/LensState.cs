@@ -9,6 +9,12 @@ public sealed class LensState(IJSRuntime js, NavigationManager navigation)
 {
     const string key = "brindle.lens";
 
+    // Kept for the tab and not for the browser: signing in as someone else starts the app again,
+    // and a tour is mostly that.
+    const string seenKey = "brindle.tour";
+
+    readonly HashSet<string> seen = [];
+
     public bool On { get; private set; }
 
     /// <summary>
@@ -24,8 +30,63 @@ public sealed class LensState(IJSRuntime js, NavigationManager navigation)
     /// <summary>Raised when the Lens is turned on or off, so that every region redraws.</summary>
     public event Action? Changed;
 
+    /// <summary>Whether a part of a page that uses this feature has been on screen in this tab.</summary>
+    public bool Seen(Feature feature) =>
+        seen.Contains(feature.Key);
+
+    public int SeenCount => seen.Count;
+
+    // begin-snippet: brindleTourSeen
+    /// <summary>
+    /// Told by each part of a page as it is drawn, with the Lens on or off: the tour ticks off what
+    /// somebody has been shown, whether or not they were looking through the Lens at the time.
+    /// </summary>
+    public void Saw(IReadOnlyList<Feature> features)
+    {
+        var added = false;
+        foreach (var feature in features)
+        {
+            added |= seen.Add(feature.Key);
+        }
+
+        if (added)
+        {
+            _ = RememberSeen();
+        }
+    }
+    // end-snippet
+
+    async Task RememberSeen()
+    {
+        try
+        {
+            await js.InvokeVoidAsync("sessionStorage.setItem", seenKey, string.Join(',', seen));
+        }
+        catch (JSException)
+        {
+            // Not remembered past a reload, and still ticked until then.
+        }
+    }
+
+    async Task LoadSeen()
+    {
+        try
+        {
+            if (await js.InvokeAsync<string?>("sessionStorage.getItem", seenKey) is { } kept)
+            {
+                seen.UnionWith(kept.Split(',', StringSplitOptions.RemoveEmptyEntries));
+            }
+        }
+        catch (JSException)
+        {
+            // A browser that refuses storage starts every tour from nothing.
+        }
+    }
+
     public async Task Load()
     {
+        await LoadSeen();
+
         var query = new Uri(navigation.Uri).Query;
         if (query.Contains("lens=1", StringComparison.Ordinal))
         {

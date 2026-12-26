@@ -155,6 +155,19 @@ public class ScreenshotTests :
         await Verify(await Capture(page, whole: true, wider: panel), "png");
     }
 
+    [Test]
+    public async Task Tour()
+    {
+        // A supervisor who has looked at the board and the dashboard, and then asks what is left.
+        var page = await SignedIn("marcus", "?lens=1");
+        await page.Locator("[data-testid='nav-dashboard']").ClickAsync();
+        await DashboardLoaded(page);
+        await page.Locator("[data-testid='lens-tour']").ClickAsync();
+        await page.Locator("[data-testid='tour']").WaitForAsync();
+
+        await Verify(await Capture(page, whole: true), "png");
+    }
+
     // The panel's own width, so that the page beside it is as wide as it is in every other picture.
     const int panel = 440;
 

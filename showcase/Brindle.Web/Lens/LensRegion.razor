@@ -47,8 +47,11 @@ else
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
 
-    protected override void OnInitialized() =>
+    protected override void OnInitialized()
+    {
         Lens.Changed += StateHasChanged;
+        Lens.Saw(Features);
+    }
 
     public void Dispose() =>
         Lens.Changed -= StateHasChanged;

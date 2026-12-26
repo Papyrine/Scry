@@ -1,0 +1,96 @@
+@page "/tour"
+@inject LensState Lens
+
+<PageTitle>The tour · Brindle Claims</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1>The tour</h1>
+        <p class="page-sub">
+            Everything Scry does for this app, and where to go to see it. A tick marks what has been on
+            screen since this tab was opened.
+        </p>
+    </div>
+    <span class="count" data-testid="tour-count">@Lens.SeenCount of @Features.All.Count seen</span>
+</div>
+
+@* Nothing here asks the server anything: the tour is the Lens's own catalog, laid out as a page. *@
+<div class="card">
+    <table class="tour" data-testid="tour">
+        <thead>
+            <tr>
+                <th class="tour-tick"><span class="sr-only">Seen</span></th>
+                <th>Feature</th>
+                <th>Where to see it</th>
+                <th>In Scry's docs</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var feature in Features.All)
+            {
+                var seen = Lens.Seen(feature);
+                <tr data-tour-feature="@feature.Key" data-seen="@(seen ? "true" : "false")">
+                    <td class="tour-tick" title="@(seen ? "Seen in this tab" : "Not seen yet")">
+                        @if (seen)
+                        {
+                            @Lucide.CircleCheck.ToMarkup(18, 18)
+                        }
+                        else
+                        {
+                            @Lucide.Circle.ToMarkup(18, 18)
+                        }
+                    </td>
+                    <td>
+                        <strong>@feature.Name</strong>
+                        <p class="tour-text">@feature.Summary</p>
+                    </td>
+                    <td>
+                        <ul class="tour-places">
+                            @foreach (var place in Tour.Places(feature))
+                            {
+                                <li>
+                                    <a href="@place.Href" title="@place.How">@place.Name</a>
+                                </li>
+                            }
+                        </ul>
+                    </td>
+                    <td><code>docs/@feature.Doc</code></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<div class="page-head tour-more">
+    <div>
+        <h2>Not on a page of this app</h2>
+        <p class="page-sub">The rest of what Brindle uses, and the part of Brindle that uses it.</p>
+    </div>
+</div>
+
+<div class="card">
+    <table class="tour" data-testid="tour-elsewhere">
+        <thead>
+            <tr>
+                <th>Feature</th>
+                <th>Where it is</th>
+                <th>In Brindle's docs</th>
+                <th>In Scry's docs</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var other in Tour.Elsewhere)
+            {
+                <tr>
+                    <td>
+                        <strong>@other.Name</strong>
+                        <p class="tour-text">@other.Summary</p>
+                    </td>
+                    <td>@other.Where</td>
+                    <td><code>showcase/docs/@other.Page</code></td>
+                    <td><code>docs/@other.Doc</code></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

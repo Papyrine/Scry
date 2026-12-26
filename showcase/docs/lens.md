@@ -443,15 +443,18 @@ else
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
 
-    protected override void OnInitialized() =>
+    protected override void OnInitialized()
+    {
         Lens.Changed += StateHasChanged;
+        Lens.Saw(Features);
+    }
 
     public void Dispose() =>
         Lens.Changed -= StateHasChanged;
 
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Lens/LensRegion.razor#L1-L56' title='Snippet source file'>snippet source</a> | <a href='#snippet-Lens/LensRegion.razor' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Lens/LensRegion.razor#L1-L59' title='Snippet source file'>snippet source</a> | <a href='#snippet-Lens/LensRegion.razor' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -509,10 +512,149 @@ A region is tagged with entries from that list and nowhere else, so the chips on
 | `disclosure-audit` | Disclosure audit | What is on screen was written to a record before it was sent: which rows, which members, to whom |
 
 
+## The tour
+
+The Lens answers what is behind the page in front of somebody. The tour answers the other question: what is there to see, and where is it. With the Lens on, **Tour** in the top bar opens it, and it is always at `/tour`.
+
+<img src="../Brindle.IntegrationTests/Browser/ScreenshotTests.Tour.verified.png" border="1" alt="The tour: a table of every feature with a sentence on each, the pages it can be seen on as links, and the page of Scry's documentation that covers it. Those on the workboard and the dashboard are ticked, and the count at the top reads how many have been seen. A second table lists what is not on a page of the app, from streaming in the operations tool to the record's own explorer">
+
+Each row is a feature from the catalog, the pages it is at work on, and the page of Scry's documentation that covers it. A tick marks a feature that has been on screen in this tab. It is given by the part of the page that uses it, as that part is drawn, with the Lens on or off:
+
+<!-- snippet: brindleTourSeen -->
+<a id='snippet-brindleTourSeen'></a>
+```cs
+/// <summary>
+/// Told by each part of a page as it is drawn, with the Lens on or off: the tour ticks off what
+/// somebody has been shown, whether or not they were looking through the Lens at the time.
+/// </summary>
+public void Saw(IReadOnlyList<Feature> features)
+{
+    var added = false;
+    foreach (var feature in features)
+    {
+        added |= seen.Add(feature.Key);
+    }
+
+    if (added)
+    {
+        _ = RememberSeen();
+    }
+}
+```
+<sup><a href='/showcase/Brindle.Web/Lens/LensState.cs#L39-L57' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTourSeen' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The ticks are kept for the tab, in the browser's session storage, since signing in as someone else starts the app again and a tour is mostly that: the same claim as an adjuster, a supplier and its customer. The tour itself asks the server nothing.
+
+Which pages a feature is on is written once:
+
+<!-- snippet: brindleTourPlaces -->
+<a id='snippet-brindleTourPlaces'></a>
+```cs
+/// <summary>What each page uses. The same lists as the regions on that page, taken together.</summary>
+public static IReadOnlyDictionary<Place, IReadOnlyList<Feature>> Uses { get; } =
+    new Dictionary<Place, IReadOnlyList<Feature>>
+    {
+        [Workboard] =
+        [
+            Features.TypedQueries, Features.Projections, Features.Functions, Features.KeysetPaging,
+            Features.RowPolicies, Features.Masks, Features.QueryFilters, Features.Capabilities,
+            Features.Batching, Features.Caching, Features.LiveQueries, Features.ChangeSignals
+        ],
+        [Claim] =
+        [
+            Features.TypedQueries, Features.Projections, Features.RowPolicies, Features.Masks,
+            Features.QueryFilters, Features.Batching, Features.DerivedTypes, Features.Joins,
+            Features.Attachments, Features.BinaryTransfer, Features.Commands, Features.CommandCapabilities,
+            Features.CommandReasons, Features.Validation, Features.CarriedCommands, Features.ReadOnly,
+            Features.LiveQueries, Features.ChangeSignals, Features.SignalR, Features.DisclosureAudit
+        ],
+        [Dashboard] =
+        [
+            Features.Functions, Features.RowPolicies, Features.Masks, Features.Batching,
+            Features.Aggregates, Features.Grouping, Features.SetOperations, Features.Views,
+            Features.PocoSources, Features.Caching, Features.LiveQueries
+        ],
+        [Lodge] =
+        [
+            Features.Caching, Features.Commands, Features.CommandReasons, Features.Validation,
+            Features.Transactions
+        ],
+        [Desk] =
+        [
+            Features.TypedQueries, Features.Commands, Features.CommandReasons, Features.Validation,
+            Features.CarriedCommands, Features.Mailbox, Features.ReadOnly
+        ]
+    };
+```
+<sup><a href='/showcase/Brindle.Web/Lens/Tour.cs#L51-L87' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTourPlaces' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+That list could come apart from the pages, so a test reads each page's own file and holds the two together:
+
+<!-- snippet: brindleTourTest -->
+<a id='snippet-brindleTourTest'></a>
+```cs
+[Test]
+public async Task TheTourSaysOfEachPageWhatThePageSaysOfItself()
+{
+    var named = typeof(Features)
+        .GetProperties(BindingFlags.Public | BindingFlags.Static)
+        .Where(_ => _.PropertyType == typeof(Feature))
+        .ToDictionary(_ => _.Name, _ => (Feature) _.GetValue(null)!);
+
+    foreach (var (place, features) in Tour.Uses)
+    {
+        // A page tags its regions with entries from the catalog, by name, in its own file.
+        var source = await File.ReadAllTextAsync(Path.Combine(Showcase(), "Brindle.Web", "Pages", $"{place.Page}.razor.cs"));
+        var tagged = Regex.Matches(source, @"Features\.(\w+)")
+            .Select(_ => named[_.Groups[1].Value].Key)
+            .Distinct()
+            .Order();
+
+        await Assert.That(features.Select(_ => _.Key).Order()).IsEquivalentTo(tagged, CollectionOrdering.Matching);
+    }
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Pages/TourTests.cs#L12-L33' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTourTest' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+A second table on the page covers what no page of the staff app shows: streaming in [the operations tool](cli.md), the TypeScript client in [the customer portal](portal.md), [the record](audit.md) and its explorer, [agents and the query explorer](agents-and-explorer.md), and [released contracts](contracts.md).
+
+[The feature map](feature-map.md) is the same two tables as a page of these docs. A test writes it from the catalog, and fails while the page is not what it would write:
+
+<!-- snippet: brindleFeatureMapTest -->
+<a id='snippet-brindleFeatureMapTest'></a>
+```cs
+[Test]
+public async Task TheFeatureMapInTheDocsIsTheCatalog()
+{
+    var page = Path.Combine(Showcase(), "docs", "feature-map.md");
+    var written = FeatureMap();
+    var kept = File.Exists(page) ? (await File.ReadAllTextAsync(page)).ReplaceLineEndings("\n") : "";
+
+    if (kept != written)
+    {
+        // Accepted the way a snapshot is: by moving this over the page.
+        await File.WriteAllTextAsync(Path.ChangeExtension(page, ".received.md"), written);
+    }
+
+    await Assert.That(kept).IsEqualTo(written);
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Pages/TourTests.cs#L86-L102' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleFeatureMapTest' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+
 ## Tests
 
 | Test | Holds |
 | --- | --- |
+| `TourTests.TheTourSaysOfEachPageWhatThePageSaysOfItself` | The tour's list for a page is the features that page's own file names |
+| `TourTests.EveryFeatureCanBeSeenSomewhere` | No feature in the catalog is on no page |
+| `TourTests.APageThatHasBeenOnScreenIsTickedOff` | The workboard, shown with the Lens off, ticks its features and no others |
+| `TourTests.TheTourAsksTheServerNothing` | The page sends no request |
+| `TourTests.TheFeatureMapInTheDocsIsTheCatalog` | The feature map in the docs is what the catalog would write |
 | `LensTests.OffARegionIsItsContentAndNothingElse` | Off is absent |
 | `LensTests.OnItNamesItsFeatures` | What a region renders when on, as a snapshot |
 | `LensTests.TogglingRedrawsEveryRegion` | The button reaches regions already on screen |
