@@ -221,4 +221,22 @@ static class Builds
 
         throw new FileNotFoundException($"{project} has not been built for {configuration}. Build showcase/Brindle.slnx first.", dll);
     }
+
+    /// <summary>
+    /// The address of every file a web host's build said it serves, read from the list the build
+    /// wrote beside it: the same list the host answers from.
+    /// </summary>
+    public static IReadOnlyList<string> Assets(string project)
+    {
+        var list = Path.ChangeExtension(Dll(project), ".staticwebassets.endpoints.json");
+        using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(list));
+        return
+        [
+            .. document.RootElement
+                .GetProperty("Endpoints")
+                .EnumerateArray()
+                .Select(_ => _.GetProperty("Route").GetString()!)
+                .Distinct()
+        ];
+    }
 }

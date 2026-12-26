@@ -19,8 +19,11 @@ app.UseContentPolicy();
 // otherwise answer every address under /portal with its own page.
 app.UsePortal();
 
-app.UseBlazorFrameworkFiles();
-app.UseStaticFiles();
+// The staff app's files, each as the build described it: a file with a hash of its contents in its
+// name is sent once and kept for good, any other is checked by its tag and sent again only where it
+// changed, and each is sent in the compressed form the build already made of it, so nothing is
+// compressed while a browser waits.
+app.MapStaticAssets();
 
 // Whether this process is up. It says nothing about the API nodes: a gateway with none behind it is
 // still worth keeping, and the proxy's own health checks decide where a request may go.

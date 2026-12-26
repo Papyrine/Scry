@@ -6,8 +6,6 @@
   -->
   <ItemGroup>
     <PackageReference Include="Yarp.ReverseProxy" />
-    <!-- Serves the WebAssembly app's framework files with the right content types and encodings. -->
-    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" />
     <ProjectReference Include="..\Brindle.Web\Brindle.Web.csproj" />
   </ItemGroup>
 </Project>

@@ -92,6 +92,11 @@ public class Topology :
 
                 // Asked every second, so that a test of a node leaving is not mostly waiting.
                 ["Gateway:HealthSeconds"] = "1",
+
+                // In Development every file is served to be asked for again, so that an edit shows
+                // at once. These tests run the build a deployment runs, and are told what it tells
+                // a browser to keep.
+                ["EnableStaticAssetsDevelopmentCaching"] = "true",
                 ["Logging:LogLevel:Default"] = "Warning"
             });
     }

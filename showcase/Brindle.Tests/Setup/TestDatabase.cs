@@ -42,6 +42,13 @@ static class TestDatabase
         timestamp: Built(),
         sqlOptionsBuilder: _ => _.MigrationsAssembly(typeof(Seed).Assembly.GetName().Name));
 
+    // A database cloned from the template is the one thing that says the template is there.
+    static readonly Lazy<Task> templateBuilt = new(
+        async () =>
+        {
+            await using var database = await instance.Build("TemplateBuilt");
+        });
+
     public static async Task<SqlDatabase<ClaimsContext>> Build(string name)
     {
         var database = await instance.Build(name);
@@ -78,6 +85,12 @@ static class TestDatabase
         // The files are placed beside the instance's others. Left to itself LocalDB puts a new
         // database in the user's profile folder, and nothing would ever take it away again.
         var file = Path.Combine(instance.StorageDirectory, name);
+
+        // Not while the template is being built. Making a database holds a lock on the instance's
+        // model database, and so does making the template: asked for at the same moment, one of
+        // the two is refused, and where that one is the template every test in the run fails with
+        // it. That is what a first run after a build used to do.
+        await templateBuilt.Value;
         await using var connection = new SqlConnection(instance.MasterConnectionString);
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();

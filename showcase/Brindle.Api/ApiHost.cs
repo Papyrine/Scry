@@ -32,6 +32,9 @@ public static class ApiHost
         builder.AddBrindleTelemetry("brindle-api");
         builder.Services.AddProblemDetails();
 
+        // Answers are sent compressed to a client that says it can read them so.
+        builder.AddBrindleCompression();
+
         // The same queries over one socket, for a page that holds several open at once.
         builder.Services.AddBrindleHub();
 
@@ -42,6 +45,7 @@ public static class ApiHost
     public static void Map(WebApplication app)
     {
         app.UseNodeName();
+        app.UseResponseCompression();
         app.UseAuthentication();
         app.UseAuthorization();
 

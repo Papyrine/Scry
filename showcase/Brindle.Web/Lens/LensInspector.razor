@@ -246,6 +246,11 @@
             facts.Add(Format.Size(bytes));
         }
 
+        if (exchange.Encoding is { } encoding)
+        {
+            facts.Add($"compressed ({encoding})");
+        }
+
         return string.Concat(facts.Select(_ => $" · {_}"));
     }
 

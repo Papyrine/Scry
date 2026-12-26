@@ -34,6 +34,12 @@ public sealed record Exchange(
     /// <summary>The command it sent, by name, where it sent one.</summary>
     public string? Command { get; init; }
 
+    /// <summary>
+    /// How the answer was compressed for the journey, where it was. Such an answer declares no
+    /// length: it was written as it was compressed, and nobody knew how long it would come to.
+    /// </summary>
+    public string? Encoding { get; init; }
+
     /// <summary>An outcome acknowledged to the mailbox, so that it is not offered to this caller again.</summary>
     public bool Mailbox => Path.Contains("/command/mailbox", StringComparison.Ordinal);
 
@@ -123,7 +129,8 @@ public sealed class LensTap(LensLog log, TimeProvider clock) :
                     tagged,
                     null)
                 {
-                    Command = command
+                    Command = command,
+                    Encoding = response.Content.Headers.ContentEncoding.FirstOrDefault()
                 });
             return response;
         }

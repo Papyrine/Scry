@@ -22,7 +22,11 @@ public static class BrindleServer
 
         // The interceptor reports what this context saves, so that the live queries reading those rows
         // are asked again at once. Resolved, not constructed: AddScry registers it.
-        services.AddDbContext<ClaimsContext>(
+        //
+        // Pooled: a request is handed a context another request has finished with, reset, in place
+        // of a new one with its services set up again. The context holds nothing of its own but its
+        // options, which is what makes it safe to hand on.
+        services.AddDbContextPool<ClaimsContext>(
             (provider, options) => options
                 .UseBrindle(connection)
                 .AddInterceptors(provider.GetRequiredService<ScryChangeInterceptor>()));
@@ -124,7 +128,7 @@ public static class BrindleServer
     public static IHostApplicationBuilder AddBrindleData(this IHostApplicationBuilder builder)
     {
         var connection = builder.Configuration.GetConnectionString(BrindleDatabase.ConnectionName) ?? BrindleDatabase.LocalConnection;
-        builder.Services.AddDbContext<ClaimsContext>(_ => _.UseBrindle(connection));
+        builder.Services.AddDbContextPool<ClaimsContext>(_ => _.UseBrindle(connection));
         return builder;
     }
 }
