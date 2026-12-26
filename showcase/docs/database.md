@@ -102,7 +102,7 @@ public async Task AClaimClosedBeforeEveryClaimHadAPromiseDateIsGivenOne()
     await using var context = new ClaimsContext(options.Options);
     var migrator = context.GetService<IMigrator>();
 
-    await migrator.MigrateAsync("SigningKeys");
+    await Back(context, migrator, "SigningKeys");
     var without = await Count(context, $"SELECT COUNT(*) AS [Value] FROM [Claims] WHERE [DueAt] IS NULL");
 
     await migrator.MigrateAsync();
@@ -124,6 +124,13 @@ public async Task AClaimClosedBeforeEveryClaimHadAPromiseDateIsGivenOne()
 <!-- endSnippet -->
 
 On a table of millions of rows the `UPDATE` would be run in batches ahead of the deployment, and the migration left to find nothing to do. Brindle's has thousands.
+
+
+### A change made while nodes are running
+
+A deployment replaces nodes one at a time, so the release before runs for a while on the schema the new one made. A migration is held to leaving it everything it maps (`ReleaseTests.TheReleaseBeforeCanRunOnThisDatabase`), which makes a rename or a drop a change spread over releases: add, fill, and drop later. [Contracts](contracts.md#7-the-database-under-a-rolling-deployment) walks through one.
+
+A test that takes a database back a migration goes through `MigrationTests.Back`, which first drops the statistics the test template makes on every column: SQL Server refuses to drop a column that has them.
 
 
 ### A view that read the clock

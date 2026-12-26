@@ -85,7 +85,7 @@ A handler with something to say back sets it as the command's result, and the pe
 ```cs
 public static class ReassignClaimsHandler
 {
-    public static async Task Handle(ReassignClaims command, ClaimsContext data, IMessageContext context, Cancel cancel)
+    public static async Task Handle(MoveCaseload command, ClaimsContext data, IMessageContext context, Cancel cancel)
     {
         // One statement, however many claims. Run twice, the second moves none.
         var moved = await data.Claims
@@ -142,6 +142,10 @@ public static IHostApplicationBuilder AddBrindleMessaging(this IHostApplicationB
             // factory Wolverine cannot write out as code. Allowed, since refusing is the default.
             _.ServiceLocationPolicy = JasperFx.CodeGeneration.Model.ServiceLocationPolicy.AlwaysAllowed;
 
+            // A message on a queue is known by its class's name, and this class had another
+            // when the release before put its messages there. Still read under that one.
+            _.RegisterMessageType(typeof(MoveCaseload), "Brindle.Model.ReassignClaims");
+
             if (sends)
             {
                 // Hears how each command ended, and finishes it for whoever sent it.
@@ -167,7 +171,7 @@ public static IHostApplicationBuilder AddBrindleMessaging(this IHostApplicationB
             {
                 _.PublishMessage<IssuePayment>().ToLocalQueue(WorkQueue);
                 _.PublishMessage<ScreenClaim>().ToLocalQueue(WorkQueue);
-                _.PublishMessage<ReassignClaims>().ToLocalQueue(WorkQueue);
+                _.PublishMessage<MoveCaseload>().ToLocalQueue(WorkQueue);
                 return;
             }
 
@@ -179,7 +183,7 @@ public static IHostApplicationBuilder AddBrindleMessaging(this IHostApplicationB
             {
                 _.PublishMessage<IssuePayment>().ToSqlServerQueue(WorkQueue);
                 _.PublishMessage<ScreenClaim>().ToSqlServerQueue(WorkQueue);
-                _.PublishMessage<ReassignClaims>().ToSqlServerQueue(WorkQueue);
+                _.PublishMessage<MoveCaseload>().ToSqlServerQueue(WorkQueue);
 
                 // Any node may take a report: the mailbox is in a database they share, so
                 // whichever does can finish a command another node accepted.
@@ -196,7 +200,7 @@ public static IHostApplicationBuilder AddBrindleMessaging(this IHostApplicationB
     return builder;
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Messaging/BrindleMessaging.cs#L49-L131' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMessaging' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Messaging/BrindleMessaging.cs#L49-L137' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMessaging' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 | `Messaging:Transport` | Queues | Mailbox | Who handles | Used by |

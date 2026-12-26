@@ -28,7 +28,9 @@ sealed partial class ClientReleases(ILogger<ClientReleases> log, IServiceProvide
     };
 
     static readonly Meter meter = new(MeterName);
-    static readonly Counter<long> requests = meter.CreateCounter<long>("brindle.clients.requests", description: "Requests, by the contract release of the client that sent them.");
+    static readonly Counter<long> requests = meter.CreateCounter<long>(
+        "brindle.clients.requests",
+        description: "Requests, by the contract release of the client that sent them.");
 
     readonly ConcurrentDictionary<string, long> asked = new();
     string? serving;

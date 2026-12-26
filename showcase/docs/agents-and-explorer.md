@@ -25,7 +25,7 @@ schemes.AddPolicyScheme(
         AgentKeys.Carried(context.Request) ? AgentKeys.SchemeName : CookieAuthenticationDefaults.AuthenticationScheme);
 schemes.AddScheme<AuthenticationSchemeOptions, AgentKeys>(AgentKeys.SchemeName, null);
 ```
-<sup><a href='/showcase/Brindle.Server/BrindleServer.cs#L78-L87' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSignInSchemes' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/BrindleServer.cs#L83-L92' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSignInSchemes' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: brindleAgentKeys -->
@@ -107,7 +107,7 @@ The door made for agents is the [Model Context Protocol](https://modelcontextpro
 // every change at Brindle is a decision somebody is answerable for.
 options.Mcp = ScryMcpAccess.Read;
 ```
-<sup><a href='/showcase/Brindle.Server/BrindleScry.cs#L74-L78' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMcpOption' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/BrindleScry.cs#L77-L81' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMcpOption' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: brindleMapAgents -->

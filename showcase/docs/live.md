@@ -18,7 +18,7 @@ The freeze is one row or none, and every window holds it for as long as it is op
 ```cs
 public static ScryLiveQuery<FreezeNotice?> FreezeNow(this ScryQuery query) =>
     query
-        .DeskFreeze
+        .Freeze
         .Select(_ => new FreezeNotice(_.Reason, _.StartedBy, _.StartedAt))
         .LiveFirstOrDefault();
 ```
@@ -89,7 +89,7 @@ options.MaxSubscriptionsPerCaller = 500;
 // and nothing else has to be run for it.
 options.UseDeltaChanges<ClaimsContext>();
 ```
-<sup><a href='/showcase/Brindle.Server/BrindleScry.cs#L60-L72' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveOptions' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/BrindleScry.cs#L63-L75' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveOptions' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Three things make a held query run again, and Brindle uses the first two:
@@ -156,7 +156,7 @@ async Task Frozen(FreezeNotice? notice)
     await Client.RefreshCapabilitiesAsync();
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Layout/MainLayout.razor#L64-L75' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveBanner' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Layout/MainLayout.razor#L65-L76' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveBanner' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A claim's page holds its pulse. The first answer is the file as it was read a moment before, and a pulse that agrees with what is on screen is the page's own write coming back to it. Anything else is somebody else, and the page reads its batch again:

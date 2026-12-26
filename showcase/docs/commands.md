@@ -35,6 +35,12 @@ public class LodgeClaim
 
     /// <summary>What each line is claimed at, in the order of <see cref="Items"/>.</summary>
     public List<decimal> Amounts { get; set; } = [];
+
+    /// <summary>
+    /// How it reached Brindle. Added in the second contract, and optional for that reason: a client
+    /// of the first sends no such property, and its claim is lodged as taken by phone.
+    /// </summary>
+    public Channel? Channel { get; set; }
 }
 
 public class ClaimLodged
@@ -43,7 +49,7 @@ public class ClaimLodged
     public string Number { get; set; } = "";
 }
 ```
-<sup><a href='/showcase/Brindle.Model/Commands/ClaimCommands.cs#L7-L36' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLodgeClaim' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Model/Commands/ClaimCommands.cs#L7-L42' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLodgeClaim' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Most commands are about one row, and say which kind:
@@ -104,6 +110,7 @@ public static void UseBrindleCommands(this ScryOptions options, IConfiguration c
     options.AddCommandPolicy<LodgeClaim, LodgeClaimPolicy>();
     options.AddCommandPolicy<AssignClaim, AssignClaimPolicy>();
     options.AddCommandPolicy<AddNote, AddNotePolicy>();
+    options.AddCommandPolicy<RecordChannel, RecordChannelPolicy>();
     options.AddCommandPolicy<SetReserve, SetReservePolicy>();
     options.AddCommandPolicy<WithdrawClaim, WithdrawClaimPolicy>();
     options.AddCommandPolicy<ReopenClaim, ReopenClaimPolicy>();
@@ -111,7 +118,7 @@ public static void UseBrindleCommands(this ScryOptions options, IConfiguration c
     options.AddCommandPolicy<ApprovePayment, ApprovePaymentPolicy>();
     options.AddCommandPolicy<IssuePayment, IssuePaymentPolicy>();
     options.AddCommandPolicy<ScreenClaim, ScreenClaimPolicy>();
-    options.AddCommandPolicy<ReassignClaims, ReassignClaimsPolicy>();
+    options.AddCommandPolicy<MoveCaseload, ReassignClaimsPolicy>();
     options.AddCommandPolicy<StartFreeze, FreezePolicy>();
     options.AddCommandPolicy<EndFreeze, FreezePolicy>();
 
@@ -120,7 +127,7 @@ public static void UseBrindleCommands(this ScryOptions options, IConfiguration c
     options.AddCommandValidator<LodgeClaim, LodgeClaimValidator>();
     options.AddCommandValidator<AssignClaim, AssignClaimValidator>();
     options.AddCommandValidator<ProposePayment, ProposePaymentValidator>();
-    options.AddCommandValidator<ReassignClaims, ReassignClaimsValidator>();
+    options.AddCommandValidator<MoveCaseload, ReassignClaimsValidator>();
 
     // The month-end freeze: one switch, asked before anything else about a command.
     options.UseReadOnlyPolicy<FreezePolicy>();
@@ -133,7 +140,7 @@ public static void UseBrindleCommands(this ScryOptions options, IConfiguration c
     options.UseWolverineCommands(_ => _
         .For<IssuePayment>()
         .For<ScreenClaim>()
-        .For<ReassignClaims>());
+        .For<MoveCaseload>());
 
     // What became of each of those is kept for whoever sent it, so that they are told wherever
     // they next are: another tab, another node, after a restart.
@@ -157,7 +164,7 @@ public static void UseBrindleCommands(this ScryOptions options, IConfiguration c
 static void Mailbox(ScryCommandMailboxOptions mailbox) =>
     mailbox.MaxReadersPerCaller = 200;
 ```
-<sup><a href='/showcase/Brindle.Server/Commands/BrindleCommands.cs#L49-L118' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCommandOptions' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Commands/BrindleCommands.cs#L50-L120' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCommandOptions' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A command goes through these in a fixed order, and stops at the first that refuses:
@@ -458,7 +465,10 @@ async Task Lodge()
         LossDate = lossDate,
         Summary = summary.Trim(),
         Items = [.. lines.Select(_ => _.Item)],
-        Amounts = [.. lines.Select(_ => _.Amount ?? 0)]
+        Amounts = [.. lines.Select(_ => _.Amount ?? 0)],
+
+        // This form is the desk's, and the desk takes claims by phone.
+        Channel = Channel.Phone
     };
 
     ScryCommandOutcome<ClaimLodged>? lodged = null;
@@ -471,7 +481,7 @@ async Task Lodge()
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/LodgePage.razor.cs#L47-L72' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLodgePage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/LodgePage.razor.cs#L47-L75' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLodgePage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 DataAnnotations are checked before any validator runs, so a summary that is too short is reported alone; the validators' errors arrive together once the attributes pass.
@@ -536,6 +546,9 @@ sealed class LodgeClaimHandler(ClaimsContext data, CurrentCaller caller, DeskClo
             LossType = command.LossType,
             LossDate = command.LossDate,
             LodgedAt = now,
+
+            // A client of the first contract sends none, and the desk took every claim by phone then.
+            Channel = command.Channel ?? Channel.Phone,
             DueAt = Promise.For(ClaimStatus.Lodged, now),
             Summary = command.Summary,
             ClaimedAmount = command.Amounts.Sum(),
@@ -572,7 +585,7 @@ sealed class LodgeClaimHandler(ClaimsContext data, CurrentCaller caller, DeskClo
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Commands/ClaimHandlers.cs#L18-L74' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLodgeHandler' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Commands/ClaimHandlers.cs#L31-L90' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLodgeHandler' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: brindleNoteHandler -->
@@ -598,7 +611,7 @@ sealed class AddNoteHandler(ClaimsContext data, CurrentCaller caller, DeskClock 
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Commands/ClaimHandlers.cs#L93-L113' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleNoteHandler' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Commands/ClaimHandlers.cs#L119-L139' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleNoteHandler' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A handler for a command about a row has little left to check, since the row was found and the rule applied before it ran:
@@ -626,7 +639,7 @@ sealed class ApprovePaymentHandler(ClaimsContext data, CurrentCaller caller) :
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Commands/ClaimHandlers.cs#L195-L215' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApproveHandler' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Commands/ClaimHandlers.cs#L221-L241' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApproveHandler' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -720,7 +733,7 @@ public class ReopenClaim
     public int Id { get; set; }
 }
 ```
-<sup><a href='/showcase/Brindle.Model/Commands/ClaimCommands.cs#L88-L94' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleReopenClaim' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Model/Commands/ClaimCommands.cs#L94-L100' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleReopenClaim' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The row policies still apply: `IgnoreQueryFilters` lifts the model's filter and nothing of Scry's.
@@ -795,7 +808,7 @@ public class AddNote
     public bool Privileged { get; set; }
 }
 ```
-<sup><a href='/showcase/Brindle.Model/Commands/ClaimCommands.cs#L50-L62' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAddNote' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Model/Commands/ClaimCommands.cs#L56-L68' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAddNote' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 And the command that ends the freeze, which the freeze must not stop:

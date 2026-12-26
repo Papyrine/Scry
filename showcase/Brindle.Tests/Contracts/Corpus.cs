@@ -53,10 +53,15 @@ static class Corpus
             await step("Held: the workload", () => First(desk.Query.WorkloadNow()));
             await step("Held: the latest", () => First(desk.Query.LatestNow()));
         });
+        // end-snippet
 
         // The others read the same pages, and are answered differently. What they send differs
         // only where a page asks more of someone who may see more.
-        await As("marcus", (desk, step) => step("An archived claim's file", () => desk.Scry.ReadClaimFile(desk.Query, archived, ClaimParts.All, archive: true)));
+        await As(
+            "marcus",
+            (desk, step) => step(
+                "An archived claim's file",
+                () => desk.Scry.ReadClaimFile(desk.Query, archived, ClaimParts.All, archive: true)));
         await As("dana", (desk, step) => step("A claim's file", () => desk.Scry.ReadClaimFile(desk.Query, burglary, ClaimParts.All)));
         await As("tomas", (desk, step) => step("A claim's file", () => desk.Scry.ReadClaimFile(desk.Query, roof, ClaimParts.Jobs | ClaimParts.Documents)));
 
@@ -135,7 +140,6 @@ static class Corpus
                 });
         }
     }
-    // end-snippet
 
     static async Task First<T>(ScryLiveQuery<T> held)
     {

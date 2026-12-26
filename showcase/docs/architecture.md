@@ -94,7 +94,7 @@ public static IQueryable<WorkboardRow> Board(this ScryQuery query, BoardFilter f
             _.DueAt,
             _.ClaimedAmount));
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L136-L154' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoard' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L143-L161' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoard' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A page calls the method and adds nothing to the question. [Queries](queries.md) follows each page's from the screen to the server.
@@ -113,6 +113,9 @@ public static void Configure(ScryOptions options)
 {
     // The catastrophe feed has no table, so its rows come from here.
     options.AddPocoSource(CatastropheFeed.Events);
+
+    // Nor has the desk's promise for each stage, which is a rule in this code.
+    options.AddPocoSource(Promise.Rows);
 
     // Who may read what. Every source that holds anything about a person or a claim has a policy,
     // and a policy answers a kind of caller it was not written for with no rows. Region and
@@ -182,7 +185,7 @@ public static void Configure(ScryOptions options)
     options.CacheScope = _ => _.User.Identity?.Name;
 }
 ```
-<sup><a href='/showcase/Brindle.Server/BrindleScry.cs#L7-L84' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleScryOptions' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/BrindleScry.cs#L7-L87' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleScryOptions' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A host's own startup is then only what is its own. This is the whole of the API's:
@@ -441,6 +444,7 @@ public static IHostApplicationBuilder AddBrindleTelemetry(this IHostApplicationB
         .WithMetrics(
             _ => _
                 .AddMeter(ScryInstrumentation.MeterName)
+                .AddMeter(ClientReleases.MeterName)
                 .AddMeter("Microsoft.AspNetCore.Hosting")
                 .AddMeter("Microsoft.AspNetCore.Server.Kestrel")
                 .AddMeter("Wolverine:" + service))
@@ -448,7 +452,7 @@ public static IHostApplicationBuilder AddBrindleTelemetry(this IHostApplicationB
     return builder;
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Telemetry.cs#L17-L54' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTelemetry' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Telemetry.cs#L17-L55' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTelemetry' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Scry's spans and instruments are named in [its observability page](/docs/observability.md). The log carries two kinds of line from Scry's auditors: every failure with the database's own message, which the client is never sent, and at Information a line for everything asked. Neither holds a request's content. What was sent is [the record's](audit.md) to keep.

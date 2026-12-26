@@ -235,7 +235,7 @@ public decimal Reserve { get; set; }
 [Masked]
 public int FraudScore { get; set; }
 ```
-<sup><a href='/showcase/Brindle.Model/Entities/Claim.cs#L64-L78' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMaskedMembers' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Model/Entities/Claim.cs#L79-L93' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMaskedMembers' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The host says who reads it. Every mask derives from one base, which hands it the caller as the row policies' base does:

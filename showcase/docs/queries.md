@@ -55,6 +55,11 @@ public static IQueryable<ClaimQueryModel> Matching(this ScryQuery query, BoardFi
         claims = claims.Where(_ => _.RegionId == region);
     }
 
+    if (filter.Channel is { } channel)
+    {
+        claims = claims.Where(_ => _.Channel == channel);
+    }
+
     // What was typed is a value in the request, never part of the query's text. The customer's
     // name is read through the policy, so a name the caller may not read matches nothing.
     var text = filter.Text.Trim();
@@ -69,7 +74,7 @@ public static IQueryable<ClaimQueryModel> Matching(this ScryQuery query, BoardFi
     return claims;
 }
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L78-L126' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoardFilter' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L80-L133' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoardFilter' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 What was typed travels as a value in the request. The server never reads it as part of a query, so nothing typed can change what is asked: `WorkboardTests.WhatIsTypedIsAValueAndNeverPartOfTheQuery` types a quote, a wildcard and a bracket, and each is searched for as the characters it is.
@@ -100,7 +105,7 @@ public static IQueryable<WorkboardRow> Board(this ScryQuery query, BoardFilter f
             _.DueAt,
             _.ClaimedAmount));
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L136-L154' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoard' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L143-L161' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoard' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A board is read a page at a time, and the question is what "the next page" means. Counting rows off from the top is the obvious answer and the wrong one for a list this long: the database reads and throws away every row before the page asked for, and a claim that closes while someone scrolls shifts every row after it by one. Scry pages by [keyset](/docs/paging.md) instead. Each page comes with a cursor, and the next page is a seek to the row the last one ended on, as cheap for page forty as for page two.
@@ -166,7 +171,7 @@ public static async Task<BoardStart> StartBoard(
     return new(await page, await total);
 }
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L164-L178' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoardStart' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L171-L185' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoardStart' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Each page after the first is a query by itself, and small enough that the client sends it as a `GET` with the query in the address:
@@ -189,7 +194,7 @@ public static async Task<ScryPage<WorkboardRow>> MoreOfBoard(
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L181-L196' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoardMore' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L188-L203' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoardMore' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -470,7 +475,7 @@ builder.Entity<Payment>().HasQueryFilter(ArchivedFilter, _ => !_.Claim!.Archived
 builder.Entity<RepairJob>().HasQueryFilter(ArchivedFilter, _ => !_.Claim!.Archived);
 builder.Entity<Party>().HasQueryFilter(ArchivedFilter, _ => !_.Claim!.Archived);
 ```
-<sup><a href='/showcase/Brindle.Model/ClaimsContext.cs#L77-L88' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleArchivedFilter' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Model/ClaimsContext.cs#L81-L92' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleArchivedFilter' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Every query Brindle sends is answered without archived claims, and without anything filed under one, having said nothing about it.
@@ -985,7 +990,7 @@ public byte[]? Content { get; set; }
 [BinaryTransfer]
 public byte[]? Thumbnail { get; set; }
 ```
-<sup><a href='/showcase/Brindle.Model/Entities/ClaimDocument.cs#L32-L47' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDocumentModel' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Model/Entities/ClaimDocument.cs#L38-L53' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDocumentModel' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The seed's files are made by the seed: a drawing for a photo and a one-page PDF for anything else, each a file that opens. They are kilobytes where a real one is megabytes, and everything below is the same at either size.
@@ -1009,7 +1014,7 @@ public async Task AListCarriesAPreviewOfEachPhotoAndNoFile()
 
     // The photo's preview came with its row, as the bytes of a picture. A report has none.
     var photo = documents.Single(_ => _.Kind == DocumentKind.Photo);
-    var report = documents.Single(_ => _.Kind == DocumentKind.Report);
+    var report = documents.Single(_ => _.Kind == DocumentKind.AssessorReport);
     await Assert.That(photo.Thumbnail!.Take(4)).IsEquivalentTo(png, CollectionOrdering.Matching);
     await Assert.That(photo.Thumbnail!.Length).IsLessThan(2_000);
     await Assert.That(report.Thumbnail).IsNull();
@@ -1148,7 +1153,7 @@ public async Task AFileIsFetchedWhenItIsOpenedAndIsWhatItsRowSays()
     var desk = await app.As("marcus");
     var documents = await desk.Query.DocumentsOn(Stories.Kitchen(app)).ToListAsync();
     var photo = documents.Single(_ => _.Kind == DocumentKind.Photo);
-    var report = documents.Single(_ => _.Kind == DocumentKind.Report);
+    var report = documents.Single(_ => _.Kind == DocumentKind.AssessorReport);
 
     var picture = await Bytes(photo.File);
     var page = await Bytes(report.File);
@@ -1727,9 +1732,16 @@ public static IQueryable<CoverRow> CoverTypes(this ScryQuery query) =>
     query
         .CoverType
         .OrderBy(_ => _.Name)
-        .Select(_ => new CoverRow(_.Id, _.Code, _.Name, _.DefaultExcess, _.Retired));
+        .Select(_ => new CoverRow(_.Id, _.Code, _.Name, _.Availability));
+
+/// <summary>The desk's promise for each stage still being worked, soonest first.</summary>
+public static IQueryable<PromiseRow> Promises(this ScryQuery query) =>
+    query
+        .ServicePromise
+        .OrderBy(_ => _.Days)
+        .Select(_ => new PromiseRow(_.Stage, _.Days));
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Reference.cs#L23-L35' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleReferenceQueries' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Reference.cs#L26-L45' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleReferenceQueries' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Neither has a row policy, so the answer is the same for everyone who has signed in. Each is one query, and one query leaves a client as a URL: `GET /api/query?q=...`. That makes it something HTTP already knows how to keep.
@@ -1746,12 +1758,16 @@ public sealed class ReferenceData(ScryQuery query)
 {
     Task<List<RegionRow>>? regions;
     Task<List<CoverRow>>? covers;
+    Task<List<PromiseRow>>? promises;
 
     public async Task<IReadOnlyList<RegionRow>> Regions() =>
         await Once(ref regions, () => Asked(query.Regions()));
 
     public async Task<IReadOnlyList<CoverRow>> CoverTypes() =>
         await Once(ref covers, () => Asked(query.CoverTypes()));
+
+    public async Task<IReadOnlyList<PromiseRow>> Promises() =>
+        await Once(ref promises, () => Asked(query.Promises()));
 
     static async Task<List<T>> Asked<T>(IQueryable<T> rows)
     {
@@ -1766,6 +1782,7 @@ public sealed class ReferenceData(ScryQuery query)
     {
         regions = null;
         covers = null;
+        promises = null;
     }
 
     // The task is what is kept, so two pages asking at once share one request. A request that
@@ -1781,7 +1798,7 @@ public sealed class ReferenceData(ScryQuery query)
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Reference.cs#L48-L87' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleReferenceData' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Reference.cs#L58-L102' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleReferenceData' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The workboard's region filter and the dashboard's region names both read from it. A supervisor's sign-in fetches the regions with the session, so neither page asks.

@@ -103,7 +103,8 @@ public static class Tool
             if (code == Done &&
                 session.Scry.SchemaStale)
             {
-                await environment.Error.WriteLineAsync("This build of brindle is older than the server it asked. It still works; update it when convenient.");
+                await environment.Error.WriteLineAsync(
+                    "This build of brindle is older than the server it asked. It still works; update it when convenient.");
             }
 
             return code;

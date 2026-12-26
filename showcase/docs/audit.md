@@ -109,7 +109,8 @@ static void Audit(ScryDisclosureOptions audit, IConfiguration configuration)
     audit.Exclude<Region>();
     audit.Exclude<CoverType>();
     audit.Exclude<CatastropheEvent>();
-    audit.Exclude<DeskFreeze>();
+    audit.Exclude<Freeze>();
+    audit.Exclude<ServicePromise>();
 
     // A view has no key, and a row sent from one is recorded by what identifies it.
     audit.Key<RegionWorkload>(_ => _.Region);
@@ -125,7 +126,7 @@ static void Audit(ScryDisclosureOptions audit, IConfiguration configuration)
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Record/BrindleRecord.cs#L182-L207' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRecordScope' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Record/BrindleRecord.cs#L182-L208' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRecordScope' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Regions, cover types, the catastrophe feed and the freeze are the same for every caller. An answer of nothing but those is sent exactly as it was before the record existed, and can be kept by a browser as before. An answer that reads anything else is recorded whole, with a marker where an excluded value was.

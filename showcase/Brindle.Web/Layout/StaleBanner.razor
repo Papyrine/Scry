@@ -17,6 +17,7 @@
 
     bool stale;
 
+    // begin-snippet: brindleStaleBanner
     protected override void OnInitialized()
     {
         Client.SchemaStaleDetected += Detected;
@@ -31,6 +32,8 @@
         stale = true;
         _ = InvokeAsync(StateHasChanged);
     }
+
+    // end-snippet
 
     // Past the browser's cache, which is where the app that was opened came from.
     void Reload() =>

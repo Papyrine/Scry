@@ -104,7 +104,7 @@ public static async Task<int> Run(string[] args, ToolEnvironment environment, Ca
         }
 
         await using var session = await ToolSession.Open(arguments, environment, cancel);
-        return arguments.Command switch
+        var code = arguments.Command switch
         {
             "whoami" => await WhoAmI.Run(session, environment),
             "export" => await Export.Run(session, arguments, environment, cancel),
@@ -112,6 +112,17 @@ public static async Task<int> Run(string[] args, ToolEnvironment environment, Ca
             "mailbox" => await Mailbox.Run(session, arguments, environment, cancel),
             _ => await Screen.Run(session, arguments, environment, cancel)
         };
+
+        // Every answer carries the server's stamp of its model. One that is not this build's
+        // means the server has been deployed since: said once, and apart from what was asked for.
+        if (code == Done &&
+            session.Scry.SchemaStale)
+        {
+            await environment.Error.WriteLineAsync(
+                "This build of brindle is older than the server it asked. It still works; update it when convenient.");
+        }
+
+        return code;
     }
     catch (ToolException exception)
     {
@@ -131,7 +142,7 @@ public static async Task<int> Run(string[] args, ToolEnvironment environment, Ca
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Cli/Tool.cs#L66-L117' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliRun' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Cli/Tool.cs#L67-L129' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliRun' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It ends with 0 when it did what was asked, 1 when the server refused or the thing asked for is not there, and 2 when the command line made no sense and nothing was sent.
@@ -175,7 +186,7 @@ static async Task<int> Write(ToolSession session, BoardFilter filter, TextWriter
     return count;
 }
 ```
-<sup><a href='/showcase/Brindle.Cli/Export.cs#L49-L76' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliExport' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Cli/Export.cs#L50-L77' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliExport' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The server writes rows as the database yields them and the tool writes each as it arrives, so neither holds a board of any length in memory. Ctrl+C stops the reading, which closes the response, which stops the server's query. A file is written beside its name and moved over it at the end, so a run that was stopped or refused leaves no file that looks whole.
@@ -230,7 +241,7 @@ public static string Cell(string? value)
         : $"\"{value.Replace("\"", "\"\"")}\"";
 }
 ```
-<sup><a href='/showcase/Brindle.Cli/Export.cs#L88-L107' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliCsv' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Cli/Export.cs#L89-L108' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliCsv' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -408,7 +419,7 @@ scry.AcknowledgeOutcomes = false;
 var acknowledge = arguments.Has("acknowledge");
 
 // Told first of everything due, and from then on of each change, over one held response.
-var changed = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) {FullMode = BoundedChannelFullMode.DropWrite});
+var changed = System.Threading.Channels.Channel.CreateBounded<bool>(new BoundedChannelOptions(1) {FullMode = BoundedChannelFullMode.DropWrite});
 work.Changed += () => changed.Writer.TryWrite(true);
 await scry.FollowMailboxAsync(cancel);
 ```
