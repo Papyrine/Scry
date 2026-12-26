@@ -189,7 +189,8 @@ public static class BrindleRecord
         audit.Exclude<Region>();
         audit.Exclude<CoverType>();
         audit.Exclude<CatastropheEvent>();
-        audit.Exclude<DeskFreeze>();
+        audit.Exclude<Freeze>();
+        audit.Exclude<ServicePromise>();
 
         // A view has no key, and a row sent from one is recorded by what identifies it.
         audit.Key<RegionWorkload>(_ => _.Region);

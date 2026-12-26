@@ -1322,6 +1322,10 @@ svg {
     white-space: nowrap;
 }
 
+.file-kind {
+    white-space: nowrap;
+}
+
 .person {
     border-bottom: 1px solid var(--line-soft);
     display: flex;
@@ -1977,6 +1981,22 @@ svg {
     gap: 8px;
     margin: 0;
     padding: 9px 28px;
+}
+
+/* A newer version of the app is there to be loaded. The freeze banner's shape, in the page's own
+   colours: something to know, and nothing to act on at once. */
+.stale-banner {
+    align-items: center;
+    background: var(--card);
+    border-bottom: 1px solid var(--line);
+    color: var(--text-soft);
+    display: flex;
+    gap: 8px;
+    padding: 7px 28px;
+}
+
+.stale-banner > button {
+    margin-left: auto;
 }
 
 /* Scry's pending-work panel sits bottom left by default, which here is the rail. Moved clear of it;

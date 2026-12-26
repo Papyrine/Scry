@@ -18,7 +18,7 @@ sealed class Arguments
     {
         ["help"] = ([], [], 0),
         ["whoami"] = ([], [], 0),
-        ["export"] = (["stage", "loss", "text", "out"], [], 0),
+        ["export"] = (["stage", "loss", "channel", "text", "out"], [], 0),
         ["watch"] = (["over", "answers"], [], 1),
         ["mailbox"] = ([], ["follow", "acknowledge"], 0),
         ["screen"] = ([], ["no-wait"], 1),

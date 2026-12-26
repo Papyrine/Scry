@@ -22,7 +22,7 @@ static class Mailbox
         var acknowledge = arguments.Has("acknowledge");
 
         // Told first of everything due, and from then on of each change, over one held response.
-        var changed = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) {FullMode = BoundedChannelFullMode.DropWrite});
+        var changed = System.Threading.Channels.Channel.CreateBounded<bool>(new BoundedChannelOptions(1) {FullMode = BoundedChannelFullMode.DropWrite});
         work.Changed += () => changed.Writer.TryWrite(true);
         await scry.FollowMailboxAsync(cancel);
         // end-snippet

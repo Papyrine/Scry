@@ -20,6 +20,15 @@ public enum LossType
     Liability
 }
 
+/// <summary>How a claim reached Brindle.</summary>
+public enum Channel
+{
+    /// <summary>Somebody rang the desk. Every claim lodged before the portal took claims.</summary>
+    Phone,
+    Portal,
+    Broker
+}
+
 /// <summary>A claim against a policy: the row the whole desk works on.</summary>
 [Queryable]
 public class Claim
@@ -43,6 +52,12 @@ public class Claim
 
     public DateOnly LossDate { get; set; }
     public DateTimeOffset LodgedAt { get; set; }
+
+    /// <summary>
+    /// How it reached Brindle. Added in the second contract: a column with a default, so a node of
+    /// the release before, which has never heard of it, still lodges a claim.
+    /// </summary>
+    public Channel Channel { get; set; }
 
     /// <summary>
     /// When the service promise for its current stage runs out, and for a closed claim when its last

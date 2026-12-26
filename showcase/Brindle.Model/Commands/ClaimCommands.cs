@@ -26,6 +26,12 @@ public class LodgeClaim
 
     /// <summary>What each line is claimed at, in the order of <see cref="Items"/>.</summary>
     public List<decimal> Amounts { get; set; } = [];
+
+    /// <summary>
+    /// How it reached Brindle. Added in the second contract, and optional for that reason: a client
+    /// of the first sends no such property, and its claim is lodged as taken by phone.
+    /// </summary>
+    public Channel? Channel { get; set; }
 }
 
 public class ClaimLodged
@@ -103,12 +109,27 @@ public class ScreenClaim
     public int Id { get; set; }
 }
 
+/// <summary>Corrects how a claim is recorded as having reached Brindle. New in the second contract.</summary>
+[Command(typeof(Claim))]
+public class RecordChannel
+{
+    public int Id { get; set; }
+    public Channel Channel { get; set; }
+}
+
 /// <summary>
 /// Moves every open claim from one adjuster to another, for leave or a departure. Done by the
 /// worker, which answers with how many it moved.
 /// </summary>
-[Command(Result = typeof(ClaimsReassigned))]
-public class ReassignClaims
+/// <remarks>
+/// The class was <c>ReassignClaims</c> and the command still is. A command's name is what a client
+/// sends and what a stored outcome is kept under, and nothing bridges a change to it, so the class
+/// was renamed and the name was not.
+/// </remarks>
+// begin-snippet: brindleRenamedCommand
+[Command(Name = "ReassignClaims", Result = typeof(ClaimsReassigned))]
+public class MoveCaseload
+// end-snippet
 {
     public int FromAdjusterId { get; set; }
     public int ToAdjusterId { get; set; }

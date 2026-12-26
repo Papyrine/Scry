@@ -13,7 +13,7 @@ sources
   Claimant: entity of ClaimantQueryModel
   CoverType: entity of CoverTypeQueryModel
   Delegation: entity of DelegationQueryModel
-  DeskFreeze: entity of DeskFreezeQueryModel
+  Freeze: entity of FreezeQueryModel
   Party: entity of PartyQueryModel
   Payment: entity of PaymentQueryModel
   Policy: entity of PolicyQueryModel
@@ -21,6 +21,7 @@ sources
   Region: entity of RegionQueryModel
   RegionWorkload: view of RegionWorkloadQueryModel
   RepairJob: entity of RepairJobQueryModel
+  ServicePromise: poco of ServicePromiseQueryModel
   StaffMember: entity of StaffMemberQueryModel
   Supplier: entity of SupplierQueryModel
   ThirdParty: entity of ThirdPartyQueryModel
@@ -45,10 +46,12 @@ type ClaimQueryModel
   CanAddNote: bool, capability of AddNote
   CanAssignClaim: bool, capability of AssignClaim
   CanProposePayment: bool, capability of ProposePayment
+  CanRecordChannel: bool, capability of RecordChannel
   CanReopenClaim: bool, capability of ReopenClaim
   CanScreenClaim: bool, capability of ScreenClaim
   CanSetReserve: bool, capability of SetReserve
   CanWithdrawClaim: bool, capability of WithdrawClaim
+  Channel: Channel
   ClaimedAmount: decimal?
   Documents: list of <ClaimDocumentQueryModel>
   DueAt: DateTimeOffset
@@ -72,6 +75,7 @@ type ClaimQueryModel
   WhyNotAddNote: string?, capability of AddNote
   WhyNotAssignClaim: string?, capability of AssignClaim
   WhyNotProposePayment: string?, capability of ProposePayment
+  WhyNotRecordChannel: string?, capability of RecordChannel
   WhyNotReopenClaim: string?, capability of ReopenClaim
   WhyNotScreenClaim: string?, capability of ScreenClaim
   WhyNotSetReserve: string?, capability of SetReserve
@@ -103,11 +107,12 @@ type ClaimantQueryModel : PartyQueryModel
   Relationship: string
 
 type CoverTypeQueryModel
+  Availability: Availability
   Code: string
-  DefaultExcess: decimal
+  DefaultExcess: decimal, obsolete (Read the policy's own Excess. This leaves the contract in v3.)
   Id: int
   Name: string
-  Retired: bool
+  Retired: bool, obsolete (Read Availability. This leaves the contract in v3.)
 
 type DelegationQueryModel
   From: DateOnly
@@ -118,7 +123,7 @@ type DelegationQueryModel
   StaffMemberId: int
   Until: DateOnly
 
-type DeskFreezeQueryModel
+type FreezeQueryModel
   Id: int
   Reason: string
   StartedAt: DateTimeOffset
@@ -185,7 +190,6 @@ type RegionWorkloadQueryModel
   Unassigned: int
 
 type RepairJobQueryModel
-  BookedFor: DateOnly?
   Claim: ClaimQueryModel?, navigation
   ClaimId: int
   Id: int
@@ -194,6 +198,11 @@ type RepairJobQueryModel
   Status: JobStatus
   Supplier: SupplierQueryModel?, navigation
   SupplierId: int
+  VisitOn: DateOnly?
+
+type ServicePromiseQueryModel
+  Days: int
+  Stage: ClaimStatus
 
 type StaffMemberQueryModel
   Active: bool
@@ -222,6 +231,16 @@ type ThirdPartyQueryModel : PartyQueryModel
 type WitnessQueryModel : PartyQueryModel
   Statement: string
 
+enum Availability : int
+  OnSale = 0
+  Closed = 1
+  Retired = 2
+
+enum Channel : int
+  Phone = 0
+  Portal = 1
+  Broker = 2
+
 enum ClaimStatus : int
   Lodged = 0
   Assessing = 1
@@ -234,7 +253,7 @@ enum DocumentKind : int
   Photo = 0
   Quote = 1
   Invoice = 2
-  Report = 3
+  AssessorReport = 3
   Letter = 4
 
 enum JobStatus : int
@@ -290,6 +309,7 @@ command IssuePayment on Payment, by Id
 
 command LodgeClaim
   Amounts: list of <decimal>
+  Channel: Channel?
   Items: list of <string>
   LossDate: DateOnly
   LossType: LossType
@@ -312,6 +332,10 @@ command ReassignClaims
   ToAdjusterId: int
   answers ClaimsReassigned
     Count: int
+
+command RecordChannel on Claim, by Id
+  Channel: Channel
+  Id: int
 
 command ReopenClaim on Claim, by Id
   Id: int

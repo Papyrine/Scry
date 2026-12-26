@@ -2,13 +2,26 @@
 static class Promise
 {
     public static DateTimeOffset For(ClaimStatus status, DateTimeOffset from) =>
-        from.AddDays(
-            status switch
+        from.AddDays(Days(status));
+
+    static int Days(ClaimStatus status) =>
+        status switch
+        {
+            ClaimStatus.Lodged => 10,
+            ClaimStatus.Assessing => 21,
+            _ => 28
+        };
+
+    /// <summary>The same rule as rows, for a client to read: a stage still being worked, and its days.</summary>
+    public static IReadOnlyList<ServicePromise> Rows { get; } =
+    [
+        .. new[] {ClaimStatus.Lodged, ClaimStatus.Assessing, ClaimStatus.Approved}
+            .Select(_ => new ServicePromise
             {
-                ClaimStatus.Lodged => 10,
-                ClaimStatus.Assessing => 21,
-                _ => 28
-            });
+                Stage = _,
+                Days = Days(_)
+            })
+    ];
 }
 
 /// <summary>
@@ -36,6 +49,9 @@ sealed class LodgeClaimHandler(ClaimsContext data, CurrentCaller caller, DeskClo
             LossType = command.LossType,
             LossDate = command.LossDate,
             LodgedAt = now,
+
+            // A client of the first contract sends none, and the desk took every claim by phone then.
+            Channel = command.Channel ?? Channel.Phone,
             DueAt = Promise.For(ClaimStatus.Lodged, now),
             Summary = command.Summary,
             ClaimedAmount = command.Amounts.Sum(),
@@ -87,6 +103,16 @@ sealed class AssignClaimHandler(ClaimsContext data, DeskClock clock) :
             claim.Status = ClaimStatus.Assessing;
             claim.DueAt = Promise.For(ClaimStatus.Assessing, clock.GetUtcNow());
         }
+    }
+}
+
+sealed class RecordChannelHandler(ClaimsContext data) :
+    ICommandHandler<RecordChannel>
+{
+    public async Task Handle(RecordChannel command, ScryCommandContext context, Cancel cancel)
+    {
+        var claim = await data.Claims.SingleAsync(_ => _.Id == command.Id, cancel);
+        claim.Channel = command.Channel;
     }
 }
 

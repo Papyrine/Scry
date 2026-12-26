@@ -41,12 +41,14 @@ public enum Stage
 /// <param name="Text">Part of a claim's number, of what happened, or of the customer's name.</param>
 /// <param name="DueBefore">Only claims whose promise runs out before this. Now, for the ones already late.</param>
 /// <param name="Region">Only one region's claims, by the region's id. For a caller who reads more than one.</param>
+/// <param name="Channel">Only claims that reached Brindle this way.</param>
 public sealed record BoardFilter(
     string Text = "",
     Stage Stage = Stage.Open,
     LossType? Loss = null,
     DateTimeOffset? DueBefore = null,
-    int? Region = null);
+    int? Region = null,
+    Channel? Channel = null);
 
 /// <summary>The top of a board: its first page, and how many claims it lists in all.</summary>
 public sealed record BoardStart(ScryPage<WorkboardRow> Page, int Total);
@@ -108,6 +110,11 @@ public static class WorkboardQueries
         if (filter.Region is { } region)
         {
             claims = claims.Where(_ => _.RegionId == region);
+        }
+
+        if (filter.Channel is { } channel)
+        {
+            claims = claims.Where(_ => _.Channel == channel);
         }
 
         // What was typed is a value in the request, never part of the query's text. The customer's

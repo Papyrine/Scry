@@ -17,7 +17,7 @@ partial class ClaimsContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225085401_MonthEndFreeze";
+    public override string LastMigrationId => "20261226001214_IntakeChannelsAndCoverAvailability";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -41,6 +41,11 @@ partial class ClaimsContextModelSnapshot : ModelSnapshot
 
                 b.Property<bool>("Archived")
                     .HasColumnType("bit");
+
+                b.Property<int>("Channel")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int")
+                    .HasDefaultValue(0);
 
                 b.Property<decimal>("ClaimedAmount")
                     .HasPrecision(18, 2)
@@ -194,6 +199,11 @@ partial class ClaimsContextModelSnapshot : ModelSnapshot
 
                 SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
 
+                b.Property<int>("Availability")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int")
+                    .HasDefaultValue(0);
+
                 b.Property<string>("Code")
                     .IsRequired()
                     .HasMaxLength(12)
@@ -248,7 +258,7 @@ partial class ClaimsContextModelSnapshot : ModelSnapshot
                 b.ToTable("Delegations");
             });
 
-        modelBuilder.Entity("Brindle.Model.DeskFreeze", b =>
+        modelBuilder.Entity("Brindle.Model.Freeze", b =>
             {
                 b.Property<int>("Id")
                     .HasColumnType("int");
@@ -528,9 +538,6 @@ partial class ClaimsContextModelSnapshot : ModelSnapshot
 
                 SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
 
-                b.Property<DateOnly?>("BookedFor")
-                    .HasColumnType("date");
-
                 b.Property<int>("ClaimId")
                     .HasColumnType("int");
 
@@ -548,6 +555,10 @@ partial class ClaimsContextModelSnapshot : ModelSnapshot
 
                 b.Property<int>("SupplierId")
                     .HasColumnType("int");
+
+                b.Property<DateOnly?>("VisitOn")
+                    .HasColumnType("date")
+                    .HasColumnName("BookedFor");
 
                 b.HasKey("Id");
 

@@ -57,7 +57,10 @@ public partial class LodgePage
             LossDate = lossDate,
             Summary = summary.Trim(),
             Items = [.. lines.Select(_ => _.Item)],
-            Amounts = [.. lines.Select(_ => _.Amount ?? 0)]
+            Amounts = [.. lines.Select(_ => _.Amount ?? 0)],
+
+            // This form is the desk's, and the desk takes claims by phone.
+            Channel = Channel.Phone
         };
 
         ScryCommandOutcome<ClaimLodged>? lodged = null;

@@ -7,6 +7,7 @@ Commands
   export                    Every claim the caller may read, as CSV, streamed row by row.
       --stage <stage>         open (the default), closed, all or archived
       --loss <type>           Storm, Fire, Theft, Collision, Water or Liability
+      --channel <how>         Phone, Portal or Broker
       --text <text>           in the number, the summary or the customer's name
       --out <file>            a file to write, in place of the terminal
   watch <what>              A live query, printed each time its answer changes.

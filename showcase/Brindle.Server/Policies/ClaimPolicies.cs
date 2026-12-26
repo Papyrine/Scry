@@ -74,7 +74,7 @@ sealed class ClaimDocumentPolicy :
 
     protected override IQueryable<ClaimDocument> ForPolicyholder(IQueryable<ClaimDocument> source, int holder, ScryPolicyContext context) =>
         source.Where(_ =>
-            _.Kind != DocumentKind.Report &&
+            _.Kind != DocumentKind.AssessorReport &&
             _.Claim!.Policy!.PolicyholderId == holder);
 }
 

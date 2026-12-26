@@ -34,7 +34,7 @@ public static class LiveQueries
     // begin-snippet: brindleLiveFreeze
     public static ScryLiveQuery<FreezeNotice?> FreezeNow(this ScryQuery query) =>
         query
-            .DeskFreeze
+            .Freeze
             .Select(_ => new FreezeNotice(_.Reason, _.StartedBy, _.StartedAt))
             .LiveFirstOrDefault();
     // end-snippet

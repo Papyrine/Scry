@@ -184,9 +184,26 @@ sealed class ScreenClaimPolicy :
             : null;
 }
 
+/// <summary>How a claim arrived is corrected by whoever runs the desk.</summary>
+sealed class RecordChannelPolicy :
+    ICommandReasons<RecordChannel>
+{
+    public string? Refuse(ScryPolicyContext context)
+    {
+        var caller = context.Caller();
+        if (caller.Is(StaffRole.Supervisor) ||
+            caller.Is(StaffRole.OpsAdmin))
+        {
+            return null;
+        }
+
+        return "How a claim arrived is corrected by a supervisor or by operations.";
+    }
+}
+
 /// <summary>A supervisor, or operations, moves one adjuster's claims to another.</summary>
 sealed class ReassignClaimsPolicy :
-    ICommandReasons<ReassignClaims>
+    ICommandReasons<MoveCaseload>
 {
     public string? Refuse(ScryPolicyContext context)
     {

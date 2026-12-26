@@ -7,7 +7,10 @@ namespace Brindle.Client;
 public sealed record RegionRow(int Id, string Code, string Name);
 
 /// <summary>A kind of cover a policy can carry.</summary>
-public sealed record CoverRow(int Id, string Code, string Name, decimal DefaultExcess, bool Retired);
+public sealed record CoverRow(int Id, string Code, string Name, Availability Availability);
+
+/// <summary>How many days Brindle promises a stage of a claim will take.</summary>
+public sealed record PromiseRow(ClaimStatus Stage, int Days);
 
 /// <summary>
 /// The queries for reference data: the lists every screen draws on and almost nothing changes.
@@ -31,7 +34,14 @@ public static class ReferenceQueries
         query
             .CoverType
             .OrderBy(_ => _.Name)
-            .Select(_ => new CoverRow(_.Id, _.Code, _.Name, _.DefaultExcess, _.Retired));
+            .Select(_ => new CoverRow(_.Id, _.Code, _.Name, _.Availability));
+
+    /// <summary>The desk's promise for each stage still being worked, soonest first.</summary>
+    public static IQueryable<PromiseRow> Promises(this ScryQuery query) =>
+        query
+            .ServicePromise
+            .OrderBy(_ => _.Days)
+            .Select(_ => new PromiseRow(_.Stage, _.Days));
     // end-snippet
 }
 
@@ -50,12 +60,16 @@ public sealed class ReferenceData(ScryQuery query)
 {
     Task<List<RegionRow>>? regions;
     Task<List<CoverRow>>? covers;
+    Task<List<PromiseRow>>? promises;
 
     public async Task<IReadOnlyList<RegionRow>> Regions() =>
         await Once(ref regions, () => Asked(query.Regions()));
 
     public async Task<IReadOnlyList<CoverRow>> CoverTypes() =>
         await Once(ref covers, () => Asked(query.CoverTypes()));
+
+    public async Task<IReadOnlyList<PromiseRow>> Promises() =>
+        await Once(ref promises, () => Asked(query.Promises()));
 
     static async Task<List<T>> Asked<T>(IQueryable<T> rows)
     {
@@ -70,6 +84,7 @@ public sealed class ReferenceData(ScryQuery query)
     {
         regions = null;
         covers = null;
+        promises = null;
     }
 
     // The task is what is kept, so two pages asking at once share one request. A request that

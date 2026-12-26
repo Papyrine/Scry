@@ -45,7 +45,7 @@ public class MigrationTests
         await using var context = new ClaimsContext(options.Options);
         var migrator = context.GetService<IMigrator>();
 
-        await migrator.MigrateAsync("SigningKeys");
+        await Back(context, migrator, "SigningKeys");
         var without = await Count(context, $"SELECT COUNT(*) AS [Value] FROM [Claims] WHERE [DueAt] IS NULL");
 
         await migrator.MigrateAsync();
@@ -77,7 +77,7 @@ public class MigrationTests
         FormattableString columns = $"SELECT COUNT(*) AS [Value] FROM sys.columns WHERE [object_id] = OBJECT_ID('RegionWorkload')";
         FormattableString clock = $"SELECT COUNT(*) AS [Value] FROM sys.sql_modules WHERE [object_id] = OBJECT_ID('RegionWorkload') AND [definition] LIKE '%SYSDATETIMEOFFSET%'";
 
-        await migrator.MigrateAsync("PromiseOnEveryClaim");
+        await Back(context, migrator, "PromiseOnEveryClaim");
         await Assert.That(await Count(context, columns)).IsEqualTo(5);
         await Assert.That(await Count(context, clock)).IsEqualTo(1);
 
@@ -87,6 +87,48 @@ public class MigrationTests
 
         // And it still answers: a line for each region, through the model.
         await Assert.That(await context.RegionWorkloads.CountAsync()).IsEqualTo(4);
+    }
+
+    // begin-snippet: brindleCoverBackfillTest
+    [Test]
+    public async Task ACoverRetiredBeforeThereWereThreeAnswersIsStillRetired()
+    {
+        // Back to the release before, where a cover was retired or it was not, and forward again:
+        // the new column has to say for every row what the old one said.
+        await using var database = await TestDatabase.Build("Availability");
+        var options = new DbContextOptionsBuilder<ClaimsContext>();
+        options.UseBrindle(database.ConnectionString);
+        await using var context = new ClaimsContext(options.Options);
+        var migrator = context.GetService<IMigrator>();
+
+        await Back(context, migrator, "MonthEndFreeze");
+        var retired = await Count(context, $"SELECT COUNT(*) AS [Value] FROM [CoverTypes] WHERE [Retired] = 1");
+
+        await migrator.MigrateAsync();
+
+        await Assert.That(retired).IsGreaterThan(0);
+        await Assert.That(await Count(context, $"SELECT COUNT(*) AS [Value] FROM [CoverTypes] WHERE [Availability] = 2")).IsEqualTo(retired);
+        await Assert.That(await Count(context, $"SELECT COUNT(*) AS [Value] FROM [CoverTypes] WHERE [Retired] = 0 AND [Availability] <> 0")).IsEqualTo(0);
+
+        // And every claim there already was arrived by phone, which is how they all did.
+        await Assert.That(await Count(context, $"SELECT COUNT(*) AS [Value] FROM [Claims] WHERE [Channel] <> 0")).IsEqualTo(0);
+    }
+    // end-snippet
+
+    // Going back drops columns, and the template has statistics on every column so that no query
+    // in a test is the first to need them. SQL Server will not drop a column that has them.
+    static async Task Back(ClaimsContext context, IMigrator migrator, string migration)
+    {
+        await context.Database.ExecuteSqlRawAsync(
+            """
+            declare @sql nvarchar(max) = N'';
+            select @sql += N'drop statistics ' + quotename(object_name(s.object_id)) + N'.' + quotename(s.name) + N';'
+            from sys.stats s
+            join sys.objects o on o.object_id = s.object_id
+            where s.user_created = 1 and o.is_ms_shipped = 0;
+            exec sp_executesql @sql;
+            """);
+        await migrator.MigrateAsync(migration);
     }
 
     static Task<int> Count(ClaimsContext context, FormattableString sql) =>

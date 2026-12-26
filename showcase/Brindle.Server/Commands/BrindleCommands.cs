@@ -37,6 +37,7 @@ static class BrindleCommands
         services.AddScoped<ICommandHandler<LodgeClaim, ClaimLodged>, LodgeClaimHandler>();
         services.AddScoped<ICommandHandler<AssignClaim>, AssignClaimHandler>();
         services.AddScoped<ICommandHandler<AddNote>, AddNoteHandler>();
+        services.AddScoped<ICommandHandler<RecordChannel>, RecordChannelHandler>();
         services.AddScoped<ICommandHandler<SetReserve>, SetReserveHandler>();
         services.AddScoped<ICommandHandler<WithdrawClaim>, WithdrawClaimHandler>();
         services.AddScoped<ICommandHandler<ReopenClaim>, ReopenClaimHandler>();
@@ -63,6 +64,7 @@ static class BrindleCommands
         options.AddCommandPolicy<LodgeClaim, LodgeClaimPolicy>();
         options.AddCommandPolicy<AssignClaim, AssignClaimPolicy>();
         options.AddCommandPolicy<AddNote, AddNotePolicy>();
+        options.AddCommandPolicy<RecordChannel, RecordChannelPolicy>();
         options.AddCommandPolicy<SetReserve, SetReservePolicy>();
         options.AddCommandPolicy<WithdrawClaim, WithdrawClaimPolicy>();
         options.AddCommandPolicy<ReopenClaim, ReopenClaimPolicy>();
@@ -70,7 +72,7 @@ static class BrindleCommands
         options.AddCommandPolicy<ApprovePayment, ApprovePaymentPolicy>();
         options.AddCommandPolicy<IssuePayment, IssuePaymentPolicy>();
         options.AddCommandPolicy<ScreenClaim, ScreenClaimPolicy>();
-        options.AddCommandPolicy<ReassignClaims, ReassignClaimsPolicy>();
+        options.AddCommandPolicy<MoveCaseload, ReassignClaimsPolicy>();
         options.AddCommandPolicy<StartFreeze, FreezePolicy>();
         options.AddCommandPolicy<EndFreeze, FreezePolicy>();
 
@@ -79,7 +81,7 @@ static class BrindleCommands
         options.AddCommandValidator<LodgeClaim, LodgeClaimValidator>();
         options.AddCommandValidator<AssignClaim, AssignClaimValidator>();
         options.AddCommandValidator<ProposePayment, ProposePaymentValidator>();
-        options.AddCommandValidator<ReassignClaims, ReassignClaimsValidator>();
+        options.AddCommandValidator<MoveCaseload, ReassignClaimsValidator>();
 
         // The month-end freeze: one switch, asked before anything else about a command.
         options.UseReadOnlyPolicy<FreezePolicy>();
@@ -92,7 +94,7 @@ static class BrindleCommands
         options.UseWolverineCommands(_ => _
             .For<IssuePayment>()
             .For<ScreenClaim>()
-            .For<ReassignClaims>());
+            .For<MoveCaseload>());
 
         // What became of each of those is kept for whoever sent it, so that they are told wherever
         // they next are: another tab, another node, after a restart.

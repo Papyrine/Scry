@@ -22,6 +22,7 @@ else
         <NavRail />
         <div class="shell-main">
             <TopBar />
+            <StaleBanner />
             @if (Client.ReadOnly is { } frozen)
             {
                 @* The server's one reason for refusing every write, read with what this caller may do. *@

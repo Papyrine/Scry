@@ -30,7 +30,7 @@ sealed class FreezeState
         }
 
         // Not tracked, and outside the lock: a slow read holds up nobody but its own request.
-        var stored = data.Set<DeskFreeze>()
+        var stored = data.Set<Freeze>()
             .AsNoTracking()
             .Select(_ => _.Reason)
             .FirstOrDefault();
@@ -76,12 +76,12 @@ sealed class StartFreezeHandler(ClaimsContext data, CurrentCaller caller, DeskCl
 {
     public async Task Handle(StartFreeze command, ScryCommandContext context, Cancel cancel)
     {
-        if (await data.DeskFreezes.AnyAsync(cancel))
+        if (await data.Freezes.AnyAsync(cancel))
         {
             throw new ScryCommandException("The desk is already frozen.");
         }
 
-        data.DeskFreezes.Add(
+        data.Freezes.Add(
             new()
             {
                 Id = 1,
@@ -105,7 +105,7 @@ sealed class EndFreezeHandler(ClaimsContext data, FreezeState state) :
 {
     public async Task Handle(EndFreeze command, ScryCommandContext context, Cancel cancel)
     {
-        await data.DeskFreezes.ExecuteDeleteAsync(cancel);
+        await data.Freezes.ExecuteDeleteAsync(cancel);
         state.Set(null);
         context.Services.GetRequiredService<ScryProcessor>().Changes.NotifyAll();
     }

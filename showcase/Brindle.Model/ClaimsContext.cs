@@ -22,7 +22,7 @@ public sealed class ClaimsContext(DbContextOptions<ClaimsContext> options) :
     public DbSet<Delegation> Delegations => Set<Delegation>();
     public DbSet<RegionWorkload> RegionWorkloads => Set<RegionWorkload>();
     public DbSet<SigningKey> SigningKeys => Set<SigningKey>();
-    public DbSet<DeskFreeze> DeskFreezes => Set<DeskFreeze>();
+    public DbSet<Freeze> Freezes => Set<Freeze>();
 
     // Instants are DateTimeOffset throughout the model: a DateTime is a wall-clock time with no zone,
     // and the same value would mean a different moment to a client in another one.
@@ -52,6 +52,10 @@ public sealed class ClaimsContext(DbContextOptions<ClaimsContext> options) :
         policy.HasIndex(_ => _.Number).IsUnique();
         policy.HasOne(_ => _.Policyholder).WithMany(_ => _.Policies).HasForeignKey(_ => _.PolicyholderId);
         policy.HasOne(_ => _.CoverType).WithMany().HasForeignKey(_ => _.CoverTypeId).OnDelete(DeleteBehavior.Restrict);
+
+        // A column the release before never writes, so the database fills it in.
+        builder.Entity<Claim>().Property(_ => _.Channel).HasDefaultValue(Channel.Phone);
+        builder.Entity<CoverType>().Property(_ => _.Availability).HasDefaultValue(Availability.OnSale);
 
         var claim = builder.Entity<Claim>();
         claim.HasIndex(_ => _.Number).IsUnique();
@@ -103,6 +107,9 @@ public sealed class ClaimsContext(DbContextOptions<ClaimsContext> options) :
         payment.HasOne(_ => _.ApprovedBy).WithMany().HasForeignKey(_ => _.ApprovedById).OnDelete(DeleteBehavior.Restrict);
 
         var job = builder.Entity<RepairJob>();
+
+        // The same: VisitOn is the contract's new name for a column that keeps its old one.
+        job.Property(_ => _.VisitOn).HasColumnName("BookedFor");
         job.HasIndex(_ => new {_.SupplierId, _.Status});
         job.HasOne(_ => _.Claim).WithMany(_ => _.Jobs).HasForeignKey(_ => _.ClaimId);
         job.HasOne(_ => _.Supplier).WithMany(_ => _.Jobs).HasForeignKey(_ => _.SupplierId).OnDelete(DeleteBehavior.Restrict);
@@ -120,7 +127,11 @@ public sealed class ClaimsContext(DbContextOptions<ClaimsContext> options) :
         delegation.HasOne(_ => _.Region).WithMany().HasForeignKey(_ => _.RegionId).OnDelete(DeleteBehavior.Restrict);
 
         // One row or none, and the key is given, never generated: a second freeze is a key violation.
-        builder.Entity<DeskFreeze>().Property(_ => _.Id).ValueGeneratedNever();
+        // Renamed in the contract and not here: the table, its key and its columns are as the first
+        // release's nodes know them.
+        var freeze = builder.Entity<Freeze>();
+        freeze.ToTable("DeskFreezes");
+        freeze.Property(_ => _.Id).ValueGeneratedNever();
 
         // A view the migrations create. Keyless: the server reads it and never tracks a row of it.
         builder.Entity<RegionWorkload>()

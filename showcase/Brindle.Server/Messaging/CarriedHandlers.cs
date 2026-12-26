@@ -98,7 +98,7 @@ public static class ScreenClaimHandler
 // begin-snippet: brindleReassignHandler
 public static class ReassignClaimsHandler
 {
-    public static async Task Handle(ReassignClaims command, ClaimsContext data, IMessageContext context, Cancel cancel)
+    public static async Task Handle(MoveCaseload command, ClaimsContext data, IMessageContext context, Cancel cancel)
     {
         // One statement, however many claims. Run twice, the second moves none.
         var moved = await data.Claims

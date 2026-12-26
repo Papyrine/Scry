@@ -66,7 +66,7 @@ export const claimPage: Page = (root, signal, argument) => {
             h("li", { test: "job" },
               h("div", {}, h("strong", {}, work.firm ?? "A repair firm"), ` · ${work.trade ?? ""}`),
               h("div", { class: "muted" }, work.scope),
-              h("div", {}, work.bookedFor === null ? job(work.status) : `${job(work.status)} for ${date(work.bookedFor)}`))),
+              h("div", {}, work.visitOn === null ? job(work.status) : `${job(work.status)} for ${date(work.visitOn)}`))),
           h("h2", {}, "Payments"),
           list(file.payments, "Nothing has been paid on this claim.", paid =>
             h("li", { test: "payment" },

@@ -12,7 +12,8 @@ static class Export
         var filter = new BoardFilter(
             arguments["text"] ?? "",
             arguments.Choice("stage", Stage.Open),
-            arguments["loss"] is null ? null : arguments.Choice<LossType>("loss", default));
+            arguments["loss"] is null ? null : arguments.Choice<LossType>("loss", default),
+            Channel: arguments["channel"] is null ? null : arguments.Choice<Channel>("channel", default));
 
         if (arguments["out"] is not { } path)
         {

@@ -25,7 +25,7 @@ public class DocumentTests
 
         // The photo's preview came with its row, as the bytes of a picture. A report has none.
         var photo = documents.Single(_ => _.Kind == DocumentKind.Photo);
-        var report = documents.Single(_ => _.Kind == DocumentKind.Report);
+        var report = documents.Single(_ => _.Kind == DocumentKind.AssessorReport);
         await Assert.That(photo.Thumbnail!.Take(4)).IsEquivalentTo(png, CollectionOrdering.Matching);
         await Assert.That(photo.Thumbnail!.Length).IsLessThan(2_000);
         await Assert.That(report.Thumbnail).IsNull();
@@ -40,7 +40,7 @@ public class DocumentTests
         var desk = await app.As("marcus");
         var documents = await desk.Query.DocumentsOn(Stories.Kitchen(app)).ToListAsync();
         var photo = documents.Single(_ => _.Kind == DocumentKind.Photo);
-        var report = documents.Single(_ => _.Kind == DocumentKind.Report);
+        var report = documents.Single(_ => _.Kind == DocumentKind.AssessorReport);
 
         var picture = await Bytes(photo.File);
         var page = await Bytes(report.File);

@@ -5,7 +5,13 @@ public enum DocumentKind
     Photo,
     Quote,
     Invoice,
-    Report,
+
+    // begin-snippet: brindleRenamedValue
+    /// <summary>An assessor's report. <c>Report</c> until the second contract, when other reports arrived.</summary>
+    [PreviousNames("Report")]
+    AssessorReport,
+    // end-snippet
+
     Letter
 }
 

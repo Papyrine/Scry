@@ -54,11 +54,15 @@ sealed class Seeder(ClaimsContext context, DateTimeOffset now, SeedSize size)
 
         covers.AddRange(
         [
+            // Both of a cover's old members are still filled: the release before reads them, and
+            // for as long as it may be running, a row without them is a row it gets wrong.
+#pragma warning disable CS0618
             new() {Code = "HOME", Name = "Home buildings", DefaultExcess = 350},
             new() {Code = "CONT", Name = "Home contents", DefaultExcess = 250},
             new() {Code = "MOTR", Name = "Motor comprehensive", DefaultExcess = 500},
             new() {Code = "LAND", Name = "Landlord", DefaultExcess = 400},
-            new() {Code = "TRVL", Name = "Travel", DefaultExcess = 100, Retired = true}
+            new() {Code = "TRVL", Name = "Travel", DefaultExcess = 100, Retired = true, Availability = Availability.Retired}
+#pragma warning restore CS0618
         ]);
         context.AddRange(covers);
         await context.SaveChangesAsync(cancel);
@@ -225,7 +229,9 @@ sealed class Seeder(ClaimsContext context, DateTimeOffset now, SeedSize size)
                     Number = $"POL-{++policyNumber:0000000}",
                     CoverTypeId = cover.Id,
                     SumInsured = Insured(code),
+#pragma warning disable CS0618
                     Excess = cover.DefaultExcess,
+#pragma warning restore CS0618
                     StartsOn = starts,
                     EndsOn = ends,
                     Status = ends < today ? PolicyStatus.Lapsed : Chance(0.03) ? PolicyStatus.Cancelled : PolicyStatus.Active
@@ -320,6 +326,14 @@ sealed class Seeder(ClaimsContext context, DateTimeOffset now, SeedSize size)
             LossType = loss,
             LossDate = DateOnly.FromDateTime(lodged.UtcDateTime).AddDays(-random.Next(0, 7)),
             LodgedAt = lodged,
+
+            // From the moment and not from the generator: a draw here would move every row after it.
+            Channel = (lodged.Minute % 5) switch
+            {
+                0 => Channel.Broker,
+                1 or 2 => Channel.Portal,
+                _ => Channel.Phone
+            },
             DueAt = open ? Due(lodged, status) : lodged.AddDays(Promise(status)),
             Summary = Pick(SeedText.Summaries(loss)),
             ClaimedAmount = claimed,
@@ -434,7 +448,7 @@ sealed class Seeder(ClaimsContext context, DateTimeOffset now, SeedSize size)
             DocumentKind.Photo => "damage",
             DocumentKind.Quote => "repair-quote",
             DocumentKind.Invoice => "invoice",
-            DocumentKind.Report => "assessor-report",
+            DocumentKind.AssessorReport => "assessor-report",
             _ => "letter"
         };
 
@@ -462,7 +476,7 @@ sealed class Seeder(ClaimsContext context, DateTimeOffset now, SeedSize size)
         {
             DocumentKind.Quote => "Repair quote",
             DocumentKind.Invoice => "Invoice",
-            DocumentKind.Report => "Assessor's report",
+            DocumentKind.AssessorReport => "Assessor's report",
             _ => "Letter"
         };
 
@@ -563,7 +577,7 @@ sealed class Seeder(ClaimsContext context, DateTimeOffset now, SeedSize size)
                 Scope = Pick(SeedText.Scopes(claim.LossType)),
                 Status = status,
                 Quote = Rounded(claim.ClaimedAmount * (decimal)(0.5 + 0.4 * random.NextDouble())),
-                BookedFor = status switch
+                VisitOn = status switch
                 {
                     JobStatus.Booked => today.AddDays(random.Next(1, 15)),
                     JobStatus.Completed => DateOnly.FromDateTime(claim.LodgedAt.UtcDateTime).AddDays(random.Next(5, 25)),
@@ -648,7 +662,7 @@ sealed class Seeder(ClaimsContext context, DateTimeOffset now, SeedSize size)
         kitchen.Notes.Add(Note(marcus, 7.3, "Counsel's view is that the exclusion applies to the outbuilding only.", privileged: true));
         kitchen.Notes.Add(Note(priya, 3.2, "Quote reviewed, within the expected range."));
         kitchen.Documents.Add(Document(DocumentKind.Photo, 1, Moment(9.4)));
-        kitchen.Documents.Add(Document(DocumentKind.Report, 2, Moment(6.0)));
+        kitchen.Documents.Add(Document(DocumentKind.AssessorReport, 2, Moment(6.0)));
         kitchen.Payments.Add(
             new()
             {

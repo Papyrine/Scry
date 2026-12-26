@@ -73,7 +73,7 @@
     {
       Id: 58,
       FileName: assessor-report-2.pdf,
-      Kind: Report,
+      Kind: AssessorReport,
       ContentType: application/pdf,
       Size: 794,
       UploadedAt: DateTimeOffset_6,

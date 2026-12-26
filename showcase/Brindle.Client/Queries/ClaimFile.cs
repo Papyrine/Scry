@@ -92,7 +92,7 @@ public sealed record ClaimActions(
     bool CanScreen,
     string? WhyNotScreen);
 
-public sealed record JobRow(int Id, string? Firm, string? Trade, string Scope, JobStatus Status, decimal Quote, DateOnly? BookedFor);
+public sealed record JobRow(int Id, string? Firm, string? Trade, string Scope, JobStatus Status, decimal Quote, DateOnly? VisitOn);
 
 public sealed record ThirdPartyRow(int Id, string Name, string? Phone, string? Insurer, string? VehicleRegistration);
 
@@ -252,7 +252,7 @@ public static class ClaimFileQueries
             .RepairJob
             .Where(_ => _.ClaimId == claim)
             .OrderBy(_ => _.Id)
-            .Select(_ => new JobRow(_.Id, _.Supplier!.Name, _.Supplier!.Trade, _.Scope, _.Status, _.Quote, _.BookedFor));
+            .Select(_ => new JobRow(_.Id, _.Supplier!.Name, _.Supplier!.Trade, _.Scope, _.Status, _.Quote, _.VisitOn));
 
     // The other people in a claim are one table of three kinds. Each kind is a source of its own, so
     // narrowing to it is what makes its own members there to be named.

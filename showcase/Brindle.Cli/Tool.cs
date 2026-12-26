@@ -38,6 +38,7 @@ public static class Tool
           export                    Every claim the caller may read, as CSV, streamed row by row.
               --stage <stage>         open (the default), closed, all or archived
               --loss <type>           Storm, Fire, Theft, Collision, Water or Liability
+              --channel <how>         Phone, Portal or Broker
               --text <text>           in the number, the summary or the customer's name
               --out <file>            a file to write, in place of the terminal
           watch <what>              A live query, printed each time its answer changes.
@@ -88,7 +89,7 @@ public static class Tool
             }
 
             await using var session = await ToolSession.Open(arguments, environment, cancel);
-            return arguments.Command switch
+            var code = arguments.Command switch
             {
                 "whoami" => await WhoAmI.Run(session, environment),
                 "export" => await Export.Run(session, arguments, environment, cancel),
@@ -96,6 +97,16 @@ public static class Tool
                 "mailbox" => await Mailbox.Run(session, arguments, environment, cancel),
                 _ => await Screen.Run(session, arguments, environment, cancel)
             };
+
+            // Every answer carries the server's stamp of its model. One that is not this build's
+            // means the server has been deployed since: said once, and apart from what was asked for.
+            if (code == Done &&
+                session.Scry.SchemaStale)
+            {
+                await environment.Error.WriteLineAsync("This build of brindle is older than the server it asked. It still works; update it when convenient.");
+            }
+
+            return code;
         }
         catch (ToolException exception)
         {

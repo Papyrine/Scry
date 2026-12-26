@@ -333,7 +333,7 @@ else
                                                 </span>
                                             }
                                             <span class="file-name">@document.FileName</span>
-                                            <span class="muted">@Format.Words(document.Kind)</span>
+                                            <span class="muted file-kind">@Format.Words(document.Kind)</span>
                                             <span class="muted num">@Format.Size(document.Size)</span>
                                             <span class="muted">@Format.Day(document.UploadedAt)</span>
                                             <button type="button"
@@ -503,7 +503,7 @@ else
                                                 <td><span class="pill pill-job-@job.Status.ToString().ToLowerInvariant()">@Format.Words(job.Status)</span></td>
                                                 <td class="num">@Format.Money(job.Quote)</td>
                                                 <td>
-                                                    @if (job.BookedFor is { } booked)
+                                                    @if (job.VisitOn is { } booked)
                                                     {
                                                         @Format.Date(booked)
                                                     }

@@ -135,9 +135,9 @@ sealed class ProposePaymentValidator :
 
 /// <summary>Claims move between two different adjusters, to one who is working.</summary>
 sealed class ReassignClaimsValidator :
-    ICommandValidator<ReassignClaims>
+    ICommandValidator<MoveCaseload>
 {
-    public async ValueTask Validate(ReassignClaims command, ScryCommandErrors<ReassignClaims> errors, ScryPolicyContext context, Cancel cancel)
+    public async ValueTask Validate(MoveCaseload command, ScryCommandErrors<MoveCaseload> errors, ScryPolicyContext context, Cancel cancel)
     {
         if (command.FromAdjusterId == command.ToAdjusterId)
         {

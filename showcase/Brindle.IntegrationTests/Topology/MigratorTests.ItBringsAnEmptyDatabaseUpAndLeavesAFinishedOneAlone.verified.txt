@@ -34,6 +34,7 @@ table Claims
   FraudScore: int
   Archived: bit
   Version: timestamp
+  Channel: int
 
 table CoverTypes
   Id: int
@@ -41,6 +42,7 @@ table CoverTypes
   Name: nvarchar(60)
   DefaultExcess: decimal(18,2)
   Retired: bit
+  Availability: int
 
 table Delegations
   Id: int

@@ -10,6 +10,9 @@ static class BrindleScry
         // The catastrophe feed has no table, so its rows come from here.
         options.AddPocoSource(CatastropheFeed.Events);
 
+        // Nor has the desk's promise for each stage, which is a rule in this code.
+        options.AddPocoSource(Promise.Rows);
+
         // Who may read what. Every source that holds anything about a person or a claim has a policy,
         // and a policy answers a kind of caller it was not written for with no rows. Region and
         // CoverType have none: they are reference data, the same for everyone who has signed in.

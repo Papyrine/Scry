@@ -75,6 +75,12 @@ public static class BrindleMessaging
                 // factory Wolverine cannot write out as code. Allowed, since refusing is the default.
                 _.ServiceLocationPolicy = JasperFx.CodeGeneration.Model.ServiceLocationPolicy.AlwaysAllowed;
 
+                // begin-snippet: brindleMessageAlias
+                // A message on a queue is known by its class's name, and this class had another
+                // when the release before put its messages there. Still read under that one.
+                _.RegisterMessageType(typeof(MoveCaseload), "Brindle.Model.ReassignClaims");
+                // end-snippet
+
                 if (sends)
                 {
                     // Hears how each command ended, and finishes it for whoever sent it.
@@ -100,7 +106,7 @@ public static class BrindleMessaging
                 {
                     _.PublishMessage<IssuePayment>().ToLocalQueue(WorkQueue);
                     _.PublishMessage<ScreenClaim>().ToLocalQueue(WorkQueue);
-                    _.PublishMessage<ReassignClaims>().ToLocalQueue(WorkQueue);
+                    _.PublishMessage<MoveCaseload>().ToLocalQueue(WorkQueue);
                     return;
                 }
 
@@ -112,7 +118,7 @@ public static class BrindleMessaging
                 {
                     _.PublishMessage<IssuePayment>().ToSqlServerQueue(WorkQueue);
                     _.PublishMessage<ScreenClaim>().ToSqlServerQueue(WorkQueue);
-                    _.PublishMessage<ReassignClaims>().ToSqlServerQueue(WorkQueue);
+                    _.PublishMessage<MoveCaseload>().ToSqlServerQueue(WorkQueue);
 
                     // Any node may take a report: the mailbox is in a database they share, so
                     // whichever does can finish a command another node accepted.

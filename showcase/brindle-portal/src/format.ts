@@ -142,7 +142,7 @@ const kinds: Record<DocumentKind, string> = {
   Photo: "Photo",
   Quote: "Quote",
   Invoice: "Invoice",
-  Report: "Report",
+  AssessorReport: "Assessor's report",
   Letter: "Letter"
 };
 

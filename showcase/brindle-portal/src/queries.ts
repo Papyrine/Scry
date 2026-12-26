@@ -110,7 +110,7 @@ const jobs = (scry: Client, id: number) =>
       id: _.id,
       scope: _.scope,
       status: _.status,
-      bookedFor: _.bookedFor,
+      visitOn: _.visitOn,
       firm: _.supplier.name,
       trade: _.supplier.trade
     }));

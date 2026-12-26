@@ -19,7 +19,7 @@ static class Releases
     /// The release being built. Raised by one in the first change after a release ships, which is
     /// what freezes the folder below it.
     /// </summary>
-    public const int Current = 1;
+    public const int Current = 2;
 
     /// <summary>
     /// The oldest release whose clients are still answered. A client older than this is told to
@@ -52,7 +52,7 @@ static class Releases
 
     /// <summary>The stamp a release's clients carry: the one its server described itself with.</summary>
     public static string Stamp(int release) =>
-        JsonNode.Parse(Read(release, "description.json"))!["stamp"]!.GetValue<string>();
+        JsonNode.Parse(Read(release, "description.json"))!["schemaStamp"]!.GetValue<string>();
 
     /// <summary>
     /// Holds a file of the release being built to what the code now makes of it. Where they differ

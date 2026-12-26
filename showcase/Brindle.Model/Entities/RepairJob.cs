@@ -28,5 +28,12 @@ public class RepairJob
 
     public decimal Quote { get; set; }
 
-    public DateOnly? BookedFor { get; set; }
+    /// <summary>
+    /// The day the firm is due. Called <c>BookedFor</c> until the second contract, and still
+    /// answered to by that name: a client built before the rename asks for it and is answered.
+    /// </summary>
+    // begin-snippet: brindleRenamedMember
+    [PreviousNames("BookedFor")]
+    public DateOnly? VisitOn { get; set; }
+    // end-snippet
 }
