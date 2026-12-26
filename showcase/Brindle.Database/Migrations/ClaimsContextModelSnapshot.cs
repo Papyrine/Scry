@@ -17,7 +17,7 @@ partial class ClaimsContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226103512_IndexesForTheDashboard";
+    public override string LastMigrationId => "20261226105455_BoardIndexesThatKnowTheArchive";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -109,16 +109,20 @@ partial class ClaimsContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("AdjusterId", "Status");
 
-                b.HasIndex("DueAt", "Id");
+                var index0 = b.HasIndex("DueAt", "Id");
+
+                SqlServerIndexBuilderExtensions.IncludeProperties(index0, new[] { "Archived", "Status" });
 
                 b.HasIndex("LodgedAt", "Id")
                     .IsDescending();
 
-                var index0 = b.HasIndex("Status", "RegionId");
+                var index1 = b.HasIndex("Status", "RegionId");
 
-                SqlServerIndexBuilderExtensions.IncludeProperties(index0, new[] { "Archived", "LossType", "DueAt", "AdjusterId", "Reserve", "ClaimedAmount" });
+                SqlServerIndexBuilderExtensions.IncludeProperties(index1, new[] { "Archived", "LossType", "DueAt", "AdjusterId", "Reserve", "ClaimedAmount" });
 
-                b.HasIndex("RegionId", "Status", "DueAt", "Id");
+                var index2 = b.HasIndex("RegionId", "Status", "DueAt", "Id");
+
+                SqlServerIndexBuilderExtensions.IncludeProperties(index2, new[] { "Archived" });
 
                 b.ToTable("Claims");
             });

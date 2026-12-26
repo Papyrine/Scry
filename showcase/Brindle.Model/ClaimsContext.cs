@@ -62,11 +62,18 @@ public sealed class ClaimsContext(DbContextOptions<ClaimsContext> options) :
 
         // The workboard's order, and the one its keyset pages seek on: what is due soonest, with the
         // key to break ties. A page after the first is a seek to the row the last one ended on.
-        claim.HasIndex(_ => new {_.DueAt, _.Id});
+        // Beside the key, what every reader of the board is asked first: whether the claim is
+        // archived, and its stage. The oldest dates belong to closed and archived claims, so
+        // without these the top of the board opened every one of them to find it was not wanted.
+        claim
+            .HasIndex(_ => new {_.DueAt, _.Id})
+            .IncludeProperties(_ => new {_.Archived, _.Status});
 
         // The same order inside one region and one stage, which is an adjuster's board and what the
         // workload view counts.
-        claim.HasIndex(_ => new {_.RegionId, _.Status, _.DueAt, _.Id});
+        claim
+            .HasIndex(_ => new {_.RegionId, _.Status, _.DueAt, _.Id})
+            .IncludeProperties(_ => _.Archived);
 
         // An adjuster's own list.
         claim.HasIndex(_ => new {_.AdjusterId, _.Status});

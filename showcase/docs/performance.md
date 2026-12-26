@@ -161,8 +161,8 @@ public sealed class Statements :
 
 | Index | What reads it |
 |---|---|
-| `Claims (DueAt, Id)` | The workboard for staff who read every region: its order and its cursor |
-| `Claims (RegionId, Status, DueAt, Id)` | An adjuster's workboard |
+| `Claims (DueAt, Id)` with `Archived` and `Status` | The workboard for staff who read every region: its order and its cursor |
+| `Claims (RegionId, Status, DueAt, Id)` with `Archived` | An adjuster's workboard |
 | `Claims (Status, RegionId)` with what the figures add up | The dashboard's counts and sums over the open claims, and the workload view |
 | `Claims (Id)` with `Archived` and `RegionId` | A note, a payment or a document asking whether its claim is one its caller may read |
 | `Claims (AdjusterId, Status)` | An adjuster's own list |
@@ -171,7 +171,7 @@ public sealed class Statements :
 | `ClaimNotes (WrittenAt)`, `Payments (ProposedAt)` | The dashboard's feed of the newest of each, over every claim |
 | `RepairJobs (SupplierId, Status)` | A repair firm's row policy, which is a test for a job of theirs on the claim |
 
-**An index can hold what a figure reads, so that the figure never opens a claim.** The last four were added for the dashboard, after its first timing showed where its time went. Two of them carry columns beside their key: a count of the open claims by type of loss reads the status, the region and the type of loss, and a claim's whole row is several times that. The second `Claims` index is the table's own key again with two columns beside it, which looks like a mistake and is not: every query of a note or a payment joins to its claim for the archive filter and the row policy, and that join now reads a tenth of the pages.
+**An index can hold what a figure reads, so that the figure never opens a claim.** Four of these were added, and the two for the board widened, after [the first timing](#what-the-first-run-found) showed where the time went. Most of them carry columns beside their key: a count of the open claims by type of loss reads the status, the region and the type of loss, and a claim's whole row is several times that. The second `Claims` index is the table's own key again with two columns beside it, which looks like a mistake and is not: every query of a note or a payment joins to its claim for the archive filter and the row policy, and that join now reads a tenth of the pages.
 
 **A paged order is never null and never masked.** The server will not resume from a cursor over a member that can be either, and falls back to counting rows off from the top. `Claim.DueAt` is required for that reason ([Database](database.md#a-change-that-needs-the-rows-filled-in)).
 
@@ -519,37 +519,60 @@ public class WorkboardBenchmarks
 
 ### Figures
 
-Taken on 26 December 2026 with nothing else running, on Windows 11 with an AMD Ryzen 9 5900X (12 cores), .NET 11.0.1 (x64, RyuJIT) and BenchmarkDotNet 0.16.0-preview.2, over the two hundred thousand claims. The database is LocalDB on the same machine. Each figure is the mean of fifteen iterations after five warm-up ones, and the whole run takes about seven minutes.
+Taken on 26 December 2026 with nothing else running, on Windows 11 with an AMD Ryzen 9 5900X (12 cores), .NET 11.0.1 (x64, RyuJIT) and BenchmarkDotNet 0.16.0-preview.2, over the two hundred thousand claims. The database is LocalDB on the same machine. Each figure is the mean of fifteen iterations after five warm-up ones, and the whole run takes about six minutes.
 
 | What is asked | Mean | Allocated |
 |---|--:|--:|
-| The board: its first page and the count of the whole board, as one request | 60.98 ms | 166 KB |
-| The board: the page after a cursor, 1 page down | 6.36 ms | 178 KB |
-| The board: the page after a cursor, 40 pages down | 6.52 ms | 178 KB |
-| The board: the page after a cursor, 400 pages down | 7.19 ms | 178 KB |
-| The board: the same page by skipping, 1 page down | 45.96 ms | 185 KB |
-| The board: the same page by skipping, 40 pages down | 46.48 ms | 185 KB |
-| The board: the same page by skipping, 400 pages down | 53.05 ms | 185 KB |
-| A claim's file as one request | 3.37 ms | 763 KB |
-| A claim's file as a request for each part | 5.40 ms | 1,226 KB |
-| The dashboard, as a supervisor (every region) | 554.8 ms | 549 KB |
-| The dashboard, as an adjuster (one region) | 312.9 ms | 565 KB |
-| A hundred open claims, answered in full | 108.5 ms | 340 KB |
-| The same hundred, told nothing changed | 0.35 ms | 188 KB |
-| A hundred fraud scores, to someone shown them | 45.75 ms | 147 KB |
-| A hundred fraud scores, to someone they are masked from | 45.56 ms | 146 KB |
-| A note added to a claim | 0.61 ms | 77 KB |
+| The board: its first page and the count of the whole board, as one request | 17.18 ms | 166 KB |
+| The board: the page after a cursor, 1 page down | 5.11 ms | 178 KB |
+| The board: the page after a cursor, 40 pages down | 5.21 ms | 178 KB |
+| The board: the page after a cursor, 400 pages down | 6.02 ms | 178 KB |
+| The board: the same page by skipping, 1 page down | 4.24 ms | 185 KB |
+| The board: the same page by skipping, 40 pages down | 4.97 ms | 185 KB |
+| The board: the same page by skipping, 400 pages down | 11.27 ms | 185 KB |
+| A claim's file as one request | 3.34 ms | 765 KB |
+| A claim's file as a request for each part | 5.40 ms | 1,228 KB |
+| The dashboard, as a supervisor (every region) | 107.9 ms | 527 KB |
+| The dashboard, as an adjuster (one region) | 52.8 ms | 552 KB |
+| A hundred open claims, answered in full | 11.65 ms | 338 KB |
+| The same hundred, told nothing changed | 0.34 ms | 188 KB |
+| A hundred fraud scores, to someone shown them | 4.17 ms | 147 KB |
+| A hundred fraud scores, to someone they are masked from | 4.14 ms | 146 KB |
+| A note added to a claim | 0.59 ms | 77 KB |
 
 What they say:
 
-- **A cursor does not care how far down it is.** Four hundred pages down costs under a millisecond more than one page down, and the page is a ninth of what its top costs, because the top also counts the whole board for the scrollbar.
-- **Skipping is slow from its first page.** One page down it already costs seven times the cursor's page, so the cost is not the rows skipped: its statement reads some two hundred thousand pages at any depth, where the cursor's reads six hundred. Nothing in Brindle skips, so it has been left as the comparison it is.
+- **A cursor hardly cares how far down it is, and skipping does.** Four hundred pages down a cursor's page costs a millisecond more than one page down. Skipping is as quick near the top, costs twice the cursor's page at four hundred pages, and goes on growing with every row passed over.
+- **The top of the board costs three pages,** because it also counts the whole board for the scrollbar: twelve of its seventeen milliseconds are the count.
 - **One request for a claim's file is three fifths of the time of five,** in a process with no network. Over a real connection each request saved is also a round trip saved.
-- **A `304` is three hundred times cheaper than the answer it stands for,** and the server's whole cost for it is reading the database's change marker.
+- **A `304` is over thirty times cheaper than the answer it stands for,** and the server's whole cost for it is reading the database's change marker.
 - **A mask costs nothing that can be measured.** It is a `CASE` in a statement that was going to run anyway.
-- **The dashboard is the slow page.** Ten queries over every claim the caller may read, with nothing between a visit and the database. It was the first thing looked at, and the last four indexes [above](#in-the-database) are what came of it: this table was taken before them and is to be taken again.
+- **The dashboard is still the slow page,** at a tenth of a second for someone who reads every region. A third of that is the payments added up by stage, which joins every payment to its claim to ask whether the claim is archived.
 
 These are one machine's figures and a developer's machine at that. Read them for their size and for how they compare with one another.
+
+
+### What the first run found
+
+The table above is the second one taken. The first, an hour before it on the same machine, had the dashboard at 554.8 ms for a supervisor and 312.9 ms for an adjuster, the top of the board at 61.0 ms, a hundred open claims at 108.5 ms and a hundred fraud scores at 45.8 ms. Nothing in the tests had said so, because at the tests' seed every one of those is a few milliseconds.
+
+SQL Server keeps each statement's time and the pages it read in Query Store, which is on for a new database, so the run itself said where the time had gone. For the supervisor's dashboard:
+
+| Statement | Time | Pages read | What it was doing |
+|---|--:|--:|---|
+| The newest notes and payments | 283 ms | 15,338 | Sorting every note and every payment to keep six of each |
+| Payments by stage | 69 ms | 6,993 | Reading every claim's whole row to ask whether it is archived |
+| The workload view | 49 ms | 5,210 | Reading every claim to count the open third of them |
+| Six counts and sums over the open claims | 140 ms | about 5,200 each | The same, six times |
+
+And for the board, 201,035 pages read to answer fifty rows. The board's index is in the order of its dates and held nothing else, the oldest dates belong to claims that are closed or archived, and the statement opened each of those claims in turn to find that it was not wanted. A page after a cursor never showed it, since a cursor starts past them.
+
+Seven indexes answer all of it, in two migrations ([In the database](#in-the-database)): four of them new, and three that existed given the columns their readers ask for first. After them the newest notes and payments take under a millisecond for the supervisor, each count three or four, and the board's first page reads 519 pages.
+
+One thing the second run could not make quick, and one it corrected:
+
+- **Payments by stage is a join of every payment to its claim** and is as cheap as an index can make it. Making it cheaper means keeping the totals, which nothing here does.
+- **The benchmark for a command left its notes behind.** The database is kept between runs, so each run added twenty-three thousand notes to one claim, every one of them newer than any the seed made. An adjuster of another region then read past all of them to find the six newest of their own, which was most of that adjuster's dashboard. The benchmark now takes its notes away when it ends, and a feed of the newest of anything is worth timing against a database where the newest are somebody else's.
 
 
 ## Under load

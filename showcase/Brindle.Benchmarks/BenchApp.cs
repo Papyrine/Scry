@@ -121,6 +121,13 @@ sealed class BenchApp :
         return await EntityFrameworkQueryableExtensions.FirstAsync(ordered.Select(_ => _.Id));
     }
 
+    /// <summary>Takes away the notes a benchmark wrote on a claim, so that the next run starts where this one did.</summary>
+    public async Task<int> RemoveNotes(int claim, string text)
+    {
+        await using var context = NewContext();
+        return await context.Database.ExecuteSqlAsync($"delete from ClaimNotes where ClaimId = {claim} and Text = {text}");
+    }
+
     /// <summary>How many claims the database holds, archived ones included.</summary>
     public async Task<int> Claims()
     {

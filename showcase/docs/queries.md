@@ -475,7 +475,7 @@ builder.Entity<Payment>().HasQueryFilter(ArchivedFilter, _ => !_.Claim!.Archived
 builder.Entity<RepairJob>().HasQueryFilter(ArchivedFilter, _ => !_.Claim!.Archived);
 builder.Entity<Party>().HasQueryFilter(ArchivedFilter, _ => !_.Claim!.Archived);
 ```
-<sup><a href='/showcase/Brindle.Model/ClaimsContext.cs#L96-L107' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleArchivedFilter' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Model/ClaimsContext.cs#L103-L114' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleArchivedFilter' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Every query Brindle sends is answered without archived claims, and without anything filed under one, having said nothing about it.
