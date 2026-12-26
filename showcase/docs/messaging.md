@@ -251,7 +251,7 @@ public async Task AWorkerStartsAsADeploymentRunsIt()
     }
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Topology/WorkerTests.cs#L106-L132' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWorkerAsDeployed' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Topology/WorkerTests.cs#L107-L133' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWorkerAsDeployed' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -421,7 +421,7 @@ public async Task WorkAcceptedByOneNodeIsFollowedOnTheOther()
     await Assert.That(ended.Status).IsEqualTo(ScryCommandStatus.Completed);
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Topology/WorkerTests.cs#L44-L71' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAcrossNodes' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Topology/WorkerTests.cs#L45-L72' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAcrossNodes' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Each line in the panel is worded by the app, from the command that was sent (`Labels` in `Brindle.Client`, which the operations tool words its own list with too). A window that did not send the command is given its payload by the server, and words it the same way.
@@ -467,7 +467,7 @@ public async Task WorkWaitsForAWorkerThatIsDown()
     }
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Topology/WorkerTests.cs#L73-L104' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWorkerDown' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Topology/WorkerTests.cs#L74-L105' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWorkerDown' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A handler that throws is tried again twice, a little later each time. After that its message goes to Wolverine's error queue, and `AndScryFailure` reports the command as failed, so the person who sent it is told and it does not stay pending.
@@ -528,8 +528,9 @@ public async Task APaymentIsApprovedByOnePersonAndIssuedByAnotherThroughTheWorke
         .ToListAsync();
     var payment = waiting.First(_ => _.CanApprovePayment).Id;
 
+    var sent = DateTimeOffset.UtcNow;
     var approved = await supervisor.Query.Commands.ApprovePayment(new() {Id = payment});
-    await Assert.That(approved.Status).IsEqualTo(ScryCommandStatus.Completed);
+    await Assert.That(approved.Status).IsEqualTo(ScryCommandStatus.Completed).Because(await Timing(approved, sent));
 
     // Finance sends it to the bank, which takes two seconds here. The answer to the request is
     // that it was accepted; how it ended arrives afterwards.
@@ -545,7 +546,7 @@ public async Task APaymentIsApprovedByOnePersonAndIssuedByAnotherThroughTheWorke
     await Assert.That(reference).StartsWith("BACS-");
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Topology/WorkerTests.cs#L14-L42' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWorkerJourney' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Topology/WorkerTests.cs#L14-L43' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWorkerJourney' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 And in a browser, with two desks and two windows:

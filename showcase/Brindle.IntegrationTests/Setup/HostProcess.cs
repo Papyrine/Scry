@@ -7,7 +7,7 @@ public sealed class HostProcess :
 {
     // The last of what the process wrote, kept for the message of a failure. A host that will not
     // start has usually said why.
-    const int kept = 200;
+    const int kept = 1000;
 
     static readonly HttpClient probe = new()
     {
@@ -16,7 +16,7 @@ public sealed class HostProcess :
 
     readonly ProcessStartInfo start;
     readonly string health;
-    readonly ConcurrentQueue<string> output = new();
+    readonly ConcurrentQueue<(DateTimeOffset At, string Line)> output = new();
     Process? process;
 
     HostProcess(string project, string url, string health, ProcessStartInfo start)
@@ -36,7 +36,11 @@ public sealed class HostProcess :
     public bool Running => process is {HasExited: false};
 
     /// <summary>What the process has written, most recent last.</summary>
-    public string Output => string.Join(Environment.NewLine, output);
+    public string Output => OutputSince(DateTimeOffset.MinValue);
+
+    /// <summary>What the process has written from that moment on, most recent last.</summary>
+    public string OutputSince(DateTimeOffset moment) =>
+        string.Join(Environment.NewLine, output.Where(_ => _.At >= moment).Select(_ => _.Line));
 
     /// <summary>Starts a web host on a free port and waits until it answers its health address.</summary>
     /// <param name="settings">Configuration, keyed as in appsettings: <c>Gateway:Api</c>.</param>
@@ -145,7 +149,7 @@ public sealed class HostProcess :
             return;
         }
 
-        output.Enqueue(line);
+        output.Enqueue((DateTimeOffset.UtcNow, line));
         while (output.Count > kept)
         {
             output.TryDequeue(out _);

@@ -105,7 +105,7 @@ public class Topology :
         HostProcess.Start("Brindle.Api", "/health/ready", Settings(name));
 
     /// <summary>What every host of this topology is started with, for a test that starts one more.</summary>
-    public Dictionary<string, string?> Settings(string name) =>
+    public virtual Dictionary<string, string?> Settings(string name) =>
         new()
         {
             [$"ConnectionStrings:{BrindleDatabase.ConnectionName}"] = database.ConnectionString,
@@ -281,4 +281,24 @@ public sealed class SlowBankTopology :
     Topology
 {
     protected override TimeSpan BankDelay => TimeSpan.FromSeconds(8);
+}
+
+/// <summary>
+/// The same topology with hosts that say how long each request and each statement took, for tests
+/// that explain a slow answer when they fail.
+/// </summary>
+public sealed class TimedTopology :
+    Topology
+{
+    public override Dictionary<string, string?> Settings(string name)
+    {
+        var settings = base.Settings(name);
+        settings["Logging:LogLevel:RequestLog"] = "Information";
+        settings["Logging:LogLevel:Microsoft.AspNetCore.Hosting.Diagnostics"] = "Information";
+        settings["Logging:LogLevel:Microsoft.EntityFrameworkCore.Database.Command"] = "Information";
+        settings["Logging:Console:FormatterName"] = "simple";
+        settings["Logging:Console:FormatterOptions:TimestampFormat"] = "HH:mm:ss.fff ";
+        settings["Logging:Console:FormatterOptions:UseUtcTimestamp"] = "true";
+        return settings;
+    }
 }

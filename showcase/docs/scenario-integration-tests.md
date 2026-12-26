@@ -67,7 +67,7 @@ Task<HostProcess> StartNode(string name) =>
     HostProcess.Start("Brindle.Api", "/health/ready", Settings(name));
 
 /// <summary>What every host of this topology is started with, for a test that starts one more.</summary>
-public Dictionary<string, string?> Settings(string name) =>
+public virtual Dictionary<string, string?> Settings(string name) =>
     new()
     {
         [$"ConnectionStrings:{BrindleDatabase.ConnectionName}"] = database.ConnectionString,
@@ -119,7 +119,7 @@ public async Task Stop()
     await running.WaitForExitAsync();
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Setup/HostProcess.cs#L104-L118' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleStopHost' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Setup/HostProcess.cs#L108-L122' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleStopHost' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
