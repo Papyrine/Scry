@@ -15,10 +15,8 @@ The staff app is generated from the model's DLL. A TypeScript build cannot read 
 <a id='snippet-brindlePortalDescription'></a>
 ```csproj
 <Target Name="WritePortalDescription" AfterTargets="Build">
-  <MSBuild Projects="..\..\src\Scry.Describe\Scry.Describe.csproj" Targets="GetTargetPath">
-    <Output TaskParameter="TargetOutputs" PropertyName="ScryDescribe" />
-  </MSBuild>
   <PropertyGroup>
+    <ScryDescribe>@(ScryDescribe)</ScryDescribe>
     <PortalModel>$(TargetDir)Brindle.Model.dll</PortalModel>
     <PortalDescription>$(MSBuildThisFileDirectory)..\brindle-portal\scry.description.json</PortalDescription>
     <PortalDescribing>--model &quot;$(PortalModel)&quot; --max-page-size 200 --output &quot;$(PortalDescription)&quot;</PortalDescribing>
@@ -26,7 +24,7 @@ The staff app is generated from the model's DLL. A TypeScript build cannot read 
   <Exec Command="dotnet &quot;$(ScryDescribe)&quot; $(PortalDescribing)" />
 </Target>
 ```
-<sup><a href='/showcase/Brindle.Api/Brindle.Api.csproj#L21-L33' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalDescription' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Api/Brindle.Api.csproj#L25-L35' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalDescription' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The file is the description a running node gives of itself, byte for byte, and a test holds the two together (`ContractTests.ThePortalIsBuiltFromWhatANodeSaysOfItself`). It is not committed: it is an output of the build, like the DLL it was read from.

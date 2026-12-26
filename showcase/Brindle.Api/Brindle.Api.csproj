@@ -8,8 +8,12 @@
     <!-- The two doors only this host has: an agent's, and the query explorer. -->
     <ProjectReference Include="..\..\src\Scry.Server.Mcp\Scry.Server.Mcp.csproj" />
     <ProjectReference Include="..\..\src\Scry.Server.Explorer\Scry.Server.Explorer.csproj" />
-    <!-- Build ordering only: WritePortalDescription below runs it. -->
-    <ProjectReference Include="..\..\src\Scry.Describe\Scry.Describe.csproj" ReferenceOutputAssembly="false" />
+    <!--
+      Built first and not referenced: WritePortalDescription below runs it, from wherever this build
+      put it. A solution build makes it in Debug whatever the solution is built as, since it is in
+      no solution, so its path is taken from the reference and not worked out again.
+    -->
+    <ProjectReference Include="..\..\src\Scry.Describe\Scry.Describe.csproj" ReferenceOutputAssembly="false" OutputItemType="ScryDescribe" Private="false" />
   </ItemGroup>
 
   <!--
@@ -20,10 +24,8 @@
   -->
   <!-- begin-snippet: brindlePortalDescription -->
   <Target Name="WritePortalDescription" AfterTargets="Build">
-    <MSBuild Projects="..\..\src\Scry.Describe\Scry.Describe.csproj" Targets="GetTargetPath">
-      <Output TaskParameter="TargetOutputs" PropertyName="ScryDescribe" />
-    </MSBuild>
     <PropertyGroup>
+      <ScryDescribe>@(ScryDescribe)</ScryDescribe>
       <PortalModel>$(TargetDir)Brindle.Model.dll</PortalModel>
       <PortalDescription>$(MSBuildThisFileDirectory)..\brindle-portal\scry.description.json</PortalDescription>
       <PortalDescribing>--model &quot;$(PortalModel)&quot; --max-page-size 200 --output &quot;$(PortalDescription)&quot;</PortalDescribing>
