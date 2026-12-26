@@ -4,22 +4,22 @@
     @switch (Loss)
     {
         case LossType.Storm:
-            <Iconify Value="Lucide.CloudLightning" Width="16" Height="16" />
+            @Lucide.CloudLightning.ToMarkup(16, 16)
             break;
         case LossType.Fire:
-            <Iconify Value="Lucide.Flame" Width="16" Height="16" />
+            @Lucide.Flame.ToMarkup(16, 16)
             break;
         case LossType.Theft:
-            <Iconify Value="Lucide.LockKeyhole" Width="16" Height="16" />
+            @Lucide.LockKeyhole.ToMarkup(16, 16)
             break;
         case LossType.Collision:
-            <Iconify Value="Lucide.Car" Width="16" Height="16" />
+            @Lucide.Car.ToMarkup(16, 16)
             break;
         case LossType.Water:
-            <Iconify Value="Lucide.Droplets" Width="16" Height="16" />
+            @Lucide.Droplets.ToMarkup(16, 16)
             break;
         default:
-            <Iconify Value="Lucide.Scale" Width="16" Height="16" />
+            @Lucide.Scale.ToMarkup(16, 16)
             break;
     }
 </span>

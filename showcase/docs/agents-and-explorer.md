@@ -25,7 +25,7 @@ schemes.AddPolicyScheme(
         AgentKeys.Carried(context.Request) ? AgentKeys.SchemeName : CookieAuthenticationDefaults.AuthenticationScheme);
 schemes.AddScheme<AuthenticationSchemeOptions, AgentKeys>(AgentKeys.SchemeName, null);
 ```
-<sup><a href='/showcase/Brindle.Server/BrindleServer.cs#L83-L92' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSignInSchemes' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/BrindleServer.cs#L87-L96' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSignInSchemes' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: brindleAgentKeys -->
@@ -129,7 +129,7 @@ app.MapScryExplorer(
         _.EnableSqlPreview = ExplorerOffered;
     });
 ```
-<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L60-L76' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMapAgents' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L64-L80' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMapAgents' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 An agent is offered three tools: one that describes what can be asked, one that asks, and one that says what its person may do. None of them writes. The server takes commands from people, and an agent connected to it is not told that there are any.

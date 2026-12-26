@@ -170,7 +170,8 @@ protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage 
                 tagged,
                 null)
             {
-                Command = command
+                Command = command,
+                Encoding = response.Content.Headers.ContentEncoding.FirstOrDefault()
             });
         return response;
     }
@@ -186,7 +187,7 @@ protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage 
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Lens/LensLog.cs#L88-L141' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLensTap' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Lens/LensLog.cs#L94-L148' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLensTap' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The handler is in the pipeline whether the Lens is on or off, and keeps the last sixty requests in memory. It adds no header and changes no byte: `LensInspectorTests.WhatAPartIsForIsNotSent` reads the dashboard's request as it leaves, and finds no header of the Lens's and none of the parts' names in its body.
@@ -403,7 +404,7 @@ The component is short enough to read whole:
     <section class="lens-region" data-lens-region="@Name">
         <header class="lens-region-head">
             <span class="lens-region-name">
-                <Iconify Value="Lucide.ScanEye" Width="14" Height="14" />
+                @Lucide.ScanEye.ToMarkup(14, 14)
                 @Name
             </span>
             <span class="lens-chips">

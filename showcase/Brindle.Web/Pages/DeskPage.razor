@@ -13,7 +13,7 @@
             @if (Client.ReadOnly is { } frozen)
             {
                 <p class="desk-state desk-frozen" data-testid="freeze-state">
-                    <Iconify Value="Lucide.Snowflake" Width="16" Height="16" />
+                    @Lucide.Snowflake.ToMarkup(16, 16)
                     @frozen
                 </p>
                 <p class="desk-text">Nothing can be changed but a claim's notes. Ending the freeze is itself allowed while it is on.</p>
@@ -41,7 +41,7 @@
                         <FieldError Message="@freezing.For(nameof(Scry.Generated.StartFreeze.Reason))" TestId="error-reason" />
                     </label>
                     <CommandButton TestId="start-freeze" Class="action-primary" Can="Query.Commands.CanStartFreeze" Why="@Query.Commands.WhyNotStartFreeze" Busy="Busy" OnClick="StartFreeze">
-                        <Iconify Value="Lucide.Snowflake" Width="15" Height="15" />
+                        @Lucide.Snowflake.ToMarkup(15, 15)
                         Freeze the desk
                     </CommandButton>
                 </form>

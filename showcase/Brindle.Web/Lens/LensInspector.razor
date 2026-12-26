@@ -11,11 +11,11 @@
     <aside class="lens-panel" data-testid="lens-panel" aria-label="Lens">
         <header class="lens-panel-head">
             <span class="lens-region-name">
-                <Iconify Value="Lucide.ScanEye" Width="14" Height="14" />
+                @Lucide.ScanEye.ToMarkup(14, 14)
                 @(Lens.Inspecting?.Part ?? "Everything asked")
             </span>
             <button type="button" class="lens-close" data-testid="lens-close" title="Close" @onclick="Lens.ClosePanel">
-                <Iconify Value="Lucide.X" Width="16" Height="16" />
+                @Lucide.X.ToMarkup(16, 16)
             </button>
         </header>
 

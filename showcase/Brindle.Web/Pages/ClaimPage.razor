@@ -3,7 +3,7 @@
 <PageTitle>@Title · Brindle Claims</PageTitle>
 
 <a class="back" href="">
-    <Iconify Value="Lucide.ArrowLeft" Width="14" Height="14" />
+    @Lucide.ArrowLeft.ToMarkup(14, 14)
     @Back
 </a>
 
@@ -149,42 +149,42 @@ else
                         @if (Offered(nameof(AssignClaim)))
                         {
                             <CommandButton TestId="do-assign" Can="may.CanAssign" Why="@may.WhyNotAssign" Busy="Busy" OnClick="@(() => Show("assign"))">
-                                <Iconify Value="Lucide.UserPlus" Width="15" Height="15" />
+                                @Lucide.UserPlus.ToMarkup(15, 15)
                                 Assign
                             </CommandButton>
                         }
                         @if (Offered(nameof(SetReserve)))
                         {
                             <CommandButton TestId="do-reserve" Can="may.CanReserve" Why="@may.WhyNotReserve" Busy="Busy" OnClick="@(() => Show("reserve"))">
-                                <Iconify Value="Lucide.Landmark" Width="15" Height="15" />
+                                @Lucide.Landmark.ToMarkup(15, 15)
                                 Set reserve
                             </CommandButton>
                         }
                         @if (Offered(nameof(ProposePayment)))
                         {
                             <CommandButton TestId="do-propose" Can="may.CanPropose" Why="@may.WhyNotPropose" Busy="Busy" OnClick="@(() => Show("propose"))">
-                                <Iconify Value="Lucide.Banknote" Width="15" Height="15" />
+                                @Lucide.Banknote.ToMarkup(15, 15)
                                 Propose payment
                             </CommandButton>
                         }
                         @if (Offered(nameof(ScreenClaim)))
                         {
                             <CommandButton TestId="do-screen" Can="may.CanScreen" Why="@may.WhyNotScreen" Busy="Busy" OnClick="Screen">
-                                <Iconify Value="Lucide.ScanSearch" Width="15" Height="15" />
+                                @Lucide.ScanSearch.ToMarkup(15, 15)
                                 Screen for fraud
                             </CommandButton>
                         }
                         @if (Offered(nameof(WithdrawClaim)))
                         {
                             <CommandButton TestId="do-withdraw" Can="may.CanWithdraw" Why="@may.WhyNotWithdraw" Busy="Busy" OnClick="@(() => Show("withdraw"))">
-                                <Iconify Value="Lucide.Undo2" Width="15" Height="15" />
+                                @Lucide.Undo2.ToMarkup(15, 15)
                                 Withdraw
                             </CommandButton>
                         }
                         @if (Offered(nameof(ReopenClaim)))
                         {
                             <CommandButton TestId="do-reopen" Can="may.CanReopen" Why="@may.WhyNotReopen" Busy="Busy" OnClick="Reopen">
-                                <Iconify Value="Lucide.RotateCcw" Width="15" Height="15" />
+                                @Lucide.RotateCcw.ToMarkup(15, 15)
                                 Reopen
                             </CommandButton>
                         }
@@ -280,7 +280,7 @@ else
                                                 @if (note.Privileged)
                                                 {
                                                     <span class="tag tag-privileged">
-                                                        <Iconify Value="Lucide.Scale" Width="12" Height="12" />
+                                                        @Lucide.Scale.ToMarkup(12, 12)
                                                         Legal advice
                                                     </span>
                                                 }
@@ -329,7 +329,7 @@ else
                                             else
                                             {
                                                 <span class="file-icon">
-                                                    <Iconify Value="Lucide.FileText" Width="16" Height="16" />
+                                                    @Lucide.FileText.ToMarkup(16, 16)
                                                 </span>
                                             }
                                             <span class="file-name">@document.FileName</span>
@@ -344,11 +344,11 @@ else
                                                     @onclick="() => Open(document)">
                                                 @if (document.Kind == DocumentKind.Photo)
                                                 {
-                                                    <Iconify Value="Lucide.Eye" Width="15" Height="15" />
+                                                    @Lucide.Eye.ToMarkup(15, 15)
                                                 }
                                                 else
                                                 {
-                                                    <Iconify Value="Lucide.Download" Width="15" Height="15" />
+                                                    @Lucide.Download.ToMarkup(15, 15)
                                                 }
                                             </button>
                                         </li>
@@ -438,7 +438,7 @@ else
                                                         @if (payment.Status == PaymentStatus.Proposed && Offered(nameof(ApprovePayment)))
                                                         {
                                                             <CommandButton TestId="do-approve" Class="action-small" Can="payment.CanApprove" Why="@payment.WhyNotApprove" Busy="Busy" OnClick="@(() => Approve(payment))">
-                                                                <Iconify Value="Lucide.Check" Width="14" Height="14" />
+                                                                @Lucide.Check.ToMarkup(14, 14)
                                                                 Approve
                                                             </CommandButton>
                                                             @if (!payment.CanApprove && Client.ReadOnly is null)
@@ -449,7 +449,7 @@ else
                                                         @if (payment.Status == PaymentStatus.Approved && Offered(nameof(IssuePayment)))
                                                         {
                                                             <CommandButton TestId="do-issue" Class="action-small" Can="payment.CanIssue" Why="@payment.WhyNotIssue" Busy="Busy" OnClick="@(() => Issue(payment))">
-                                                                <Iconify Value="Lucide.Send" Width="14" Height="14" />
+                                                                @Lucide.Send.ToMarkup(14, 14)
                                                                 Issue
                                                             </CommandButton>
                                                         }

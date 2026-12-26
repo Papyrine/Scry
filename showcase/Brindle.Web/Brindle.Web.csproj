@@ -8,10 +8,14 @@
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Extensions.Http" />
-    <!-- Icons: only the ones named in this project's code are bundled, as inline SVG. -->
-    <PackageReference Include="IconifyBundle" />
-    <PackageReference Include="IconifyBundle.Blazor" />
-    <PackageReference Include="IconifyBundle.Lucide" />
+    <!--
+      Icons, at build time only: the generator writes the ones this project's code names into its
+      own assembly, as inline SVG, and no icon assembly is downloaded. Referenced the ordinary way,
+      the pack's assembly comes too, with every icon of the set in it: 136 KiB of a first visit,
+      for forty-odd icons.
+    -->
+    <PackageReference Include="IconifyBundle" PrivateAssets="all" IncludeAssets="build;buildtransitive" />
+    <PackageReference Include="IconifyBundle.Lucide" PrivateAssets="all" IncludeAssets="build;buildtransitive" />
     <ProjectReference Include="..\Brindle.Client\Brindle.Client.csproj" />
     <!-- Live queries over one web socket, where the person chooses that in place of server-sent events. -->
     <ProjectReference Include="..\..\src\Scry.Client.SignalR\Scry.Client.SignalR.csproj" />

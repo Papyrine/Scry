@@ -203,6 +203,9 @@ public static void Configure(WebApplicationBuilder builder)
     builder.AddBrindleTelemetry("brindle-api");
     builder.Services.AddProblemDetails();
 
+    // Answers are sent compressed to a client that says it can read them so.
+    builder.AddBrindleCompression();
+
     // The same queries over one socket, for a page that holds several open at once.
     builder.Services.AddBrindleHub();
 
@@ -213,6 +216,7 @@ public static void Configure(WebApplicationBuilder builder)
 public static void Map(WebApplication app)
 {
     app.UseNodeName();
+    app.UseResponseCompression();
     app.UseAuthentication();
     app.UseAuthorization();
 
@@ -249,7 +253,7 @@ public static void Map(WebApplication app)
     app.MapBrindleLens();
 }
 ```
-<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L24-L82' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApiHost' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L24-L86' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApiHost' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It is a class and not a `Program.cs` so that [the tests](scenario-tests.md) host the same startup on a test server, with nothing about it restated.

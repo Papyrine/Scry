@@ -32,6 +32,9 @@ public sealed class BrindleApp :
     {
         var database = await TestDatabase.Build(name);
 
+        // From before the server's first command, for the tests that count them.
+        global::Statements.Listen();
+
         // Development, so that the container checks every registration and every scope as it starts.
         var builder = WebApplication.CreateBuilder(
             new WebApplicationOptions
@@ -72,6 +75,10 @@ public sealed class BrindleApp :
     // end-snippet
 
     public IServiceProvider Services => app.Services;
+
+    /// <summary>Every command this server's database has been sent, by anyone, in order.</summary>
+    public IReadOnlyList<string> Statements() =>
+        global::Statements.To(new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(database.ConnectionString).InitialCatalog);
 
     /// <summary>What carries a request to this server, for a client that brings everything else itself.</summary>
     public HttpMessageHandler Handler() =>

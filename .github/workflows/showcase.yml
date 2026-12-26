@@ -131,6 +131,21 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: dotnet test --project showcase/Brindle.IntegrationTests -c Release --no-build --report-trx --maximum-parallel-tests 4
 
+      # What a first visit to the staff app downloads, held to a limit: the gateway published as a
+      # deployment publishes it, and each file counted in the compressed form a browser is sent.
+      # A count and not a timing, so it means the same here as anywhere. After the suites, which
+      # start hosts from the build this would otherwise be writing beside.
+      - name: Download size
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: ./showcase/download-size.ps1
+
+      # Every benchmark run once, at the smallest seed, with nothing timed. A hosted runner's
+      # timings say nothing, so none is taken: this holds that each benchmark still runs.
+      - name: Check the benchmarks
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: dotnet run -c Release --project showcase/Brindle.Benchmarks -p:GeneratePackageOnBuild=false -- --check
+
       - name: Upload test results
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/upload-artifact@v7

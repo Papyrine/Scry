@@ -26,14 +26,14 @@
                         <span class="signin-card-title">@persona.Title</span>
                         <span class="signin-card-blurb">@persona.Blurb</span>
                     </span>
-                    <Iconify Value="Lucide.ArrowRight" Width="18" Height="18" />
+                    @Lucide.ArrowRight.ToMarkup(18, 18)
                 </button>
             </li>
         }
     </ul>
 
     <p class="signin-foot">
-        <Iconify Value="Lucide.Info" Width="14" Height="14" />
+        @Lucide.Info.ToMarkup(14, 14)
         A demonstration sign-in: there are no passwords, and none of these people exist.
     </p>
 </div>

@@ -315,6 +315,9 @@ public static void Configure(WebApplicationBuilder builder)
     builder.AddBrindleTelemetry("brindle-api");
     builder.Services.AddProblemDetails();
 
+    // Answers are sent compressed to a client that says it can read them so.
+    builder.AddBrindleCompression();
+
     // The same queries over one socket, for a page that holds several open at once.
     builder.Services.AddBrindleHub();
 
@@ -325,6 +328,7 @@ public static void Configure(WebApplicationBuilder builder)
 public static void Map(WebApplication app)
 {
     app.UseNodeName();
+    app.UseResponseCompression();
     app.UseAuthentication();
     app.UseAuthorization();
 
@@ -361,7 +365,7 @@ public static void Map(WebApplication app)
     app.MapBrindleLens();
 }
 ```
-<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L24-L82' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApiHost' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L24-L86' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApiHost' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A call over a hub has no request of its own, so the policies cannot find their caller where they find it for HTTP. A hub filter tells each call's services who the connection belongs to, and from there on a policy cannot tell which way a query came:

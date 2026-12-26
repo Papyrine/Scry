@@ -13,7 +13,7 @@
     <ul class="rail-links">
         <li>
             <NavLink class="rail-link" href="" Match="NavLinkMatch.All">
-                <Iconify Value="Lucide.LayoutList" Width="18" Height="18" />
+                @Lucide.LayoutList.ToMarkup(18, 18)
                 <span>@WorkboardName</span>
             </NavLink>
         </li>
@@ -21,7 +21,7 @@
         {
             <li>
                 <NavLink class="rail-link" href="dashboard" data-testid="nav-dashboard">
-                    <Iconify Value="Lucide.ChartColumn" Width="18" Height="18" />
+                    @Lucide.ChartColumn.ToMarkup(18, 18)
                     <span>Dashboard</span>
                 </NavLink>
             </li>
@@ -29,14 +29,14 @@
             {
                 <li>
                     <NavLink class="rail-link" href="lodge" data-testid="nav-lodge">
-                        <Iconify Value="Lucide.FilePlus2" Width="18" Height="18" />
+                        @Lucide.FilePlus2.ToMarkup(18, 18)
                         <span>Lodge a claim</span>
                     </NavLink>
                 </li>
             }
             <li>
                 <NavLink class="rail-link" href="desk" data-testid="nav-desk">
-                    <Iconify Value="Lucide.SlidersHorizontal" Width="18" Height="18" />
+                    @Lucide.SlidersHorizontal.ToMarkup(18, 18)
                     <span>Running the desk</span>
                 </NavLink>
             </li>
@@ -46,7 +46,7 @@
                    has the browser go there, in place of the app looking for a page of its own. *@
                 <li>
                     <a class="rail-link" href="@Routes.Audit/" target="_top" data-testid="nav-record">
-                        <Iconify Value="Lucide.ScrollText" Width="18" Height="18" />
+                        @Lucide.ScrollText.ToMarkup(18, 18)
                         <span>The record</span>
                     </a>
                 </li>

@@ -54,6 +54,11 @@ public async Task InitializeAsync()
 
             // Asked every second, so that a test of a node leaving is not mostly waiting.
             ["Gateway:HealthSeconds"] = "1",
+
+            // In Development every file is served to be asked for again, so that an edit shows
+            // at once. These tests run the build a deployment runs, and are told what it tells
+            // a browser to keep.
+            ["EnableStaticAssetsDevelopmentCaching"] = "true",
             ["Logging:LogLevel:Default"] = "Warning"
         });
 }
@@ -88,7 +93,7 @@ public Dictionary<string, string?> Settings(string name) =>
         ["Logging:LogLevel:Default"] = "Warning"
     };
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Setup/Topology.cs#L63-L128' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTopology' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Setup/Topology.cs#L63-L133' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTopology' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Each host is `dotnet <its DLL>`, run from its own output folder, on a port the operating system had free, and configured through its environment and nothing else. That is how a deployment starts it. The hosts are built with this project and never referenced by it: a test that could call into a host's code would no longer be a test of the process.

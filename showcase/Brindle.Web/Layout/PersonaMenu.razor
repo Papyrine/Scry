@@ -13,7 +13,7 @@
                 <strong>@session.Name</strong>
                 <span>@session.Title</span>
             </span>
-            <Iconify Value="Lucide.ChevronDown" Width="16" Height="16" />
+            @Lucide.ChevronDown.ToMarkup(16, 16)
         </button>
 
         @if (open)
@@ -32,7 +32,7 @@
                     </button>
                 }
                 <button type="button" role="menuitem" class="persona-item persona-signout" @onclick="Session.SignOut">
-                    <Iconify Value="Lucide.LogOut" Width="16" Height="16" />
+                    @Lucide.LogOut.ToMarkup(16, 16)
                     <span>Sign out</span>
                 </button>
             </div>

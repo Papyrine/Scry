@@ -104,7 +104,9 @@ public class GatewayTests
         using var client = Topology.Client(Topology.Url, new());
 
         // The app's own assembly, under the name the build gave this version of it.
-        var named = Builds.Assets("Brindle.Gateway").First(_ => System.Text.RegularExpressions.Regex.IsMatch(_, @"^_framework/Brindle\.Web\.[a-z0-9]+\.wasm$"));
+        var named = Builds
+            .Assets("Brindle.Gateway")
+            .First(_ => System.Text.RegularExpressions.Regex.IsMatch(_, @"^_framework/Brindle\.Web\.[a-z0-9]+\.wasm$"));
         using var request = new HttpRequestMessage(HttpMethod.Get, named);
         request.Headers.AcceptEncoding.ParseAdd("gzip");
         using var assembly = await client.SendAsync(request);

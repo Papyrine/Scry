@@ -6,7 +6,7 @@
         aria-pressed="@(Lens.On ? "true" : "false")"
         title="Show which Scry features are behind what is on screen"
         @onclick="Lens.Toggle">
-    <Iconify Value="Lucide.ScanEye" Width="16" Height="16" />
+    @Lucide.ScanEye.ToMarkup(16, 16)
     <span>Lens</span>
     <span class="lens-toggle-state">@(Lens.On ? "On" : "Off")</span>
 </button>
@@ -18,7 +18,7 @@
             aria-pressed="@(Lens.Timeline ? "true" : "false")"
             title="Every request the app has made, newest first"
             @onclick="Lens.ShowTimeline">
-        <Iconify Value="Lucide.ListOrdered" Width="16" Height="16" />
+        @Lucide.ListOrdered.ToMarkup(16, 16)
         <span>Asked</span>
     </button>
 }

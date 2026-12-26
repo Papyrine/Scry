@@ -56,6 +56,13 @@ static readonly SqlInstance<ClaimsContext> instance = new(
     timestamp: Built(),
     sqlOptionsBuilder: _ => _.MigrationsAssembly(typeof(Seed).Assembly.GetName().Name));
 
+// A database cloned from the template is the one thing that says the template is there.
+static readonly Lazy<Task> templateBuilt = new(
+    async () =>
+    {
+        await using var database = await instance.Build("TemplateBuilt");
+    });
+
 public static async Task<SqlDatabase<ClaimsContext>> Build(string name)
 {
     var database = await instance.Build(name);
@@ -63,7 +70,7 @@ public static async Task<SqlDatabase<ClaimsContext>> Build(string name)
     return database;
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Setup/TestDatabase.cs#L15-L51' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTestDatabase' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Setup/TestDatabase.cs#L15-L58' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTestDatabase' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Four things about that are deliberate:
@@ -90,6 +97,9 @@ The instance is named for the context and the test project, `ClaimsContext_Brind
 public static async Task<BrindleApp> Start(string name, Action<Microsoft.Extensions.Configuration.ConfigurationManager>? configure = null)
 {
     var database = await TestDatabase.Build(name);
+
+    // From before the server's first command, for the tests that count them.
+    global::Statements.Listen();
 
     // Development, so that the container checks every registration and every scope as it starts.
     var builder = WebApplication.CreateBuilder(
@@ -129,7 +139,7 @@ public static async Task<BrindleApp> Start(string name, Action<Microsoft.Extensi
     return new(app, database, log);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Setup/BrindleApp.cs#L30-L72' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTestServer' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Setup/BrindleApp.cs#L30-L75' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTestServer' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `SharedApp.Instance` is one such server for every test that only reads. A test that writes starts a server of its own, under a name of its own.

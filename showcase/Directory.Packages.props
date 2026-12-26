@@ -37,7 +37,6 @@
     <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.1" />
     <PackageVersion Include="IconifyBundle" Version="1.5.0" />
-    <PackageVersion Include="IconifyBundle.Blazor" Version="1.5.0" />
     <PackageVersion Include="IconifyBundle.Lucide" Version="1.5.0" />
 
     <!-- Tests -->

@@ -50,7 +50,7 @@ else
                         @if (totals.Overdue > 0)
                         {
                             <span class="stat-flag" title="Past their promise">
-                                <Iconify Value="Lucide.TriangleExclamationPoint" Width="16" Height="16" />
+                                @Lucide.TriangleExclamationPoint.ToMarkup(16, 16)
                             </span>
                         }
                     </dd>

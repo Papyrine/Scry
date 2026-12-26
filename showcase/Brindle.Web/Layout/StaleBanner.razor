@@ -7,7 +7,7 @@
     @* The server now describes a model other than the one this app was generated against: it has
        been deployed since the page was opened. Nothing is wrong yet, so it is said and left there. *@
     <div class="stale-banner" role="alert" data-testid="stale">
-        <Iconify Value="Lucide.RefreshCw" Width="16" Height="16" />
+        @Lucide.RefreshCw.ToMarkup(16, 16)
         <span>Brindle has been updated since this page was opened. What is on screen still works; reload to get the new version.</span>
         <button type="button" class="action action-small" data-testid="stale-reload" @onclick="Reload">Reload</button>
     </div>

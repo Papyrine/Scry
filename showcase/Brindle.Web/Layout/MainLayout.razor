@@ -27,7 +27,7 @@ else
             {
                 @* The server's one reason for refusing every write, read with what this caller may do. *@
                 <p class="freeze-banner" role="status" data-testid="freeze-banner">
-                    <Iconify Value="Lucide.Snowflake" Width="16" Height="16" />
+                    @Lucide.Snowflake.ToMarkup(16, 16)
                     @frozen
                 </p>
             }
