@@ -1,0 +1,367 @@
+﻿<div class="page-head">
+  <div>
+    <h1>Dashboard</h1>
+    <p class="page-sub">What the desk has open, and where it stands.</p>
+  </div>
+</div>
+<div class="dash">
+  <dl class="stats" data-testid="totals">
+    <div class="stat card">
+      <dt>Open claims</dt>
+      <dd data-testid="total-open">5</dd>
+      <span class="stat-note">Lodged, assessing or approved</span>
+    </div>
+    <div class="stat card">
+      <dt>Overdue</dt>
+      <dd data-testid="total-overdue">0</dd>
+      <span class="stat-note">Past the date promised</span>
+    </div>
+    <div class="stat card">
+      <dt>Unassigned</dt>
+      <dd data-testid="total-unassigned">1</dd>
+      <span class="stat-note">Open, with no adjuster yet</span>
+    </div>
+    <div class="stat card">
+      <dt>Reserve held</dt>
+      <dd data-testid="total-reserve">£26,150</dd>
+      <span class="stat-note">Set aside against open claims</span>
+    </div>
+  </dl>
+  <div class="dash-columns">
+    <div class="dash-column">
+      <section class="panel card" data-testid="regions">
+        <header class="panel-head">
+          <h2>Open claims by region</h2>
+        </header>
+        <table class="grid grid-fit">
+          <thead>
+            <tr>
+              <th scope="col">Region</th>
+              <th scope="col">Open</th>
+              <th scope="col" class="num">Unassigned</th>
+              <th scope="col" class="num">Reserve</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>North</td>
+              <td>
+                <span class="measure" title="5 open claims in North">
+                  <svg class="bar" width="140" height="8" aria-hidden="true">
+                    <rect class="bar-track" width="140" height="8" rx="4"></rect>
+                    <rect class="bar-fill" width="140" height="8" rx="4"></rect>
+                  </svg>
+                  <span class="measure-value">5</span>
+                </span>
+              </td>
+              <td class="num">1</td>
+              <td class="num">£26,150</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+      <section class="panel card" data-testid="losses">
+        <header class="panel-head">
+          <h2>Open claims by kind of loss</h2>
+        </header>
+        <table class="grid grid-fit">
+          <thead>
+            <tr>
+              <th scope="col">Loss</th>
+              <th scope="col">Open</th>
+              <th scope="col" class="num">Overdue</th>
+              <th scope="col" class="num">Claimed</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>
+                <span class="loss">
+                  <span class="loss-icon loss-icon-theft" title="Theft">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+                      <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+                        <circle cx="12" cy="16" r="1"></circle>
+                        <rect width="18" height="12" x="3" y="10" rx="2"></rect>
+                        <path d="M7 10V7a5 5 0 0 1 10 0v3"></path>
+                      </g>
+                    </svg>
+                  </span>
+                  Theft</span>
+              </td>
+              <td>
+                <span class="measure" title="2 open claims: theft">
+                  <svg class="bar" width="140" height="8" aria-hidden="true">
+                    <rect class="bar-track" width="140" height="8" rx="4"></rect>
+                    <rect class="bar-fill" width="140" height="8" rx="4"></rect>
+                  </svg>
+                  <span class="measure-value">2</span>
+                </span>
+              </td>
+              <td class="num">
+                <span class="muted">0</span>
+              </td>
+              <td class="num">£7,450</td>
+            </tr>
+            <tr>
+              <td>
+                <span class="loss">
+                  <span class="loss-icon loss-icon-storm" title="Storm">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+                      <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+                        <path d="M6 16.326A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 .5 8.973"></path>
+                        <path d="m13 12l-3 5h4l-3 5"></path>
+                      </g>
+                    </svg>
+                  </span>
+                  Storm</span>
+              </td>
+              <td>
+                <span class="measure" title="1 open claim: storm">
+                  <svg class="bar" width="140" height="8" aria-hidden="true">
+                    <rect class="bar-track" width="140" height="8" rx="4"></rect>
+                    <rect class="bar-fill" width="70.0" height="8" rx="4"></rect>
+                  </svg>
+                  <span class="measure-value">1</span>
+                </span>
+              </td>
+              <td class="num">
+                <span class="muted">0</span>
+              </td>
+              <td class="num">£4,800</td>
+            </tr>
+            <tr>
+              <td>
+                <span class="loss">
+                  <span class="loss-icon loss-icon-fire" title="Fire">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+                      <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0a5 5 0 0 1 1-3a1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4"></path>
+                    </svg>
+                  </span>
+                  Fire</span>
+              </td>
+              <td>
+                <span class="measure" title="1 open claim: fire">
+                  <svg class="bar" width="140" height="8" aria-hidden="true">
+                    <rect class="bar-track" width="140" height="8" rx="4"></rect>
+                    <rect class="bar-fill" width="70.0" height="8" rx="4"></rect>
+                  </svg>
+                  <span class="measure-value">1</span>
+                </span>
+              </td>
+              <td class="num">
+                <span class="muted">0</span>
+              </td>
+              <td class="num">£18,500</td>
+            </tr>
+            <tr>
+              <td>
+                <span class="loss">
+                  <span class="loss-icon loss-icon-water" title="Water">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+                      <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+                        <path d="M7 16.3c2.2 0 4-1.83 4-4.05c0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05"></path>
+                        <path d="M12.56 6.6A11 11 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97"></path>
+                      </g>
+                    </svg>
+                  </span>
+                  Water</span>
+              </td>
+              <td>
+                <span class="measure" title="1 open claim: water">
+                  <svg class="bar" width="140" height="8" aria-hidden="true">
+                    <rect class="bar-track" width="140" height="8" rx="4"></rect>
+                    <rect class="bar-fill" width="70.0" height="8" rx="4"></rect>
+                  </svg>
+                  <span class="measure-value">1</span>
+                </span>
+              </td>
+              <td class="num">
+                <span class="muted">0</span>
+              </td>
+              <td class="num">£6,200</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+      <section class="panel card" data-testid="payments">
+        <header class="panel-head">
+          <h2>Payments</h2>
+        </header>
+        <table class="grid grid-fit">
+          <thead>
+            <tr>
+              <th scope="col">Stage</th>
+              <th scope="col">Amount</th>
+              <th scope="col" class="num">Payments</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>
+                <span class="pill pill-payment-proposed">Proposed</span>
+              </td>
+              <td>
+                <span class="measure" title="£15,650 proposed">
+                  <svg class="bar" width="140" height="8" aria-hidden="true">
+                    <rect class="bar-track" width="140" height="8" rx="4"></rect>
+                    <rect class="bar-fill" width="140" height="8" rx="4"></rect>
+                  </svg>
+                  <span class="measure-value">£15,650</span>
+                </span>
+              </td>
+              <td class="num">1</td>
+            </tr>
+            <tr>
+              <td>
+                <span class="pill pill-payment-issued">Issued</span>
+              </td>
+              <td>
+                <span class="measure" title="£1,600 issued">
+                  <svg class="bar" width="140" height="8" aria-hidden="true">
+                    <rect class="bar-track" width="140" height="8" rx="4"></rect>
+                    <rect class="bar-fill" width="14.3" height="8" rx="4"></rect>
+                  </svg>
+                  <span class="measure-value">£1,600</span>
+                </span>
+              </td>
+              <td class="num">1</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+    <div class="dash-column">
+      <section class="panel card" data-testid="catastrophes">
+        <header class="panel-head">
+          <h2>Declared catastrophes</h2>
+          <span class="panel-count">4</span>
+        </header>
+        <ul class="feed">
+          <li class="feed-item">
+            <span class="loss-icon loss-icon-storm" title="Storm">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+                  <path d="M6 16.326A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 .5 8.973"></path>
+                  <path d="m13 12l-3 5h4l-3 5"></path>
+                </g>
+              </svg>
+            </span>
+            <div class="feed-text">
+              <strong>Storm Odalys</strong>
+              <span class="sub muted">
+                <span class="mono">CAT-2605</span>
+                · North · declared 14 May 2026</span>
+            </div>
+            <span class="tag" title="Open storm claims in North">1 open claim</span>
+          </li>
+          <li class="feed-item">
+            <span class="loss-icon loss-icon-water" title="Water">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+                  <path d="M7 16.3c2.2 0 4-1.83 4-4.05c0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05"></path>
+                  <path d="M12.56 6.6A11 11 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97"></path>
+                </g>
+              </svg>
+            </span>
+            <div class="feed-text">
+              <strong>Severn valley flooding</strong>
+              <span class="sub muted">
+                <span class="mono">CAT-2603</span>
+                · West · declared 3 Mar 2026</span>
+            </div>
+            <span class="muted">None open</span>
+          </li>
+          <li class="feed-item">
+            <span class="loss-icon loss-icon-storm" title="Storm">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+                  <path d="M6 16.326A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 .5 8.973"></path>
+                  <path d="m13 12l-3 5h4l-3 5"></path>
+                </g>
+              </svg>
+            </span>
+            <div class="feed-text">
+              <strong>Autumn hailstorms</strong>
+              <span class="sub muted">
+                <span class="mono">CAT-2511</span>
+                · Midlands · declared 22 Nov 2025</span>
+            </div>
+            <span class="muted">None open</span>
+          </li>
+          <li class="feed-item">
+            <span class="loss-icon loss-icon-storm" title="Storm">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+                  <path d="M6 16.326A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 .5 8.973"></path>
+                  <path d="m13 12l-3 5h4l-3 5"></path>
+                </g>
+              </svg>
+            </span>
+            <div class="feed-text">
+              <strong>Storm Ferdia</strong>
+              <span class="sub muted">
+                <span class="mono">CAT-2508</span>
+                · South · declared 8 Aug 2025</span>
+            </div>
+            <span class="muted">None open</span>
+          </li>
+        </ul>
+      </section>
+      <section class="panel card" data-testid="latest">
+        <header class="panel-head">
+          <h2>Latest on the desk</h2>
+        </header>
+        <ul class="feed">
+          <li class="feed-item">
+            <div class="feed-text">
+              <span>Quote reviewed, within the expected range.</span>
+              <span class="sub muted">
+                <a class="mono" href="claims/40">BR-2026-000040</a>
+                · 31 May 2026, 11:56</span>
+            </div>
+          </li>
+          <li class="feed-item">
+            <div class="feed-text">
+              <span>Payment proposed to Edwin Marlow</span>
+              <span class="sub muted">
+                <a class="mono" href="claims/38">BR-2026-000038</a>
+                · 29 May 2026, 21:00</span>
+            </div>
+          </li>
+          <li class="feed-item">
+            <div class="feed-text">
+              <span>Quote reviewed, within the expected range.</span>
+              <span class="sub muted">
+                <a class="mono" href="claims/38">BR-2026-000038</a>
+                · 29 May 2026, 10:24</span>
+            </div>
+          </li>
+          <li class="feed-item">
+            <div class="feed-text">
+              <span>Loss adjuster visit booked.</span>
+              <span class="sub muted">
+                <a class="mono" href="claims/40">BR-2026-000040</a>
+                · 28 May 2026, 12:28</span>
+            </div>
+          </li>
+          <li class="feed-item">
+            <div class="feed-text">
+              <span>Requested two quotes from panel suppliers.</span>
+              <span class="sub muted">
+                <a class="mono" href="claims/41">BR-2026-000041</a>
+                · 27 May 2026, 11:12</span>
+            </div>
+          </li>
+          <li class="feed-item">
+            <div class="feed-text">
+              <span>Supplier confirmed a start date with the customer.</span>
+              <span class="sub muted">
+                <a class="mono" href="claims/40">BR-2026-000040</a>
+                · 26 May 2026, 15:02</span>
+            </div>
+          </li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</div>

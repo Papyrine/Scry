@@ -21,6 +21,19 @@
       "port": 5251
     },
     {
+      "name": "brindle-api",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "showcase/Brindle.Api", "--no-launch-profile", "--urls", "http://localhost:5410"],
+      "port": 5410,
+      "env": { "ASPNETCORE_ENVIRONMENT": "Development" }
+    },
+    {
+      "name": "brindle",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "showcase/Brindle.AppHost"],
+      "port": 5400
+    },
+    {
       "name": "blazorql-sample",
       "runtimeExecutable": "dotnet",
       "runtimeArgs": ["run", "--project", "D:/Code/BlazorQL/samples/BlazorQL.Sample", "--urls", "http://localhost:5310"],

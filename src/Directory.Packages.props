@@ -97,7 +97,7 @@
     <PackageVersion Include="ProjectDefaults" Version="1.0.195" />
     <PackageVersion Include="MarkdownSnippets.MsBuild" Version="31.0.0" />
     <PackageVersion Include="NaughtyStrings" Version="3.0.0" />
-    <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
+    <PackageVersion Include="BenchmarkDotNet" Version="0.16.0-preview.2" />
     <PackageVersion Include="DiffEngine" Version="21.2.4" />
   </ItemGroup>
   <ItemGroup>

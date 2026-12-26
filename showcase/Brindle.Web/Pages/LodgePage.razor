@@ -1,0 +1,105 @@
+@page "/lodge"
+
+<PageTitle>Lodge a claim · Brindle Claims</PageTitle>
+
+<a class="back" href="">
+    @Lucide.ArrowLeft.ToMarkup(14, 14)
+    Workboard
+</a>
+
+<div class="page-head">
+    <h1>Lodge a claim</h1>
+    <p class="page-sub">Taken over the phone. The claim is opened when every line of this is right.</p>
+</div>
+
+@if (!Query.Commands.CanLodgeClaim)
+{
+    <div class="card">
+        <p class="notice" data-testid="lodge-refused">@(Query.Commands.WhyNotLodgeClaim ?? "Claims are lodged by the claims desk.")</p>
+    </div>
+}
+else
+{
+    <LensRegion Name="Lodge a claim" Features="formFeatures">
+        <form class="card lodge" data-testid="lodge" @onsubmit="Lodge">
+            <div class="lodge-fields">
+                <label class="field">
+                    <span>Policy number</span>
+                    <input type="text" class="mono" placeholder="POL-000000" @bind="policy" data-testid="lodge-policy" />
+                    <FieldError Message="@sending.For(nameof(LodgeClaim.PolicyNumber))" TestId="error-policy" />
+                </label>
+                <label class="field">
+                    <span>Region</span>
+                    <select @bind="region" data-testid="lodge-region">
+                        @foreach (var place in regions)
+                        {
+                            <option value="@place.Id">@place.Name</option>
+                        }
+                    </select>
+                    <FieldError Message="@sending.For(nameof(LodgeClaim.RegionId))" TestId="error-region" />
+                </label>
+                <label class="field">
+                    <span>What happened</span>
+                    <select @bind="loss" data-testid="lodge-loss">
+                        @foreach (var kind in Enum.GetValues<LossType>())
+                        {
+                            <option value="@kind">@Format.Loss(kind)</option>
+                        }
+                    </select>
+                </label>
+                <label class="field">
+                    <span>When</span>
+                    <input type="date" @bind="lossDate" data-testid="lodge-date" />
+                    <FieldError Message="@sending.For(nameof(LodgeClaim.LossDate))" TestId="error-date" />
+                </label>
+                <label class="field field-full">
+                    <span>In a sentence</span>
+                    <input type="text" @bind="summary" data-testid="lodge-summary" />
+                    <FieldError Message="@sending.For(nameof(LodgeClaim.Summary))" TestId="error-summary" />
+                </label>
+            </div>
+
+            <fieldset class="lines">
+                <legend>What is being claimed for</legend>
+                <FieldError Message="@sending.For(nameof(LodgeClaim.Items))" TestId="error-items" />
+                @for (var i = 0; i < lines.Count; i++)
+                {
+                    var index = i;
+                    var line = lines[index];
+                    <div class="line" data-testid="lodge-line">
+                        <label class="field field-wide">
+                            <span class="visually-hidden">Item @(index + 1)</span>
+                            <input type="text" placeholder="Item" @bind="line.Item" data-testid="line-item" />
+                            @* An error in a list names the line it is about. *@
+                            <FieldError Message="@sending.For(nameof(LodgeClaim.Items), index)" TestId="error-line-item" />
+                        </label>
+                        <label class="field">
+                            <span class="visually-hidden">Amount for item @(index + 1)</span>
+                            <input type="number" min="0" step="1" placeholder="£" @bind="line.Amount" data-testid="line-amount" />
+                            <FieldError Message="@sending.For(nameof(LodgeClaim.Amounts), index)" TestId="error-line-amount" />
+                        </label>
+                        <button type="button" class="icon-button" title="Remove this line" aria-label="Remove line @(index + 1)" disabled="@(lines.Count == 1)" @onclick="() => lines.RemoveAt(index)">
+                            @Lucide.X.ToMarkup(15, 15)
+                        </button>
+                    </div>
+                }
+                <button type="button" class="link" data-testid="lodge-add-line" @onclick="() => lines.Add(new())">
+                    Add another line
+                </button>
+            </fieldset>
+
+            @if (sending.Error is not null)
+            {
+                <p class="action-said action-refused" role="alert" data-testid="lodge-error">@sending.Error</p>
+            }
+
+            <div class="lodge-foot">
+                <span class="muted" data-testid="lodge-total">Claimed: @Format.Money(lines.Sum(_ => _.Amount ?? 0))</span>
+                <button type="submit" class="action action-primary" disabled="@(sending.Busy is not null)" data-testid="lodge-submit">
+                    @Lucide.FilePlus2.ToMarkup(15, 15)
+                    Lodge the claim
+                </button>
+            </div>
+        </form>
+    </LensRegion>
+}

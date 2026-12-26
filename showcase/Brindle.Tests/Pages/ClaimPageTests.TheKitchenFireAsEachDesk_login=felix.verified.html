@@ -1,0 +1,268 @@
+﻿<a class="back" href="">
+  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24">
+    <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m12 19l-7-7l7-7m7 7H5"></path>
+  </svg>
+  Workboard</a>
+<div class="claim">
+  <section class="card claim-head" data-testid="claim">
+    <div class="claim-title">
+      <span class="loss-icon loss-icon-fire" title="Fire">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+          <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0a5 5 0 0 1 1-3a1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4"></path>
+        </svg>
+      </span>
+      <div class="claim-title-text">
+        <span class="mono">BR-2026-000038</span>
+        <h1>Kitchen fire from chip pan</h1>
+      </div>
+      <span class="pill pill-assessing">Assessing</span>
+    </div>
+    <dl class="facts facts-strip">
+      <div class="fact">
+        <dt>Loss</dt>
+        <dd>Fire, 21 May 2026</dd>
+      </div>
+      <div class="fact">
+        <dt>Lodged</dt>
+        <dd>22 May 2026, 21:00</dd>
+      </div>
+      <div class="fact">
+        <dt>Promise</dt>
+        <dd>
+          <span class="due">Due in 11 days</span>
+        </dd>
+      </div>
+      <div class="fact">
+        <dt>Region</dt>
+        <dd>North</dd>
+      </div>
+      <div class="fact">
+        <dt>Adjuster</dt>
+        <dd>Priya Nair</dd>
+      </div>
+      <div class="fact">
+        <dt>Claimed</dt>
+        <dd data-testid="claimed">£18,500</dd>
+      </div>
+      <div class="fact">
+        <dt>Reserve</dt>
+        <dd data-testid="reserve">£16,000</dd>
+      </div>
+      <div class="fact">
+        <dt>Fraud score</dt>
+        <dd data-testid="fraud-score">
+          <span class="not-shown" title="Read by a supervisor and the fraud team">
+            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24">
+              <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+                <path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575a1 1 0 0 1 0 .696a10.8 10.8 0 0 1-1.444 2.49m-6.41-.679a3 3 0 0 1-4.242-4.242"></path>
+                <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151a1 1 0 0 1 0-.696a10.75 10.75 0 0 1 4.446-5.143M2 2l20 20"></path>
+              </g>
+            </svg>
+            Not shown
+          </span>
+        </dd>
+      </div>
+    </dl>
+  </section>
+  <div class="claim-columns">
+    <div class="claim-main">
+      <section class="panel card" data-testid="notes">
+        <header class="panel-head">
+          <h2>Notes</h2>
+          <span class="panel-count">2</span>
+        </header>
+        <ol class="notes">
+          <li class="note ">
+            <div class="note-head">
+              <strong>Priya Nair</strong>
+              <span class="muted">29 May 2026, 10:24</span>
+            </div>
+            <p>Quote reviewed, within the expected range.</p>
+          </li>
+          <li class="note ">
+            <div class="note-head">
+              <strong>Priya Nair</strong>
+              <span class="muted">23 May 2026, 11:12</span>
+            </div>
+            <p>Loss adjuster visit booked.</p>
+          </li>
+        </ol>
+        <form class="note-form" data-testid="form-note" blazor:onsubmit="1">
+          <textarea rows="2" placeholder="Add to the file" aria-label="Note" data-testid="note-text" value="" blazor:onchange="2"></textarea>
+          <div class="note-form-foot">
+            <label class="check">
+              <input type="checkbox" data-testid="note-privileged" blazor:onchange="3">
+              Legal advice
+            </label>
+            <button type="submit" class="action action-primary" data-testid="submit-note">Add note</button>
+          </div>
+        </form>
+      </section>
+      <section class="panel card" data-testid="documents">
+        <header class="panel-head">
+          <h2>Documents</h2>
+          <span class="panel-count">2</span>
+        </header>
+        <ul class="files">
+          <li class="file">
+            <img class="file-thumb" alt="" src="data:image/png;base64,{picture}">
+            <span class="file-name">damage-1.png</span>
+            <span class="muted file-kind">Photo</span>
+            <span class="muted num">3 KB</span>
+            <span class="muted">22 May</span>
+            <button type="button" class="file-open" data-testid="file-open" title="Look at this photo" blazor:onclick="4">
+              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+                  <path d="M2.062 12.348a1 1 0 0 1 0-.696a10.75 10.75 0 0 1 19.876 0a1 1 0 0 1 0 .696a10.75 10.75 0 0 1-19.876 0"></path>
+                  <circle cx="12" cy="12" r="3"></circle>
+                </g>
+              </svg>
+            </button>
+          </li>
+          <li class="file">
+            <span class="file-icon">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+                  <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"></path>
+                  <path d="M14 2v5a1 1 0 0 0 1 1h5M10 9H8m8 4H8m8 4H8"></path>
+                </g>
+              </svg>
+            </span>
+            <span class="file-name">assessor-report-2.pdf</span>
+            <span class="muted file-kind">Assessor report</span>
+            <span class="muted num">1 KB</span>
+            <span class="muted">26 May</span>
+            <button type="button" class="file-open" data-testid="file-open" title="Save this file" blazor:onclick="5">
+              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+                  <path d="M12 15V3m9 12v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <path d="m7 10l5 5l5-5"></path>
+                </g>
+              </svg>
+            </button>
+          </li>
+        </ul>
+      </section>
+      <section class="panel card" data-testid="payments">
+        <header class="panel-head">
+          <h2>Payments</h2>
+          <span class="panel-count">1</span>
+        </header>
+        <table class="grid grid-fit">
+          <thead>
+            <tr>
+              <th scope="col" class="num">Amount</th>
+              <th scope="col">To</th>
+              <th scope="col">Status</th>
+              <th scope="col">Approved by</th>
+              <th scope="col">Proposed</th>
+              <th scope="col">Paid</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="num">£15,650</td>
+              <td>Edwin Marlow</td>
+              <td>
+                <span class="pill pill-payment-proposed">Proposed</span>
+              </td>
+              <td>
+                <span class="muted">Nobody yet</span>
+              </td>
+              <td>29 May</td>
+              <td></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+      <section class="panel card" data-testid="jobs">
+        <header class="panel-head">
+          <h2>Repair work</h2>
+          <span class="panel-count">0</span>
+        </header>
+        <p class="notice">No repair work has been sent out.</p>
+      </section>
+    </div>
+    <aside class="claim-side">
+      <section class="panel card" data-testid="customer">
+        <header class="panel-head">
+          <h2>Customer</h2>
+        </header>
+        <dl class="facts">
+          <div class="fact">
+            <dt>Name</dt>
+            <dd>Edwin Marlow</dd>
+          </div>
+          <div class="fact">
+            <dt>Phone</dt>
+            <dd>01632 960035</dd>
+          </div>
+          <div class="fact">
+            <dt>Email</dt>
+            <dd>edwin.marlow@mail.example</dd>
+          </div>
+          <div class="fact">
+            <dt>Address</dt>
+            <dd>29 Mill Lane<br>Brackley Moor BR3 6MZ</dd>
+          </div>
+          <div class="fact">
+            <dt>Date of birth</dt>
+            <dd data-testid="date-of-birth">25 Nov 1971</dd>
+          </div>
+          <div class="fact">
+            <dt>Bank account</dt>
+            <dd data-testid="bank-account">
+              <span class="mono">GB00BRDL49543988372262</span>
+            </dd>
+          </div>
+          <div class="fact">
+            <dt>National identifier</dt>
+            <dd data-testid="national-id">
+              <span class="not-shown" title="Read by the fraud team and the privacy officer">
+                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24">
+                  <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+                    <path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575a1 1 0 0 1 0 .696a10.8 10.8 0 0 1-1.444 2.49m-6.41-.679a3 3 0 0 1-4.242-4.242"></path>
+                    <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151a1 1 0 0 1 0-.696a10.75 10.75 0 0 1 4.446-5.143M2 2l20 20"></path>
+                  </g>
+                </svg>
+                Not shown
+              </span>
+            </dd>
+          </div>
+        </dl>
+      </section>
+      <section class="panel card" data-testid="policy">
+        <header class="panel-head">
+          <h2>Policy</h2>
+        </header>
+        <dl class="facts">
+          <div class="fact">
+            <dt>Number</dt>
+            <dd>
+              <span class="mono">POL-0000003</span>
+            </dd>
+          </div>
+          <div class="fact">
+            <dt>Cover</dt>
+            <dd>Home buildings</dd>
+          </div>
+          <div class="fact">
+            <dt>Sum insured</dt>
+            <dd>£365,000</dd>
+          </div>
+          <div class="fact">
+            <dt>Excess</dt>
+            <dd>£350</dd>
+          </div>
+        </dl>
+      </section>
+      <section class="panel card" data-testid="people">
+        <header class="panel-head">
+          <h2>Other people</h2>
+          <span class="panel-count">0</span>
+        </header>
+        <p class="notice">Nobody else is involved.</p>
+      </section>
+    </aside>
+  </div>
+</div>

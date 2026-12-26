@@ -1,0 +1,145 @@
+/// <summary>
+/// The staff app in a real browser, through the gateway, against two nodes. What a person would do,
+/// and what they would then see.
+/// </summary>
+[Category("Browser")]
+public class StaffAppTests :
+    BrowserTests
+{
+    [Test]
+    public async Task ItOpensOnTheChoiceOfWhoToBe()
+    {
+        var page = await Open();
+
+        await Assertions.Expect(page.Locator("[data-persona]")).ToHaveCountAsync(8);
+        await Assertions.Expect(page.Locator(".shell")).ToHaveCountAsync(0);
+    }
+
+    [Test]
+    public async Task SigningInOpensThatPersonsDesk()
+    {
+        var page = await SignedIn("priya");
+
+        // An adjuster in the North, so the North's open claims and no others.
+        await Assertions.Expect(page.Locator("h1")).ToHaveTextAsync("Workboard");
+        await Assertions.Expect(page.Locator("[data-testid='board-count']")).ToHaveTextAsync("5 open");
+        await Assertions.Expect(page.Locator("[data-testid='workboard'] .row")).ToHaveCountAsync(5);
+        await Assertions.Expect(page.Locator(".persona-button")).ToContainTextAsync("Priya Nair");
+    }
+
+    // begin-snippet: brindleBrowserTest
+    [Test]
+    public async Task TheSamePageIsADifferentDeskForSomeoneElse()
+    {
+        var page = await SignedIn("harriet");
+        await Assertions.Expect(page.Locator("h1")).ToHaveTextAsync("Your claims");
+        await Assertions.Expect(page.Locator("[data-testid='board-count']")).ToHaveTextAsync("2 open");
+
+        // Switching is a sign-in as someone else, and the page starts again: nothing answered for
+        // one caller is left on screen for the next.
+        await page.Locator(".persona-button").ClickAsync();
+        await page.Locator(".persona-item", hasText: "Reyes Roofing").ClickAsync();
+        await Assertions.Expect(page.Locator("h1")).ToHaveTextAsync("Your jobs", timeout: slow);
+
+        await Assertions.Expect(page.Locator("[data-testid='board-count']")).ToHaveTextAsync("1 open");
+
+        // A firm is told whose roof it is, and never what was claimed for it: its desk has no
+        // column for a value the server would not send.
+        var board = page.Locator("[data-testid='workboard']");
+        await Assertions.Expect(board.Locator(".row")).ToContainTextAsync("Harriet Lowe");
+        await Assertions.Expect(board.Locator("thead")).Not.ToContainTextAsync("Claimed");
+    }
+    // end-snippet
+
+    [Test]
+    public async Task ASignInOutlivesTheTab()
+    {
+        var page = await SignedIn("marcus");
+
+        await page.ReloadAsync();
+        await Loaded(page);
+
+        await Assertions.Expect(page.Locator(".persona-button")).ToContainTextAsync("Marcus Bell");
+    }
+
+    [Test]
+    public async Task SigningOutReturnsToTheChoice()
+    {
+        var page = await SignedIn("felix");
+
+        await page.Locator(".persona-button").ClickAsync();
+        await page.Locator(".persona-signout").ClickAsync();
+
+        await Assertions.Expect(page.Locator("[data-persona]")).ToHaveCountAsync(8, timeout: slow);
+    }
+
+    [Test]
+    public async Task TheLensIsOffUntilAskedForAndThenRemembered()
+    {
+        var page = await SignedIn("priya");
+        var regions = page.Locator("[data-lens-region]");
+        await Assertions.Expect(regions).ToHaveCountAsync(0);
+
+        await page.Locator(".lens-toggle").ClickAsync();
+
+        await Assertions.Expect(regions).ToHaveCountAsync(1);
+        await Assertions.Expect(page.Locator("[data-lens-region='Claims'] [data-lens-feature]")).ToHaveCountAsync(12);
+
+        // Remembered by the browser, so it is still on after the page starts again.
+        await page.ReloadAsync();
+        await Loaded(page);
+        await Assertions.Expect(regions).ToHaveCountAsync(1);
+
+        await page.Locator(".lens-toggle").ClickAsync();
+        await Assertions.Expect(regions).ToHaveCountAsync(0);
+    }
+
+    [Test]
+    public async Task ALinkCanTurnTheLensOn()
+    {
+        var page = await SignedIn("priya", "?lens=1");
+
+        await Assertions.Expect(page.Locator("[data-lens-region]")).ToHaveCountAsync(1);
+    }
+    // begin-snippet: brindleInspectorJourney
+    [Test]
+    public async Task APartOfThePageSaysWhatItAskedAndWhatTheServerRan()
+    {
+        var page = await SignedIn("priya", "dashboard?lens=1");
+        await DashboardLoaded(page);
+
+        await page.Locator("[data-lens-region='Regions'] [data-testid='lens-inspect']").ClickAsync();
+
+        // Read back out of the request the browser sent, by code running in the browser.
+        await Assertions.Expect(page.Locator("[data-testid='lens-travel']"))
+            .ToHaveTextAsync("One request carried 10 queries. 1 was for this part.");
+        await Assertions.Expect(page.Locator("[data-testid='lens-linq']")).ToContainTextAsync("Query.RegionWorkload");
+
+        // Asked of the server, through the gateway, as the person signed in.
+        await page.Locator("[data-testid='lens-explain']").ClickAsync();
+        var sql = page.Locator("[data-testid='lens-sql']");
+        await Assertions.Expect(sql).ToContainTextAsync("FROM [RegionWorkload]", timeout: slow);
+
+        // Her query named no region. Her row policy did.
+        await Assertions.Expect(sql).ToContainTextAsync("N'North'");
+    }
+    // end-snippet
+
+    [Test]
+    public async Task EverythingTheAppAskedIsListedWithThePartsItWasFor()
+    {
+        var page = await SignedIn("priya", "?lens=1");
+        await page.Locator("[data-testid='nav-dashboard']").ClickAsync();
+        await DashboardLoaded(page);
+
+        await page.Locator("[data-testid='lens-timeline']").ClickAsync();
+
+        var newest = page.Locator("[data-testid='lens-exchanges'] .lens-exchange").First;
+        await Assertions.Expect(newest.Locator("code")).ToHaveTextAsync($"POST {Routes.Query}/batch");
+        await Assertions.Expect(newest.Locator(".lens-chip-part")).ToHaveTextAsync(
+            ["Headline", "Regions", "Kinds of loss", "Payments", "Catastrophes", "Latest"]);
+
+        await page.Locator("[data-testid='lens-close']").ClickAsync();
+        await Assertions.Expect(page.Locator("[data-testid='lens-panel']")).ToHaveCountAsync(0);
+    }
+}

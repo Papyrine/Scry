@@ -1,0 +1,45 @@
+@implements IDisposable
+@inject ScryClient Client
+@inject NavigationManager Navigation
+
+@if (stale)
+{
+    @* The server now describes a model other than the one this app was generated against: it has
+       been deployed since the page was opened. Nothing is wrong yet, so it is said and left there. *@
+    <div class="stale-banner" role="alert" data-testid="stale">
+        @Lucide.RefreshCw.ToMarkup(16, 16)
+        <span>Brindle has been updated since this page was opened. What is on screen still works; reload to get the new version.</span>
+        <button type="button" class="action action-small" data-testid="stale-reload" @onclick="Reload">Reload</button>
+    </div>
+}
+
+@code {
+
+    bool stale;
+
+    // begin-snippet: brindleStaleBanner
+    protected override void OnInitialized()
+    {
+        Client.SchemaStaleDetected += Detected;
+
+        // The event is raised once for a client, and that may have been before this was listening.
+        stale = Client.SchemaStale;
+    }
+
+    // Raised on whichever thread awaited the answer that showed it.
+    void Detected(SchemaDrift drift)
+    {
+        stale = true;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    // end-snippet
+
+    // Past the browser's cache, which is where the app that was opened came from.
+    void Reload() =>
+        Navigation.Refresh(forceReload: true);
+
+    public void Dispose() =>
+        Client.SchemaStaleDetected -= Detected;
+
+}

@@ -1,0 +1,177 @@
+@page "/"
+
+<PageTitle>@Heading · Brindle Claims</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1>@Heading</h1>
+        <p class="page-sub">@Sub</p>
+    </div>
+    @if (listing is not null)
+    {
+        <span class="count" data-testid="board-count">@Count</span>
+    }
+</div>
+
+<LensRegion Name="Claims" Features="features">
+    <div class="toolbar" role="search">
+        <label class="search">
+            @Lucide.Search.ToMarkup(16, 16)
+            <input type="search"
+                   placeholder="@Hint"
+                   aria-label="Search claims"
+                   value="@Board.Filter.Text"
+                   @oninput="Typed"
+                   data-testid="board-search" />
+        </label>
+        <div class="segmented" role="group" aria-label="Stage">
+            @foreach (var stage in Stages)
+            {
+                <button type="button"
+                        class="@(Board.Filter.Stage == stage ? "segment segment-on" : "segment")"
+                        aria-pressed="@(Board.Filter.Stage == stage ? "true" : "false")"
+                        @onclick="() => Staged(stage)"
+                        data-testid="stage-@stage.ToString().ToLowerInvariant()">
+                    @Format.Stage(stage)
+                </button>
+            }
+        </div>
+        <select class="select" aria-label="Kind of loss" @onchange="LossChosen" data-testid="board-loss">
+            <option value="" selected="@(Board.Filter.Loss is null)">Any loss</option>
+            @foreach (var loss in losses)
+            {
+                <option value="@loss" selected="@(Board.Filter.Loss == loss)">@Format.Loss(loss)</option>
+            }
+        </select>
+        @if (regions.Count > 1)
+        {
+            <select class="select" aria-label="Region" @onchange="RegionChosen" data-testid="board-region">
+                <option value="" selected="@(Board.Filter.Region is null)">Any region</option>
+                @foreach (var region in regions)
+                {
+                    <option value="@region.Id" selected="@(Board.Filter.Region == region.Id)">@region.Name</option>
+                }
+            </select>
+        }
+        @if (Staff)
+        {
+            <label class="check">
+                <input type="checkbox" checked="@(Board.Filter.DueBefore is not null)" @onchange="LateToggled" data-testid="board-late" />
+                Overdue only
+            </label>
+        }
+    </div>
+
+    @if (moved)
+    {
+        @* Read too far down to be swapped for a new board under the person reading it. *@
+        <p class="notice notice-moved" role="status" data-testid="board-moved">
+            The board has changed since it was read.
+            <button type="button" class="link" @onclick="() => Show(Board.Filter)">Show it as it is now</button>
+        </p>
+    }
+
+    @* A box for each board, and with it a list for each: a new filter starts at the top, and a
+       list that outlived its board would go on asking for rows nobody is looking at. *@
+    <div class="card board" data-testid="board" @key="listing">
+        @if (error is not null)
+        {
+            <p class="notice notice-error" role="alert">@error</p>
+        }
+        else if (listing is null)
+        {
+            <p class="notice" role="status">Loading claims…</p>
+        }
+        else if (listing.Rows.Count == 0)
+        {
+            <p class="notice" data-testid="board-empty">@Nothing</p>
+        }
+        else
+        {
+            <table class="grid grid-board" data-testid="workboard">
+                <thead>
+                    <tr>
+                        <th scope="col">Claim</th>
+                        <th scope="col">What happened</th>
+                        <th scope="col">Customer</th>
+                        <th scope="col">Region</th>
+                        <th scope="col">Adjuster</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Promise</th>
+                        @if (ShowsClaimed)
+                        {
+                            <th scope="col" class="num">Claimed</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    <Virtualize ItemsProvider="More" ItemComparer="sameClaim" ItemSize="rowHeight" OverscanCount="overscan" SpacerElement="tr" Context="row">
+                        <ItemContent>
+                            <tr class="row" @key="row.Id">
+                                <td class="mono"><a href="claims/@row.Id">@row.Number</a></td>
+                                <td class="what">
+                                    <span class="loss">
+                                        <LossIcon Loss="row.LossType" />
+                                        <span class="loss-text" title="@row.Summary">@row.Summary</span>
+                                    </span>
+                                </td>
+                                <td>
+                                    @if (row.Customer is null)
+                                    {
+                                        @* The name is read through the policy, and a row the caller may
+                                           not read is null wherever a query reaches it. *@
+                                        <NotShown />
+                                    }
+                                    else
+                                    {
+                                        @row.Customer
+                                    }
+                                </td>
+                                <td>@row.Region</td>
+                                <td>
+                                    @if (row.Adjuster is null)
+                                    {
+                                        <span class="muted">Unassigned</span>
+                                    }
+                                    else
+                                    {
+                                        @row.Adjuster
+                                    }
+                                </td>
+                                <td><span class="pill pill-@row.Status.ToString().ToLowerInvariant()">@Format.Status(row.Status)</span></td>
+                                <td>
+                                    @if (Format.Open(row.Status))
+                                    {
+                                        <span class="@(Format.Overdue(row.DueAt, now) ? "due due-late" : "due")">@Format.Due(row.DueAt, now)</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="muted">Closed</span>
+                                    }
+                                </td>
+                                @if (ShowsClaimed)
+                                {
+                                    <td class="num">
+                                        @if (row.ClaimedAmount is { } claimed)
+                                        {
+                                            @Format.Money(claimed)
+                                        }
+                                        else
+                                        {
+                                            <NotShown />
+                                        }
+                                    </td>
+                                }
+                            </tr>
+                        </ItemContent>
+                        <Placeholder>
+                            <tr class="row row-wait">
+                                <td colspan="@Columns"><span class="muted">Loading…</span></td>
+                            </tr>
+                        </Placeholder>
+                    </Virtualize>
+                </tbody>
+            </table>
+        }
+    </div>
+</LensRegion>

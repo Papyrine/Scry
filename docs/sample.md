@@ -2,6 +2,8 @@
 
 `/samples` contains a complete, runnable solution: `Scry.Samples.slnx`.
 
+Each project here shows one thing in isolation. For the features working together in one application, with tests, several hosts and a deployment, see [Brindle Claims](/showcase/readme.md) under `/showcase`.
+
 | Project | Role |
 | --- | --- |
 | `Sample.Model` | The EF Core model, with the allow-list attributes. The server references it, and the client points at it by path. |

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Scenario 3: the whole of Brindle on one machine, from one command. This project is the description
+    of the topology: which processes there are, what each is told about the others, and what has to
+    finish before what starts. It starts no container, so it needs LocalDB and nothing else.
+
+    The hosts are named by path in Program.cs and built by Aspire when this runs. None is referenced
+    here: a reference would compile each host into this one.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" />
+    <!-- For publishing to Azure. Nothing of these runs when the app is started locally. -->
+    <PackageReference Include="Aspire.Hosting.Azure.AppContainers" />
+    <PackageReference Include="Aspire.Hosting.Azure.Sql" />
+    <PackageReference Include="Aspire.Hosting.Azure.ServiceBus" />
+    <PackageReference Include="Aspire.Hosting.Azure.OperationalInsights" />
+  </ItemGroup>
+</Project>

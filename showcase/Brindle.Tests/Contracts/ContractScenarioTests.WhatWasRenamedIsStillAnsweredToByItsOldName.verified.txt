@@ -1,0 +1,53 @@
+﻿{
+  freeze: {
+    version: 1,
+    kind: List,
+    enumAliases: [
+      {
+        enumName: DocumentKind,
+        valueName: AssessorReport,
+        previousNames: [
+          Report
+        ]
+      }
+    ]
+  },
+  jobs: {
+    version: 1,
+    kind: List,
+    payload: [
+      {
+        scope: Strip and re-tile rear roof slope,
+        bookedFor: null
+      }
+    ],
+    enumAliases: [
+      {
+        enumName: DocumentKind,
+        valueName: AssessorReport,
+        previousNames: [
+          Report
+        ]
+      }
+    ]
+  },
+  reports: {
+    version: 1,
+    kind: List,
+    payload: [
+      {
+        fileName: assessor-report-2.pdf,
+        kind: AssessorReport
+      }
+    ],
+    enumAliases: [
+      {
+        enumName: DocumentKind,
+        valueName: AssessorReport,
+        previousNames: [
+          Report
+        ]
+      }
+    ]
+  }
+}

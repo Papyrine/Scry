@@ -1,0 +1,90 @@
+﻿[
+  {
+    Login: priya,
+    Title: Claims adjuster, North,
+    Handed: {
+      kitchen/assessor-report-2.pdf: 200,
+      kitchen/damage-1.png: 200,
+      roof/damage-1.png: 200,
+      roof/damage-2.png: 200,
+      roof/repair-quote-3.pdf: 200
+    }
+  },
+  {
+    Login: marcus,
+    Title: Supervisor,
+    Handed: {
+      kitchen/assessor-report-2.pdf: 200,
+      kitchen/damage-1.png: 200,
+      roof/damage-1.png: 200,
+      roof/damage-2.png: 200,
+      roof/repair-quote-3.pdf: 200
+    }
+  },
+  {
+    Login: dana,
+    Title: Fraud analyst,
+    Handed: {
+      kitchen/assessor-report-2.pdf: 200,
+      kitchen/damage-1.png: 200,
+      roof/damage-1.png: 200,
+      roof/damage-2.png: 200,
+      roof/repair-quote-3.pdf: 200
+    }
+  },
+  {
+    Login: felix,
+    Title: Finance,
+    Handed: {
+      kitchen/assessor-report-2.pdf: 200,
+      kitchen/damage-1.png: 200,
+      roof/damage-1.png: 200,
+      roof/damage-2.png: 200,
+      roof/repair-quote-3.pdf: 200
+    }
+  },
+  {
+    Login: olive,
+    Title: Privacy officer,
+    Handed: {
+      kitchen/assessor-report-2.pdf: 200,
+      kitchen/damage-1.png: 200,
+      roof/damage-1.png: 200,
+      roof/damage-2.png: 200,
+      roof/repair-quote-3.pdf: 200
+    }
+  },
+  {
+    Login: sam,
+    Title: Operations,
+    Handed: {
+      kitchen/assessor-report-2.pdf: 200,
+      kitchen/damage-1.png: 200,
+      roof/damage-1.png: 200,
+      roof/damage-2.png: 200,
+      roof/repair-quote-3.pdf: 200
+    }
+  },
+  {
+    Login: tomas,
+    Title: Reyes Roofing,
+    Handed: {
+      kitchen/assessor-report-2.pdf: 404,
+      kitchen/damage-1.png: 404,
+      roof/damage-1.png: 200,
+      roof/damage-2.png: 200,
+      roof/repair-quote-3.pdf: 200
+    }
+  },
+  {
+    Login: harriet,
+    Title: Policyholder,
+    Handed: {
+      kitchen/assessor-report-2.pdf: 404,
+      kitchen/damage-1.png: 404,
+      roof/damage-1.png: 200,
+      roof/damage-2.png: 200,
+      roof/repair-quote-3.pdf: 200
+    }
+  }
+]

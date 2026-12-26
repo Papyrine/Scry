@@ -1,0 +1,71 @@
+@inject SessionState Session
+@inject ScryClient Client
+
+<nav class="rail" aria-label="Main">
+    <a class="rail-brand" href="">
+        <BrandMark />
+        <span class="rail-brand-text">
+            <strong>Brindle</strong>
+            <span>Claims</span>
+        </span>
+    </a>
+
+    <ul class="rail-links">
+        <li>
+            <NavLink class="rail-link" href="" Match="NavLinkMatch.All">
+                @Lucide.LayoutList.ToMarkup(18, 18)
+                <span>@WorkboardName</span>
+            </NavLink>
+        </li>
+        @if (Session.Current?.IsStaff == true)
+        {
+            <li>
+                <NavLink class="rail-link" href="dashboard" data-testid="nav-dashboard">
+                    @Lucide.ChartColumn.ToMarkup(18, 18)
+                    <span>Dashboard</span>
+                </NavLink>
+            </li>
+            @if (Client.Can(nameof(LodgeClaim)) || Client.ReadOnly is not null)
+            {
+                <li>
+                    <NavLink class="rail-link" href="lodge" data-testid="nav-lodge">
+                        @Lucide.FilePlus2.ToMarkup(18, 18)
+                        <span>Lodge a claim</span>
+                    </NavLink>
+                </li>
+            }
+            <li>
+                <NavLink class="rail-link" href="desk" data-testid="nav-desk">
+                    @Lucide.SlidersHorizontal.ToMarkup(18, 18)
+                    <span>Running the desk</span>
+                </NavLink>
+            </li>
+            @if (Session.Current.Role == "PrivacyOfficer")
+            {
+                @* Another application, served by the audit host at this origin. The target is what
+                   has the browser go there, in place of the app looking for a page of its own. *@
+                <li>
+                    <a class="rail-link" href="@Routes.Audit/" target="_top" data-testid="nav-record">
+                        @Lucide.ScrollText.ToMarkup(18, 18)
+                        <span>The record</span>
+                    </a>
+                </li>
+            }
+        }
+    </ul>
+
+    <p class="rail-foot">Brindle Mutual · a Scry showcase</p>
+</nav>
+
+@code {
+
+    // The same page is a different thing to each kind of caller, because the server answers it differently.
+    string WorkboardName =>
+        Session.Current?.Kind switch
+        {
+            "Supplier" => "Your jobs",
+            "Policyholder" => "Your claims",
+            _ => "Workboard"
+        };
+
+}

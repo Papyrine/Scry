@@ -1,0 +1,7 @@
+﻿{
+  Code: 2,
+  Output: ,
+  Error:
+'watch' follows workload or board, and 'weather' is neither.
+
+}

@@ -1,0 +1,498 @@
+{
+  "myClaims": {
+    "version": 1,
+    "root": "Claim",
+    "pipeline": [
+      {
+        "$type": "orderBy",
+        "key": {
+          "$type": "member",
+          "path": "LodgedAt"
+        },
+        "descending": true
+      },
+      {
+        "$type": "select",
+        "projection": {
+          "members": [
+            "Id",
+            "Number",
+            "Status",
+            "LossType",
+            "LossDate",
+            "LodgedAt",
+            "Summary",
+            {
+              "name": "Claimed",
+              "value": {
+                "$type": "node",
+                "node": {
+                  "$type": "member",
+                  "path": "ClaimedAmount"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "myPolicies": {
+    "version": 1,
+    "root": "Policy",
+    "pipeline": [
+      {
+        "$type": "orderBy",
+        "key": {
+          "$type": "member",
+          "path": "Number"
+        },
+        "descending": false
+      },
+      {
+        "$type": "select",
+        "projection": {
+          "members": [
+            "Number",
+            {
+              "name": "Cover",
+              "value": {
+                "$type": "node",
+                "node": {
+                  "$type": "member",
+                  "path": [
+                    "CoverType",
+                    "Name"
+                  ]
+                }
+              }
+            },
+            "Status",
+            "SumInsured",
+            "Excess",
+            "EndsOn"
+          ]
+        }
+      }
+    ]
+  },
+  "regions": {
+    "version": 1,
+    "root": "Region",
+    "pipeline": [
+      {
+        "$type": "orderBy",
+        "key": {
+          "$type": "member",
+          "path": "Name"
+        },
+        "descending": false
+      },
+      {
+        "$type": "select",
+        "projection": {
+          "members": [
+            "Id",
+            "Name"
+          ]
+        }
+      }
+    ]
+  },
+  "header": {
+    "version": 1,
+    "root": "Claim",
+    "pipeline": [
+      {
+        "$type": "where",
+        "predicate": {
+          "$type": "binary",
+          "op": "Equal",
+          "left": {
+            "$type": "member",
+            "path": "Id"
+          },
+          "right": {
+            "$type": "const",
+            "value": "7",
+            "tag": "Int32"
+          }
+        }
+      },
+      {
+        "$type": "select",
+        "projection": {
+          "members": [
+            "Id",
+            "Number",
+            "Status",
+            "LossType",
+            "LossDate",
+            "LodgedAt",
+            "DueAt",
+            "Summary",
+            {
+              "name": "Claimed",
+              "value": {
+                "$type": "node",
+                "node": {
+                  "$type": "member",
+                  "path": "ClaimedAmount"
+                }
+              }
+            },
+            {
+              "name": "Region",
+              "value": {
+                "$type": "node",
+                "node": {
+                  "$type": "member",
+                  "path": [
+                    "Region",
+                    "Name"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Handler",
+              "value": {
+                "$type": "node",
+                "node": {
+                  "$type": "member",
+                  "path": [
+                    "Adjuster",
+                    "Name"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Withdrawable",
+              "value": {
+                "$type": "node",
+                "node": {
+                  "$type": "member",
+                  "path": "CanWithdrawClaim"
+                }
+              }
+            },
+            {
+              "name": "WhyNotWithdrawable",
+              "value": {
+                "$type": "node",
+                "node": {
+                  "$type": "member",
+                  "path": "WhyNotWithdrawClaim"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "documents": {
+    "version": 1,
+    "root": "ClaimDocument",
+    "pipeline": [
+      {
+        "$type": "where",
+        "predicate": {
+          "$type": "binary",
+          "op": "Equal",
+          "left": {
+            "$type": "member",
+            "path": "ClaimId"
+          },
+          "right": {
+            "$type": "const",
+            "value": "7",
+            "tag": "Int32"
+          }
+        }
+      },
+      {
+        "$type": "orderBy",
+        "key": {
+          "$type": "member",
+          "path": "UploadedAt"
+        },
+        "descending": false
+      },
+      {
+        "$type": "select",
+        "projection": {
+          "members": [
+            "Id",
+            "FileName",
+            "Kind",
+            "ContentType",
+            "Size",
+            "UploadedAt",
+            "Thumbnail"
+          ]
+        }
+      }
+    ]
+  },
+  "payments": {
+    "version": 1,
+    "root": "Payment",
+    "pipeline": [
+      {
+        "$type": "where",
+        "predicate": {
+          "$type": "binary",
+          "op": "Equal",
+          "left": {
+            "$type": "member",
+            "path": "ClaimId"
+          },
+          "right": {
+            "$type": "const",
+            "value": "7",
+            "tag": "Int32"
+          }
+        }
+      },
+      {
+        "$type": "orderBy",
+        "key": {
+          "$type": "member",
+          "path": "ProposedAt"
+        },
+        "descending": false
+      },
+      {
+        "$type": "select",
+        "projection": {
+          "members": [
+            "Id",
+            "Amount",
+            "Payee",
+            "Status",
+            "ProposedAt",
+            "IssuedAt",
+            "Reference"
+          ]
+        }
+      }
+    ]
+  },
+  "jobs": {
+    "version": 1,
+    "root": "RepairJob",
+    "pipeline": [
+      {
+        "$type": "where",
+        "predicate": {
+          "$type": "binary",
+          "op": "Equal",
+          "left": {
+            "$type": "member",
+            "path": "ClaimId"
+          },
+          "right": {
+            "$type": "const",
+            "value": "7",
+            "tag": "Int32"
+          }
+        }
+      },
+      {
+        "$type": "orderBy",
+        "key": {
+          "$type": "member",
+          "path": "Id"
+        },
+        "descending": false
+      },
+      {
+        "$type": "select",
+        "projection": {
+          "members": [
+            "Id",
+            "Scope",
+            "Status",
+            "VisitOn",
+            {
+              "name": "Firm",
+              "value": {
+                "$type": "node",
+                "node": {
+                  "$type": "member",
+                  "path": [
+                    "Supplier",
+                    "Name"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Trade",
+              "value": {
+                "$type": "node",
+                "node": {
+                  "$type": "member",
+                  "path": [
+                    "Supplier",
+                    "Trade"
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "pulse": {
+    "version": 1,
+    "root": "Claim",
+    "pipeline": [
+      {
+        "$type": "where",
+        "predicate": {
+          "$type": "binary",
+          "op": "Equal",
+          "left": {
+            "$type": "member",
+            "path": "Id"
+          },
+          "right": {
+            "$type": "const",
+            "value": "7",
+            "tag": "Int32"
+          }
+        }
+      },
+      {
+        "$type": "select",
+        "projection": {
+          "members": [
+            "Status",
+            {
+              "name": "Handler",
+              "value": {
+                "$type": "node",
+                "node": {
+                  "$type": "member",
+                  "path": [
+                    "Adjuster",
+                    "Name"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Documents",
+              "value": {
+                "$type": "node",
+                "node": {
+                  "$type": "subquery",
+                  "path": "Documents",
+                  "function": "Count"
+                }
+              }
+            },
+            {
+              "name": "Payments",
+              "value": {
+                "$type": "node",
+                "node": {
+                  "$type": "subquery",
+                  "path": "Payments",
+                  "function": "Count"
+                }
+              }
+            },
+            {
+              "name": "Issued",
+              "value": {
+                "$type": "node",
+                "node": {
+                  "$type": "subquery",
+                  "path": "Payments",
+                  "function": "Count",
+                  "predicate": {
+                    "$type": "binary",
+                    "op": "Equal",
+                    "left": {
+                      "$type": "member",
+                      "path": "Status"
+                    },
+                    "right": {
+                      "$type": "const",
+                      "value": "Issued",
+                      "tag": "Enum"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Jobs",
+              "value": {
+                "$type": "node",
+                "node": {
+                  "$type": "subquery",
+                  "path": "Jobs",
+                  "function": "Count"
+                }
+              }
+            },
+            {
+              "name": "Booked",
+              "value": {
+                "$type": "node",
+                "node": {
+                  "$type": "subquery",
+                  "path": "Jobs",
+                  "function": "Count",
+                  "predicate": {
+                    "$type": "binary",
+                    "op": "Equal",
+                    "left": {
+                      "$type": "member",
+                      "path": "Status"
+                    },
+                    "right": {
+                      "$type": "const",
+                      "value": "Booked",
+                      "tag": "Enum"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Finished",
+              "value": {
+                "$type": "node",
+                "node": {
+                  "$type": "subquery",
+                  "path": "Jobs",
+                  "function": "Count",
+                  "predicate": {
+                    "$type": "binary",
+                    "op": "Equal",
+                    "left": {
+                      "$type": "member",
+                      "path": "Status"
+                    },
+                    "right": {
+                      "$type": "const",
+                      "value": "Completed",
+                      "tag": "Enum"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

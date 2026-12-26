@@ -1,0 +1,15 @@
+<Router AppAssembly="typeof(App).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)" />
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        <LayoutView Layout="typeof(MainLayout)">
+            <PageTitle>Not found · Brindle Claims</PageTitle>
+            <div class="empty" role="alert">
+                <h1>Nothing at this address</h1>
+                <p><a href="">Back to the workboard</a></p>
+            </div>
+        </LayoutView>
+    </NotFound>
+</Router>

@@ -1,0 +1,109 @@
+﻿<div class="page-head">
+  <div>
+    <h1>Your claims</h1>
+    <p class="page-sub">What you have claimed for, and where each claim has got to.</p>
+  </div>
+  <span class="count" data-testid="board-count">2 open</span>
+</div>
+<div class="toolbar" role="search">
+  <label class="search">
+    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+        <path d="m21 21l-4.34-4.34"></path>
+        <circle cx="11" cy="11" r="8"></circle>
+      </g>
+    </svg>
+    <input type="search" placeholder="Claim number or what happened" aria-label="Search claims" value="" blazor:oninput="1" data-testid="board-search">
+  </label>
+  <div class="segmented" role="group" aria-label="Stage">
+    <button type="button" class="segment segment-on" aria-pressed="true" blazor:onclick="6" data-testid="stage-open">Open</button>
+    <button type="button" class="segment" aria-pressed="false" blazor:onclick="7" data-testid="stage-closed">Closed</button>
+    <button type="button" class="segment" aria-pressed="false" blazor:onclick="8" data-testid="stage-all">All</button>
+  </div>
+  <select class="select" aria-label="Kind of loss" blazor:onchange="5" data-testid="board-loss">
+    <option value="" selected="">Any loss</option>
+    <option value="Storm">Storm</option>
+    <option value="Fire">Fire</option>
+    <option value="Theft">Theft</option>
+    <option value="Collision">Collision</option>
+    <option value="Water">Water</option>
+    <option value="Liability">Liability</option>
+  </select>
+</div>
+<div class="card board" data-testid="board">
+  <table class="grid grid-board" data-testid="workboard">
+    <thead>
+      <tr>
+        <th scope="col">Claim</th>
+        <th scope="col">What happened</th>
+        <th scope="col">Customer</th>
+        <th scope="col">Region</th>
+        <th scope="col">Adjuster</th>
+        <th scope="col">Status</th>
+        <th scope="col">Promise</th>
+        <th scope="col" class="num">Claimed</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr data-blazor-virtualize-reserved-height="0" aria-hidden="true" blazor:elementreference=""></tr>
+      <tr class="row">
+        <td class="mono">
+          <a href="claims/47">BR-2026-000047</a>
+        </td>
+        <td class="what">
+          <span class="loss">
+            <span class="loss-icon loss-icon-theft" title="Theft">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+                  <circle cx="12" cy="16" r="1"></circle>
+                  <rect width="18" height="12" x="3" y="10" rx="2"></rect>
+                  <path d="M7 10V7a5 5 0 0 1 10 0v3"></path>
+                </g>
+              </svg>
+            </span>
+            <span class="loss-text" title="Bicycles taken from locked shed">Bicycles taken from locked shed</span>
+          </span>
+        </td>
+        <td>Harriet Lowe</td>
+        <td>North</td>
+        <td>Nadia Castell</td>
+        <td>
+          <span class="pill pill-lodged">Lodged</span>
+        </td>
+        <td>
+          <span class="due">Due in 9 days</span>
+        </td>
+        <td class="num">£1,400</td>
+      </tr>
+      <tr class="row">
+        <td class="mono">
+          <a href="claims/41">BR-2026-000041</a>
+        </td>
+        <td class="what">
+          <span class="loss">
+            <span class="loss-icon loss-icon-storm" title="Storm">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+                  <path d="M6 16.326A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 .5 8.973"></path>
+                  <path d="m13 12l-3 5h4l-3 5"></path>
+                </g>
+              </svg>
+            </span>
+            <span class="loss-text" title="Roof tiles lifted in overnight gale">Roof tiles lifted in overnight gale</span>
+          </span>
+        </td>
+        <td>Harriet Lowe</td>
+        <td>North</td>
+        <td>Priya Nair</td>
+        <td>
+          <span class="pill pill-assessing">Assessing</span>
+        </td>
+        <td>
+          <span class="due">Due in 14 days</span>
+        </td>
+        <td class="num">£4,800</td>
+      </tr>
+      <tr aria-hidden="true" data-blazor-virtualize-reserved-height="0" data-blazor-virtualize-loop-breaker-transform="999995140" blazor:elementreference=""></tr>
+    </tbody>
+  </table>
+</div>

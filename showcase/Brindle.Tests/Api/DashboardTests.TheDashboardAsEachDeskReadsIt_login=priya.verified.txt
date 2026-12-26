@@ -1,0 +1,144 @@
+﻿{
+  Totals: {
+    Open: 5,
+    Overdue: 0,
+    Unassigned: 1,
+    Reserve: 26150.00
+  },
+  Regions: [
+    {
+      Region: North,
+      Open: 5,
+      Unassigned: 1,
+      Reserve: 26150.00
+    }
+  ],
+  Losses: [
+    {
+      Loss: Theft,
+      Claims: 2,
+      Overdue: 0,
+      Claimed: 7450.00
+    },
+    {
+      Loss: Storm,
+      Claims: 1,
+      Overdue: 0,
+      Claimed: 4800.00
+    },
+    {
+      Loss: Fire,
+      Claims: 1,
+      Overdue: 0,
+      Claimed: 18500.00
+    },
+    {
+      Loss: Water,
+      Claims: 1,
+      Overdue: 0,
+      Claimed: 6200.00
+    }
+  ],
+  Payments: [
+    {
+      Status: Proposed,
+      Payments: 1,
+      Amount: 15650.00
+    },
+    {
+      Status: Issued,
+      Payments: 1,
+      Amount: 1600.00
+    }
+  ],
+  Catastrophes: [
+    {
+      Code: CAT-2605,
+      Name: Storm Odalys,
+      Loss: Storm,
+      DeclaredOn: 2026-05-14,
+      Region: NTH
+    },
+    {
+      Code: CAT-2603,
+      Name: Severn valley flooding,
+      Loss: Water,
+      DeclaredOn: 2026-03-03,
+      Region: WST
+    },
+    {
+      Code: CAT-2511,
+      Name: Autumn hailstorms,
+      Loss: Storm,
+      DeclaredOn: 2025-11-22,
+      Region: MID
+    },
+    {
+      Code: CAT-2508,
+      Name: Storm Ferdia,
+      Loss: Storm,
+      DeclaredOn: 2025-08-08,
+      Region: STH
+    }
+  ],
+  Exposures: [
+    {
+      Region: NTH,
+      Loss: Storm,
+      Claims: 1
+    },
+    {
+      Region: NTH,
+      Loss: Fire,
+      Claims: 1
+    },
+    {
+      Region: NTH,
+      Loss: Theft,
+      Claims: 2
+    },
+    {
+      Region: NTH,
+      Loss: Water,
+      Claims: 1
+    }
+  ],
+  Latest: [
+    {
+      ClaimId: 40,
+      Claim: BR-2026-000040,
+      At: 2026-05-31 11:56 +0,
+      What: Quote reviewed, within the expected range.
+    },
+    {
+      ClaimId: 38,
+      Claim: BR-2026-000038,
+      At: 2026-05-29 21:00 +0,
+      What: Payment proposed to Edwin Marlow
+    },
+    {
+      ClaimId: 38,
+      Claim: BR-2026-000038,
+      At: 2026-05-29 10:24 +0,
+      What: Quote reviewed, within the expected range.
+    },
+    {
+      ClaimId: 40,
+      Claim: BR-2026-000040,
+      At: 2026-05-28 12:28 +0,
+      What: Loss adjuster visit booked.
+    },
+    {
+      ClaimId: 41,
+      Claim: BR-2026-000041,
+      At: 2026-05-27 11:12 +0,
+      What: Requested two quotes from panel suppliers.
+    },
+    {
+      ClaimId: 40,
+      Claim: BR-2026-000040,
+      At: 2026-05-26 15:02 +0,
+      What: Supplier confirmed a start date with the customer.
+    }
+  ]
+}

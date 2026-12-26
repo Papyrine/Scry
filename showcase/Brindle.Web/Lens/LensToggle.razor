@@ -1,0 +1,38 @@
+@implements IDisposable
+@inject LensState Lens
+
+<button type="button"
+        class="lens-toggle @(Lens.On ? "is-on" : null)"
+        aria-pressed="@(Lens.On ? "true" : "false")"
+        title="Show which Scry features are behind what is on screen"
+        @onclick="Lens.Toggle">
+    @Lucide.ScanEye.ToMarkup(16, 16)
+    <span>Lens</span>
+    <span class="lens-toggle-state">@(Lens.On ? "On" : "Off")</span>
+</button>
+@if (Lens.On)
+{
+    <button type="button"
+            class="lens-timeline @(Lens.Timeline ? "is-on" : null)"
+            data-testid="lens-timeline"
+            aria-pressed="@(Lens.Timeline ? "true" : "false")"
+            title="Every request the app has made, newest first"
+            @onclick="Lens.ShowTimeline">
+        @Lucide.ListOrdered.ToMarkup(16, 16)
+        <span>Asked</span>
+    </button>
+    <a class="lens-timeline" href="tour" data-testid="lens-tour" title="Every feature, and where to go to see it">
+        @Lucide.Map.ToMarkup(16, 16)
+        <span>Tour</span>
+    </a>
+}
+
+@code {
+
+    protected override void OnInitialized() =>
+        Lens.Changed += StateHasChanged;
+
+    public void Dispose() =>
+        Lens.Changed -= StateHasChanged;
+
+}

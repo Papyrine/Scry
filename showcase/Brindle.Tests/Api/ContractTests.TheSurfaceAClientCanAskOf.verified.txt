@@ -1,0 +1,356 @@
+﻿limits
+  wire version: 2
+  endpoint: /api/query
+  largest page: 200
+  longest query in a URL: 4096
+  sql preview: off
+
+sources
+  CatastropheEvent: poco of CatastropheEventQueryModel
+  Claim: entity of ClaimQueryModel
+  ClaimDocument: entity of ClaimDocumentQueryModel
+  ClaimNote: entity of ClaimNoteQueryModel
+  Claimant: entity of ClaimantQueryModel
+  CoverType: entity of CoverTypeQueryModel
+  Delegation: entity of DelegationQueryModel
+  Freeze: entity of FreezeQueryModel
+  Party: entity of PartyQueryModel
+  Payment: entity of PaymentQueryModel
+  Policy: entity of PolicyQueryModel
+  Policyholder: entity of PolicyholderQueryModel
+  Region: entity of RegionQueryModel
+  RegionWorkload: view of RegionWorkloadQueryModel
+  RepairJob: entity of RepairJobQueryModel
+  ServicePromise: poco of ServicePromiseQueryModel
+  StaffMember: entity of StaffMemberQueryModel
+  Supplier: entity of SupplierQueryModel
+  ThirdParty: entity of ThirdPartyQueryModel
+  Witness: entity of WitnessQueryModel
+
+type AddressQueryModel
+  Line1: string
+  Postcode: string
+  Town: string
+
+type CatastropheEventQueryModel
+  Code: string
+  DeclaredOn: DateOnly
+  LossType: LossType
+  Name: string
+  RegionCode: string
+
+type ClaimQueryModel
+  Adjuster: StaffMemberQueryModel?, navigation
+  AdjusterId: int?
+  Archived: bool
+  CanAddNote: bool, capability of AddNote
+  CanAssignClaim: bool, capability of AssignClaim
+  CanProposePayment: bool, capability of ProposePayment
+  CanRecordChannel: bool, capability of RecordChannel
+  CanReopenClaim: bool, capability of ReopenClaim
+  CanScreenClaim: bool, capability of ScreenClaim
+  CanSetReserve: bool, capability of SetReserve
+  CanWithdrawClaim: bool, capability of WithdrawClaim
+  Channel: Channel
+  ClaimedAmount: decimal?
+  Documents: list of <ClaimDocumentQueryModel>
+  DueAt: DateTimeOffset
+  FraudScore: int?
+  Id: int
+  Jobs: list of <RepairJobQueryModel>
+  LodgedAt: DateTimeOffset
+  LossDate: DateOnly
+  LossType: LossType
+  Notes: list of <ClaimNoteQueryModel>
+  Number: string
+  Parties: list of <PartyQueryModel>
+  Payments: list of <PaymentQueryModel>
+  Policy: PolicyQueryModel?, navigation
+  PolicyId: int
+  Region: RegionQueryModel?, navigation
+  RegionId: int
+  Reserve: decimal?
+  Status: ClaimStatus
+  Summary: string
+  WhyNotAddNote: string?, capability of AddNote
+  WhyNotAssignClaim: string?, capability of AssignClaim
+  WhyNotProposePayment: string?, capability of ProposePayment
+  WhyNotRecordChannel: string?, capability of RecordChannel
+  WhyNotReopenClaim: string?, capability of ReopenClaim
+  WhyNotScreenClaim: string?, capability of ScreenClaim
+  WhyNotSetReserve: string?, capability of SetReserve
+  WhyNotWithdrawClaim: string?, capability of WithdrawClaim
+
+type ClaimDocumentQueryModel, key Id
+  Claim: ClaimQueryModel?, navigation
+  ClaimId: int
+  Content: global::Scry.ScryAttachment, attachment
+  ContentType: string
+  FileName: string
+  Id: int
+  Kind: DocumentKind
+  Size: long
+  Thumbnail: byte[]
+  UploadedAt: DateTimeOffset
+
+type ClaimNoteQueryModel
+  Author: StaffMemberQueryModel?, navigation
+  AuthorId: int
+  Claim: ClaimQueryModel?, navigation
+  ClaimId: int
+  Id: int
+  Privileged: bool
+  Text: string
+  WrittenAt: DateTimeOffset
+
+type ClaimantQueryModel : PartyQueryModel
+  Relationship: string
+
+type CoverTypeQueryModel
+  Availability: Availability
+  Code: string
+  Id: int
+  Name: string
+
+type DelegationQueryModel
+  From: DateOnly
+  Id: int
+  Region: RegionQueryModel?, navigation
+  RegionId: int
+  StaffMember: StaffMemberQueryModel?, navigation
+  StaffMemberId: int
+  Until: DateOnly
+
+type FreezeQueryModel
+  Id: int
+  Reason: string
+  StartedAt: DateTimeOffset
+  StartedBy: string
+
+type PartyQueryModel
+  Claim: ClaimQueryModel?, navigation
+  ClaimId: int
+  Id: int
+  Name: string
+  Phone: string
+
+type PaymentQueryModel
+  Amount: decimal
+  ApprovedBy: StaffMemberQueryModel?, navigation
+  ApprovedById: int?
+  CanApprovePayment: bool, capability of ApprovePayment
+  CanIssuePayment: bool, capability of IssuePayment
+  Claim: ClaimQueryModel?, navigation
+  ClaimId: int
+  Id: int
+  IssuedAt: DateTimeOffset?
+  Payee: string
+  ProposedAt: DateTimeOffset
+  Reference: string
+  Status: PaymentStatus
+  WhyNotApprovePayment: string?, capability of ApprovePayment
+  WhyNotIssuePayment: string?, capability of IssuePayment
+
+type PolicyQueryModel
+  Claims: list of <ClaimQueryModel>
+  CoverType: CoverTypeQueryModel?, navigation
+  CoverTypeId: int
+  EndsOn: DateOnly
+  Excess: decimal?
+  Id: int
+  Number: string
+  Policyholder: PolicyholderQueryModel?, navigation
+  PolicyholderId: int
+  StartsOn: DateOnly
+  Status: PolicyStatus
+  SumInsured: decimal?
+
+type PolicyholderQueryModel
+  Address: AddressQueryModel?, navigation
+  BankAccount: string
+  DateOfBirth: DateOnly?
+  Email: string
+  Id: int
+  Name: string
+  NationalId: string, sensitive
+  Phone: string
+  Policies: list of <PolicyQueryModel>
+
+type RegionQueryModel
+  Code: string
+  Id: int
+  Name: string
+
+type RegionWorkloadQueryModel
+  Open: int
+  Region: string
+  Reserve: decimal
+  Unassigned: int
+
+type RepairJobQueryModel
+  Claim: ClaimQueryModel?, navigation
+  ClaimId: int
+  Id: int
+  Quote: decimal
+  Scope: string
+  Status: JobStatus
+  Supplier: SupplierQueryModel?, navigation
+  SupplierId: int
+  VisitOn: DateOnly?
+
+type ServicePromiseQueryModel
+  Days: int
+  Stage: ClaimStatus
+
+type StaffMemberQueryModel
+  Active: bool
+  AuthorityLimit: decimal?
+  Email: string
+  Id: int
+  Login: string
+  Name: string
+  Region: RegionQueryModel?, navigation
+  RegionId: int
+  Role: StaffRole
+
+type SupplierQueryModel
+  Id: int
+  Jobs: list of <RepairJobQueryModel>
+  Name: string
+  Preferred: bool
+  Region: RegionQueryModel?, navigation
+  RegionId: int
+  Trade: string
+
+type ThirdPartyQueryModel : PartyQueryModel
+  Insurer: string
+  VehicleRegistration: string
+
+type WitnessQueryModel : PartyQueryModel
+  Statement: string
+
+enum Availability : int
+  OnSale = 0
+  Closed = 1
+  Retired = 2
+
+enum Channel : int
+  Phone = 0
+  Portal = 1
+  Broker = 2
+
+enum ClaimStatus : int
+  Lodged = 0
+  Assessing = 1
+  Approved = 2
+  Declined = 3
+  Settled = 4
+  Withdrawn = 5
+
+enum DocumentKind : int
+  Photo = 0
+  Quote = 1
+  Invoice = 2
+  AssessorReport = 3
+  Letter = 4
+
+enum JobStatus : int
+  Offered = 0
+  Accepted = 1
+  Booked = 2
+  Completed = 3
+  Cancelled = 4
+
+enum LossType : int
+  Storm = 0
+  Fire = 1
+  Theft = 2
+  Collision = 3
+  Water = 4
+  Liability = 5
+
+enum PaymentStatus : int
+  Proposed = 0
+  Approved = 1
+  Issued = 2
+  Failed = 3
+
+enum PolicyStatus : int
+  Active = 0
+  Lapsed = 1
+  Cancelled = 2
+
+enum StaffRole : int
+  Adjuster = 0
+  Supervisor = 1
+  FraudAnalyst = 2
+  Finance = 3
+  PrivacyOfficer = 4
+  OpsAdmin = 5
+
+command AddNote on Claim, by ClaimId
+  ClaimId: int
+  Privileged: bool
+  Text: string
+
+command ApprovePayment on Payment, by Id
+  Id: int
+
+command AssignClaim on Claim, by Id
+  AdjusterId: int
+  Id: int
+
+command EndFreeze
+
+command IssuePayment on Payment, by Id
+  Id: int
+
+command LodgeClaim
+  Amounts: list of <decimal>
+  Channel: Channel?
+  Items: list of <string>
+  LossDate: DateOnly
+  LossType: LossType
+  PolicyNumber: string
+  RegionId: int
+  Summary: string
+  answers ClaimLodged
+    Id: int
+    Number: string
+
+command ProposePayment on Claim, by ClaimId
+  Amount: decimal
+  ClaimId: int
+  Payee: string
+  answers PaymentProposed
+    Id: int
+
+command ReassignClaims
+  FromAdjusterId: int
+  ToAdjusterId: int
+  answers ClaimsReassigned
+    Count: int
+
+command RecordChannel on Claim, by Id
+  Channel: Channel
+  Id: int
+
+command ReopenClaim on Claim, by Id
+  Id: int
+
+command ScreenClaim on Claim, by Id
+  Id: int
+
+command SetReserve on Claim, by ClaimId
+  Amount: decimal
+  ClaimId: int
+
+command StartFreeze
+  Reason: string
+
+command WithdrawClaim on Claim, by Id
+  Id: int
+  Reason: string
+
+capabilities
+  ReadArchive

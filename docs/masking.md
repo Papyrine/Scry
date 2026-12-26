@@ -92,7 +92,7 @@ The host then attaches the policy in code. A policy attached in code also replac
 ```cs
 options.AddMaskPolicy<Engagement, OpenGradePolicy>(_ => _.Grade);
 ```
-<sup><a href='/src/Scry.Tests/MaskTests.cs#L284-L286' title='Snippet source file'>snippet source</a> | <a href='#snippet-addMaskPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/MaskTests.cs#L392-L394' title='Snippet source file'>snippet source</a> | <a href='#snippet-addMaskPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 One registration may name several members. It applies to the type it names and to every type deriving from it, the nearest registration winning. A member marked with no policy, by either route, is refused at startup rather than shown or hidden by default.

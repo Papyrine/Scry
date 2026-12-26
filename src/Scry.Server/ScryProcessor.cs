@@ -500,7 +500,7 @@ public sealed partial class ScryProcessor
             recorder.Rejected(exception);
             throw;
         }
-        catch (OperationCanceledException)
+        catch (Exception exception) when (Left(exception, cancel))
         {
             // A caller that left is not a query that failed, as on the buffered path.
             capture?.Abandoned();
@@ -797,7 +797,7 @@ public sealed partial class ScryProcessor
             await DeniedAsync(capture, recorder, exception, cancel);
             throw;
         }
-        catch (OperationCanceledException)
+        catch (Exception exception) when (Left(exception, cancel))
         {
             // Reading the rows asynchronously is what makes a client disconnect land here rather than
             // at the final write, and an abandoned request is not a query that failed. Ahead of the
@@ -1137,7 +1137,7 @@ public sealed partial class ScryProcessor
             ResponseWriter.WriteEntry(json, exception.Message, HttpStatusCode.Forbidden, ScryErrorCode.Forbidden);
             return;
         }
-        catch (OperationCanceledException)
+        catch (Exception exception) when (Left(exception, cancel))
         {
             // The one place this diverges from ExecuteEntry, which reads its rows synchronously and so
             // cannot be abandoned part-way. Nobody is left to read a per-entry failure, and the entries
@@ -1346,7 +1346,7 @@ public sealed partial class ScryProcessor
             await DeniedAsync(capture, recorder, exception, cancel);
             throw;
         }
-        catch (OperationCanceledException)
+        catch (Exception exception) when (Left(exception, cancel))
         {
             // A caller that left is not a query that failed, as on the buffered path.
             capture?.Abandoned();
@@ -1550,7 +1550,7 @@ public sealed partial class ScryProcessor
                 {
                     moved = await enumerator.MoveNextAsync();
                 }
-                catch (OperationCanceledException)
+                catch (Exception exception) when (Left(exception, cancel))
                 {
                     recorder.Canceled(count);
                     throw;
@@ -1610,4 +1610,11 @@ public sealed partial class ScryProcessor
     /// </summary>
     public ScryAttachmentResult FetchAttachment(AttachmentRequest request, DbContext data) =>
         FetchAttachment(request, data, EmptyServiceProvider.Instance);
+
+    // A database provider may answer a canceled command with an error of its own in place of a
+    // cancellation: SQL Server's "Operation cancelled by user" arrives as a SqlException. Whatever
+    // is thrown once the caller has left is the caller having left, and is not counted as a failure.
+    static bool Left(Exception exception, Cancel cancel) =>
+        exception is OperationCanceledException ||
+        cancel.IsCancellationRequested;
 }

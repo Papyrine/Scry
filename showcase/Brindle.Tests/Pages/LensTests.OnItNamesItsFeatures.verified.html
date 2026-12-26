@@ -1,0 +1,21 @@
+﻿<section class="lens-region" data-lens-region="Anything">
+  <header class="lens-region-head">
+    <span class="lens-region-name">
+      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24">
+        <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+          <path d="M3 7V5a2 2 0 0 1 2-2h2m10 0h2a2 2 0 0 1 2 2v2m0 10v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"></path>
+          <circle cx="12" cy="12" r="1"></circle>
+          <path d="M18.944 12.33a1 1 0 0 0 0-.66a7.5 7.5 0 0 0-13.888 0a1 1 0 0 0 0 .66a7.5 7.5 0 0 0 13.888 0"></path>
+        </g>
+      </svg>
+      Anything</span>
+    <span class="lens-chips">
+      <span class="lens-chip" data-lens-feature="typed-queries" title="Written as ordinary LINQ against generated types, captured in the browser and sent as a restricted syntax tree. It runs on the server, as SQL.">Typed LINQ</span>
+      <span class="lens-chip" data-lens-feature="row-policies" title="The server narrows this to the rows you may read before anything the query asked is applied. Sign in as someone else and the same query answers differently.">Row policies</span>
+    </span>
+    <button type="button" class="lens-inspect" data-testid="lens-inspect" aria-pressed="false" title="What this part of the page asked the server, and what the server did" blazor:onclick="1">
+      Inspect
+    </button>
+  </header>
+  <p>inside</p>
+</section>

@@ -1,0 +1,554 @@
+[
+  {
+    "name": "ClaimDocuments",
+    "view": false,
+    "columns": [
+      {
+        "name": "ClaimId",
+        "type": "int"
+      },
+      {
+        "name": "Content",
+        "type": "varbinary(max)"
+      },
+      {
+        "name": "ContentType",
+        "type": "nvarchar(80)"
+      },
+      {
+        "name": "FileName",
+        "type": "nvarchar(120)"
+      },
+      {
+        "name": "Id",
+        "type": "int"
+      },
+      {
+        "name": "Kind",
+        "type": "int"
+      },
+      {
+        "name": "Size",
+        "type": "bigint"
+      },
+      {
+        "name": "Thumbnail",
+        "type": "varbinary(max)"
+      },
+      {
+        "name": "UploadedAt",
+        "type": "datetimeoffset"
+      }
+    ]
+  },
+  {
+    "name": "ClaimNotes",
+    "view": false,
+    "columns": [
+      {
+        "name": "AuthorId",
+        "type": "int"
+      },
+      {
+        "name": "ClaimId",
+        "type": "int"
+      },
+      {
+        "name": "Id",
+        "type": "int"
+      },
+      {
+        "name": "Privileged",
+        "type": "bit"
+      },
+      {
+        "name": "Text",
+        "type": "nvarchar(2000)"
+      },
+      {
+        "name": "WrittenAt",
+        "type": "datetimeoffset"
+      }
+    ]
+  },
+  {
+    "name": "Claims",
+    "view": false,
+    "columns": [
+      {
+        "name": "AdjusterId",
+        "type": "int"
+      },
+      {
+        "name": "Archived",
+        "type": "bit"
+      },
+      {
+        "name": "ClaimedAmount",
+        "type": "decimal(18,2)"
+      },
+      {
+        "name": "DueAt",
+        "type": "datetimeoffset"
+      },
+      {
+        "name": "FraudScore",
+        "type": "int"
+      },
+      {
+        "name": "Id",
+        "type": "int"
+      },
+      {
+        "name": "LodgedAt",
+        "type": "datetimeoffset"
+      },
+      {
+        "name": "LossDate",
+        "type": "date"
+      },
+      {
+        "name": "LossType",
+        "type": "int"
+      },
+      {
+        "name": "Number",
+        "type": "nvarchar(16)"
+      },
+      {
+        "name": "PolicyId",
+        "type": "int"
+      },
+      {
+        "name": "RegionId",
+        "type": "int"
+      },
+      {
+        "name": "Reserve",
+        "type": "decimal(18,2)"
+      },
+      {
+        "name": "Status",
+        "type": "int"
+      },
+      {
+        "name": "Summary",
+        "type": "nvarchar(200)"
+      },
+      {
+        "name": "Version",
+        "type": "rowversion"
+      }
+    ]
+  },
+  {
+    "name": "CoverTypes",
+    "view": false,
+    "columns": [
+      {
+        "name": "Code",
+        "type": "nvarchar(12)"
+      },
+      {
+        "name": "DefaultExcess",
+        "type": "decimal(18,2)"
+      },
+      {
+        "name": "Id",
+        "type": "int"
+      },
+      {
+        "name": "Name",
+        "type": "nvarchar(60)"
+      },
+      {
+        "name": "Retired",
+        "type": "bit"
+      }
+    ]
+  },
+  {
+    "name": "Delegations",
+    "view": false,
+    "columns": [
+      {
+        "name": "From",
+        "type": "date"
+      },
+      {
+        "name": "Id",
+        "type": "int"
+      },
+      {
+        "name": "RegionId",
+        "type": "int"
+      },
+      {
+        "name": "StaffMemberId",
+        "type": "int"
+      },
+      {
+        "name": "Until",
+        "type": "date"
+      }
+    ]
+  },
+  {
+    "name": "DeskFreezes",
+    "view": false,
+    "columns": [
+      {
+        "name": "Id",
+        "type": "int"
+      },
+      {
+        "name": "Reason",
+        "type": "nvarchar(120)"
+      },
+      {
+        "name": "StartedAt",
+        "type": "datetimeoffset"
+      },
+      {
+        "name": "StartedBy",
+        "type": "nvarchar(80)"
+      }
+    ]
+  },
+  {
+    "name": "Parties",
+    "view": false,
+    "columns": [
+      {
+        "name": "ClaimId",
+        "type": "int"
+      },
+      {
+        "name": "Discriminator",
+        "type": "nvarchar(13)"
+      },
+      {
+        "name": "Id",
+        "type": "int"
+      },
+      {
+        "name": "Insurer",
+        "type": "nvarchar(80)"
+      },
+      {
+        "name": "Name",
+        "type": "nvarchar(80)"
+      },
+      {
+        "name": "Phone",
+        "type": "nvarchar(24)"
+      },
+      {
+        "name": "Relationship",
+        "type": "nvarchar(40)"
+      },
+      {
+        "name": "Statement",
+        "type": "nvarchar(1000)"
+      },
+      {
+        "name": "VehicleRegistration",
+        "type": "nvarchar(12)"
+      }
+    ]
+  },
+  {
+    "name": "Payments",
+    "view": false,
+    "columns": [
+      {
+        "name": "Amount",
+        "type": "decimal(18,2)"
+      },
+      {
+        "name": "ApprovedById",
+        "type": "int"
+      },
+      {
+        "name": "ClaimId",
+        "type": "int"
+      },
+      {
+        "name": "Id",
+        "type": "int"
+      },
+      {
+        "name": "IssuedAt",
+        "type": "datetimeoffset"
+      },
+      {
+        "name": "Payee",
+        "type": "nvarchar(80)"
+      },
+      {
+        "name": "ProposedAt",
+        "type": "datetimeoffset"
+      },
+      {
+        "name": "Reference",
+        "type": "nvarchar(40)"
+      },
+      {
+        "name": "Status",
+        "type": "int"
+      }
+    ]
+  },
+  {
+    "name": "Policies",
+    "view": false,
+    "columns": [
+      {
+        "name": "CoverTypeId",
+        "type": "int"
+      },
+      {
+        "name": "EndsOn",
+        "type": "date"
+      },
+      {
+        "name": "Excess",
+        "type": "decimal(18,2)"
+      },
+      {
+        "name": "Id",
+        "type": "int"
+      },
+      {
+        "name": "Number",
+        "type": "nvarchar(16)"
+      },
+      {
+        "name": "PolicyholderId",
+        "type": "int"
+      },
+      {
+        "name": "StartsOn",
+        "type": "date"
+      },
+      {
+        "name": "Status",
+        "type": "int"
+      },
+      {
+        "name": "SumInsured",
+        "type": "decimal(18,2)"
+      }
+    ]
+  },
+  {
+    "name": "Policyholders",
+    "view": false,
+    "columns": [
+      {
+        "name": "Address_Line1",
+        "type": "nvarchar(120)"
+      },
+      {
+        "name": "Address_Postcode",
+        "type": "nvarchar(12)"
+      },
+      {
+        "name": "Address_Town",
+        "type": "nvarchar(60)"
+      },
+      {
+        "name": "BankAccount",
+        "type": "nvarchar(34)"
+      },
+      {
+        "name": "DateOfBirth",
+        "type": "date"
+      },
+      {
+        "name": "Email",
+        "type": "nvarchar(120)"
+      },
+      {
+        "name": "Id",
+        "type": "int"
+      },
+      {
+        "name": "Login",
+        "type": "nvarchar(40)"
+      },
+      {
+        "name": "Name",
+        "type": "nvarchar(80)"
+      },
+      {
+        "name": "NationalId",
+        "type": "nvarchar(16)"
+      },
+      {
+        "name": "Phone",
+        "type": "nvarchar(24)"
+      }
+    ]
+  },
+  {
+    "name": "RegionWorkload",
+    "view": true,
+    "columns": [
+      {
+        "name": "Open",
+        "type": "int"
+      },
+      {
+        "name": "Region",
+        "type": "nvarchar(max)"
+      },
+      {
+        "name": "Reserve",
+        "type": "decimal(18,2)"
+      },
+      {
+        "name": "Unassigned",
+        "type": "int"
+      }
+    ]
+  },
+  {
+    "name": "Regions",
+    "view": false,
+    "columns": [
+      {
+        "name": "Code",
+        "type": "nvarchar(8)"
+      },
+      {
+        "name": "Id",
+        "type": "int"
+      },
+      {
+        "name": "Name",
+        "type": "nvarchar(60)"
+      }
+    ]
+  },
+  {
+    "name": "RepairJobs",
+    "view": false,
+    "columns": [
+      {
+        "name": "BookedFor",
+        "type": "date"
+      },
+      {
+        "name": "ClaimId",
+        "type": "int"
+      },
+      {
+        "name": "Id",
+        "type": "int"
+      },
+      {
+        "name": "Quote",
+        "type": "decimal(18,2)"
+      },
+      {
+        "name": "Scope",
+        "type": "nvarchar(200)"
+      },
+      {
+        "name": "Status",
+        "type": "int"
+      },
+      {
+        "name": "SupplierId",
+        "type": "int"
+      }
+    ]
+  },
+  {
+    "name": "SigningKeys",
+    "view": false,
+    "columns": [
+      {
+        "name": "Id",
+        "type": "int"
+      },
+      {
+        "name": "Name",
+        "type": "nvarchar(200)"
+      },
+      {
+        "name": "Xml",
+        "type": "nvarchar(max)"
+      }
+    ]
+  },
+  {
+    "name": "Staff",
+    "view": false,
+    "columns": [
+      {
+        "name": "Active",
+        "type": "bit"
+      },
+      {
+        "name": "AuthorityLimit",
+        "type": "decimal(18,2)"
+      },
+      {
+        "name": "Email",
+        "type": "nvarchar(120)"
+      },
+      {
+        "name": "Id",
+        "type": "int"
+      },
+      {
+        "name": "Login",
+        "type": "nvarchar(40)"
+      },
+      {
+        "name": "Name",
+        "type": "nvarchar(80)"
+      },
+      {
+        "name": "RegionId",
+        "type": "int"
+      },
+      {
+        "name": "Role",
+        "type": "int"
+      }
+    ]
+  },
+  {
+    "name": "Suppliers",
+    "view": false,
+    "columns": [
+      {
+        "name": "Id",
+        "type": "int"
+      },
+      {
+        "name": "Login",
+        "type": "nvarchar(40)"
+      },
+      {
+        "name": "Name",
+        "type": "nvarchar(80)"
+      },
+      {
+        "name": "Preferred",
+        "type": "bit"
+      },
+      {
+        "name": "RegionId",
+        "type": "int"
+      },
+      {
+        "name": "Trade",
+        "type": "nvarchar(40)"
+      }
+    ]
+  }
+]

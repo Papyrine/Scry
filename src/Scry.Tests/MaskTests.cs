@@ -180,6 +180,114 @@ public class MaskTests
         }
     }
 
+    // An aggregate over a value a rule about the caller alone hides is a statement the database still
+    // runs: it folds the nulls the value reads as, as it would fold a column's.
+    [Test]
+    public async Task AnAggregateOverAValueHiddenFromTheCallerFoldsNothing()
+    {
+        await using var context = TestContext.CreateSeeded();
+
+        var total = await Engagements(context).SumAsync(_ => _.Rate);
+        var grades = await Engagements(context).SumAsync(_ => _.Grade);
+        var mean = await Engagements(context).AverageAsync(_ => _.Rate);
+        var least = await Engagements(context).MinAsync(_ => _.Rate);
+        var most = await Engagements(context).MaxAsync(_ => _.Grade);
+        var last = await Engagements(context).MaxAsync(_ => _.BankAccount);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(total ?? 0).IsEqualTo(0);
+            await Assert.That(grades ?? 0).IsEqualTo(0);
+            await Assert.That(mean).IsNull();
+            await Assert.That(least).IsNull();
+            await Assert.That(most).IsNull();
+            await Assert.That(last).IsNull();
+        }
+    }
+
+    // What makes that so: hidden by a rule about the caller alone, the value is still an expression of
+    // its own type in the statement, and never a bare NULL, which SQL Server will not fold or pass to
+    // a function. For a caller the same rule shows it to, it is the column and nothing around it.
+    [Test]
+    public async Task AValueHiddenFromTheCallerKeepsItsTypeInTheStatement()
+    {
+        await using var context = TestContext.CreateSeeded();
+        var request = Translator()
+            .Source<EngagementModel>("Engagement", members)
+            .GroupBy(_ => _.Agency)
+            .Select(_ => new {_.Key, Total = _.Sum(_ => _.Rate), Most = _.Max(_ => _.Grade)})
+            .ToScryRequest();
+
+        var hidden = SharedProcessor.Instance.ToQueryString(request, context, EmptyServiceProvider.Instance);
+        var shown = openGrades.ToQueryString(request, context, EmptyServiceProvider.Instance);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(hidden).Contains("THEN [e].[Rate]");
+            await Assert.That(hidden).Contains("THEN [e].[Grade]");
+            await Assert.That(hidden).DoesNotContain("(NULL)");
+            await Assert.That(shown).Contains("MAX([e].[Grade])");
+        }
+    }
+
+    // The same inside a group, and over a set a row holds.
+    [Test]
+    public async Task AGroupedAggregateOverAValueHiddenFromTheCallerFoldsNothing()
+    {
+        await using var context = TestContext.CreateSeeded();
+
+        var groups = await Engagements(context)
+            .GroupBy(_ => _.Agency)
+            .Select(_ => new {_.Key, Total = _.Sum(_ => _.Rate), Most = _.Max(_ => _.Grade), Count = _.Count()})
+            .ToListAsync();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(groups.Sum(_ => _.Count)).IsEqualTo(3);
+            await Assert.That(groups.Select(_ => _.Total ?? 0)).All(_ => _ == 0);
+            await Assert.That(groups.Select(_ => _.Most)).All(_ => _ is null);
+        }
+    }
+
+    // Every function a client can call, run over each value a rule about the caller alone hides. The
+    // function matrix translates and never runs, since a client's constant can fault the provider; here
+    // every value read is the null, so what is left to fault is the statement itself. SQL Server
+    // refuses a null with no type as the operand of an aggregate and as the argument of many functions.
+    [Test]
+    public async Task EveryFunctionOverAValueHiddenFromTheCallerRuns()
+    {
+        await using var context = TestContext.CreateSeeded();
+        Node[] constants = [new ConstNode("1", ClrTypeTag.Int32), new ConstNode("a", ClrTypeTag.String)];
+        List<IReadOnlyList<Node>> shapes = [[], .. constants.SelectMany(IEnumerable<IReadOnlyList<Node>> (_) => [[_], [_, _]])];
+        var faults = new List<string>();
+        foreach (var member in new[] {"Rate", "Grade", "BankAccount"})
+        {
+            foreach (var function in Enum.GetValues<KnownFunction>())
+            {
+                foreach (var arguments in shapes)
+                {
+                    var call = new CallNode(function, new MemberNode([member]), arguments);
+                    var request = QueryRequest.Create("Engagement", [new SelectOp(new([new("x", new NodeValue(call))]))]);
+                    try
+                    {
+                        SharedProcessor.Instance.Execute(request, context, EmptyServiceProvider.Instance);
+                    }
+                    catch (ScryValidationException)
+                    {
+                        // A shape the function was not written for, refused before the database is asked.
+                    }
+                    catch (Exception exception)
+                    {
+                        var cause = exception.GetBaseException();
+                        faults.Add($"{function}({member}, {arguments.Count} arguments): {cause.GetType().Name}: {cause.Message}");
+                    }
+                }
+            }
+        }
+
+        await Assert.That(faults).IsEmpty().Because(string.Join('\n', faults));
+    }
+
     // A navigation is hidden with everything read through it: flat, in a nested object, and in a filter.
     [Test]
     public async Task ANavigationIsHiddenWithEverythingReadThroughIt()

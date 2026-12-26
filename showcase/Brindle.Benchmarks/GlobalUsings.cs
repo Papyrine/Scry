@@ -1,0 +1,11 @@
+global using System.Net;
+global using BenchmarkDotNet.Attributes;
+global using Brindle.Api;
+global using Brindle.Client;
+global using Brindle.Database;
+global using Microsoft.AspNetCore.Builder;
+global using Microsoft.AspNetCore.TestHost;
+global using Microsoft.Extensions.Logging;
+global using Scry;
+global using Scry.Generated;
+global using Scry.Linq;

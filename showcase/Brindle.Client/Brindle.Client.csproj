@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    What every .NET front end shares: the query types Scry generates from the model, and the calls
+    that are not Scry's (signing in). The staff app, the ops tool and the tests all reference this, so
+    there is one generated copy of the contract and one list of the queries Brindle makes.
+
+    The model is pointed at by path and never referenced: this assembly holds no entity, no EF Core,
+    and nothing the server did not choose to expose.
+  -->
+  <!-- begin-snippet: brindleModelPath -->
+  <PropertyGroup>
+    <ScryModelDll>$(MSBuildThisFileDirectory)..\Brindle.Model\bin\$(Configuration)\net11.0\Brindle.Model.dll</ScryModelDll>
+  </PropertyGroup>
+  <!-- end-snippet -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Scry.Client\Scry.Client.csproj" />
+  </ItemGroup>
+
+  <!--
+    Generator wiring. The Scry.Client NuGet package does this itself (its buildTransitive targets);
+    referencing the project, as this repository does, means writing it out.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Scry.SourceGenerator\Scry.SourceGenerator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <!-- Build ordering only: the model must exist before the generator reads it. -->
+    <ProjectReference Include="..\Brindle.Model\Brindle.Model.csproj" ReferenceOutputAssembly="false" />
+    <CompilerVisibleProperty Include="ScryModelDll" />
+    <CompilerVisibleProperty Include="ScryModelStamp" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(ScryModelDll)' != ''">
+    <ScryModelDll>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(ScryModelDll)'))</ScryModelDll>
+  </PropertyGroup>
+
+  <!-- The generator re-runs when the model's contents change, which it cannot see for itself. -->
+  <Target Name="ComputeScryStamp"
+          AfterTargets="ResolveProjectReferences"
+          BeforeTargets="GenerateMSBuildEditorConfigFile;CoreCompile"
+          Condition="Exists('$(ScryModelDll)')">
+    <GetFileHash Files="$(ScryModelDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="ScryModelStamp" />
+    </GetFileHash>
+  </Target>
+</Project>

@@ -108,6 +108,45 @@ public class AsyncExecutionTests
         await Assert.That(auditor.Entries.Single().Outcome).IsEqualTo(ScryQueryOutcome.Canceled);
     }
 
+    // SQL Server answers a command canceled part way with an error of its own ("Operation cancelled
+    // by user", a SqlException) and no cancellation. Once the caller has left, whatever is thrown is
+    // the caller having left: a live query's page closed mid-run is not a query that failed.
+    [Test]
+    public async Task AQueryWhoseCallerLeftIsRecordedAsCanceledWhateverTheDatabaseThrows()
+    {
+        using var left = new CancelSource();
+        using var seeded = TestContext.CreateSeeded();
+        await using var data = new TestContext(
+            new DbContextOptionsBuilder<TestContext>()
+                .UseSqlServer(seeded.Database.GetConnectionString())
+                .AddInterceptors(new LeavingMidCommand(left))
+                .Options);
+        var auditor = new Auditor();
+        await using var services = new ServiceCollection().AddSingleton<IScryAuditor>(auditor).BuildServiceProvider();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            async () => await SharedProcessor.Instance.TryExecuteBufferedAsync(
+                QueryRequest.Create("Order", [new CountOp()]),
+                data,
+                services,
+                new HeaderDictionary(),
+                new HeaderDictionary(),
+                new ArrayBufferWriter<byte>(),
+                cancel: left.Token));
+
+        await Assert.That(auditor.Entries.Single().Outcome).IsEqualTo(ScryQueryOutcome.Canceled);
+    }
+
+    sealed class LeavingMidCommand(CancelSource left) :
+        DbCommandInterceptor
+    {
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, Cancel cancellationToken = default)
+        {
+            left.Cancel();
+            throw new InvalidOperationException("Operation cancelled by user.");
+        }
+    }
+
     sealed class Auditor :
         IScryAuditor
     {

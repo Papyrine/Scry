@@ -1,0 +1,2 @@
+﻿Number,Summary,Loss,Status,Customer,Adjuster,Region,Lodged,Due,Claimed
+BR-2026-000041,Roof tiles lifted in overnight gale,Storm,Assessing,Harriet Lowe,Priya Nair,North,2026-05-26T04:12:00Z,2026-06-16T04:12:00Z,4800.00

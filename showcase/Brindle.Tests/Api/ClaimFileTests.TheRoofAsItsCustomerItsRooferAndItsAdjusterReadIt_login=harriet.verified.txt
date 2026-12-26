@@ -1,0 +1,95 @@
+﻿{
+  Claim: {
+    Id: 41,
+    Number: BR-2026-000041,
+    Summary: Roof tiles lifted in overnight gale,
+    LossDate: Date_1,
+    Status: Assessing,
+    LodgedAt: DateTimeOffset_1,
+    DueAt: DateTimeOffset_2,
+    ClaimedAmount: 4800.00,
+    Region: North,
+    Adjuster: Priya Nair,
+    Archived: false
+  },
+  Actions: {
+    CanAssign: false,
+    WhyNotAssign: Claims are given out by a supervisor.,
+    CanNote: false,
+    WhyNotNote: Notes on a file are written by Brindle's staff.,
+    CanReserve: false,
+    WhyNotReserve: Reserves are set by the claims desk.,
+    CanPropose: false,
+    WhyNotPropose: Payments are proposed by the claims desk.,
+    CanWithdraw: true,
+    CanReopen: false,
+    WhyNotReopen: A closed claim is reopened by a supervisor.,
+    CanScreen: false,
+    WhyNotScreen: Screening is run by the fraud team.
+  },
+  Policy: {
+    Number: POL-0000001,
+    Cover: Home buildings,
+    SumInsured: 330000.00,
+    Excess: 350.00
+  },
+  Customer: {
+    Name: Harriet Lowe,
+    Email: harriet@mail.example,
+    Phone: 01632 960318,
+    Street: 84 Kiln Lane,
+    Town: Brackley Moor,
+    Postcode: BR11 6WW,
+    DateOfBirth: Date_2,
+    BankAccount: GB00BRDL32259023553982,
+    NationalId: QQ844352A
+  },
+  Documents: [
+    {
+      Id: 61,
+      FileName: damage-1.png,
+      ContentType: image/png,
+      Size: 3988,
+      UploadedAt: DateTimeOffset_3,
+      Thumbnail: 1143 bytes,
+      File: {
+        Source: ClaimDocument,
+        Member: Content
+      }
+    },
+    {
+      Id: 62,
+      FileName: damage-2.png,
+      ContentType: image/png,
+      Size: 3591,
+      UploadedAt: DateTimeOffset_3,
+      Thumbnail: 1098 bytes,
+      File: {
+        Source: ClaimDocument,
+        Member: Content
+      }
+    },
+    {
+      Id: 63,
+      FileName: repair-quote-3.pdf,
+      Kind: Quote,
+      ContentType: application/pdf,
+      Size: 786,
+      UploadedAt: DateTimeOffset_4,
+      File: {
+        Source: ClaimDocument,
+        Member: Content
+      }
+    }
+  ],
+  Jobs: [
+    {
+      Id: 14,
+      Firm: Reyes Roofing,
+      Trade: Roofing,
+      Scope: Strip and re-tile rear roof slope,
+      Status: Accepted,
+      Quote: 3950.00
+    }
+  ]
+}

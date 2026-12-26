@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!--
+    The record of what was sent, read back: the disclosure explorer, for the privacy officer. A host
+    of its own, so that who may reach the record is decided apart from who may reach the claims, and
+    so that it can be deployed where the nodes are not.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\Brindle.Server\Brindle.Server.csproj" />
+    <ProjectReference Include="..\..\src\Scry.Server.Disclosure.Explorer\Scry.Server.Disclosure.Explorer.csproj" />
+  </ItemGroup>
+</Project>

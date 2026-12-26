@@ -1,0 +1,3 @@
+{
+  "priya: Reference data: cover types": "Reads CoverType.DefaultExcess and CoverType.Retired, both marked obsolete in v2 and taken out in v3. Requests stamped v1 had stopped arriving (brindle.clients.requests, release v1) before v3 was cut."
+}

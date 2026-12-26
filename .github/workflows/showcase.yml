@@ -1,0 +1,193 @@
+name: Showcase
+
+# Brindle Claims, the showcase application under showcase/. A workflow of its own so that the
+# library's build keeps its duration, and so that a red showcase reads as what it is.
+#
+# It runs when the showcase changes and when the library under it does: Brindle is built against
+# src/ by project reference, so a library change that breaks an application shows here.
+on:
+  push:
+    branches: [main]
+    paths:
+      - showcase/**
+      - src/**
+      - clients/typescript/**
+      - global.json
+      - Directory.Build.props
+      - .github/workflows/showcase.yml
+  pull_request:
+    paths:
+      - showcase/**
+      - src/**
+      - clients/typescript/**
+      - global.json
+      - Directory.Build.props
+      - .github/workflows/showcase.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: showcase-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  DOTNET_NOLOGO: true
+
+jobs:
+  test:
+    # Windows because the database is SQL Server LocalDB, and because the screenshot baselines were
+    # rasterized there: png comparison is rasterizer-sensitive even with SSIM tolerance.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # The audit host serves Scry's disclosure explorer, and building that page relinks the
+      # WebAssembly runtime, which needs the build tools. The library's own workflow installs them
+      # for the same reason.
+      - name: Install wasm-tools workload
+        run: dotnet workload install wasm-tools
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-showcase-${{ runner.os }}-${{ hashFiles('global.json', 'showcase/Directory.Packages.props', 'src/Directory.Packages.props', '**/Directory.Build.props', 'showcase/**/*.csproj', 'src/**/*.csproj') }}
+          restore-keys: nuget-showcase-${{ runner.os }}-
+
+      # Fails here, naming the reason, rather than sixty tests later as a connection timeout.
+      - name: Check LocalDB
+        shell: pwsh
+        run: |
+          $info = sqllocaldb info
+          if ($LASTEXITCODE -ne 0) {
+            throw "SQL Server LocalDB is not on this image. Both of Brindle's test projects need it (EfLocalDb)."
+          }
+          $info
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6
+        with:
+          path: ~\AppData\Local\ms-playwright
+          key: playwright-showcase-${{ hashFiles('showcase/Directory.Packages.props') }}
+
+      # The customer portal is TypeScript. The integration tests' build runs its build (npm ci, then
+      # Vite), so Node has to be here before the build is.
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: |
+            clients/typescript/package-lock.json
+            showcase/brindle-portal/package-lock.json
+
+      # One build for both scenarios. The integration tests start the hosts this wrote, from the
+      # folders it wrote them to, so they are never built a second way.
+      #
+      # GeneratePackageOnBuild=false because the library's projects pack on a Release build, and
+      # nothing here publishes a package.
+      - name: Build
+        id: build
+        run: dotnet build showcase/Brindle.slnx -c Release -p:GeneratePackageOnBuild=false
+
+      # The portal's own checks: its model generated from the description the build just wrote, the
+      # compiler over every page, and its tests, which hold each request it sends to a snapshot. The
+      # portal uses the TypeScript client as source, by path, and the compiler follows it there, so
+      # the client's own packages are installed first.
+      - name: Install the TypeScript client
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: clients/typescript
+        run: npm ci
+
+      - name: Check the portal
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: showcase/brindle-portal
+        run: npm run check
+
+      # Scenario 1: one process. The API on a test server, pages in bUnit, a database cloned from a
+      # template the migrations and the seed build. See showcase/docs/scenario-tests.md.
+      - name: Tests
+        run: dotnet test --project showcase/Brindle.Tests -c Release --no-build --report-trx
+
+      # Scenario 2: the real processes. A gateway and two API nodes on one database, and a browser.
+      # See showcase/docs/scenario-integration-tests.md.
+      #
+      # Runs even when scenario 1 failed, so that one failure does not hide the other's results, and
+      # only over a build that succeeded. The cap is the one the library's browser suite uses, for
+      # its reason: what a running browser test costs is a booted WebAssembly runtime, and a
+      # four-core agent given more of them than that times out instead of failing.
+      - name: Integration tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: dotnet test --project showcase/Brindle.IntegrationTests -c Release --no-build --report-trx --maximum-parallel-tests 4
+
+      # What a first visit to the staff app downloads, held to a limit: the gateway published as a
+      # deployment publishes it, and each file counted in the compressed form a browser is sent.
+      # A count and not a timing, so it means the same here as anywhere. After the suites, which
+      # start hosts from the build this would otherwise be writing beside.
+      - name: Download size
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: ./showcase/download-size.ps1
+
+      # Every benchmark run once, at the smallest seed, with nothing timed. A hosted runner's
+      # timings say nothing, so none is taken: this holds that each benchmark still runs.
+      - name: Check the benchmarks
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: dotnet run -c Release --project showcase/Brindle.Benchmarks -p:GeneratePackageOnBuild=false -- --check
+
+      # Scenario 4, as far as it goes with no subscription: what the AppHost describes for Azure,
+      # written out as Bicep and held to the copy in the repository, so that a change to the
+      # deployment is a difference somebody was shown. Then each file compiled, which is the
+      # check that it is Bicep Azure would take. Nothing is signed in to and nothing is created.
+      # See showcase/docs/scenario-azure.md.
+      - name: Publish the deployment
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          ./showcase/deploy/publish.ps1
+          git add --intent-to-add showcase/deploy/bicep
+          git diff --exit-code -- showcase/deploy/bicep
+          if ($LASTEXITCODE -ne 0) {
+            throw "showcase/deploy/bicep is not what the AppHost now publishes. Run showcase/deploy/publish.ps1 and commit the result."
+          }
+
+      - name: Compile the deployment
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          foreach ($file in Get-ChildItem showcase/deploy/bicep -Recurse -Filter *.bicep) {
+            az bicep build --file $file.FullName --stdout | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+              throw "$($file.Name) does not compile"
+            }
+          }
+
+      - name: Upload test results
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: showcase-test-results
+          path: '**/*.trx'
+          if-no-files-found: ignore
+
+      # What a snapshot or screenshot failure produced, so that a baseline can be compared with the
+      # run that rejected it without reproducing it locally first.
+      - name: Upload received on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: showcase-received
+          path: 'showcase/**/*.received.*'
+          if-no-files-found: ignore
+          retention-days: 14

@@ -1,0 +1,72 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Data -->
+    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1" />
+    <PackageVersion Include="EfLocalDb" Version="28.1.1" />
+    <!-- Pinned only to lift Microsoft.Data.SqlClient's vulnerable transitives, as src does. -->
+    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+
+    <!-- Hosts -->
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
+    <PackageVersion Include="Yarp.ReverseProxy" Version="2.3.0" />
+    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
+
+    <!-- Running it all locally -->
+    <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.2" />
+
+    <!-- Running it in Azure: what the same description is published as. -->
+    <PackageVersion Include="Aspire.Hosting.Azure.AppContainers" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.Azure.Sql" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.Azure.ServiceBus" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.Azure.OperationalInsights" Version="17.0.2" />
+    <!-- Pinned only to lift Aspire's transitive, whose 18.1.0 carries an advisory. Nothing here uses it. -->
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
+
+    <!-- Messaging -->
+    <PackageVersion Include="WolverineFx" Version="7.4.3" />
+    <PackageVersion Include="WolverineFx.SqlServer" Version="7.4.3" />
+    <PackageVersion Include="WolverineFx.AzureServiceBus" Version="7.4.3" />
+    <!-- Signing in to Azure SQL as a managed identity, which the SQL client keeps in a package of its own. -->
+    <PackageVersion Include="Microsoft.Data.SqlClient.Extensions.Azure" Version="8.0.0" />
+    <PackageVersion Include="WolverineFx.EntityFrameworkCore" Version="7.4.3" />
+    <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="7.4.3" />
+
+    <!-- The staff app -->
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.1" />
+    <PackageVersion Include="IconifyBundle" Version="1.5.0" />
+    <PackageVersion Include="IconifyBundle.Lucide" Version="1.5.0" />
+
+    <!-- Tests -->
+    <PackageVersion Include="TUnit" Version="1.95.10" />
+    <PackageVersion Include="Verify.TUnit" Version="33.9.4" />
+    <PackageVersion Include="bunit" Version="2.15.2" />
+    <PackageVersion Include="Verify.Bunit" Version="14.1.0" />
+    <PackageVersion Include="Verify.AngleSharp" Version="5.1.2" />
+    <PackageVersion Include="Verify.Playwright" Version="3.4.1" />
+    <PackageVersion Include="Verify.Http" Version="9.0.0" />
+    <!-- The version bunit 2.15 is built against. An older one fails to compile beside it. -->
+    <PackageVersion Include="AngleSharp" Version="1.10.1" />
+    <PackageVersion Include="Microsoft.Playwright" Version="1.66.1" />
+    <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.1" />
+    <!-- An agent's side of MCP, for the tests that connect as one. The version src serves with. -->
+    <PackageVersion Include="ModelContextProtocol.Core" Version="2.5.0" />
+    <PackageVersion Include="ProjectFiles" Version="1.8.2" />
+    <PackageVersion Include="DiffEngine" Version="21.2.4" />
+
+    <!-- Benchmarks: the preview is the first line that knows .NET 11. -->
+    <PackageVersion Include="BenchmarkDotNet" Version="0.16.0-preview.2" />
+  </ItemGroup>
+</Project>

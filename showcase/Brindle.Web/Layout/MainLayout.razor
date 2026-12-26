@@ -1,0 +1,90 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject SessionState Session
+@inject LensState Lens
+@inject ScryClient Client
+@inject LiveDesk Live
+
+@if (!Session.Loaded)
+{
+    <div class="splash" role="status">
+        <BrandMark />
+        <span>Opening the claims desk…</span>
+    </div>
+}
+else if (Session.Current is null)
+{
+    <SignIn />
+}
+else
+{
+    <div class="shell @(Lens.On ? "lens-on" : null)">
+        <NavRail />
+        <div class="shell-main">
+            <TopBar />
+            <StaleBanner />
+            @if (Client.ReadOnly is { } frozen)
+            {
+                @* The server's one reason for refusing every write, read with what this caller may do. *@
+                <p class="freeze-banner" role="status" data-testid="freeze-banner">
+                    @Lucide.Snowflake.ToMarkup(16, 16)
+                    @frozen
+                </p>
+            }
+            <main class="content">
+                @Body
+            </main>
+        </div>
+        <LensInspector />
+
+        @* Work the server accepted and has not finished, sent from this window or any other this
+           person has open: it follows the mailbox the server keeps for them. *@
+        <ScryPendingWork Mailbox="true" />
+    </div>
+}
+
+@code {
+
+    protected override async Task OnInitializedAsync()
+    {
+        Lens.Changed += StateHasChanged;
+        Client.CapabilitiesChanged += Redraw;
+        await Lens.Load();
+        await Session.Load();
+        if (Session.Current is null)
+        {
+            return;
+        }
+
+        // The freeze, held open for as long as the app is: whoever starts or ends it, every window
+        // hears, and asks again what its caller may do. The banner and every button follow from that.
+        await Live.Load();
+        freeze = Live.Watch(Live.Query.FreezeNow(), Frozen);
+    }
+
+    // begin-snippet: brindleLiveBanner
+    async Task Frozen(FreezeNotice? notice)
+    {
+        // Told what this window already shows, which is every answer but a change: nothing to ask.
+        if (notice is null == Client.ReadOnly is null)
+        {
+            return;
+        }
+
+        await Client.RefreshCapabilitiesAsync();
+    }
+    // end-snippet
+
+    void Redraw() =>
+        _ = InvokeAsync(StateHasChanged);
+
+    IDisposable? freeze;
+
+    public void Dispose()
+    {
+        freeze?.Dispose();
+        Lens.Changed -= StateHasChanged;
+        Client.CapabilitiesChanged -= Redraw;
+    }
+
+}

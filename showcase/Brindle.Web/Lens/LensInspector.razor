@@ -1,0 +1,275 @@
+@implements IDisposable
+@inject LensState Lens
+@inject LensLog Log
+@inject LensClient Server
+
+@* The Lens's panel: one part of the page looked into, or everything the app has asked. Rendered
+   only while the Lens is on and something was asked for, so a page with the Lens off carries none
+   of it. *@
+@if (Lens.PanelOpen)
+{
+    <aside class="lens-panel" data-testid="lens-panel" aria-label="Lens">
+        <header class="lens-panel-head">
+            <span class="lens-region-name">
+                @Lucide.ScanEye.ToMarkup(14, 14)
+                @(Lens.Inspecting?.Part ?? "Everything asked")
+            </span>
+            <button type="button" class="lens-close" data-testid="lens-close" title="Close" @onclick="Lens.ClosePanel">
+                @Lucide.X.ToMarkup(16, 16)
+            </button>
+        </header>
+
+        @if (Lens.Inspecting is { } inspected)
+        {
+            <section class="lens-section">
+                <h3>At work here</h3>
+                <dl class="lens-features">
+                    @foreach (var feature in inspected.Features)
+                    {
+                        <dt>@feature.Name</dt>
+                        <dd>@feature.Summary</dd>
+                    }
+                </dl>
+            </section>
+
+            <section class="lens-section" data-testid="lens-asked">
+                <h3>What it asked</h3>
+                @if (Log.Latest(inspected.Part) is { } exchange)
+                {
+                    var mine = exchange.Queries.Where(_ => _.Part == inspected.Part).ToList();
+                    <p class="lens-travel" data-testid="lens-travel">
+                        @Travel(exchange, mine.Count)
+                    </p>
+                    <p class="lens-facts">
+                        <code>@exchange.Method @exchange.Path</code>
+                        @Facts(exchange)
+                        <span class="lens-took">@Varies(exchange)</span>
+                    </p>
+                    @foreach (var asked in mine)
+                    {
+                        <article class="lens-query" data-testid="lens-query">
+                            @if (ScryQueryRenderer.TryRender(asked.Request, out var linq))
+                            {
+                                <pre class="lens-code" data-testid="lens-linq">@linq</pre>
+                            }
+                            else
+                            {
+                                <p class="lens-note" data-testid="lens-no-linq">No LINQ is shown for this one. It ends in an aggregate or a page, which the renderer does not spell, or it compares a sensitive value, which is the secret. The request below is what was sent.</p>
+                            }
+                            <details>
+                                <summary>On the wire</summary>
+                                <pre class="lens-code" data-testid="lens-wire">@Wire(asked.Request)</pre>
+                            </details>
+                            @if (explained.TryGetValue(asked.Request, out var answer))
+                            {
+                                @if (answer.Sql is { } sql)
+                                {
+                                    <p class="lens-note">What the database was sent for @Who. Every condition the query did not write is a row policy or a mask.</p>
+                                    <pre class="lens-code lens-sql" data-testid="lens-sql">@sql</pre>
+                                }
+                                else
+                                {
+                                    <p class="lens-note" data-testid="lens-refused">@answer.Refused</p>
+                                }
+                            }
+                            else
+                            {
+                                <button type="button"
+                                        class="lens-explain"
+                                        data-testid="lens-explain"
+                                        disabled="@(explaining == asked.Request)"
+                                        @onclick="() => Explain(asked.Request)">
+                                    What the server ran
+                                </button>
+                            }
+                        </article>
+                    }
+                }
+                else
+                {
+                    <p class="lens-note" data-testid="lens-nothing">Nothing has been asked for this part since the app opened.</p>
+                }
+            </section>
+        }
+        else
+        {
+            <section class="lens-section">
+                <p class="lens-note">Every request to the query endpoint since the app opened, newest first, and the parts of a page each was for.</p>
+                <ol class="lens-timeline-list" data-testid="lens-exchanges">
+                    @foreach (var exchange in Log.Exchanges.Reverse())
+                    {
+                        <li class="lens-exchange" @key="exchange.Id">
+                            <div class="lens-exchange-head">
+                                <code>@exchange.Method @exchange.Path</code>
+                                <span class="lens-status @(exchange.Status is >= 400 or null ? "is-bad" : null)">@(exchange.Status?.ToString(CultureInfo.InvariantCulture) ?? "failed")</span>
+                            </div>
+                            <div class="lens-facts">
+                                @Carried(exchange)
+                                @Facts(exchange)
+                                <span class="lens-took">@Varies(exchange)</span>
+                            </div>
+                            @if (exchange.Parts.Count > 0)
+                            {
+                                <div class="lens-chips">
+                                    @foreach (var part in exchange.Parts)
+                                    {
+                                        <span class="lens-chip lens-chip-part">@part</span>
+                                    }
+                                </div>
+                            }
+                        </li>
+                    }
+                </ol>
+            </section>
+        }
+    </aside>
+}
+
+@code {
+
+    [Inject]
+    public required SessionState Session { get; set; }
+
+    // What the server said each query would run, kept while the panel stays on one part.
+    readonly Dictionary<QueryRequest, Explained> explained = new(ReferenceEqualityComparer.Instance);
+    QueryRequest? explaining;
+    string? part;
+
+    string Who => Session.Current?.Name ?? "this caller";
+
+    protected override void OnInitialized()
+    {
+        Lens.Changed += Redraw;
+        Log.Changed += Redraw;
+    }
+
+    public void Dispose()
+    {
+        Lens.Changed -= Redraw;
+        Log.Changed -= Redraw;
+    }
+
+    void Redraw()
+    {
+        // Another part, or the same part asked again: what was explained belongs to neither.
+        if (part != Lens.Inspecting?.Part)
+        {
+            part = Lens.Inspecting?.Part;
+            explained.Clear();
+        }
+
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    async Task Explain(QueryRequest request)
+    {
+        explaining = request;
+        try
+        {
+            explained[request] = await Server.Explain(request);
+        }
+        catch (HttpRequestException)
+        {
+            explained[request] = new(null, "The server could not be reached.");
+        }
+        finally
+        {
+            explaining = null;
+        }
+    }
+
+    static string Travel(Exchange exchange, int mine)
+    {
+        if (exchange.File)
+        {
+            return "A file, fetched on its own.";
+        }
+
+        if (!exchange.Batch)
+        {
+            return exchange.Method == "GET"
+                ? "One query, sent as an address: the browser may keep the answer and ask only whether it changed."
+                : "One query, sent as a body.";
+        }
+
+        var all = exchange.Queries.Count;
+        return mine == all
+            ? $"One request carried {Count(all, "query", "queries")}, all for this part."
+            : $"One request carried {Count(all, "query", "queries")}. {Count(mine, "was", "were")} for this part.";
+    }
+
+    static string Carried(Exchange exchange)
+    {
+        if (exchange.File)
+        {
+            return "a file";
+        }
+
+        if (exchange.Command is { } command)
+        {
+            return $"the command {command}";
+        }
+
+        if (exchange.Mailbox)
+        {
+            return "an outcome acknowledged";
+        }
+
+        if (exchange.Followed)
+        {
+            return "a pending command, asked after";
+        }
+
+        return exchange.Capabilities
+            ? "what this caller may do"
+            : Count(exchange.Queries.Count, "query", "queries");
+    }
+
+    static string Facts(Exchange exchange)
+    {
+        var facts = new List<string>();
+        if (exchange.Status is { } status)
+        {
+            facts.Add(
+                status == 304
+                    ? "304, nothing changed"
+                    : status.ToString(CultureInfo.InvariantCulture));
+        }
+
+        if (exchange.Error is { } error)
+        {
+            facts.Add(error);
+        }
+
+        if (exchange.Bytes is { } bytes)
+        {
+            facts.Add(Format.Size(bytes));
+        }
+
+        if (exchange.Encoding is { } encoding)
+        {
+            facts.Add($"compressed ({encoding})");
+        }
+
+        return string.Concat(facts.Select(_ => $" · {_}"));
+    }
+
+    // What differs from one asking to the next: which node answered, and how long it took.
+    static string Varies(Exchange exchange)
+    {
+        var took = $" · {Math.Max(1, (int)exchange.Took.TotalMilliseconds).ToString(CultureInfo.InvariantCulture)} ms";
+        return exchange.Node is { } node
+            ? $" · answered by {node}{took}"
+            : took;
+    }
+
+    static string Count(int count, string one, string many) =>
+        $"{count.ToString(CultureInfo.InvariantCulture)} {(count == 1 ? one : many)}";
+
+    // The request as its bytes say it, set out to be read.
+    static string Wire(QueryRequest request) =>
+        System.Text.Json.Nodes.JsonNode
+            .Parse(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(request, ScryJson.Options))!
+            .ToJsonString(new() { WriteIndented = true });
+
+}

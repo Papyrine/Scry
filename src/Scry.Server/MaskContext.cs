@@ -43,8 +43,15 @@ static class Masking
     // The null a hidden value reads as. A condition that reads nothing of the row — a rule about the
     // caller alone — EF evaluates while it compiles the query, keeping only the branch it chose; a bare
     // null left there makes whatever the query computes from the value evaluable too, and EF evaluates
-    // that as well, faulting on the null. So that null is read off the row: the value where the value
-    // is null, which is null wherever it is taken.
+    // that as well, faulting on the null. So that null is read off the row.
+    //
+    // And read so that the statement keeps it as an expression of the value's type. A null the
+    // provider can settle while it writes the statement — the value where the value is null, say,
+    // which it knows of a column that cannot be — is written as a bare NULL, and SQL Server refuses
+    // one with no type as the operand of an aggregate and as the argument of a function: SUM(NULL).
+    // So it is the value where the value is null, which is null wherever it is taken, with that test
+    // compared with a bound value: one only the database can settle. Compared, and not joined with
+    // `&&`, which EF evaluates as far as an operand it can evaluate decides it.
     static Expression Hidden(Expression value, Expression shown)
     {
         var none = Expression.Constant(null, value.Type);
@@ -53,7 +60,10 @@ static class Masking
             return none;
         }
 
-        return Expression.Condition(Expression.Equal(value, none), value, none);
+        return Expression.Condition(
+            Expression.Equal(Expression.Equal(value, none), Parameterization.Parameterize(true, typeof(bool))),
+            value,
+            none);
     }
 
     // Whether an expression reads anything EF cannot evaluate while compiling: a lambda parameter — the
