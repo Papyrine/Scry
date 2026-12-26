@@ -514,7 +514,37 @@ public class WorkboardBenchmarks
 
 ### Figures
 
-Not measured yet. A figure belongs to the machine it was taken on, with nothing else running, and none has been taken that way. The classes run (`--check` is how that is known) and the database seeds; what is missing is the run itself, and this section is where its table goes, with the machine, the runtime and the date beside it.
+Taken on 26 December 2026 with nothing else running, on Windows 11 with an AMD Ryzen 9 5900X (12 cores), .NET 11.0.1 (x64, RyuJIT) and BenchmarkDotNet 0.16.0-preview.2, over the two hundred thousand claims. The database is LocalDB on the same machine. Each figure is the mean of fifteen iterations after five warm-up ones, and the whole run takes about seven minutes.
+
+| What is asked | Mean | Allocated |
+|---|--:|--:|
+| The board: its first page and the count of the whole board, as one request | 60.98 ms | 166 KB |
+| The board: the page after a cursor, 1 page down | 6.36 ms | 178 KB |
+| The board: the page after a cursor, 40 pages down | 6.52 ms | 178 KB |
+| The board: the page after a cursor, 400 pages down | 7.19 ms | 178 KB |
+| The board: the same page by skipping, 1 page down | 45.96 ms | 185 KB |
+| The board: the same page by skipping, 40 pages down | 46.48 ms | 185 KB |
+| The board: the same page by skipping, 400 pages down | 53.05 ms | 185 KB |
+| A claim's file as one request | 3.37 ms | 763 KB |
+| A claim's file as a request for each part | 5.40 ms | 1,226 KB |
+| The dashboard, as a supervisor (every region) | 554.8 ms | 549 KB |
+| The dashboard, as an adjuster (one region) | 312.9 ms | 565 KB |
+| A hundred open claims, answered in full | 108.5 ms | 340 KB |
+| The same hundred, told nothing changed | 0.35 ms | 188 KB |
+| A hundred fraud scores, to someone shown them | 45.75 ms | 147 KB |
+| A hundred fraud scores, to someone they are masked from | 45.56 ms | 146 KB |
+| A note added to a claim | 0.61 ms | 77 KB |
+
+What they say:
+
+- **A cursor does not care how far down it is.** Four hundred pages down costs under a millisecond more than one page down, and the page is a ninth of what its top costs, because the top also counts the whole board for the scrollbar.
+- **Skipping is slow from its first page.** One page down it already costs seven times the cursor's page, so the cost is not the rows skipped. It has not been looked into.
+- **One request for a claim's file is three fifths of the time of five,** in a process with no network. Over a real connection each request saved is also a round trip saved.
+- **A `304` is three hundred times cheaper than the answer it stands for,** and the server's whole cost for it is reading the database's change marker.
+- **A mask costs nothing that can be measured.** It is a `CASE` in a statement that was going to run anyway.
+- **The dashboard is the slow page.** Ten queries over every claim the caller may read, with nothing between a visit and the database. It is the first thing to look at.
+
+These are one machine's figures and a developer's machine at that. Read them for their size and for how they compare with one another.
 
 
 ## Under load

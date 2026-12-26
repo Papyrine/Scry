@@ -15,8 +15,8 @@ namespace Benchmarks;
 /// the envelope serialized a second time. <c>Endpoint</c> is the HTTP endpoint, which writes rows
 /// straight from the projected values. The two produce byte-identical output (pinned by
 /// <c>FastWriterGoldenTests</c>). <c>Drifted</c> is the endpoint answering a client whose schema
-/// stamp disagrees: the one case the row writer declines, so it is the <c>Legacy</c> path reached
-/// over HTTP, and it measures what a rejected fast path costs.
+/// stamp disagrees, which the row writer answers too, with the enum alias table written into the
+/// envelope after the stamp: it measures what the table adds.
 /// </summary>
 /// <remarks>
 /// Only the endpoint arms pay HTTP framing and a loopback round trip, so their absolute numbers carry
@@ -44,7 +44,7 @@ public class ResponseBenchmarks
         request = Requests.Wide();
         requestJson = ScryJson.Serialize(request);
         // The same query from a client generated against a different model surface. Nothing about the
-        // query changes — only that the server answers it the general way and attaches its alias table.
+        // query changes, only that the server attaches its alias table to the answer.
         driftedJson = ScryJson.Serialize(request with {Stamp = "not-this-server's-stamp"});
 
         db = BenchContext.Create();
@@ -65,14 +65,14 @@ public class ResponseBenchmarks
         processor.Execute(request, db);
         await Post(requestJson);
 
-        // The drifted arm only measures what it claims to if the server actually declined the fast
-        // path, and the alias table on the envelope is the visible sign that it did. A silent miss
-        // would leave this arm quietly measuring the fast path against itself.
+        // The drifted arm only measures what it claims to if the server took the client for a drifted
+        // one, and the alias table on the envelope is the visible sign that it did. A silent miss
+        // would leave this arm measuring the arm before it a second time.
         var probe = await Post(driftedJson);
         if (!probe.Contains("enumAliases"))
         {
             throw new(
-                "The drifted request was answered by the fast writer, so the arm is measuring the wrong path. The general path needs both a mismatched stamp and a non-empty alias table — check that Grade still carries [PreviousNames].");
+                "The drifted request was answered with no alias table, so the arm is measuring an ordinary answer. The table needs both a mismatched stamp and a renamed enum value: check that Grade still carries [PreviousNames].");
         }
     }
 
@@ -96,7 +96,7 @@ public class ResponseBenchmarks
     public Task<string> Endpoint() =>
         Post(requestJson);
 
-    [Benchmark(Description = "the fast path declined: drifted client (over HTTP)")]
+    [Benchmark(Description = "written with the alias table: drifted client (over HTTP)")]
     public Task<string> Drifted() =>
         Post(driftedJson);
 
