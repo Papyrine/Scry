@@ -663,7 +663,7 @@ The portal is the one part of Brindle that needs Node (23.6 or later).
 
 | To | Run |
 | --- | --- |
-| Build it once, for the gateway to serve | `npm ci` and `npm run build` in `showcase/brindle-portal`, after `dotnet build showcase/Brindle.slnx` has written the description |
+| Build it once, for the gateway to serve | `npm ci` and `npm run build` in `showcase/brindle-portal`, after `dotnet build showcase/Showcase_Brindle.slnx` has written the description |
 | Work on it | `npm run dev` there, with [the whole app running](scenario-run-locally.md). Vite serves the portal and passes `/api` to the gateway on 5400 |
 | Check it | `npm run check`: the model generated, the compiler over every page, and the tests |
 

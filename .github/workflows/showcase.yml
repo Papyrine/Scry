@@ -99,7 +99,7 @@ jobs:
       # nothing here publishes a package.
       - name: Build
         id: build
-        run: dotnet build showcase/Brindle.slnx -c Release -p:GeneratePackageOnBuild=false
+        run: dotnet build showcase/Showcase_Brindle.slnx -c Release -p:GeneratePackageOnBuild=false
 
       # The portal's own checks: its model generated from the description the build just wrote, the
       # compiler over every page, and its tests, which hold each request it sends to a snapshot. The

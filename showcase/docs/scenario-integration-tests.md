@@ -248,7 +248,7 @@ Images are compared by how they look and not byte for byte, and text is drawn in
 
 | What is seen | Why | What to do |
 | --- | --- | --- |
-| `Brindle.Api has not been built for Debug` | The hosts are started from their build output, and there is none for this configuration | `dotnet build showcase/Brindle.slnx -p:GeneratePackageOnBuild=false` |
+| `Brindle.Api has not been built for Debug` | The hosts are started from their build output, and there is none for this configuration | `dotnet build showcase/Showcase_Brindle.slnx -p:GeneratePackageOnBuild=false` |
 | Every browser test times out, after a change to the staff app's assemblies | Stale integrity hashes in the static web assets, which the library's own browser suite is also prone to | Delete `showcase/*/bin` and `showcase/*/obj`, and build again |
 | A host "exited before it was ready" | Its own output says why, and is in the failure's message | Read the last lines of that message |
 | Ports or processes left behind after a run that was killed | The run could not stop what it started | End the `dotnet` processes whose command line names a `Brindle.*.dll` |

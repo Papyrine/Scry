@@ -69,7 +69,7 @@ jobs:
       # customer portal is generated from and then builds the portal, which the gateway's image
       # carries.
       - name: Build
-        run: dotnet build showcase/Brindle.slnx -c Release -p:GeneratePackageOnBuild=false
+        run: dotnet build showcase/Showcase_Brindle.slnx -c Release -p:GeneratePackageOnBuild=false
 
       # As an app registration that trusts this repository's token for this environment. See
       # the page for the three commands that make one.

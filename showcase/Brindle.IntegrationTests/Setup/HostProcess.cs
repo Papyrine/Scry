@@ -232,7 +232,7 @@ static class Builds
             return dll;
         }
 
-        throw new FileNotFoundException($"{project} has not been built for {configuration}. Build showcase/Brindle.slnx first.", dll);
+        throw new FileNotFoundException($"{project} has not been built for {configuration}. Build showcase/Showcase_Brindle.slnx first.", dll);
     }
 
     /// <summary>
