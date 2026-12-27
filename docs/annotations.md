@@ -556,7 +556,7 @@ public string? BankAccount { get; set; }
 
 Marks a member that only some callers may read, on only some rows, as an `IMaskPolicy<T>` decides. Where the policy does not show it, the member reads as null (a navigation as no row, a collection as no elements) wherever a query reads it, so a filter or an aggregate over it says nothing a returned value would not. [`[QueryIgnore]`](#queryignore) hides a member from everyone; `[Masked]` hides its values from every caller its policy does not show them to.
 
-A non-nullable value type, such as `decimal`, is generated as its nullable form (`decimal?`), so it can hold the null that a hidden value reads as. Marking one therefore **changes the [schema stamp](schema-versioning.md)**. A bare `[Masked]` names no policy, and the host attaches one in code. The host can attach a policy only to a member the model marks. A key, an attachment and a complex member cannot be masked. See [Masked members](masking.md).
+A non-nullable value type, such as `decimal`, is generated as its nullable form (`decimal?`), so it can hold the null that a hidden value reads as. Marking one therefore **changes the [schema stamp](schema-versioning.md)**. A `string` or a `byte[]` is generated as `string?` or `byte[]?`, which leaves the stamp as it was. A bare `[Masked]` names no policy, and the host attaches one in code. The host can attach a policy only to a member the model marks. A key, an attachment and a complex member cannot be masked. See [Masked members](masking.md).
 
 
 ## `[BinaryTransfer]`

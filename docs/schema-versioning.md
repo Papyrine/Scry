@@ -32,6 +32,7 @@ These do not change it:
 - [`[BinaryTransfer]`](wire-format.md#binary-transfer), which changes how a value is sent, not its type.
 - An attachment's content type, and the order members and enum values are declared in.
 - Whether a reference type is annotated nullable (`string` or `string?`), on a member or on a command's or result's property. The server enforces a command's annotation all the same ([Commands](commands.md#declaring-a-command)).
+- [`[Masked]`](masking.md) on a `string`, a `byte[]`, a navigation or a collection. The generator declares a masked `string` as `string?`, but a client generated before it was marked can already hold the null.
 - Policies of every kind, which the server decides afresh on each request.
 - The URL budget: the longest encoded query the server wants a client to send as a URL (`ScryOptions.QueryUrlLimit`, 4,096 characters by default). It describes the network in front of the server rather than the model, and the server advertises it on every response rather than enforcing it ([Caching](caching.md)).
 - `MaxPageSize` and the other [limits](server.md#limits), for the reason given under [Tightening a limit](#tightening-a-limit).

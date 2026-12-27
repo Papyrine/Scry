@@ -467,7 +467,9 @@ public class MaskTests
         await Verify(await Disclosures.Shape(store));
     }
 
-    // Described as the nullable it reads as, which is what a client is generated with.
+    // Described as the nullable it reads as, which is what a client is generated with. A string is
+    // described as it was before it was masked: the generator annotates it, and the description, which
+    // the stamp is made from, does not say.
     [Test]
     public async Task AMaskedValueIsDescribedAsItsNullable()
     {

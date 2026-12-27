@@ -326,8 +326,8 @@ public async Task AHiddenValueCannotBeFoundByFilteringOnIt()
     var firm = await app.As("tomas");
     var finance = await app.As("felix");
 
-    var guessed = await firm.Query.Policyholder.CountAsync(_ => _.BankAccount.StartsWith("GB"));
-    var read = await finance.Query.Policyholder.CountAsync(_ => _.BankAccount.StartsWith("GB"));
+    var guessed = await firm.Query.Policyholder.CountAsync(_ => _.BankAccount!.StartsWith("GB"));
+    var read = await finance.Query.Policyholder.CountAsync(_ => _.BankAccount!.StartsWith("GB"));
 
     await Assert.That(await firm.Query.Policyholder.CountAsync()).IsEqualTo(1);
     await Assert.That(guessed).IsEqualTo(0);

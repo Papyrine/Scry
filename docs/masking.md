@@ -24,11 +24,13 @@ Any member a query reads can be masked: a value, a string or `byte[]`, a navigat
 | Member | Where it is hidden it reads as |
 | --- | --- |
 | A value type that is never null (`decimal`, `int`, `Guid`, an enum) | null, so it is generated as its nullable: `decimal?` |
-| A string or a `byte[]` | null |
+| A string or a `byte[]` | null, so it is generated as nullable, `string?` or `byte[]?`, even where the model declares it non-nullable |
 | A navigation | no row: every member read through it is null, and a nested object built from it has null members |
 | A collection | no elements: a count of it is zero, `Any` is false, a sum is zero, and a projected list is empty |
 
-The marking is on the model rather than in the host because it changes what a client is generated with: a value type has to be generated as its nullable to hold the null. So marking one changes the [schema stamp](schema-versioning.md). Marking a string, a navigation or a collection does not, since each can already be null or empty.
+The marking is on the model rather than in the host because it changes what a client is generated with. The C# compiler then warns where a client reads a masked member as though it were always there, such as `row.BankAccount.Length`.
+
+A value type has to be generated as another type to hold the null, so marking one changes the [schema stamp](schema-versioning.md). Marking a string, a `byte[]`, a navigation or a collection does not, since each can already be null or empty. A client deployed before a string was marked still reads its nulls, and is not reported as stale. It gets the `string?`, and the compiler's warnings, when it is next built against the new model. The server's [introspection](introspection.md) does not say that a string or a `byte[]` is masked, so the [TypeScript client](typescript.md) does not type one as nullable.
 
 
 ## Writing a mask policy

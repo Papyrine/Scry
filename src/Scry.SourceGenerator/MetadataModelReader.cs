@@ -1130,9 +1130,12 @@ static class MetadataModelReader
                 continue;
             }
 
+            // An attachment is emitted as its handle, which no mask hides: the server refuses the two
+            // together.
             var info = classified ?? new("", "", NeedsNullDefault: false);
-            if (HasAttribute(reader, attributes, maskedAttribute) ||
-                HasAttribute(reader, attributes, maskedWithPolicyAttribute))
+            if (!attachment &&
+                (HasAttribute(reader, attributes, maskedAttribute) ||
+                 HasAttribute(reader, attributes, maskedWithPolicyAttribute)))
             {
                 info = Masked(info);
             }
@@ -1153,18 +1156,28 @@ static class MetadataModelReader
         return properties.ToImmutable();
     }
 
-    // A [Masked] member reads as null wherever its policy hides it, so a value type that is never null
-    // is generated as its nullable, to hold that null. A reference, a navigation and a collection can
-    // already say there is nothing, and are generated as they are. Mirrors Schema.DescribeShape.
+    // A [Masked] member reads as null wherever its policy hides it, so it is generated as its nullable,
+    // however the model declares it. A navigation always is, and a collection reads as empty instead.
+    //
+    // For a value type the nullable is another type, needed to hold the null, so it is the display and
+    // is in the stamp. Mirrors Schema.DescribeShape. A string or byte[] holds a null already, and only
+    // the annotation on the generated member is missing. That is kept out of the display, so marking
+    // one leaves the server's description and the stamp of every deployed client as they were.
     static PropertyInfo Masked(PropertyInfo info)
     {
         if (info.IsNavigation ||
             info.IsCollection ||
-            info.NeedsNullDefault ||
-            info.TypeDisplay.Length == 0 ||
             info.TypeDisplay[^1] == '?')
         {
             return info;
+        }
+
+        if (info.NeedsNullDefault)
+        {
+            return info with
+            {
+                NullableReference = true
+            };
         }
 
         return info with

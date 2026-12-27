@@ -662,6 +662,69 @@
         }
     }
 
+    // Every kind of member a mask can hide, each generated with room for what it reads as there: null,
+    // however the model declares it, and for a collection no elements.
+    [Test]
+    public Task Masked()
+    {
+        const string model = """
+            #nullable enable
+            using System.Collections.Generic;
+            using Scry;
+
+            namespace Sample.Model;
+
+            [Queryable]
+            public class Employee
+            {
+                public int Id { get; set; }
+                public string Name { get; set; } = "";
+                [Masked] public int Grade { get; set; }
+                [Masked] public string BankAccount { get; set; } = "";
+                [Masked] public string? Nickname { get; set; }
+                [Masked] public byte[] Photo { get; set; } = [];
+                [Masked] public Employee Manager { get; set; } = null!;
+                [Masked] [QueryableCollection] public List<Employee> Reports { get; set; } = [];
+                [Masked] [QueryableCollection] public List<string> Allowances { get; set; } = [];
+            }
+            """;
+
+        return Verify(RunGenerator(model));
+    }
+
+    // The null a masked string reads as is one it could already hold, so only the annotation the client
+    // is generated with changes. In the stamp, it would report every deployed client as stale for a
+    // surface that did not move. A value type's nullable is another type, and does move it.
+    [Test]
+    public async Task MaskingAReferenceDoesNotMoveTheStamp()
+    {
+        static string Model(string grade, string others) => $$"""
+            #nullable enable
+            using System.Collections.Generic;
+            using Scry;
+
+            namespace Sample.Model;
+
+            [Queryable]
+            public class Employee
+            {
+                public int Id { get; set; }
+                {{grade}} public int Grade { get; set; }
+                {{others}} public string BankAccount { get; set; } = "";
+                {{others}} public byte[] Photo { get; set; } = [];
+                {{others}} public Employee Manager { get; set; } = null!;
+                {{others}} [QueryableCollection] public List<Employee> Reports { get; set; } = [];
+            }
+            """;
+
+        var bare = await Stamp(Model("", ""));
+        using (Assert.Multiple())
+        {
+            await Assert.That(await Stamp(Model("", "[Masked]"))).IsEqualTo(bare);
+            await Assert.That(await Stamp(Model("[Masked]", ""))).IsNotEqualTo(bare);
+        }
+    }
+
     static async Task<string> Stamp(string modelSource) =>
         (await GeneratedSources(modelSource))
             .SelectMany(_ => _.Split('\n'))
