@@ -14,8 +14,6 @@
     <!-- The transport is the host's choice and MessagePipe's to provide. Redis here, because it is
          the one of MessagePipe's that lets every node both publish and subscribe. -->
     <PackageReference Include="MessagePipe.Redis" />
-    <!-- Referenced only to lift what MessagePipe.Redis brings in past the version with advisories. -->
-    <PackageReference Include="MessagePack" />
     <ProjectReference Include="..\..\src\Scry.Server\Scry.Server.csproj" />
     <ProjectReference Include="..\..\src\Scry.Server.MessagePipe\Scry.Server.MessagePipe.csproj" />
     <ProjectReference Include="..\Sample.Model\Sample.Model.csproj" />
