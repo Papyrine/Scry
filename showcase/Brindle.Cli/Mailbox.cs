@@ -33,7 +33,7 @@ static class Mailbox
         {
             if (told.Count == 0)
             {
-                await output.WriteLineAsync("Nothing is running, and nothing has finished unseen.");
+                await output.WriteLineAsync("Nothing is running, and nothing has finished unseen.", cancel);
             }
 
             return Tool.Done;
@@ -70,14 +70,14 @@ static class Mailbox
             }
 
             told[item.Id] = status;
-            await output.WriteLineAsync(Line(item, status));
+            await output.WriteLineAsync(Line(item, status), cancel);
             if (status != ScryCommandStatus.Pending)
             {
                 finished.Add(item.Id);
             }
         }
 
-        await output.FlushAsync();
+        await output.FlushAsync(cancel);
         if (acknowledge &&
             finished.Count > 0)
         {

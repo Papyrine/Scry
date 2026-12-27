@@ -15,6 +15,38 @@ Three of Brindle's [commands](commands.md) are slow. Sending a payment waits on 
 1. Whichever API node reads the report finishes the command: the mailbox is told, the payment's row is announced as changed, and the audit gets its second entry.
 1. Every window finance has open is told by its mailbox stream, and the page that sent it reads the claim again.
 
+The same payment, with a second window whose stream the other node holds, and that node the first to read the report:
+
+```mermaid
+sequenceDiagram
+    participant Page as The page finance<br/>pressed Issue on
+    participant One as The node the<br/>gateway picked
+    participant Messages as Messages database<br/>the queues, the mailbox
+    participant Worker as The worker
+    participant Two as The other node
+    participant Other as Another window<br/>finance has open
+
+    Page->>One: IssuePayment
+    Note over One: checks the freeze,<br/>the caller and the payment
+    alt refused
+        One-->>Page: the refusal, and nothing is queued
+    else accepted
+        One->>Messages: kept in the mailbox,<br/>then put on the work queue
+        Messages->>Worker: IssuePayment
+        Note over Worker: sends the payment to the bank,<br/>which takes a few seconds
+        One-->>Page: Pending, after one second
+        Note over Worker: saves the payment as issued
+        Worker->>Messages: a report, on<br/>the done queue
+        Messages->>Two: the report
+        Two->>Messages: finishes the command in the mailbox
+        Note over Two: announces the payment's row,<br/>writes the audit's second entry
+        Two-->>Other: Completed
+        One->>Messages: asks the mailbox what changed
+        One-->>Page: Completed
+        Page->>One: reads the claim again
+    end
+```
+
 <img src="../Brindle.IntegrationTests/Browser/CommandJourneyTests.APaymentIsApprovedAtOneDeskAndSentToTheBankFromAnother.verified.png" border="1" alt="A claim as finance, a moment after pressing Issue: a notice says twelve hundred pounds is on its way to the bank, and a panel at the foot of the page lists the payment as pending work">
 
 

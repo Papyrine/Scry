@@ -119,7 +119,7 @@ public Task Stop()
     return running.WaitForExitAsync();
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Setup/HostProcess.cs#L108-L122' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleStopHost' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Setup/HostProcess.cs#L109-L123' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleStopHost' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 

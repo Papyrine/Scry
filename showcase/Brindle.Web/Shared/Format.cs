@@ -63,7 +63,7 @@ public static class Format
 
     /// <summary>What the board calls each of its stages. The archive is a place, the rest are states.</summary>
     public static string Stage(Stage stage) =>
-        stage == Brindle.Client.Stage.Archived ? "Archive" : stage.ToString();
+        stage == Client.Stage.Archived ? "Archive" : stage.ToString();
 
     /// <summary>One of the model's enums as words: ThirdParty reads "Third party".</summary>
     public static string Words<T>(T value)

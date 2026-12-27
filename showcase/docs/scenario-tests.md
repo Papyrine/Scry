@@ -176,7 +176,7 @@ public async Task AClientFilterCanOnlyNarrowWhatThePolicyAllows()
     await Assert.That(south).IsEqualTo(0);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Api/RowPolicyTests.cs#L92-L108' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleNarrowingTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Api/RowPolicyTests.cs#L93-L109' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleNarrowingTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 **What a hostile client is refused.** Scry assumes the client is hostile, so `HostileClientTests` is one. Each test asks for something its caller must not have, by the most direct route, and passes only when the server says no. Where the generated types make the request impossible to write, the test writes the wire request by hand:
@@ -204,7 +204,7 @@ public async Task AMemberTheModelHidesCannotBeAskedFor()
     await Verify(await response.Content.ReadAsStringAsync());
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Api/HostileClientTests.cs#L232-L252' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleHostileRequest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Api/HostileClientTests.cs#L234-L254' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleHostileRequest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 **A policy on its own.** `ClaimPolicyTests` runs the claim policy over rows held in memory, with no server and no database. A policy is an expression over the row, so it can be asked directly which rows it lets through, once for each role.

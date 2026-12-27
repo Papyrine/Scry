@@ -206,7 +206,7 @@ public async Task ACustomerReachesNoApproverThroughAPaymentTheyMayRead()
     await Assert.That(same.Any(_ => _.Approver is not null)).IsTrue();
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Api/HostileClientTests.cs#L61-L92' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLeastReadableStep' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Api/HostileClientTests.cs#L63-L94' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLeastReadableStep' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The claim page asks for that name whoever opens it, and shows the column to staff alone. What a page leaves out is a matter of layout. What the caller is sent was decided on the server.
@@ -334,7 +334,7 @@ public async Task AHiddenValueCannotBeFoundByFilteringOnIt()
     await Assert.That(read).IsGreaterThan(0);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Api/MaskTests.cs#L56-L74' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMaskedFilter' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Api/MaskTests.cs#L58-L76' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMaskedFilter' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The same holds for an ordering and for a sum, and `MaskTests` asks for each. The sum found a fault in Scry itself: a `Sum` over a member hidden from the caller on every row was answered 500 by SQL Server, which will not add up a `NULL` that has no type. It is fixed in the library, with tests there for every aggregate and every function over a hidden value.
@@ -433,7 +433,7 @@ public async Task AFailureTellsTheClientNothingAndTheLogWhatItWas()
     await Assert.That(logged[0].Text).Contains("Divide by zero");
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Api/FailureTests.cs#L11-L37' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleFailureTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Api/FailureTests.cs#L12-L38' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleFailureTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 

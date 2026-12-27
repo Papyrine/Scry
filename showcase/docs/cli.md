@@ -142,7 +142,7 @@ public static async Task<int> Run(string[] args, ToolEnvironment environment, Ca
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Cli/Tool.cs#L67-L129' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliRun' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Cli/Tool.cs#L71-L133' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliRun' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It ends with 0 when it did what was asked, 1 when the server refused or the thing asked for is not there, and 2 when the command line made no sense and nothing was sent.
@@ -161,7 +161,7 @@ The board's own query and filter, ended in a stream in place of a page.
 ```cs
 static async Task<int> Write(ToolSession session, BoardFilter filter, TextWriter writer, Cancel cancel)
 {
-    await writer.WriteLineAsync("Number,Summary,Loss,Status,Customer,Adjuster,Region,Lodged,Due,Claimed");
+    await writer.WriteLineAsync("Number,Summary,Loss,Status,Customer,Adjuster,Region,Lodged,Due,Claimed", cancel);
     var count = 0;
 
     // The same named query the workboard pages through, ended in a stream in place of a page.
@@ -179,14 +179,15 @@ static async Task<int> Write(ToolSession session, BoardFilter filter, TextWriter
                 row.Region,
                 Csv.Moment(row.LodgedAt),
                 Csv.Moment(row.DueAt),
-                row.ClaimedAmount?.ToString(CultureInfo.InvariantCulture)));
+                row.ClaimedAmount?.ToString(CultureInfo.InvariantCulture)),
+            cancel);
         count++;
     }
 
     return count;
 }
 ```
-<sup><a href='/showcase/Brindle.Cli/Export.cs#L48-L75' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliExport' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Cli/Export.cs#L51-L79' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliExport' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The server writes rows as the database yields them and the tool writes each as it arrives, so neither holds a board of any length in memory. Ctrl+C stops the reading, which closes the response, which stops the server's query. A file is written beside its name and moved over it at the end, so a run that was stopped or refused leaves no file that looks whole.
@@ -241,7 +242,7 @@ public static string Cell(string? value)
         : $"\"{value.Replace("\"", "\"\"")}\"";
 }
 ```
-<sup><a href='/showcase/Brindle.Cli/Export.cs#L87-L106' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliCsv' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Cli/Export.cs#L91-L110' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliCsv' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -531,12 +532,12 @@ if (outcome.Status == ScryCommandStatus.Pending)
 {
     if (arguments.Has("no-wait"))
     {
-        await output.WriteLineAsync($"Accepted: {number}, {claim.Summary}");
-        await output.WriteLineAsync("The worker has it. 'brindle mailbox' says how it ended.");
+        await output.WriteLineAsync($"Accepted: {number}, {claim.Summary}", cancel);
+        await output.WriteLineAsync("The worker has it. 'brindle mailbox' says how it ended.", cancel);
         return Tool.Done;
     }
 
-    await environment.Error.WriteLineAsync("Accepted, and with the worker.");
+    await environment.Error.WriteLineAsync("Accepted, and with the worker.", cancel);
 
     // The same outcome, whenever it comes. It never faults: a failure is a status.
     outcome = await outcome.Completion.WaitAsync(cancel);

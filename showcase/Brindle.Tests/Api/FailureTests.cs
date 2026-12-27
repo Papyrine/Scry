@@ -6,6 +6,7 @@ using Scry.Linq;
 /// </summary>
 public class FailureTests
 {
+    // ReSharper disable once NotAccessedPositionalProperty.Local
     sealed record Ratio(decimal? Value);
 
     // begin-snippet: brindleFailureTest

@@ -64,6 +64,10 @@ public static class Tool
           --key <agent key>         Ask with an agent's key in place of a sign-in. Or BRINDLE_KEY.
         """;
 
+    // What the tool says of itself it says whether or not it was stopped, so none of it takes the token.
+    // "Stopped." is written once the token is cancelled, and so is the notice of an older build after a
+    // watch, which Ctrl+C is the ordinary end of.
+    // ReSharper disable MethodSupportsCancellation
     // begin-snippet: brindleCliRun
     public static async Task<int> Run(string[] args, ToolEnvironment environment, Cancel cancel = default)
     {
@@ -127,4 +131,5 @@ public static class Tool
         }
     }
     // end-snippet
+    // ReSharper restore MethodSupportsCancellation
 }

@@ -6,9 +6,11 @@ using Scry.Linq;
 /// </summary>
 public class MaskTests
 {
+    // ReSharper disable NotAccessedPositionalProperty.Local
     sealed record Numbered(string Number);
 
     sealed record Scored(string Number, int? FraudScore);
+    // ReSharper restore NotAccessedPositionalProperty.Local
 
     sealed record Account(string Name, string? BankAccount);
 

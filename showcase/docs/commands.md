@@ -177,13 +177,36 @@ A command goes through these in a fixed order, and stops at the first that refus
 1. **Is the form right?** The validators, every one, into one list of errors.
 1. The handler runs.
 
+```mermaid
+flowchart TD
+    freeze{{"Is the desk frozen,<br/>and does that stop it?"}}
+    freeze -- Yes --> frozen["409, with<br/>the freeze's reason"]
+    freeze -- No --> caller{{"May this caller<br/>send it at all?"}}
+    caller -- No --> forbidden["403"]
+    caller -- Yes --> bind{{"Does the payload bind?"}}
+    bind -- No --> unbound["400"]
+    bind -- Yes --> row{{"Is its row there, and<br/>does the row allow it?"}}
+    row -- "Not there" --> gone["404"]
+    row -- "There, and refused" --> refused["409, with<br/>the row's reason"]
+    row -- "Yes, or it has no row" --> values{{"Do these values pass,<br/>for this caller?"}}
+    values -- No --> denied["403"]
+    values -- Yes --> form{{"Is the form right?"}}
+    form -- No --> invalid["400, with<br/>every error found"]
+    form -- Yes --> accepted{{"Accepted. Is it one<br/>the worker does?"}}
+    accepted -- No --> handler["Its handler runs,<br/>in the request"]
+    accepted -- Yes --> queue["Put on the<br/>work queue"]
+```
+
+The worker does three of Brindle's commands, and [Messaging](messaging.md) follows one from there. Scry makes a few checks of its own around these, such as how many commands may be in flight, and [Command policies](/docs/command-policies.md) has them all in order.
+
 Each refusal has a status of its own, and the client turns each into something a page can show:
 
 | Refused by | Status | What the client gets |
 | --- | --- | --- |
 | The freeze | 409 | A failed outcome with the freeze's reason, and its capabilities read again |
 | The caller-wide policy, or the payload policy | 403 | `ScryPermissionException` |
-| Binding, DataAnnotations, a validator | 400 | A failed outcome whose `Errors` name each member, and the line of a list |
+| Binding: not the types the command declares | 400 | `ScryRequestException`, since the mistake is the client's and not the form's |
+| DataAnnotations, a validator | 400 | A failed outcome whose `Errors` name each member, and the line of a list |
 | A row that is absent, hidden or not this caller's | 404 | A failed outcome: the row is gone |
 | A row the caller reads and the policy refuses | 409 | A failed outcome with the row's reason |
 

@@ -578,6 +578,7 @@ public class SignalRTests
             Final
         }
 
+        // ReSharper disable once NotAccessedPositionalProperty.Local
         public record Doc(int Id, string Name, DocumentKind Kind);
     }
 

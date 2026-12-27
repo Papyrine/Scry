@@ -165,8 +165,8 @@ public static async Task<BoardStart> StartBoard(
     Cancel cancel = default)
 {
     var asking = new Asking(client);
-    var page = asking.For("Claims", query.Board(filter)).ToPageAsync(size);
-    var total = asking.For("Claims", query.Matching(filter)).CountAsync();
+    var page = asking.For("Claims", query.Board(filter)).ToPageAsync(size, cancel);
+    var total = asking.For("Claims", query.Matching(filter)).CountAsync(cancel);
     await asking.SendAsync(cancel);
     return new(await page, await total);
 }
@@ -685,10 +685,10 @@ public static async Task<ClaimFile?> ReadClaimFile(
 
     // Each terminal hands back a task and sends nothing. The batch is the request, and every
     // task completes when it comes back.
-    var claim = asking.For("The claim", Past(query.ClaimById(id))).SingleOrDefaultAsync();
-    var actions = asking.For("Actions", Past(query.ActionsOn(id))).SingleOrDefaultAsync();
-    var policy = asking.For("Customer and policy", Past(query.PolicyOf(id))).SingleOrDefaultAsync();
-    var customer = asking.For("Customer and policy", Past(query.CustomerOf(id))).SingleOrDefaultAsync();
+    var claim = asking.For("The claim", Past(query.ClaimById(id))).SingleOrDefaultAsync(cancel);
+    var actions = asking.For("Actions", Past(query.ActionsOn(id))).SingleOrDefaultAsync(cancel);
+    var policy = asking.For("Customer and policy", Past(query.PolicyOf(id))).SingleOrDefaultAsync(cancel);
+    var customer = asking.For("Customer and policy", Past(query.CustomerOf(id))).SingleOrDefaultAsync(cancel);
     var notes = Asked(ClaimParts.Notes, "Notes", query.NotesOn(id));
     var documents = Asked(ClaimParts.Documents, "Documents", query.DocumentsOn(id));
     var payments = Asked(ClaimParts.Payments, "Payments", query.PaymentsOn(id));
@@ -725,7 +725,7 @@ public static async Task<ClaimFile?> ReadClaimFile(
             return [];
         }
 
-        return await asking.For(name, Past(rows).Take(most)).ToListAsync();
+        return await asking.For(name, Past(rows).Take(most)).ToListAsync(cancel);
     }
 
     // An archived claim's notes, payments and the rest are hidden by the same filter as the
@@ -1524,17 +1524,17 @@ public static async Task<Dashboard> ReadDashboard(
     var asking = new Asking(client);
 
     // Four numbers. Each is a query that ends in an aggregate, so each comes back as one value.
-    var open = asking.For("Headline", query.Open()).CountAsync();
-    var overdue = asking.For("Headline", query.Open().Where(_ => _.DueAt < now)).CountAsync();
-    var unassigned = asking.For("Headline", query.Open().Where(_ => _.AdjusterId == null)).CountAsync();
-    var reserve = asking.For("Headline", query.Open()).SumAsync(_ => _.Reserve);
+    var open = asking.For("Headline", query.Open()).CountAsync(cancel);
+    var overdue = asking.For("Headline", query.Open().Where(_ => _.DueAt < now)).CountAsync(cancel);
+    var unassigned = asking.For("Headline", query.Open().Where(_ => _.AdjusterId == null)).CountAsync(cancel);
+    var reserve = asking.For("Headline", query.Open()).SumAsync(_ => _.Reserve, cancel);
 
-    var regions = asking.For("Regions", query.Workload()).ToListAsync();
-    var losses = asking.For("Kinds of loss", query.OpenByLoss(now)).ToListAsync();
-    var payments = asking.For("Payments", query.PaymentsByStatus()).ToListAsync();
-    var catastrophes = asking.For("Catastrophes", query.Catastrophes()).ToListAsync();
-    var exposures = asking.For("Catastrophes", query.OpenByRegionAndLoss()).ToListAsync();
-    var latest = asking.For("Latest", query.Latest()).ToListAsync();
+    var regions = asking.For("Regions", query.Workload()).ToListAsync(cancel);
+    var losses = asking.For("Kinds of loss", query.OpenByLoss(now)).ToListAsync(cancel);
+    var payments = asking.For("Payments", query.PaymentsByStatus()).ToListAsync(cancel);
+    var catastrophes = asking.For("Catastrophes", query.Catastrophes()).ToListAsync(cancel);
+    var exposures = asking.For("Catastrophes", query.OpenByRegionAndLoss()).ToListAsync(cancel);
+    var latest = asking.For("Latest", query.Latest()).ToListAsync(cancel);
 
     await asking.SendAsync(cancel);
 

@@ -6,6 +6,7 @@ using Scry.Linq;
 /// </summary>
 public class RowPolicyTests
 {
+    // ReSharper disable once NotAccessedPositionalProperty.Local
     sealed record Seen(string Number, string Region, string Customer);
 
     [Test]

@@ -300,10 +300,10 @@ public static class ClaimFileQueries
 
         // Each terminal hands back a task and sends nothing. The batch is the request, and every
         // task completes when it comes back.
-        var claim = asking.For("The claim", Past(query.ClaimById(id))).SingleOrDefaultAsync();
-        var actions = asking.For("Actions", Past(query.ActionsOn(id))).SingleOrDefaultAsync();
-        var policy = asking.For("Customer and policy", Past(query.PolicyOf(id))).SingleOrDefaultAsync();
-        var customer = asking.For("Customer and policy", Past(query.CustomerOf(id))).SingleOrDefaultAsync();
+        var claim = asking.For("The claim", Past(query.ClaimById(id))).SingleOrDefaultAsync(cancel);
+        var actions = asking.For("Actions", Past(query.ActionsOn(id))).SingleOrDefaultAsync(cancel);
+        var policy = asking.For("Customer and policy", Past(query.PolicyOf(id))).SingleOrDefaultAsync(cancel);
+        var customer = asking.For("Customer and policy", Past(query.CustomerOf(id))).SingleOrDefaultAsync(cancel);
         var notes = Asked(ClaimParts.Notes, "Notes", query.NotesOn(id));
         var documents = Asked(ClaimParts.Documents, "Documents", query.DocumentsOn(id));
         var payments = Asked(ClaimParts.Payments, "Payments", query.PaymentsOn(id));
@@ -340,7 +340,7 @@ public static class ClaimFileQueries
                 return [];
             }
 
-            return await asking.For(name, Past(rows).Take(most)).ToListAsync();
+            return await asking.For(name, Past(rows).Take(most)).ToListAsync(cancel);
         }
 
         // An archived claim's notes, payments and the rest are hidden by the same filter as the

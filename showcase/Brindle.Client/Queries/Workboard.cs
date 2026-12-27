@@ -173,8 +173,8 @@ public static class WorkboardQueries
         Cancel cancel = default)
     {
         var asking = new Asking(client);
-        var page = asking.For("Claims", query.Board(filter)).ToPageAsync(size);
-        var total = asking.For("Claims", query.Matching(filter)).CountAsync();
+        var page = asking.For("Claims", query.Board(filter)).ToPageAsync(size, cancel);
+        var total = asking.For("Claims", query.Matching(filter)).CountAsync(cancel);
         await asking.SendAsync(cancel);
         return new(await page, await total);
     }

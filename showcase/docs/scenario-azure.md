@@ -19,6 +19,34 @@ The same hosts as [the app run locally](scenario-run-locally.md), in Azure Conta
 | Images | A container registry, Basic tier | The one fixed cost |
 | Logs | A Log Analytics workspace | Nothing |
 
+```mermaid
+flowchart LR
+    browser["Browser"]
+    subgraph apps["Container Apps"]
+        gateway["Gateway<br/>the only public address"]
+        api["API<br/>none to two replicas"]
+        audit["Audit host"]
+        worker["Worker<br/>started by<br/>a waiting message"]
+        migrator["Migrator<br/>a job, run at<br/>each deployment"]
+    end
+    bus[["Service Bus<br/>the queues"]]
+    sql[("Azure SQL, serverless<br/>claims, messages, record")]
+
+    browser --> gateway
+    gateway -- "/api" --> api
+    gateway -- "/audit" --> audit
+    api -- "work" --> bus
+    bus -- "done" --> api
+    bus -- "work" --> worker
+    worker -- "done" --> bus
+    api -- "all three" --> sql
+    worker -- "claims, messages" --> sql
+    audit -- "claims, record" --> sql
+    migrator -- "all three" --> sql
+```
+
+The audit host reaches the claims database for the sign-in, whose keys are kept there. The messages database holds the mailbox and Wolverine's own tables but no queues: those are in Service Bus, where Azure can count what waits with no worker running.
+
 There are no passwords and no connection secrets. Each host has a managed identity, the databases take Entra sign-ins only, and Service Bus has its keys turned off. The two secrets there are, are the two keys every node shares: the one a page's cursor is sealed with and the one the record's addresses are made under.
 
 

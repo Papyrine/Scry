@@ -64,6 +64,7 @@ public sealed class HostProcess :
         await process.WaitForExitAsync(patience.Token);
 
         // The exit is seen before the last lines are read. This waits for them.
+        // ReSharper disable once MethodHasAsyncOverloadWithCancellation
         process.WaitForExit();
         return (process.ExitCode, host.Output);
     }

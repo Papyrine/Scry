@@ -6,9 +6,11 @@ using Scry.Linq;
 /// </summary>
 public class HostileClientTests
 {
+    // ReSharper disable NotAccessedPositionalProperty.Local
     sealed record FirmJobs(string Name, int Jobs);
 
     sealed record NoteText(string Text);
+    // ReSharper restore NotAccessedPositionalProperty.Local
 
     sealed record Approval(int Id, string? Approver);
 

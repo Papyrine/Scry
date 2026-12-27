@@ -43,12 +43,12 @@ static class Screen
         {
             if (arguments.Has("no-wait"))
             {
-                await output.WriteLineAsync($"Accepted: {number}, {claim.Summary}");
-                await output.WriteLineAsync("The worker has it. 'brindle mailbox' says how it ended.");
+                await output.WriteLineAsync($"Accepted: {number}, {claim.Summary}", cancel);
+                await output.WriteLineAsync("The worker has it. 'brindle mailbox' says how it ended.", cancel);
                 return Tool.Done;
             }
 
-            await environment.Error.WriteLineAsync("Accepted, and with the worker.");
+            await environment.Error.WriteLineAsync("Accepted, and with the worker.", cancel);
 
             // The same outcome, whenever it comes. It never faults: a failure is a status.
             outcome = await outcome.Completion.WaitAsync(cancel);
@@ -66,11 +66,12 @@ static class Screen
             .Where(_ => _.Id == claim.Id)
             .Select(_ => new {_.FraudScore})
             .FirstOrDefaultAsync(cancel);
-        await output.WriteLineAsync($"Screened: {number}, {claim.Summary}");
+        await output.WriteLineAsync($"Screened: {number}, {claim.Summary}", cancel);
         await output.WriteLineAsync(
             score?.FraudScore is not { } shown
                 ? "The score is not shown to this caller."
-                : $"Fraud score {shown.ToString(CultureInfo.InvariantCulture)} of 100.");
+                : $"Fraud score {shown.ToString(CultureInfo.InvariantCulture)} of 100.",
+            cancel);
         return Tool.Done;
     }
 }

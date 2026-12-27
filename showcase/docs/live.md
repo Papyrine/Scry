@@ -100,6 +100,33 @@ Three things make a held query run again, and Brindle uses the first two:
 | The change probe | The database's own change marker, read once a second while any query is held | Queries on every node, for a write made anywhere: the other node, the worker, a script |
 | The poll floor | A timer, every thirty seconds | Whatever the first two missed |
 
+The first two, for a command handled on node-a and for work the worker does:
+
+```mermaid
+flowchart LR
+    subgraph one["node-a"]
+        save["A command saves"]
+        interceptor["The change interceptor"]
+        probeA["The change probe"]
+        heldA["Queries held on node-a"]
+    end
+    worker["The worker,<br/>or a script"]
+    db[("Claims database<br/>and its change marker")]
+    subgraph two["node-b"]
+        probeB["The change probe"]
+        heldB["Queries held on node-b"]
+    end
+
+    save --> interceptor
+    interceptor -- "at once: those that read<br/>what the save wrote" --> heldA
+    save --> db
+    worker --> db
+    db -. "read once a second" .-> probeA
+    db -. "read once a second" .-> probeB
+    probeA -- "all of them" --> heldA
+    probeB -- "all of them" --> heldB
+```
+
 The interceptor was already there: `AddBrindle` puts Scry's `ScryChangeInterceptor` on the context. It collects the entity types a save touches and reports them when the transaction commits, so a rolled-back command wakes nothing.
 
 The probe is the part that makes two nodes work, and it is one line. `UseDeltaChanges` reads the same marker `UseDeltaFreshness` reads to answer a `304`: the log sequence number of the database's last write. A node that sees it move runs its held queries again. Nothing connects the nodes to each other, and no broker, cache or backplane is deployed for this. The marker says that something was written and not what, so a query woken by it runs whether or not it read what changed; one whose answer is the same sends nothing.

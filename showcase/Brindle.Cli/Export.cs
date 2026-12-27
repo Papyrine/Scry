@@ -16,7 +16,7 @@ static class Export
         if (arguments["out"] is not { } path)
         {
             var written = await Write(session, filter, environment.Output, cancel);
-            await environment.Error.WriteLineAsync(Counted(written));
+            await environment.Error.WriteLineAsync(Counted(written), cancel);
             return Tool.Done;
         }
 
@@ -32,6 +32,9 @@ static class Export
             }
 
             File.Move(partial, path, overwrite: true);
+
+            // The file is whole and in its place, which is said even to somebody who has just pressed Ctrl+C.
+            // ReSharper disable once MethodSupportsCancellation
             await environment.Output.WriteLineAsync($"{Counted(count)} to {path}");
             return Tool.Done;
         }
@@ -48,7 +51,7 @@ static class Export
     // begin-snippet: brindleCliExport
     static async Task<int> Write(ToolSession session, BoardFilter filter, TextWriter writer, Cancel cancel)
     {
-        await writer.WriteLineAsync("Number,Summary,Loss,Status,Customer,Adjuster,Region,Lodged,Due,Claimed");
+        await writer.WriteLineAsync("Number,Summary,Loss,Status,Customer,Adjuster,Region,Lodged,Due,Claimed", cancel);
         var count = 0;
 
         // The same named query the workboard pages through, ended in a stream in place of a page.
@@ -66,7 +69,8 @@ static class Export
                     row.Region,
                     Csv.Moment(row.LodgedAt),
                     Csv.Moment(row.DueAt),
-                    row.ClaimedAmount?.ToString(CultureInfo.InvariantCulture)));
+                    row.ClaimedAmount?.ToString(CultureInfo.InvariantCulture)),
+                cancel);
             count++;
         }
 
