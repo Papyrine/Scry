@@ -18,19 +18,11 @@
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public class SubscriptionHttpTests
 {
-    static SqlInstance<SampleContext> sqlInstance = new(
-        constructInstance: _ => new(_.Options),
-        buildTemplate: _ =>
-        {
-            SampleContext.Initialize(_);
-            return Task.CompletedTask;
-        });
-
     static SqlDatabase<SampleContext> database = null!;
 
     [Before(Class)]
     public static async Task BuildDatabase() =>
-        database = await sqlInstance.Build();
+        database = await SampleData.Instance.Build();
 
     [After(Class)]
     public static async Task DropDatabase() =>

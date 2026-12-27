@@ -15,14 +15,6 @@ using Status = Scry.Generated.Status;
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public class CommandRoundTripTests
 {
-    static SqlInstance<SampleContext> sqlInstance = new(
-        constructInstance: _ => new(_.Options),
-        buildTemplate: _ =>
-        {
-            SampleContext.Initialize(_);
-            return Task.CompletedTask;
-        });
-
     static WebApplication app = null!;
     static SqlDatabase<SampleContext> database = null!;
     static ScryClient client = null!;
@@ -31,7 +23,7 @@ public class CommandRoundTripTests
     [Before(Class)]
     public static async Task StartServer()
     {
-        database = await sqlInstance.Build();
+        database = await SampleData.Instance.Build();
 
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();

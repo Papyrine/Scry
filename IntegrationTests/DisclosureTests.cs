@@ -14,14 +14,6 @@
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public partial class DisclosureTests
 {
-    static SqlInstance<SampleContext> sqlInstance = new(
-        constructInstance: _ => new(_.Options),
-        buildTemplate: _ =>
-        {
-            SampleContext.Initialize(_);
-            return Task.CompletedTask;
-        });
-
     const string names =
         """{"version":1,"root":"Employee","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Name"},"descending":false},{"$type":"select","projection":{"members":["Name"]}}]}""";
 
@@ -40,7 +32,7 @@ public partial class DisclosureTests
     [Before(Class)]
     public static async Task StartServers()
     {
-        shared = await sqlInstance.Build();
+        shared = await SampleData.Instance.Build();
         plain = await Server.Start(shared, audit: false);
         audited = await Server.Start(shared);
     }
@@ -84,7 +76,7 @@ public partial class DisclosureTests
     [Test]
     public async Task ABatchAndAStreamAreTheSameBytesToo()
     {
-        await using var database = await sqlInstance.Build();
+        await using var database = await SampleData.Instance.Build();
         await using var plain = await Server.Start(database, audit: false);
         await using var audited = await Server.Start(database);
         var batch = $$"""{"version":1,"queries":[{{string.Join(',', FastWriterGoldenTests.Corpus().Select(_ => _.Item2))}}]}""";
@@ -114,7 +106,7 @@ public partial class DisclosureTests
     [Test]
     public async Task ARecordedAnswerToAQueryMethodIsKeptByNobody()
     {
-        await using var database = await sqlInstance.Build();
+        await using var database = await SampleData.Instance.Build();
         await using var server = await Server.Start(database);
 
         using var response = await server.Send(names, method: HttpMethod.Query);
@@ -134,7 +126,7 @@ public partial class DisclosureTests
     [Test]
     public async Task EveryTransportRecordsUnderItsOwnCaller()
     {
-        await using var database = await sqlInstance.Build();
+        await using var database = await SampleData.Instance.Build();
         await using var server = await Server.Start(database);
 
         await server.Post(names, user: "http.user");
@@ -196,7 +188,7 @@ public partial class DisclosureTests
     [Test]
     public async Task AnAnswerForNobodyIsNotGiven()
     {
-        await using var database = await sqlInstance.Build();
+        await using var database = await SampleData.Instance.Build();
         await using var server = await Server.Start(database);
 
         using var response = await server.Send(names, user: null);
@@ -280,7 +272,7 @@ public partial class DisclosureTests
     {
         const string passwords =
             """{"version":1,"root":"Employee","pipeline":[{"$type":"where","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":["Department","Name"]},"right":{"$type":"const","value":"Engineering","tag":"String"}}},{"$type":"select","projection":{"members":["Name","Password",{"name":"Department","value":{"$type":"node","node":{"$type":"member","path":["Department","Name"]}}}]}}]}""";
-        await using var database = await sqlInstance.Build();
+        await using var database = await SampleData.Instance.Build();
         await using var server = await Server.Start(database, sql: true);
         var store = server.Service<ScrySqlServerDisclosureStore>();
 

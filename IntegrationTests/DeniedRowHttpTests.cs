@@ -10,14 +10,6 @@
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public class DeniedRowHttpTests
 {
-    static SqlInstance<SampleContext> sqlInstance = new(
-        constructInstance: _ => new(_.Options),
-        buildTemplate: _ =>
-        {
-            SampleContext.Initialize(_);
-            return Task.CompletedTask;
-        });
-
     static WebApplication app = null!;
     static HttpClient http = null!;
     static ScryQuery query = null!;
@@ -26,7 +18,7 @@ public class DeniedRowHttpTests
     [Before(Class)]
     public static async Task StartServer()
     {
-        database = await sqlInstance.Build();
+        database = await SampleData.Instance.Build();
 
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();

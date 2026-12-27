@@ -5,11 +5,13 @@
 /// </summary>
 /// <remarks>
 /// A node that starts or ends the freeze knows at once. Another node knows within the second, which
-/// is the most a command sent to it can be taken or refused wrongly for.
+/// is the most a command sent to it can be taken or refused wrongly for. <c>Brindle:FreezeKeptFor</c>
+/// says how long that is, for a test that counts what a page costs: the read is made once in that time
+/// whoever asks, so within a second it would be counted or not by how busy the machine is.
 /// </remarks>
-sealed class FreezeState
+sealed class FreezeState(IConfiguration configuration)
 {
-    static readonly TimeSpan fresh = TimeSpan.FromSeconds(1);
+    readonly TimeSpan fresh = configuration.GetValue("Brindle:FreezeKeptFor", TimeSpan.FromSeconds(1));
 
     readonly Lock sync = new();
     long read;

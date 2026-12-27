@@ -12,8 +12,10 @@ public class BudgetTests
     public async Task WhatEachPageCosts()
     {
         // A server of its own: the commands are counted by database, and nobody else is to be
-        // asking this one anything.
-        await using var app = Stories.Remember(await BrindleApp.Start("Budgets"));
+        // asking this one anything. It keeps what it reads of the freeze throughout, and not for a
+        // second: whether that ran out between two questions is the machine's doing and not a page's.
+        await using var app = Stories.Remember(
+            await BrindleApp.Start("Budgets", _ => _["Brindle:FreezeKeptFor"] = "01:00:00"));
         var lines = new List<string>();
         foreach (var login in new[] {"priya", "marcus"})
         {

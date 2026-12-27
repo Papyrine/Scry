@@ -16,8 +16,10 @@ Every page of the staff app is one request, or one request and a held query. Tha
 public async Task WhatEachPageCosts()
 {
     // A server of its own: the commands are counted by database, and nobody else is to be
-    // asking this one anything.
-    await using var app = Stories.Remember(await BrindleApp.Start("Budgets"));
+    // asking this one anything. It keeps what it reads of the freeze throughout, and not for a
+    // second: whether that ran out between two questions is the machine's doing and not a page's.
+    await using var app = Stories.Remember(
+        await BrindleApp.Start("Budgets", _ => _["Brindle:FreezeKeptFor"] = "01:00:00"));
     var lines = new List<string>();
     foreach (var login in new[] {"priya", "marcus"})
     {
@@ -66,7 +68,7 @@ public async Task WhatEachPageCosts()
     await Verify(string.Join('\n', lines));
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Api/BudgetTests.cs#L10-L64' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBudgets' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Api/BudgetTests.cs#L10-L66' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBudgets' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Its snapshot is the budget. For each page: the requests sent and the status each was answered with, the queries in them, and the commands the database was sent.
@@ -103,6 +105,7 @@ Read down it:
 - **A query asked on its own costs one command more than its rows**: the read of where the database's log ends, which is what lets the next asking be answered `304`.
 - **Asked again with nothing changed, that read is the whole cost.** One command, no rows, and a response with no body.
 - **A command is three**: one asking whether the row it is aimed at is a row its caller may read, a savepoint, and the write. The transaction around them begins and commits without a command of its own.
+- **One read is left out**: whether the desk is [frozen](commands.md), which a node reads at most once a second whoever is asking. The test has its server keep that answer for an hour (`Brindle:FreezeKeptFor`), since otherwise a page would be charged for it or not by how busy the machine was.
 
 The commands are counted by listening to the SQL client itself, so the count includes whatever anything in the process sent to that server's database, and not only what EF Core was asked for:
 

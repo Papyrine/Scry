@@ -790,7 +790,7 @@ sealed class FreezePolicy(FreezeState state) :
         context.Caller().Is(StaffRole.Finance) ? null : "The month-end freeze is finance's to start and end.";
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Commands/Freeze.cs#L55-L70' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleFreezePolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Commands/Freeze.cs#L57-L72' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleFreezePolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Two commands are marked to go through it. A note, because the desk goes on answering the phone:
