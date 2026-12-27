@@ -28,9 +28,11 @@ Any member a query reads can be masked: a value, a string or `byte[]`, a navigat
 | A navigation | no row: every member read through it is null, and a nested object built from it has null members |
 | A collection | no elements: a count of it is zero, `Any` is false, a sum is zero, and a projected list is empty |
 
-The marking is on the model rather than in the host because it changes what a client is generated with. The C# compiler then warns where a client reads a masked member as though it were always there, such as `row.BankAccount.Length`.
+The marking is on the model rather than in the host because it changes what a client is generated with. The compiler then reports a client that reads a masked member as though it were always there, such as `row.BankAccount.Length`: a warning in C#, and an error in [TypeScript](typescript.md), whose generated model types a masked string as `string | null`.
 
-A value type has to be generated as another type to hold the null, so marking one changes the [schema stamp](schema-versioning.md). Marking a string, a `byte[]`, a navigation or a collection does not, since each can already be null or empty. A client deployed before a string was marked still reads its nulls, and is not reported as stale. It gets the `string?`, and the compiler's warnings, when it is next built against the new model. The server's [introspection](introspection.md) does not say that a string or a `byte[]` is masked, so the [TypeScript client](typescript.md) does not type one as nullable.
+A value type has to be generated as another type to hold the null, so marking one changes the [schema stamp](schema-versioning.md). Marking a string, a `byte[]`, a navigation or a collection does not, since each can already be null or empty. A client deployed before a string was marked still reads its nulls, and is not reported as stale. It gets the nullable type, and what the compiler has to say about it, when it is next generated from the new model.
+
+The server's [introspection](introspection.md) says which members are masked, so anyone who can read that document learns that a policy applies to the member. It does not say who the policy shows the member to, or on which rows.
 
 
 ## Writing a mask policy

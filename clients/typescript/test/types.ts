@@ -8,6 +8,8 @@ import type {
   DayOfWeek,
   EmployeeQuery,
   EmployeeRow,
+  EngagementQuery,
+  EngagementRow,
   OrderLineQuery,
   OrderLineRow,
   OrderQuery,
@@ -30,6 +32,11 @@ export type Checks = [
   Holds<Equal<EmployeeQuery["status"], scry.Expr<Status>>>,
   Holds<Equal<EmployeeQuery["perks"], scry.Expr<scry.Flags<Perks>>>>,
   Holds<Equal<EmployeeQuery["managerId"], scry.Expr<number | null>>>,
+
+  // A masked one may be null on any row, a string as much as a number.
+  Holds<Equal<EngagementQuery["bankAccount"], scry.Expr<string | null>>>,
+  Holds<Equal<EngagementRow["bankAccount"], string | null>>,
+  Holds<Equal<EngagementRow["name"], string>>,
 
   // Through a navigation that may be absent, every value may be null, however far along.
   Holds<Equal<EmployeeQuery["manager"]["name"], scry.Expr<string | null>>>,

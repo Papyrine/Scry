@@ -123,7 +123,9 @@ A model's page lists its members with their declared types. Each type is a link,
 | `inherited` | Declared by a base model. |
 | `obsolete` | Marked `[Obsolete]`, with its message. Sources, models and commands carry the badge too. |
 
-The pane is a schema *browser*, not a documentation explorer, because there is no documentation to show: the server sends a member's name, its type and those flags, and no descriptions.
+A [masked](masking.md) member has no badge, although the document marks it.
+
+The pane is a schema *browser*, not a documentation explorer, because there is no documentation to show: the server sends a member's name, its type and its flags, and no descriptions.
 
 Each source has a button that opens a query selecting all of its scalar members. The query opens in the current tab if that tab is blank, and in a new tab otherwise. Each navigation becomes a nested object holding that model's scalar members:
 

@@ -140,6 +140,11 @@ record struct SourceInfo(
 /// which the schema stamp is built from: an annotation changes what a client is told, not what the
 /// server accepts.
 /// </param>
+/// <param name="IsMasked">
+/// True for a <c>[Masked]</c> member of a query model, of any kind. Read for the build-time description
+/// alone, which carries it as the server's does: what the generator emits for one is already in
+/// <see cref="TypeDisplay"/> and <see cref="NullableReference"/>. Out of the stamp on both sides.
+/// </param>
 record struct PropertyInfo(
     string Name,
     string TypeDisplay,
@@ -153,7 +158,8 @@ record struct PropertyInfo(
     bool IsSensitive = false,
     string? Capability = null,
     bool NullableReference = false,
-    string? ContentType = null);
+    string? ContentType = null,
+    bool IsMasked = false);
 
 /// <summary>An enum referenced by a model, re-emitted so the client needs no server reference.</summary>
 /// <summary>

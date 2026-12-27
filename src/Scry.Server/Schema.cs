@@ -411,7 +411,8 @@ sealed partial class Schema
         return DescribeShape(member, enums) with
         {
             Obsolete = ObsoleteAlongOverrides(member.ClrProperty),
-            IsSensitive = member.Sensitive
+            IsSensitive = member.Sensitive,
+            IsMasked = member.Masked
         };
     }
 

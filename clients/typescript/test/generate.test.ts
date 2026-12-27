@@ -53,6 +53,17 @@ test("what the server marks about a member is carried", () => {
   assert.deepEqual(schema.models.VehicleQueryModel.base, "AssetQueryModel");
 });
 
+test("a masked member may be null, though a string's display does not say so", () => {
+  const engagement = schema.models.EngagementQueryModel.members;
+
+  assert.deepEqual(engagement.name.shape, { kind: "value", value: { scalar: "string" }, nullable: false });
+  assert.deepEqual(engagement.bankAccount.shape, { kind: "value", value: { scalar: "string" }, nullable: true });
+  assert.deepEqual(engagement.rate.shape, { kind: "value", value: { scalar: "decimal" }, nullable: true });
+
+  // Hidden, a collection has no elements rather than null ones.
+  assert.deepEqual(engagement.allowances.shape, { kind: "values", value: { scalar: "string" }, nullable: false });
+});
+
 test("an enum of the base class library is described with its values, which introspection does not carry", () => {
   assert.deepEqual(schema.enums.DayOfWeek.values, ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]);
   assert.equal(schema.enums.Perks.flags, true);

@@ -575,21 +575,24 @@
           "typeDisplay": "global::System.Collections.Generic.IReadOnlyList\u003Cstring\u003E",
           "needsNullDefault": true,
           "isNavigation": false,
-          "isCollection": true
+          "isCollection": true,
+          "isMasked": true
         },
         {
           "name": "BankAccount",
           "typeDisplay": "string",
           "needsNullDefault": true,
           "isNavigation": false,
-          "isCollection": false
+          "isCollection": false,
+          "isMasked": true
         },
         {
           "name": "Department",
           "typeDisplay": "DepartmentQueryModel?",
           "needsNullDefault": false,
           "isNavigation": true,
-          "isCollection": false
+          "isCollection": false,
+          "isMasked": true
         },
         {
           "name": "DepartmentId",
@@ -603,7 +606,8 @@
           "typeDisplay": "int?",
           "needsNullDefault": false,
           "isNavigation": false,
-          "isCollection": false
+          "isCollection": false,
+          "isMasked": true
         },
         {
           "name": "Id",
@@ -624,14 +628,16 @@
           "typeDisplay": "decimal?",
           "needsNullDefault": false,
           "isNavigation": false,
-          "isCollection": false
+          "isCollection": false,
+          "isMasked": true
         },
         {
           "name": "Timesheets",
           "typeDisplay": "global::System.Collections.Generic.IReadOnlyList\u003CTimesheetQueryModel\u003E",
           "needsNullDefault": true,
           "isNavigation": false,
-          "isCollection": true
+          "isCollection": true,
+          "isMasked": true
         }
       ],
       "declared": [
@@ -1186,7 +1192,8 @@
           "typeDisplay": "string",
           "needsNullDefault": true,
           "isNavigation": false,
-          "isCollection": false
+          "isCollection": false,
+          "isMasked": true
         },
         {
           "name": "Scope",

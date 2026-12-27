@@ -67,10 +67,9 @@ public static class ModelSynthesizer
                 """);
             foreach (var member in type.Members)
             {
-                var initializer = member.NeedsNullDefault ? " = null!;" : "";
                 builder.Append(Obsolete(member.Obsolete, indent: "    "));
                 builder.Append(Sensitive(member.IsSensitive, executable, indent: "    "));
-                builder.AppendLine($"    public {member.TypeDisplay} {CSharpIdentifier.Escape(member.Name)} {{ get; init; }}{initializer}");
+                builder.AppendLine(Declaration(member));
             }
 
             builder.AppendLine("}");
@@ -124,6 +123,20 @@ public static class ModelSynthesizer
         builder.AppendLine("}");
 
         return builder.ToString();
+    }
+
+    // Mirrors ScryGenerator.Declaration: a masked string or byte[] reads as null wherever it is hidden,
+    // so it is declared nullable, which its display leaves out.
+    static string Declaration(ScryMemberInfo member)
+    {
+        var name = CSharpIdentifier.Escape(member.Name);
+        if (member is {IsMasked: true, TypeDisplay: "string" or "byte[]"})
+        {
+            return $"    public {member.TypeDisplay}? {name} {{ get; init; }}";
+        }
+
+        var initializer = member.NeedsNullDefault ? " = null!;" : "";
+        return $"    public {member.TypeDisplay} {name} {{ get; init; }}{initializer}";
     }
 
     // The scalar members a snippet projects when it writes no Select: declared plus inherited,

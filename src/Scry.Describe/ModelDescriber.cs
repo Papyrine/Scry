@@ -127,7 +127,8 @@ static class ModelDescriber
         return Shape(property) with
         {
             Obsolete = property.Obsolete,
-            IsSensitive = property.IsSensitive
+            IsSensitive = property.IsSensitive,
+            IsMasked = property.IsMasked
         };
     }
 

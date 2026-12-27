@@ -841,6 +841,7 @@ export interface ScryMemberInfo {
   isAttachment?: boolean;
   contentType?: string;
   isSensitive?: boolean;
+  isMasked?: boolean;
   isCapability?: boolean;
   command?: string;
 }

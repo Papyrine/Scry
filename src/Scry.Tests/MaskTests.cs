@@ -467,17 +467,19 @@ public class MaskTests
         await Verify(await Disclosures.Shape(store));
     }
 
-    // Described as the nullable it reads as, which is what a client is generated with. A string is
-    // described as it was before it was masked: the generator annotates it, and the description, which
-    // the stamp is made from, does not say.
+    // Described as the nullable it reads as, which is what a client is generated with. A string's
+    // display, which the stamp is made from, is what it was before it was masked, so the description
+    // says that it is masked beside it.
     [Test]
     public async Task AMaskedValueIsDescribedAsItsNullable()
     {
         var engagement = SharedProcessor.Instance.Describe().Types.Single(_ => _.Model == "EngagementQueryModel");
         var displays = engagement.Members.ToDictionary(_ => _.Name, _ => _.TypeDisplay);
+        var masked = engagement.Members.Where(_ => _.IsMasked).Select(_ => _.Name);
 
         using (Assert.Multiple())
         {
+            await Assert.That(masked).IsEquivalentTo(["Allowances", "BankAccount", "Department", "Grade", "Rate", "Timesheets"], CollectionOrdering.Matching);
             await Assert.That(displays["Rate"]).IsEqualTo("decimal?");
             await Assert.That(displays["Grade"]).IsEqualTo("int?");
             await Assert.That(displays["BankAccount"]).IsEqualTo("string");

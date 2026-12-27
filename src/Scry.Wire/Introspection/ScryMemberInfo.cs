@@ -3,7 +3,8 @@ namespace Scry;
 /// <summary>
 /// An allow-listed member. <see cref="TypeDisplay"/> is the exact C# the source generator would emit
 /// (e.g. <c>int</c>, <c>string</c>, <c>global::System.DateOnly</c>, <c>Status?</c>,
-/// <c>EmployeeQueryModel?</c>) so the explorer can synthesize an identical model.
+/// <c>EmployeeQueryModel?</c>) so the explorer can synthesize an identical model. A <c>string</c> or
+/// <c>byte[]</c> emitted as nullable is displayed without the annotation: see <see cref="IsMasked"/>.
 /// </summary>
 /// <remarks>
 /// <c>IsCollection</c> marks an aggregable collection navigation. Like a navigation it is not a
@@ -65,6 +66,23 @@ public sealed record ScryMemberInfo(
     /// </remarks>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IsSensitive { get; init; }
+
+    /// <summary>
+    /// True for a member the model marks <c>[Masked]</c>: one that reads as null, or for a collection as
+    /// empty, on every row its mask policy hides it on. Says that there is a policy, and nothing of what
+    /// it decides.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Published so a generated client can declare a masked <c>string</c> or <c>byte[]</c> nullable, as
+    /// the source generator does. <see cref="TypeDisplay"/> cannot say so: the schema stamp is a hash of
+    /// it, and marking a member that could already hold a null leaves every deployed client able to read
+    /// it. A masked value type is displayed as its nullable, which is another type and does move the stamp.
+    /// </para>
+    /// <para>Written only when true, so a model that masks nothing describes itself as it did before.</para>
+    /// </remarks>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsMasked { get; init; }
 
     /// <summary>
     /// True for a capability member: the <c>bool</c> a targeted command or capability adds to its target,

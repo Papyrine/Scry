@@ -290,7 +290,8 @@
           "typeDisplay": "decimal?",
           "needsNullDefault": false,
           "isNavigation": false,
-          "isCollection": false
+          "isCollection": false,
+          "isMasked": true
         },
         {
           "name": "Documents",
@@ -311,7 +312,8 @@
           "typeDisplay": "int?",
           "needsNullDefault": false,
           "isNavigation": false,
-          "isCollection": false
+          "isCollection": false,
+          "isMasked": true
         },
         {
           "name": "Id",
@@ -409,7 +411,8 @@
           "typeDisplay": "decimal?",
           "needsNullDefault": false,
           "isNavigation": false,
-          "isCollection": false
+          "isCollection": false,
+          "isMasked": true
         },
         {
           "name": "Status",
@@ -1078,7 +1081,8 @@
           "typeDisplay": "decimal?",
           "needsNullDefault": false,
           "isNavigation": false,
-          "isCollection": false
+          "isCollection": false,
+          "isMasked": true
         },
         {
           "name": "Id",
@@ -1127,7 +1131,8 @@
           "typeDisplay": "decimal?",
           "needsNullDefault": false,
           "isNavigation": false,
-          "isCollection": false
+          "isCollection": false,
+          "isMasked": true
         }
       ],
       "declared": [
@@ -1160,14 +1165,16 @@
           "typeDisplay": "string",
           "needsNullDefault": true,
           "isNavigation": false,
-          "isCollection": false
+          "isCollection": false,
+          "isMasked": true
         },
         {
           "name": "DateOfBirth",
           "typeDisplay": "global::System.DateOnly?",
           "needsNullDefault": false,
           "isNavigation": false,
-          "isCollection": false
+          "isCollection": false,
+          "isMasked": true
         },
         {
           "name": "Email",
@@ -1196,7 +1203,8 @@
           "needsNullDefault": true,
           "isNavigation": false,
           "isCollection": false,
-          "isSensitive": true
+          "isSensitive": true,
+          "isMasked": true
         },
         {
           "name": "Phone",
@@ -1412,7 +1420,8 @@
           "typeDisplay": "decimal?",
           "needsNullDefault": false,
           "isNavigation": false,
-          "isCollection": false
+          "isCollection": false,
+          "isMasked": true
         },
         {
           "name": "Email",
@@ -1433,7 +1442,8 @@
           "typeDisplay": "string",
           "needsNullDefault": true,
           "isNavigation": false,
-          "isCollection": false
+          "isCollection": false,
+          "isMasked": true
         },
         {
           "name": "Name",

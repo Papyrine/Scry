@@ -52,11 +52,15 @@ public class LockstepTests
         foreach (var type in described.Types)
         {
             var generated = extract.Sources.Single(_ => _.ModelName == type.Model);
-            var serverMembers = type.Members.Select(_ => $"{_.Name} {_.TypeDisplay}{Deprecation(_.Obsolete)}").Order(StringComparer.Ordinal);
-            var generatorMembers = generated.Properties.Select(_ => $"{_.Name} {ModelStamp.Display(_)}{Deprecation(_.Obsolete)}").Order(StringComparer.Ordinal);
+            var serverMembers = type.Members.Select(_ => $"{_.Name} {_.TypeDisplay}{Mask(_.IsMasked)}{Deprecation(_.Obsolete)}").Order(StringComparer.Ordinal);
+            var generatorMembers = generated.Properties.Select(_ => $"{_.Name} {ModelStamp.Display(_)}{Mask(_.IsMasked)}{Deprecation(_.Obsolete)}").Order(StringComparer.Ordinal);
             await Assert.That(generatorMembers).IsEquivalentTo(serverMembers, CollectionOrdering.Matching).Because(type.Model);
         }
     }
+
+    // Out of the stamp as the deprecation is, and compared for the same reason.
+    static string Mask(bool masked) =>
+        masked ? " [Masked]" : "";
 
     static string Deprecation(string? obsolete) =>
         obsolete is null ? "" : $" [Obsolete(\"{obsolete}\")]";

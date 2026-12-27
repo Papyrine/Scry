@@ -231,8 +231,9 @@ The file also contains every enum the model uses (a `[Flags]` enum as `Flags`), 
 | `[Attachment] byte[]` | `AttachmentMember` in a query, `Attachment` in a row |
 | An enum | A union of its names |
 | `T?` | `T \| null` |
+| A [masked](masking.md) `string` or `byte[]` | `string \| null` or `Uint8Array \| null`, since it reads as null where it is hidden |
 
-Introspection does not say whether a `string` or `byte[]` member can be null, so neither is typed as nullable. That includes a [masked](masking.md) one, which reads as null where it is hidden: test it for `null` before using it. The C# client's generated models mark a masked one as nullable and no other, since they are generated from the model, which says which members are masked. A nullable value in a command payload can be omitted.
+Introspection does not say whether any other `string` or `byte[]` member can be null, so none is typed as nullable. The C# client's generated models follow the same rule. A nullable value in a command payload can be omitted.
 
 
 ## Connecting

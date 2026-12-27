@@ -1132,10 +1132,11 @@ static class MetadataModelReader
 
             // An attachment is emitted as its handle, which no mask hides: the server refuses the two
             // together.
+            var masked = !attachment &&
+                         (HasAttribute(reader, attributes, maskedAttribute) ||
+                          HasAttribute(reader, attributes, maskedWithPolicyAttribute));
             var info = classified ?? new("", "", NeedsNullDefault: false);
-            if (!attachment &&
-                (HasAttribute(reader, attributes, maskedAttribute) ||
-                 HasAttribute(reader, attributes, maskedWithPolicyAttribute)))
+            if (masked)
             {
                 info = Masked(info);
             }
@@ -1149,7 +1150,8 @@ static class MetadataModelReader
                     ContentType = attachment ? ContentTypeOf(reader, attributes, decoder) : null,
                     HasBinaryTransfer = HasAttribute(reader, attributes, binaryTransferAttribute),
                     IsKey = HasAttribute(reader, attributes, keyAttribute),
-                    IsSensitive = HasAttribute(reader, attributes, sensitiveAttribute)
+                    IsSensitive = HasAttribute(reader, attributes, sensitiveAttribute),
+                    IsMasked = masked
                 });
         }
 
@@ -1162,7 +1164,8 @@ static class MetadataModelReader
     // For a value type the nullable is another type, needed to hold the null, so it is the display and
     // is in the stamp. Mirrors Schema.DescribeShape. A string or byte[] holds a null already, and only
     // the annotation on the generated member is missing. That is kept out of the display, so marking
-    // one leaves the server's description and the stamp of every deployed client as they were.
+    // one leaves the stamp of every deployed client as it was; the description says it is masked
+    // beside the display (ScryMemberInfo.IsMasked).
     static PropertyInfo Masked(PropertyInfo info)
     {
         if (info.IsNavigation ||
