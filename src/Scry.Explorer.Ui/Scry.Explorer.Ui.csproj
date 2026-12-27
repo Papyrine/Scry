@@ -29,6 +29,16 @@
          ExplorerAssets.Version into index.html as it serves it, so BlazorBoot's own version script
          would only be a second request for the same text. -->
     <BlazorBootWriteVersion>false</BlazorBootWriteVersion>
+    <!-- Brotli copies only. Scry.Server.Explorer embeds those and nothing else reads the publish, so
+         the gzip ones the SDK makes beside them would be thrown away. -->
+    <EnableDefaultCompressionFormats>false</EnableDefaultCompressionFormats>
+    <PublishCompressionFormats>brotli</PublishCompressionFormats>
+    <!-- Scry.Server.Explorer embeds the Brotli copies the publish makes. The publish makes them at the
+         smallest size, which takes twenty seconds or more over Roslyn and is worth it once, for the
+         package; any other build takes the level that is done in under a second and comes out about a
+         fifth larger. The property is the SDK's own and undocumented: were it renamed, a Debug build
+         would be slower and nothing else would change. -->
+    <_BlazorBrotliCompressionLevel Condition="'$(Configuration)' != 'Release'">Optimal</_BlazorBrotliCompressionLevel>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" />

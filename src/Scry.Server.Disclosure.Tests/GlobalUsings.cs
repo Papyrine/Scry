@@ -1,3 +1,4 @@
+global using System.IO.Compression;
 global using System.Linq.Expressions;
 global using System.Net;
 global using System.Security.Cryptography;

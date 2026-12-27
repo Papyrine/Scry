@@ -32,6 +32,11 @@
          writes ExplorerAssets.Version into index.html as it serves it, so BlazorBoot's own version
          script would only be a second request for the same text. -->
     <BlazorBootWriteVersion>false</BlazorBootWriteVersion>
+    <!-- Brotli copies only, and made quickly for any build but the one that is packed, for the reasons
+         given in Scry.Explorer.Ui.csproj. -->
+    <EnableDefaultCompressionFormats>false</EnableDefaultCompressionFormats>
+    <PublishCompressionFormats>brotli</PublishCompressionFormats>
+    <_BlazorBrotliCompressionLevel Condition="'$(Configuration)' != 'Release'">Optimal</_BlazorBrotliCompressionLevel>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" />

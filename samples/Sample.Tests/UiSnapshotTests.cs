@@ -161,6 +161,29 @@ public class UiSnapshotTests :
         await Assert.That(response.Headers.Contains("Content-Security-Policy")).IsFalse();
     }
 
+    // The assets are embedded as Brotli and sent so to a browser that offers it, which one does here
+    // because the server is on its own machine. Over plain http to another machine it offers only the
+    // other two, and is sent the assets decompressed. Booted both ways, since what has to hold is that
+    // the runtime starts and its integrity check passes over either.
+    [Test]
+    [Arguments(null, "br")]
+    [Arguments("gzip, deflate", null)]
+    public async Task ExplorerBootsHoweverItsAssetsAreSent(string? offered, string? sent)
+    {
+        var page = await NewPageAsync();
+        if (offered is not null)
+        {
+            await page.SetExtraHTTPHeadersAsync([new("Accept-Encoding", offered)]);
+        }
+
+        var assembly = page.WaitForResponseAsync(_ => _.Url.EndsWith("/scry/_framework/Microsoft.CodeAnalysis.CSharp.dll"));
+        await page.GotoAsync($"{BaseUrl}/scry");
+        var encoding = await (await assembly).HeaderValueAsync("content-encoding");
+        await page.WaitForSelectorAsync("[data-testid='explorer-title']", 90);
+
+        await Assert.That(encoding).IsEqualTo(sent);
+    }
+
     // Verifies the Scry explorer (a separate Blazor WASM app, embedded in and served by the
     // Scry.Server.Explorer package under /scry) boots from the embedded assets in a real browser.
     [Test]

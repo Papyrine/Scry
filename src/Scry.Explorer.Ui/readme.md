@@ -7,7 +7,7 @@ The non-UI logic lives in `Scry.Explorer.Core`: `ModelSynthesizer`, `RoslynWorks
 
 ## Building it
 
-This project is in no solution. `Scry.Server.Explorer` is its only builder: the `EmbedExplorerUi` target publishes it in isolation and embeds the published `wwwroot` as manifest resources (`ExplorerAssets`). Building it from a solution as well would put two builds in one `obj` folder at once.
+This project is in no solution. `Scry.Server.Explorer` is its only builder: the `EmbedExplorerUi` target publishes it in isolation and embeds the published `wwwroot` as manifest resources (`ExplorerAssets`), each asset as the Brotli copy the publish made of it. Building it from a solution as well would put two builds in one `obj` folder at once.
 
 Do not publish it by hand. While this project targeted net10, `dotnet publish` on it set `TargetFramework` as a global property, which its restore carried down every project reference, and that rewrote the source generator's assets file with one target framework only. The next samples build then failed with `NETSDK1005`, and `dotnet restore src/Scry.slnx` repaired it. On net11 that has not reproduced, but `EmbedExplorerUi` is still the safe way: it restores without the property and sets it only on the publish.
 

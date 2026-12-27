@@ -160,36 +160,10 @@ public static class ScryDisclosureExplorerExtensions
             return Index(context, pages.For(context.Request.PathBase.Value));
         }
 
-        if (assets.TryOpen(path, out var stream, out var contentType, out var tag))
-        {
-            if (Unchanged(context, tag))
-            {
-                stream.Dispose();
-                return Results.StatusCode(StatusCodes.Status304NotModified);
-            }
-
-            return Results.Stream(stream, contentType);
-        }
-
-        return Results.NotFound();
-    }
-
-    // The page and its assets are the program, not the record: they hold nobody's data, so they are
-    // revalidated rather than refused to every cache, for the reason the query explorer gives. What
-    // the page is told — the answers — is never stored anywhere; see DisclosureApi.
-    static bool Unchanged(HttpContext context, string? tag)
-    {
-        var headers = context.Response.Headers;
-        headers.CacheControl = "no-cache";
-        if (tag is null)
-        {
-            return false;
-        }
-
-        var ours = new EntityTagHeaderValue(tag);
-        headers.ETag = ours.ToString();
-        return EntityTagHeaderValue.TryParseList(context.Request.Headers.IfNoneMatch, out var held) &&
-               held.Any(_ => _.Equals(EntityTagHeaderValue.Any) || _.Compare(ours, useStrongComparison: false));
+        // The page and its assets are the program, not the record: they hold nobody's data, so they are
+        // revalidated rather than refused to every cache. What the page is told — the answers — is
+        // never stored anywhere; see DisclosureApi.
+        return assets.Serve(context, path);
     }
 
     static IResult Index(HttpContext context, DisclosurePage page)
@@ -197,7 +171,7 @@ public static class ScryDisclosureExplorerExtensions
         // On the 304 as well: a browser folds a 304's headers into the copy it kept.
         context.Response.Headers.ContentSecurityPolicy = page.Policy;
 
-        if (Unchanged(context, page.Tag))
+        if (ExplorerAssets.Unchanged(context, page.Tag))
         {
             return Results.StatusCode(StatusCodes.Status304NotModified);
         }
