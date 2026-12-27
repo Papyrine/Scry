@@ -69,8 +69,12 @@ public class CommandHubTests
         var gate = server.Gate();
         server.Client.CommandWait = TimeSpan.FromMilliseconds(100);
         await using var other = ScrySignalRClient.Create(server.Connection);
+        var accepted = server.Accepted();
 
         var sent = await server.Client.SendCommandAsync(new RenameLedgerRequest {Id = 1, Name = "Cash"});
+
+        // In the mailbox only once the server has accepted it, which the sender did not wait to hear.
+        await accepted.WaitAsync(patience);
         await other.FollowMailboxAsync().WaitAsync(patience);
         var listed = other.PendingWork.Items.Single();
         gate.SetResult();
@@ -112,15 +116,10 @@ public class CommandHubTests
         var client = server.Client;
         client.CommandWait = TimeSpan.Zero;
         client.Reconnect = new Every(TimeSpan.FromMilliseconds(50));
-        var accepted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var accepted = server.Accepted();
         var reattaching = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         client.CommandActivity += _ =>
         {
-            if (_.Kind == ScryCommandActivityKind.Pending)
-            {
-                accepted.TrySetResult();
-            }
-
             if (_.Kind == ScryCommandActivityKind.Reattaching)
             {
                 reattaching.TrySetResult();
@@ -132,7 +131,7 @@ public class CommandHubTests
 
         // The client stopped waiting at once, before the server had answered. Only the server's own
         // pending answer says it accepted the command, which is what there is to ask for again.
-        await accepted.Task.WaitAsync(patience);
+        await accepted.WaitAsync(patience);
         await server.Connection.StopAsync();
         await reattaching.Task.WaitAsync(patience);
         gate.SetResult();
@@ -258,8 +257,13 @@ public class CommandHubTests
             });
         var gate = server.Gate();
         server.Client.CommandWait = TimeSpan.Zero;
+        var accepted = server.Accepted();
         var held = await server.Client.SendCommandAsync(new RenameLedgerRequest {Id = 1, Name = "Cash"});
         await Assert.That(held.Status).IsEqualTo(ScryCommandStatus.Pending);
+
+        // The client stopped waiting before the server had answered, so until it does the one place is
+        // still free, and the second command could be the one that takes it.
+        await accepted.WaitAsync(patience);
 
         // Waited for, so that the refusal is thrown: a sender that has stopped waiting by the time one
         // arrives is told it as a failed outcome instead.
@@ -402,6 +406,21 @@ public class CommandHubTests
             var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             gate.Held = held;
             return held;
+        }
+
+        // Completes when the server answers a command pending, which says it was accepted. A pending
+        // outcome does not: the client gives one as soon as it stops waiting. Asked for before sending.
+        public Task Accepted()
+        {
+            var accepted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Client.CommandActivity += _ =>
+            {
+                if (_.Kind == ScryCommandActivityKind.Pending)
+                {
+                    accepted.TrySetResult();
+                }
+            };
+            return accepted.Task;
         }
 
         public async ValueTask DisposeAsync()

@@ -790,3 +790,30 @@ confirmed or half-confirmed and left, each with why; all but one have since been
   decide "torn tail, truncate" would silently drop intact records wherever bit rot raised that length. Today such a tail
   refuses the start with a message naming the segment to move aside — fail-closed, nothing lost — which is the right answer
   for an audit record. Reaching it needs a crash that tears exactly a group carrying crafted bytes.
+
+
+## HTTP QUERY (RFC 10008) — what is left
+
+The server accepts [`QUERY`](https://www.rfc-editor.org/rfc/rfc10008.html) beside `POST` on every route that only reads
+(`MapRead` in `ScryServiceExtensions`), and marks its answers `private, no-cache`. Nothing sends it yet. Measured on
+2026-12-27: Edge, Chrome and Firefox 159 send a `QUERY` and store none of its responses, `max-age` or `ETag` alike.
+Playwright's WebKit stored no `GET` either, so Safari is unknown.
+
+- [ ] Send `QUERY` from both clients where a query travels as a body today, once a browser stores its responses. It needs a
+  way to learn that the server takes it (an older server answers `405`), and a fall back to `POST` where a hop refuses the
+  method, as `UrlCeiling` does for a URL. The sidecar tells a query from other traffic by `POST`
+  (`ScrySidecarHandler`), so it has to learn the method too. Waiting on
+  [whatwg/fetch#1938](https://github.com/whatwg/fetch/issues/1938) (normalization, CORS and caching),
+  [mozilla/standards-positions#1430](https://github.com/mozilla/standards-positions/issues/1430) and
+  [WebKit/standards-positions#709](https://github.com/WebKit/standards-positions/issues/709).
+- [ ] Answer a `QUERY` conditionally: an `ETag`, and a `304`
+  ([RFC 10008, conditional requests](https://www.rfc-editor.org/rfc/rfc10008.html#section-2.6)). `QueryEtag` identifies a
+  query by its `q` parameter, so it would hash the body instead, which has to be read first, and the disclosure audit's memo
+  (`Revalidates`) has to be keyed the same way. A `[Sensitive]` projection stays `no-store`. This needs no browser: a
+  client that keeps its own answers gains from it at once, for the long queries a URL cannot carry.
+- [ ] Send `Accept-Query: application/json`
+  ([RFC 10008, section 3](https://www.rfc-editor.org/rfc/rfc10008.html#section-3)), which is how a client would learn the
+  method is taken.
+- [ ] Use `HttpClient.QueryAsync` ([dotnet/runtime#113522](https://github.com/dotnet/runtime/issues/113522), .NET 12) and
+  `MapQuery` ([dotnet/aspnetcore#68331](https://github.com/dotnet/aspnetcore/issues/68331), proposed for .NET 12) only
+  where they read better. Neither adds anything: `HttpMethod.Query` and `MapMethods` do the same on .NET 10 and 11.

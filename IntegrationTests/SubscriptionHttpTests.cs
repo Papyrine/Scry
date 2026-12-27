@@ -64,6 +64,27 @@ public class SubscriptionHttpTests
         }
     }
 
+    // Asked by QUERY the stream is the same one, and still nothing's to keep: what an event stream
+    // says of itself replaces what a QUERY's answer otherwise would.
+    [Test]
+    public async Task AQueryMethodOpensTheSameStream()
+    {
+        await using var server = await Server.Start(database);
+        var request = Amounts("North");
+        await using var posted = await LiveStream.Open(server.Http, request);
+        await using var queried = await LiveStream.Open(server.Http, request, method: HttpMethod.Query);
+
+        var expected = await posted.Next();
+        var first = await queried.Next();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(first.EventType).IsEqualTo(ScryLive.Result);
+            await Assert.That(first.Data).IsEqualTo(expected.Data);
+            await Assert.That(queried.Response.Headers.CacheControl!.ToString()).IsEqualTo("no-store");
+        }
+    }
+
     [Test]
     public async Task AWriteSendsTheNewAnswer()
     {
@@ -674,9 +695,9 @@ public class SubscriptionHttpTests
 
         public HttpResponseMessage Response => response;
 
-        public static async Task<LiveStream> Open(HttpClient http, QueryRequest request, string? lastEventId = null)
+        public static async Task<LiveStream> Open(HttpClient http, QueryRequest request, string? lastEventId = null, HttpMethod? method = null)
         {
-            var message = new HttpRequestMessage(HttpMethod.Post, "/api/query/subscribe")
+            var message = new HttpRequestMessage(method ?? HttpMethod.Post, "/api/query/subscribe")
             {
                 Content = Json(request)
             };

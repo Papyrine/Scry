@@ -24,6 +24,9 @@ This has three consequences:
 **A URL is logged.** Everything in the request, including the constants a filter compares against, ends up in the access log of every hop and in the `Referer` of the page's next request. To keep a constant that is sensitive on its own, such as an account number or a person's id, out of URLs, mark its member [`[Sensitive]`](annotations.md#sensitive). A query that compares it against a constant is then sent as a `POST`, whatever its length.
 
 
+The server also accepts [`QUERY`](https://www.rfc-editor.org/rfc/rfc10008.html), which was designed for this: a body of any size, on a method whose responses a cache may store. Scry's clients do not send it, because Edge, Chrome and Firefox do not store its responses as of version 159, so for now it would cache nothing that a `POST` does not. The server gives a `QUERY` response no `ETag` either.
+
+
 ## Which transport a query gets
 
 The client picks the transport for each query before sending it, and has no setting for this: the host sets the length budget on the server, through `QueryUrlLimit`. Streamed, live and batched queries and attachment fetches have no URL form, so they always use `POST`. Any other query uses `POST` only when it compares a `[Sensitive]` member against a constant, or when it is longer than the server's budget.

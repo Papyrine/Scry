@@ -645,6 +645,68 @@ public class HttpRoundTripTests
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.MethodNotAllowed);
     }
 
+    // QUERY is a POST's body under a method that promises to change nothing: the same handler and the
+    // same bytes. What differs is that its answer may be stored, so it says whose it is, which a
+    // POST's never has to.
+    [Test]
+    [Arguments("/api/query")]
+    [Arguments("/api/query/stream")]
+    [Arguments("/api/query/batch")]
+    public async Task AQueryMethodIsAnsweredAsAPostIs(string path)
+    {
+        var employees = query
+            .Employee
+            .OrderBy(_ => _.Name)
+            .Select(_ => new {_.Name})
+            .ToScryRequest();
+        var body = path.EndsWith("batch", StringComparison.Ordinal)
+            ? ScryJson.Serialize(QueryBatchRequest.Create([employees, employees]))
+            : ScryJson.Serialize(employees);
+
+        using var posted = await Ask(HttpMethod.Post);
+        using var queried = await Ask(HttpMethod.Query);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(posted.StatusCode).IsEqualTo(HttpStatusCode.OK);
+            await Assert.That(queried.StatusCode).IsEqualTo(HttpStatusCode.OK);
+            await Assert.That(await queried.Content.ReadAsStringAsync()).IsEqualTo(await posted.Content.ReadAsStringAsync());
+            await Assert.That(posted.Headers.CacheControl).IsNull();
+            await Assert.That(queried.Headers.CacheControl!.Private).IsTrue();
+            await Assert.That(queried.Headers.CacheControl!.NoCache).IsTrue();
+        }
+
+        async Task<HttpResponseMessage> Ask(HttpMethod method)
+        {
+            using var request = new HttpRequestMessage(method, path)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            };
+            return await http.SendAsync(request);
+        }
+    }
+
+    // What guards a POST's body guards a QUERY's: a form's content type is refused, a source outside
+    // the allow-list is refused, and neither refusal may be kept.
+    [Test]
+    [Arguments("text/plain", HttpStatusCode.UnsupportedMediaType)]
+    [Arguments("application/json", HttpStatusCode.BadRequest)]
+    public async Task AQueryMethodIsRefusedAsAPostIs(string mediaType, HttpStatusCode status)
+    {
+        var body = ScryJson.Serialize(QueryRequest.Create("NotASource", [new CountOp()]));
+        using var request = new HttpRequestMessage(HttpMethod.Query, "/api/query")
+        {
+            Content = new StringContent(body, Encoding.UTF8, mediaType)
+        };
+        using var response = await http.SendAsync(request);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(response.StatusCode).IsEqualTo(status);
+            await Assert.That(response.Headers.CacheControl!.NoStore).IsTrue();
+        }
+    }
+
     // A batch is one response, so a header one entry's policy writes is on it once — for the whole
     // batch, since the entries share a response. Pinned as intended.
     [Test]

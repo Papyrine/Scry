@@ -7,7 +7,7 @@ Scry lets a client compose queries. The design assumption is that **the client i
 
 Assumed:
 
-- An attacker can craft arbitrary JSON and send it to the query endpoint, either in a `POST` body or [encoded into a `GET` URL](wire-format.md#the-url-form). Both forms reach the same handler and are validated the same way, and neither is trusted more than the other. A URL that does not decode into a request the server can parse is rejected before anything is bound.
+- An attacker can craft arbitrary JSON and send it to the query endpoint, either in a `POST` or `QUERY` body or [encoded into a `GET` URL](wire-format.md#the-url-form). Both forms reach the same handler and are validated the same way, and neither is trusted more than the other. A URL that does not decode into a request the server can parse is rejected before anything is bound.
 - An attacker can read the generated client code, and can see any schema the [explorer](explorer.md) exposes.
 - An attacker will try to name types and properties that were never generated for them.
 
@@ -24,7 +24,7 @@ The layers below are numbered by subject, not by when they run, and a request me
 
 ```mermaid
 flowchart TD
-    R["A request as JSON,<br/>in a body or a URL"] --> CT{"A POST body<br/>declared<br/>application/json?"}
+    R["A request as JSON,<br/>in a body or a URL"] --> CT{"A body<br/>declared<br/>application/json?"}
     CT -- No --> U["415 UnsupportedMedia"]
     CT -- "Yes, or a GET" --> J{"Reads as the<br/>closed AST?<br/>layer 2"}
     J -- No --> W["400 WireFormat"]
@@ -347,7 +347,7 @@ Some protections are the host's to provide, and some inputs Scry never trusts ho
 ```cs
 app.MapScry("/api/query").RequireAuthorization("Reader");
 ```
-<sup><a href='/IntegrationTests/SubscriptionHttpTests.cs#L801-L803' title='Snippet source file'>snippet source</a> | <a href='#snippet-requireAuthorization' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/IntegrationTests/SubscriptionHttpTests.cs#L822-L824' title='Snippet source file'>snippet source</a> | <a href='#snippet-requireAuthorization' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 **Rate limiting and cost control.** The limits bound the *shape* of a query, not its cost. An allow-listed query over a large unindexed table is still expensive, and `MaxPageSize` refuses a `Take` or a page size above it, but does not page a query that asks for neither. Apply ASP.NET Core rate limiting, a command timeout, and the usual database-side controls. Rate limiting counts a [live query](live-queries.md) as the one request it is, however many runs follow. The most load it can put on the database is bounded by `MaxSubscriptions` and `SubscriptionThrottle`, not by a rate limiter, and is driven by other callers' writes.
@@ -358,7 +358,7 @@ app.MapScry("/api/query").RequireAuthorization("Reader");
 
 **Auditing, by default.** Nothing is recorded until something subscribes, and what was sent is not recorded at all until a host turns on the [disclosure audit](#the-disclosure-audit). The hooks exist: every query is reported, with its full request AST and outcome, to any registered [`IScryAuditor`](observability.md#the-audit-hook), alongside [traces and metrics](observability.md). But turning them on, and alerting on rejections, is deployment work.
 
-**CORS, CSRF, TLS.** These are ordinary ASP.NET Core concerns, mostly unchanged by Scry. The one thing the endpoints do themselves is reject a `POST` body that is not `application/json`, with a `415`. An HTML form can make a browser `POST` a `text/plain` field shaped as JSON to an endpoint, but it cannot set that content type. So requiring it stops a cross-site page from running a `POST` query, or fetching an [attachment](attachments.md#security) as a document, with whatever credentials the browser sends.
+**CORS, CSRF, TLS.** These are ordinary ASP.NET Core concerns, mostly unchanged by Scry. The one thing the endpoints do themselves is reject a request body that is not `application/json`, with a `415`. An HTML form can make a browser `POST` a `text/plain` field shaped as JSON to an endpoint, but it cannot set that content type. So requiring it stops a cross-site page from running a `POST` query, or fetching an [attachment](attachments.md#security) as a document, with whatever credentials the browser sends.
 
 The [`GET` form](caching.md) of a query has no body to check. A cross-site page can make the browser request a query URL, from a link or an `<img>`, with the browser's cookies. The page cannot read the answer, but the query still runs: it is audited, recorded by the [disclosure audit](#the-disclosure-audit), and probed for denied rows like any other. A host that authenticates by cookie keeps that cookie at `SameSite=Strict`, authenticates by bearer token instead, or sets `QueryUrlLimit = 0`, which maps no `GET` route. An anti-forgery token, where the host wants one, can be added on top.
 

@@ -25,17 +25,19 @@ None of these can be configured; [Why the options aren't configurable](#why-the-
 
 | Method | Route | Mapped | Request | Response |
 | --- | --- | --- | --- | --- |
-| `POST` | `{pattern}` | Always | A [query](#request) | A [response](#response) |
+| `POST`, `QUERY` | `{pattern}` | Always | A [query](#request) | A [response](#response) |
 | `GET` | `{pattern}?q=…` | When `QueryUrlLimit` is above 0 (the default) | A query, in [the URL form](#the-url-form) | A response, or a `304` |
-| `POST` | `{pattern}/stream` | Always | A query | [Streamed rows](#streamed-results) |
-| `POST` | `{pattern}/batch` | Always | Several queries | [A batch of results](#batched-queries) |
-| `POST` | `{pattern}/attachment` | Always | [An attachment request](#attachment-retrieval) | The raw bytes |
-| `POST` | `{pattern}/subscribe` | When `MaxSubscriptions` is above 0 | A query | [Events](#live-queries) |
+| `POST`, `QUERY` | `{pattern}/stream` | Always | A query | [Streamed rows](#streamed-results) |
+| `POST`, `QUERY` | `{pattern}/batch` | Always | Several queries | [A batch of results](#batched-queries) |
+| `POST`, `QUERY` | `{pattern}/attachment` | Always | [An attachment request](#attachment-retrieval) | The raw bytes |
+| `POST`, `QUERY` | `{pattern}/subscribe` | When `MaxSubscriptions` is above 0 | A query | [Events](#live-queries) |
 | `POST` | `{pattern}/command` | When `MaxPendingCommands` is above 0 | [A command](#commands) | A receipt, or events |
 | `GET` | `{pattern}/command/{id}` | When `MaxPendingCommands` is above 0 | — | The same as the command's own response |
 | `GET` | `{pattern}/capabilities` | When `MaxPendingCommands` is above 0, or the model declares a [capability](capabilities.md) | — | [What the caller may do](#commands) |
 | `GET` | `{pattern}/command/mailbox` | When commands are on and the host keeps [a command mailbox](command-mailbox.md) | — | [Events](#the-command-mailbox), each a `CommandMailbox` |
 | `POST` | `{pattern}/command/mailbox/ack` | The same | A `CommandAcknowledgement` | `204` |
+
+A [`QUERY`](https://www.rfc-editor.org/rfc/rfc10008.html) is read and answered exactly as a `POST` of the same body is. Only its `Cache-Control` differs, since the answer to a `QUERY` may be stored: see [HTTP headers](#http-headers).
 
 A client generated from the model DLL learns the schema from the generator; any other client can read it from the server's [introspection](introspection.md) document.
 
@@ -101,7 +103,7 @@ GET {pattern}?q=eyJ2ZXJzaW9uIjoxLCJyb290IjoiRW1wbG95ZWUi...
 | Limit | `ScryOptions.QueryUrlLimit`, by default `QueryUrl.MaxLength` (4096 encoded characters). Every response carries it in the `Scry-Url-Limit` header. The header is advisory: a longer URL is still answered, since the limit describes the hops in between rather than the server. |
 | Over the limit | sent as a body instead |
 
-`MapScry` maps `GET` and `POST` on the same pattern to the same handler, so the two forms get the same validation, the same allow-list and the same policies. The answers differ only where the transport does: a `GET` answer carries `Cache-Control: private, no-cache` and can be a [`304`](caching.md) when the host has set `QueryFreshness`, only a `GET` can be refused with [`requiresBody`](#the-error-body), and only a `POST` must declare `application/json`. The form is not a property of the query. A client can send either, and the server accepts both. A `QueryUrlLimit` of `0` is the exception: `MapScry` then maps no `GET` route, a `GET` gets the host's `405`, the `Scry-Url-Limit` header says `0`, and the client sends every query as a body. [Which transport a query gets](caching.md#which-transport-a-query-gets) shows how the client chooses between the two forms.
+`MapScry` maps `GET` and `POST` on the same pattern to the same handler, so the two forms get the same validation, the same allow-list and the same policies. The answers differ only where the transport does: a `GET` answer carries `Cache-Control: private, no-cache` and can be a [`304`](caching.md) when the host has set `QueryFreshness`, only a `GET` can be refused with [`requiresBody`](#the-error-body), and only a body must be declared `application/json`. The form is not a property of the query. A client can send either, and the server accepts both. A `QueryUrlLimit` of `0` is the exception: `MapScry` then maps no `GET` route, a `GET` gets the host's `405`, the `Scry-Url-Limit` header says `0`, and the client sends every query as a body. [Which transport a query gets](caching.md#which-transport-a-query-gets) shows how the client chooses between the two forms.
 
 A URL is logged by every hop it passes through, and appears in the `Referer` of the page's next request, constants included. Mark a member [`[Sensitive]`](annotations.md#sensitive), and the client sends any query that compares it with a constant as a body, whatever its length. A server that marks a member the client was generated before refuses the URL with [`requiresBody`](#the-error-body), and the client sends the same request again as a body.
 
@@ -1013,7 +1015,7 @@ The same `code` travels where there is no status of its own: in a batch entry's 
 | `409` | `Refused` | `…/command` | A target the caller can read, refused by a policy that says why. `error` is the reason. |
 | `409` | `ReadOnly` | `…/command` | The host's read-only policy says the server takes no commands right now. `error` is the reason, the same for every caller. |
 | `413` | `PayloadTooLarge` | `…/command` | The body is larger than `MaxCommandBytes` (64 KiB by default): `A command body may be at most N bytes.` The server stops reading at the limit, so nothing of the body is bound. |
-| `415` | `UnsupportedMedia` | Every `POST` | The body is not declared `application/json`: `A request body must be sent as application/json.` |
+| `415` | `UnsupportedMedia` | Every `POST` and `QUERY` | The body is not declared `application/json`: `A request body must be sent as application/json.` |
 | `429` | `SubscriptionLimit` | `…/subscribe` | This caller already holds as many live queries as it may. `Retry-After: 5`. |
 | `429` | `CommandLimit` | `…/command` | This caller already has as many commands in flight as it may. `Retry-After: 1`. Nothing ran. |
 | `500` | `ExecutionFailed` | Query, stream, batch, live query | `Query execution failed.` The query passed validation and failed while executing, or the host's freshness source failed while checking a `304`. |
@@ -1035,12 +1037,12 @@ Some statuses come from the host rather than from Scry, and carry no `ScryError`
 
 | Header | Direction | Where | Meaning |
 | --- | --- | --- | --- |
-| `Content-Type: application/json` | Request | Every `POST` | Required. Anything else is a `415`. |
+| `Content-Type: application/json` | Request | Every `POST` and `QUERY` | Required. Anything else is a `415`. |
 | `Content-Type` | Response | Every response with a body | `application/json` for an answer, a receipt, the capabilities document or an error; `application/x-ndjson` for a [stream](#streamed-results); `text/event-stream` for a live query or a pending command; `multipart/mixed; boundary=…` for an answer or a stream with [binary parts](#binary-transfer); the attachment's own media type for an attachment. |
 | `Content-Length` | Response | A query or batch answer that fits under `ResponseSpillThreshold`, and an attachment's `200` | Left out where the answer is sent as it is written ([Response](#response)). |
 | `Scry-Schema-Stamp` | Response | Every response from these endpoints, refusals included | The server's [schema stamp](#schema-stamp). |
 | `Scry-Url-Limit` | Response | Every response from these endpoints | `QueryUrlLimit`: the longest `q` the client should put in [a URL](#the-url-form). Advisory. |
-| `Cache-Control: private, no-cache` | Response | An answer to a `GET` query | Only the caller's own cache may keep it, and must revalidate it. |
+| `Cache-Control: private, no-cache` | Response | An answer to a `GET` or a `QUERY`, unless it is `no-store` | Only the caller's own cache may keep it, and must revalidate it. An answer to a `QUERY` carries no `ETag`, so revalidating it means asking again. |
 | `ETag`, `If-None-Match` | Both | A `GET` query, where the host has set `QueryFreshness` | Revalidation, answered with a `304` (see [Caching](caching.md)). |
 | `Cache-Control: no-cache` | Request | A `GET` query, where the host has set `QueryFreshness` | Skips the `304` comparison, so the query is answered in full. |
 | `Cache-Control: no-store` | Response | Every `ScryError`; every event stream; receipts and capabilities; an answer that projects a [`[Sensitive]`](annotations.md#sensitive) member; an answer the [disclosure audit](disclosure-audit.md) records, unless it can be asked about again (a `GET` on a server with `QueryFreshness`) | Nothing may keep it. |

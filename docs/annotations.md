@@ -345,7 +345,7 @@ public class Person
     public Person? Manager { get; set; }
 }
 ```
-<sup><a href='/IntegrationTests/AttachmentTests.cs#L458-L479' title='Snippet source file'>snippet source</a> | <a href='#snippet-returnableWithAttribute' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/IntegrationTests/AttachmentTests.cs#L487-L508' title='Snippet source file'>snippet source</a> | <a href='#snippet-returnableWithAttribute' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Names an `IReturnablePolicy<T>` implementation that the server applies to the source **before** any client operator. It is server-only: the generator ignores it and the client never sees it. It is inherited, so a derived type is filtered by its base's policy as well as its own ([Inheritance](#inheritance)). See [Row policies](policies.md).

@@ -115,6 +115,25 @@ public partial class DisclosureTests
         }
     }
 
+    // A recorded answer that cannot be asked about again is kept by nobody, and a QUERY's cannot: it
+    // is given no tag. So the audit's no-store replaces what a QUERY's answer otherwise says.
+    [Test]
+    public async Task ARecordedAnswerToAQueryMethodIsKeptByNobody()
+    {
+        await using var database = await sqlInstance.Build();
+        await using var server = await Server.Start(database);
+
+        using var response = await server.Send(names, method: HttpMethod.Query);
+
+        var recorded = await server.Store.ReceivedBy("tester", DateTimeOffset.MinValue, DateTimeOffset.MaxValue).ToListAsync();
+        using (Assert.Multiple())
+        {
+            await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+            await Assert.That(response.Headers.CacheControl!.ToString()).IsEqualTo("no-store");
+            await Assert.That(recorded).Count().IsEqualTo(1);
+        }
+    }
+
     // Whoever a transport says is asking is who its answers are recorded under: the endpoint's
     // caller over HTTP, the connection's over the hub, the agent's over MCP. An attachment's fetch
     // and the schema an agent reads are answers too.
@@ -476,10 +495,11 @@ public partial class DisclosureTests
             string request,
             string path = "/api/query",
             string? user = "tester",
-            HttpCompletionOption completion = HttpCompletionOption.ResponseContentRead)
+            HttpCompletionOption completion = HttpCompletionOption.ResponseContentRead,
+            HttpMethod? method = null)
         {
             var client = app.GetTestClient();
-            using var message = new HttpRequestMessage(HttpMethod.Post, path);
+            using var message = new HttpRequestMessage(method ?? HttpMethod.Post, path);
             message.Content = new StringContent(request, Encoding.UTF8, "application/json");
             if (user is not null)
             {

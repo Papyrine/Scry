@@ -206,6 +206,22 @@ public partial class CommandHttpTests
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.UnsupportedMediaType);
     }
 
+    // A QUERY promises to change nothing and a hop may send it again by itself, so a command, which
+    // writes, is not mapped for it.
+    [Test]
+    public async Task ACommandIsNotTakenByAQueryMethod()
+    {
+        await using var server = await Server.Start(database);
+
+        using var request = new HttpRequestMessage(HttpMethod.Query, "/api/query/command")
+        {
+            Content = new StringContent(ScryJson.Serialize(Command("OpenLedger", new {name = "x"})), Encoding.UTF8, "application/json")
+        };
+        using var response = await server.Http.SendAsync(request);
+
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.MethodNotAllowed);
+    }
+
     [Test]
     public async Task ACallerThePolicyRefusesOutrightIsA403()
     {

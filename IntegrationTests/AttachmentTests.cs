@@ -336,6 +336,25 @@ public class AttachmentTests
         }
     }
 
+    // The bytes a check allowed one caller, under a method whose answers may be stored.
+    [Test]
+    public async Task AQueryMethodFetchesTheSameBytes()
+    {
+        using var content = new StringContent(
+            ScryJson.Serialize(AttachmentRequest.Create("Person", "Photo", [new("1", ClrTypeTag.Int32)])),
+            Encoding.UTF8,
+            "application/json");
+        using var request = new HttpRequestMessage(HttpMethod.Query, "/api/query/attachment") {Content = content};
+        using var response = await http.SendAsync(request);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+            await Assert.That(await response.Content.ReadAsByteArrayAsync()).IsEquivalentTo(managerPayload, CollectionOrdering.Matching);
+            await Assert.That(response.Headers.CacheControl!.Private).IsTrue();
+        }
+    }
+
     // The row's answer wins over the member's: the policy sees the key before the row is read and can
     // say what this one holds.
     [Test]
@@ -417,10 +436,20 @@ public class AttachmentTests
             var encoded = QueryUrl.Encode(QueryRequest.Create("Person", [new CountOp()]));
             using var viaUrl = await transport.GetAsync($"/api/query?{QueryUrl.Parameter}={encoded}");
 
+            using var asked = new HttpRequestMessage(HttpMethod.Query, "/api/query")
+            {
+                Content = new StringContent(
+                    ScryJson.Serialize(QueryRequest.Create("Person", [new CountOp()])),
+                    Encoding.UTF8,
+                    "application/json")
+            };
+            using var viaQuery = await transport.SendAsync(asked);
+
             using (Assert.Multiple())
             {
                 await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.Unauthorized).Or.IsEqualTo(HttpStatusCode.Forbidden).Because("The attachment endpoint must inherit the authorization applied to MapScry.");
                 await Assert.That(viaUrl.StatusCode).IsEqualTo(HttpStatusCode.Unauthorized).Or.IsEqualTo(HttpStatusCode.Forbidden).Because("The GET route must inherit the authorization applied to MapScry.");
+                await Assert.That(viaQuery.StatusCode).IsEqualTo(HttpStatusCode.Unauthorized).Or.IsEqualTo(HttpStatusCode.Forbidden).Because("QUERY must inherit the authorization applied to MapScry.");
             }
         }
         finally
