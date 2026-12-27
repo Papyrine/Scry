@@ -1,7 +1,5 @@
 using Brindle.Model;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 
 /// <summary>
 /// The schema a deployment gets is what the migrations say, and the model is what the code reads and

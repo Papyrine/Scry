@@ -1,5 +1,3 @@
-using Brindle.Gateway;
-
 var builder = WebApplication.CreateBuilder(args);
 
 // The staff app's files come from its project's build output when this runs from source, in any

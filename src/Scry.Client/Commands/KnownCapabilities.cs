@@ -1,5 +1,3 @@
-using System.Collections.Frozen;
-
 /// <summary>
 /// What the server last said about the caller: the commands it may send, why not each it may not, and
 /// why it takes none right now where it does not. One snapshot, swapped whole, so a reader never sees

@@ -1,6 +1,5 @@
 using Brindle.Model;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// The API, hosted in this process on a test server: the same <see cref="ApiHost"/> that
@@ -28,7 +27,7 @@ public sealed class BrindleApp :
     /// holds takes its database away from under it.
     /// </param>
     // begin-snippet: brindleTestServer
-    public static async Task<BrindleApp> Start(string name, Action<Microsoft.Extensions.Configuration.ConfigurationManager>? configure = null)
+    public static async Task<BrindleApp> Start(string name, Action<ConfigurationManager>? configure = null)
     {
         var database = await TestDatabase.Build(name);
 
@@ -49,7 +48,7 @@ public sealed class BrindleApp :
         // The moment the seed was made at, so that what a command writes is dated the same every run.
         // The desk's clock and not the host's: a sign-in is timed by the host's, and a ticket dated
         // at the seed's moment has long expired by the time a live query asks how long it may be held.
-        builder.Configuration["Brindle:Clock"] = Seed.ReferenceTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+        builder.Configuration["Brindle:Clock"] = Seed.ReferenceTime.ToString("O", CultureInfo.InvariantCulture);
 
         // What is sent is recorded, as it is anywhere Brindle is deployed, in the process.
         builder.Configuration[Brindle.Server.BrindleRecord.StoreSetting] = nameof(Brindle.Server.RecordStore.Memory);
@@ -78,7 +77,7 @@ public sealed class BrindleApp :
 
     /// <summary>Every command this server's database has been sent, by anyone, in order.</summary>
     public IReadOnlyList<string> Statements() =>
-        global::Statements.To(new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(database.ConnectionString).InitialCatalog);
+        global::Statements.To(new SqlConnectionStringBuilder(database.ConnectionString).InitialCatalog);
 
     /// <summary>What carries a request to this server, for a client that brings everything else itself.</summary>
     public HttpMessageHandler Handler() =>

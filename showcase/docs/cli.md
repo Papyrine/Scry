@@ -55,7 +55,7 @@ public static async Task<ToolSession> Open(Uri url, string? login, string? key, 
     };
     if (key is not null)
     {
-        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        http.DefaultRequestHeaders.Authorization = new("Bearer", key);
     }
 
     try
@@ -72,7 +72,7 @@ public static async Task<ToolSession> Open(Uri url, string? login, string? key, 
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Cli/ToolSession.cs#L81-L121' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliSession' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Cli/ToolSession.cs#L75-L115' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliSession' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 From there the tool holds what the staff app holds: an HTTP client, Scry's client over it, and the generated entry point. The whole tool is a function of its arguments and where it writes, which is how the tests run it.
@@ -186,7 +186,7 @@ static async Task<int> Write(ToolSession session, BoardFilter filter, TextWriter
     return count;
 }
 ```
-<sup><a href='/showcase/Brindle.Cli/Export.cs#L50-L77' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliExport' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Cli/Export.cs#L48-L75' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliExport' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The server writes rows as the database yields them and the tool writes each as it arrives, so neither holds a board of any length in memory. Ctrl+C stops the reading, which closes the response, which stops the server's query. A file is written beside its name and moved over it at the end, so a run that was stopped or refused leaves no file that looks whole.
@@ -214,7 +214,7 @@ public async Task TheBoardIsExportedAsItsCallerReadsIt()
     await Verify(adjuster.Output);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Cli/ToolTests.cs#L77-L95' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliExportTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Cli/ToolTests.cs#L75-L93' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliExportTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A claim's summary is whatever a customer typed, and a spreadsheet runs a cell that starts as a formula does. Those are written as text.
@@ -241,7 +241,7 @@ public static string Cell(string? value)
         : $"\"{value.Replace("\"", "\"\"")}\"";
 }
 ```
-<sup><a href='/showcase/Brindle.Cli/Export.cs#L89-L108' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliCsv' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Cli/Export.cs#L87-L106' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliCsv' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -336,7 +336,7 @@ public async Task<Hub> OpenHub(Cancel cancel)
     return new(connection, scry, new(scry));
 }
 ```
-<sup><a href='/showcase/Brindle.Cli/ToolSession.cs#L159-L195' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliHub' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Cli/ToolSession.cs#L153-L189' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliHub' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `--over events` holds an HTTP response open instead. The query is the same object either way.
@@ -364,7 +364,7 @@ public async Task AWatchPrintsAgainWhenTheAnswerChanges()
     await Assert.That(terminal.Output).Contains("-- answer 2");
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Cli/ToolTests.cs#L154-L174' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliWatchTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Cli/ToolTests.cs#L152-L172' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliWatchTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Against real processes the watch is over the socket, through the gateway, and the change is made on whichever node the gateway picks.
@@ -472,7 +472,7 @@ public async Task WorkSentFromADeskIsListedInATerminalAndStaysForTheDesk()
     await Assert.That(cleared.Output).Contains("Nothing is running, and nothing has finished unseen.");
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Cli/ToolTests.cs#L221-L262' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliMailboxTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Cli/ToolTests.cs#L219-L260' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliMailboxTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Each line is worded by `Labels` in `Brindle.Client`, which the staff app words its own panel with.
@@ -486,7 +486,7 @@ public static ScryCommandLabels AddBrindle(this ScryCommandLabels labels) =>
         .Add<ScreenClaim>(_ => $"Screen claim {_.Id} for fraud")
         .Add<ReassignClaims>(_ => "Move an adjuster's claims");
 ```
-<sup><a href='/showcase/Brindle.Client/Labels.cs#L12-L18' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLabels' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Labels.cs#L9-L15' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLabels' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -542,7 +542,7 @@ if (outcome.Status == ScryCommandStatus.Pending)
     outcome = await outcome.Completion.WaitAsync(cancel);
 }
 ```
-<sup><a href='/showcase/Brindle.Cli/Screen.cs#L17-L58' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliScreen' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Cli/Screen.cs#L15-L56' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliScreen' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Someone who may not is told the server's reason and nothing is sent. Someone who cannot read the claim is told there is no such claim. `--no-wait` answers once the command is accepted and leaves its ending to `brindle mailbox`.
@@ -563,7 +563,7 @@ public async Task AClaimIsSentForScreeningAndTheToolWaitsForTheWorker()
     await Assert.That(ran.Output).Contains(" of 100.");
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Cli/ToolTests.cs#L188-L201' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliScreenTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Cli/ToolTests.cs#L186-L199' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliScreenTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -618,7 +618,7 @@ static async Task Work(ToolSession session, int? rounds, Tally[] tallies, Cancel
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Cli/Soak.cs#L74-L114' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliSoak' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Cli/Soak.cs#L72-L112' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCliSoak' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It asks through the named queries the pages use, so what it loads a deployment with is the application's own requests: the workboard's batch, the dashboard's ten queries in one, a claim's file. It prints how many of each were answered, how many failed, and the median, 95th percentile and slowest time for each.

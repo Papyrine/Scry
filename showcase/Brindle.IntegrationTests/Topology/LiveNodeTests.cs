@@ -1,6 +1,3 @@
-using Microsoft.AspNetCore.Http.Connections;
-using Microsoft.AspNetCore.SignalR.Client;
-
 /// <summary>
 /// Queries held open against a topology with more than one node: a write on one node reaching a
 /// query held on the other, work done by the worker reaching both, a node going away under a held
@@ -61,7 +58,7 @@ public class LiveNodeTests
         // Sent to the bank by finance. The node only queues that; the worker, a third process
         // with no query held and no caller, does it and saves.
         var finance = await Topology.As("felix", Topology.Nodes[1].Url);
-        await finance.Query.Commands.IssuePayment(new() {Id = payment!.Id});
+        await finance.Query.Commands.IssuePayment(new() {Id = payment.Id});
 
         var issued = await Next(answers);
         await Assert.That(issued!.Issued).IsEqualTo(1);
@@ -116,7 +113,7 @@ public class LiveNodeTests
                 })
             .Build();
 
-        await Assert.That(async () => await connection.StartAsync()).ThrowsException();
+        await Assert.That(() => connection.StartAsync()).ThrowsException();
     }
 
     // begin-snippet: brindleLiveRestart

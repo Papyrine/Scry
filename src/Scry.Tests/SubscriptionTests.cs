@@ -1,6 +1,4 @@
-using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 // These drive a live query's enumerator by hand and end it by disposing it, which is what the
 // await using below is for — a live query runs "until cancel is cancelled or the enumeration is
 // abandoned", and these abandon it. Where a token is wanted it goes to the call that opens the

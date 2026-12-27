@@ -1,5 +1,3 @@
-using Brindle.Cli;
-
 /// <summary>What a run of the operations tool came to: its exit code, and what it wrote where.</summary>
 public sealed record Ran(int Code, string Output, string Error);
 
@@ -11,7 +9,7 @@ sealed class Terminal(BrindleApp app)
 {
     readonly StringWriter output = new();
     readonly StringWriter error = new();
-    readonly CancellationTokenSource stopping = new();
+    readonly CancelSource stopping = new();
 
     public string Output
     {

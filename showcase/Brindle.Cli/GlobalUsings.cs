@@ -1,6 +1,12 @@
+global using System.Diagnostics;
 global using System.Globalization;
+global using System.Net;
+global using System.Net.Http.Json;
 global using System.Text;
 global using Brindle.Cli;
 global using Brindle.Client;
+global using Microsoft.AspNetCore.Http.Connections;
+global using Microsoft.AspNetCore.SignalR.Client;
 global using Scry;
 global using Scry.Generated;
+global using Scry.Linq;

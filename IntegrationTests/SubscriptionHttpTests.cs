@@ -1,8 +1,3 @@
-// UseSqlServer only — importing the whole Microsoft.EntityFrameworkCore namespace would pull in EF
-// Core's own ToListAsync/CountAsync IQueryable extensions and collide with the Scry client terminals.
-
-using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
-using SampleContext = Sample.Model.SampleContext;
 // These drive a live query's enumerator by hand and end it by disposing it, which is what the
 // await using below is for — a live query runs "until cancel is cancelled or the enumeration is
 // abandoned", and these abandon it. Where a token is wanted it goes to the call that opens the

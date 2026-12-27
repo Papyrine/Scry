@@ -1,6 +1,3 @@
-using System.Text.Json;
-using System.Text.Json.Nodes;
-
 /// <summary>
 /// The contracts Brindle has released, as files under <c>showcase/contracts</c>: a folder for each,
 /// holding what that release's server said of itself, what its clients sent, and what it needed of

@@ -1,5 +1,3 @@
-using Microsoft.Extensions.FileProviders;
-
 namespace Brindle.Gateway;
 
 /// <summary>

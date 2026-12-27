@@ -1,6 +1,3 @@
-using Yarp.ReverseProxy.Configuration;
-using Yarp.ReverseProxy.LoadBalancing;
-
 namespace Brindle.Gateway;
 
 /// <summary>What the gateway forwards, and to where.</summary>

@@ -133,7 +133,7 @@ public class CommandJourneyTests :
             await Assertions.Expect(page.Locator("[data-testid='freeze-banner']")).ToBeVisibleAsync();
             var reserve = page.Locator("[data-testid='do-reserve']");
             await Assertions.Expect(reserve).ToBeDisabledAsync();
-            await Assertions.Expect(reserve).ToHaveAttributeAsync("title", new System.Text.RegularExpressions.Regex("May's books are closing"));
+            await Assertions.Expect(reserve).ToHaveAttributeAsync("title", new Regex("May's books are closing"));
 
             // A note is the one thing the freeze lets through.
             await page.Locator("[data-testid='note-text']").FillAsync("Customer rang; told them payments resume on the 2nd.");

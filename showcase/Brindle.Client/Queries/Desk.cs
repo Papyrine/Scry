@@ -1,6 +1,3 @@
-using Scry.Generated;
-using Scry.Linq;
-
 namespace Brindle.Client;
 
 /// <summary>Someone a claim can be given to.</summary>

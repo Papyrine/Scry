@@ -165,7 +165,7 @@ public class ToolTests
 
         public async Task<int> Exit()
         {
-            using var limit = new CancellationTokenSource(patience);
+            using var limit = new CancelSource(patience);
             try
             {
                 await process.WaitForExitAsync(limit.Token);

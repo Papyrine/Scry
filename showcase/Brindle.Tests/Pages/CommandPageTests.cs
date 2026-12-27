@@ -1,5 +1,3 @@
-using Brindle.Web.Pages;
-
 /// <summary>
 /// The pages that change something, rendered against the real API and clicked. A server of their
 /// own, since they write.
@@ -145,7 +143,7 @@ public class CommandPageTests
         page.Find("[data-testid='lodge-policy']").Change(Seeded.PolicyOf(app, Stories.Roof(app)));
         page.FindAll("[data-testid='line-item']")[1].Change("Lawnmower");
         await page.Find("[data-testid='lodge']").SubmitAsync();
-        var navigation = context.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
+        var navigation = context.Services.GetRequiredService<NavigationManager>();
         await page.WaitForStateAsync(() => navigation.Uri.Contains("/claims/", StringComparison.Ordinal), patience);
     }
     // end-snippet

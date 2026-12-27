@@ -1,8 +1,5 @@
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using Brindle.Model;
 using Microsoft.EntityFrameworkCore;
-using Wolverine;
 using Channel = Brindle.Model.Channel;
 
 /// <summary>
@@ -120,7 +117,7 @@ public class ContractScenarioTests
         // the queue says what it is. One put there by the release before, and still waiting when
         // the worker was replaced, names the old class: Wolverine has to find the new one by it.
         var app = await scenarios.Value;
-        var runtime = app.Services.GetRequiredService<Wolverine.Runtime.IWolverineRuntime>();
+        var runtime = app.Services.GetRequiredService<IWolverineRuntime>();
 
         // Wolverine keeps its table of names to itself, so it is asked the way it asks itself.
         var handlers = Internal(runtime.Options, "HandlerGraph")!;
@@ -216,7 +213,7 @@ public class ContractScenarioTests
     static object? Internal(object owner, string property) =>
         owner
             .GetType()
-            .GetProperty(property, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)!
+            .GetProperty(property, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!
             .GetValue(owner);
 
     // A query as today's client writes it, with names put back to what they were and the first

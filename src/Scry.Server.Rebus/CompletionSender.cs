@@ -15,7 +15,7 @@ sealed class CompletionSender(ISerializer serializer, ITransport transport, IMes
         if (!headers.TryGetValue(ScryCommandHeaders.CommandId, out var header) ||
             !Guid.TryParse(header, out id))
         {
-            id = default;
+            id = Guid.Empty;
             return false;
         }
 

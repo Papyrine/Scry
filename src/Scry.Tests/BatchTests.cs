@@ -2,8 +2,6 @@ public class BatchTests
 {
     // ReSharper disable NotAccessedPositionalProperty.Local
     record EmployeeRow(string Name, Status Status);
-
-    record OrderRow(string Region, decimal Amount);
     // ReSharper restore NotAccessedPositionalProperty.Local
 
     [Test]

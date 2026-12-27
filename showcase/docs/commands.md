@@ -164,7 +164,7 @@ public static void UseBrindleCommands(this ScryOptions options, IConfiguration c
 static void Mailbox(ScryCommandMailboxOptions mailbox) =>
     mailbox.MaxReadersPerCaller = 200;
 ```
-<sup><a href='/showcase/Brindle.Server/Commands/BrindleCommands.cs#L50-L120' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCommandOptions' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Commands/BrindleCommands.cs#L47-L117' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCommandOptions' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A command goes through these in a fixed order, and stops at the first that refuses:
@@ -445,7 +445,7 @@ sealed class LodgeClaimValidator :
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Commands/Validators.cs#L12-L78' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLodgeValidator' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Commands/Validators.cs#L10-L76' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLodgeValidator' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 An error in a list carries the index of its line. The page puts each where it belongs:
@@ -512,7 +512,7 @@ public async Task AFormIsToldEverythingWrongWithItAtOnce()
     // Not thrown: what a person typed is an outcome to show. Nothing ran, and every problem is
     // here, each naming the property of the command it is about and, in a list, which line.
     await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Failed);
-    await Verify(outcome.Errors!.Select(_ => new {_.Member, _.Index, _.Message}));
+    await Verify(outcome.Errors.Select(_ => new {_.Member, _.Index, _.Message}));
 }
 ```
 <sup><a href='/showcase/Brindle.Tests/Api/CommandTests.cs#L62-L86' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleValidationTest' title='Start of snippet'>anchor</a></sup>
@@ -669,7 +669,7 @@ sealed class ClaimsTransaction(ClaimsContext data) :
         transaction?.DisposeAsync() ?? ValueTask.CompletedTask;
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Commands/BrindleCommands.cs#L8-L25' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCommandTransaction' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Commands/BrindleCommands.cs#L5-L22' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCommandTransaction' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 So the row a policy checked is the row the handler changed, and a handler that saves twice and then throws leaves nothing behind:
@@ -790,7 +790,7 @@ sealed class FreezePolicy(FreezeState state) :
         context.Caller().Is(StaffRole.Finance) ? null : "The month-end freeze is finance's to start and end.";
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Commands/Freeze.cs#L57-L72' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleFreezePolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Commands/Freeze.cs#L55-L70' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleFreezePolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Two commands are marked to go through it. A note, because the desk goes on answering the phone:
@@ -894,7 +894,7 @@ public async Task WhileTheDeskIsFrozenOnlyNotesAreTaken()
 ```cs
 async Task StartFreeze()
 {
-    if (await freezing.Send("freeze", async () => await Query.Commands.StartFreeze(new() {Reason = reason.Trim()})) is not null)
+    if (await freezing.Send("freeze", () => Query.Commands.StartFreeze(new() {Reason = reason.Trim()})) is not null)
     {
         // What every caller may do has just changed. This client asks again, and everything
         // bound to it, here and in the layout, is drawn again when the answer arrives.
@@ -904,7 +904,7 @@ async Task StartFreeze()
 
 async Task EndFreeze()
 {
-    if (await freezing.Send("thaw", async () => await Query.Commands.EndFreeze(new())) is not null)
+    if (await freezing.Send("thaw", () => Query.Commands.EndFreeze(new())) is not null)
     {
         reason = "";
         await Client.RefreshCapabilitiesAsync();
@@ -942,7 +942,7 @@ public static IQueryable<ClaimActions> ActionsOn(this ScryQuery query, int id) =
             _.CanScreenClaim,
             _.WhyNotScreenClaim));
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L160-L180' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimActions' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L156-L176' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimActions' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Every send goes through one small class, which holds what a form needs to draw: whether something is in flight, the errors by member and line, and the sentence to show when the server said no.
@@ -1046,7 +1046,7 @@ async Task Follow(ScryCommandOutcome outcome, int claim)
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L331-L375' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSendFromPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L329-L373' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSendFromPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A refusal lands under the field it is about:
@@ -1104,7 +1104,7 @@ public async Task AButtonIsOffWithTheServersReasonAndOnForSomeoneWithTheAuthorit
         ]);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/CommandPageTests.cs#L13-L59' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleButtonTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/CommandPageTests.cs#L11-L57' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleButtonTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: brindleLodgePageTest -->
@@ -1138,11 +1138,11 @@ public async Task TheLodgeFormIsToldWhatIsWrongAtEachFieldAndEachLine()
     page.Find("[data-testid='lodge-policy']").Change(Seeded.PolicyOf(app, Stories.Roof(app)));
     page.FindAll("[data-testid='line-item']")[1].Change("Lawnmower");
     await page.Find("[data-testid='lodge']").SubmitAsync();
-    var navigation = context.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
+    var navigation = context.Services.GetRequiredService<NavigationManager>();
     await page.WaitForStateAsync(() => navigation.Uri.Contains("/claims/", StringComparison.Ordinal), patience);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/CommandPageTests.cs#L119-L151' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLodgePageTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/CommandPageTests.cs#L117-L149' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLodgePageTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: brindleRefusedInTheBrowser -->

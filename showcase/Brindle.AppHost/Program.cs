@@ -1,6 +1,3 @@
-using System.Security.Cryptography;
-using Aspire.Hosting.Dotnet;
-
 // begin-snippet: brindleAppHost
 var builder = DistributedApplication.CreateBuilder(args);
 

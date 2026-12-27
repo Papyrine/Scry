@@ -1,5 +1,3 @@
-using Brindle.Cli;
-
 /// <summary>
 /// The operations tool, run as its <c>Main</c> runs it, against the API in this process. It is a
 /// front end like the others: it signs in, asks through the generated client, and is answered as

@@ -22,7 +22,7 @@ public static ScryLiveQuery<FreezeNotice?> FreezeNow(this ScryQuery query) =>
         .Select(_ => new FreezeNotice(_.Reason, _.StartedBy, _.StartedAt))
         .LiveFirstOrDefault();
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Live.cs#L34-L40' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveFreeze' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Live.cs#L31-L37' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveFreeze' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `DeskFreeze` is a readable source for this. It has no row policy, like the reference data: that the books are closed is told to everyone, and the banner already said so.
@@ -48,7 +48,7 @@ public static ScryLiveQuery<ClaimPulse?> ClaimNow(this ScryQuery query, int id) 
             _.Jobs.Count))
         .LiveFirstOrDefault();
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Live.cs#L55-L71' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveClaim' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Live.cs#L52-L68' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveClaim' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The counts are counted by the server over the rows this caller may read. A note marked as legal advice does not move the count of an adjuster who may not read it, so the adjuster is sent nothing: not the note, and not that there was one.
@@ -64,7 +64,7 @@ public static ScryLiveQuery<IReadOnlyList<WorkboardRow>> BoardNow(this ScryQuery
         .Take(Watched)
         .Live();
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Live.cs#L46-L52' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveBoard' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Live.cs#L43-L49' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveBoard' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The dashboard holds two of its ten queries, the same named queries its batch asks: the workload by region, which is a database view, and the feed of the newest notes and payments, which is a set operation over two sources.
@@ -137,7 +137,7 @@ public IDisposable Watch<T>(ScryLiveQuery<T> query, Func<T, Task> answered)
     return new Watching(this, subscription);
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Live/LiveDesk.cs#L139-L160' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWatch' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Live/LiveDesk.cs#L136-L157' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWatch' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The layout holds the freeze. An answer that agrees with what the window already shows is every answer but a change, and a change is answered by asking again what this caller may do, which is where the banner and every button's reason come from. It asks until the answer agrees with what it was told, for up to three seconds: a node keeps what it last read of the freeze for a second, and the gateway may send the question to a node that has not noticed yet. The claim's page reads its buttons again the same way.
@@ -145,16 +145,16 @@ The layout holds the freeze. An answer that agrees with what the window already 
 <!-- snippet: brindleLiveBanner -->
 <a id='snippet-brindleLiveBanner'></a>
 ```razor
-async Task Frozen(FreezeNotice? notice)
+Task Frozen(FreezeNotice? notice)
 {
     // Told what this window already shows, which is every answer but a change: nothing to ask.
     if (notice is null == Client.ReadOnly is null)
     {
-        return;
+        return Task.CompletedTask;
     }
 
     // Asked until the answer agrees: the node that gives it may not have noticed yet.
-    await Settling.Until(
+    return Settling.Until(
         async () =>
         {
             await Client.RefreshCapabilitiesAsync();
@@ -224,7 +224,7 @@ void Watch()
             }));
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L188-L242' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveClaimPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L186-L240' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveClaimPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The workboard has a harder case, since a list somebody is part way down cannot be swapped for another under them. A board still on its first page is read again where it stands. One that has been scrolled further says it has changed and waits to be asked:
@@ -371,7 +371,7 @@ public static void Map(WebApplication app)
     app.MapBrindleLens();
 }
 ```
-<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L24-L86' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApiHost' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L21-L83' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApiHost' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A call over a hub has no request of its own, so the policies cannot find their caller where they find it for HTTP. A hub filter tells each call's services who the connection belongs to, and from there on a policy cannot tell which way a query came:
@@ -391,7 +391,7 @@ sealed class CallerHubFilter :
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Callers/CallerHubFilter.cs#L10-L22' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleHubCaller' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Callers/CallerHubFilter.cs#L8-L20' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleHubCaller' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The client builds the connection and hands it to Scry. What comes back is a `ScryClient` like any other, and the generated query types are constructed over it, so a live query is written exactly as it is for HTTP:
@@ -440,7 +440,7 @@ static async Task Start(HubConnection connection)
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Live/LiveDesk.cs#L92-L133' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleHubClient' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Live/LiveDesk.cs#L89-L130' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleHubClient' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The socket is opened without negotiating first. Negotiation is a request of its own, and the gateway shares requests out between the nodes: one node would be asked for a connection and another handed the socket for it. A web socket opened directly needs no agreement between nodes, since the node that takes it keeps it.
@@ -557,7 +557,7 @@ public async Task AClaimOnScreenShowsANoteAddedAtAnotherDesk()
         ]);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/LivePageTests.cs#L14-L44' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLivePageTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/LivePageTests.cs#L12-L42' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLivePageTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: brindleLiveBoardTest -->
@@ -583,7 +583,7 @@ public async Task ABoardOnItsFirstPageIsReadAgainWhenItsTopChanges()
     await Assert.That(page.FindAll("[data-testid='board-moved']")).IsEmpty();
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/LivePageTests.cs#L46-L66' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveBoardTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/LivePageTests.cs#L44-L64' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveBoardTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Over real processes, a query is held on one node by going to it directly, and the write is made on the other:
@@ -611,7 +611,7 @@ public async Task AWriteOnOneNodeReachesAQueryHeldOnTheOther()
     await Assert.That(reading.Answers.Nodes.Distinct()).IsEquivalentTo(["node-b"]);
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Topology/LiveNodeTests.cs#L18-L38' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveAcrossNodes' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Topology/LiveNodeTests.cs#L15-L35' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveAcrossNodes' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The worker has no query held and no caller, and what it saves reaches a held query all the same:
@@ -642,13 +642,13 @@ public async Task WorkDoneByTheWorkerReachesAQueryHeldOnANode()
     // Sent to the bank by finance. The node only queues that; the worker, a third process
     // with no query held and no caller, does it and saves.
     var finance = await Topology.As("felix", Topology.Nodes[1].Url);
-    await finance.Query.Commands.IssuePayment(new() {Id = payment!.Id});
+    await finance.Query.Commands.IssuePayment(new() {Id = payment.Id});
 
     var issued = await Next(answers);
     await Assert.That(issued!.Issued).IsEqualTo(1);
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Topology/LiveNodeTests.cs#L40-L69' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveWorker' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Topology/LiveNodeTests.cs#L37-L66' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveWorker' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A node is stopped and started under a held query:
@@ -680,7 +680,7 @@ public async Task AQueryHeldOnANodeThatRestartsIsAskedAgainAndGoesOn()
     await Assert.That(second!.Notes).IsEqualTo(first!.Notes + 1);
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Topology/LiveNodeTests.cs#L122-L146' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveRestart' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Topology/LiveNodeTests.cs#L119-L143' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveRestart' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The hub is reached through the gateway with the cookie a browser would hold:
@@ -721,7 +721,7 @@ public async Task AQueryIsHeldOverTheHubBehindTheGateway()
     await Assert.That(second!.Notes).IsEqualTo(first!.Notes + 1);
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Topology/LiveNodeTests.cs#L71-L104' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveHub' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Topology/LiveNodeTests.cs#L68-L101' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveHub' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 And in a browser, with two people signed in at once:

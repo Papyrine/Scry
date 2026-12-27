@@ -1,6 +1,3 @@
-using Microsoft.Extensions.Options;
-using Wolverine;
-
 namespace Brindle.Server;
 
 /// <summary>How the worker's slow work is paced. A demonstration's stand-ins for a bank and a screening service.</summary>

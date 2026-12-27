@@ -109,7 +109,7 @@ sealed class Seeder(ClaimsContext context, DateTimeOffset now, SeedSize size)
             adjusters.Add(
             [
                 .. staff
-                    .Where(_ => _.Role == StaffRole.Adjuster && _.Active && _.RegionId == region.Id)
+                    .Where(_ => _ is {Role: StaffRole.Adjuster, Active: true} && _.RegionId == region.Id)
                     .Select(_ => _.Id)
             ]);
         }
@@ -693,7 +693,6 @@ sealed class Seeder(ClaimsContext context, DateTimeOffset now, SeedSize size)
     Claim Story(int policy, int region, int? adjuster, ClaimStatus status, LossType loss, double age, string summary, decimal claimed, decimal reserve, int fraudScore)
     {
         var lodged = Moment(age);
-        var open = status is ClaimStatus.Lodged or ClaimStatus.Assessing or ClaimStatus.Approved;
         return new()
         {
             PolicyId = policy,

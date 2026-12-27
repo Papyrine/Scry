@@ -154,7 +154,7 @@ public sealed partial class CloseShiftPolicy :
 
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L945-L972' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandReasons' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L944-L971' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandReasons' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `Refuse` is the caller-wide rule. Its reason is the `403`'s message and appears in the capabilities response, and every row's `WhyNot*` member reads it too. `RefuseRow` is the per-row rule. It is computed in the database like `Rows`, and it is what the row's `WhyNot*` member reads.
@@ -196,7 +196,7 @@ public sealed class SubmitReportPolicy :
                 _.Outlook == null ? "Outlook" : null);
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1015-L1032' title='Snippet source file'>snippet source</a> | <a href='#snippet-rowBuiltReasons' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1014-L1031' title='Snippet source file'>snippet source</a> | <a href='#snippet-rowBuiltReasons' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A report with no scope and no outlook reads `Complete the following before submitting: Scope, Outlook`. The database writes the list out item by item, so it is computed with the row like any other member. The items must be written in the call: an array made before the expression is refused, because the server could not see each item.
@@ -264,7 +264,7 @@ public sealed class CreateShiftPolicy :
     }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1111-L1130' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandPayloadPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1110-L1129' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandPayloadPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It returns `null` to allow the command, or a reason to refuse it. A refusal is a `403` carrying the reason, audited as a denial. The command is registered the same way as any other policy, and one policy type may implement this alongside `ICommandPolicy` or `ICommandReasons`. `options.AddCommandPayloadPolicy<TCommand, TPolicy>()` attaches a policy that implements only this.
@@ -316,7 +316,7 @@ public class CreateShift
     public List<Perks> Perks { get; set; } = [];
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1058-L1068' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandDataAnnotations' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1057-L1067' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandDataAnnotations' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 **Validators.** A rule the attributes cannot say, such as a day already full, goes in an `ICommandValidator<TCommand>`:
@@ -366,7 +366,7 @@ public sealed class CreateShiftValidator :
     }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1074-L1105' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandValidator' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1073-L1104' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandValidator' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `errors.Add` names a member by expression, so a rename in the model is a compile error. It takes an index for an element of a list member, or no member for an error about the command as a whole. A host registers validators with `AddCommandValidator`, as many per command as it likes:
@@ -419,7 +419,7 @@ public sealed class CreateShiftRules :
     }
 }
 ```
-<sup><a href='/src/Scry.Tests/FluentValidationTests.cs#L151-L182' title='Snippet source file'>snippet source</a> | <a href='#snippet-fluentValidator' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/FluentValidationTests.cs#L150-L181' title='Snippet source file'>snippet source</a> | <a href='#snippet-fluentValidator' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It is registered with `AddFluentValidator`, on its own or beside validators of the other kind:
@@ -429,7 +429,7 @@ It is registered with `AddFluentValidator`, on its own or beside validators of t
 ```cs
 options => options.AddFluentValidator<CreateShift, CreateShiftRules>()
 ```
-<sup><a href='/src/Scry.Tests/FluentValidationTests.cs#L16-L18' title='Snippet source file'>snippet source</a> | <a href='#snippet-addFluentValidatorUse' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/FluentValidationTests.cs#L15-L17' title='Snippet source file'>snippet source</a> | <a href='#snippet-addFluentValidatorUse' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 How a failure becomes an error:
@@ -510,7 +510,7 @@ public sealed class RotaFreezePolicy :
         context.Services.GetService<RotaFreeze>()?.Reason;
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L876-L883' title='Snippet source file'>snippet source</a> | <a href='#snippet-readOnlyPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L875-L882' title='Snippet source file'>snippet source</a> | <a href='#snippet-readOnlyPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: useReadOnlyPolicy -->
@@ -529,7 +529,7 @@ A command the switch is not about is marked `WhileReadOnly`, and is decided by i
 [Command(WhileReadOnly = true)]
 public class ThawRota;
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L886-L889' title='Snippet source file'>snippet source</a> | <a href='#snippet-whileReadOnly' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L885-L888' title='Snippet source file'>snippet source</a> | <a href='#snippet-whileReadOnly' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 While the policy returns a reason:

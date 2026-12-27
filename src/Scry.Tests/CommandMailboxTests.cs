@@ -381,7 +381,7 @@ public class CommandMailboxTests
         await using var first = new Reader(node, "ann");
         await first.Next();
         await using var second = new Reader(node, "ann");
-        var refused = await Assert.ThrowsAsync<ScryCommandLimitException>(() => second.Next());
+        var refused = await Assert.ThrowsAsync<ScryCommandLimitException>(second.Next);
         await Assert.That(refused!.PerCaller).IsTrue();
 
         await using var reading = node.Database.NewDbContext();

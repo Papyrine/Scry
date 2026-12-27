@@ -1,4 +1,3 @@
-using Bunit;
 using IndexPage = Sample.WebClient.Pages.Index;
 
 // Renders the real Index page against the real Scry server pipeline (in-memory), then snapshots

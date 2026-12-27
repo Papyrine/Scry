@@ -46,11 +46,11 @@ public partial class RowView
     string? eraseFailure;
     bool erasing;
 
-    protected override async Task OnParametersSetAsync()
+    protected override Task OnParametersSetAsync()
     {
         if (Address == shown)
         {
-            return;
+            return Task.CompletedTask;
         }
 
         shown = Address;
@@ -62,8 +62,10 @@ public partial class RowView
         Clear();
         if (Asked)
         {
-            await Load(after: null);
+            return Load(after: null);
         }
+
+        return Task.CompletedTask;
     }
 
     void Clear()
@@ -120,7 +122,7 @@ public partial class RowView
 
     // Asking is going to the question's address, which is what makes it one that can be linked to.
     // Asked again where the page already is, there is nowhere to go, so it is asked from here.
-    async Task Ask()
+    Task Ask()
     {
         var asked = DisclosureLink.To(
             DisclosureLink.Row,
@@ -131,14 +133,16 @@ public partial class RowView
         if (asked.ToString() != Address)
         {
             Session.Go(asked);
-            return;
+            return Task.CompletedTask;
         }
 
         Clear();
         if (Asked)
         {
-            await Load(after: null);
+            return Load(after: null);
         }
+
+        return Task.CompletedTask;
     }
 
     Task More() =>

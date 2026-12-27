@@ -86,7 +86,7 @@ public class CommandLabelsTests
     {
         var services = new ServiceCollection();
         services.AddScryCommandLabels(_ => _.Add<RenameShiftFromAClient>(_ => "renamed"));
-        services.AddScryClient("/api/query", _ => new HttpClient
+        services.AddScryClient("/api/query", _ => new()
         {
             BaseAddress = new("http://localhost")
         });

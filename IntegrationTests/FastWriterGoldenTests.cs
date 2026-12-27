@@ -1,8 +1,3 @@
-using System.Text.RegularExpressions;
-// UseSqlServer only — importing the whole Microsoft.EntityFrameworkCore namespace would pull in EF
-// Core's own ToListAsync/CountAsync IQueryable extensions and collide with the Scry client terminals.
-using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
-
 /// <summary>
 /// The fast response writer's whole contract is byte identity: what the HTTP endpoint streams from
 /// projected rows must equal serializing the <see cref="QueryResponse"/> the general path produces —
@@ -15,17 +10,17 @@ using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public partial class FastWriterGoldenTests
 {
-    static SqlInstance<Sample.Model.SampleContext> sqlInstance = new(
+    static SqlInstance<SampleContext> sqlInstance = new(
         constructInstance: _ => new(_.Options),
         buildTemplate: _ =>
         {
-            Sample.Model.SampleContext.Initialize(_);
+            SampleContext.Initialize(_);
             return Task.CompletedTask;
         });
 
     static WebApplication app = null!;
     static HttpClient http = null!;
-    static SqlDatabase<Sample.Model.SampleContext> database = null!;
+    static SqlDatabase<SampleContext> database = null!;
 
     // Every JSON escaping and encoding path in one list: quotes, backslashes, control characters,
     // multi-codepoint emoji, right-to-left marks, HTML-sensitive text, and a SQL-looking string.
@@ -46,8 +41,8 @@ public partial class FastWriterGoldenTests
 
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Services.AddDbContext<Sample.Model.SampleContext>(_ => _.UseSqlServer(database.ConnectionString));
-        builder.Services.AddScry<Sample.Model.SampleContext>(options =>
+        builder.Services.AddDbContext<SampleContext>(_ => _.UseSqlServer(database.ConnectionString));
+        builder.Services.AddScry<SampleContext>(options =>
         {
             options.AddPocoSource(_ => naughty.Select((text, index) => new Sample.Model.Holiday
             {
@@ -281,7 +276,7 @@ public partial class FastWriterGoldenTests
         var parsed = ScryJson.DeserializeRequest(request);
         var processor = app.Services.GetRequiredService<ScryProcessor>();
         using var scope = app.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<Sample.Model.SampleContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SampleContext>();
         return ScryJson.Serialize(processor.Execute(parsed, db, scope.ServiceProvider));
     }
 
@@ -292,7 +287,7 @@ public partial class FastWriterGoldenTests
         var parsed = ScryJson.DeserializeBatchRequest(request);
         var processor = app.Services.GetRequiredService<ScryProcessor>();
         using var scope = app.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<Sample.Model.SampleContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SampleContext>();
         return ScryJson.Serialize(processor.ExecuteBatch(parsed, db, scope.ServiceProvider));
     }
 
@@ -301,7 +296,7 @@ public partial class FastWriterGoldenTests
         var parsed = ScryJson.DeserializeRequest(request);
         var processor = app.Services.GetRequiredService<ScryProcessor>();
         using var scope = app.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<Sample.Model.SampleContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SampleContext>();
 
         var (begin, rows) = processor.Stream(parsed, db, scope.ServiceProvider);
         var text = new StringBuilder();

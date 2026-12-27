@@ -767,8 +767,6 @@ public sealed partial class ScryProcessor
             {
                 disclosure!.Remember(revalidates, capture.Memo());
             }
-
-            return;
         }
         catch (ScryValidationException exception)
             when (drifted)

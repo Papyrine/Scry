@@ -86,7 +86,7 @@ public sealed class ActiveOnlyPolicy :
         source.Where(_ => _.Active);
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1159-L1167' title='Snippet source file'>snippet source</a> | <a href='#snippet-returnablePolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1158-L1166' title='Snippet source file'>snippet source</a> | <a href='#snippet-returnablePolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The `context` carries the request-scoped service provider, the active `DbContext`, and the call's HTTP headers:
@@ -169,7 +169,7 @@ public sealed class EchoHeaderPolicy :
     }
 }
 ```
-<sup><a href='/IntegrationTests/HttpRoundTripTests.cs#L1307-L1317' title='Snippet source file'>snippet source</a> | <a href='#snippet-echoHeaderPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/IntegrationTests/HttpRoundTripTests.cs#L1304-L1314' title='Snippet source file'>snippet source</a> | <a href='#snippet-echoHeaderPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A policy runs while the query is being built, before the response starts, on both the query endpoint and the stream endpoint. On the stream endpoint the headers are fixed once the first row is written, and the policy has run by then. So a header write takes effect, except in two cases where the headers have already been sent:
@@ -213,7 +213,7 @@ public class Person
     public Person? Manager { get; set; }
 }
 ```
-<sup><a href='/IntegrationTests/AttachmentTests.cs#L487-L508' title='Snippet source file'>snippet source</a> | <a href='#snippet-returnableWithAttribute' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/IntegrationTests/AttachmentTests.cs#L484-L505' title='Snippet source file'>snippet source</a> | <a href='#snippet-returnableWithAttribute' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Or in code, which takes precedence over the attribute on the same type:
@@ -399,7 +399,7 @@ options.AddPolicy<Employee, ActiveOnlyPolicy>(new()
     RootList = DeniedRowMode.Error
 });
 ```
-<sup><a href='/src/Scry.Tests/AsyncExecutionTests.cs#L215-L220' title='Snippet source file'>snippet source</a> | <a href='#snippet-deniedRowError' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/AsyncExecutionTests.cs#L213-L218' title='Snippet source file'>snippet source</a> | <a href='#snippet-deniedRowError' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The response is a 403 with one fixed message, `The query was denied by a server policy.`, which names no source, member, row, or policy. Returning an error already discloses that something matched; naming what matched would also disclose the shape of the policy. Clients throw `ScryPermissionException` for it on the query, stream, and batch paths alike. In a batch, the 403 is one entry's result and the other entries are answered normally. The 403 is never cached, and the outcome is recorded as `Denied` rather than as a failure, because a mode that discloses existence is worth being able to count.

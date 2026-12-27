@@ -1,10 +1,6 @@
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
-using Scry;
-
 class Program
 {
-    static async Task Main(string[] args)
+    static Task Main(string[] args)
     {
         var builder = WebAssemblyHostBuilder.CreateDefault(args);
         builder.RootComponents.Add<App>("#app");
@@ -14,6 +10,6 @@ class Program
         // to the server's introspection endpoint.
         builder.Services.AddScoped(_ => new HttpClient { BaseAddress = new(builder.HostEnvironment.BaseAddress) });
 
-        await builder.Build().RunAsync();
+        return builder.Build().RunAsync();
     }
 }

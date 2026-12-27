@@ -82,14 +82,9 @@ sealed class CachedPolicyRegistration(Type entity, Type policy, Type key, ICache
     }
 }
 
-sealed class ScopeGate :
-    SemaphoreSlim
+sealed class ScopeGate() :
+    SemaphoreSlim(1, 1)
 {
-    public ScopeGate() :
-        base(1, 1)
-    {
-    }
-
     // Read and written under the registration's lock on its gates.
     public int Users { get; set; }
 }

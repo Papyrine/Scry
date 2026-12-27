@@ -1,6 +1,3 @@
-using System.Net;
-using Scry;
-
 namespace Brindle.Client;
 
 /// <summary>An answer kept whole, with the tag that says whether it is still the answer.</summary>

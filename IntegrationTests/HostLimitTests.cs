@@ -1,8 +1,4 @@
-// UseSqlServer only — importing the whole Microsoft.EntityFrameworkCore namespace would pull in EF
-// Core's own ToListAsync/CountAsync IQueryable extensions and collide with the Scry client terminals.
-
 using Sample.Model;
-using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
 
 /// <summary>
 /// The limit the endpoints lean on the host for: the size of a request body. Scry refuses nothing by

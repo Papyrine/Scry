@@ -1,6 +1,3 @@
-using Microsoft.EntityFrameworkCore;
-using Scry;
-
 namespace Benchmarks;
 
 /// <summary>

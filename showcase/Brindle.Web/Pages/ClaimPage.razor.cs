@@ -1,5 +1,3 @@
-using System.Net;
-
 namespace Brindle.Web.Pages;
 
 public partial class ClaimPage :
@@ -250,10 +248,10 @@ public partial class ClaimPage :
 
     void Allowed() =>
         _ = InvokeAsync(
-            async () =>
+            () =>
             {
                 var claim = Id;
-                await Settling.Until(
+                return Settling.Until(
                     async () =>
                     {
                         if (disposed ||
@@ -375,36 +373,36 @@ public partial class ClaimPage :
     // end-snippet
 
     Task Assign() =>
-        Do("assign", async () => await Query.Commands.AssignClaim(new() {Id = Id, AdjusterId = adjuster}));
+        Do("assign", () => Query.Commands.AssignClaim(new() {Id = Id, AdjusterId = adjuster}));
 
     Task Reserve() =>
-        Do("reserve", async () => await Query.Commands.SetReserve(new() {ClaimId = Id, Amount = amount ?? 0}));
+        Do("reserve", () => Query.Commands.SetReserve(new() {ClaimId = Id, Amount = amount ?? 0}));
 
     Task Propose() =>
         Do("propose", async () => await Query.Commands.ProposePayment(new() {ClaimId = Id, Amount = amount ?? 0, Payee = payee}));
 
     Task Withdraw() =>
-        Do("withdraw", async () => await Query.Commands.WithdrawClaim(new() {Id = Id, Reason = reason}));
+        Do("withdraw", () => Query.Commands.WithdrawClaim(new() {Id = Id, Reason = reason}));
 
     Task Reopen() =>
-        Do("reopen", async () => await Query.Commands.ReopenClaim(new() {Id = Id}));
+        Do("reopen", () => Query.Commands.ReopenClaim(new() {Id = Id}));
 
     Task Screen() =>
         Do(
             "screen",
-            async () => await Query.Commands.ScreenClaim(new() {Id = Id}),
+            () => Query.Commands.ScreenClaim(new() {Id = Id}),
             "Screening is running. It is listed under Work until it is done, and the score will appear here.");
 
     Task Note() =>
-        Do("note", async () => await Query.Commands.AddNote(new() {ClaimId = Id, Text = noteText, Privileged = privileged}));
+        Do("note", () => Query.Commands.AddNote(new() {ClaimId = Id, Text = noteText, Privileged = privileged}));
 
     Task Approve(PaymentRow payment) =>
-        Do($"approve-{payment.Id}", async () => await Query.Commands.ApprovePayment(new() {Id = payment.Id}));
+        Do($"approve-{payment.Id}", () => Query.Commands.ApprovePayment(new() {Id = payment.Id}));
 
     Task Issue(PaymentRow payment) =>
         Do(
             $"issue-{payment.Id}",
-            async () => await Query.Commands.IssuePayment(new() {Id = payment.Id}),
+            () => Query.Commands.IssuePayment(new() {Id = payment.Id}),
             $"{Format.Money(payment.Amount)} is on its way to the bank. It is listed under Work until it is paid.");
 
     // begin-snippet: brindleOpenDocument

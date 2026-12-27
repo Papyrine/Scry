@@ -1,7 +1,7 @@
 global using System.Collections.Concurrent;
 global using System.Diagnostics;
-global using System.Diagnostics.CodeAnalysis;
 global using System.Globalization;
+global using System.IO.Pipelines;
 global using System.Net;
 global using System.Net.Http;
 global using System.Net.Sockets;
@@ -9,6 +9,7 @@ global using System.Runtime.CompilerServices;
 global using System.Text;
 global using System.Text.RegularExpressions;
 global using System.Threading.Tasks;
+global using Bunit;
 global using Microsoft.Data.SqlClient;
 global using Microsoft.AspNetCore.Builder;
 global using Microsoft.AspNetCore.TestHost;
@@ -19,13 +20,13 @@ global using Scry.Linq;
 global using Scry.Generated;
 global using VerifyTests.AngleSharp;
 global using static VerifyTUnit.Verifier;
+// TUnit's generated hooks name TestContext unqualified. Without the alias it is ambiguous with Bunit's,
+// imported above.
+global using TestContext = TUnit.Core.TestContext;
 global using System.Buffers.Text;
-global using Delta;
 global using Sample.WebClient;
 global using System.Security.Cryptography;
 global using System.Text.Json;
 global using System.Xml.Linq;
-global using MessagePipe;
 global using Microsoft.AspNetCore.Http;
-global using Microsoft.Extensions.Hosting;
 global using TUnit.Assertions.Enums;

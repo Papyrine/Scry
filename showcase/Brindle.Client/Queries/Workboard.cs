@@ -1,7 +1,3 @@
-using Scry;
-using Scry.Generated;
-using Scry.Linq;
-
 namespace Brindle.Client;
 
 /// <summary>A claim as the workboard lists it.</summary>

@@ -81,7 +81,7 @@ public class CommandTests
         // Not thrown: what a person typed is an outcome to show. Nothing ran, and every problem is
         // here, each naming the property of the command it is about and, in a list, which line.
         await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Failed);
-        await Verify(outcome.Errors!.Select(_ => new {_.Member, _.Index, _.Message}));
+        await Verify(outcome.Errors.Select(_ => new {_.Member, _.Index, _.Message}));
     }
     // end-snippet
 
@@ -105,7 +105,7 @@ public class CommandTests
             });
 
         await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Failed);
-        await Assert.That(outcome.Errors!.Single().Member).IsEqualTo(nameof(LodgeClaim.Summary));
+        await Assert.That(outcome.Errors.Single().Member).IsEqualTo(nameof(LodgeClaim.Summary));
     }
 
     [Test]
@@ -281,7 +281,7 @@ public class CommandTests
             });
 
         await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Failed);
-        var error = outcome.Errors!.Single();
+        var error = outcome.Errors.Single();
         await Assert.That(error.Member).IsEqualTo(nameof(ProposePayment.Amount));
         await Assert.That(error.Message).Contains("past the reserve of £12,000");
     }

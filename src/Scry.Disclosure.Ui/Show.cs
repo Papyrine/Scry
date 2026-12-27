@@ -87,7 +87,7 @@ static class Show
     /// JSON laid out to be read, where the text is JSON. Anything else — SQL, a marker for content
     /// the store no longer holds — is shown as it is.
     /// </summary>
-    public static string Json([StringSyntax(Syntax.Any)] string? text)
+    public static string Json([Syntax(Syntax.Any)] string? text)
     {
         if (string.IsNullOrEmpty(text))
         {

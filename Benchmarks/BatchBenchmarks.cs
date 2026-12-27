@@ -1,11 +1,3 @@
-using System.Text;
-using BenchmarkDotNet.Attributes;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using Scry;
-
 namespace Benchmarks;
 
 /// <summary>
@@ -63,7 +55,7 @@ public class BatchBenchmarks
         await Post();
     }
 
-    void Configure(ScryOptions options) =>
+    static void Configure(ScryOptions options) =>
         options.AddPocoSource(_ => MemRow.Seed(rows));
 
     [GlobalCleanup]

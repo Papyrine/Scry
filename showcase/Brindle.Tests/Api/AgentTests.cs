@@ -1,4 +1,3 @@
-using System.Text.Json;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Scry.Linq;
@@ -55,7 +54,7 @@ public class AgentTests
                             },
                             {"$type":"select","projection":{"members":["Number","FraudScore","Reserve"]}}
                           ]
-                          """.Replace("KEY", burglary.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+                          """.Replace("KEY", burglary.ToString(CultureInfo.InvariantCulture)))
                     .RootElement
             });
         var answer = ScryJson.DeserializeResponse(((TextContentBlock) result.Content.Single()).Text);
@@ -84,7 +83,7 @@ public class AgentTests
         // is decided by who the agent asks as and never by which door it came through.
         var app = await SharedApp.Instance;
         using var http = app.Agent();
-        var asAgent = new ScryQuery(ScryClient.ForHttp(http, Brindle.Api.ApiHost.QueryRoute));
+        var asAgent = new ScryQuery(ScryClient.ForHttp(http, ApiHost.QueryRoute));
         var asPerson = (await app.As("dana")).Query;
 
         await Assert.That(await asAgent.Claim.CountAsync()).IsEqualTo(await asPerson.Claim.CountAsync());
@@ -101,8 +100,8 @@ public class AgentTests
         var app = await SharedApp.Instance;
         using var http = app.Agent("a-key-nobody-was-issued");
 
-        var mcp = await http.PostAsync(Brindle.Api.ApiHost.McpRoute, new StringContent("{}", Encoding.UTF8, "application/json"));
-        var query = await http.GetAsync(Brindle.Api.ApiHost.QueryRoute + "/capabilities");
+        var mcp = await http.PostAsync(ApiHost.McpRoute, new StringContent("{}", Encoding.UTF8, "application/json"));
+        var query = await http.GetAsync(ApiHost.QueryRoute + "/capabilities");
 
         await Assert.That((int) mcp.StatusCode).IsEqualTo(401);
         await Assert.That((int) query.StatusCode).IsEqualTo(401);
@@ -115,9 +114,9 @@ public class AgentTests
         var staff = await app.As("priya");
         var customer = await app.As("harriet");
 
-        var offered = await staff.Http.GetAsync(Brindle.Api.ApiHost.ExplorerRoute + "/");
-        var refused = await customer.Http.GetAsync(Brindle.Api.ApiHost.ExplorerRoute + "/");
-        var nobody = await app.Anonymous().GetAsync(Brindle.Api.ApiHost.ExplorerRoute + "/");
+        var offered = await staff.Http.GetAsync(ApiHost.ExplorerRoute + "/");
+        var refused = await customer.Http.GetAsync(ApiHost.ExplorerRoute + "/");
+        var nobody = await app.Anonymous().GetAsync(ApiHost.ExplorerRoute + "/");
 
         // Not there at all for anyone else: a 404, which says nothing of whether there is one.
         await Assert.That((int) offered.StatusCode).IsEqualTo(200);
@@ -129,8 +128,8 @@ public class AgentTests
     [Test]
     public async Task TheDoorsAreWhereEveryClientLooksForThem()
     {
-        await Assert.That(Routes.Mcp).IsEqualTo(Brindle.Api.ApiHost.McpRoute);
-        await Assert.That(Routes.Explorer).IsEqualTo(Brindle.Api.ApiHost.ExplorerRoute);
+        await Assert.That(Routes.Mcp).IsEqualTo(ApiHost.McpRoute);
+        await Assert.That(Routes.Explorer).IsEqualTo(ApiHost.ExplorerRoute);
         await Assert.That(Routes.Audit).IsEqualTo(Brindle.Server.BrindleRecord.ExplorerRoute);
     }
 
@@ -139,7 +138,7 @@ public class AgentTests
             new HttpClientTransport(
                 new()
                 {
-                    Endpoint = new("http://localhost" + Brindle.Api.ApiHost.McpRoute),
+                    Endpoint = new("http://localhost" + ApiHost.McpRoute),
                     TransportMode = HttpTransportMode.StreamableHttp
                 },
                 app.Agent(),

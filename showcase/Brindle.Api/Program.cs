@@ -1,5 +1,3 @@
-using Brindle.Api;
-
 var builder = WebApplication.CreateBuilder(args);
 ApiHost.Configure(builder);
 

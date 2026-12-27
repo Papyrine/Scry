@@ -1,8 +1,3 @@
-using Microsoft.AspNetCore.SignalR;
-// UseSqlServer only — importing the whole Microsoft.EntityFrameworkCore namespace would pull in EF
-// Core's own IQueryable extensions and collide with the Scry client terminals.
-using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
-
 /// <summary>
 /// Commands over a SignalR hub, through both adapter packages at once, with nothing mapped but the hub.
 /// What has to hold is that nothing is different from HTTP — the outcomes, the refusals and the
@@ -165,7 +160,7 @@ public class CommandHubTests
         using (Assert.Multiple())
         {
             await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Failed);
-            await Assert.That(outcome.Errors.Single()).IsEqualTo(new CommandError(LedgerNameValidator.Message) {Member = "Name"});
+            await Assert.That(outcome.Errors.Single()).IsEqualTo(new(LedgerNameValidator.Message) {Member = "Name"});
         }
     }
 

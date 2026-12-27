@@ -1,6 +1,3 @@
-using System.Data.Common;
-using System.Text.Encodings.Web;
-
 /// <summary>
 /// What a TypeScript client is built and tested against, written beside this file so that a change on
 /// this side reaches that client as a failing test here first: the wire vocabulary as declarations,

@@ -1,7 +1,3 @@
-using Scry;
-using Scry.Generated;
-using Scry.Linq;
-
 namespace Brindle.Client;
 
 /// <summary>The figures at the head of the dashboard: each one number, worked out by the database.</summary>
@@ -53,7 +49,7 @@ public static class DashboardQueries
     /// its own a query could ask for.
     /// </summary>
     public static IReadOnlyList<DeskEvent> Feed(IEnumerable<DeskEvent> latest) =>
-        [.. latest.OrderByDescending(_ => _.At).ThenBy(_ => _.What).Take(Newest)];
+        [.. latest.OrderByDescending(_ => _.At).ThenBy(_ => _.What, StringComparer.Ordinal).Take(Newest)];
 
     static IQueryable<ClaimQueryModel> Open(this ScryQuery query) =>
         query.Matching(new());

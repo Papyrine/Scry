@@ -17,7 +17,7 @@ public class BudgetTests
         var lines = new List<string>();
         foreach (var login in new[] {"priya", "marcus"})
         {
-            var desk = await app.As(login, new AnswerCache());
+            var desk = await app.As(login, new());
             var claim = Stories.Kitchen(app);
             var reference = new ReferenceData(desk.Query);
             var start = await desk.Scry.StartBoard(desk.Query, new());
@@ -32,9 +32,9 @@ public class BudgetTests
             await Cost("That page, asked again with nothing changed", () => desk.Query.MoreOfBoard(new(), start.Page.Cursor!), again: false);
             await Cost("A claim's file, every part", () => desk.Scry.ReadClaimFile(desk.Query, claim, ClaimParts.All));
             await Cost("The dashboard", () => desk.Scry.ReadDashboard(desk.Query, Seed.ReferenceTime));
-            await Cost("The regions, first asked", () => reference.Regions(), again: false);
+            await Cost("The regions, first asked", reference.Regions, again: false);
             reference.Forget();
-            await Cost("The regions, asked again with nothing changed", () => reference.Regions(), again: false);
+            await Cost("The regions, asked again with nothing changed", reference.Regions, again: false);
             await Cost(
                 "A note added",
                 () => desk.Query.Commands.AddNote(new() {ClaimId = claim, Text = "Called the customer back."}),

@@ -1,5 +1,3 @@
-using System.Collections.Frozen;
-
 namespace Scry;
 
 public sealed partial class ScryClient :

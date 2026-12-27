@@ -81,7 +81,7 @@ sealed class AgentKeys(
         SHA256.HashData(Encoding.UTF8.GetBytes(key));
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Callers/AgentKeys.cs#L31-L81' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAgentKeys' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Callers/AgentKeys.cs#L26-L76' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAgentKeys' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 **This is a demonstration**, as the persona picker is. The keys are settings: `Brindle:Agents:0:Name`, `Brindle:Agents:0:Key` and `Brindle:Agents:0:As`, the login the agent asks as. A production host takes a token from its identity provider in that handler's place, reads the person from the token's subject and the agent from its client claim, and changes nothing else: every policy, mask and record reads the principal the handler made.
@@ -129,7 +129,7 @@ app.MapScryExplorer(
         _.EnableSqlPreview = ExplorerOffered;
     });
 ```
-<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L64-L80' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMapAgents' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L61-L77' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMapAgents' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 An agent is offered three tools: one that describes what can be asked, one that asks, and one that says what its person may do. None of them writes. The server takes commands from people, and an agent connected to it is not told that there are any.
@@ -151,7 +151,7 @@ public async Task AnAgentIsOfferedWaysToReadAndNoneToWrite()
     await Assert.That(agent.ServerInstructions).DoesNotContain("send_command");
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Api/AgentTests.cs#L13-L27' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAgentTools' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Api/AgentTests.cs#L12-L26' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAgentTools' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 What an agent sends is the request a client's LINQ becomes, as JSON. It never sends code or SQL, and what it sends is checked against the same allow-list as a request from the staff app.
@@ -187,7 +187,7 @@ public async Task AnAgentIsAnsweredAsItsPersonIsAndRecordedBesideThem()
                         },
                         {"$type":"select","projection":{"members":["Number","FraudScore","Reserve"]}}
                       ]
-                      """.Replace("KEY", burglary.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+                      """.Replace("KEY", burglary.ToString(CultureInfo.InvariantCulture)))
                 .RootElement
         });
     var answer = ScryJson.DeserializeResponse(((TextContentBlock) result.Content.Single()).Text);
@@ -208,7 +208,7 @@ public async Task AnAgentIsAnsweredAsItsPersonIsAndRecordedBesideThem()
     await Assert.That(received.Select(_ => $"{_.Event.Caller} through {_.Event.Agent}").Distinct()).IsEquivalentTo(["dana through claims-assistant"]);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Api/AgentTests.cs#L29-L78' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAgentQuery' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Api/AgentTests.cs#L28-L77' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAgentQuery' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The transport keeps no session on a node. Each tool call is a request of its own, so the gateway shares an agent's calls between the nodes as it shares a browser's:
@@ -254,7 +254,7 @@ public async Task AnAgentConnectsThroughTheGatewayAndIsNamedInTheRecord()
                       },
                       {"$type":"select","projection":{"members":["Number","FraudScore"]}}
                     ]
-                    """.Replace("KEY", burglary.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+                    """.Replace("KEY", burglary.ToString(CultureInfo.InvariantCulture)))
                 .RootElement
         });
     var answer = ScryJson.DeserializeResponse(((TextContentBlock) result.Content.Single()).Text);
@@ -272,7 +272,7 @@ public async Task AnAgentConnectsThroughTheGatewayAndIsNamedInTheRecord()
     await Assert.That(received).IsEquivalentTo(["dana through claims-assistant"]);
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Topology/RecordNodeTests.cs#L41-L97' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAgentThroughGateway' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Topology/RecordNodeTests.cs#L37-L93' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAgentThroughGateway' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 ### Trying it

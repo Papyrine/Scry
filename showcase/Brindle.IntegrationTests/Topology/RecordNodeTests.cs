@@ -1,7 +1,3 @@
-using System.Text.Json;
-using ModelContextProtocol.Client;
-using ModelContextProtocol.Protocol;
-
 /// <summary>
 /// The record of what was sent, kept by two nodes in one database and read back through a host of
 /// its own, and an agent reaching the nodes through the gateway. A topology of its own, so that its
@@ -77,7 +73,7 @@ public class RecordNodeTests
                           },
                           {"$type":"select","projection":{"members":["Number","FraudScore"]}}
                         ]
-                        """.Replace("KEY", burglary.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+                        """.Replace("KEY", burglary.ToString(CultureInfo.InvariantCulture)))
                     .RootElement
             });
         var answer = ScryJson.DeserializeResponse(((TextContentBlock) result.Content.Single()).Text);
@@ -132,5 +128,5 @@ public class RecordNodeTests
     // Found in the database and not by asking: asking is a read, and would be in the record.
     Task<int> Claim(string summary, decimal claimed) =>
         Topology.Scalar<int>(
-            $"SELECT Id FROM Claims WHERE Summary = '{summary}' AND ClaimedAmount = {claimed.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+            $"SELECT Id FROM Claims WHERE Summary = '{summary}' AND ClaimedAmount = {claimed.ToString(CultureInfo.InvariantCulture)}");
 }

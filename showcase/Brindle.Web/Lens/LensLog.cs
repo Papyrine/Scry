@@ -1,6 +1,3 @@
-using System.Diagnostics;
-using System.Text.Json;
-
 namespace Brindle.Web.Lens;
 
 /// <summary>One query as it was sent, and the part of the page it was for where it said.</summary>

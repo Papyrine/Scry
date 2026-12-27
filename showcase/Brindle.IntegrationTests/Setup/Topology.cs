@@ -1,4 +1,3 @@
-using System.Globalization;
 using Brindle.Model;
 
 /// <summary>
@@ -261,7 +260,7 @@ public sealed class AnsweredBy(CookieContainer cookies) :
     public void Clear() =>
         nodes.Clear();
 
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, Cancel cancel)
     {
         var response = await base.SendAsync(request, cancel);
         if (response.Headers.TryGetValues(Brindle.Server.Node.Header, out var names))

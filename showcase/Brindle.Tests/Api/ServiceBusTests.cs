@@ -1,8 +1,4 @@
 using Brindle.Server;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Hosting;
-using Wolverine;
-using Wolverine.Runtime;
 
 /// <summary>
 /// The deployment in Azure carries its messages on Service Bus, which nothing on a developer's

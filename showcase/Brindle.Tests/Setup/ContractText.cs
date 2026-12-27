@@ -1,5 +1,3 @@
-using System.Globalization;
-
 /// <summary>
 /// The server's description of itself, as text made to be read in a diff: a line per source, per
 /// member and per enum, and nothing aligned, so that adding one member changes one line.
@@ -129,7 +127,7 @@ static class ContractText
             builder.Append(member.Name);
             builder.Append(": ");
             builder.Append(Display(member.TypeDisplay));
-            if (member.IsNavigation && !member.IsCollection)
+            if (member is {IsNavigation: true, IsCollection: false})
             {
                 builder.Append(", navigation");
             }

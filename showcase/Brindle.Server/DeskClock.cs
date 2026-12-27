@@ -1,6 +1,3 @@
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-
 namespace Brindle.Server;
 
 /// <summary>
@@ -29,10 +26,7 @@ static class DeskClocks
         services.TryAddSingleton(
             // For the tests that take pictures of the app: a page that shows when something was
             // written has to show the same moment on every run.
-            _ =>
-            {
-                return From(_.GetRequiredService<IConfiguration>(), _.GetRequiredService<TimeProvider>());
-            });
+            _ => From(_.GetRequiredService<IConfiguration>(), _.GetRequiredService<TimeProvider>()));
     }
 
     public static DeskClock From(IConfiguration configuration, TimeProvider host)

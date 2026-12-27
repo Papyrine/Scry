@@ -1,6 +1,3 @@
-using Scry;
-using Scry.Generated;
-
 namespace Brindle.Client;
 
 /// <summary>

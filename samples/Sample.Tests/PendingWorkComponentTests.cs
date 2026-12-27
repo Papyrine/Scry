@@ -1,5 +1,3 @@
-using Bunit;
-
 /// <summary>
 /// The pending-work panel over a scripted command server: nothing while there is nothing to show, open
 /// as a command goes pending, and each command shown to its end — done, failed, or lost track of.

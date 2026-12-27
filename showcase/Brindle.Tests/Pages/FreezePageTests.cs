@@ -1,7 +1,3 @@
-using Brindle.Web.Layout;
-using Brindle.Web.Pages;
-using Microsoft.AspNetCore.Components;
-
 /// <summary>
 /// The freeze reaching a page already open, where what the page then asks is answered by a node that
 /// has yet to notice. A node keeps what it last read of the freeze for a second, and the gateway may

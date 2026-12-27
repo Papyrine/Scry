@@ -121,7 +121,7 @@ public const int Current = 3;
 /// </summary>
 public const int Oldest = 1;
 ```
-<sup><a href='/showcase/Brindle.Tests/Contracts/Releases.cs#L17-L29' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleContractCurrent' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Contracts/Releases.cs#L14-L26' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleContractCurrent' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 These files are not Verify snapshots, though they are accepted the same way. A Verify snapshot is scrubbed of schema stamps, and a release's stamp is the one thing these have to keep: it is how a request says which release wrote it.
@@ -160,7 +160,7 @@ public static async Task<IReadOnlyList<Asked>> Record(BrindleApp app)
         await step("Held: the latest", () => First(desk.Query.LatestNow()));
     });
 ```
-<sup><a href='/showcase/Brindle.Tests/Contracts/Corpus.cs#L27-L56' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCorpus' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Contracts/Corpus.cs#L25-L54' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCorpus' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 ### What has been released
@@ -217,7 +217,7 @@ public async Task EveryReleasedClientIsStillAnswered(int release)
     await Assert.That(string.Join(Environment.NewLine, broken)).IsEqualTo("");
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Contracts/ReleaseTests.cs#L70-L97' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleContractGate' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Contracts/ReleaseTests.cs#L67-L94' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleContractGate' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A request is replayed as it was recorded, stamp and all, so the server takes it for what it is: a client of that release.
@@ -273,7 +273,7 @@ public static async Task<string?> Replay(Desk desk, Asked asked)
         };
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Contracts/Corpus.cs#L162-L210' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleReplay' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Contracts/Corpus.cs#L160-L208' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleReplay' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A break is then one of two things. It is on that release's `refused.json`, with a reason a reviewer read:
@@ -338,7 +338,7 @@ public async Task AClientOfTheFirstReleaseIsAnsweredAndLearnsItIsBehind()
     await Assert.That(asking.ContainsKey("v1")).IsTrue();
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Contracts/ContractScenarioTests.cs#L18-L43' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBehindTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Contracts/ContractScenarioTests.cs#L15-L40' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBehindTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The staff app says so across the top of every page and offers a reload. It does not reload by itself: a person may be halfway through a form, and what is on screen still works.
@@ -440,7 +440,7 @@ public async Task WhatWasRenamedIsStillAnsweredToByItsOldName()
           """);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Contracts/ContractScenarioTests.cs#L58-L91' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRenameTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Contracts/ContractScenarioTests.cs#L55-L88' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRenameTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 What comes back differs by kind, and [the snapshot](../Brindle.Tests/Contracts/ContractScenarioTests.WhatWasRenamedIsStillAnsweredToByItsOldName.verified.txt) shows each:
@@ -483,7 +483,7 @@ public async Task AClaimLodgedByTheFirstReleaseArrivedByPhone()
     await Assert.That(newest.Channel).IsEqualTo(Channel.Phone);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Contracts/ContractScenarioTests.cs#L93-L113' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOptionalMemberTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Contracts/ContractScenarioTests.cs#L90-L110' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOptionalMemberTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 **Renaming the class.** A command's name is what a client sends, what the mailbox keeps an outcome under and what the record lists. Renaming the class need not rename the command, and here it did not: the name is pinned and the class renamed behind it, which changes nothing a client was built with:
@@ -577,7 +577,7 @@ sealed partial class ClientReleases(ILogger<ClientReleases> log, IServiceProvide
     static partial void Behind(ILogger log, string release, string stamp);
 }
 ```
-<sup><a href='/showcase/Brindle.Server/ClientReleases.cs#L14-L71' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClientReleases' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/ClientReleases.cs#L11-L68' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClientReleases' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The counter `brindle.clients.requests`, tagged `release`, is exported with the rest of the telemetry. The member can go when the line for the last release that read it has been at nought for longer than a browser tab stays open.
@@ -646,7 +646,7 @@ public async Task AClientThatStillAsksForWhatWasRemovedIsToldItIsStale()
     await Assert.That(plain["code"]!.GetValue<string>()).IsEqualTo(nameof(ScryErrorCode.Validation));
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Contracts/ContractScenarioTests.cs#L138-L167' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRemovedTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Contracts/ContractScenarioTests.cs#L135-L164' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRemovedTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A generated client raises that refusal as `ScryStaleClientException`, apart from an ordinary failed query, so a page can say "reload" where it would otherwise say "something went wrong".
@@ -682,7 +682,7 @@ A deployment does not wait for the queues to empty. Three things written by the 
 // when the release before put its messages there. Still read under that one.
 _.RegisterMessageType(typeof(MoveCaseload), "Brindle.Model.ReassignClaims");
 ```
-<sup><a href='/showcase/Brindle.Server/Messaging/BrindleMessaging.cs#L107-L111' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMessageAlias' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Messaging/BrindleMessaging.cs#L100-L104' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMessageAlias' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: brindleQueuedMessageTest -->
@@ -695,7 +695,7 @@ public async Task AMessageQueuedUnderAClasssOldNameIsStillRead()
     // the queue says what it is. One put there by the release before, and still waiting when
     // the worker was replaced, names the old class: Wolverine has to find the new one by it.
     var app = await scenarios.Value;
-    var runtime = app.Services.GetRequiredService<Wolverine.Runtime.IWolverineRuntime>();
+    var runtime = app.Services.GetRequiredService<IWolverineRuntime>();
 
     // Wolverine keeps its table of names to itself, so it is asked the way it asks itself.
     var handlers = Internal(runtime.Options, "HandlerGraph")!;
@@ -709,7 +709,7 @@ public async Task AMessageQueuedUnderAClasssOldNameIsStillRead()
     await Assert.That(arguments[1]).IsEqualTo(typeof(MoveCaseload));
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Contracts/ContractScenarioTests.cs#L115-L136' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleQueuedMessageTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Contracts/ContractScenarioTests.cs#L112-L133' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleQueuedMessageTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Scry's `[Command(Name = ...)]` cannot do this part. The name on the queue is the bus's business, and the bus has to be told.
@@ -780,7 +780,7 @@ public async Task ACoverRetiredBeforeThereWereThreeAnswersIsStillRetired()
     await Assert.That(await Count(context, $"SELECT COUNT(*) AS [Value] FROM [Claims] WHERE [Channel] <> 0")).IsEqualTo(0);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Database/MigrationTests.cs#L92-L116' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCoverBackfillTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Database/MigrationTests.cs#L90-L114' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCoverBackfillTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 **Migrate**, in v3. While v2 rolled out, a v1 node could still write a row its own way. v3's migrator settles those, at a moment when no v1 node is left:
@@ -854,7 +854,7 @@ public async Task TheReleaseBeforeCanRunOnThisDatabase()
     await Assert.That(string.Join(Environment.NewLine, problems)).IsEqualTo("");
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Contracts/ReleaseTests.cs#L126-L170' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRollingGate' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Contracts/ReleaseTests.cs#L123-L167' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRollingGate' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Dropping `Retired` in v3 fails this test with `CoverTypes.Retired is gone, and v2 reads it`. So does adding a required column with no default.
@@ -901,7 +901,7 @@ public async Task AClientNewerThanTheNodeItReachesIsRefused()
     await Assert.That(await Corpus.Replay(desk, lodge)).IsNotNull();
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Contracts/ContractScenarioTests.cs#L169-L197' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMixedFleetTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Contracts/ContractScenarioTests.cs#L166-L194' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMixedFleetTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The node cannot tell a client ahead of it from one behind. It sees a stamp that is not its own and a member it does not have, and says "stale client". The person is offered a reload that changes nothing.

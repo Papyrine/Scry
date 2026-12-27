@@ -1,5 +1,3 @@
-using Brindle.Web.Pages;
-
 /// <summary>
 /// The claim's page, rendered against the real API. One component and one request, whoever opens
 /// it: every difference between these snapshots is something the server did not send.

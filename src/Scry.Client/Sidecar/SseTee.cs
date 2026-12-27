@@ -182,6 +182,7 @@ sealed class SseTee(
         }
         catch (Exception)
         {
+            // A failure this client cannot read is still one, and is told in the words above.
         }
 
         Close(ScryLive.Error, said, reconnect: false);

@@ -1,11 +1,3 @@
-using System.Text;
-using BenchmarkDotNet.Attributes;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using Scry;
-
 namespace Benchmarks;
 
 /// <summary>

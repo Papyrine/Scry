@@ -328,7 +328,7 @@ await foreach (var row in query.Employee
     names.Add(row.Name);
 }
 ```
-<sup><a href='/IntegrationTests/HttpRoundTripTests.cs#L178-L188' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientStream' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/IntegrationTests/HttpRoundTripTests.cs#L175-L185' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientStream' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Neither side keeps the whole result in memory: the server never buffers the rows, and the client yields each row as it is read. That makes it the right terminal for a result too large to keep in memory comfortably. A small result gains nothing from streaming. A stream is always sent as a `POST`, so no HTTP cache stores it (see [which transport a query gets](caching.md#which-transport-a-query-gets)), and it adds marker lines around the rows.
@@ -1315,7 +1315,7 @@ var rows = await employees
     .Select(_ => new NameRow(_.Name))
     .ToListAsync();
 ```
-<sup><a href='/IntegrationTests/HttpRoundTripTests.cs#L367-L392' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientRuntimeComposition' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/IntegrationTests/HttpRoundTripTests.cs#L364-L389' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientRuntimeComposition' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Nothing executes on the client, so an operator added inside an `if` is part of the captured expression like any other, and the terminal serializes whatever was built. No criteria DTO (property-name strings, an operator enum) is needed, and the request sent is identical to one written as a single chain.

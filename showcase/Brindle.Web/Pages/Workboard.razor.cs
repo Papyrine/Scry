@@ -77,7 +77,7 @@ public partial class Workboard :
     string? error;
     DateTimeOffset now;
     int asked;
-    CancellationTokenSource? typing;
+    CancelSource? typing;
 
     bool Staff => Session.Current?.IsStaff == true;
 

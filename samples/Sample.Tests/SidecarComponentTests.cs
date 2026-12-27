@@ -1,5 +1,3 @@
-using Bunit;
-
 /// <summary>
 /// The sidecar component's contextual toggle button: shown by default, absent under
 /// <see cref="ScrySidecarOptions.Never"/>, and decidable by a predicate over the app's services —

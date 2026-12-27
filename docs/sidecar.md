@@ -95,7 +95,7 @@ var options = new ScrySidecarOptions
     }
 };
 ```
-<sup><a href='/samples/Sample.Tests/SidecarComponentTests.cs#L43-L53' title='Snippet source file'>snippet source</a> | <a href='#snippet-sidecarTogglePredicate' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.Tests/SidecarComponentTests.cs#L41-L51' title='Snippet source file'>snippet source</a> | <a href='#snippet-sidecarTogglePredicate' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The predicate is evaluated once, when the panel first loads. If the result should change during a session, for example when a user signs in after the app has started, put the condition in the markup instead. Render `<ScrySidecar />` inside the condition (an `<AuthorizeView>`, for example). The component is then created and removed along with the condition, and evaluates everything again each time it is created.

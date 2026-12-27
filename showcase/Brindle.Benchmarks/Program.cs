@@ -1,13 +1,10 @@
-using System.Reflection;
-using BenchmarkDotNet.Running;
-
 // begin-snippet: brindleBenchCheck
 // --check runs every benchmark once, at the smallest seed, and times nothing: it says whether each
 // still runs, which is worth knowing before an hour is given to measuring them.
 if (args.Contains("--check"))
 {
     BenchApp.Size = SeedSize.Tests;
-    foreach (var type in typeof(BenchApp).Assembly.GetTypes().Where(_ => _.GetMethods().Any(Measured)).OrderBy(_ => _.Name))
+    foreach (var type in typeof(BenchApp).Assembly.GetTypes().Where(_ => _.GetMethods().Any(Measured)).OrderBy(_ => _.Name, StringComparer.Ordinal))
     {
         var benchmarks = Activator.CreateInstance(type)!;
 

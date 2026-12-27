@@ -21,7 +21,7 @@ public async Task WhatEachPageCosts()
     var lines = new List<string>();
     foreach (var login in new[] {"priya", "marcus"})
     {
-        var desk = await app.As(login, new AnswerCache());
+        var desk = await app.As(login, new());
         var claim = Stories.Kitchen(app);
         var reference = new ReferenceData(desk.Query);
         var start = await desk.Scry.StartBoard(desk.Query, new());
@@ -36,9 +36,9 @@ public async Task WhatEachPageCosts()
         await Cost("That page, asked again with nothing changed", () => desk.Query.MoreOfBoard(new(), start.Page.Cursor!), again: false);
         await Cost("A claim's file, every part", () => desk.Scry.ReadClaimFile(desk.Query, claim, ClaimParts.All));
         await Cost("The dashboard", () => desk.Scry.ReadDashboard(desk.Query, Seed.ReferenceTime));
-        await Cost("The regions, first asked", () => reference.Regions(), again: false);
+        await Cost("The regions, first asked", reference.Regions, again: false);
         reference.Forget();
-        await Cost("The regions, asked again with nothing changed", () => reference.Regions(), again: false);
+        await Cost("The regions, asked again with nothing changed", reference.Regions, again: false);
         await Cost(
             "A note added",
             () => desk.Query.Commands.AddNote(new() {ClaimId = claim, Text = "Called the customer back."}),
@@ -151,7 +151,7 @@ public sealed class Statements :
         sent.GetOrAdd(connection.Database, _ => new()).Enqueue(command.CommandText);
     }
 ```
-<sup><a href='/showcase/Brindle.Tests/Setup/Statements.cs#L14-L56' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleStatements' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Setup/Statements.cs#L10-L52' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleStatements' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -228,7 +228,7 @@ public static IHostApplicationBuilder AddBrindleCompression(this IHostApplicatio
     return builder;
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Compression.cs#L12-L38' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCompression' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Compression.cs#L9-L35' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCompression' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Three choices in it:
@@ -278,7 +278,7 @@ public async Task AFileNamedForItsContentsIsKeptForGoodAndAnyOtherIsCheckedByIts
     // The app's own assembly, under the name the build gave this version of it.
     var named = Builds
         .Assets("Brindle.Gateway")
-        .First(_ => System.Text.RegularExpressions.Regex.IsMatch(_, @"^_framework/Brindle\.Web\.[a-z0-9]+\.wasm$"));
+        .First(_ => Regex.IsMatch(_, @"^_framework/Brindle\.Web\.[a-z0-9]+\.wasm$"));
     using var request = new HttpRequestMessage(HttpMethod.Get, named);
     request.Headers.AcceptEncoding.ParseAdd("gzip");
     using var assembly = await client.SendAsync(request);
@@ -387,7 +387,7 @@ public static async Task<BenchApp> Start()
     return new(app);
 }
 ```
-<sup><a href='/showcase/Brindle.Benchmarks/BenchApp.cs#L29-L58' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBenchApp' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Benchmarks/BenchApp.cs#L25-L54' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBenchApp' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 ```powershell
@@ -406,7 +406,7 @@ dotnet run -c Release --project showcase/Brindle.Benchmarks -p:GeneratePackageOn
 if (args.Contains("--check"))
 {
     BenchApp.Size = SeedSize.Tests;
-    foreach (var type in typeof(BenchApp).Assembly.GetTypes().Where(_ => _.GetMethods().Any(Measured)).OrderBy(_ => _.Name))
+    foreach (var type in typeof(BenchApp).Assembly.GetTypes().Where(_ => _.GetMethods().Any(Measured)).OrderBy(_ => _.Name, StringComparer.Ordinal))
     {
         var benchmarks = Activator.CreateInstance(type)!;
 
@@ -448,7 +448,7 @@ if (args.Contains("--check"))
         method.GetCustomAttribute<BenchmarkAttribute>() is not null;
 }
 ```
-<sup><a href='/showcase/Brindle.Benchmarks/Program.cs#L4-L51' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBenchCheck' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Benchmarks/Program.cs#L1-L48' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBenchCheck' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A test server has no socket. A figure here is the client writing a request, the server answering it, SQL Server doing what it was asked and the client reading the answer, and none of it is a network. The record of what is sent is off, because kept in memory it would grow with every answer of a run; what recording adds to an answer is measured by Scry's own `DisclosureBenchmarks` ([Performance](../../docs/performance.md) in the library's docs).

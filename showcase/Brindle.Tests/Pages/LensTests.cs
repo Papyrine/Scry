@@ -1,6 +1,3 @@
-using Brindle.Web.Lens;
-using Microsoft.AspNetCore.Components;
-
 public class LensTests
 {
     static readonly Feature[] features = [Features.TypedQueries, Features.RowPolicies];

@@ -1,12 +1,3 @@
-using Brindle.Database;
-using Brindle.Model;
-using Brindle.Server;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
-
 // Settings, from the command line, the environment or appsettings.json, in that order:
 //   ConnectionStrings:Brindle        the claims database. LocalDB where nothing says otherwise.
 //   ConnectionStrings:messages       the database queues and the command mailbox are kept in. Created,

@@ -290,7 +290,7 @@ sealed partial class QueryTranslator
     // value, and is left to the translator's ordinary refusal rather than read as a fold.
     static bool IsChainOver(MethodCallExpression call, ParameterExpression target)
     {
-        Expression? current = call;
+        Expression current = call;
         while (current is MethodCallExpression
                {
                    Object: null,

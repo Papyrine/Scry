@@ -71,7 +71,7 @@ public static class ScryCommandMiddleware
 
     static bool TryRead([NotNullWhen(true)] Envelope? envelope, out Guid id)
     {
-        id = default;
+        id = Guid.Empty;
         return envelope is not null &&
                envelope.Headers.TryGetValue(ScryCommandHeaders.CommandId, out var header) &&
                Guid.TryParse(header, out id);

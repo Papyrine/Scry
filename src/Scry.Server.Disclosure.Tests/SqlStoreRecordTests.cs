@@ -1,5 +1,3 @@
-using static SqlStores;
-
 /// <summary>
 /// What the SQL Server store says of the answers that do not end the ordinary way, and of names that
 /// differ by less than a database would usually notice. Each is recorded to the in-memory store too

@@ -115,8 +115,8 @@ public class NServiceBusSampleTests
             {
                 BaseAddress = new(second.Urls.First())
             };
-            using var firstClient = ScryClient.ForHttp(firstHttp, "/api/query");
-            using var secondClient = ScryClient.ForHttp(secondHttp, "/api/query");
+            await using var firstClient = ScryClient.ForHttp(firstHttp, "/api/query");
+            await using var secondClient = ScryClient.ForHttp(secondHttp, "/api/query");
             ScryQuery[] nodes = [new(firstClient), new(secondClient)];
 
             for (var sent = 0; sent < 6; sent++)

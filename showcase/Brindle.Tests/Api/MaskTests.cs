@@ -64,8 +64,8 @@ public class MaskTests
         var firm = await app.As("tomas");
         var finance = await app.As("felix");
 
-        var guessed = await firm.Query.Policyholder.CountAsync(_ => _.BankAccount!.StartsWith("GB"));
-        var read = await finance.Query.Policyholder.CountAsync(_ => _.BankAccount!.StartsWith("GB"));
+        var guessed = await firm.Query.Policyholder.CountAsync(_ => _.BankAccount.StartsWith("GB"));
+        var read = await finance.Query.Policyholder.CountAsync(_ => _.BankAccount.StartsWith("GB"));
 
         await Assert.That(await firm.Query.Policyholder.CountAsync()).IsEqualTo(1);
         await Assert.That(guessed).IsEqualTo(0);
@@ -104,7 +104,7 @@ public class MaskTests
             .Take(200)
             .ToListAsync();
 
-        await Assert.That(byScore).IsEquivalentTo(byNumber, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(byScore).IsEquivalentTo(byNumber, CollectionOrdering.Matching);
 
         // And for someone who does read it, the same query is a ranking.
         await Assert.That(ranked.Select(_ => _.FraudScore)).IsInDescendingOrder();

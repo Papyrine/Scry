@@ -281,7 +281,7 @@ Each save a handler makes is its own, so a handler that saved and then failed, o
 ```cs
 _.UseCommandTransaction<ContextTransaction>();
 ```
-<sup><a href='/src/Scry.Tests/CommandInRequestTests.cs#L311-L313' title='Snippet source file'>snippet source</a> | <a href='#snippet-useCommandTransaction' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/CommandInRequestTests.cs#L308-L310' title='Snippet source file'>snippet source</a> | <a href='#snippet-useCommandTransaction' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The transaction is the host's to write:
@@ -331,7 +331,7 @@ sealed class ContextTransaction(TestContext data) :
     }
 }
 ```
-<sup><a href='/src/Scry.Tests/CommandInRequestTests.cs#L487-L513' title='Snippet source file'>snippet source</a> | <a href='#snippet-contextTransaction' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/CommandInRequestTests.cs#L484-L510' title='Snippet source file'>snippet source</a> | <a href='#snippet-contextTransaction' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 For each command sent, the server constructs one from the request's services, and then:
@@ -417,7 +417,7 @@ public async Task<ScryCommandOutcome<TResult>> SendCommandAsync<TCommand, TResul
     where TCommand : class =>
     ScryCommandOutcome<TResult>.From(await SendCommand(command, cancel));
 ```
-<sup><a href='/src/Scry.Client/ScryClient.Commands.cs#L265-L304' title='Snippet source file'>snippet source</a> | <a href='#snippet-sendCommandApi' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Client/ScryClient.Commands.cs#L263-L302' title='Snippet source file'>snippet source</a> | <a href='#snippet-sendCommandApi' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 With the generated facade, sending a command is a method call:

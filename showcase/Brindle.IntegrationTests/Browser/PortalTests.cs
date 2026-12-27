@@ -1,6 +1,3 @@
-using System.Globalization;
-using System.Text.RegularExpressions;
-
 /// <summary>
 /// The customer portal, through the gateway, in a browser: a TypeScript front end over the same API
 /// the staff app uses, signed in as a customer. The two pictures here are the ones its docs show.

@@ -1,5 +1,3 @@
-using Microsoft.Data.SqlClient;
-
 namespace Brindle.Database;
 
 /// <summary>

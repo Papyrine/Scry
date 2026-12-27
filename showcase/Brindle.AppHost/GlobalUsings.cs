@@ -1,0 +1,5 @@
+global using System.Security.Cryptography;
+global using Aspire.Hosting.Dotnet;
+global using Azure.Provisioning;
+global using Azure.Provisioning.AppContainers;
+global using Azure.Provisioning.ServiceBus;

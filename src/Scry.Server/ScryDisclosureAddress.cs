@@ -16,7 +16,7 @@ public readonly struct ScryDisclosureAddress :
     public const int Size = 32;
 
     // What Size bytes come to as base64url with no padding.
-    const int TextLength = 43;
+    const int textLength = 43;
 
     readonly ulong first;
     readonly ulong second;
@@ -73,7 +73,7 @@ public readonly struct ScryDisclosureAddress :
 
         // Thirty-two bytes are forty-three characters and nothing else, so anything of another length
         // is turned away before it is decoded. Text reaches this from outside.
-        if (text is not {Length: TextLength})
+        if (text is not {Length: textLength})
         {
             return false;
         }
@@ -83,7 +83,7 @@ public readonly struct ScryDisclosureAddress :
         Span<byte> bytes = stackalloc byte[Size];
         var status = Base64Url.DecodeFromChars(text, bytes, out var consumed, out var written);
         if (status != OperationStatus.Done ||
-            consumed != TextLength ||
+            consumed != textLength ||
             written != Size)
         {
             return false;

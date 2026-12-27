@@ -1,6 +1,3 @@
-using System.Text.RegularExpressions;
-using FreezeCommand = Scry.Generated.StartFreeze;
-
 /// <summary>
 /// What a customer does at the portal, and what the desk does that reaches them there. A topology
 /// of its own, since every test here writes, and one test at a time, since the freeze stops the
@@ -121,7 +118,7 @@ public class PortalJourneyTests :
     {
         var finance = await Writing.As("felix");
         var started = await finance.Query.Commands.StartFreeze(
-            new FreezeCommand
+            new()
             {
                 Reason = "May's books are closing."
             });

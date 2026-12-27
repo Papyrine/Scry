@@ -410,9 +410,6 @@ public class SidecarTests
     static string End(string reason, bool reconnect) =>
         $"event: end\ndata: {Encoding.UTF8.GetString(ScryJson.SerializeToUtf8(new ScryLiveEnd(reconnect) {Reason = reason}))}\n\n";
 
-    static byte[] Utf8(string text) =>
-        Encoding.UTF8.GetBytes(text);
-
     /// <summary>
     /// A response body handed over one read per chunk, at exactly the boundaries the test asked for.
     /// Shut until <see cref="Release"/>, so a test can prove the response was handed back before any

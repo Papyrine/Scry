@@ -70,7 +70,7 @@ public static async Task<SqlDatabase<ClaimsContext>> Build(string name)
     return database;
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Setup/TestDatabase.cs#L15-L58' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTestDatabase' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Setup/TestDatabase.cs#L14-L57' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTestDatabase' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Four things about that are deliberate:
@@ -94,7 +94,7 @@ The instance is named for the context and the test project, `ClaimsContext_Brind
 <!-- snippet: brindleTestServer -->
 <a id='snippet-brindleTestServer'></a>
 ```cs
-public static async Task<BrindleApp> Start(string name, Action<Microsoft.Extensions.Configuration.ConfigurationManager>? configure = null)
+public static async Task<BrindleApp> Start(string name, Action<ConfigurationManager>? configure = null)
 {
     var database = await TestDatabase.Build(name);
 
@@ -115,7 +115,7 @@ public static async Task<BrindleApp> Start(string name, Action<Microsoft.Extensi
     // The moment the seed was made at, so that what a command writes is dated the same every run.
     // The desk's clock and not the host's: a sign-in is timed by the host's, and a ticket dated
     // at the seed's moment has long expired by the time a live query asks how long it may be held.
-    builder.Configuration["Brindle:Clock"] = Seed.ReferenceTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+    builder.Configuration["Brindle:Clock"] = Seed.ReferenceTime.ToString("O", CultureInfo.InvariantCulture);
 
     // What is sent is recorded, as it is anywhere Brindle is deployed, in the process.
     builder.Configuration[Brindle.Server.BrindleRecord.StoreSetting] = nameof(Brindle.Server.RecordStore.Memory);
@@ -139,7 +139,7 @@ public static async Task<BrindleApp> Start(string name, Action<Microsoft.Extensi
     return new(app, database, log);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Setup/BrindleApp.cs#L30-L75' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTestServer' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Setup/BrindleApp.cs#L29-L74' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTestServer' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `SharedApp.Instance` is one such server for every test that only reads. A test that writes starts a server of its own, under a name of its own.
@@ -195,7 +195,7 @@ public async Task AMemberTheModelHidesCannotBeAskedFor()
         .Claim
         .Where(_ => _.Number == "x")
         .ToScryRequest();
-    var json = System.Text.Json.JsonSerializer.Serialize(request, ScryJson.Options).Replace("\"Number\"", "\"Version\"");
+    var json = JsonSerializer.Serialize(request, ScryJson.Options).Replace("\"Number\"", "\"Version\"");
 
     using var content = new StringContent(json, Encoding.UTF8, "application/json");
     using var response = await desk.Http.PostAsync(ApiHost.QueryRoute, content);
@@ -234,7 +234,7 @@ public async Task TheWorkboardAsEachKindOfCaller(string login)
     await Verify(page).UseParameters(login);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/WorkboardPageTests.cs#L18-L34' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePageTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/WorkboardPageTests.cs#L14-L30' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePageTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `PageHost.SignedIn` registers what the staff app's `Program.cs` registers, pointed at the test server, with a clock fixed at the seed's. The three snapshots that test writes are one page as an adjuster, a repair firm and a customer. They differ, and no line of the page decides how.

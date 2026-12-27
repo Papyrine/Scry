@@ -80,7 +80,7 @@ public sealed class Asking(ScryClient client)
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Asking.cs#L11-L36' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAsking' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Asking.cs#L8-L33' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAsking' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A named query uses it in place of a batch, and reads the same:
@@ -125,7 +125,7 @@ public static async Task<Dashboard> ReadDashboard(
         Feed(await latest));
 }
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L143-L180' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDashboard' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L139-L176' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDashboard' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The parts are held in an `AsyncLocal` while the request is sent, and a handler under Scry's client reads them there as the request goes past. The same handler reads the queries back out of what was sent, so what the panel shows is what left, and it notes what the response said of itself:
@@ -187,7 +187,7 @@ protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage 
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Lens/LensLog.cs#L94-L148' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLensTap' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Lens/LensLog.cs#L91-L145' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLensTap' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The handler is in the pipeline whether the Lens is on or off, and keeps the last sixty requests in memory. It adds no header and changes no byte: `LensInspectorTests.WhatAPartIsForIsNotSent` reads the dashboard's request as it leaves, and finds no header of the Lens's and none of the parts' names in its body.
@@ -245,7 +245,7 @@ public static void MapBrindleLens(this WebApplication app)
         .RequireAuthorization();
 }
 ```
-<sup><a href='/showcase/Brindle.Api/LensEndpoints.cs#L19-L64' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleExplain' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Api/LensEndpoints.cs#L16-L61' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleExplain' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Asked the same query, an adjuster and a supervisor are shown different SQL, since her region is in hers and no query of hers named it. The page test holds the whole panel for an adjuster, and its snapshot is that SQL:
@@ -282,7 +282,7 @@ public async Task APartOfThePageSaysWhatItAskedAndWhatTheServerRan()
     await Verify(panel.Find("[data-testid='lens-sql']").TextContent);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/LensInspectorTests.cs#L11-L40' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleInspectorTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/LensInspectorTests.cs#L8-L37' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleInspectorTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A query that folds to one value has no SQL the server can show without running it, and the panel gives the server's reason.
@@ -309,7 +309,7 @@ public async Task AServerNotToldToExplainHasNoSuchAddress()
     await Assert.That(explained.Refused).Contains("does not say what it runs");
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Api/ExplainTests.cs#L58-L75' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleExplainOff' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Api/ExplainTests.cs#L57-L74' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleExplainOff' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -375,7 +375,7 @@ public async Task OffARegionIsItsContentAndNothingElse()
     region.MarkupMatches("<p>inside</p>");
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/LensTests.cs#L8-L24' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLensOff' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/LensTests.cs#L5-L21' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLensOff' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `WorkboardPageTests.WithTheLensOffThePageCarriesNoTraceOfIt` says the same of a whole page.
@@ -616,7 +616,7 @@ public async Task TheTourSaysOfEachPageWhatThePageSaysOfItself()
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/TourTests.cs#L12-L33' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTourTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/TourTests.cs#L8-L29' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTourTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A second table on the page covers what no page of the staff app shows: streaming in [the operations tool](cli.md), the TypeScript client in [the customer portal](portal.md), [the record](audit.md) and its explorer, [agents and the query explorer](agents-and-explorer.md), and [released contracts](contracts.md).
@@ -642,7 +642,7 @@ public async Task TheFeatureMapInTheDocsIsTheCatalog()
     await Assert.That(kept).IsEqualTo(written);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/TourTests.cs#L86-L102' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleFeatureMapTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/TourTests.cs#L82-L98' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleFeatureMapTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 

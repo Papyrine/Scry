@@ -1,7 +1,3 @@
-using System.IO.Compression;
-using System.Reflection.Metadata;
-using System.Reflection.PortableExecutable;
-
 /// <summary>
 /// Cover for which compilers can load the generator builds the <c>Scry.Client</c> package ships.
 /// </summary>

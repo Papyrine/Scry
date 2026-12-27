@@ -1,5 +1,3 @@
-using Scry.Linq;
-
 /// <summary>
 /// Sends a claim for fraud screening: a command the API checks and hands to the worker. The tool
 /// asks first whether this caller may, on this claim, and says why not where they may not.

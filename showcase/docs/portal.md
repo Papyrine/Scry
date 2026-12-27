@@ -148,7 +148,7 @@ public async Task AClaimsPageIsOneRoundTripAndOneHeldQuery()
     await Assert.That(asked.Order()).IsEquivalentTo(expected);
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/PortalTests.cs#L65-L84' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalRoundTrips' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/PortalTests.cs#L62-L81' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalRoundTrips' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A request written in TypeScript is the request the C# client writes for the same query, byte for byte. The portal's own tests hold every query it makes to a snapshot of those bytes (`test/requests.json`), so a change to one is reviewed as a change to what is asked of the server.
@@ -259,7 +259,7 @@ public async Task WhatTheDeskDoesReachesTheCustomersOpenPages()
     await Assertions.Expect(file.Locator("[data-testid='tracker'] li")).ToHaveCountAsync(2);
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/PortalJourneyTests.cs#L86-L116' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalLiveTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/PortalJourneyTests.cs#L83-L113' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalLiveTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -348,7 +348,7 @@ public async Task AFileIsFetchedWhenItIsAskedFor()
     await Assert.That(new FileInfo(await download.PathAsync()).Length).IsEqualTo(long.Parse(fetched!, CultureInfo.InvariantCulture));
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/PortalTests.cs#L99-L121' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalDownloadTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/PortalTests.cs#L96-L118' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalDownloadTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -465,7 +465,7 @@ public async Task PortalClaimRefused()
     await Verify(await Capture(page, whole: true), "png");
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/PortalJourneyTests.cs#L19-L40' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalLodgeTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/PortalJourneyTests.cs#L16-L37' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalLodgeTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -552,7 +552,7 @@ public async Task APageBuiltAgainstAnOlderModelOffersToLoadTheNewOne()
     await Assertions.Expect(page.Locator("[data-testid='policy']")).ToHaveCountAsync(2);
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/PortalTests.cs#L142-L166' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalStaleTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/PortalTests.cs#L139-L163' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalStaleTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -651,7 +651,7 @@ public static void UsePortal(this WebApplication app)
         });
 }
 ```
-<sup><a href='/showcase/Brindle.Gateway/Portal.cs#L19-L69' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleGatewayPortal' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Gateway/Portal.cs#L17-L67' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleGatewayPortal' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A gateway given no folder, or one with no build in it, logs that and serves no portal. Nothing else changes.

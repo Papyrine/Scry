@@ -1,7 +1,3 @@
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.TestHost;
-
 /// <summary>
 /// A host with the disclosure audit on and the explorer mapped over it, in this process and with no
 /// port: what the explorer's tests ask their questions of.

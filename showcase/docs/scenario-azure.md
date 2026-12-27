@@ -57,7 +57,7 @@ public static void Describe(IDistributedApplicationBuilder builder)
             _ =>
             {
                 var space = _.GetProvisionableResources().OfType<ServiceBusNamespace>().Single();
-                space.Sku = new ServiceBusSku
+                space.Sku = new()
                 {
                     Name = ServiceBusSkuName.Basic,
                     Tier = ServiceBusSkuTier.Basic
@@ -146,7 +146,7 @@ public static void Describe(IDistributedApplicationBuilder builder)
         .PublishAsAzureContainerApp((_, app) => Scale(app, 0, 1));
 }
 ```
-<sup><a href='/showcase/Brindle.AppHost/Deployment.cs#L27-L144' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeployment' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.AppHost/Deployment.cs#L21-L138' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeployment' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Three things differ from a developer's machine, each for the bill.
@@ -186,7 +186,7 @@ static ContainerAppScaleRule WaitingWork(ProvisioningParameter space, Provisioni
         }
     };
 ```
-<sup><a href='/showcase/Brindle.AppHost/Deployment.cs#L152-L171' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeploymentScale' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.AppHost/Deployment.cs#L146-L165' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeploymentScale' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Which transport a host uses is one setting, `Messaging:Transport`, and the handlers, the commands, every check and the mailbox are the same code in all three:
@@ -234,7 +234,7 @@ static void ServiceBus(WolverineOptions options, IConfiguration configuration, b
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Messaging/BrindleMessaging.cs#L174-L208' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleServiceBus' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Messaging/BrindleMessaging.cs#L167-L201' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleServiceBus' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The messages database stays. Wolverine's outbox is in it, and so is the mailbox a command's outcome waits in for whoever sent it. Both are written to only when a command is sent, so the database rests when the desk does.
@@ -382,7 +382,7 @@ static IEnumerable<string> Queues(MessagingRole role)
         .ToList();
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Api/ServiceBusTests.cs#L14-L46' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleServiceBusTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Api/ServiceBusTests.cs#L10-L42' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleServiceBusTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: ServiceBusTests.WhichQueuesEachHostReadsAndWritesOnServiceBus.verified.txt -->

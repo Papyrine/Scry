@@ -1,8 +1,3 @@
-using System.Net;
-using System.Text.Json;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.TestHost;
-
 /// <summary>
 /// The disclosure explorer's questions, asked over HTTP: what each is answered with, that every one
 /// of them is in the record before it is answered, and that every way in is shut until a host opens it.

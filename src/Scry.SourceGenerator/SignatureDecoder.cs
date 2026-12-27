@@ -170,7 +170,7 @@ sealed class SignatureDecoder :
             return new SerializedTypeDecoded(name.Trim());
         }
 
-        return new SerializedTypeDecoded(name.Substring(0, end).Trim());
+        return new SerializedTypeDecoded(name[..end].Trim());
     }
 
     public PrimitiveTypeCode GetUnderlyingEnumType(DecodedType type) => PrimitiveTypeCode.Int32;

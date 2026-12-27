@@ -60,7 +60,7 @@ public sealed class HostProcess :
     {
         var host = new HostProcess(project, "", "", StartInfo(project, settings));
         var process = host.Launch();
-        using var patience = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        using var patience = new CancelSource(TimeSpan.FromMinutes(3));
         await process.WaitForExitAsync(patience.Token);
 
         // The exit is seen before the last lines are read. This waits for them.
@@ -106,18 +106,18 @@ public sealed class HostProcess :
 
     /// <summary>Ends the process abruptly, as a node that crashed or was taken away ends.</summary>
     // begin-snippet: brindleStopHost
-    public async Task Stop()
+    public Task Stop()
     {
         if (process is not {HasExited: false} running)
         {
-            return;
+            return Task.CompletedTask;
         }
 
         // The process alone, and never what it started. LocalDB runs an instance's engine as a child
         // of whichever process first asked for it: ending that process's tree ends the database under
         // every other host still using it.
         running.Kill();
-        await running.WaitForExitAsync();
+        return running.WaitForExitAsync();
     }
     // end-snippet
 
@@ -242,7 +242,7 @@ static class Builds
     public static IReadOnlyList<string> Assets(string project)
     {
         var list = Path.ChangeExtension(Dll(project), ".staticwebassets.endpoints.json");
-        using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(list));
+        using var document = JsonDocument.Parse(File.ReadAllText(list));
         return
         [
             .. document.RootElement

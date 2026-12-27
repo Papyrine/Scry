@@ -70,7 +70,7 @@ public class NodeTests
 
         var whole = await onFirst.Query.Board(everything).Take(20).ToListAsync();
         var paged = start.Page.Items.Concat(next.Items).Select(_ => _.Id);
-        await Assert.That(paged).IsEquivalentTo(whole.Select(_ => _.Id), TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(paged).IsEquivalentTo(whole.Select(_ => _.Id), CollectionOrdering.Matching);
         await Assert.That(onFirst.Answers.Nodes.Distinct()).IsEquivalentTo(["node-a"]);
         await Assert.That(onSecond.Answers.Nodes.Distinct()).IsEquivalentTo(["node-b"]);
     }

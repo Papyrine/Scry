@@ -93,7 +93,7 @@ public virtual Dictionary<string, string?> Settings(string name) =>
         ["Logging:LogLevel:Default"] = "Warning"
     };
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Setup/Topology.cs#L63-L133' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTopology' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Setup/Topology.cs#L62-L132' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTopology' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Each host is `dotnet <its DLL>`, run from its own output folder, on a port the operating system had free, and configured through its environment and nothing else. That is how a deployment starts it. The hosts are built with this project and never referenced by it: a test that could call into a host's code would no longer be a test of the process.
@@ -105,18 +105,18 @@ A host is stopped by ending its process, and only its process:
 <!-- snippet: brindleStopHost -->
 <a id='snippet-brindleStopHost'></a>
 ```cs
-public async Task Stop()
+public Task Stop()
 {
     if (process is not {HasExited: false} running)
     {
-        return;
+        return Task.CompletedTask;
     }
 
     // The process alone, and never what it started. LocalDB runs an instance's engine as a child
     // of whichever process first asked for it: ending that process's tree ends the database under
     // every other host still using it.
     running.Kill();
-    await running.WaitForExitAsync();
+    return running.WaitForExitAsync();
 }
 ```
 <sup><a href='/showcase/Brindle.IntegrationTests/Setup/HostProcess.cs#L108-L122' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleStopHost' title='Start of snippet'>anchor</a></sup>

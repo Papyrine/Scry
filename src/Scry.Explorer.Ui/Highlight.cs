@@ -1,8 +1,3 @@
-using System.Net;
-using System.Text;
-using System.Text.Json;
-using Microsoft.AspNetCore.Components;
-
 /// <summary>
 /// Colorizes the read-only JSON and SQL panes. Every token is HTML-encoded before being wrapped, so
 /// the panes stay safe to render an arbitrary server response; the spans add color without changing
@@ -119,7 +114,7 @@ static class Highlight
         return new(builder.ToString());
     }
 
-    static bool IsJson([StringSyntax(Syntax.Any)] string text)
+    static bool IsJson([Syntax(Syntax.Any)] string text)
     {
         try
         {

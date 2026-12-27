@@ -255,7 +255,7 @@ protected override ValueTask Stop()
     return ValueTask.CompletedTask;
 }
 ```
-<sup><a href='/samples/Sample.WebClient/Pages/Live/LiveReactive.razor.cs#L17-L54' title='Snippet source file'>snippet source</a> | <a href='#snippet-liveReactive' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebClient/Pages/Live/LiveReactive.razor.cs#L15-L52' title='Snippet source file'>snippet source</a> | <a href='#snippet-liveReactive' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Calls to an observer never overlap. At most one of `OnError` and `OnCompleted` is called, and nothing is called after it. Nothing at all is called after the subscription's `Dispose` returns. No synchronization context is captured, because a reactive pipeline decides for itself where its observer is called:

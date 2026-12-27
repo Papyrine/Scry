@@ -126,7 +126,7 @@ static void Audit(ScryDisclosureOptions audit, IConfiguration configuration)
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Record/BrindleRecord.cs#L182-L208' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRecordScope' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Record/BrindleRecord.cs#L180-L206' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRecordScope' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Regions, cover types, the catastrophe feed and the freeze are the same for every caller. An answer of nothing but those is sent exactly as it was before the record existed, and can be kept by a browser as before. An answer that reads anything else is recorded whole, with a marker where an excluded value was.
@@ -150,7 +150,7 @@ options.UseSqlServerDisclosureAudit(
     _ => Kept(_, configuration),
     _ => Audit(_, configuration));
 ```
-<sup><a href='/showcase/Brindle.Server/Record/BrindleRecord.cs#L144-L149' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRecordStore' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Record/BrindleRecord.cs#L142-L147' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRecordStore' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Three stores, chosen by configuration:
@@ -198,7 +198,7 @@ public static void Kept(ScrySqlServerDisclosureOptions store, IConfiguration con
     store.Keep = 84;
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Record/BrindleRecord.cs#L168-L180' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRecordKept' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Record/BrindleRecord.cs#L166-L178' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRecordKept' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 An answer is accepted into an outbox table in one short transaction, which is all a request waits for, and moved a moment later into the tables it is read from. The migrator makes those tables, as it makes everything else: a node is told not to, and so its login needs no right to. `Record:Journal` names a folder for a journal on the node's own disk in front of the store, for a deployment whose record database is far away or sometimes slow; [Scry's page](/docs/disclosure-audit.md) says what that buys and what it costs.
@@ -231,7 +231,7 @@ public async Task WhatEitherNodeSentIsInTheOneRecord()
     await Assert.That(received.Order()).IsEquivalentTo(["marcus from node-b", "priya from node-a"]);
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Topology/RecordNodeTests.cs#L16-L39' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRecordAcrossNodes' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Topology/RecordNodeTests.cs#L12-L35' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRecordAcrossNodes' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 ### The settings every host shares
@@ -258,7 +258,7 @@ public static void Settings(ScryDisclosureOptions audit, IConfiguration configur
     audit.Agent = _ => _.GetService<IHttpContextAccessor>()?.HttpContext?.User.FindFirst(AgentClaim)?.Value;
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Record/BrindleRecord.cs#L90-L109' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRecordSettings' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Record/BrindleRecord.cs#L88-L107' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRecordSettings' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `Brindle:RecordKey` is 32 random bytes in base64, the same on every node and on the audit host. It makes each address in the record a keyed hash. An address is what stays when content is erased, and a plain hash of a short value, a status or a yes, can be confirmed by guessing at it. A deployment keeps the key as a secret and keeps it for as long as it keeps the record: content recorded under another key is not recognised as the same.

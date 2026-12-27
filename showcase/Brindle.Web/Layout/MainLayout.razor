@@ -63,16 +63,16 @@ else
     }
 
     // begin-snippet: brindleLiveBanner
-    async Task Frozen(FreezeNotice? notice)
+    Task Frozen(FreezeNotice? notice)
     {
         // Told what this window already shows, which is every answer but a change: nothing to ask.
         if (notice is null == Client.ReadOnly is null)
         {
-            return;
+            return Task.CompletedTask;
         }
 
         // Asked until the answer agrees: the node that gives it may not have noticed yet.
-        await Settling.Until(
+        return Settling.Until(
             async () =>
             {
                 await Client.RefreshCapabilitiesAsync();

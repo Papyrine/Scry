@@ -133,7 +133,7 @@ public sealed class LensState(IJSRuntime js, NavigationManager navigation)
         Changed?.Invoke();
     }
 
-    public async Task Toggle()
+    public Task Toggle()
     {
         On = !On;
         if (!On)
@@ -143,7 +143,7 @@ public sealed class LensState(IJSRuntime js, NavigationManager navigation)
         }
 
         Changed?.Invoke();
-        await Remember();
+        return Remember();
     }
 
     async Task Remember()

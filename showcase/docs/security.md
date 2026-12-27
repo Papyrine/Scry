@@ -45,7 +45,7 @@ public static IServiceCollection AddDatabaseKeys(this IServiceCollection service
     return services;
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Callers/SigningKeys.cs#L15-L26' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDatabaseKeys' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Callers/SigningKeys.cs#L11-L22' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDatabaseKeys' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 That is not quite enough, and the integration tests found out how. A node with no key makes one. Two nodes asked for their first sign-in in the same moment each found none and each made one, and from then on each wrote cookies the other could not read. That is exactly what a first deployment behind a load balancer does.
@@ -71,7 +71,7 @@ public static void EnsureFirst(string connectionString)
         .Protect([0]);
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Callers/SigningKeys.cs#L39-L55' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleFirstKey' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Callers/SigningKeys.cs#L35-L51' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleFirstKey' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Later keys are no such race: Data Protection writes a new key days before it is used. `FirstSignInTests` asks for the failure directly, and `MigratorTests` checks that two runs of the migrator leave one key.
@@ -326,8 +326,8 @@ public async Task AHiddenValueCannotBeFoundByFilteringOnIt()
     var firm = await app.As("tomas");
     var finance = await app.As("felix");
 
-    var guessed = await firm.Query.Policyholder.CountAsync(_ => _.BankAccount!.StartsWith("GB"));
-    var read = await finance.Query.Policyholder.CountAsync(_ => _.BankAccount!.StartsWith("GB"));
+    var guessed = await firm.Query.Policyholder.CountAsync(_ => _.BankAccount.StartsWith("GB"));
+    var read = await finance.Query.Policyholder.CountAsync(_ => _.BankAccount.StartsWith("GB"));
 
     await Assert.That(await firm.Query.Policyholder.CountAsync()).IsEqualTo(1);
     await Assert.That(guessed).IsEqualTo(0);
@@ -433,7 +433,7 @@ public async Task AFailureTellsTheClientNothingAndTheLogWhatItWas()
     await Assert.That(logged[0].Text).Contains("Divide by zero");
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Api/FailureTests.cs#L12-L38' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleFailureTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Api/FailureTests.cs#L11-L37' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleFailureTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 

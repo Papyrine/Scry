@@ -94,7 +94,7 @@ public static IQueryable<WorkboardRow> Board(this ScryQuery query, BoardFilter f
             _.DueAt,
             _.ClaimedAmount));
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L143-L161' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoard' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Workboard.cs#L139-L157' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoard' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A page calls the method and adds nothing to the question. [Queries](queries.md) follows each page's from the screen to the server.
@@ -253,7 +253,7 @@ public static void Map(WebApplication app)
     app.MapBrindleLens();
 }
 ```
-<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L24-L86' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApiHost' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L21-L83' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApiHost' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It is a class and not a `Program.cs` so that [the tests](scenario-tests.md) host the same startup on a test server, with nothing about it restated.
@@ -295,7 +295,7 @@ List<ClusterConfig> clusters =
     }
 ];
 ```
-<sup><a href='/showcase/Brindle.Gateway/Routing.cs#L80-L107' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleGatewayCluster' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Gateway/Routing.cs#L77-L104' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleGatewayCluster' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Under `/portal` it serves [the customer portal](portal.md), where it was given one. Every other address is answered with the staff app, so a deep link opens the app and the app then shows the page. Whatever the gateway serves itself carries a [content security policy](security.md#what-a-browser-is-told).
@@ -393,7 +393,7 @@ public async Task APageBegunOnOneNodeIsCarriedOnByTheOther()
 
     var whole = await onFirst.Query.Board(everything).Take(20).ToListAsync();
     var paged = start.Page.Items.Concat(next.Items).Select(_ => _.Id);
-    await Assert.That(paged).IsEquivalentTo(whole.Select(_ => _.Id), TUnit.Assertions.Enums.CollectionOrdering.Matching);
+    await Assert.That(paged).IsEquivalentTo(whole.Select(_ => _.Id), CollectionOrdering.Matching);
     await Assert.That(onFirst.Answers.Nodes.Distinct()).IsEquivalentTo(["node-a"]);
     await Assert.That(onSecond.Answers.Nodes.Distinct()).IsEquivalentTo(["node-b"]);
 }
@@ -456,7 +456,7 @@ public static IHostApplicationBuilder AddBrindleTelemetry(this IHostApplicationB
     return builder;
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Telemetry.cs#L17-L55' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTelemetry' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Telemetry.cs#L11-L49' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTelemetry' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Scry's spans and instruments are named in [its observability page](/docs/observability.md). The log carries two kinds of line from Scry's auditors: every failure with the database's own message, which the client is never sent, and at Information a line for everything asked. Neither holds a request's content. What was sent is [the record's](audit.md) to keep.

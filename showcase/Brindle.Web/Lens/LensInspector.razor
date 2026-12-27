@@ -269,7 +269,7 @@
     // The request as its bytes say it, set out to be read.
     static string Wire(QueryRequest request) =>
         System.Text.Json.Nodes.JsonNode
-            .Parse(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(request, ScryJson.Options))!
+            .Parse(JsonSerializer.SerializeToUtf8Bytes(request, ScryJson.Options))!
             .ToJsonString(new() { WriteIndented = true });
 
 }

@@ -22,7 +22,7 @@ public static class BrindleDatabase
     /// and so somewhere a database may be thrown away.
     /// </summary>
     public static bool IsLocalDb(string connectionString) =>
-        new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(connectionString)
+        new SqlConnectionStringBuilder(connectionString)
             .DataSource
             .StartsWith("(localdb)", StringComparison.OrdinalIgnoreCase);
 

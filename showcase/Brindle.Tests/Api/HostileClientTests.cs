@@ -241,7 +241,7 @@ public class HostileClientTests
             .Claim
             .Where(_ => _.Number == "x")
             .ToScryRequest();
-        var json = System.Text.Json.JsonSerializer.Serialize(request, ScryJson.Options).Replace("\"Number\"", "\"Version\"");
+        var json = JsonSerializer.Serialize(request, ScryJson.Options).Replace("\"Number\"", "\"Version\"");
 
         using var content = new StringContent(json, Encoding.UTF8, "application/json");
         using var response = await desk.Http.PostAsync(ApiHost.QueryRoute, content);

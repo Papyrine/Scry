@@ -1,6 +1,3 @@
-using System.Collections.Concurrent;
-using System.Diagnostics.Metrics;
-
 /// <summary>
 /// Which release each request was written by. Every request a generated client sends carries the
 /// stamp of the contract it was generated from, so a node can count its callers by release without

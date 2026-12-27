@@ -148,7 +148,7 @@ public sealed partial class ScryProcessor
 
         ScryStoredCommand? won;
         var by = Attempt(id);
-        var outcome = StoredCommands.Write(new CommandOutcome(receipt, rows ?? [], failure?.Message), by);
+        var outcome = StoredCommands.Write(new(receipt, rows ?? [], failure?.Message), by);
         var at = box.Now;
         try
         {
@@ -375,7 +375,7 @@ public sealed partial class ScryProcessor
                 lock (owedGate)
                 {
                     owed[record.Id] = new(
-                        StoredCommands.Write(new CommandOutcome(refusal, [], Failure: null), Guid.NewGuid()),
+                        StoredCommands.Write(new(refusal, [], Failure: null), Guid.NewGuid()),
                         offered.Accepted,
                         offered.Caller,
                         offered);

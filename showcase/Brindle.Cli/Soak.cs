@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 /// <summary>
 /// Many callers at once, each doing what a person at the desk does: open the board, open the
 /// dashboard, open a claim. It asks through the same named queries the staff app does, so what it
@@ -49,7 +47,7 @@ static class Soak
             }
 
             Tally[] tallies = [new("Board"), new("Dashboard"), new("Claim file")];
-            using var stopping = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            using var stopping = CancelSource.CreateLinkedTokenSource(cancel);
             if (rounds is null)
             {
                 stopping.CancelAfter(TimeSpan.FromSeconds(seconds));

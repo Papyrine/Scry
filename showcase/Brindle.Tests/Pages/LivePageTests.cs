@@ -1,5 +1,3 @@
-using Brindle.Web.Pages;
-
 /// <summary>
 /// Pages kept current: rendered against the real API, and then something is written by somebody
 /// else. A server of their own, since they write.
@@ -97,7 +95,7 @@ public class LivePageTests
     static async Task Withdraw(BrindleApp app, string address)
     {
         var supervisor = await app.As("marcus");
-        var id = int.Parse(address.Split('/')[^1], System.Globalization.CultureInfo.InvariantCulture);
+        var id = int.Parse(address.Split('/')[^1], CultureInfo.InvariantCulture);
         var outcome = await supervisor.Query.Commands.WithdrawClaim(new() {Id = id, Reason = "Customer no longer wishes to claim."});
         await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Completed);
     }
@@ -126,7 +124,7 @@ public class LivePageTests
 
     static async Task Wait(Func<bool> met)
     {
-        using var limit = new CancellationTokenSource(patience);
+        using var limit = new CancelSource(patience);
         while (!met())
         {
             await Task.Delay(20, limit.Token);

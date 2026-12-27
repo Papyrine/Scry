@@ -41,10 +41,10 @@
 @code {
     string? busy;
 
-    async Task Choose(string login)
+    Task Choose(string login)
     {
         busy = login;
-        await Session.SignIn(login);
+        return Session.SignIn(login);
     }
 
 }

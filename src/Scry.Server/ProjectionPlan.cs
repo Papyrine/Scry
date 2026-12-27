@@ -104,7 +104,6 @@ sealed class ProjectionPlan(
                          slots.All(_ => _);
 
     bool? holdsNothing;
-    IReadOnlyList<bool>? built = builtLeftOut;
 
     /// <summary>A slot is left out where either list says so.</summary>
     public static IReadOnlyList<bool>? Either(IReadOnlyList<bool>? left, IReadOnlyList<bool>? right)
@@ -127,9 +126,9 @@ sealed class ProjectionPlan(
         var written = Shape.Count;
         var slots = new bool[written];
         var any = false;
-        for (var slot = 0; slot < written && built is not null && slot < built.Count; slot++)
+        for (var slot = 0; slot < written && builtLeftOut is not null && slot < builtLeftOut.Count; slot++)
         {
-            any |= slots[slot] = built[slot];
+            any |= slots[slot] = builtLeftOut[slot];
         }
 
         var body = Selector.Body;

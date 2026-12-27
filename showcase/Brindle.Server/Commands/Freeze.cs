@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 /// <summary>
 /// Whether the desk is frozen, as this node last read it. The row is in the database so that every
 /// node agrees; this keeps a node from reading it more than once a second, since the question is

@@ -1,7 +1,3 @@
-using System.Collections.Concurrent;
-using System.Diagnostics;
-using Microsoft.Data.SqlClient;
-
 /// <summary>
 /// Every command sent to a database from this process, by the database it was sent to. Heard from
 /// the SQL client itself and not from EF, so that what is counted is everything: a query's rows, the

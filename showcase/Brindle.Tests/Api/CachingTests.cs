@@ -33,7 +33,7 @@ public class CachingTests
     public async Task AWriteAnywhereMeansTheNextAskIsAnsweredInFull()
     {
         await using var app = await BrindleApp.Start("CachingWrite");
-        var desk = await app.As("marcus", new AnswerCache());
+        var desk = await app.As("marcus", new());
         await desk.Query.Regions().ToListAsync();
 
         await using (var context = app.NewContext())
@@ -132,7 +132,7 @@ public class CachingTests
     public async Task ReferenceDataIsAskedForOnceHoweverManyPagesWantIt()
     {
         await using var app = await BrindleApp.Start("CachingOnce");
-        var desk = await app.As("marcus", new AnswerCache());
+        var desk = await app.As("marcus", new());
         var reference = new ReferenceData(desk.Query);
 
         // Two pages at once, then a third later: one request.

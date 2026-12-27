@@ -1,6 +1,3 @@
-using System.Xml.Linq;
-using Microsoft.AspNetCore.DataProtection.Repositories;
-
 /// <summary>
 /// Where Data Protection keeps its keys: the claims database. A sign-in cookie is encrypted with one
 /// of them, so a node can only read a cookie written with a key it has. On a node's own disk, which

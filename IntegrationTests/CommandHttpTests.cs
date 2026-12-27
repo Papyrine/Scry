@@ -1,7 +1,3 @@
-// UseSqlServer only — importing the whole Microsoft.EntityFrameworkCore namespace would pull in EF
-// Core's own IQueryable extensions and collide with the Scry client terminals.
-using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
-
 /// <summary>
 /// Commands over HTTP, read as raw bodies and with the platform's own server-sent-events parser, so
 /// that what is pinned is the wire: which answers are statuses, what a receipt says, how a pending

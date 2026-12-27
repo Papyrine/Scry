@@ -1,5 +1,3 @@
-using Microsoft.JSInterop;
-
 /// <summary>
 /// The single JS-to-C# callback hub, handed to <c>scry.init</c> as a DotNetObjectReference. The
 /// events are raised off the document, or the window, rather than out of a component, so they are

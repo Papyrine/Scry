@@ -1,5 +1,3 @@
-using System.IO.Pipelines;
-
 /// <summary>
 /// A scripted command server, for tests of what a client makes of the answers: each command request —
 /// a command sent, or one asked for again by its id — is answered by the next step of the script, and

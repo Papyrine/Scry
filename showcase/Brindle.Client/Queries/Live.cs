@@ -1,6 +1,3 @@
-using Scry;
-using Scry.Generated;
-
 namespace Brindle.Client;
 
 /// <summary>That the desk is frozen, by whom and why. No row means it is open.</summary>

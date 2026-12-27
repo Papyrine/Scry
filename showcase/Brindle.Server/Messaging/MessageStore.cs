@@ -1,8 +1,3 @@
-using Microsoft.Extensions.Logging;
-using JasperFx;
-using Wolverine;
-using Wolverine.SqlServer;
-
 namespace Brindle.Server;
 
 /// <summary>
@@ -36,7 +31,7 @@ public static class MessageStore
         builder.Services.CritterStackDefaults(
             _ =>
             {
-                _.Production.ResourceAutoCreate = JasperFx.AutoCreate.CreateOrUpdate;
+                _.Production.ResourceAutoCreate = AutoCreate.CreateOrUpdate;
                 _.Production.GeneratedCodeMode = JasperFx.CodeGeneration.TypeLoadMode.Dynamic;
             });
         builder.UseWolverine(

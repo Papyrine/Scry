@@ -1,9 +1,3 @@
-using Aspire.Hosting.Azure;
-using Aspire.Hosting.Dotnet;
-using Azure.Provisioning;
-using Azure.Provisioning.AppContainers;
-using Azure.Provisioning.ServiceBus;
-
 /// <summary>
 /// Brindle as it is published to Azure: the same hosts as a developer's machine runs, described
 /// for Container Apps, with everything that can stop when nobody is there made to.
@@ -53,7 +47,7 @@ static class Deployment
                 _ =>
                 {
                     var space = _.GetProvisionableResources().OfType<ServiceBusNamespace>().Single();
-                    space.Sku = new ServiceBusSku
+                    space.Sku = new()
                     {
                         Name = ServiceBusSkuName.Basic,
                         Tier = ServiceBusSkuTier.Basic

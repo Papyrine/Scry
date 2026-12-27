@@ -1,6 +1,3 @@
-using Brindle.Web.Layout;
-using Brindle.Web.Pages;
-
 /// <summary>
 /// The dashboard's page, rendered against the real API. The page does no arithmetic of its own
 /// beyond the length of a bar: what it shows is what the server counted for whoever opened it.
@@ -90,7 +87,7 @@ public class DashboardPageTests
         await Assert.That(page.Markup).DoesNotContain("style=");
         var bars = page
             .FindAll("[data-testid='regions'] .bar-fill")
-            .Select(_ => decimal.Parse(_.GetAttribute("width")!, System.Globalization.CultureInfo.InvariantCulture))
+            .Select(_ => decimal.Parse(_.GetAttribute("width")!, CultureInfo.InvariantCulture))
             .ToList();
         await Assert.That(bars.Max()).IsEqualTo(140);
         await Assert.That(bars.Min()).IsGreaterThan(0);

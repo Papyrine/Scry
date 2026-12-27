@@ -15,7 +15,7 @@ public class FreshnessBenchmarks
     {
         app = await BenchApp.Start();
         forgetful = await app.As("marcus");
-        keeping = await app.As("marcus", new AnswerCache());
+        keeping = await app.As("marcus", new());
 
         // The answer the second client then holds.
         await keeping.Query.OpenClaims().Take(100).ToListAsync();

@@ -1,6 +1,3 @@
-using Brindle.Web.Lens;
-using Brindle.Web.Pages;
-
 /// <summary>
 /// The Lens's panel: what one part of a page asked the server, read back out of what was sent, and
 /// what the server ran for it. The panel is the layout's and a page is a page, so a test renders

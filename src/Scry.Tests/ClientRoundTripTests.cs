@@ -53,7 +53,7 @@
     [Test]
     public async Task ARequestIsRenderedBackAsTheLinqThatWritesIt()
     {
-        using var context = TestContext.CreateSeeded();
+        await using var context = TestContext.CreateSeeded();
         var client = ClientFor(context);
         var prefix = "A";
         var request = client.Source<Employee>("Employee")

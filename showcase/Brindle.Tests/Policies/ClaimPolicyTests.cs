@@ -1,6 +1,5 @@
 using Brindle.Model;
 using Brindle.Server;
-using Microsoft.AspNetCore.Http;
 // The generated enums share their names with the model's. This file is on the server's side.
 using StaffRole = Brindle.Model.StaffRole;
 

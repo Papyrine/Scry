@@ -1,6 +1,3 @@
-using System.Net;
-using System.Net.Http.Json;
-
 namespace Brindle.Client;
 
 /// <summary>Who this client is signed in as, as the server describes them.</summary>

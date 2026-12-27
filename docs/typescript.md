@@ -153,7 +153,7 @@ A host calls `WriteScryDescription` once the app is built:
 ```cs
 app.WriteScryDescription("client/scry.description.json");
 ```
-<sup><a href='/src/Scry.Tests/DescriptionFileTests.cs#L16-L18' title='Snippet source file'>snippet source</a> | <a href='#snippet-describeAtStartup' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/DescriptionFileTests.cs#L14-L16' title='Snippet source file'>snippet source</a> | <a href='#snippet-describeAtStartup' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `WriteScryDescription` writes the document that `{explorer route}/introspect` serves, minus the settings only the explorer uses (where it sends queries, and whether it offers SQL), to a path relative to the content root. It includes the limits the host configured, whereas a description written at build time has to be given them as options. The description exposes the whole allow-listed surface, so it is written only in Development unless `always: true` is passed. Like the build step, it writes only when the contents have changed.

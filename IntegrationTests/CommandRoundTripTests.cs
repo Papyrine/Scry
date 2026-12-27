@@ -1,8 +1,5 @@
 using Sample.CommandHandlers;
 using Sample.Model;
-// UseSqlServer only — importing the whole Microsoft.EntityFrameworkCore namespace would pull in EF
-// Core's own IQueryable extensions and collide with the Scry client terminals.
-using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
 using Status = Scry.Generated.Status;
 
 // These drive a live query's enumerator by hand and end it by disposing it.

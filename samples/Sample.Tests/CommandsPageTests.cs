@@ -1,4 +1,3 @@
-using Bunit;
 using Sample.WebClient.Pages;
 
 /// <summary>

@@ -49,7 +49,7 @@ public partial class DeskPage :
     // begin-snippet: brindleFreezePage
     async Task StartFreeze()
     {
-        if (await freezing.Send("freeze", async () => await Query.Commands.StartFreeze(new() {Reason = reason.Trim()})) is not null)
+        if (await freezing.Send("freeze", () => Query.Commands.StartFreeze(new() {Reason = reason.Trim()})) is not null)
         {
             // What every caller may do has just changed. This client asks again, and everything
             // bound to it, here and in the layout, is drawn again when the answer arrives.
@@ -59,7 +59,7 @@ public partial class DeskPage :
 
     async Task EndFreeze()
     {
-        if (await freezing.Send("thaw", async () => await Query.Commands.EndFreeze(new())) is not null)
+        if (await freezing.Send("thaw", () => Query.Commands.EndFreeze(new())) is not null)
         {
             reason = "";
             await Client.RefreshCapabilitiesAsync();

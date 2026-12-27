@@ -56,7 +56,7 @@ await batch.SendAsync();
 var rows = await employees;
 var count = await orders;
 ```
-<sup><a href='/src/Scry.Tests/BatchTests.cs#L201-L221' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientBatch' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/BatchTests.cs#L199-L219' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientBatch' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The client API has three parts:
@@ -112,7 +112,7 @@ catch (ScryRequestException exception)
     refusal = exception;
 }
 ```
-<sup><a href='/src/Scry.Tests/BatchTests.cs#L235-L261' title='Snippet source file'>snippet source</a> | <a href='#snippet-batchRejectedEntry' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/BatchTests.cs#L233-L259' title='Snippet source file'>snippet source</a> | <a href='#snippet-batchRejectedEntry' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A rejected entry faults its own task with the same exception the query would have thrown if sent alone: `ScryRequestException`, `ScryStaleClientException` when the rejection is attributed to [schema drift](schema-versioning.md), or `ScryPermissionException` when a [row policy denied it](policies.md#what-a-denied-row-produces). Code that already handles a failed query needs no separate handling for a batched one. A denial of one entry's rows has no effect on another entry, so the rest are answered as usual.
@@ -156,7 +156,7 @@ var client = new ScryClient(
     (request, _) => Task.FromResult(processor.Execute(request, context)),
     batchTransport: (request, _) => Task.FromResult(processor.ExecuteBatch(request, context)));
 ```
-<sup><a href='/src/Scry.Tests/BatchTests.cs#L362-L366' title='Snippet source file'>snippet source</a> | <a href='#snippet-customBatchTransport' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/BatchTests.cs#L360-L364' title='Snippet source file'>snippet source</a> | <a href='#snippet-customBatchTransport' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `ScryProcessor.ExecuteBatch` is the server-side entry point. It runs each entry through the same path as `Execute`, so a host without HTTP gets batching with the same validation, policies, and telemetry.

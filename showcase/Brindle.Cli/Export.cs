@@ -1,5 +1,3 @@
-using Scry.Linq;
-
 /// <summary>
 /// The board, as CSV. The staff app's query and its filter, read from the streaming endpoint: the
 /// server writes rows as the database yields them and the tool writes each as it arrives, so a

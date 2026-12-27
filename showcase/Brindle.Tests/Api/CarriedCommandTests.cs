@@ -133,7 +133,7 @@ public class CarriedCommandTests
             });
 
         await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Failed);
-        await Assert.That(outcome.Errors!.Single().Member).IsEqualTo(nameof(ReassignClaims.ToAdjusterId));
+        await Assert.That(outcome.Errors.Single().Member).IsEqualTo(nameof(ReassignClaims.ToAdjusterId));
     }
 
     static async Task<T> Eventually<T>(Func<T?> read)

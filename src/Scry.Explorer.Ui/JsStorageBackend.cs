@@ -1,5 +1,3 @@
-using Microsoft.JSInterop;
-
 /// <summary>
 /// localStorage, reached through the <c>window.scry</c> helpers so quota failures come back as a
 /// result rather than as an interop exception.

@@ -1,9 +1,3 @@
-using System.Text.RegularExpressions;
-// UseSqlServer only — importing the whole Microsoft.EntityFrameworkCore namespace would pull in EF
-// Core's own ToListAsync/CountAsync IQueryable extensions and collide with the Scry client terminals.
-using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
-using SampleContext = Sample.Model.SampleContext;
-
 /// <summary>
 /// The disclosure audit over real transports: that turning it on changes nothing about what is sent,
 /// that an answer given over HTTP, the hub or MCP is recorded under whoever that transport says is

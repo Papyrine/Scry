@@ -1,5 +1,11 @@
 global using System.Net;
+global using System.Reflection;
 global using BenchmarkDotNet.Attributes;
+global using BenchmarkDotNet.Configs;
+global using BenchmarkDotNet.Diagnosers;
+global using BenchmarkDotNet.Jobs;
+global using BenchmarkDotNet.Running;
+global using BenchmarkDotNet.Toolchains.InProcess.Emit;
 global using Brindle.Api;
 global using Brindle.Client;
 global using Brindle.Database;

@@ -292,7 +292,7 @@ static class DisclosureBatchCodec
         };
     }
 
-    ref struct Writer(IBufferWriter<byte> output)
+    readonly ref struct Writer(IBufferWriter<byte> output)
     {
         public void Byte(byte value)
         {

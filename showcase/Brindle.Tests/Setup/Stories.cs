@@ -1,5 +1,3 @@
-using System.Linq.Expressions;
-
 /// <summary>
 /// The claims the seed tells a story with, which are there at every size of seed. A test that is
 /// about one of them finds it by what it is, since its id is whatever the seed came to.
@@ -67,12 +65,12 @@ static class Stories
         return app;
     }
 
-    static readonly System.Collections.Concurrent.ConcurrentDictionary<(BrindleApp, string), int> found = new();
+    static readonly ConcurrentDictionary<(BrindleApp, string), int> found = new();
 
     static int Find(
         BrindleApp app,
         Expression<Func<Brindle.Model.Claim, bool>> story,
-        [System.Runtime.CompilerServices.CallerMemberName] string name = "") =>
+        [CallerMemberName] string name = "") =>
         found.GetOrAdd(
             (app, name),
             _ =>
@@ -146,7 +144,7 @@ static class Seeded
             Amount = 250,
             Payee = "A payee",
             Status = Brindle.Model.PaymentStatus.Proposed,
-            ProposedAt = Brindle.Database.Seed.ReferenceTime
+            ProposedAt = Seed.ReferenceTime
         };
         context.Payments.Add(payment);
         context.SaveChanges();

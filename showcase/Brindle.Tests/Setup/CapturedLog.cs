@@ -1,6 +1,3 @@
-using System.Collections.Concurrent;
-using Microsoft.Extensions.Logging;
-
 /// <summary>
 /// What the server under test wrote to its log at warning or above, so that a test can read it as
 /// whoever runs the host would.

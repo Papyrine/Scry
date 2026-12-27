@@ -73,7 +73,7 @@ public static class IssuePaymentHandler
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Messaging/CarriedHandlers.cs#L21-L47' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleIssueHandler' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Messaging/CarriedHandlers.cs#L18-L44' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleIssueHandler' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A bus delivers at least once, so each handler is written to be handed the same command twice. A payment already issued is left alone.
@@ -103,7 +103,7 @@ public static class ReassignClaimsHandler
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Messaging/CarriedHandlers.cs#L98-L118' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleReassignHandler' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Messaging/CarriedHandlers.cs#L95-L115' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleReassignHandler' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -206,7 +206,7 @@ public static IHostApplicationBuilder AddBrindleMessaging(this IHostApplicationB
     return builder;
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Messaging/BrindleMessaging.cs#L78-L172' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMessaging' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Messaging/BrindleMessaging.cs#L71-L165' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMessaging' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 | `Messaging:Transport` | Queues | Mailbox | Who handles | Used by |
@@ -284,7 +284,7 @@ public static async Task EnsureCreated(string connection, Cancel cancel = defaul
     builder.Services.CritterStackDefaults(
         _ =>
         {
-            _.Production.ResourceAutoCreate = JasperFx.AutoCreate.CreateOrUpdate;
+            _.Production.ResourceAutoCreate = AutoCreate.CreateOrUpdate;
             _.Production.GeneratedCodeMode = JasperFx.CodeGeneration.TypeLoadMode.Dynamic;
         });
     builder.UseWolverine(
@@ -302,7 +302,7 @@ public static async Task EnsureCreated(string connection, Cancel cancel = defaul
     await host.StopAsync(cancel);
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Messaging/MessageStore.cs#L18-L56' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMessageStore' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Messaging/MessageStore.cs#L13-L51' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMessageStore' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: brindleMessagesMigrated -->
@@ -610,7 +610,7 @@ public sealed class DeskClock(TimeProvider host, DateTimeOffset? pinned = null) 
         pinned ?? host.GetUtcNow();
 }
 ```
-<sup><a href='/showcase/Brindle.Server/DeskClock.cs#L15-L22' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeskClock' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/DeskClock.cs#L12-L19' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeskClock' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 

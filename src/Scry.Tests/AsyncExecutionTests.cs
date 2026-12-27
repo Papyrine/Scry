@@ -1,6 +1,4 @@
-using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 
 /// <summary>
 /// The endpoint's path asks the database asynchronously for everything a request needs — the rows
@@ -115,7 +113,7 @@ public class AsyncExecutionTests
     public async Task AQueryWhoseCallerLeftIsRecordedAsCanceledWhateverTheDatabaseThrows()
     {
         using var left = new CancelSource();
-        using var seeded = TestContext.CreateSeeded();
+        await using var seeded = TestContext.CreateSeeded();
         await using var data = new TestContext(
             new DbContextOptionsBuilder<TestContext>()
                 .UseSqlServer(seeded.Database.GetConnectionString())

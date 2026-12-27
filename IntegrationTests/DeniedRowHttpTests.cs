@@ -1,8 +1,4 @@
-﻿// UseSqlServer only — importing the whole Microsoft.EntityFrameworkCore namespace would pull in EF
-// Core's own ToListAsync/CountAsync IQueryable extensions and collide with the Scry client terminals.
-using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
-
-/// <summary>
+﻿/// <summary>
 /// What a policy configured to fail rather than hide looks like from the far side of HTTP: the status,
 /// the body, the caching headers, and the exception the client raises for it.
 /// </summary>
@@ -14,18 +10,18 @@ using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public class DeniedRowHttpTests
 {
-    static SqlInstance<Sample.Model.SampleContext> sqlInstance = new(
+    static SqlInstance<SampleContext> sqlInstance = new(
         constructInstance: _ => new(_.Options),
         buildTemplate: _ =>
         {
-            Sample.Model.SampleContext.Initialize(_);
+            SampleContext.Initialize(_);
             return Task.CompletedTask;
         });
 
     static WebApplication app = null!;
     static HttpClient http = null!;
     static ScryQuery query = null!;
-    static SqlDatabase<Sample.Model.SampleContext> database = null!;
+    static SqlDatabase<SampleContext> database = null!;
 
     [Before(Class)]
     public static async Task StartServer()
@@ -34,8 +30,8 @@ public class DeniedRowHttpTests
 
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Services.AddDbContext<Sample.Model.SampleContext>(_ => _.UseSqlServer(database.ConnectionString));
-        builder.Services.AddScry<Sample.Model.SampleContext>(options =>
+        builder.Services.AddDbContext<SampleContext>(_ => _.UseSqlServer(database.ConnectionString));
+        builder.Services.AddScry<SampleContext>(options =>
         {
             options.AddPocoSource(_ => Sample.Model.Holiday.Seed());
             options.AddAttachmentPolicy<Sample.Model.Department, AllowAttachmentPolicy>();

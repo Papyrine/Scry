@@ -12,11 +12,9 @@ namespace Sample.WebClient;
 /// </remarks>
 public sealed class DemoSignIn(IHttpClientFactory clients, NavigationManager navigation)
 {
-    Task<string?>? name;
-
     /// <summary>The visitor's name, or null for nobody. Asked once, and the same answer after.</summary>
     public Task<string?> Name =>
-        name ??= Read();
+        field ??= Read();
 
     async Task<string?> Read()
     {

@@ -1,17 +1,14 @@
-// UseSqlServer only — importing the whole Microsoft.EntityFrameworkCore namespace would pull in EF
-// Core's own ToListAsync/CountAsync IQueryable extensions and collide with the Scry client terminals.
-using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
 // ReSharper disable NotAccessedPositionalProperty.Local
 
 [NotInParallel]
 [DependsOn<StaleClient>(nameof(StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public class HttpRoundTripTests
 {
-    static readonly SqlInstance<Sample.Model.SampleContext> sqlInstance = new(
+    static readonly SqlInstance<SampleContext> sqlInstance = new(
         constructInstance: _ => new(_.Options),
         buildTemplate: _ =>
         {
-            Sample.Model.SampleContext.Initialize(_);
+            SampleContext.Initialize(_);
             return Task.CompletedTask;
         });
 
@@ -19,7 +16,7 @@ public class HttpRoundTripTests
     static HttpClient http = null!;
     static ScryClient client = null!;
     static ScryQuery query = null!;
-    static SqlDatabase<Sample.Model.SampleContext> database = null!;
+    static SqlDatabase<SampleContext> database = null!;
     static string? lastMethod;
     static readonly List<string> methods = [];
 
@@ -46,8 +43,8 @@ public class HttpRoundTripTests
 
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Services.AddDbContext<Sample.Model.SampleContext>(_ => _.UseSqlServer(database.ConnectionString));
-        builder.Services.AddScry<Sample.Model.SampleContext>(options =>
+        builder.Services.AddDbContext<SampleContext>(_ => _.UseSqlServer(database.ConnectionString));
+        builder.Services.AddScry<SampleContext>(options =>
         {
             options.AddPocoSource(_ => Sample.Model.Holiday.Seed());
             options.MaxPageSize = 200;

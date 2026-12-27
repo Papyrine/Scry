@@ -1,7 +1,3 @@
-using System.Net;
-using System.Net.Http.Json;
-using Scry;
-
 namespace Brindle.Client;
 
 /// <summary>What a server said a query would run, or why it has nothing to say.</summary>

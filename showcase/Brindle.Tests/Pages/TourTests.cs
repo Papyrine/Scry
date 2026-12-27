@@ -1,7 +1,3 @@
-using System.Reflection;
-using Brindle.Web.Lens;
-using Brindle.Web.Pages;
-
 /// <summary>
 /// The tour and the feature map in the docs are one list, written once in <see cref="Tour"/>. These
 /// hold that list to what the pages themselves say, so that neither can send somebody to a page for

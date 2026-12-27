@@ -1,12 +1,3 @@
-using System.Text;
-using BenchmarkDotNet.Attributes;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using Scry;
-
 namespace Benchmarks;
 
 /// <summary>
@@ -147,7 +138,7 @@ public class DisclosureBenchmarks
         {
         }
 
-        public ValueTask AppendAsync(ScryDisclosureBatch batch, CancellationToken cancel) =>
+        public ValueTask AppendAsync(ScryDisclosureBatch batch, Cancel cancel) =>
             ValueTask.CompletedTask;
     }
 }

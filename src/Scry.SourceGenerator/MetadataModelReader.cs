@@ -370,7 +370,7 @@ static class MetadataModelReader
             {
                 var value = attribute.DecodeValue(decoder);
                 string? target = null;
-                if (value.FixedArguments is [{Value: SerializedTypeDecoded {FullName: { } targetName}} _])
+                if (value.FixedArguments is [{Value: SerializedTypeDecoded {FullName: { } targetName}}])
                 {
                     target = targetName;
                 }
@@ -424,7 +424,7 @@ static class MetadataModelReader
             {
                 var value = attribute.DecodeValue(decoder);
                 string? target = null;
-                if (value.FixedArguments is [{Value: SerializedTypeDecoded {FullName: { } targetName}} _])
+                if (value.FixedArguments is [{Value: SerializedTypeDecoded {FullName: { } targetName}}])
                 {
                     target = targetName;
                 }
@@ -973,7 +973,7 @@ static class MetadataModelReader
             return fullName;
         }
 
-        return fullName.Substring(dot + 1);
+        return fullName[(dot + 1)..];
     }
 
     static bool HasPublicInstanceSetter(MetadataReader reader, PropertyDefinition property) =>
@@ -1816,7 +1816,7 @@ static class MetadataModelReader
             return name;
         }
 
-        return name.Substring(0, tick);
+        return name[..tick];
     }
 
     static string Combine(string ns, string name)

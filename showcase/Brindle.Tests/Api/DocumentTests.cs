@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using Scry.Linq;
 using DocumentKind = Scry.Generated.DocumentKind;
 using JobStatus = Brindle.Model.JobStatus;
@@ -168,7 +167,7 @@ public class DocumentTests
         http.PostAsync(
             $"{ApiHost.QueryRoute}/attachment",
             JsonContent.Create(
-                AttachmentRequest.Create("ClaimDocument", "Content", [new(id.ToString(System.Globalization.CultureInfo.InvariantCulture), ClrTypeTag.Int32)]),
+                AttachmentRequest.Create("ClaimDocument", "Content", [new(id.ToString(CultureInfo.InvariantCulture), ClrTypeTag.Int32)]),
                 options: ScryJson.Options));
 
     static List<(int Id, string Name)> Files(BrindleApp app, int claim, string story)

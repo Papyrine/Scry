@@ -1,9 +1,3 @@
-using System.Net;
-using System.Net.Http.Headers;
-using System.Net.Http.Json;
-using Microsoft.AspNetCore.Http.Connections;
-using Microsoft.AspNetCore.SignalR.Client;
-
 /// <summary>
 /// One caller, asking: an HTTP client that is signed in (or carries an agent's key), Scry's client
 /// over it, and the generated entry point. Everything a command of the tool needs, and the same
@@ -102,7 +96,7 @@ sealed class ToolSession :
         };
         if (key is not null)
         {
-            http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", key);
+            http.DefaultRequestHeaders.Authorization = new("Bearer", key);
         }
 
         try

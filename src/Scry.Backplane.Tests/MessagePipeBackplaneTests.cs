@@ -1,5 +1,3 @@
-using MessagePipe;
-
 /// <summary>
 /// The MessagePipe backplane over MessagePipe's own in-memory distributed broker — the reference
 /// implementation of the interfaces every real transport of its implements, so what holds here holds
@@ -20,10 +18,10 @@ public class MessagePipeBackplaneTests
                 heard.Add(change);
                 return ValueTask.CompletedTask;
             },
-            default);
+            Cancel.None);
 
         var change = new ScryChange(["Sample.Order", "ArticleLabel (Dictionary<string, object>)"], Guid.NewGuid());
-        await here.PublishAsync(change, default);
+        await here.PublishAsync(change, Cancel.None);
 
         using (Assert.Multiple())
         {
@@ -44,7 +42,7 @@ public class MessagePipeBackplaneTests
                 heard.Add(change);
                 return ValueTask.CompletedTask;
             },
-            default);
+            Cancel.None);
 
         await services
             .GetRequiredService<IDistributedPublisher<string, string>>()
@@ -70,9 +68,9 @@ public class MessagePipeBackplaneTests
                 heard.Add(change);
                 return ValueTask.CompletedTask;
             },
-            default);
+            Cancel.None);
 
-        await ours.PublishAsync(new(["Sample.Order"], Guid.NewGuid()), default);
+        await ours.PublishAsync(new(["Sample.Order"], Guid.NewGuid()), Cancel.None);
 
         await Assert.That(heard).IsEmpty();
     }
@@ -89,10 +87,10 @@ public class MessagePipeBackplaneTests
                 heard.Add(change);
                 return ValueTask.CompletedTask;
             },
-            default);
+            Cancel.None);
 
         await listening.DisposeAsync();
-        await node.PublishAsync(new([], Guid.NewGuid()), default);
+        await node.PublishAsync(new([], Guid.NewGuid()), Cancel.None);
 
         await Assert.That(heard).IsEmpty();
     }

@@ -1,5 +1,3 @@
-using Npgsql;
-
 /// <summary>
 /// The PostgreSQL server the mailbox tests run on beside SQL Server, named by the ScryPostgres
 /// environment variable, a connection string, as for Scry.Server.Commands.Tests. Without it those

@@ -48,19 +48,21 @@ public partial class EventList :
                 StateHasChanged();
             });
 
-    protected override async Task OnParametersSetAsync()
+    protected override Task OnParametersSetAsync()
     {
         if (Address == shown)
         {
-            return;
+            return Task.CompletedTask;
         }
 
         shown = Address;
         Reset();
         if (Asked)
         {
-            await Load(after: null);
+            return Load(after: null);
         }
+
+        return Task.CompletedTask;
     }
 
     void Reset()

@@ -1,4 +1,3 @@
-using Bunit;
 using PagingPage = Sample.WebClient.Pages.Paging;
 
 // Renders the real Paging page against the real Scry server pipeline (in-memory) and drives the

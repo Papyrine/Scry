@@ -1,5 +1,4 @@
 using Brindle.Model;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 /// <summary>

@@ -1,5 +1,3 @@
-using Scry;
-
 namespace Benchmarks;
 
 /// <summary>The query shapes under measurement, built as wire requests exactly as a client would send them.</summary>

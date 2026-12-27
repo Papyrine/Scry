@@ -97,7 +97,7 @@ public class RecordTests
     {
         await using var app = await BrindleApp.Start("RecordConfirmed");
         var roof = Stories.Roof(app);
-        var desk = await app.As("priya", new AnswerCache());
+        var desk = await app.As("priya", new());
 
         await desk.Query.ClaimById(roof).FirstOrDefaultAsync();
         await desk.Query.ClaimById(roof).FirstOrDefaultAsync();

@@ -1,6 +1,3 @@
-using Microsoft.AspNetCore.Http.Connections;
-using Microsoft.AspNetCore.SignalR.Client;
-
 namespace Brindle.Web.Live;
 
 /// <summary>How a query held open reaches the server.</summary>
@@ -211,7 +208,7 @@ public sealed class LiveDesk(ScryQuery http, IJSRuntime js, NavigationManager na
         Told();
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         ScrySubscription[] leaving;
         lock (held)
@@ -225,10 +222,12 @@ public sealed class LiveDesk(ScryQuery http, IJSRuntime js, NavigationManager na
             subscription.Dispose();
         }
 
-        if (connection is not null)
+        if (connection is null)
         {
-            await connection.DisposeAsync();
+            return ValueTask.CompletedTask;
         }
+
+        return connection.DisposeAsync();
     }
 
     sealed class Watching(LiveDesk desk, ScrySubscription subscription) :

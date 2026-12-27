@@ -1,7 +1,3 @@
-using System.Security.Cryptography;
-using Brindle.Web.Pages;
-using Brindle.Web.Shared;
-
 /// <summary>
 /// The real page, rendered against the real API in this process. One page, three callers: what
 /// differs between the snapshots was decided on the server.

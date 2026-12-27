@@ -125,14 +125,6 @@ public class StreamReadTests
         return ScryClient.ForHttp(http, "/api/query");
     }
 
-    static HttpResponseMessage Scalar(int value) =>
-        new(HttpStatusCode.OK)
-        {
-            Content = new StringContent(
-                ScryJson.Serialize(
-                    QueryResponse.Create(ResultKind.Scalar, JsonSerializer.SerializeToElement(value))))
-        };
-
     sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) :
         HttpMessageHandler
     {

@@ -1,7 +1,3 @@
-using System.Buffers.Binary;
-using System.IO.Compression;
-using System.Text;
-
 /// <summary>
 /// The files a seeded claim carries: a picture for a photo, a page for everything else. They are
 /// made here, from nothing but a number the seed drew, so a seeded database holds files that open
