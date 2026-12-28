@@ -382,7 +382,8 @@ const sextets = new Map([...alphabet].map((_, index) => [_, index]));
 
 /** Base64, as Convert.ToBase64String writes it, back to its bytes. */
 export function fromBase64(text: string, where = "the value"): Uint8Array {
-  const trimmed = text.replace(/=+$/, "");
+  // Two at most, which is all the padding base64 has: any more is refused below as no character of its.
+  const trimmed = text.replace(/={1,2}$/, "");
   if (trimmed.length % 4 === 1 ||
       text.length % 4 !== 0) {
     throw new ScryWireError(`${where} is not base64.`);

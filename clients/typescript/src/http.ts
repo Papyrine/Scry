@@ -32,7 +32,8 @@ const receiptTypes = `application/json, ${ScryLive.ContentType}`;
 export function httpTransport(options: HttpOptions): Transport {
   const send = options.fetch ?? globalThis.fetch;
   const endpoint = String(options.endpoint);
-  const beside = (route: string) => `${endpoint.replace(/\/+$/, "")}/${route}`;
+  const base = withoutTrailingSlashes(endpoint);
+  const beside = (route: string) => `${base}/${route}`;
   // The longest URL this transport asks with: what the server advertises, never past what a refusal
   // in front of it proved.
   let advertised: number | undefined;
@@ -480,6 +481,18 @@ async function* streamedParts(body: ReadableStream<Uint8Array>, boundary: string
       parts = [];
     }
   }
+}
+
+// Counted back from the end rather than matched by a pattern, which would try again at each slash of a
+// run that ends in something else.
+function withoutTrailingSlashes(url: string): string {
+  let end = url.length;
+  while (end > 0 &&
+         url[end - 1] === "/") {
+    end--;
+  }
+
+  return url.slice(0, end);
 }
 
 function mediaType(response: Response): string {

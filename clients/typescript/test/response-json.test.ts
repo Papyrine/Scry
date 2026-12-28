@@ -42,3 +42,18 @@ test("base64 reads back to its bytes", () => {
   assert.deepEqual(fromBase64(""), new Uint8Array());
   assert.throws(() => fromBase64("A"), ScryWireError);
 });
+
+test("base64 padded past what its length allows is refused", () => {
+  for (const text of ["====", "A===", "AAAA====", "AAAAA===", "AA=A", "AA==AA=="]) {
+    assert.throws(() => fromBase64(text), ScryWireError, text);
+  }
+});
+
+// Under a millisecond. Read by a pattern that tries again at each padding character, it takes seconds.
+test("a long run of padding is refused without delay", () => {
+  const text = "=".repeat(99_999) + "A";
+  const start = performance.now();
+
+  assert.throws(() => fromBase64(text), ScryWireError);
+  assert.ok(performance.now() - start < 1000);
+});

@@ -185,3 +185,33 @@ test("a refusal's stamp is read too, since drift is when a refusal matters most"
   await assert.rejects(() => scry.order.where(_ => gt(_.amount, 1)).count());
   assert.deepEqual(told, ["{stamp}"]);
 });
+
+// Where a transport given this endpoint asks for the capabilities, which is one of the routes beside it.
+async function capabilitiesUrl(endpoint: string): Promise<string> {
+  const urls: string[] = [];
+  const fetch = async (input: string | URL | Request) => {
+    urls.push(String(input));
+    return new Response("", { status: 404 });
+  };
+  await httpTransport({ endpoint, fetch }).capabilities!();
+  assert.equal(urls.length, 1);
+  return urls[0]!;
+}
+
+test("a route beside the endpoint is asked for with one slash between them", async () => {
+  assert.equal(await capabilitiesUrl("https://scry.test/api/query"), "https://scry.test/api/query/capabilities");
+  assert.equal(await capabilitiesUrl("https://scry.test/api/query/"), "https://scry.test/api/query/capabilities");
+  assert.equal(await capabilitiesUrl("https://scry.test/api/query///"), "https://scry.test/api/query/capabilities");
+  assert.equal(await capabilitiesUrl("https://scry.test/api//query"), "https://scry.test/api//query/capabilities");
+  assert.equal(await capabilitiesUrl("/"), "/capabilities");
+  assert.equal(await capabilitiesUrl(""), "/capabilities");
+});
+
+// About a millisecond. Trimmed by a pattern that tries again at each slash, it takes seconds.
+test("an endpoint with a long run of slashes is read without delay", async () => {
+  const endpoint = "/".repeat(100_000) + "query";
+  const start = performance.now();
+
+  assert.equal(await capabilitiesUrl(endpoint), `${endpoint}/capabilities`);
+  assert.ok(performance.now() - start < 1000);
+});
