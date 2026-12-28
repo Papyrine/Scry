@@ -14,6 +14,16 @@ static class DemoSignIn
 {
     const string cookie = "scry-demo-user";
 
+    // Secure, though the sample is served over plain http: a browser takes a secure cookie from this
+    // machine's own address all the same. Signing out uses these too, since a browser may keep a
+    // secure cookie where one that is not secure is sent to replace it.
+    static CookieOptions cookieOptions = new()
+    {
+        HttpOnly = true,
+        Secure = true,
+        SameSite = SameSiteMode.Strict
+    };
+
     /// <summary>The one name the sample lets read the record. Everybody else only appears in it.</summary>
     public const string Reviewer = "auditor";
 
@@ -46,21 +56,14 @@ static class DemoSignIn
                     return Results.BadRequest("A demo name is a few letters, digits, dots or dashes.");
                 }
 
-                context.Response.Cookies.Append(
-                    cookie,
-                    @as,
-                    new()
-                    {
-                        HttpOnly = true,
-                        SameSite = SameSiteMode.Strict
-                    });
+                context.Response.Cookies.Append(cookie, @as, cookieOptions);
                 return Results.Redirect("/");
             });
         app.MapGet(
             "/demo/sign-out",
             (HttpContext context) =>
             {
-                context.Response.Cookies.Delete(cookie);
+                context.Response.Cookies.Delete(cookie, cookieOptions);
                 return Results.Redirect("/");
             });
         app.MapGet("/", (HttpContext context) => Results.Content(Home(context.User.Identity?.Name), "text/html"));

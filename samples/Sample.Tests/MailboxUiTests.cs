@@ -83,6 +83,22 @@ public class MailboxUiTests :
         await Assertions.Expect(Listed(watching)).ToHaveCountAsync(0);
     }
 
+    // The cookie that names the visitor is secure. A browser takes one over plain http from this
+    // machine's own address, so the visitor still has a name, and signing out still takes it away.
+    [Test]
+    public async Task TheSignInCookieIsSecure()
+    {
+        var page = await NewPageAsync();
+        await Open(page);
+        await SignIn(page, "cat");
+        var cookie = (await page.Context.CookiesAsync()).Single(_ => _.Name == "scry-demo-user");
+        await Assert.That(cookie.Secure).IsTrue();
+
+        await page.ClickAsync("#sign-out");
+        await Assertions.Expect(page.Locator("#sign-in")).ToHaveCountAsync(1);
+        await Assert.That((await page.Context.CookiesAsync()).Any(_ => _.Name == "scry-demo-user")).IsFalse();
+    }
+
     [Test]
     public async Task ANameTheServerRefusesIsShown()
     {
