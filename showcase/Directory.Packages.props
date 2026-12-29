@@ -49,7 +49,7 @@
     <PackageVersion Include="IconifyBundle.Lucide" Version="1.5.0" />
 
     <!-- Tests -->
-    <PackageVersion Include="TUnit" Version="1.95.10" />
+    <PackageVersion Include="TUnit" Version="1.96.0" />
     <PackageVersion Include="Verify.TUnit" Version="33.9.4" />
     <PackageVersion Include="bunit" Version="2.16.3" />
     <PackageVersion Include="Verify.Bunit" Version="14.1.0" />
