@@ -11,6 +11,13 @@ public sealed class Browsers :
     {
         playwright = await Playwright.CreateAsync();
 
+        // How long an assertion about a page waits where it names no time of its own. Playwright's five
+        // seconds suit a machine with little else to do. Several tests run at once here, each with a
+        // browser and some with six hosts starting, and on an agent that busy a page that had just
+        // written has waited more than five seconds to read itself back. One that never shows what it
+        // should still fails, only later.
+        Assertions.SetDefaultExpectTimeout(30_000);
+
         // Grayscale text in place of Chromium's LCD antialiasing, whose colour fringing is not the
         // same from one browser session to the next. Nobody reads a screenshot for subpixel fidelity,
         // and a baseline has to reproduce.

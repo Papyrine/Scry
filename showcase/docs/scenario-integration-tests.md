@@ -221,7 +221,7 @@ protected async Task<IPage> Open(string path = "")
     return page;
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Setup/BrowserTests.cs#L91-L104' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBrowserPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Setup/BrowserTests.cs#L98-L111' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBrowserPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 - **A fixed size, locale and time zone**, so that layout and dates do not depend on the machine.
