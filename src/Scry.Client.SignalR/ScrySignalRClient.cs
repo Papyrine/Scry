@@ -164,20 +164,38 @@ public static class ScrySignalRClient
         }
     }
 
-    // The next item of a stream the client asks for again when it ends. A hub connection that is not
-    // connected refuses a stream as a mistake in the call; it is said as the connection failure it is,
-    // which is what the client asks again past, rather than given up on.
+    // The next item of a stream the client asks for again when it ends. What a stream throws when its
+    // connection goes is whatever ended the connection, so each of those is said as the connection
+    // failure it is, which is what the client asks again past, rather than given up on. Given up on, a
+    // live query heard nothing more for as long as the page was open, though SignalR had connected again.
     static async ValueTask<bool> Next<T>(HubConnection connection, IAsyncEnumerator<T> enumerator)
     {
         try
         {
             return await enumerator.MoveNextAsync();
         }
+        // Asked while there is no connection, which SignalR refuses as a mistake in the call.
         catch (InvalidOperationException exception) when (connection.State != HubConnectionState.Connected)
         {
             throw new IOException("The hub connection is not connected.", exception);
         }
+        // Cut, with nothing said: the network failed, or the server died.
+        catch (WebSocketException exception)
+        {
+            throw new IOException("The hub connection was cut.", exception);
+        }
+        // Closed by the server with an error, as it closes one it has heard nothing from.
+        catch (HubException exception) when (exception.Message.StartsWith(closedByServer, StringComparison.Ordinal))
+        {
+            throw new IOException("The server closed the hub connection.", exception);
+        }
     }
+
+    // How SignalR begins the message of the exception it ends a connection's streams with when the
+    // server closed it. The type is the one a call the hub refused throws, which must stay a refusal,
+    // and the connection still says it is connected when the stream throws, so the words are all there
+    // is to tell the two by. ALiveQueryOutlivesAConnectionTheServerClosed fails if they change.
+    const string closedByServer = "The server closed the connection with the following error:";
 
     // A hub connection stops the server's stream when the token it was given is cancelled, and not
     // when the enumerator is disposed. Left to disposal alone, a consumer that walked away from an

@@ -135,6 +135,26 @@ public class CommandHubTests
         await Assert.That((await outcome.Completion.WaitAsync(patience)).Status).IsEqualTo(ScryCommandStatus.Completed);
     }
 
+    // As above, with the socket cut under the command rather than the connection stopped by its owner:
+    // what ends the stream is then the socket's own exception, which says nothing of the command.
+    [Test]
+    public async Task APendingCommandOutlivesAConnectionThatWasCut()
+    {
+        await using var server = await Server.Start(database, _ => _.CommandSyncWindow = TimeSpan.Zero, overSocket: true);
+        var gate = server.Gate();
+        var client = server.Client;
+        client.CommandWait = TimeSpan.Zero;
+        client.Reconnect = new Every(TimeSpan.FromMilliseconds(50));
+        var accepted = server.Accepted();
+
+        var outcome = await client.SendCommandAsync(new RenameLedgerRequest {Id = 2, Name = "Bank"});
+        await accepted.WaitAsync(patience);
+        server.Sockets.Cut();
+        gate.SetResult();
+
+        await Assert.That((await outcome.Completion.WaitAsync(patience)).Status).IsEqualTo(ScryCommandStatus.Completed);
+    }
+
     [Test]
     public async Task ARowTheCallerMayNotActOnIsAFailedOutcome()
     {
@@ -328,20 +348,31 @@ public class CommandHubTests
     }
 
     /// <summary>A server that maps the hub and nothing else, and a client connected to it as a user.</summary>
-    sealed class Server(WebApplication app, HubConnection connection, LedgerGate gate) :
+    sealed class Server(WebApplication app, HubConnection connection, LedgerGate gate, OpenSockets sockets) :
         IAsyncDisposable
     {
         public HubConnection Connection => connection;
 
         public ScryClient Client { get; } = ScrySignalRClient.Create(connection);
 
+        public OpenSockets Sockets => sockets;
+
         public static async Task<Server> Start(
             SqlDatabase<LedgerContext> database,
             Action<ScryOptions>? configure = null,
-            string? user = null)
+            string? user = null,
+            bool overSocket = false)
         {
             var builder = WebApplication.CreateBuilder();
-            builder.WebHost.UseTestServer();
+            if (overSocket)
+            {
+                builder.WebHost.UseUrls("http://127.0.0.1:0");
+            }
+            else
+            {
+                builder.WebHost.UseTestServer();
+            }
+
             builder.Logging.ClearProviders();
             builder.Services.AddSignalR(_ => _.AddFilter<CallerFilter>());
             var gate = new LedgerGate();
@@ -366,33 +397,49 @@ public class CommandHubTests
                 .AddScheme<AuthenticationSchemeOptions, HeaderUserHandler>("Test", _ => { });
 
             var app = builder.Build();
+            var sockets = new OpenSockets();
             try
             {
+                if (overSocket)
+                {
+                    app.Use(sockets.Hold);
+                }
+
                 app.UseAuthentication();
                 app.MapScryHub("/hub");
                 await app.StartAsync();
 
-                var connection = new HubConnectionBuilder()
-                    .WithUrl(
-                        "http://localhost/hub",
-                        options =>
-                        {
-                            options.HttpMessageHandlerFactory = _ => app.GetTestServer().CreateHandler();
-                            options.Transports = HttpTransportType.LongPolling;
-                            if (user is not null)
-                            {
-                                options.Headers.Add(HeaderUserHandler.Header, user);
-                            }
-                        })
-                    .Build();
+                var connection = Connect(app, user, overSocket);
                 await connection.StartAsync();
-                return new(app, connection, gate);
+                return new(app, connection, gate, sockets);
             }
             catch
             {
                 await app.DisposeAsync();
                 throw;
             }
+        }
+
+        static HubConnection Connect(WebApplication app, string? user, bool overSocket)
+        {
+            if (overSocket)
+            {
+                return OpenSockets.Connect(app);
+            }
+
+            return new HubConnectionBuilder()
+                .WithUrl(
+                    "http://localhost/hub",
+                    options =>
+                    {
+                        options.HttpMessageHandlerFactory = _ => app.GetTestServer().CreateHandler();
+                        options.Transports = HttpTransportType.LongPolling;
+                        if (user is not null)
+                        {
+                            options.Headers.Add(HeaderUserHandler.Header, user);
+                        }
+                    })
+                .Build();
         }
 
         // Has every rename carried by the worker, and held there until the test completes what this returns.
