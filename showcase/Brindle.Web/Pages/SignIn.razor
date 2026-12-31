@@ -7,9 +7,20 @@
         <BrandMark />
         <div>
             <h1>Brindle Claims</h1>
-            <p>Choose who to be. Each of them is shown a different desk by the same pages, because the server decides what a caller may read.</p>
+            <p>
+                This is a showcase for <a href="https://webscry.net/">Scry</a>, which lets a client write
+                LINQ that the server checks, narrows to what its caller may read, and runs through EF Core.
+                The insurer is made up. The application is a whole one, and
+                <a href="https://github.com/WebScry/Scry/tree/main/showcase">its source</a> is there to read.
+            </p>
+            <p>Once you are in, turn on the <strong>Lens</strong> in the top bar to see the query behind each part of a page.</p>
         </div>
     </header>
+
+    <div class="signin-choose">
+        <h2>Choose who to be</h2>
+        <p>Each of them is shown a different desk by the same pages, because the server decides what a caller may read.</p>
+    </div>
 
     <ul class="signin-grid">
         @foreach (var persona in Session.Personas)

@@ -79,7 +79,7 @@ The app explains itself. A toggle in the top bar turns on the Lens, which outlin
 
 Signing in is a choice of who to be: eight seeded people, no passwords. It is a demonstration, and [Security](docs/security.md) says what replaces it.
 
-<img src="Brindle.IntegrationTests/Browser/ScreenshotTests.SignIn.verified.png" border="1" alt="The sign-in page: eight cards, one per persona, each saying what that person does and may see">
+<img src="Brindle.IntegrationTests/Browser/ScreenshotTests.SignIn.verified.png" border="1" alt="The sign-in page: what Scry is and where to read about it, then eight cards, one per persona, each saying what that person does and may see">
 
 | Sign in as | Who | Reads |
 | --- | --- | --- |

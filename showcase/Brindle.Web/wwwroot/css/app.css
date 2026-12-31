@@ -554,17 +554,18 @@ svg {
 .signin {
     margin: 0 auto;
     max-width: 920px;
-    padding: 56px 24px;
+    padding: 40px 24px;
 }
 
 .signin-head {
     align-items: flex-start;
     display: flex;
     gap: 16px;
-    margin-bottom: 28px;
+    margin-bottom: 24px;
 }
 
 .signin-head .brand-mark {
+    flex: none;
     height: 48px;
     width: 48px;
 }
@@ -576,7 +577,19 @@ svg {
 .signin-head p {
     color: var(--text-soft);
     margin: 6px 0 0;
-    max-width: 62ch;
+}
+
+.signin-choose {
+    margin-bottom: 12px;
+}
+
+.signin-choose h2 {
+    margin: 0;
+}
+
+.signin-choose p {
+    color: var(--text-soft);
+    margin: 2px 0 0;
 }
 
 .signin-grid {
