@@ -1695,29 +1695,40 @@ sealed partial class Schema
                 $"'{type.Name}.{attachment.Name}' is an [Attachment], but source '{name}' is a {kind.ToString().ToLowerInvariant()} and has no primary key to fetch the value by. Only a [Queryable] entity can carry an attachment.");
         }
 
-        // Walked like a row policy's chain, and for the same reason: a subclass must not be able to
-        // shed the check its base declared by opting itself in.
+        if (DeclaredAttachmentPolicy(type, options) is not { } use)
+        {
+            throw new(
+                $"'{type.Name}.{attachment.Name}' is an [Attachment], but '{type.Name}' has no attachment policy. An attachment is fetched by row key through an endpoint of its own, so it stays unreadable until something authorizes it: add [AttachmentWith<...>] or ScryOptions.AddAttachmentPolicy, implementing IAttachmentPolicy<{type.Name}>.");
+        }
+
+        var entityType = AttachmentPolicy.EntityType(use.Policy);
+        if (!entityType.IsAssignableFrom(type))
+        {
+            throw new(
+                $"Attachment policy '{use.Policy.Name}' on '{use.DeclaredOn.Name}' authorizes '{entityType.Name}', which source '{name}' does not derive from. A policy has to be written against the type it is attached to, or one of its bases.");
+        }
+
+        return use.Policy;
+    }
+
+    /// <summary>
+    /// The attachment policy that answers for a type, with the type declaring it, or null where none
+    /// does. Walked like a row policy's chain, and for the same reason: a subclass must not be able to
+    /// shed the check its base declared by opting itself in. The nearest declaration is the one.
+    /// </summary>
+    internal static (Type DeclaredOn, Type Policy)? DeclaredAttachmentPolicy(Type type, ScryOptions options)
+    {
         for (var candidate = type; candidate is not null; candidate = candidate.BaseType)
         {
             var policy = options.AttachmentPolicies.GetValueOrDefault(candidate) ??
                          candidate.Declared<IAttachmentWith>()?.Policy;
-            if (policy is null)
+            if (policy is not null)
             {
-                continue;
+                return (candidate, policy);
             }
-
-            var entityType = AttachmentPolicy.EntityType(policy);
-            if (!entityType.IsAssignableFrom(type))
-            {
-                throw new(
-                    $"Attachment policy '{policy.Name}' on '{candidate.Name}' authorizes '{entityType.Name}', which source '{name}' does not derive from. A policy has to be written against the type it is attached to, or one of its bases.");
-            }
-
-            return policy;
         }
 
-        throw new(
-            $"'{type.Name}.{attachment.Name}' is an [Attachment], but '{type.Name}' has no attachment policy. An attachment is fetched by row key through an endpoint of its own, so it stays unreadable until something authorizes it: add [AttachmentWith<...>] or ScryOptions.AddAttachmentPolicy, implementing IAttachmentPolicy<{type.Name}>.");
+        return null;
     }
 
     /// <summary>

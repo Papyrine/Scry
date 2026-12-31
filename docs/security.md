@@ -176,7 +176,7 @@ A [cached row policy](policies.md#when-the-decision-is-too-expensive-for-sql) ma
 
 Decisions are made over the raw source, not through the source's other policies, so one caller's view is never baked into a decision that other callers read. The other policies still apply to the query itself.
 
-An [`IAttachmentPolicy<T>`](attachments.md#security) applies the same idea to a value that no query returns. The server refuses to start if a source exposes an `[Attachment]` without one. The fetch endpoint is reached by row key rather than through a composed query, so the allow-list, which guards everything else, does not cover it. The row is still resolved through its source's row policies, so both kinds of policy apply, and a refusal looks exactly like a row that never existed.
+An [`IAttachmentPolicy<T>`](attachments.md#security) applies the same idea to a value that no query returns. The server refuses to start if a source exposes an `[Attachment]` without one. The fetch endpoint is reached by row key rather than through a composed query, so the allow-list, which guards everything else, does not cover it. The row is still resolved through its source's row policies, so both kinds of policy apply, and a refusal looks exactly like a row that never existed. The policy asked is that of the source the client names, so the server also refuses to start where a type declares one that [a source it derives from](attachments.md#fetching-through-a-base-source) would not ask.
 
 #### Masked members
 
@@ -380,7 +380,7 @@ The [`GET` form](caching.md) of a query has no body to check. A cross-site page 
 - [ ] A column only some callers may read is `[Masked]` with a policy that decides by the authenticated principal, not merely one that returns true, and not left to the client to blank out.
 - [ ] Where queries may lift the model's query filters, every filter that decides who may read a row (a tenant, a visibility rule) is left out of the names `AllowIgnoringQueryFilters` is given, or is a row policy instead. Naming none lifts every filter.
 - [ ] A policy meant to cover a hierarchy is attached to the base, not only to a subclass, because a policy does not filter upwards. Startup refuses one that is not, so `AllowUnpolicedBaseSources` is off, and every type given to `AllowUnpolicedBaseSourcesOf<T>()` is one whose rows may be read through its base.
-- [ ] Every `[Attachment]` has a policy that authorizes the caller, not merely one that returns true.
+- [ ] Every `[Attachment]` has a policy that authorizes the caller, not merely one that returns true. Every type given to `AllowBaseAttachmentPolicyFor<T>()` is one whose attachments may be fetched by its base's policy alone.
 - [ ] No row policy scopes rows by a request header, since the client chooses those. Nor does a cached policy's `ScopeKey`, which selects a whole set of decisions.
 - [ ] Every position set to `DeniedRowMode.Error` is one where revealing that hidden rows exist is acceptable. Hiding is the default because it discloses nothing.
 - [ ] Every `[QueryableCollection]` of a policied type, left at the default `DeniedCollectionMode.Hide`, is one whose aggregates are meant to be answerable at all.

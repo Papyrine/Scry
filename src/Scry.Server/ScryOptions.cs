@@ -855,6 +855,23 @@ public sealed class ScryOptions(Type contextType)
         where TPolicy : IAttachmentPolicy<TEntity> =>
         AttachmentPolicies[typeof(TEntity)] = typeof(TPolicy);
 
+    internal HashSet<Type> BaseAttachmentPolicyFor { get; } = [];
+
+    /// <summary>
+    /// Lets <c>MapScry</c> start although an attachment of <typeparamref name="T"/> can be fetched
+    /// through a source it derives from, whose attachment policy is another. For where that is
+    /// intended, and for where the base's policy already decides for these rows, which startup cannot
+    /// tell. Refused otherwise, since the policy <typeparamref name="T"/> declares is never asked there.
+    /// </summary>
+    /// <remarks>
+    /// Named for the type that declares the policy, which startup names when it refuses, and covers the
+    /// types that inherit it. Says nothing of a row policy, which
+    /// <see cref="AllowUnpolicedBaseSourcesOf{T}"/> is for.
+    /// </remarks>
+    public void AllowBaseAttachmentPolicyFor<T>()
+        where T : class =>
+        BaseAttachmentPolicyFor.Add(typeof(T));
+
     internal Dictionary<(Type Entity, string Member), Type> MaskPolicies { get; } = [];
 
     /// <summary>

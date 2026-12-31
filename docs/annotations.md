@@ -635,7 +635,7 @@ The constraints are checked twice, by the generator when it builds the client's 
 
 Names the `IAttachmentPolicy<T>` that authorizes this type's `[Attachment]` members. The `Contract` class in the [`[Attachment]`](#attachment) example above names its check this way. Like [`[ReturnableWith]`](#returnablewith), it is server-only and inherited: a subclass cannot drop the check its base carries. `ScryOptions.AddAttachmentPolicy<TEntity, TPolicy>()` does the same in code, and takes precedence over the attribute on the same type.
 
-Unlike row policies, a type has exactly one attachment check. The check is a yes/no decision rather than a filter, so the nearest declaration decides; combining several would only raise the question of what a disagreement means. Row policies still apply as well; see [Attachments](attachments.md#security).
+Unlike row policies, a type has exactly one attachment check. The check is a yes/no decision rather than a filter, so the nearest declaration decides; combining several would only raise the question of what a disagreement means. Row policies still apply as well; see [Attachments](attachments.md#security). A policy on a subclass is not asked of a fetch [through a base source](attachments.md#fetching-through-a-base-source), so the server refuses to start where the two differ.
 
 
 ## `[Command]`

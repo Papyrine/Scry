@@ -214,15 +214,9 @@ public sealed partial class ScryProcessor
             return;
         }
 
-        // The context may map a type from another assembly, and a policy may be registered for one
-        var types = options.ModelAssembly.GetTypes()
-            .Concat(data.Model.GetEntityTypes().Select(_ => _.ClrType))
-            .Concat(options.Policies.Keys)
-            .Distinct();
-
         // Keyed by where the policy is declared, so one that several types inherit is named once
         Dictionary<(Type DeclaredOn, Type Policy), ScrySource> uncovered = [];
-        foreach (var type in types)
+        foreach (var type in ModelTypes(data.Model, options.Policies.Keys))
         {
             var carried = Schema.DeclaredPolicies(type, options)
                 .Where(_ => !options.UnpolicedBaseSourcesOf.Contains(_.DeclaredOn))
@@ -268,13 +262,72 @@ public sealed partial class ScryProcessor
              """);
     }
 
-    string Uncovered(Type declaredOn, Type policy, ScrySource lacking)
-    {
-        var carrier = schema.TryGetSourceForType(declaredOn, out var source)
+    string Uncovered(Type declaredOn, Type policy, ScrySource lacking) =>
+        $" - {Carrier(declaredOn)} carries '{policy.Name}', which source '{lacking.Name}', a base it derives from, does not.";
+
+    string Carrier(Type declaredOn) =>
+        schema.TryGetSourceForType(declaredOn, out var source)
             ? $"Source '{source.Name}'"
             : $"'{declaredOn.Name}', which is not opted in,";
-        return $" - {carrier} carries '{policy.Name}', which source '{lacking.Name}', a base it derives from, does not.";
+
+    /// <summary>
+    /// Confirms no type declares an attachment policy that a fetch through a source it derives from
+    /// would not ask, throwing a directed error naming every such pair. The policy of the source a
+    /// client names is the one asked, before any row is read, so a row's attachment is handed over
+    /// through a base by the base's policy alone. Asked of every type and not only of sources, as
+    /// <see cref="EnsureBaseSourcesPolicied"/> is. Called once by <c>MapScry</c>; safe for any host.
+    /// Waived for one type by <see cref="ScryOptions.AllowBaseAttachmentPolicyFor{T}"/>.
+    /// </summary>
+    public void EnsureBaseAttachmentsPolicied(DbContext data)
+    {
+        HashSet<(Type DeclaredOn, Type Policy, ScrySource Source)> uncovered = [];
+        foreach (var type in ModelTypes(data.Model, options.AttachmentPolicies.Keys))
+        {
+            if (Schema.DeclaredAttachmentPolicy(type, options) is not { } use ||
+                options.BaseAttachmentPolicyFor.Contains(use.DeclaredOn))
+            {
+                continue;
+            }
+
+            // Every source and not the base-most alone, as a row policy's is: one check answers for a
+            // source, the nearest, so changing the base-most leaves one between with its own. A source
+            // with none exposes no attachment, so nothing is fetched through it
+            foreach (var source in BaseSources(type, data.Model))
+            {
+                if (source.AttachmentPolicy is { } answering &&
+                    answering != use.Policy)
+                {
+                    uncovered.Add((use.DeclaredOn, use.Policy, source));
+                }
+            }
+        }
+
+        if (uncovered.Count == 0)
+        {
+            return;
+        }
+
+        var ordered = uncovered
+            .OrderBy(_ => _.DeclaredOn.Name, StringComparer.Ordinal)
+            .ThenBy(_ => _.Source.Name, StringComparer.Ordinal)
+            .ToList();
+        throw new(
+            $"""
+             An attachment is authorized by the policy of the source it is fetched through, so one is handed over through a base source without asking the policy its own type declares:
+             {string.Join(Environment.NewLine, ordered.Select(_ => $" - {Carrier(_.DeclaredOn)} declares '{_.Policy.Name}', and source '{_.Source.Name}', a base it derives from, is answered for by '{_.Source.AttachmentPolicy!.Name}'."))}
+             Have the base's policy decide for those rows too, reading the row through the context's Db where the key does not say, and remove the one below it: every source below then inherits the base's. Where the base's policy already does, or fetching through it is intended, say so for the type with AllowBaseAttachmentPolicyFor<{ordered[0].DeclaredOn.Name}>().
+             """);
     }
+
+    /// <summary>
+    /// Every type whose rows a source may return, opted in or not: the model assembly's, those the
+    /// context maps from another, and those a policy is <paramref name="registered"/> for.
+    /// </summary>
+    IEnumerable<Type> ModelTypes(IModel model, IEnumerable<Type> registered) =>
+        options.ModelAssembly.GetTypes()
+            .Concat(model.GetEntityTypes().Select(_ => _.ClrType))
+            .Concat(registered)
+            .Distinct();
 
     /// <summary>
     /// The sources whose rows include those of <paramref name="type"/>, nearest first: an entity's bases
@@ -435,9 +488,9 @@ public sealed partial class ScryProcessor
 
     /// <summary>
     /// Everything a host has to establish before it serves a query, in one call: the annotations match
-    /// the live model, every source is mapped, every base source carries the policies of the types
-    /// below it, and every policy can be constructed and composes where it is applied. Throws a
-    /// directed error for the first that does not hold.
+    /// the live model, every source is mapped, every base source carries the row and attachment policies
+    /// of the types below it, and every policy can be constructed and composes where it is applied.
+    /// Throws a directed error for the first that does not hold.
     /// </summary>
     /// <param name="services">
     /// The host's root services. A scope is made from them for the checks that need a context, and
@@ -457,6 +510,7 @@ public sealed partial class ScryProcessor
         ValidateAgainstModel(db);
         EnsureSourcesMapped(db);
         EnsureBaseSourcesPolicied(db);
+        EnsureBaseAttachmentsPolicied(db);
         EnsureQueryFiltersDeclared(db);
         EnsureCommandTargetsMapped(db);
         EnsurePoliciesResolvable(scope.ServiceProvider);

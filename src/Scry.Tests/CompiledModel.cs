@@ -49,6 +49,50 @@ static class CompiledModel
         return (System.Reflection.Assembly.Load(image), image);
     }
 
+    /// <summary>
+    /// What a startup check says of a compiled model under the mapping it is given, or null where the
+    /// check passes. A <c>[QueryablePoco]</c> named A is supplied with no rows.
+    /// </summary>
+    /// <remarks>No server is reached: EF builds its model from the provider alone.</remarks>
+    public static string? Refusal(string source, string mapping, Action<ScryProcessor, DbContext> check)
+    {
+        var (assembly, _) = Compile(
+            $$"""
+              public sealed class ShapesContext(DbContextOptions options) :
+                  DbContext(options)
+              {
+                  protected override void OnModelCreating(ModelBuilder modelBuilder)
+                  {
+                      {{mapping}}
+                  }
+              }
+
+              {{source}}
+              """);
+        var contextType = assembly.GetType("ShapesContext")!;
+        var options = new ScryOptions(contextType);
+        var root = assembly.GetType("A")!;
+        if (root.GetCustomAttribute<QueryablePocoAttribute>() is not null)
+        {
+            options.PocoSources[root] = _ => Array.CreateInstance(root, 0).AsQueryable();
+        }
+
+        var processor = new ScryProcessor(Schema.Build(options), options);
+        var contextOptions = new DbContextOptionsBuilder()
+            .UseSqlServer("Server=(none)")
+            .Options;
+        using var context = (DbContext) Activator.CreateInstance(contextType, contextOptions)!;
+        try
+        {
+            check(processor, context);
+            return null;
+        }
+        catch (Exception exception)
+        {
+            return exception.Message;
+        }
+    }
+
     static List<MetadataReference> References()
     {
         var trusted = (string) AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!;

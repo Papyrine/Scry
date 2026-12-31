@@ -278,54 +278,19 @@ public class BaseSourcePolicyTests
             }
         });
 
-    // For a shape the test model does not have: what the check says of it, or null where it starts.
-    // P filters A. No server is reached, since the model is built from the provider alone.
-    static string? Compiled(string model, string mapping = "modelBuilder.Entity<A>(); modelBuilder.Entity<B>();")
-    {
-        var (assembly, _) = CompiledModel.Compile(
+    // For a shape the test model does not have. P filters A.
+    static string? Compiled(string model, string mapping = "modelBuilder.Entity<A>(); modelBuilder.Entity<B>();") =>
+        CompiledModel.Refusal(
             $$"""
-              public sealed class ShapesContext(DbContextOptions options) :
-                  DbContext(options)
-              {
-                  protected override void OnModelCreating(ModelBuilder modelBuilder)
-                  {
-                      {{mapping}}
-                  }
-              }
-
               public sealed class P : IReturnablePolicy<A>
               {
                   public IQueryable<A> Filter(IQueryable<A> source, ScryPolicyContext context) => source;
               }
 
               {{model}}
-              """);
-        var contextType = assembly.GetType("ShapesContext")!;
-        var options = new ScryOptions(contextType);
-        var root = assembly.GetType("A")!;
-        if (root.GetCustomAttribute<QueryablePocoAttribute>() is not null)
-        {
-            options.PocoSources[root] = _ => Array.CreateInstance(root, 0).AsQueryable();
-        }
-
-        var processor = new ScryProcessor(Schema.Build(options), options);
-
-        // Spelled out rather than imported: EF's query extensions share names with Scry's
-        var optionsBuilder = new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder();
-        var contextOptions = Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions
-            .UseSqlServer(optionsBuilder, "Server=(none)")
-            .Options;
-        using var context = (Microsoft.EntityFrameworkCore.DbContext) Activator.CreateInstance(contextType, contextOptions)!;
-        try
-        {
-            processor.EnsureBaseSourcesPolicied(context);
-            return null;
-        }
-        catch (Exception exception)
-        {
-            return exception.Message;
-        }
-    }
+              """,
+            mapping,
+            (processor, context) => processor.EnsureBaseSourcesPolicied(context));
 }
 
 /// <summary>Never attached by default. On a type that is not opted in, so nothing applies it.</summary>

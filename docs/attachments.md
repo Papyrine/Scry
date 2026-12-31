@@ -122,6 +122,20 @@ Only one applies, rather than a chain, because the check is a decision, not a fi
 
 **Both still apply.** The fetch looks up its row through the policy-filtered source, so an attachment cannot be fetched from a row that a query could not have returned. The attachment check narrows what is already authorized, as a client filter does. A refusal by either returns the same `404` as a row that does not exist; see [Security](#security). [Which mechanism](policies.md#which-mechanism) compares it with the other kinds of policy.
 
+### Fetching through a base source
+
+The policy asked is the one that answers for the source the client names. It is asked before any row is read, so it cannot depend on the type of the row the key finds. Given an `[Attachment]` on `Contract`, a policy on `Contract` and a stricter one on `SignedContract`, a signed contract's document fetched from `SignedContract` is decided by the strict policy. The same document fetched from `Contract`, by the same key, is decided by the policy on `Contract` alone.
+
+So startup refuses a policy on a type where a source above it exposes an attachment and is answered for by another policy. It names every such pair at once. The check is made in `EnsureReady`, against the live model: a type's bases are the ones EF maps it under, since their sets hold its rows. A type that is not opted in is checked too, because nothing asks a policy on one.
+
+To satisfy it, have the base's policy decide for those rows as well, reading the row through `Db` where the key does not say, and remove the policy below it. Startup compares which policies answer and not what they decide. Where the base's policy already decides for those rows, or fetching them through it is intended, say so for the type that declares the policy:
+
+```cs
+options.AllowBaseAttachmentPolicyFor<SignedContract>();
+```
+
+A row policy has [the same rule](policies.md#inheritance-runs-downwards-only) and an option of its own, since letting a base source return a row is not letting it hand over the row's attachment.
+
 
 ## Querying
 
