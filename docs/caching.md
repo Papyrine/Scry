@@ -24,7 +24,7 @@ This has three consequences:
 **A URL is logged.** Everything in the request, including the constants a filter compares against, ends up in the access log of every hop and in the `Referer` of the page's next request. To keep a constant that is sensitive on its own, such as an account number or a person's id, out of URLs, mark its member [`[Sensitive]`](annotations.md#sensitive). A query that compares it against a constant is then sent as a `POST`, whatever its length.
 
 
-The server also accepts [`QUERY`](https://www.rfc-editor.org/rfc/rfc10008.html), which was designed for this: a body of any size, on a method whose responses a cache may store. Scry's clients do not send it, because Edge, Chrome and Firefox do not store its responses as of version 159, so for now it would cache nothing that a `POST` does not. The server gives a `QUERY` response no `ETag` either.
+The server also accepts [`QUERY`](https://www.rfc-editor.org/rfc/rfc10008.html), which was designed for this: a body of any size, on a method whose responses a cache may store. Scry's clients do not send it, because browsers do not store its responses yet. Edge and Chrome 159, Chromium 161 and Firefox 162 ask for the whole answer again every time, whatever `ETag`, `Last-Modified` or `Cache-Control` the last one carried, so for now a `QUERY` would cache nothing that a `POST` does not. Safari has not been tested. The server gives a `QUERY` response no `ETag` either, so a cache that did store one would have nothing to revalidate it with.
 
 
 ## Which transport a query gets
