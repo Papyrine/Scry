@@ -353,7 +353,7 @@ public async Task WhoMaySendWhat()
     await Verify(record).AddScrubber(_ => _.Replace("null", "allowed"));
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Api/CommandTests.cs#L135-L168' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWhoMaySend' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Api/CommandTests.cs#L167-L200' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWhoMaySend' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: brindleAuthorityTest -->
@@ -397,7 +397,7 @@ public async Task APaymentIsApprovedWithinTheApproversAuthority()
     await Assert.That(again.Error).IsEqualTo("It is no longer waiting for approval.");
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Api/CommandTests.cs#L170-L208' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAuthorityTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Api/CommandTests.cs#L202-L240' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAuthorityTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -411,6 +411,9 @@ The lodge form has a policy number, a region, a date, a sentence and a list of l
 sealed class LodgeClaimValidator :
     AbstractValidator<LodgeClaim>
 {
+    const int MostLines = 20;
+    const int LongestLine = 100;
+
     public LodgeClaimValidator(DeskClock clock, PublicText text)
     {
         // The policy is read once and says one thing, against whichever field it is about.
@@ -453,6 +456,15 @@ sealed class LodgeClaimValidator :
             .NotEmpty()
             .WithMessage("List at least one thing lost or damaged.");
 
+        // The lines are a list of text, which an attribute on the command can hold to neither a
+        // count nor a length. A claim lodged by staff has its lines written into one note.
+        RuleFor(_ => _.Items)
+            .Must(_ => _.Count <= MostLines)
+            .WithMessage($"List no more than {MostLines} things. Put the rest in a note.");
+        RuleForEach(_ => _.Items)
+            .MaximumLength(LongestLine)
+            .WithMessage($"Say what this is in {LongestLine} characters or fewer.");
+
         // What a desk anyone can reach will not have written on it, each against its own field.
         RuleFor(_ => _.Summary).Presentable(text);
         RuleForEach(_ => _.Items).Presentable(text);
@@ -478,7 +490,7 @@ sealed class LodgeClaimValidator :
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Commands/Validators.cs#L10-L80' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLodgeValidator' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Commands/Validators.cs#L10-L92' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLodgeValidator' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 An error in a list carries the index of its line. The page puts each where it belongs:
@@ -797,7 +809,7 @@ public async Task ASupervisorReopensAClaimTheArchiveHides()
     await Assert.That(after.Archived).IsFalse();
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Api/CommandTests.cs#L289-L310' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleReopenTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Api/CommandTests.cs#L321-L342' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleReopenTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
