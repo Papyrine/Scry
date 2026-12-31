@@ -4,10 +4,17 @@
     generated query types through Brindle.Client and never the model, so nothing the server did not
     choose to expose is downloaded to a browser.
   -->
+  <PropertyGroup>
+    <!-- BlazorBoot 1.2.2 writes its version script to obj and lists it as a file of wwwroot, so a
+         gateway run from a build answers 404 for it. Only a publish, which copies it, would show a version. -->
+    <BlazorBootWriteVersion>false</BlazorBootWriteVersion>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Extensions.Http" />
+    <!-- Starts the app: tries a download again where it fails, and says on the loading screen why one could not start. -->
+    <PackageReference Include="BlazorBoot" />
     <!--
       Icons, at build time only: the generator writes the ones this project's code names into its
       own assembly, as inline SVG, and no icon assembly is downloaded. Referenced the ordinary way,

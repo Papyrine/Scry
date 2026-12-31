@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 
 /// <summary>
 /// A desk anyone can reach: every visitor signs in as one of the same few people, so each reads what

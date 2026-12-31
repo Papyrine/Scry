@@ -148,6 +148,98 @@ public class CommandPageTests
     }
     // end-snippet
 
+    // begin-snippet: brindleLateAnswerTest
+    [Test]
+    public async Task ARefusalThatComesLateOpensTheFormAgainAsItWasSent()
+    {
+        var app = await writing.Value;
+        await using var context = await PageHost.SignedIn("marcus", app: app);
+        WaitForNothing(context);
+        var page = await Open(context, Stories.Kitchen(app));
+
+        await page.Find("[data-testid='do-propose']").ClickAsync(new());
+        page.Find("[data-testid='propose-amount']").Change("9000");
+        page.Find("[data-testid='propose-payee']").Change("Marlow & Sons");
+        await page.Find("[data-testid='form-propose']").SubmitAsync();
+
+        // The person writes a note while they wait.
+        page.Find("[data-testid='note-text']").Change("Rang Mr Marlow about the kitchen.");
+        await page.WaitForStateAsync(() => page.FindAll("[data-testid='error-amount']").Count == 1, patience);
+
+        await Assert.That(page.Find("[data-testid='form-propose'] [data-testid='error-amount']").TextContent).Contains("past the reserve");
+        await Assert.That(page.Find("[data-testid='propose-amount']").GetAttribute("value")).IsEqualTo("9000");
+        await Assert.That(page.Find("[data-testid='propose-payee']").GetAttribute("value")).IsEqualTo("Marlow & Sons");
+
+        // It no longer says that it was sent and is being worked on, and the note is as it was.
+        await Assert.That(page.FindAll("[data-testid='action-note']")).IsEmpty();
+        await Assert.That(page.Find("[data-testid='note-text']").GetAttribute("value")).IsEqualTo("Rang Mr Marlow about the kitchen.");
+    }
+    // end-snippet
+
+    [Test]
+    public async Task ARefusalThatComesLateLeavesAloneWhatThePersonWentOnTo()
+    {
+        var app = await writing.Value;
+        await using var context = await PageHost.SignedIn("marcus", app: app);
+        WaitForNothing(context);
+        var page = await Open(context, Stories.Kitchen(app));
+
+        await page.Find("[data-testid='do-propose']").ClickAsync(new());
+        page.Find("[data-testid='propose-amount']").Change("9000");
+        page.Find("[data-testid='propose-payee']").Change("Marlow & Sons");
+        await page.Find("[data-testid='form-propose']").SubmitAsync();
+
+        // On to the reserve before the answer to the payment is in.
+        await page.Find("[data-testid='do-reserve']").ClickAsync(new());
+        page.Find("[data-testid='reserve-amount']").Change("25000");
+
+        // The payment was refused, and the page is reading itself again, which is the last it does
+        // about it. Ticking a box draws whatever it has come to.
+        var work = context.Services.GetRequiredService<ScryPendingWorkStore>();
+        var traffic = context.Services.GetRequiredService<Traffic>();
+        await page.WaitForStateAsync(
+            () => work.Items is [{Status: ScryCommandStatus.Failed}] &&
+                  traffic.Requests
+                      .SkipWhile(_ => _.Path != $"{ApiHost.QueryRoute}/command")
+                      .Any(_ => _.Path == $"{ApiHost.QueryRoute}/batch"),
+            patience);
+        page.Find("[data-testid='note-privileged']").Change(true);
+
+        await Assert.That(page.Find("[data-testid='reserve-amount']").GetAttribute("value")).IsEqualTo("25000");
+        await Assert.That(page.FindAll("[data-testid='error-amount']")).IsEmpty();
+        await Assert.That(page.FindAll("[data-testid='form-propose']")).IsEmpty();
+    }
+
+    [Test]
+    public async Task TheLodgeFormIsToldTheSameByAServerThatIsSlow()
+    {
+        var app = await writing.Value;
+        await using var context = await PageHost.SignedIn("priya", app: app);
+        WaitForNothing(context);
+        var page = context.Render<LodgePage>();
+        await page.WaitForStateAsync(() => page.FindAll("[data-testid='lodge-region'] option").Count > 0, patience);
+
+        page.Find("[data-testid='lodge-policy']").Change("POL-NOPE");
+        page.Find("[data-testid='lodge-summary']").Change("Garage door forced");
+        page.Find("[data-testid='line-item']").Change("Garage door");
+        page.Find("[data-testid='line-amount']").Change("640");
+        await page.Find("[data-testid='lodge']").SubmitAsync();
+        await page.WaitForStateAsync(() => page.FindAll("[data-testid='error-policy']").Count == 1, patience);
+
+        await Assert.That(page.Find("[data-testid='error-policy']").TextContent).IsEqualTo("No policy is numbered 'POL-NOPE'.");
+        await Assert.That(page.Find("[data-testid='lodge-submit']").HasAttribute("disabled")).IsFalse();
+
+        // Put right, the page goes to the claim once it hears which one was opened.
+        page.Find("[data-testid='lodge-policy']").Change(Seeded.PolicyOf(app, Stories.Roof(app)));
+        await page.Find("[data-testid='lodge']").SubmitAsync();
+        var navigation = context.Services.GetRequiredService<NavigationManager>();
+        await page.WaitForStateAsync(() => navigation.Uri.Contains("/claims/", StringComparison.Ordinal), patience);
+    }
+
+    // Every answer comes late to a client that waits no time for one.
+    static void WaitForNothing(BunitContext context) =>
+        context.Services.GetRequiredService<ScryClient>().CommandWait = TimeSpan.Zero;
+
     static async Task<IRenderedComponent<ClaimPage>> Open(BunitContext context, int id)
     {
         var page = context.Render<ClaimPage>(_ => _.Add(claim => claim.Id, id));

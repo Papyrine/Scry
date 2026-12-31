@@ -629,7 +629,7 @@ public async Task APaymentIsApprovedAtOneDeskAndSentToTheBankFromAnother()
     await Assertions.Expect(finance.Locator("[data-testid='payments'] .pill")).ToHaveTextAsync("Issued", timeout: slow);
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/CommandJourneyTests.cs#L40-L83' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePaymentInTheBrowser' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/CommandJourneyTests.cs#L71-L114' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePaymentInTheBrowser' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The browser tests that write have a topology of their own (`SlowBankTopology`): a database the reading tests do not share, and a bank slow enough that a page is seen waiting. Its hosts are told the time (`Brindle:Clock`), so that what a test writes is dated the seed's moment on every run. That is a clock of the desk's own, and not the host's replaced:
