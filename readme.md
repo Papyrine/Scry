@@ -2,22 +2,27 @@
 
 Type-safe, serializable LINQ from a client to a server-side EF Core model.
 
-When a UI changes quickly, server-side querying usually forces a choice. Either hand-code a bespoke endpoint and contract for each use case, or adopt GraphQL/OData and write queries in a separate query language. Scry removes that trade-off, and keeps everything in C# and strongly typed end to end:
+When a UI changes quickly, server-side querying usually forces a choice. Either hand-code a bespoke endpoint and contract for each use case, or adopt GraphQL/OData and write queries in a separate query language. Scry removes that trade-off. Queries are written in the client's own language, C# or TypeScript, and are strongly typed end to end:
 
-1. The EF Core model lives **server-side**. The client never references it — it is *pointed at by path*.
-1. A **source generator** in the client reads the model assembly directly by path (`System.Reflection.Metadata`), applies an **allow-list**, and generates strongly-typed client query DTOs plus a queryable entry point.
-1. The UI writes ordinary **LINQ** against the generated types.
-1. The LINQ is captured and **serialized to a restricted query AST**.
+1. The EF Core model lives **server-side**. The client never references it.
+1. Strongly-typed query types, and an entry point to query from, are **generated** from the part of the model an **allow-list** opens. For a .NET client, a source generator reads the model assembly directly by path (`System.Reflection.Metadata`). For a [TypeScript client](docs/typescript.md), a generator reads a description of the same surface.
+1. The UI writes ordinary **LINQ** against the generated types, or the same operators in TypeScript.
+1. The query is captured and **serialized to a restricted query AST**. Both clients send the same request for the same query.
 1. The server **deserializes, re-validates against the allow-list at runtime, rebinds to the real EF types, executes**, and returns the projected rows.
 
-To add or extend a query, write LINQ in the client. No new endpoint or contract is needed, and the server stays in full control of which types, properties, shapes, and rows can ever be returned.
+To add or extend a query, write it in the client. No new endpoint or contract is needed, and the server stays in full control of which types, properties, shapes, and rows can ever be returned.
 
 
 ## Intended use
 
-Scry is designed for a **.NET client that runs outside the server's process** — a Blazor WebAssembly front end, a WPF or Windows Forms desktop app, a console tool, or another service — that talks to its own back end. A [TypeScript client](docs/typescript.md) covers a browser or Node front end in the same position. The client has no EF dependency, so it stays small in a trimmed WebAssembly publish and light in an installed desktop app, while still being strongly typed against the server's EF Core model. [Client hosts](docs/clients.md) covers what each host needs.
+Scry is designed for a **client that runs outside the server's process** and talks to its own back end. That client is written in one of two ways:
 
-It also assumes the client and the back end are built by the **same team** and deployed together. A generated client is bound to the model surface it was generated against, and the two are expected to change in lockstep. Scry is deliberately *not* a general-purpose web API: it is not intended as a stable public contract for multiple external consumers, third-party apps, or clients on release cycles the team does not control. See [docs/schema-versioning.md](docs/schema-versioning.md) for how drift between the two is detected and mitigated.
+- **.NET**: a Blazor WebAssembly front end, a WPF or Windows Forms desktop app, a console tool, or another service. [Client hosts](docs/clients.md) covers what each host needs.
+- **TypeScript**: a browser front end or a Node app. See [TypeScript](docs/typescript.md).
+
+Both are strongly typed against the server's EF Core model, and neither depends on EF. A .NET client therefore stays small in a trimmed WebAssembly publish and light in an installed desktop app.
+
+Scry also assumes the client and the back end are built by the **same team** and deployed together. A generated client is bound to the model surface it was generated against, and the two are expected to change in lockstep. Scry is deliberately *not* a general-purpose web API: it is not intended as a stable public contract for multiple external consumers, third-party apps, or clients on release cycles the team does not control. See [docs/schema-versioning.md](docs/schema-versioning.md) for how drift between the two is detected and mitigated.
 
 "Same team" is about coupling, not trust. The client is still treated as hostile — the generated code, the LINQ, and the wire request are all attacker-controlled — and every guarantee is re-enforced server-side at runtime. See [docs/security.md](docs/security.md).
 
