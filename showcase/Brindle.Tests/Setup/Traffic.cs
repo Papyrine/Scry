@@ -54,6 +54,12 @@ public sealed class Traffic(HttpMessageHandler inner) :
     /// </summary>
     public Action<HttpRequestMessage>? Before { get; set; }
 
+    /// <summary>
+    /// Awaited with each answer in hand and before it is passed on, for a test in which something
+    /// happens to the page while it waits.
+    /// </summary>
+    public Func<Task>? Answering { get; set; }
+
     /// <summary>Forgets what was sent so far: signing in, usually, which is not what a test is counting.</summary>
     public void Clear()
     {
@@ -102,6 +108,11 @@ public sealed class Traffic(HttpMessageHandler inner) :
         lock (requests)
         {
             statuses.Add((int)response.StatusCode);
+        }
+
+        if (Answering is { } answering)
+        {
+            await answering();
         }
 
         return response;

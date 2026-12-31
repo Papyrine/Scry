@@ -122,6 +122,50 @@ public class LivePageTests
         await Assert.That(traffic.Held).IsEquivalentTo(["RegionWorkload", "ClaimNote"]);
     }
 
+    // begin-snippet: brindleLiveLeftEarly
+    [Test]
+    public Task ABoardLeftBeforeItIsAnsweredHoldsNothingOpen() =>
+        Leave<DashboardPage>(
+            (context, _) => context.Render<Workboard>(),
+            holds: ["RegionWorkload", "ClaimNote"]);
+
+    [Test]
+    public Task AClaimLeftBeforeItIsAnsweredHoldsNothingOpen() =>
+        Leave<DashboardPage>(
+            (context, app) => context.Render<ClaimPage>(_ => _.Add(_ => _.Id, Stories.Car(app))),
+            holds: ["RegionWorkload", "ClaimNote"]);
+
+    [Test]
+    public Task ADashboardLeftBeforeItIsAnsweredHoldsNothingOpen() =>
+        Leave<Workboard>(
+            (context, _) => context.Render<DashboardPage>(),
+            holds: ["Claim"]);
+
+    // Goes from one page to another before the first has been answered. Only the second is on screen
+    // from then on, so what it holds open is all that should be.
+    static async Task Leave<TNext>(Action<BunitContext, BrindleApp> open, string[] holds)
+        where TNext : IComponent
+    {
+        var app = await live.Value;
+        await using var context = await PageHost.SignedIn("marcus", app: app);
+        var traffic = context.Services.GetRequiredService<Traffic>();
+
+        // The server has answered, and the answer is on its way until the page that asked has gone.
+        var arrives = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        traffic.Answering = () => arrives.Task;
+        open(context, app);
+        await Wait(() => traffic.Statuses.Count > 0);
+        await context.DisposeComponentsAsync();
+        traffic.Answering = null;
+        arrives.SetResult();
+
+        // Asked and answered after the first page's answer came, so whatever that did it has done.
+        context.Render<TNext>();
+        await Wait(() => holds.All(traffic.Held.Contains));
+        await Assert.That(traffic.Held).IsEquivalentTo(holds);
+    }
+    // end-snippet
+
     static async Task Wait(Func<bool> met)
     {
         using var limit = new CancelSource(patience);

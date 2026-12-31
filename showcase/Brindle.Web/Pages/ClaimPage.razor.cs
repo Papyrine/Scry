@@ -198,7 +198,11 @@ public partial class ClaimPage :
         watching = null;
         pulse = null;
         heard = false;
-        if (file is null)
+
+        // Nothing to hold open for a claim that was not found, nor for a page left before it was
+        // answered: nobody would be left to let go of it.
+        if (disposed ||
+            file is null)
         {
             return;
         }

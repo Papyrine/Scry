@@ -78,6 +78,7 @@ public partial class DashboardPage :
     Dashboard? dashboard;
     IReadOnlyList<RegionRow> regions = [];
     string? error;
+    bool disposed;
 
     bool Staff => Session.Current?.IsStaff == true;
 
@@ -104,6 +105,12 @@ public partial class DashboardPage :
         catch (Exception exception) when (exception is ScryRequestException or ScryPermissionException)
         {
             error = Format.Failure(exception);
+            return;
+        }
+
+        if (disposed)
+        {
+            // Left before it was answered. Nobody would be left to let go of what it held open.
             return;
         }
 
@@ -142,6 +149,7 @@ public partial class DashboardPage :
 
     public void Dispose()
     {
+        disposed = true;
         workload?.Dispose();
         latest?.Dispose();
     }
