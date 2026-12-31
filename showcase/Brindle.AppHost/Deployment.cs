@@ -18,6 +18,9 @@ static class Deployment
 
     const string deadLetterQueue = "wolverine-dead-letter-queue";
 
+    // What a parameter is given where there is nothing to give it.
+    const string none = "none";
+
     // begin-snippet: brindleDeployment
     public static void Describe(IDistributedApplicationBuilder builder)
     {
@@ -77,12 +80,13 @@ static class Deployment
         var recordKey = builder.AddParameter("recordKey", secret: true);
 
         // The name the deployment answers to, and the certificate Azure holds for that name. Both
-        // are empty for a deployment with no name of its own, which is reached at the address
-        // Azure gives the gateway and has nothing in front of it. The certificate is empty the
+        // are "none" for a deployment with no name of its own, which is reached at the address
+        // Azure gives the gateway and has nothing in front of it. The certificate is "none" the
         // first time a name is deployed too: it is kept in the environment, and that deployment
-        // is what makes the environment.
-        var domain = builder.AddParameter("domain", "", publishValueAsDefault: true);
-        var certificate = builder.AddParameter("certificate", "", publishValueAsDefault: true);
+        // is what makes the environment. A word and not an empty value, because Aspire takes a
+        // parameter with an empty value for one nobody has answered and stops the deployment.
+        var domain = builder.AddParameter("domain", none, publishValueAsDefault: true);
+        var certificate = builder.AddParameter("certificate", none, publishValueAsDefault: true);
 
         // A job, not an app: it is started, brings the three databases up to date, seeds an empty
         // one, and exits. The deployment workflow starts it and waits for it before it lets a new
@@ -217,27 +221,27 @@ static class Deployment
             new PropertyExpression(
                 "bindingType",
                 new ConditionalExpression(
-                    Empty(held),
+                    Unset(held),
                     new StringLiteralExpression("Disabled"),
                     new StringLiteralExpression("SniEnabled"))),
             new PropertyExpression(
                 "certificateId",
                 new ConditionalExpression(
-                    Empty(held),
+                    Unset(held),
                     new NullLiteralExpression(),
                     new InterpolatedStringExpression([environment, new StringLiteralExpression("/certificates/"), held]))));
 
         var ingress = app.Configuration.Ingress;
         ingress.CustomDomains = BicepList<ContainerAppCustomDomain>.FromExpression(
             _ => new(),
-            new ConditionalExpression(Empty(name), new ArrayExpression(), new ArrayExpression(bound)));
+            new ConditionalExpression(Unset(name), new ArrayExpression(), new ArrayExpression(bound)));
 
         // Cloudflare can only stand in front of an address that answers nobody else. Without this
         // the address Azure gave the gateway would still answer anyone who found it.
         ingress.IPSecurityRestrictions = BicepList<ContainerAppIPSecurityRestrictionRule>.FromExpression(
             _ => new(),
             new ConditionalExpression(
-                Empty(name),
+                Unset(name),
                 new ArrayExpression(),
                 new ArrayExpression([.. cloudflare.Select(Allowed)])));
     }
@@ -252,8 +256,8 @@ static class Deployment
     static IdentifierExpression Named(ProvisioningParameter parameter) =>
         new(parameter.BicepIdentifier);
 
-    static BicepExpression Empty(BicepExpression value) =>
-        new FunctionCallExpression(new IdentifierExpression("empty"), value);
+    static BicepExpression Unset(BicepExpression value) =>
+        new BinaryExpression(value, BinaryBicepOperator.Equal, new StringLiteralExpression(none));
 
     // begin-snippet: brindleDeploymentScale
     // One worker while anything waits, none once the queue has been empty for five minutes. Azure

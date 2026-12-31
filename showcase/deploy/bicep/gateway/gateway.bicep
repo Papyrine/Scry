@@ -25,14 +25,14 @@ resource gateway 'Microsoft.App/containerApps@2025-10-02-preview' = {
         external: true
         targetPort: 8080
         transport: 'http'
-        customDomains: empty(domain) ? [] : [
+        customDomains: (domain == 'none') ? [] : [
           {
             name: domain
-            bindingType: empty(certificate) ? 'Disabled' : 'SniEnabled'
-            certificateId: empty(certificate) ? null : '${apps_outputs_azure_container_apps_environment_id}/certificates/${certificate}'
+            bindingType: (certificate == 'none') ? 'Disabled' : 'SniEnabled'
+            certificateId: (certificate == 'none') ? null : '${apps_outputs_azure_container_apps_environment_id}/certificates/${certificate}'
           }
         ]
-        ipSecurityRestrictions: empty(domain) ? [] : [
+        ipSecurityRestrictions: (domain == 'none') ? [] : [
           {
             name: 'cloudflare-1'
             ipAddressRange: '173.245.48.0/20'
