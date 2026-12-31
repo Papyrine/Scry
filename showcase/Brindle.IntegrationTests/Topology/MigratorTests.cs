@@ -23,7 +23,7 @@ public class MigratorTests
         var second = await HostProcess.Run(project, settings);
 
         await Assert.That(first.ExitCode).IsEqualTo(0).Because(first.Output);
-        await Assert.That(first.Output).Contains("Applying 9 migration(s)");
+        await Assert.That(first.Output).Contains("Applying 11 migration(s)");
         await Assert.That(first.Output).Contains("Seeded Tests data: 48 claims");
 
         // Run again, as every deployment does: nothing to apply, and the data is not seeded twice.
@@ -71,6 +71,68 @@ public class MigratorTests
         await Assert.That(await Tables(claims)).DoesNotContain("wolverine.");
     }
     // end-snippet
+
+    [Test]
+    public async Task ItMakesADatabaseItIsToldOfWhereThereIsNone()
+    {
+        const string messagesName = "MigratorMadeMessages";
+        const string recordName = "MigratorMadeRecord";
+        var claims = await TestDatabase.Empty("MigratorMadeClaims");
+        var messages = await Absent(claims, messagesName);
+        var record = await Absent(claims, recordName);
+        var settings = new Dictionary<string, string?>
+        {
+            [$"ConnectionStrings:{BrindleDatabase.ConnectionName}"] = claims,
+            [$"ConnectionStrings:{Brindle.Server.BrindleMessaging.ConnectionName}"] = messages,
+            [$"ConnectionStrings:{BrindleDatabase.RecordConnectionName}"] = record,
+            ["Brindle:Seed"] = "None"
+        };
+
+        try
+        {
+            // The first run is a developer's machine, where nothing has made them. The second finds
+            // them there, which is all it ever sees on a platform that makes its own: there the
+            // migrator is nobody in master, so the database itself is what it has to ask.
+            var first = await HostProcess.Run(project, settings);
+            var second = await HostProcess.Run(project, settings);
+
+            await Assert.That(first.ExitCode).IsEqualTo(0).Because(first.Output);
+            await Assert.That(second.ExitCode).IsEqualTo(0).Because(second.Output);
+            await Assert.That(await Tables(messages)).Contains("wolverine.");
+            await Assert.That(await Tables(record)).Contains("Disclosure");
+        }
+        finally
+        {
+            // LocalDB put these two in the user's profile folder, where nothing else takes them away.
+            await Absent(claims, messagesName);
+            await Absent(claims, recordName);
+        }
+    }
+
+    // The connection string of a database of that name on the same instance, which is not there:
+    // one an earlier run left is dropped.
+    static async Task<string> Absent(string beside, string name)
+    {
+        var builder = new SqlConnectionStringBuilder(beside)
+        {
+            InitialCatalog = "master"
+        };
+        await using var connection = new SqlConnection(builder.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            $"""
+             if db_id('{name}') is not null
+             begin
+                 alter database [{name}] set single_user with rollback immediate;
+                 drop database [{name}];
+             end;
+             """;
+        await command.ExecuteNonQueryAsync();
+
+        builder.InitialCatalog = name;
+        return builder.ConnectionString;
+    }
 
     static async Task<string> Tables(string connectionString)
     {

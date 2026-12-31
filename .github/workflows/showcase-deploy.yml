@@ -1,20 +1,24 @@
 name: Showcase deploy
 
-# Brindle Claims in Azure: scenario 4, showcase/docs/scenario-azure.md. Started by hand and by
-# nothing else, since it creates things that are billed for. It needs an Azure subscription and
-# three settings that say which, and has never been run in this repository: until it has, read it
-# as the steps a first deployment would take and not as steps that are known to pass.
+# Brindle Claims in Azure: scenario 4, showcase/docs/scenario-azure.md. Started when the Showcase
+# workflow passes on main, so that what is deployed is what was tested, and by hand. It creates
+# things that are billed for, which is why the deployment has a budget and something that stops it
+# when the budget is spent (showcase/deploy/guard).
 on:
+  workflow_run:
+    workflows: [Showcase]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       action:
-        description: deploy makes or updates the deployment, destroy deletes its resource group
+        description: deploy makes or updates the deployment and starts it if it was stopped, stop stops its apps and keeps everything, destroy deletes its resource group
         type: choice
-        options: [deploy, destroy]
+        options: [deploy, stop, destroy]
         default: deploy
       location:
         description: The Azure region
-        default: uksouth
+        default: australiaeast
       group:
         description: The resource group, made if it is not there
         default: brindle-showcase
@@ -33,9 +37,64 @@ env:
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
   DOTNET_NOLOGO: true
 
+  # A run the Showcase workflow started has no inputs, so each has its default said again here.
+  GROUP: ${{ inputs.group || 'brindle-showcase' }}
+  LOCATION: ${{ inputs.location || 'australiaeast' }}
+
+  # The four hosts that are container apps. The migrator is a job, which runs only when started.
+  APPS: gateway api audit worker
+
+  # The version of Azure's container app API that the start and stop below are asked of.
+  APPS_API: 2025-01-01
+
 jobs:
+  # Whether to deploy at all. A run started by hand always does. A run the Showcase workflow
+  # started does only for a push to main that passed: that workflow also runs for a pull request,
+  # a fork's included, and what a fork wrote is never given this environment. And it does not where
+  # the apps have been stopped, by the budget or by hand: a deployment that started them again on
+  # the next push would undo the stop it was meant to keep.
+  decide:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.action == 'deploy') ||
+      (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: azure
+    outputs:
+      stopped: ${{ steps.gateway.outputs.stopped }}
+      deploy: ${{ steps.gateway.outputs.deploy }}
+    steps:
+      - name: Sign in to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Ask whether the apps are stopped
+        id: gateway
+        run: |
+          az config set extension.use_dynamic_install=yes_without_prompt
+          status=$(az containerapp show --name gateway --resource-group "$GROUP" --query properties.runningStatus --output tsv 2>/dev/null || true)
+          echo "The gateway is: ${status:-not there}"
+          if [ "$status" = "Stopped" ]; then
+            echo "stopped=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "stopped=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ "$status" = "Stopped" ] && [ "${{ github.event_name }}" = "workflow_run" ]; then
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            echo "Not deployed: the apps are stopped. Run this workflow by hand, with deploy, to start them again." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+
   deploy:
-    if: ${{ inputs.action == 'deploy' }}
+    needs: decide
+    if: ${{ needs.decide.outputs.deploy == 'true' }}
 
     # Linux, unlike the tests: the hosts run as Linux containers, and building their images is
     # the one step in Brindle that wants a container runtime, which this image has.
@@ -44,9 +103,17 @@ jobs:
 
     # An environment, so that a deployment can be made to wait for somebody's approval.
     environment: azure
+    env:
+      # The name the deployment answers to, with Cloudflare in front of it. Empty for a deployment
+      # with no name of its own, which every step about a name then leaves out.
+      BRINDLE_DOMAIN: ${{ vars.BRINDLE_DOMAIN }}
+      CLOUDFLARE_ZONE_ID: ${{ vars.CLOUDFLARE_ZONE_ID }}
     steps:
+      # The commit the Showcase workflow tested, where it was that workflow that started this.
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Set up .NET
         uses: actions/setup-dotnet@v6
@@ -71,8 +138,8 @@ jobs:
       - name: Build
         run: dotnet build showcase/Showcase_Brindle.slnx -c Release -p:GeneratePackageOnBuild=false
 
-      # As an app registration that trusts this repository's token for this environment. See
-      # the page for the three commands that make one.
+      # As an app registration that trusts this repository's token for this environment. The page
+      # has what it needs, and the subject the token really carries.
       - name: Sign in to Azure
         uses: azure/login@v2
         with:
@@ -80,30 +147,123 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
+      # The container app commands are an extension, which the CLI would otherwise stop to ask about.
+      - name: Let the CLI fetch its extensions
+        run: az config set extension.use_dynamic_install=yes_without_prompt
+
+      # Only a run started by hand gets here with the apps stopped, and starting them is what it
+      # was run for. Before the deployment, so that it finds apps it can give a new version to.
+      - name: Start what was stopped
+        if: ${{ needs.decide.outputs.stopped == 'true' }}
+        run: |
+          for app in $APPS; do
+            az rest --method post --url "https://management.azure.com/subscriptions/${{ vars.AZURE_SUBSCRIPTION_ID }}/resourceGroups/$GROUP/providers/Microsoft.App/containerApps/$app/start?api-version=$APPS_API"
+            echo "Started $app"
+          done
+
+      # Azure binds a name to an app only for a subscription the name's owner has named, in a
+      # record beside it. Written before the deployment, which is what asks Azure to bind it.
+      - name: Claim the name
+        if: ${{ env.BRINDLE_DOMAIN != '' }}
+        shell: pwsh
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: ./showcase/deploy/edge.ps1 -Step Claim
+
+      # The certificate Azure answers Cloudflare with is kept in the environment. A first
+      # deployment has no environment yet, and so no certificate to name.
+      - name: Find the certificate
+        id: certificate
+        if: ${{ env.BRINDLE_DOMAIN != '' }}
+        shell: pwsh
+        run: ./showcase/deploy/edge.ps1 -Step Certificate
+
       # Builds an image of each host, makes or updates everything in showcase/deploy/bicep, and
       # points each container app at its new image. The two keys are the ones every node shares:
-      # 32 random bytes each, in base64, made once and kept as this environment's secrets.
+      # 32 random bytes each, in base64, made once and kept as this environment's secrets. The
+      # name and its certificate are left empty where there is none, which the AppHost reads as
+      # a deployment with no name of its own.
       - name: Deploy
         working-directory: showcase
         env:
           Azure__SubscriptionId: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-          Azure__Location: ${{ inputs.location }}
-          Azure__ResourceGroup: ${{ inputs.group }}
+          Azure__Location: ${{ env.LOCATION }}
+          Azure__ResourceGroup: ${{ env.GROUP }}
           Parameters__cursorKey: ${{ secrets.BRINDLE_CURSOR_KEY }}
           Parameters__recordKey: ${{ secrets.BRINDLE_RECORD_KEY }}
+          Parameters__domain: ${{ env.BRINDLE_DOMAIN }}
+          Parameters__certificate: ${{ steps.certificate.outputs.name }}
         run: |
           dotnet tool restore
-          dotnet aspire deploy --apphost Brindle.AppHost/Brindle.AppHost.csproj --non-interactive --nologo
+          dotnet aspire deploy --apphost Brindle.AppHost/Brindle.AppHost.csproj --non-interactive --nologo --include-exception-details
+
+      # Only where the environment held no certificate, which is a first deployment and one after
+      # the group was deleted: the deployment above has made the environment, so a certificate is
+      # made and put in it, and the deployment is run again to bind the name to it. Every later
+      # run finds the certificate and deploys once.
+      - name: Make the certificate
+        id: made
+        if: ${{ env.BRINDLE_DOMAIN != '' && steps.certificate.outputs.name == '' }}
+        shell: pwsh
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: ./showcase/deploy/edge.ps1 -Step Certificate -Make
+
+      - name: Deploy again, with the certificate
+        if: ${{ env.BRINDLE_DOMAIN != '' && steps.certificate.outputs.name == '' }}
+        working-directory: showcase
+        env:
+          Azure__SubscriptionId: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          Azure__Location: ${{ env.LOCATION }}
+          Azure__ResourceGroup: ${{ env.GROUP }}
+          Parameters__cursorKey: ${{ secrets.BRINDLE_CURSOR_KEY }}
+          Parameters__recordKey: ${{ secrets.BRINDLE_RECORD_KEY }}
+          Parameters__domain: ${{ env.BRINDLE_DOMAIN }}
+          Parameters__certificate: ${{ steps.made.outputs.name }}
+        run: dotnet aspire deploy --apphost Brindle.AppHost/Brindle.AppHost.csproj --non-interactive --nologo --include-exception-details
+
+      # The gateway's own address changes if the group is deleted and made again, so the name is
+      # pointed at it after every deployment.
+      - name: Point the name at the gateway
+        if: ${{ env.BRINDLE_DOMAIN != '' }}
+        shell: pwsh
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: ./showcase/deploy/edge.ps1 -Step Point
+
+      # The gateway lets in Cloudflare's addresses and no others. Says so where Cloudflare's list
+      # is no longer the one written into the deployment.
+      - name: Check Cloudflare's addresses
+        if: ${{ env.BRINDLE_DOMAIN != '' }}
+        shell: pwsh
+        run: ./showcase/deploy/edge.ps1 -Step Ranges
+
+      # The budget on the group, and what stops the apps when it is spent. After the deployment,
+      # which is what makes the group on a first run. A budget's start cannot be changed once it
+      # is made, so one that is already there is asked for its own.
+      - name: Guard the budget
+        env:
+          AMOUNT: ${{ vars.BRINDLE_BUDGET }}
+          EMAIL: ${{ secrets.BRINDLE_ALERT_EMAIL }}
+        run: |
+          start=$(az rest --method get --url "https://management.azure.com/subscriptions/${{ vars.AZURE_SUBSCRIPTION_ID }}/resourceGroups/$GROUP/providers/Microsoft.Consumption/budgets/brindle-monthly?api-version=2023-11-01" --query properties.timePeriod.startDate --output tsv 2>/dev/null || true)
+          start=${start:-$(date -u +%Y-%m-01)}
+          az deployment group create \
+            --resource-group "$GROUP" \
+            --name guard \
+            --template-file showcase/deploy/guard/guard.bicep \
+            --parameters amount="$AMOUNT" email="$EMAIL" start="${start%%T*}" \
+            --output none
 
       # The migrator is a job, so deploying it runs nothing. Started here and waited for: it
       # brings the three databases up to date and seeds an empty one. A node that started before
       # it finished is not ready until it has, and Azure sends a request to none that is not.
       - name: Migrate
         run: |
-          execution=$(az containerapp job start --name migrator --resource-group "${{ inputs.group }}" --query name --output tsv)
+          execution=$(az containerapp job start --name migrator --resource-group "$GROUP" --query name --output tsv)
           echo "Started $execution"
           for attempt in $(seq 1 90); do
-            status=$(az containerapp job execution show --name migrator --resource-group "${{ inputs.group }}" --job-execution-name "$execution" --query properties.status --output tsv)
+            status=$(az containerapp job execution show --name migrator --resource-group "$GROUP" --job-execution-name "$execution" --query properties.status --output tsv)
             echo "$status"
             if [ "$status" = "Succeeded" ]; then
               exit 0
@@ -115,12 +275,22 @@ jobs:
           done
           exit 1
 
+      # Its own name where it has one. The address Azure gave it then answers only Cloudflare.
       - name: Find the gateway
         id: gateway
         run: |
-          host=$(az containerapp show --name gateway --resource-group "${{ inputs.group }}" --query properties.configuration.ingress.fqdn --output tsv)
+          if [ -n "$BRINDLE_DOMAIN" ]; then
+            host="$BRINDLE_DOMAIN"
+          else
+            host=$(az containerapp show --name gateway --resource-group "$GROUP" --query properties.configuration.ingress.fqdn --output tsv)
+          fi
           echo "url=https://$host" >> "$GITHUB_OUTPUT"
           echo "Brindle is at https://$host" >> "$GITHUB_STEP_SUMMARY"
+
+      # The browser the smoke test drives, with the system libraries it needs on Linux. The tests
+      # fetch the browser themselves where it is missing, and nothing else fetches the libraries.
+      - name: Install the browser
+        run: pwsh showcase/Brindle.IntegrationTests/bin/Release/net11.0/playwright.ps1 install --with-deps chromium
 
       # The first things a person would ask of it, in a browser. The deployment has only now
       # started, so this is also the first request its containers and its databases wake for.
@@ -129,8 +299,30 @@ jobs:
           BRINDLE_SMOKE_URL: ${{ steps.gateway.outputs.url }}
         run: dotnet test --project showcase/Brindle.IntegrationTests -c Release --no-build --treenode-filter "/*/*/SmokeTests/*"
 
+  # What the budget does when it is spent, done by hand: every app stopped, and everything kept.
+  # The same workflow with deploy starts them again.
+  stop:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.action == 'stop' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: azure
+    steps:
+      - name: Sign in to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Stop the apps
+        run: |
+          for app in $APPS; do
+            az rest --method post --url "https://management.azure.com/subscriptions/${{ vars.AZURE_SUBSCRIPTION_ID }}/resourceGroups/$GROUP/providers/Microsoft.App/containerApps/$app/stop?api-version=$APPS_API"
+            echo "Stopped $app"
+          done
+
   destroy:
-    if: ${{ inputs.action == 'destroy' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.action == 'destroy' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: azure
@@ -144,4 +336,4 @@ jobs:
 
       # Everything the deployment made is in the one group, so deleting the group is all of it.
       - name: Delete the resource group
-        run: az group delete --name "${{ inputs.group }}" --yes
+        run: az group delete --name "$GROUP" --yes

@@ -42,13 +42,14 @@ A view is written by hand. `RegionWorkload` is mapped with `ToView`, which tells
 
 Files under `Migrations/` are marked as generated code. A migration that has shipped is history, and is never restyled.
 
-Three tests hold the schema and the model together:
+Four tests hold the schema and the model together:
 
 | Test | Fails when |
 | --- | --- |
 | `MigrationTests.EveryModelChangeHasAMigration` | An entity changed and no migration was scaffolded |
 | `MigratorTests.ItBringsAnEmptyDatabaseUpAndLeavesAFinishedOneAlone` | The schema changed at all. It is a snapshot, table by table and column by column, so a migration is reviewed as the change it makes |
 | `SeedTests.TheSeedWritesTheSameRowsEveryTime` | The seed writes other rows than it did |
+| `MigrationTests.EveryTableIsTracked` | A migration made a table and did not turn change tracking on for it, which [a host with a lesser login](#from-localdb-to-sql-server) needs |
 
 The second of those also checks that what the migrator's process builds is what every test runs on.
 
@@ -265,7 +266,39 @@ Server=tcp:sql.brindle.example,1433;Database=Brindle;Encrypt=true;Connect Timeou
 
 followed by `Integrated Security=true` on a domain, `Authentication=Active Directory Default` for a managed identity on Azure SQL, or a user and password read from a secret store and never from a file in the repository.
 
-**Who creates the database.** EF Core creates it where it is missing and the login is allowed to. On a managed platform the database is usually created by the platform, and the migrator is handed an empty one. Both work: `MigratorTests` runs the second case.
+**Who creates the database.** EF Core creates the claims database where it is missing and the login is allowed to, and the migrator makes the other two where they are missing. On a managed platform the database is usually created by the platform, and the migrator is handed an empty one. Both work, and `MigratorTests` runs both.
+
+The second has a catch, which the first deployment in Azure [found](scenario-azure.md#what-the-first-deployment-found). Whether a database is there is a question for `master`, and a platform that makes the databases gives the migrator a place in each of them and none in `master`. So the migrator asks the database itself first, by opening it, and goes to `master` only where that says there is none:
+
+<!-- snippet: brindleDatabaseExists -->
+<a id='snippet-brindleDatabaseExists'></a>
+```cs
+static async Task<bool> Exists(string connectionString, Cancel cancel)
+{
+    var builder = new SqlConnectionStringBuilder(connectionString)
+    {
+        // A pool remembers a refused connection against its connection string for some seconds,
+        // and whoever opened the database next, a moment after it was made, would be told the same.
+        Pooling = false
+    };
+
+    await using var connection = new SqlConnection(builder.ConnectionString);
+    try
+    {
+        await connection.OpenAsync(cancel);
+        return true;
+    }
+
+    // 4060 is "cannot open database", which is what a missing one answers. Anything else is a
+    // failure of its own, and is the caller's to hear.
+    catch (SqlException exception) when (exception.Number == 4060)
+    {
+        return false;
+    }
+}
+```
+<sup><a href='/showcase/Brindle.Database/Migrate.cs#L40-L64' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDatabaseExists' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 **Two logins, not one.** The migrator changes the schema; a node never does.
 
@@ -283,6 +316,60 @@ A node that cannot alter a table cannot be made to by a bug in it.
 **Size.** LocalDB has the Express edition's limits, 10 GB for a database among them. None of the seeds comes near it.
 
 **What moves the log.** A cached answer is [confirmed](queries.md#once-changed) for as long as the database's log has not moved, so anything that writes when no row changed costs every client a full answer. Three things to check on a real server. Durability: leave `DELAYED_DURABILITY` disabled, its default, or a commit can return before the log shows it and a query straight after a write be told nothing changed. Query Store: on by default on Azure SQL, and it writes on its own schedule; either turn it off for this database or accept fewer confirmations. And the disclosure audit, when it arrives: it records every read as a write, so its record goes in a second database.
+
+**Who may read the log.** Where the log ends is the server's state, and reading it takes `VIEW SERVER STATE`. Neither login above has that, and nor has a managed identity in Azure SQL, which has a place in its databases and none on the server. For such a host Delta reads a second marker in place of the first: the database's change tracking version beside its last row version. That pair moves only for a table that is tracked or has a row version, so every table is tracked:
+
+<!-- snippet: brindleChangeTracking -->
+<a id='snippet-brindleChangeTracking'></a>
+```cs
+// A cached answer is confirmed, and a held query run again, by a marker read from the
+// database. Where a host may read the server's state the marker is where the transaction
+// log ends, which any write moves. A host signed in as an identity of its own, with a place
+// in this database and none on the server, may not, and the marker is then the change
+// tracking version beside the last row version. Until this migration that pair moved for
+// one table, Claims, the only one with a row version: a note written to a claim left every
+// cached answer confirmed.
+foreach (var table in tables)
+{
+    migrationBuilder.Sql($"ALTER TABLE [{table}] ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = OFF)");
+}
+```
+<sup><a href='/showcase/Brindle.Database/Migrations/20261231050859_ChangesTrackedInEveryTable.cs#L37-L49' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleChangeTracking' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+A table left out would fail nothing. A write to it would leave every cached answer confirmed and every held query as it was, on a host with the lesser login and on no developer's machine, which is how the first deployment in Azure [found it](scenario-azure.md#what-the-first-deployment-found). So a migration that makes a table turns tracking on for it, and a test holds every table the model maps to that:
+
+<!-- snippet: brindleTrackedTest -->
+<a id='snippet-brindleTrackedTest'></a>
+```cs
+[Test]
+public async Task EveryTableIsTracked()
+{
+    // A host that may not read the server's state learns that something was written from the
+    // change tracking version, which moves only for a table that is tracked. A table a
+    // migration makes and does not track is one whose writes leave every cached answer
+    // confirmed and every held query as it was, on such a host and on no developer's machine.
+    var app = await SharedApp.Instance;
+    await using var context = app.NewContext();
+    var mapped = context.Model
+        .GetEntityTypes()
+        .Select(_ => _.GetTableName())
+        .OfType<string>()
+        .Distinct()
+        .ToList();
+
+    var tracked = await context.Database
+        .SqlQuery<string>($"SELECT OBJECT_NAME([object_id]) AS [Value] FROM sys.change_tracking_tables")
+        .ToListAsync();
+
+    await Assert.That(mapped).IsNotEmpty();
+    await Assert.That(mapped.Except(tracked)).IsEmpty();
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Database/MigrationTests.cs#L138-L162' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTrackedTest' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+No test runs a node under a login that may not read the server's state, so which marker such a node reads has been seen on the deployment and nowhere else.
 
 **The tests stay on LocalDB.** Scenarios 1 and 2 build their databases from a template on a LocalDB instance of their own, whatever the deployed application runs on. That is what makes a test's database cost milliseconds.
 

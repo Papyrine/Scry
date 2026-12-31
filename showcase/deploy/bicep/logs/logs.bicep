@@ -8,6 +8,9 @@ resource logs 'Microsoft.OperationalInsights/workspaces@2025-02-01' = {
     sku: {
       name: 'PerGB2018'
     }
+    workspaceCapping: {
+      dailyQuotaGb: json('0.15')
+    }
   }
   tags: {
     'aspire-resource-name': 'logs'

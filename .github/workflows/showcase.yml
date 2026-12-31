@@ -171,11 +171,13 @@ jobs:
             throw "showcase/deploy/bicep is not what the AppHost now publishes. Run showcase/deploy/publish.ps1 and commit the result."
           }
 
+      # Every file under deploy, so the budget's guard, which is written by hand and published by
+      # nothing, is compiled with what the AppHost wrote.
       - name: Compile the deployment
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
         run: |
-          foreach ($file in Get-ChildItem showcase/deploy/bicep -Recurse -Filter *.bicep) {
+          foreach ($file in Get-ChildItem showcase/deploy -Recurse -Filter *.bicep) {
             az bicep build --file $file.FullName --stdout | Out-Null
             if ($LASTEXITCODE -ne 0) {
               throw "$($file.Name) does not compile"

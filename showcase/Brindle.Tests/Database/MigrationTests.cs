@@ -135,6 +135,55 @@ public class MigrationTests
         await Assert.That(await Count(context, apart)).IsEqualTo(0);
     }
 
+    // begin-snippet: brindleTrackedTest
+    [Test]
+    public async Task EveryTableIsTracked()
+    {
+        // A host that may not read the server's state learns that something was written from the
+        // change tracking version, which moves only for a table that is tracked. A table a
+        // migration makes and does not track is one whose writes leave every cached answer
+        // confirmed and every held query as it was, on such a host and on no developer's machine.
+        var app = await SharedApp.Instance;
+        await using var context = app.NewContext();
+        var mapped = context.Model
+            .GetEntityTypes()
+            .Select(_ => _.GetTableName())
+            .OfType<string>()
+            .Distinct()
+            .ToList();
+
+        var tracked = await context.Database
+            .SqlQuery<string>($"SELECT OBJECT_NAME([object_id]) AS [Value] FROM sys.change_tracking_tables")
+            .ToListAsync();
+
+        await Assert.That(mapped).IsNotEmpty();
+        await Assert.That(mapped.Except(tracked)).IsEmpty();
+    }
+    // end-snippet
+
+    [Test]
+    public async Task TrackingCanBeTakenBackAndBroughtForward()
+    {
+        // Two migrations, since the database's own setting is changed outside a transaction and so
+        // has one to itself. Going back has to stop tracking every table before the database's can
+        // be turned off, which is the order the two are in.
+        await using var database = await TestDatabase.Build("Tracking");
+        var options = new DbContextOptionsBuilder<ClaimsContext>();
+        options.UseBrindle(database.ConnectionString);
+        await using var context = new ClaimsContext(options.Options);
+        var migrator = context.GetService<IMigrator>();
+        FormattableString tables = $"SELECT COUNT(*) AS [Value] FROM sys.change_tracking_tables";
+        FormattableString databases = $"SELECT COUNT(*) AS [Value] FROM sys.change_tracking_databases WHERE [database_id] = DB_ID()";
+
+        await Back(context, migrator, "BoardIndexesThatKnowTheArchive");
+        await Assert.That(await Count(context, tables)).IsEqualTo(0);
+        await Assert.That(await Count(context, databases)).IsEqualTo(0);
+
+        await migrator.MigrateAsync();
+        await Assert.That(await Count(context, tables)).IsEqualTo(15);
+        await Assert.That(await Count(context, databases)).IsEqualTo(1);
+    }
+
     // Going back drops columns, and the template has statistics on every column so that no query
     // in a test is the first to need them. SQL Server will not drop a column that has them.
     static async Task Back(ClaimsContext context, IMigrator migrator, string migration)

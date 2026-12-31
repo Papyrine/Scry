@@ -1836,6 +1836,8 @@ public async Task ReferenceDataAskedAgainIsConfirmedAndNotSent()
 
 The tag is made from four things: the model's stamp, the query, who asked, and where the database's transaction log ended when the answer was read. `UseDeltaFreshness` in [what every host shares](architecture.md#what-every-host-shares) supplies the last. Reading it is one cheap statement that touches no table, and it means the server needs no list of which query reads which table: any committed write moves the log, and every tag issued before it stops matching.
 
+That is the marker for a host that may read the server's state. One that may not reads the database's change tracking version in its place, which a write to any tracked table moves, and every table is tracked: [Database](database.md#from-localdb-to-sql-server) has why, and what the first deployment did before they were.
+
 <!-- snippet: brindleModified -->
 <a id='snippet-brindleModified'></a>
 ```cs
