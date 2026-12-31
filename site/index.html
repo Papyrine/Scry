@@ -43,10 +43,7 @@
       </div>
 
       <figure class="code" aria-label="A query written in the client">
-        <figcaption>
-          <span class="dot"></span><span class="dot"></span><span class="dot"></span>
-          <span class="file">Workboard.razor.cs</span>
-        </figcaption>
+        <figcaption>Client-side C# code</figcaption>
 <pre><code><span class="k">var</span> waiting = <span class="k">await</span> query.Payment
     .<span class="m">Where</span>(_ =&gt; _.Status == PaymentStatus.Proposed)
     .<span class="m">OrderBy</span>(_ =&gt; _.Id)
