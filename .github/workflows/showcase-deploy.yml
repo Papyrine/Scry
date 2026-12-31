@@ -5,8 +5,9 @@ name: Showcase deploy
 # things that are billed for, which is why the deployment has a budget and something that stops it
 # when the budget is spent (showcase/deploy/guard).
 #
-# And every night it puts the data back as it started. Anyone can reach the deployment and sign in
-# as anyone, so what one visitor writes the next one reads, and by morning it is gone.
+# And every night, and at every deployment, it puts the data back as it started. Anyone can reach
+# the deployment and sign in as anyone, so what one visitor writes the next one reads, and by
+# morning it is gone.
 on:
   workflow_run:
     workflows: [Showcase]
@@ -291,6 +292,27 @@ jobs:
           echo "Started $execution"
           for attempt in $(seq 1 90); do
             status=$(az containerapp job execution show --name migrator --resource-group "$GROUP" --job-execution-name "$execution" --query properties.status --output tsv)
+            echo "$status"
+            if [ "$status" = "Succeeded" ]; then
+              exit 0
+            fi
+            if [ "$status" = "Failed" ] || [ "$status" = "Stopped" ]; then
+              exit 1
+            fi
+            sleep 10
+          done
+          exit 1
+
+      # A deployment starts from the seed's data, whatever visitors had written: what is running
+      # is then what the commit describes and nothing else. The same job the nightly refresh
+      # starts, after the migrator so that the tables it fills are this commit's. It empties the
+      # claims database only, and leaves the signing keys, so whoever is signed in stays so.
+      - name: Put the data back
+        run: |
+          execution=$(az containerapp job start --name refresh --resource-group "$GROUP" --query name --output tsv)
+          echo "Started $execution"
+          for attempt in $(seq 1 90); do
+            status=$(az containerapp job execution show --name refresh --resource-group "$GROUP" --job-execution-name "$execution" --query properties.status --output tsv)
             echo "$status"
             if [ "$status" = "Succeeded" ]; then
               exit 0

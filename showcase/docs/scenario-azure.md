@@ -14,7 +14,7 @@ The same hosts as [the app run locally](scenario-run-locally.md), in Azure Conta
 | Worker | A container app with no address, none or one replica | Stopped, until a message waits |
 | Audit host | A container app, reached through the gateway at `/audit` | Stopped |
 | Migrator | A container app job, started by the deployment | Not running |
-| Refresh | The migrator again, as a job that puts the data back; started each night by the workflow | Not running |
+| Refresh | The migrator again, as a job that puts the data back; started by the workflow each night and at every deployment | Not running |
 | Claims, messages and record databases | Azure SQL, serverless, under the free offer | Paused |
 | Queues | Service Bus, Basic tier: `work`, `done`, and one for messages a handler gave up on | Holds what is waiting |
 | Images | A container registry, Basic tier | The one fixed cost |
@@ -563,7 +563,7 @@ public static async Task Again(ClaimsContext context, DateTimeOffset now, SeedSi
 <sup><a href='/showcase/Brindle.Database/Seeding/Seed.cs#L54-L99' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSeedAgain' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The workflow starts it at 17:00 UTC, and by hand with the `refresh` action. A nightly run does nothing where the apps are stopped, since the budget stopped them to stop the spending, and nothing where nobody asked the API anything since the night before, which Azure's own count of the API's requests says without waking a database. A database woken every night for nothing would use most of a month's free allowance.
+The workflow starts it at 17:00 UTC, by hand with the `refresh` action, and at the end of every deployment, after the migrator: a deployment is then the commit it was built from and the seed's data, with nothing a visitor wrote under an earlier one. A nightly run does nothing where the apps are stopped, since the budget stopped them to stop the spending, and nothing where nobody asked the API anything since the night before, which Azure's own count of the API's requests says without waking a database. A database woken every night for nothing would use most of a month's free allowance.
 
 Only the claims database is put back. The record keeps what it recorded, which is what a record is for, so text that was written and read during a day is still in what the privacy officer's page shows of that day.
 
@@ -912,6 +912,7 @@ What worked as it was written: the build on Linux, `aspire deploy` and the names
 ## What has not been tried
 
 - **A run nobody started, finding the apps stopped.** A run has followed a passing Showcase run on `main` and deployed what it tested: see [What the first deployment found](#what-the-first-deployment-found). That such a run leaves stopped apps stopped is written and not yet seen.
+- **A deployment's refresh.** The step that puts the data back after the migrator has not yet run.
 - **A night's refresh.** The job that puts the data back has run in Azure, started by hand. It has not yet run on its schedule, and no night has yet been skipped: the count of requests it is skipped by was read from the deployment by hand, on a day that had some.
 - **A freeze ending by itself, here.** Tested against a clock that stands still. Nobody has frozen the deployed desk and watched it thaw.
 - **A real budget alert.** The path from the action group to stopped apps was tested with Azure's own test notification. What a budget sends when it is in fact spent, and how late, has not been seen.
