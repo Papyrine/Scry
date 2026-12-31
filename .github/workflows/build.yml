@@ -43,9 +43,10 @@ jobs:
         run: dotnet workload install wasm-tools
 
       # Keyed on everything that decides the package graph. restore-keys lets a changed graph start
-      # from the previous cache rather than empty.
-      - name: Cache NuGet packages
-        uses: actions/cache@v6
+      # from the previous cache rather than empty. The job's last step saves it.
+      - name: Restore NuGet packages
+        id: nuget-cache
+        uses: actions/cache/restore@v6
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('global.json', '**/Directory.Packages.props', '**/Directory.Build.props', '**/*.csproj', '**/*.fsproj') }}
@@ -210,6 +211,15 @@ jobs:
           path: nugets/*.nupkg
           if-no-files-found: warn
           retention-days: 30
+
+      # On main alone. What a pull request saves can be read only by that pull request, and saving a
+      # cache of this size takes minutes. Last, so that a job that failed saves nothing.
+      - name: Save NuGet packages
+        if: github.ref == 'refs/heads/main' && steps.nuget-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.nuget/packages
+          key: ${{ steps.nuget-cache.outputs.cache-primary-key }}
 
   # The TypeScript client, checked against the fixtures the .NET suites keep as snapshots. It reads
   # only what is committed, so it needs neither .NET nor a database and runs beside the build rather

@@ -61,8 +61,10 @@ jobs:
       - name: Install wasm-tools workload
         run: dotnet workload install wasm-tools
 
-      - name: Cache NuGet packages
-        uses: actions/cache@v6
+      # The job's last step saves it.
+      - name: Restore NuGet packages
+        id: nuget-cache
+        uses: actions/cache/restore@v6
         with:
           path: ~/.nuget/packages
           key: nuget-showcase-${{ runner.os }}-${{ hashFiles('global.json', 'showcase/Directory.Packages.props', 'src/Directory.Packages.props', '**/Directory.Build.props', 'showcase/**/*.csproj', 'src/**/*.csproj') }}
@@ -205,3 +207,12 @@ jobs:
           path: 'showcase/**/*.received.*'
           if-no-files-found: ignore
           retention-days: 14
+
+      # On main alone. What a pull request saves can be read only by that pull request, and saving a
+      # cache of this size takes minutes. Last, so that a job that failed saves nothing.
+      - name: Save NuGet packages
+        if: github.ref == 'refs/heads/main' && steps.nuget-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.nuget/packages
+          key: ${{ steps.nuget-cache.outputs.cache-primary-key }}
