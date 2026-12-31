@@ -24,7 +24,21 @@ static class Deployment
         // Where the containers run. The consumption plan: a host is billed for the seconds it is
         // running, and one with nothing to do is stopped. Aspire's own dashboard is left out, since
         // it would be a container that never stops.
-        var logs = builder.AddAzureLogAnalyticsWorkspace("logs");
+        //
+        // Logs are the one meter nothing else here bounds, so a day's are held to a little under a
+        // thirtieth of the five gigabytes a month that are free. Past that Azure takes no more
+        // until the next day.
+        var logs = builder
+            .AddAzureLogAnalyticsWorkspace("logs")
+            .ConfigureInfrastructure(
+                _ =>
+                {
+                    var workspace = _.GetProvisionableResources().OfType<OperationalInsightsWorkspace>().Single();
+                    workspace.WorkspaceCapping = new()
+                    {
+                        DailyQuotaInGB = 0.15
+                    };
+                });
         builder
             .AddAzureContainerAppEnvironment("apps")
             .WithAzureLogAnalyticsWorkspace(logs)
