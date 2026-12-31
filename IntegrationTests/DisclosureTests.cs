@@ -10,7 +10,7 @@
 /// are once the response writer and the capture share a buffer, and what a client is left holding
 /// when the record fails part-way through a response that had already started.
 /// </remarks>
-[NotInParallel]
+[NotInParallel(nameof(DisclosureTests))]
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public partial class DisclosureTests
 {

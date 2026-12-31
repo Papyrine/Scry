@@ -7,7 +7,7 @@
 /// context is touched — or never gets past routing, so both servers are built over a connection string
 /// nothing connects to. That is the point of the tests: none of this behaviour is about data.
 /// </remarks>
-[NotInParallel]
+[NotInParallel(nameof(UrlLimitTests))]
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public class UrlLimitTests
 {

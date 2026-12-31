@@ -11,7 +11,7 @@ using Status = Scry.Generated.Status;
 /// DLL and the server binds into the model's own classes, so what has to hold is that the two agree —
 /// on names, on keys, on the payload's shape and its enums, and on what comes back.
 /// </summary>
-[NotInParallel]
+[NotInParallel(nameof(CommandRoundTripTests))]
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public class CommandRoundTripTests
 {

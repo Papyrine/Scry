@@ -8,7 +8,7 @@
 /// Every source here is a <c>[QueryablePoco]</c>, so nothing touches a database: the rows are supplied
 /// by the fixture, which is also the only way to have a read that fails part-way on demand.
 /// </remarks>
-[NotInParallel]
+[NotInParallel(nameof(ResponseSpillTests))]
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public class ResponseSpillTests
 {

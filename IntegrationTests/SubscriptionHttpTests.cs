@@ -14,7 +14,7 @@
 /// option; they share a database, which the tests that write to it keep their hands off each other in
 /// by writing to regions of their own.
 /// </remarks>
-[NotInParallel]
+[NotInParallel(nameof(SubscriptionHttpTests))]
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public class SubscriptionHttpTests
 {
@@ -625,12 +625,24 @@ public class SubscriptionHttpTests
         }
     }
 
-    // Free when asked, and nothing else on the machine is racing these tests for it.
+    // Below the range the system hands ports out from, so that nothing running beside this test is given
+    // it in the time that nothing here is listening on it.
     static int FreePort()
     {
-        using var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint) listener.LocalEndpoint).Port;
+        while (true)
+        {
+            var port = Random.Shared.Next(20_000, 40_000);
+            using var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, port);
+            try
+            {
+                listener.Start();
+                return port;
+            }
+            catch (System.Net.Sockets.SocketException)
+            {
+                // Taken. Another will not be.
+            }
+        }
     }
 
     sealed class Every(TimeSpan delay) :
