@@ -16,10 +16,12 @@ public class LensSidecarTests
         await toggle.Find(".lens-toggle").ClickAsync(new());
         await Assert.That(sidecar.FindComponents<ScrySidecar>().Count).IsEqualTo(1);
 
-        // Closed until the shortcut is pressed, and with no button in the corner to say it is there.
-        sidecar.MarkupMatches("");
+        // Closed until it is asked for, with a button in the corner to ask by.
+        await sidecar.WaitForStateAsync(() => sidecar.FindAll("[data-testid='sidecar-toggle']").Count == 1);
+        await Assert.That(sidecar.FindAll("[data-testid='sidecar']").Count).IsEqualTo(0);
 
         await toggle.Find(".lens-toggle").ClickAsync(new());
         await Assert.That(sidecar.FindComponents<ScrySidecar>().Count).IsEqualTo(0);
+        sidecar.MarkupMatches("");
     }
 }

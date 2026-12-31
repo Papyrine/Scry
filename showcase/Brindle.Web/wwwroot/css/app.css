@@ -779,6 +779,80 @@ svg {
     padding: 1px 9px;
 }
 
+/* A chip and what it says of itself. The text starts where the chip ends, its gap being padding, so
+   that the pointer can go from one to the link in the other without leaving both. */
+.lens-feature {
+    display: flex;
+    position: relative;
+}
+
+.lens-about {
+    display: none;
+    left: 0;
+    max-width: min(340px, calc(100vw - 24px));
+    padding: 6px 0;
+    position: absolute;
+    top: 100%;
+    width: max-content;
+    z-index: 40;
+}
+
+.lens-feature:hover .lens-about,
+.lens-feature:has(:focus-visible) .lens-about {
+    display: block;
+}
+
+.lens-about-text {
+    background: var(--card);
+    border: 1px solid #d9cdfb;
+    border-radius: 8px;
+    box-shadow: 0 6px 20px rgb(27 36 51 / 16%);
+    color: var(--text);
+    display: block;
+    font-size: 12.5px;
+    padding: 8px 11px;
+}
+
+.lens-docs {
+    color: var(--lens);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+/* Where the browser can place it by the chip and inside the window: at the right edge it is moved in,
+   and at the foot it goes above. It waits a moment, as a tooltip does, so that crossing a row of chips
+   does not flash each one's text. */
+@supports (position-area: bottom span-right) {
+    .lens-feature {
+        anchor-scope: --lens-chip;
+    }
+
+    .lens-feature .lens-chip {
+        anchor-name: --lens-chip;
+    }
+
+    .lens-about {
+        display: block;
+        inset: auto;
+        position: fixed;
+        position-anchor: --lens-chip;
+        position-area: bottom span-right;
+        position-try-fallbacks: flip-inline, flip-block, flip-inline flip-block;
+        transition: visibility 0s 0.15s;
+        visibility: hidden;
+    }
+
+    .lens-feature:hover .lens-about {
+        transition-delay: 0.3s;
+        visibility: visible;
+    }
+
+    .lens-feature:has(:focus-visible) .lens-about {
+        transition-delay: 0s;
+        visibility: visible;
+    }
+}
+
 .lens-inspect,
 .lens-explain {
     background: var(--card);
@@ -897,14 +971,15 @@ a.lens-timeline {
     margin: 0;
 }
 
-/* The panel sits over the right of the page, and the page is given room beside it. */
+/* The panel sits over the right of the page, and the page is given room beside it. The space at its foot
+   is for the sidecar's button, which lies over that corner. */
 .lens-panel {
     background: var(--card);
     border-left: 2px solid var(--lens);
     bottom: 0;
     box-shadow: -8px 0 24px rgb(27 36 51 / 10%);
     overflow-y: auto;
-    padding: 0 0 24px;
+    padding: 0 0 52px;
     position: fixed;
     right: 0;
     top: 0;

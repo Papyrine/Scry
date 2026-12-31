@@ -1,6 +1,6 @@
 /// <summary>
-/// Scry's debug sidecar in the staff app: a shortcut away while the Lens is on, under the gateway's
-/// content policy, and told of what travels by the socket as well as of what does not.
+/// Scry's debug sidecar in the staff app: a button or a shortcut away while the Lens is on, under the
+/// gateway's content policy, and told of what travels by the socket as well as of what does not.
 /// </summary>
 [Category("Browser")]
 public class SidecarTests :
@@ -23,6 +23,25 @@ public class SidecarTests :
         await Assertions.Expect(sidecar.Locator("[data-testid='sidecar-session']").First).ToBeVisibleAsync();
     }
     // end-snippet
+
+    [Test]
+    public async Task TheButtonInTheCornerOpensIt()
+    {
+        var page = await SignedIn("priya", "?lens=1");
+        var button = page.Locator("[data-testid='sidecar-toggle']");
+
+        await button.ClickAsync();
+        await Assertions.Expect(Sidecar(page)).ToBeVisibleAsync();
+
+        // In the panel's place and not over it, and back once the panel is closed.
+        await Assertions.Expect(button).ToHaveCountAsync(0);
+        await Sidecar(page).Locator("[data-testid='sidecar-close']").ClickAsync();
+        await Assertions.Expect(Sidecar(page)).ToHaveCountAsync(0);
+        await Assertions.Expect(button).ToBeVisibleAsync();
+
+        await page.Locator(".lens-toggle").ClickAsync();
+        await Assertions.Expect(button).ToHaveCountAsync(0);
+    }
 
     // Its stylesheet is one it adds to the page itself, which a policy that refused it would leave as an
     // unstyled list at the foot of the page.

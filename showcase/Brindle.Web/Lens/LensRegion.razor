@@ -14,7 +14,14 @@
             <span class="lens-chips">
                 @foreach (var feature in Features)
                 {
-                    <span class="lens-chip" data-lens-feature="@feature.Key" title="@feature.Summary">@feature.Name</span>
+                    @* Drawn by the stylesheet when the chip is pointed at or reached by the keyboard, and
+                       not a title: a browser's own tooltip cannot hold a link. *@
+                    <span class="lens-feature">
+                        <span class="lens-chip" data-lens-feature="@feature.Key" tabindex="0">@feature.Name</span>
+                        <span class="lens-about" data-testid="lens-about">
+                            <span class="lens-about-text"><FeatureText Feature="feature" /></span>
+                        </span>
+                    </span>
                 }
             </span>
             <button type="button"

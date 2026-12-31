@@ -290,7 +290,7 @@ void Watch(BoardFilter filter)
             }));
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/Workboard.razor.cs#L244-L275' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveBoardPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/Workboard.razor.cs#L261-L292' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveBoardPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The dashboard compares each answer with what it shows and asks its one batch again when they differ, since every figure on the page is the same claims counted another way:

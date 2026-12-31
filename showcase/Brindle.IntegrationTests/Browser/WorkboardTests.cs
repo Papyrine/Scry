@@ -42,6 +42,46 @@ public class WorkboardTests :
     }
     // end-snippet
 
+    // begin-snippet: brindleBoardTall
+    [Test]
+    public async Task AScreenTallerThanAPageAsksOnceForTheNext()
+    {
+        // Tall enough to want rows of a second page, and not so tall that the whole board is in view:
+        // a list that can see its own end has nothing to measure twice.
+        var page = await SignedIn("marcus");
+        await page.SetViewportSizeAsync(Desktop.Width, 1000);
+        await page.Locator("[data-testid='stage-all']").ClickAsync();
+        await Assertions.Expect(page.Locator("[data-testid='board-count']")).ToHaveTextAsync(new Regex("^\\d+ claims$"));
+        await page.Locator("[data-testid='nav-dashboard']").ClickAsync();
+        await DashboardLoaded(page);
+
+        var asked = Requests(page);
+        var abandoned = new ConcurrentQueue<string>();
+        page.RequestFailed += (_, request) => abandoned.Enqueue($"{request.Method} {request.Failure}");
+
+        // As far away as a server is. One on this machine answers before the list has measured itself.
+        await page.RouteAsync(
+            _ => new Uri(_).AbsolutePath == Routes.Query,
+            async route =>
+            {
+                await Task.Delay(500);
+                await route.ContinueAsync();
+            });
+        await page.Locator(".rail-link", hasText: "Workboard").ClickAsync();
+
+        // More rows in view than the first page brought. The list asks for them as it opens, and again
+        // a moment later when it has measured itself, giving up on what it asked the first time.
+        var read = page.Locator("[data-testid='workboard'] .row a");
+        await Assertions.Expect(read.Nth(WorkboardQueries.PageSize)).ToBeAttachedAsync();
+        await Assertions.Expect(page.Locator("[data-testid='workboard'] .row-wait")).ToHaveCountAsync(0);
+
+        // The page of rows is wanted either way, so it is asked for once and seen through.
+        string[] both = [$"POST {Routes.Query}/batch", $"GET {Routes.Query}"];
+        await Assert.That(asked).IsEquivalentTo(both, CollectionOrdering.Matching);
+        await Assert.That(abandoned).IsEmpty();
+    }
+    // end-snippet
+
     [Test]
     public async Task TypingInTheSearchNarrowsTheBoardAndClearingItBringsTheBoardBack()
     {

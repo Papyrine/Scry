@@ -25,14 +25,9 @@ services
     // The Lens notes each request on its way past, to say afterwards what a part of a page asked.
     .AddHttpMessageHandler<LensTap>();
 
-// No button of its own in the corner: it is part of the Lens, and Alt+Q opens it. Nor a link from a query
-// to the explorer, which only some hosts serve, and to staff: the app cannot tell where it would be a 404.
-services.AddScrySidecar(
-    _ =>
-    {
-        _.ToggleButton = ScrySidecarOptions.Never;
-        _.ExplorerRoute = null;
-    });
+// With no link from a query to the explorer, which only some hosts serve, and to staff: the app cannot
+// tell where it would be a 404.
+services.AddScrySidecar(_ => _.ExplorerRoute = null);
 // end-snippet
 services.AddSingleton<LensLog>();
 services.AddTransient<LensTap>();

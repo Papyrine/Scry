@@ -111,7 +111,7 @@ public static class Tour
         new(
             "The debug sidecar",
             "Every exchange the app has made with the server, with its request, its answer and the headers of both, and every query held open with each answer it was given.",
-            "Over any page of the staff app: Alt+Q, while the Lens is on",
+            "Over any page of the staff app: the Scry button in the corner, or Alt+Q, while the Lens is on",
             "lens.md",
             "sidecar.md"),
         new(

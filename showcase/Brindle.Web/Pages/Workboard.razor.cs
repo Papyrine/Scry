@@ -194,12 +194,29 @@ public partial class Workboard :
         await board.Gate.WaitAsync(cancel);
         try
         {
+            if (listing != board)
+            {
+                // Begun again, or narrowed, while this waited its turn. The rows are the new board's.
+                return await More(request);
+            }
+
             while (board.Rows.Count < wanted &&
                    board.Cursor is { } cursor)
             {
+                // Given up on between pages and never during one. The list changes its mind as it opens
+                // and as it is scrolled, and whatever it wants next starts with this same page: one
+                // stopped part way would only be asked for again.
+                cancel.ThrowIfCancellationRequested();
                 var size = Math.Clamp(wanted - board.Rows.Count, PageSize, WorkboardQueries.LongestPage);
-                board.Add(await Query.MoreOfBoard(board.Filter, cursor, size, cancel));
+                board.Add(await Query.MoreOfBoard(board.Filter, cursor, size));
             }
+        }
+        catch (Exception exception) when (
+            listing != board &&
+            exception is ScryRequestException or ScryPermissionException)
+        {
+            // More of a board that is no longer the one on screen. What became of it is nobody's concern.
+            return new([], 0);
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested)
         {
@@ -309,6 +326,9 @@ public partial class Workboard :
     {
         typing?.Cancel();
         watching?.Dispose();
+
+        // A page of rows still on its way is then of a board that is not on screen.
+        listing = null;
     }
 
     /// <summary>One board as far as it has been read: every page so far, and where the next one starts.</summary>
