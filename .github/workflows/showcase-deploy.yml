@@ -34,10 +34,6 @@ permissions:
   contents: read
   id-token: write
 
-concurrency:
-  group: showcase-deploy
-  cancel-in-progress: false
-
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
@@ -107,6 +103,14 @@ jobs:
     # the one step in Brindle that wants a container runtime, which this image has.
     runs-on: ubuntu-latest
     timeout-minutes: 60
+
+    # One at a time, with stop and destroy, and the next waits. Said on these jobs and not on the
+    # workflow: GitHub keeps one waiting run to a group and cancels the one before it, which is
+    # right for deployments, the newest being the one wanted, and cost a refresh that was waiting
+    # behind a deployment when the next deployment arrived. The refresh has a group of its own.
+    concurrency:
+      group: showcase-deploy
+      cancel-in-progress: false
 
     # An environment, so that a deployment can be made to wait for somebody's approval.
     environment: azure
@@ -204,7 +208,21 @@ jobs:
           Parameters__certificate: ${{ steps.certificate.outputs.name }}
         run: |
           dotnet tool restore
-          dotnet aspire deploy --apphost Brindle.AppHost/Brindle.AppHost.csproj --non-interactive --nologo --include-exception-details
+
+          # Tried twice. Each host is made a user in each of its databases by a script, each
+          # script runs in a container instance of its own, and they all start at once: fifteen
+          # of them, in a subscription allowed ten cores of container instances in a region. So
+          # a deployment in which they all have to run loses a few, with
+          # DeploymentScriptContainerGroupCreationFailed and nothing more. A script that ran is
+          # not run again while it is unchanged, so the second attempt runs only the few.
+          for attempt in 1 2; do
+            if dotnet aspire deploy --apphost Brindle.AppHost/Brindle.AppHost.csproj --non-interactive --nologo --include-exception-details; then
+              exit 0
+            fi
+            echo "::warning::Deployment attempt $attempt failed."
+            sleep 30
+          done
+          exit 1
 
       # Only where the environment held no certificate, which is a first deployment and one after
       # the group was deleted: the deployment above has made the environment, so a certificate is
@@ -312,6 +330,9 @@ jobs:
   # The same workflow with deploy starts them again.
   stop:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.action == 'stop' }}
+    concurrency:
+      group: showcase-deploy
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: azure
@@ -341,6 +362,12 @@ jobs:
     if: >-
       github.event_name == 'schedule' ||
       (github.event_name == 'workflow_dispatch' && inputs.action == 'refresh')
+
+    # A group of its own, so that no deployment can take its place in a queue. What keeps it
+    # from running into a deployment is the step below that waits for the migrator.
+    concurrency:
+      group: showcase-refresh
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: azure
@@ -380,6 +407,22 @@ jobs:
             echo "due=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # A deployment's migrator may be changing the tables this is about to empty. It is done
+      # within a minute or two, so it is waited for, and a refresh that started first is safe
+      # the other way about: it is one transaction, which the migrator waits behind.
+      - name: Wait for a migration to finish
+        if: ${{ steps.due.outputs.due == 'true' }}
+        run: |
+          for attempt in $(seq 1 60); do
+            running=$(az containerapp job execution list --name migrator --resource-group "$GROUP" --query "length([?properties.status=='Running'])" --output tsv)
+            if [ "$running" = "0" ]; then
+              exit 0
+            fi
+            echo "The migrator is running"
+            sleep 10
+          done
+          exit 1
+
       - name: Put the data back
         if: ${{ steps.due.outputs.due == 'true' }}
         run: |
@@ -401,6 +444,9 @@ jobs:
 
   destroy:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.action == 'destroy' }}
+    concurrency:
+      group: showcase-deploy
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: azure
