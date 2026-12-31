@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Http.HttpResults;
+
 namespace Brindle.Server;
 
 /// <summary>
@@ -121,14 +123,18 @@ public static class HandOver
                     request.Path.StartsWithSegments(page) &&
                     request.Query[TabSignIn.Parameter].ToString() is {Length: > 0} login)
                 {
+                    // The same address without the name, which by then has done its work.
+                    var rest = QueryString.Create(request.Query.Where(_ => _.Key != TabSignIn.Parameter));
+                    var address = $"{request.PathBase}{request.Path}{rest}";
+
+                    // A path that starts with two slashes is under a page at the root, and a browser
+                    // would take it for another site's address. It signs nobody in and sends them nowhere.
                     var data = http.RequestServices.GetRequiredService<ClaimsContext>();
-                    if (await SessionEndpoints.Find(data, login, http.RequestAborted) is { } caller)
+                    if (RedirectHttpResult.IsLocalUrl(address) &&
+                        await SessionEndpoints.Find(data, login, http.RequestAborted) is { } caller)
                     {
                         await TabSignIn.SignIn(http, caller, tab: false);
-
-                        // The same address without the name, which has done its work.
-                        var rest = QueryString.Create(request.Query.Where(_ => _.Key != TabSignIn.Parameter));
-                        http.Response.Redirect($"{request.PathBase}{request.Path}{rest}");
+                        http.Response.Redirect(address);
                         return;
                     }
                 }

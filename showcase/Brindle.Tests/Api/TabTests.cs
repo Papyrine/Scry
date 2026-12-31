@@ -168,6 +168,32 @@ public class TabTests
         await Assert.That((await new SessionClient(plain).Current())!.Login).IsEqualTo("marcus");
     }
 
+    // Every path is under the root, "//elsewhere.example/" with the rest, and a browser takes that one
+    // for another site's address.
+    [Test]
+    public async Task ALinkIsNeverSentOnToAnotherSite()
+    {
+        var shared = await SharedApp.Instance;
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Configuration[$"ConnectionStrings:{BrindleDatabase.ConnectionName}"] =
+            shared.Services.GetRequiredService<IConfiguration>().GetConnectionString(BrindleDatabase.ConnectionName);
+        Brindle.Server.BrindleServer.AddBrindleSignIn(builder);
+        await using var app = builder.Build();
+        Brindle.Server.HandOver.UseHandOver(app, "/");
+        await app.StartAsync();
+        using var http = app.GetTestClient();
+
+        using var handed = await http.GetAsync("http://localhost/?as=marcus&other=1");
+        await Assert.That(handed.StatusCode).IsEqualTo(HttpStatusCode.Redirect);
+        await Assert.That(handed.Headers.Location!.ToString()).IsEqualTo("/?other=1");
+
+        // Nor does it sign anybody in.
+        using var away = await http.GetAsync("http://localhost//elsewhere.example/?as=marcus&other=1");
+        await Assert.That(away.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
+        await Assert.That(away.Headers.Contains("Set-Cookie")).IsFalse();
+    }
+
     // The client's names are constants of its own, since no client references the server.
     [Test]
     public async Task BothSidesCallItTheSame()
