@@ -74,6 +74,21 @@ public abstract class BrowserTests
         Height = 800
     };
 
+    /// <summary>The size a phone's screen is taken to be, held upright.</summary>
+    protected const int PhoneWidth = 375;
+
+    /// <summary>
+    /// Turns a page into a phone's and says how wide the document then is and how wide the page's
+    /// own content is: a page that fits has a document no wider than the phone.
+    /// </summary>
+    protected static async Task<(int Document, int Content)> OnAPhone(IPage page, string content)
+    {
+        await page.SetViewportSizeAsync(PhoneWidth, 812);
+        var document = await page.EvaluateAsync<int>("document.documentElement.scrollWidth");
+        var width = await page.Locator(content).First.EvaluateAsync<double>("_ => _.getBoundingClientRect().width");
+        return (document, (int) width);
+    }
+
     /// <summary>
     /// For the one test that asks a browser to refuse something. From here on, what the page's
     /// content policy refuses is kept here and is not held against the test.

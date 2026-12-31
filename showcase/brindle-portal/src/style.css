@@ -492,6 +492,7 @@ select {
     border-radius: 8px;
     color: var(--text);
     font: inherit;
+    min-width: 0;
     padding: 8px 10px;
 }
 
@@ -504,7 +505,7 @@ select {
 .line {
     display: grid;
     gap: 4px 10px;
-    grid-template-columns: 1fr 140px;
+    grid-template-columns: minmax(0, 1fr) 140px;
 }
 
 .line .field-error {
@@ -591,8 +592,42 @@ select {
         gap: 4px;
     }
 
+    /* Above the page it explains: below, a tap on its button would change nothing in view. */
     .lens {
         flex-basis: auto;
+        order: -1;
         width: 100%;
+    }
+
+    .shell {
+        padding: 20px 16px 48px;
+    }
+
+    .top {
+        flex-wrap: wrap;
+        gap: 6px 12px;
+        padding: 10px 16px;
+    }
+
+    .brand,
+    .lens-toggle,
+    .who {
+        white-space: nowrap;
+    }
+
+    .top-side,
+    .who {
+        gap: 12px;
+    }
+
+    .line {
+        grid-template-columns: minmax(0, 1fr) 110px;
+    }
+
+    /* Under sixteen pixels a phone's browser zooms the page in when a field is touched. */
+    input,
+    select,
+    textarea {
+        font-size: 16px;
     }
 }

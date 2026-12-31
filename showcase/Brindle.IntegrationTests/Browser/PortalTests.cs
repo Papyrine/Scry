@@ -173,4 +173,18 @@ public class PortalTests :
         await Assertions.Expect(page.Locator("[data-testid='customers']")).ToBeVisibleAsync();
         await Assertions.Expect(page.Locator("[data-testid='who']")).ToHaveCountAsync(0);
     }
+
+    [Test]
+    public async Task TheClaimFormFitsAPhone()
+    {
+        // A line of the form is a description beside an amount, and the description once asked for
+        // a field's full width whatever the screen's: the form was wider than the phone.
+        var page = await Customer("harriet", "#/new");
+        await page.Locator("form").WaitForAsync(timeout: slow);
+
+        var (document, form) = await OnAPhone(page, "form");
+
+        await Assert.That(document).IsLessThanOrEqualTo(PhoneWidth);
+        await Assert.That(form).IsLessThanOrEqualTo(PhoneWidth);
+    }
 }
