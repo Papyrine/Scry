@@ -169,7 +169,7 @@ public sealed class EchoHeaderPolicy :
     }
 }
 ```
-<sup><a href='/IntegrationTests/HttpRoundTripTests.cs#L1296-L1306' title='Snippet source file'>snippet source</a> | <a href='#snippet-echoHeaderPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/IntegrationTests/HttpRoundTripTests.cs#L1303-L1313' title='Snippet source file'>snippet source</a> | <a href='#snippet-echoHeaderPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A policy runs while the query is being built, before the response starts, on both the query endpoint and the stream endpoint. On the stream endpoint the headers are fixed once the first row is written, and the policy has run by then. So a header write takes effect, except in two cases where the headers have already been sent:
