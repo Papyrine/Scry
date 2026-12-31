@@ -175,7 +175,9 @@ public class Topology :
     /// </summary>
     public async Task RecordSettled()
     {
-        for (var attempt = 0; attempt < 300; attempt++)
+        // By the clock and not by a count of looks: on a busy machine a look takes its own time.
+        var started = Stopwatch.GetTimestamp();
+        while (Stopwatch.GetElapsedTime(started) < RecordPatience)
         {
             await using var connection = new SqlConnection(record);
             await connection.OpenAsync();
@@ -189,7 +191,58 @@ public class Topology :
             await Task.Delay(100);
         }
 
-        throw new TimeoutException("The record still had answers waiting to be moved on after thirty seconds.");
+        throw new TimeoutException(
+            $"""
+             The record still had answers waiting to be moved on after {RecordPatience.TotalSeconds:0} seconds.
+             {await RecordStalled()}
+             """);
+    }
+
+    static readonly TimeSpan RecordPatience = TimeSpan.FromMinutes(1);
+
+    // What the record's database says of itself where nothing moved it on: a node keeps why its last
+    // move failed to itself, so this is all a failed test has to go by. What is waiting, every
+    // statement running there with what it waits on, and every session holding a transaction open,
+    // which is where the lock that makes one mover at a time is held.
+    async Task<string> RecordStalled()
+    {
+        var found = new StringBuilder();
+        try
+        {
+            await using var connection = new SqlConnection(record);
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText =
+                """
+                SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+                SELECT CONCAT(COUNT(*), ' waiting, ', ISNULL(SUM(CAST([Unreadable] AS int)), 0), ' unreadable, the oldest accepted ', DATEDIFF(second, MIN([AcceptedAt]), SYSDATETIMEOFFSET()), ' seconds ago')
+                FROM [scry].[DisclosureOutbox];
+                SELECT CONCAT('running: session ', r.session_id, ' (', s.program_name, ') ', r.status, ', waiting ', r.wait_time, ' ms on ', ISNULL(r.wait_type, 'nothing'), ', blocked by ', r.blocking_session_id, ': ', LEFT(t.text, 300))
+                FROM sys.dm_exec_requests r
+                JOIN sys.dm_exec_sessions s ON s.session_id = r.session_id
+                CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) t
+                WHERE r.database_id = DB_ID() AND r.session_id <> @@SPID;
+                SELECT CONCAT('holding a transaction: session ', s.session_id, ' (', s.program_name, ') ', s.status, ', last asked ', DATEDIFF(second, s.last_request_start_time, SYSDATETIME()), ' seconds ago: ', LEFT(t.text, 300))
+                FROM sys.dm_exec_sessions s
+                JOIN sys.dm_exec_connections c ON c.session_id = s.session_id
+                CROSS APPLY sys.dm_exec_sql_text(c.most_recent_sql_handle) t
+                WHERE s.database_id = DB_ID() AND s.open_transaction_count > 0 AND s.session_id <> @@SPID;
+                """;
+            await using var reader = await command.ExecuteReaderAsync();
+            do
+            {
+                while (await reader.ReadAsync())
+                {
+                    found.AppendLine(reader.GetString(0));
+                }
+            } while (await reader.NextResultAsync());
+        }
+        catch (SqlException exception)
+        {
+            found.AppendLine($"The database could not say why: {exception.Message}");
+        }
+
+        return found.ToString();
     }
 
     /// <summary>A client that presents the agent's key, at that address, and holds no cookie.</summary>
