@@ -9,7 +9,7 @@
 /// answer; a null value is a different one. The fixture is self-contained — the sample model's
 /// attachment is covered by the sample tests — with its own context, schema, and server.
 /// </summary>
-[NotInParallel]
+[NotInParallel(nameof(AttachmentTests))]
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public class AttachmentTests
 {

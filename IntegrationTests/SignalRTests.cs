@@ -13,7 +13,7 @@
 /// Long polling, because the test server has no sockets. The hub protocol above it is the same
 /// whichever transport carries it.
 /// </remarks>
-[NotInParallel]
+[NotInParallel(nameof(SignalRTests))]
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public class SignalRTests
 {

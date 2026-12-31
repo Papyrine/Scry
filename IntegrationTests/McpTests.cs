@@ -3,7 +3,7 @@
 /// agent is a client like any other: the same answers, the same refusals, the same policies deciding them
 /// from the same caller — and that nothing is served that the access level did not ask for.
 /// </summary>
-[NotInParallel]
+[NotInParallel(nameof(McpTests))]
 public class McpTests
 {
     static SqlDatabase<LedgerContext> database = null!;

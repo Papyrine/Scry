@@ -1,6 +1,8 @@
 // ReSharper disable NotAccessedPositionalProperty.Local
 
-[NotInParallel]
+// One test at a time, and beside the other classes' tests: every class in this assembly has a server and
+// a database of its own, and is keyed by its own name.
+[NotInParallel(nameof(HttpRoundTripTests))]
 [DependsOn<StaleClient>(nameof(StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public class HttpRoundTripTests
 {
@@ -32,10 +34,26 @@ public class HttpRoundTripTests
     public static async Task StartServer()
     {
         database = await SampleData.Instance.Build();
+        app = await Start(
+            database,
+            _ =>
+            {
+                lastMethod = _;
+                methods.Add(_);
+            });
 
+        http = app.GetTestClient();
+        client = ScryClient.ForHttp(http, "/api/query");
+        query = new(client);
+    }
+
+    // Told how each query travelled as well as answering it. The client chooses between a URL and a body
+    // by length, and a test that only checked the rows could not tell which path produced them.
+    static async Task<WebApplication> Start(SqlDatabase<SampleContext> data, Action<string> asked)
+    {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Services.AddDbContext<SampleContext>(_ => _.UseSqlServer(database.ConnectionString));
+        builder.Services.AddDbContext<SampleContext>(_ => _.UseSqlServer(data.ConnectionString));
         builder.Services.AddScry<SampleContext>(options =>
         {
             options.AddPocoSource(_ => Sample.Model.Holiday.Seed());
@@ -50,23 +68,16 @@ public class HttpRoundTripTests
             options.AddAttachmentPolicy<Sample.Model.Employee, AllowPhotoAttachmentPolicy>();
         });
 
-        app = builder.Build();
-
-        // Records how each query actually travelled. The client chooses between a URL and a body by
-        // length, and a test that only checked the rows could not tell which path produced them.
-        app.Use((context, next) =>
+        var server = builder.Build();
+        server.Use((context, next) =>
             {
-                lastMethod = context.Request.Method;
-                methods.Add(lastMethod);
+                asked(context.Request.Method);
                 return next();
             });
 
-        app.MapScry("/api/query");
-        await app.StartAsync();
-
-        http = app.GetTestClient();
-        client = ScryClient.ForHttp(http, "/api/query");
-        query = new(client);
+        server.MapScry("/api/query");
+        await server.StartAsync();
+        return server;
     }
 
     [After(Class)]
@@ -1256,24 +1267,20 @@ public class HttpRoundTripTests
     /// client in the process opened a source as: once anything here opens the generated Employee, which
     /// marks Password, no client in this process can be stale about it, and this asks in a body at once.
     /// A class of its own, over a server of its own, because every other test class depends on it and a
-    /// class cannot depend on one of its own tests.
+    /// class cannot depend on one of its own tests. No <c>[NotInParallel]</c>, and so nothing shared with
+    /// the class around it: a test holds the keys of what it depends on along with its own, so a key here
+    /// would be one that every test in the assembly waits for.
     /// </remarks>
-    [NotInParallel]
     public class StaleClient
     {
-        [Before(Class)]
-        public static Task StartServer() =>
-            HttpRoundTripTests.StartServer();
-
-        [After(Class)]
-        public static Task StopServer() =>
-            HttpRoundTripTests.StopServer();
-
         [Test]
         public async Task AClientThatDoesNotKnowRetriesInABody()
         {
-            var stale = ScryClient.ForHttp(http, "/api/query");
-            methods.Clear();
+            List<string> asked = [];
+            await using var data = await SampleData.Instance.Build();
+            await using var server = await Start(data, asked.Add);
+            using var connection = server.GetTestClient();
+            var stale = ScryClient.ForHttp(connection, "/api/query");
 
             var rows = await stale.Source<UnmarkedEmployee>("Employee", ["Id", "Name", "Password"])
                 .Where(_ => _.Password == "hunter2")
@@ -1282,7 +1289,7 @@ public class HttpRoundTripTests
 
             // Asked the way it believed it could, refused, and asked again the way it was told to —
             // which is the whole of the self-healing, and is why this is two requests rather than one.
-            await Assert.That(methods).IsEquivalentTo(["GET", "POST"], CollectionOrdering.Matching);
+            await Assert.That(asked).IsEquivalentTo(["GET", "POST"], CollectionOrdering.Matching);
             await Assert.That(rows).IsEmpty();
         }
     }

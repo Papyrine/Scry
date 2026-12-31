@@ -9,7 +9,7 @@
 /// the parts already sent left intact. The fixture is self-contained — the sample model has no binary
 /// member — with its own context, schema, and server.
 /// </summary>
-[NotInParallel]
+[NotInParallel(nameof(BinaryTransferTests))]
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public class BinaryTransferTests
 {

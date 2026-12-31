@@ -4,7 +4,7 @@
 /// command's stream runs and ends, and that a row a caller may not act on answers exactly as a row
 /// that is not there. Self-contained, with a model, context and server of its own.
 /// </summary>
-[NotInParallel]
+[NotInParallel(nameof(CommandHttpTests))]
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public partial class CommandHttpTests
 {

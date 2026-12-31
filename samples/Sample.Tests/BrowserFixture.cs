@@ -10,6 +10,13 @@ public abstract class BrowserFixture :
     BrowserTests
 {
     /// <summary>
+    /// The fixtures whose tests write, each to a server of its own. They run beside one another, a test of
+    /// each at a time, and apart from every other test: some look for a command in the seconds it is
+    /// pending, which a machine busy starting explorers can miss.
+    /// </summary>
+    public const string Writing = nameof(Writing);
+
+    /// <summary>
     /// The server and browser this fixture's tests share, started before its first test and stopped
     /// after its last.
     /// </summary>

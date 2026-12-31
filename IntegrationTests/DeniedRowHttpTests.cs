@@ -6,7 +6,7 @@
 /// A server of its own, because the mode is a property of a registered policy and every other fixture
 /// here depends on queries succeeding.
 /// </remarks>
-[NotInParallel]
+[NotInParallel(nameof(DeniedRowHttpTests))]
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public class DeniedRowHttpTests
 {

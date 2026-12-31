@@ -6,7 +6,7 @@
 /// binary member, so this corpus never diverts; the multipart counterpart of this identity is
 /// <c>BinaryTransferTests.FastAndGeneralPathsEmitIdenticalPayloads</c>.
 /// </summary>
-[NotInParallel]
+[NotInParallel(nameof(FastWriterGoldenTests))]
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public partial class FastWriterGoldenTests
 {

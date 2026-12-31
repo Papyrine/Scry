@@ -11,7 +11,7 @@ using Sample.Model;
 /// No database is reached. A refused body never reaches a handler, and the one request answered
 /// reads a POCO source, so the server is built over a connection string nothing connects to.
 /// </remarks>
-[NotInParallel]
+[NotInParallel(nameof(HostLimitTests))]
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public class HostLimitTests
 {

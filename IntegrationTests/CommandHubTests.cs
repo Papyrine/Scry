@@ -4,7 +4,7 @@
 /// exceptions they surface as, the limits — except the connection, which a pending command outlives.
 /// </summary>
 /// <remarks>Long polling, because the test server has no sockets.</remarks>
-[NotInParallel]
+[NotInParallel(nameof(CommandHubTests))]
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public class CommandHubTests
 {
