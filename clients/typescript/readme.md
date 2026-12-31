@@ -35,7 +35,7 @@ SCRY_SERVER=http://localhost:5000 node --test test/server.test.ts
 
 It writes to the sample's database, including commands and a bulk reprice, so anything that reads the seeded rows afterwards finds them changed. `Sample.WebServer` creates a fresh database each time it starts.
 
-`samples/Sample.TypeScriptClient/integration.ps1` runs everything end to end, as CI's Windows job does after the test suites. It builds `Sample.WebServer`, whose build writes the description, and starts it. It then generates the client three times: from the build's description, from the description the server writes on startup, and from the introspection endpoint. All three must match, apart from the `// From:` line that names their source. Finally it runs the console sample, builds the browser sample with Vite and drives it headless, and runs the server tests, all against that server. Like the .NET suites, it needs LocalDB.
+`samples/Sample.TypeScriptClient/integration.ps1` runs everything end to end, as CI's `build` job does after its test suites. It builds `Sample.WebServer`, whose build writes the description, and starts it. It then generates the client three times: from the build's description, from the description the server writes on startup, and from the introspection endpoint. All three must match, apart from the `// From:` line that names their source. Finally it runs the console sample, builds the browser sample with Vite and drives it headless, and runs the server tests, all against that server. Like the .NET suites, it needs LocalDB.
 
 ```powershell
 ./samples/Sample.TypeScriptClient/integration.ps1
