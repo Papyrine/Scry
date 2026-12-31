@@ -39,8 +39,11 @@ jobs:
       # The disclosure explorer's page leaves out the time zone database, which relinks the runtime and
       # needs the WebAssembly build tools. That page is net11, the SDK's own major, so the plain workload;
       # the query explorer's page needs none, though it is relinked where the workload is installed.
+      #
+      # --skip-manifest-update because the runner's image has the Android, iOS, Mac and MAUI workloads
+      # installed, and an install that moves the manifests on updates every one of them too.
       - name: Install wasm-tools workload
-        run: dotnet workload install wasm-tools
+        run: dotnet workload install wasm-tools --skip-manifest-update
 
       # Keyed on everything that decides the package graph. restore-keys lets a changed graph start
       # from the previous cache rather than empty.
