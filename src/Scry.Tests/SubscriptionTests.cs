@@ -10,7 +10,6 @@ using Microsoft.EntityFrameworkCore;
 /// it runs and when it speaks — it must run for every change that could matter, and say nothing unless
 /// what this caller may see is different from what it was last told.
 /// </summary>
-[NotInParallel]
 public class SubscriptionTests
 {
     [Test]
@@ -261,8 +260,10 @@ public class SubscriptionTests
         await Assert.That(exception!.Message).Contains(nameof(ScryOptions.MaxSubscriptions));
     }
 
-    // Changes inside the throttle are neither lost nor queued: one run answers for all of them.
+    // Changes inside the throttle are neither lost nor queued: one run answers for all of them. Alone,
+    // since the three writes have to land within the throttle's real time.
     [Test]
+    [NotInParallel]
     public async Task ChangesInsideTheThrottleAreAnsweredOnce()
     {
         await using var database = await Seeded("SubscriptionThrottle");
@@ -455,8 +456,10 @@ public class SubscriptionTests
     }
 
     // The control for the test above: the same three, allowed to, do overlap — so a one there was the
-    // limit's doing and not the way these happened to be scheduled.
+    // limit's doing and not the way these happened to be scheduled. Alone, since they have to reach the
+    // database within the time the gauge holds a command there.
     [Test]
+    [NotInParallel]
     public async Task AsManyRunAtOnceAsTheServerAllows()
     {
         var most = await MostAtTheDatabase("SubscriptionStampede", allowed: 3);
@@ -506,6 +509,7 @@ public class SubscriptionTests
     }
 
     [Test]
+    [NotInParallel]
     public async Task TheLiveQueriesHeldOpenAreCounted()
     {
         List<(string Instrument, object Value, Dictionary<string, object?> Tags)> measurements = [];
@@ -525,6 +529,7 @@ public class SubscriptionTests
 
     // Refused, it never held a place, so it must not be counted as having taken or given one back.
     [Test]
+    [NotInParallel]
     public async Task ARefusedLiveQueryIsNotCountedAsOpen()
     {
         List<(string Instrument, object Value, Dictionary<string, object?> Tags)> measurements = [];
@@ -543,6 +548,7 @@ public class SubscriptionTests
     }
 
     [Test]
+    [NotInParallel]
     public async Task AProbeThatThrowsIsCounted()
     {
         List<(string Instrument, object Value, Dictionary<string, object?> Tags)> measurements = [];
@@ -577,6 +583,7 @@ public class SubscriptionTests
 
     // What separates the load callers asked for from the load other callers' writes caused.
     [Test]
+    [NotInParallel]
     public async Task EveryRunIsTaggedAsALiveQuerys()
     {
         List<(string Instrument, object Value, Dictionary<string, object?> Tags)> measurements = [];
@@ -606,6 +613,7 @@ public class SubscriptionTests
     }
 
     [Test]
+    [NotInParallel]
     public async Task AQueryAskedOnceIsNotTaggedAsALiveQuerys()
     {
         List<(string Instrument, object Value, Dictionary<string, object?> Tags)> measurements = [];
@@ -703,6 +711,7 @@ public class SubscriptionTests
         }
     }
 
+    // A listener hears the whole process, so a test that has one runs with nothing beside it.
     static MeterListener ListenMeters(List<(string Instrument, object Value, Dictionary<string, object?> Tags)> measurements)
     {
         var listener = new MeterListener

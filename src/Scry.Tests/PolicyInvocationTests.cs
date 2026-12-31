@@ -4,7 +4,7 @@
 /// registered there, a fresh instance otherwise — and its failure arrives as it was thrown, which is
 /// also how a cached policy's has always arrived.
 /// </summary>
-[NotInParallel]
+[NotInParallel(nameof(PolicyInvocationTests))]
 public class PolicyInvocationTests
 {
     [Test]
