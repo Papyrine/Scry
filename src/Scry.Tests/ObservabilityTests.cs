@@ -1,7 +1,7 @@
-[NotInParallel]
 public class ObservabilityTests
 {
     [Test]
+    [NotInParallel]
     public async Task ActivityForSuccess()
     {
         var stopped = new List<Activity>();
@@ -32,6 +32,7 @@ public class ObservabilityTests
     }
 
     [Test]
+    [NotInParallel]
     public async Task ActivityForUnknownSource()
     {
         var stopped = new List<Activity>();
@@ -69,6 +70,7 @@ public class ObservabilityTests
     // The member is tagged the way the source is: by the name the schema knows, or a placeholder.
     // A tag is indexed by whatever backend it reaches, so an arbitrary client string is not one.
     [Test]
+    [NotInParallel]
     public async Task ActivityForAnAttachment()
     {
         var stopped = new List<Activity>();
@@ -89,6 +91,7 @@ public class ObservabilityTests
     }
 
     [Test]
+    [NotInParallel]
     public async Task ActivityForAnUnknownAttachmentMember()
     {
         var stopped = new List<Activity>();
@@ -107,6 +110,7 @@ public class ObservabilityTests
     }
 
     [Test]
+    [NotInParallel]
     public async Task MetricsForSuccess()
     {
         var measurements = new List<(string Instrument, object Value, Dictionary<string, object?> Tags)>();
@@ -270,6 +274,7 @@ public class ObservabilityTests
 
     // A batch refused at its envelope ran no entry, so it is metered and spanned once, as itself.
     [Test]
+    [NotInParallel]
     public async Task MetricsAndActivityForABatchRefusedWhole()
     {
         var measurements = new List<(string Instrument, object Value, Dictionary<string, object?> Tags)>();
@@ -302,6 +307,7 @@ public class ObservabilityTests
         }
     }
 
+    // A listener hears the whole process, so a test that has one runs with nothing beside it.
     static ActivityListener Listen(List<Activity> stopped)
     {
         var listener = new ActivityListener
