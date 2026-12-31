@@ -28,8 +28,6 @@ And the dashboard has six, since no two parts of it were asked for the same way:
 
 <img src="../Brindle.IntegrationTests/Browser/ScreenshotTests.DashboardWithTheLensOn.verified.png" border="1" alt="An adjuster's dashboard with the Lens on: the headline figures, the regions, the kinds of loss, the payments, the catastrophes and the latest are each outlined and carry their own chips, among them Aggregates, Database views, Grouping, Sources with no table and Set operations">
 
-A tour of every feature, with a tick against each one this session has used, is planned and not built.
-
 
 ## Asking a part of the page
 
@@ -512,6 +510,67 @@ A region is tagged with entries from that list and nowhere else, so the chips on
 | `disclosure-audit` | Disclosure audit | What is on screen was written to a record before it was sent: which rows, which members, to whom |
 
 
+## The debug sidecar
+
+The Lens says what a part of a page asked. Scry ships a panel of its own that lists every exchange the app has made, whole: the request, the answer, and the headers of both, with a query held open as one entry and each answer it was given under it. With the Lens on, <kbd>Alt</kbd>+<kbd>Q</kbd> opens it over any page, and closes it again. [Debug sidecar](/docs/sidecar.md) is the page for what it shows.
+
+It is registered as any app registers it, with no button of its own in the corner:
+
+<!-- snippet: brindleSidecar -->
+<a id='snippet-brindleSidecar'></a>
+```cs
+services
+    .AddHttpClient("scry", _ => _.BaseAddress = origin)
+
+    // Scry's debug sidecar, listing every exchange. Outside the Lens's handler and not under it: it
+    // reads an answer whole and hands on a copy, whose length is not what the server said was sent.
+    .AddHttpMessageHandler<ScrySidecarHandler>()
+
+    // The Lens notes each request on its way past, to say afterwards what a part of a page asked.
+    .AddHttpMessageHandler<LensTap>();
+
+// No button of its own in the corner: it is part of the Lens, and Alt+Q opens it. Nor a link from a query
+// to the explorer, which only some hosts serve, and to staff: the app cannot tell where it would be a 404.
+services.AddScrySidecar(
+    _ =>
+    {
+        _.ToggleButton = ScrySidecarOptions.Never;
+        _.ExplorerRoute = null;
+    });
+```
+<sup><a href='/showcase/Brindle.Web/Program.cs#L11-L30' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSidecar' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Two things about it are Brindle's:
+
+- **It is there only while the Lens is on.** `LensSidecar` draws Scry's component inside that condition, so with the Lens off nothing listens for the shortcut and its script is never fetched. What it lists is kept either way, up to a hundred exchanges, so turning the Lens on shows what was asked before.
+- **It is told of the socket.** The queries a window holds open travel by a web socket, which passes no HTTP handler. `LiveDesk` hands that client to the sidecar as it makes it, and they are listed with the rest.
+
+Its link from a captured query to [the query explorer](agents-and-explorer.md) is left out. The explorer is served to staff and only where a host is told to, and the app has no way to know whether this one was.
+
+<!-- snippet: brindleSidecarTest -->
+<a id='snippet-brindleSidecarTest'></a>
+```cs
+[Test]
+public async Task WithTheLensOnTheShortcutListsWhatTheAppHasAsked()
+{
+    var page = await SignedIn("priya", "?lens=1");
+
+    await OpenSidecar(page);
+
+    // The board, as the one request it was.
+    var sidecar = Sidecar(page);
+    await sidecar.Locator(".scry-sidecar-row", hasText: "Batch").First.ClickAsync();
+    await Assertions.Expect(sidecar.Locator("[data-testid='sidecar-request']")).ToContainTextAsync("\"Claim\"");
+
+    // The queries this window holds open share a socket, which no HTTP handler sees.
+    await Assertions.Expect(sidecar.Locator("[data-testid='sidecar-session']").First).ToBeVisibleAsync();
+}
+```
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/SidecarTests.cs#L9-L25' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSidecarTest' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+
 ## The tour
 
 The Lens answers what is behind the page in front of somebody. The tour answers the other question: what is there to see, and where is it. With the Lens on, **Tour** in the top bar opens it, and it is always at `/tour`.
@@ -658,6 +717,10 @@ public async Task TheFeatureMapInTheDocsIsTheCatalog()
 | `LensTests.OffARegionIsItsContentAndNothingElse` | Off is absent |
 | `LensTests.OnItNamesItsFeatures` | What a region renders when on, as a snapshot |
 | `LensTests.TogglingRedrawsEveryRegion` | The button reaches regions already on screen |
+| `LensSidecarTests.ItIsThereOnlyWhileTheLensIsOn` | The debug sidecar is drawn with the Lens on and is absent with it off |
+| `SidecarTests.WithTheLensOnTheShortcutListsWhatTheAppHasAsked` | In a browser: the shortcut opens it, on the board's batch and on what the socket carries |
+| `SidecarTests.ItIsStyledUnderTheContentPolicy` | The gateway's content policy lets its stylesheet in |
+| `SidecarTests.WithTheLensOffThereIsNoShortcut` | With the Lens off its script is never fetched, and it goes when the Lens does |
 | `WorkboardPageTests.WithTheLensOnTheTableSaysWhatIsBehindIt` | The workboard's region carries its ten features |
 | `ClaimPageTests.WithTheLensOnEveryPartOfThePageSaysWhatIsBehindIt` | Each of a claim's seven regions and its features, as a snapshot |
 | `DashboardPageTests.WithTheLensOnEveryPartOfThePageSaysWhatIsBehindIt` | Each of the dashboard's six regions and its features, as a snapshot |

@@ -41,7 +41,7 @@ public enum LiveState
 /// held open was asked over the one being left.
 /// </para>
 /// </remarks>
-public sealed class LiveDesk(ScryQuery http, IJSRuntime js, NavigationManager navigation) :
+public sealed class LiveDesk(ScryQuery http, IJSRuntime js, NavigationManager navigation, ScrySidecarStore sidecar) :
     IAsyncDisposable
 {
     const string key = "brindle.live";
@@ -103,7 +103,12 @@ public sealed class LiveDesk(ScryQuery http, IJSRuntime js, NavigationManager na
                 })
             .WithAutomaticReconnect()
             .Build();
-        hub = new(ScrySignalRClient.Create(connection));
+        var client = ScrySignalRClient.Create(connection);
+        hub = new(client);
+
+        // What is held over the socket passes no HTTP handler, which is where the sidecar listens, so
+        // it is told of this client directly.
+        sidecar.Observe(client);
         _ = Start(connection);
     }
 
