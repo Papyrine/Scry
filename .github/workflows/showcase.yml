@@ -42,7 +42,10 @@ jobs:
     # Windows because the database is SQL Server LocalDB, and because the screenshot baselines were
     # rasterized there: png comparison is rasterizer-sensitive even with SSIM tolerance.
     runs-on: windows-latest
-    timeout-minutes: 30
+
+    # A run with every step passing takes 26 to 27 minutes, and one was ended at 30 while it was
+    # saving its package cache, with nothing left to do. A cancelled run deploys nothing.
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v7

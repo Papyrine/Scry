@@ -134,6 +134,9 @@ public class Topology :
     /// <summary>How long the stand-in for the bank takes over a payment.</summary>
     protected virtual TimeSpan BankDelay => TimeSpan.FromSeconds(2);
 
+    /// <summary>How long a test's client waits for a command before it answers that it is pending.</summary>
+    public static readonly TimeSpan CommandPatience = TimeSpan.FromMinutes(1);
+
     /// <summary>Signs in through the gateway, and hands back what a front end would then hold.</summary>
     public Task<Desk> As(string login) =>
         As(login, Url);
@@ -148,6 +151,14 @@ public class Topology :
         };
         var session = await new SessionClient(http).SignIn(login);
         var scry = ScryClient.ForHttp(http, Routes.Query);
+
+        // A client answers a command as pending once it has waited three seconds for the server,
+        // which is how long the staff app keeps a button waiting and is no test's subject. Five
+        // processes and a browser share a build machine, and there a command handled in its
+        // request has taken longer than that to be answered: the test was told pending for work
+        // that then finished. So a test's client waits, and a test that is about a command still
+        // pending says how soon it wants to be told.
+        scry.CommandWait = CommandPatience;
         return new(http, scry, new(scry), session, answered);
     }
 
