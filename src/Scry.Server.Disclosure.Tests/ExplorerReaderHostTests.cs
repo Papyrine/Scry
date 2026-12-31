@@ -1,8 +1,3 @@
-using System.Net;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.TestHost;
-using static SqlStores;
-
 /// <summary>
 /// The disclosure explorer on a host that serves no queries: an admin application with no model and
 /// no <c>AddScry</c>, apart from the servers that answer, reading the record they keep. What it is

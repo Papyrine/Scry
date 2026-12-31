@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Scry</RootNamespace>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PackageReadmeFile>nuget-readme.md</PackageReadmeFile>
+    <Description>Keeps the Scry command mailbox in PostgreSQL: every node of a deployment reads one table, so a command's outcome reaches its caller whichever node hears it, after a restart, and on whichever of their clients is open.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Scry.Server.Commands.Tests" Key="$(ScryPublicKey)" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- The one dependency, and deliberately not EF, for the reasons Scry.Server.Commands.SqlServer
+         gives: the host's own context is not this package's to borrow, and a kept command must be
+         written whatever becomes of the host's transaction. -->
+    <PackageReference Include="Npgsql" />
+    <PackageReference Include="ProjectDefaults" PrivateAssets="all" />
+    <ProjectReference Include="..\Scry.Server\Scry.Server.csproj" />
+    <None Include="nuget-readme.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

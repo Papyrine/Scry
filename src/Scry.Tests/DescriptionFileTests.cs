@@ -1,5 +1,3 @@
-using Microsoft.Extensions.Hosting;
-
 /// <summary>
 /// The description a host writes for a client generated at build time: the document the explorer
 /// serves, written where the host says, in Development unless told otherwise, and left alone while

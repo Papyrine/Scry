@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    What Brindle's pages cost in time: the API as every host runs it, on a test server in this
+    process, over a LocalDB database seeded large enough for an index to matter. In no solution, as
+    the library's own benchmarks are: nothing builds it that did not mean to measure something.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- BenchmarkDotNet refuses to measure a Debug build. -->
+    <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The same cookie keeping the tests use: a test server's handler keeps none. -->
+    <Compile Include="..\Brindle.Tests\Setup\CookieJar.cs" Link="CookieJar.cs" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="BenchmarkDotNet" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    <ProjectReference Include="..\Brindle.Api\Brindle.Api.csproj" />
+    <ProjectReference Include="..\Brindle.Client\Brindle.Client.csproj" />
+  </ItemGroup>
+</Project>

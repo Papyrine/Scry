@@ -134,9 +134,16 @@ record struct SourceInfo(
 /// <param name="NullableReference">
 /// True for a reference-typed command or result property the model declares nullable — <c>string?</c>,
 /// <c>byte[]?</c>, <c>List&lt;string&gt;?</c> — which is emitted as nullable and without the
-/// <c>null!</c> initializer, so a caller leaves it unset instead of writing <c>value!</c>. Kept apart
-/// from <see cref="TypeDisplay"/>, which the schema stamp is built from: an annotation changes what a
-/// client is told, not what the server accepts.
+/// <c>null!</c> initializer, so a caller leaves it unset instead of writing <c>value!</c>. True also for
+/// a query model's <c>[Masked]</c> <c>string</c> or <c>byte[]</c>, however the model declares it, since
+/// it reads as null on every row its policy hides it on. Kept apart from <see cref="TypeDisplay"/>,
+/// which the schema stamp is built from: an annotation changes what a client is told, not what the
+/// server accepts.
+/// </param>
+/// <param name="IsMasked">
+/// True for a <c>[Masked]</c> member of a query model, of any kind. Read for the build-time description
+/// alone, which carries it as the server's does: what the generator emits for one is already in
+/// <see cref="TypeDisplay"/> and <see cref="NullableReference"/>. Out of the stamp on both sides.
 /// </param>
 record struct PropertyInfo(
     string Name,
@@ -151,7 +158,8 @@ record struct PropertyInfo(
     bool IsSensitive = false,
     string? Capability = null,
     bool NullableReference = false,
-    string? ContentType = null);
+    string? ContentType = null,
+    bool IsMasked = false);
 
 /// <summary>An enum referenced by a model, re-emitted so the client needs no server reference.</summary>
 /// <summary>

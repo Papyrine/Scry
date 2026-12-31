@@ -285,6 +285,32 @@ public class CapabilityMemberTests
     static string[] reasonedShiftMembers = ["Id", "Name", "CanCloseShift", "WhyNotCloseShift", "WhyNotRenameShift"];
     static string[] reasonedContractMembers = ["Id", "CanSealContract", "WhyNotSealContract"];
 
+    // The model a client generated before CloseShift was renamed still holds.
+    public class ShutShiftModel
+    {
+        public string Name { get; init; } = null!;
+        public bool CanShutShift { get; init; }
+        public string? WhyNotShutShift { get; init; }
+    }
+
+    // A renamed command's two members answer to the names they had, decided as the current ones are.
+    [Test]
+    public async Task ARenamedCommandsMembersAnswerToTheirPreviousNames()
+    {
+        await using var context = TestContext.CreateSeeded();
+
+        var rows = await Client(context)
+            .Source<ShutShiftModel>("Shift", ["Name", "CanShutShift", "WhyNotShutShift"])
+            .Where(_ => !_.CanShutShift)
+            .OrderBy(_ => _.Name)
+            .ToListAsync();
+
+        (string, bool, string?)[] expected = [("Late", false, CloseShiftPolicy.PastMidnight)];
+
+        await Assert.That(rows.Select(_ => (_.Name, _.CanShutShift, _.WhyNotShutShift)))
+            .IsEquivalentTo(expected, CollectionOrdering.Matching);
+    }
+
     // A row the policy refuses reads the reason it gives that row, and a row it allows reads null —
     // exactly where the capability reads true. A command with no policy refuses nothing.
     [Test]

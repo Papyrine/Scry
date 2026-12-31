@@ -790,3 +790,57 @@ confirmed or half-confirmed and left, each with why; all but one have since been
   decide "torn tail, truncate" would silently drop intact records wherever bit rot raised that length. Today such a tail
   refuses the start with a message naming the segment to move aside — fail-closed, nothing lost — which is the right answer
   for an audit record. Reaching it needs a crash that tears exactly a group carrying crafted bytes.
+
+
+## HTTP QUERY (RFC 10008) — what is left
+
+The server accepts [`QUERY`](https://www.rfc-editor.org/rfc/rfc10008.html) beside `POST` on every route that only reads
+(`MapRead` in `ScryServiceExtensions`), and marks its answers `private, no-cache`. Nothing sends it yet, since no browser
+measured stores an answer to one.
+
+Measured on 2027-01-01, on Edge and Chrome 159, Chromium 161, Firefox 162 and Playwright's WebKit 27.2. The browsers asked
+a plain Node server, with neither Scry nor Delta in it:
+
+- **Sent, never stored.** All five send a `QUERY` and its body. Edge, Chrome, Chromium and Firefox store none of its
+  answers: not with a strong or a weak `ETag`, `Last-Modified`, `Content-Location`, `max-age` or no `Cache-Control`, nor
+  under `fetch`'s `force-cache`. Each stored a `GET` answered with the same headers. WebKit stored no `GET` either, so
+  Safari is still unknown.
+- **A tag the page sends works.** `If-None-Match` written by the page brings the `304` back to it in all five.
+- **No gain on a dropped connection.** Each browser repeats a `QUERY` as often as it does a `POST`, and no more.
+- **Nothing to sniff.** `fetch` takes any method name, so a browser cannot be asked whether it supports this one. What can
+  refuse it is an older server, a hop, or a CORS policy.
+- **A CORS refusal has no status.** Under a policy that allows only `GET` and `POST` the preflight fails, and the page sees
+  the error a dead network gives.
+- **The C# client can send it.** With its reads switched to `QUERY`, `IntegrationTests` failed only the four tests that
+  assert `POST` by name (304 passed, five needing PostgreSQL were skipped), and `HttpClient` in a WASM page sent it, read
+  whole and streamed. The samples and the TypeScript client were not run that way.
+
+Nothing here waits on Delta. Its middleware answers only a `GET`, on purpose, but Scry does not use it: `UseDeltaFreshness`
+reads `GetLastTimeStamp` and `QueryEtag` makes the tag. Were Delta to take `QUERY`, its tag would have to cover the body,
+which it does not today: two queries to one URL would share a tag.
+
+In the order they are worth doing:
+
+- [ ] Answer a `QUERY` conditionally: an `ETag`, and a `304`
+  ([RFC 10008, conditional requests](https://www.rfc-editor.org/rfc/rfc10008.html#section-2.6)). `QueryEtag` identifies a
+  query by its `q` parameter, so it would hash the body instead, which has to be read first, and the disclosure audit's memo
+  (`Revalidates`) has to be keyed the same way. A `[Sensitive]` projection stays `no-store`. This needs no browser: a
+  client that keeps its own answers gains from it at once, for the long queries a URL cannot carry. It comes before sending
+  `QUERY`, because an answer marked `no-cache` with no tag is asked for in full again even by a browser that stored it.
+- [ ] Send `Accept-Query: application/json`
+  ([RFC 10008, section 3](https://www.rfc-editor.org/rfc/rfc10008.html#section-3)), which is how a client would learn the
+  method is taken. It also keeps a client off `QUERY` under most CORS policies written before it: a page cannot read the
+  header unless the policy exposes it, and a client that has not read it stays on `POST`.
+- [ ] Send `QUERY` from both clients where a query travels as a body today, once a browser stores its responses, and only
+  after reading `Accept-Query` (an older server answers `405`). It needs a fall back to `POST` where a hop refuses the
+  method, as `UrlCeiling` does for a URL, and where the request fails with no status, since a policy can expose the header
+  and still not allow the method. The sidecar tells a query from other traffic by `POST` (`ScrySidecarHandler`), so it has
+  to learn the method too, and the CORS policy in `docs/typescript.md` has to allow `QUERY` and expose `Accept-Query`.
+  Waiting on [whatwg/fetch#1938](https://github.com/whatwg/fetch/issues/1938) (caching is left open there; normalization
+  was declined, so the name is written in capitals, and a preflight is intended),
+  [mozilla/standards-positions#1430](https://github.com/mozilla/standards-positions/issues/1430) and
+  [WebKit/standards-positions#709](https://github.com/WebKit/standards-positions/issues/709), neither of which has taken a
+  position.
+- [ ] Use `HttpClient.QueryAsync` ([dotnet/runtime#113522](https://github.com/dotnet/runtime/issues/113522), .NET 12) and
+  `MapQuery` ([dotnet/aspnetcore#68331](https://github.com/dotnet/aspnetcore/issues/68331), proposed for .NET 12) only
+  where they read better. Neither adds anything: `HttpMethod.Query` and `MapMethods` do the same on .NET 10 and 11.

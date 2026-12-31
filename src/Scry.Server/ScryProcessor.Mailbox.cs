@@ -148,7 +148,7 @@ public sealed partial class ScryProcessor
 
         ScryStoredCommand? won;
         var by = Attempt(id);
-        var outcome = StoredCommands.Write(new CommandOutcome(receipt, rows ?? [], failure?.Message), by);
+        var outcome = StoredCommands.Write(new(receipt, rows ?? [], failure?.Message), by);
         var at = box.Now;
         try
         {
@@ -328,13 +328,15 @@ public sealed partial class ScryProcessor
     }
 
     // What the mailbox's loop found changed in the store, on any node.
-    async ValueTask Landed(ScryCommandChange change)
+    ValueTask Landed(ScryCommandChange change)
     {
         if (change.State is ScryStoredCommandState.Finished or ScryStoredCommandState.Acknowledged &&
             tracker.Held(change.Id) is {Kept: true} held)
         {
-            await Land(held, services: null, Cancel.None);
+            return Land(held, services: null, Cancel.None);
         }
+
+        return ValueTask.CompletedTask;
     }
 
     // Keeps an accepted command in the mailbox before it goes anywhere, or refuses it: a command whose
@@ -342,6 +344,7 @@ public sealed partial class ScryProcessor
     async ValueTask Keep(CommandRecord record, CommandMeta meta, IReadOnlyList<object> keys, bool carried, IServiceProvider services, Cancel cancel)
     {
         var box = mailbox!;
+        // language=json
         string? written = null;
         if (meta.Target is not null)
         {
@@ -372,7 +375,7 @@ public sealed partial class ScryProcessor
                 lock (owedGate)
                 {
                     owed[record.Id] = new(
-                        StoredCommands.Write(new CommandOutcome(refusal, [], Failure: null), Guid.NewGuid()),
+                        StoredCommands.Write(new(refusal, [], Failure: null), Guid.NewGuid()),
                         offered.Accepted,
                         offered.Caller,
                         offered);
@@ -698,6 +701,7 @@ public sealed partial class ScryProcessor
         {
             Target = detail.Target,
             Keys = StoredCommands.Keys(detail.Keys),
+            Payload = detail.Request.Payload,
             Receipt = receipt
         };
         told[entry.Id] = (entry.Version, written);
@@ -946,7 +950,7 @@ readonly record struct ReceiptSubject(
     CommandRequest Request,
     ScrySource? Target,
     string? TargetName,
-    string? DisclosureKey,
+    [Json] string? DisclosureKey,
     IReadOnlyList<ScryDisclosureEntity> Rows)
 {
     public static ReceiptSubject Of(CommandRecord record) =>

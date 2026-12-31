@@ -1,0 +1,12 @@
+﻿{
+  Api: [
+    reads asb://queue/done,
+    writes to asb://queue/wolverine-dead-letter-queue,
+    writes to asb://queue/work
+  ],
+  Worker: [
+    reads asb://queue/work,
+    writes to asb://queue/done,
+    writes to asb://queue/wolverine-dead-letter-queue
+  ]
+}

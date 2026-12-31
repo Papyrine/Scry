@@ -1,0 +1,67 @@
+﻿{
+  Regions: 4,
+  CoverTypes: 5,
+  Staff: 12,
+  Suppliers: 8,
+  Policyholders: 16,
+  Policies: 20,
+  Claims: 48,
+  Archived: 17,
+  Notes: 111,
+  Documents: 69,
+  Payments: 27,
+  Parties: 16,
+  Jobs: 15,
+  Delegations: 2,
+  ByStatus: [
+    Lodged: 4,
+    Assessing: 10,
+    Approved: 1,
+    Declined: 4,
+    Settled: 25,
+    Withdrawn: 4
+  ],
+  Newest: [
+    {
+      Number: BR-2026-000048,
+      Status: Lodged,
+      Summary: Burst pipe in loft flooded two bedrooms,
+      ClaimedAmount: 6200.00,
+      LodgedAt: 2026-06-01 06:07:12 +0,
+      DueAt: 2026-06-11 06:07:12 +0
+    },
+    {
+      Number: BR-2026-000047,
+      Status: Lodged,
+      Summary: Bicycles taken from locked shed,
+      ClaimedAmount: 1400.00,
+      LodgedAt: 2026-06-01 02:20:07 +0,
+      DueAt: 2026-06-11 02:20:07 +0
+    },
+    {
+      Number: BR-2026-000046,
+      Status: Lodged,
+      Summary: Hail damage to conservatory roof,
+      ClaimedAmount: 8550.00,
+      LodgedAt: 2026-06-01 01:23:09 +0,
+      DueAt: 2026-06-11 01:23:09 +0
+    },
+    {
+      Number: BR-2026-000045,
+      Status: Lodged,
+      Summary: Hail damage to conservatory roof,
+      ClaimedAmount: 6900.00,
+      LodgedAt: 2026-06-01 00:30:45 +0,
+      DueAt: 2026-06-11 00:30:45 +0
+    },
+    {
+      Number: BR-2026-000044,
+      Status: Assessing,
+      Summary: Dog bit a delivery driver,
+      ClaimedAmount: 16100.00,
+      Reserve: 12390.00,
+      LodgedAt: 2026-05-28 09:15:03 +0,
+      DueAt: 2026-06-18 09:15:03 +0
+    }
+  ]
+}

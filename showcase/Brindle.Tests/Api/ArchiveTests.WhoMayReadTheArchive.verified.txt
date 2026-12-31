@@ -1,0 +1,39 @@
+﻿{
+  dana: {
+    Can: true,
+    Asked: 17 archived claims
+  },
+  felix: {
+    Can: false,
+    WhyNot: The archive is open to supervisors, the fraud team and the privacy officer.,
+    Asked: Refused. This caller may not lift the query filters.
+  },
+  harriet: {
+    Can: false,
+    WhyNot: The archive is open to supervisors, the fraud team and the privacy officer.,
+    Asked: Refused. This caller may not lift the query filters.
+  },
+  marcus: {
+    Can: true,
+    Asked: 17 archived claims
+  },
+  olive: {
+    Can: true,
+    Asked: 17 archived claims
+  },
+  priya: {
+    Can: false,
+    WhyNot: The archive is open to supervisors, the fraud team and the privacy officer.,
+    Asked: Refused. This caller may not lift the query filters.
+  },
+  sam: {
+    Can: false,
+    WhyNot: The archive is open to supervisors, the fraud team and the privacy officer.,
+    Asked: Refused. This caller may not lift the query filters.
+  },
+  tomas: {
+    Can: false,
+    WhyNot: The archive is open to supervisors, the fraud team and the privacy officer.,
+    Asked: Refused. This caller may not lift the query filters.
+  }
+}

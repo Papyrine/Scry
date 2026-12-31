@@ -193,11 +193,6 @@ static class SensitiveWalk
         {
             Expression(op.OuterKey, root);
             Expression(op.InnerKey, op.Root);
-            if (op.InnerPredicate is { } inner)
-            {
-                Expression(inner, op.Root);
-            }
-
             if (op.InnerOps is { } innerOps)
             {
                 Pipeline(innerOps, op.Root);
@@ -219,11 +214,6 @@ static class SensitiveWalk
 
         string? Combined(SetOp op)
         {
-            if (op.Predicate is { } filter)
-            {
-                Expression(filter, op.Root);
-            }
-
             if (op.OperandOps is { } operandOps)
             {
                 Pipeline(operandOps, op.Root);

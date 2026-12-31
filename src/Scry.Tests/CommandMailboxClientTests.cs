@@ -54,6 +54,37 @@ public class CommandMailboxClientTests
         }
     }
 
+    // The application names each kind of command from what it was sent with: the instance a client
+    // sent, and the payload the mailbox kept, for a client that did not send it.
+    [Test]
+    public async Task ALabelNamesACommandWhereverItIsListed()
+    {
+        var store = new ScryMemoryCommandStore();
+        await using var host = await Host("MailboxClientLabel", store);
+        var labels = new ScryCommandLabels()
+            .Add<RenameShiftFromAClient>(_ => $"Rename shift {_.Id} to {_.Name}");
+        await using var sender = Client(host, "ann");
+        await using var other = Client(host, "ann");
+        await using var unlabelled = Client(host, "ann");
+        sender.CommandLabels = labels;
+        other.CommandLabels = labels;
+
+        var sent = await sender.SendCommandAsync(Rename);
+        await other.FollowMailboxAsync().WaitAsync(patience);
+        await unlabelled.FollowMailboxAsync().WaitAsync(patience);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(sent.Status).IsEqualTo(ScryCommandStatus.Pending);
+            await Assert.That(sender.PendingWork.Items.Single().Label).IsEqualTo("Rename shift 1 to Night");
+            await Assert.That(other.PendingWork.Items.Single().Label).IsEqualTo("Rename shift 1 to Night");
+            await Assert.That(unlabelled.PendingWork.Items.Single().Label).IsEqualTo("RenameShift · Shift 1");
+        }
+
+        host.Finish();
+        await sent.Completion.WaitAsync(patience);
+    }
+
     [Test]
     public async Task AClientIsNotToldOfItsOwnCommandTwice()
     {
@@ -80,6 +111,46 @@ public class CommandMailboxClientTests
         }
     }
 
+    // A command whose first answer is its outcome, here one handled in its request and kept, is
+    // acknowledged by the client that sent it. The server's grace is how long it waits for that before
+    // it tells the caller's other clients, so they are never told of it.
+    [Test]
+    public async Task ACommandAnsweredAtOnceIsAcknowledgedByItsSender()
+    {
+        var store = new ScryMemoryCommandStore();
+
+        // Stands still until advanced, so the grace does not pass on its own. Were it to pass, the
+        // mailbox would tell the sender of its own command, and the sender would acknowledge it then.
+        var clock = new StillClock();
+        await using var host = await CommandHost.Start(
+            "MailboxClientAtOnce",
+            _ => _.UseCommandMailbox(
+                store,
+                _ =>
+                {
+                    _.KeepAll();
+                    _.Clock = clock;
+                    _.PollInterval = TimeSpan.FromMilliseconds(20);
+                }));
+        await using var client = Client(host, "ann");
+
+        // Long enough that the first answer is the outcome, however slow the first write to a new
+        // database is: a command the client stopped waiting for is followed, which is another path.
+        client.CommandWait = patience;
+        await client.FollowMailboxAsync().WaitAsync(patience);
+
+        var sent = await client.SendCommandAsync(Rename);
+        await WaitFor(async () => (await store.Find(sent.Id, "ann", Cancel.None))?.Acknowledged is not null);
+        clock.Advance(TimeSpan.FromMinutes(1));
+        var told = await host.Processor.ReadMailbox(host.Services, "ann");
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(sent.Status).IsEqualTo(ScryCommandStatus.Completed);
+            await Assert.That(told.Entries).IsEmpty();
+        }
+    }
+
     [Test]
     public async Task AnOutcomeWaitsForAClientThatWasNotThere()
     {
@@ -91,7 +162,7 @@ public class CommandMailboxClientTests
             id = (await sender.SendCommandAsync(Rename)).Id;
         }
 
-        await host.Processor.FailCommandAsync(id, "Out of stock.", host.Services);
+        await host.Processor.FailCommandAsync(id, "Out of stock.", host.Services, Cancel.None);
 
         // A page loaded afterwards, on another machine for all the server knows.
         await using var later = Client(host, "ann");
@@ -208,14 +279,13 @@ public class CommandMailboxClientTests
             await Assert.That(client.PendingWork.Items.Count(_ => _.SentElsewhere)).IsEqualTo(0);
         }
 
-        await WaitFor(
-            () =>
+        await WaitFor(() =>
+        {
+            lock (acknowledged)
             {
-                lock (acknowledged)
-                {
-                    return Task.FromResult(acknowledged.Contains(sent.Id));
-                }
-            });
+                return Task.FromResult(acknowledged.Contains(sent.Id));
+            }
+        });
     }
 
     [Test]
@@ -286,6 +356,18 @@ public class CommandMailboxClientTests
             await Assert.That(Stopwatch.GetElapsedTime(started)).IsLessThan(patience);
             await Task.Delay(10);
         }
+    }
+
+    sealed class StillClock :
+        TimeProvider
+    {
+        DateTimeOffset now = new(2026, 3, 4, 9, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() =>
+            now;
+
+        public void Advance(TimeSpan by) =>
+            now += by;
     }
 }
 

@@ -2,8 +2,13 @@ sealed partial class Schema
 {
     Dictionary<string, CommandMeta> commands = new(StringComparer.Ordinal);
 
+    // The names a command used to be sent under, apart from the current ones: everything that lists,
+    // describes or routes the commands reads the current names alone.
+    Dictionary<string, CommandMeta> commandPreviousNames = new(StringComparer.Ordinal);
+
     public bool TryGetCommand(string name, [MaybeNullWhen(false)] out CommandMeta command) =>
-        commands.TryGetValue(name, out command);
+        commands.TryGetValue(name, out command) ||
+        commandPreviousNames.TryGetValue(name, out command);
 
     /// <summary>Every command, ordered by name.</summary>
     internal IEnumerable<CommandMeta> Commands =>

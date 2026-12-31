@@ -154,7 +154,7 @@ public sealed partial class CloseShiftPolicy :
 
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L941-L968' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandReasons' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L944-L971' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandReasons' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `Refuse` is the caller-wide rule. Its reason is the `403`'s message and appears in the capabilities response, and every row's `WhyNot*` member reads it too. `RefuseRow` is the per-row rule. It is computed in the database like `Rows`, and it is what the row's `WhyNot*` member reads.
@@ -196,7 +196,7 @@ public sealed class SubmitReportPolicy :
                 _.Outlook == null ? "Outlook" : null);
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1011-L1028' title='Snippet source file'>snippet source</a> | <a href='#snippet-rowBuiltReasons' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1014-L1031' title='Snippet source file'>snippet source</a> | <a href='#snippet-rowBuiltReasons' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A report with no scope and no outlook reads `Complete the following before submitting: Scope, Outlook`. The database writes the list out item by item, so it is computed with the row like any other member. The items must be written in the call: an array made before the expression is refused, because the server could not see each item.
@@ -264,7 +264,7 @@ public sealed class CreateShiftPolicy :
     }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1107-L1126' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandPayloadPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1110-L1129' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandPayloadPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It returns `null` to allow the command, or a reason to refuse it. A refusal is a `403` carrying the reason, audited as a denial. The command is registered the same way as any other policy, and one policy type may implement this alongside `ICommandPolicy` or `ICommandReasons`. `options.AddCommandPayloadPolicy<TCommand, TPolicy>()` attaches a policy that implements only this.
@@ -316,7 +316,7 @@ public class CreateShift
     public List<Perks> Perks { get; set; } = [];
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1054-L1064' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandDataAnnotations' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1057-L1067' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandDataAnnotations' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 **Validators.** A rule the attributes cannot say, such as a day already full, goes in an `ICommandValidator<TCommand>`:
@@ -366,7 +366,7 @@ public sealed class CreateShiftValidator :
     }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1070-L1101' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandValidator' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1073-L1104' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandValidator' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `errors.Add` names a member by expression, so a rename in the model is a compile error. It takes an index for an element of a list member, or no member for an error about the command as a whole. A host registers validators with `AddCommandValidator`, as many per command as it likes:
@@ -382,6 +382,79 @@ options => options.AddCommandValidator<CreateShift, CreateShiftValidator>()
 A validator is asked after the [payload policy](#deciding-from-the-payload) (step 10 of [the order](#the-order-of-the-checks)), so it never tells a refused caller whether a name is taken. Every validator is asked, in the order registered, and the sender hears every error any of them found. It is resolved from the request's services where registered, and constructed otherwise. On a [message bus](commands.md#over-a-message-bus) it runs at the edge, before the command is dispatched.
 
 DataAnnotations failures and validator errors both refuse the command before anything runs: a `400` with the code `InvalidPayload`, whose `error` says every error in one message and whose `errors` lists them.
+
+**FluentValidation.** The rules can be written as a [FluentValidation](https://docs.fluentvalidation.net) validator instead. The `Scry.Server.FluentValidation` package runs one where a command validator runs, and tells each failure as the same command error:
+
+<!-- snippet: fluentValidator -->
+<a id='snippet-fluentValidator'></a>
+```cs
+public sealed class CreateShiftRules :
+    AbstractValidator<CreateShift>
+{
+    public CreateShiftRules()
+    {
+        RuleFor(_ => _.Day)
+            .Must(_ => _.DayOfWeek != DayOfWeek.Sunday)
+            .WithMessage("No shift is worked on a Sunday.");
+
+        RuleForEach(_ => _.Perks)
+            .Must((command, perk) => perk != Perks.None || command.Perks.Count == 1)
+            .WithMessage("'None' cannot be listed beside other perks.");
+
+        // A rule that reads the database asks Scry for the request it is validating for.
+        RuleFor(_ => _)
+            .CustomAsync(
+                async (command, context, cancel) =>
+                {
+                    var day = command.Day;
+                    var shifts = await EntityFrameworkQueryableExtensions.CountAsync(
+                        context.Scry().Db.Set<Shift>(),
+                        _ => _.Day == day,
+                        cancel);
+                    if (shifts >= 3)
+                    {
+                        context.AddFailure("That day already has every shift it can take.");
+                    }
+                });
+    }
+}
+```
+<sup><a href='/src/Scry.Tests/FluentValidationTests.cs#L150-L181' title='Snippet source file'>snippet source</a> | <a href='#snippet-fluentValidator' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+It is registered with `AddFluentValidator`, on its own or beside validators of the other kind:
+
+<!-- snippet: addFluentValidatorUse -->
+<a id='snippet-addFluentValidatorUse'></a>
+```cs
+options => options.AddFluentValidator<CreateShift, CreateShiftRules>()
+```
+<sup><a href='/src/Scry.Tests/FluentValidationTests.cs#L15-L17' title='Snippet source file'>snippet source</a> | <a href='#snippet-addFluentValidatorUse' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+How a failure becomes an error:
+
+| The failure's property | The error |
+| --- | --- |
+| `Day`, from `RuleFor(_ => _.Day)` | About the member `Day`. |
+| `Perks[1]`, from `RuleForEach(_ => _.Perks)` | About element 1 of the member `Perks`. |
+| None, from `RuleFor(_ => _)` | About the command as a whole. |
+
+- A rule that reads the database asks for the request with `context.Scry()`, inside `MustAsync` or `CustomAsync`. It returns the `ScryPolicyContext` a policy is handed: `Db`, `Services` and the request's headers. A rule about several members that puts its failure beside one of them names it: `context.AddFailure(nameof(CreateShift.Day), "...")`.
+- The validator is resolved from the request's services where it is registered there, and constructed with them otherwise, so its constructor can take a clock or a repository either way.
+- The validator is always run asynchronously, so asynchronous rules need nothing more.
+- Only a failure of severity `Error` refuses the command. A `Warning` or an `Info` is dropped.
+- Property names stay as FluentValidation writes them by default. A failure under a name the command class does not declare (a global `PropertyNameResolver` that writes camel case, or an `OverridePropertyName`) is a mistake in the server and fails the request, since an error put beside a guessed field is one the sender cannot act on.
+- A null where the payload declares a value never reaches a validator of either kind: binding refuses it first, as a `400` coded `Validation`. So a `NotNull()` on a property the class declares non-nullable never fires.
+
+[ExtendedFluentValidation](https://github.com/SimonCropp/ExtendedFluentValidation) is a one-line swap: derive from its base class and the validator gains its conventions with no rule written for them.
+
+```cs
+public sealed class CreateShiftRules :
+    ExtendedValidator<CreateShift>
+```
+
+What that adds for a payload is that a string cannot be empty or white space, a `Guid` cannot be empty, and a date cannot be its minimum value (and, where the host turns it on, that a list cannot be empty). Its rule that a non-nullable property is required is the one binding has already enforced.
 
 **Handlers.** A handler that finds something wrong once it is running fails the command with the same errors, through `ScryCommandErrors<TCommand>` and `ThrowIfAny`:
 
@@ -437,7 +510,7 @@ public sealed class RotaFreezePolicy :
         context.Services.GetService<RotaFreeze>()?.Reason;
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L876-L883' title='Snippet source file'>snippet source</a> | <a href='#snippet-readOnlyPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L875-L882' title='Snippet source file'>snippet source</a> | <a href='#snippet-readOnlyPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: useReadOnlyPolicy -->
@@ -456,7 +529,7 @@ A command the switch is not about is marked `WhileReadOnly`, and is decided by i
 [Command(WhileReadOnly = true)]
 public class ThawRota;
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L886-L889' title='Snippet source file'>snippet source</a> | <a href='#snippet-whileReadOnly' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L885-L888' title='Snippet source file'>snippet source</a> | <a href='#snippet-whileReadOnly' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 While the policy returns a reason:

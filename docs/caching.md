@@ -24,6 +24,9 @@ This has three consequences:
 **A URL is logged.** Everything in the request, including the constants a filter compares against, ends up in the access log of every hop and in the `Referer` of the page's next request. To keep a constant that is sensitive on its own, such as an account number or a person's id, out of URLs, mark its member [`[Sensitive]`](annotations.md#sensitive). A query that compares it against a constant is then sent as a `POST`, whatever its length.
 
 
+The server also accepts [`QUERY`](https://www.rfc-editor.org/rfc/rfc10008.html), which was designed for this: a body of any size, on a method whose responses a cache may store. Scry's clients do not send it, because browsers do not store its responses yet. Edge and Chrome 159, Chromium 161 and Firefox 162 ask for the whole answer again every time, whatever `ETag`, `Last-Modified` or `Cache-Control` the last one carried, so for now a `QUERY` would cache nothing that a `POST` does not. Safari has not been tested. The server gives a `QUERY` response no `ETag` either, so a cache that did store one would have nothing to revalidate it with.
+
+
 ## Which transport a query gets
 
 The client picks the transport for each query before sending it, and has no setting for this: the host sets the length budget on the server, through `QueryUrlLimit`. Streamed, live and batched queries and attachment fetches have no URL form, so they always use `POST`. Any other query uses `POST` only when it compares a `[Sensitive]` member against a constant, or when it is longer than the server's budget.
@@ -86,7 +89,7 @@ Caching needs two server settings: `QueryFreshness`, which `UseDeltaFreshness` s
 // Repeating a query while nothing has been written is answered 304 rather than run again.
 _.UseDeltaFreshness<SampleContext>();
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L79-L82' title='Snippet source file'>snippet source</a> | <a href='#snippet-deltaFreshness' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L86-L89' title='Snippet source file'>snippet source</a> | <a href='#snippet-deltaFreshness' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: grantsCacheScope -->
@@ -94,7 +97,7 @@ _.UseDeltaFreshness<SampleContext>();
 ```cs
 _.CacheScope = context => $"sample-{context.RequestServices.GetRequiredService<RegionGrants>().Version}";
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L94-L96' title='Snippet source file'>snippet source</a> | <a href='#snippet-grantsCacheScope' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L102-L104' title='Snippet source file'>snippet source</a> | <a href='#snippet-grantsCacheScope' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `QueryFreshness` is a delegate that returns a token for the current state of the data. While it is unset, which is the default, the server writes no `ETag` and answers every request in full. When the delegate returns null, only that request is answered in full, so a freshness source that cannot answer at the moment costs one full response rather than turning the feature off.
@@ -200,7 +203,7 @@ services
     .AddHttpClient("scry")
     .AddHttpMessageHandler<QueryCacheHandler>();
 ```
-<sup><a href='/samples/Sample.WebClient/Program.cs#L36-L42' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientCacheRegistration' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebClient/Program.cs#L46-L52' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientCacheRegistration' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Nothing above the handler changes: the app uses the same `ScryClient` and generated models, and gets the same rows.
@@ -268,7 +271,7 @@ Recorded at the socket with the audit off, the two requests look like this. Both
       Scry-Schema-Stamp: {Scrubbed},
       Scry-Url-Limit: 4096
     },
-    ResponseContent: {"version":2,"kind":"List","payload":[{"name":"Aaron"},{"name":"Alice"}],"stamp":"{scrubbed stamp}"}
+    ResponseContent: {"version":1,"kind":"List","payload":[{"name":"Aaron"},{"name":"Alice"}],"stamp":"{scrubbed stamp}"}
   },
   {
     RequestUri: {

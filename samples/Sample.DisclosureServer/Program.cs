@@ -138,7 +138,7 @@ class Program
 
     static TimeProvider Clock()
     {
-        if (DateTimeOffset.TryParse(Environment.GetEnvironmentVariable("SAMPLE_CLOCK"), out var start))
+        if (DateTimeOffset.TryParse(Environment.GetEnvironmentVariable("SAMPLE_CLOCK"), CultureInfo.InvariantCulture, out var start))
         {
             return new Pinned(start);
         }

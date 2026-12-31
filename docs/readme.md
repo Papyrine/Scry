@@ -55,6 +55,7 @@ Type-safe, serializable LINQ from a client to a server-side EF Core model. This 
 | [Live queries](live-queries.md) | A query answered again whenever its answer changes, read as a stream, a callback or an observable. Also what signals a change, backplanes, SignalR, and the limits. |
 | [Commands](commands.md) | Writes: declaring `[Command]` classes, handling and sending them, outcomes and pending work, and the per-row `Can*` members. |
 | [Command policies](command-policies.md) | The checks a host writes for commands: who may send one and against which rows, the reasons a refusal gives, payload errors and validation, and the read-only switch. |
+| [The command mailbox](command-mailbox.md) | How each command a bus carries ended, kept for its caller until one of their clients has been told: turning it on, the SQL Server and PostgreSQL stores, following it from a client, and the wire. |
 | [Commands over NServiceBus](commands-nservicebus.md) | Sending commands to a worker endpoint over NServiceBus, the worker's reply, and how the reply travels with the worker's change event. |
 | [Commands over MassTransit](commands-masstransit.md) | Publishing commands to MassTransit consumers, and how a consumer's success or fault completes them. |
 | [Commands over Rebus](commands-rebus.md) | Sending commands to Rebus handlers, and the reply sent inside each message's transaction. |
@@ -119,6 +120,7 @@ Every package below is on nuget.org except `scry-client`, which is on npm. Keep 
 | [scry-client](https://www.npmjs.com/package/scry-client) | The [TypeScript client](/docs/typescript.md). Generated from the server's description rather than the model DLL, and sends the same requests as `Scry.Client`. |
 | [Scry.Describe](https://nuget.org/packages/Scry.Describe/) | A .NET tool, `scry-describe`, that writes the server's description from the model DLL at build time, for the [TypeScript client](/docs/typescript.md#at-build-time). |
 | [Scry.Server.Delta](https://nuget.org/packages/Scry.Server.Delta/) | Opt-in: `304 Not Modified` for a repeated query, and a change probe for live queries, both read from the database's change marker through [Delta](https://github.com/SimonCropp/Delta). See [Caching and 304](/docs/caching.md). |
+| [Scry.Server.FluentValidation](https://nuget.org/packages/Scry.Server.FluentValidation/) | Opt-in: validates a command's payload with a [FluentValidation](https://docs.fluentvalidation.net) validator, each failure told against the payload member it is about. See [Saying what was wrong](/docs/command-policies.md#saying-what-was-wrong). |
 | [Scry.Server.SignalR](https://nuget.org/packages/Scry.Server.SignalR/) | Opt-in: the query surface over a SignalR hub, so many [live queries](/docs/live-queries.md) share one connection. |
 | [Scry.Client.SignalR](https://nuget.org/packages/Scry.Client.SignalR/) | Opt-in: a `ScryClient` over a SignalR hub connection. |
 | [Scry.Server.Mcp](https://nuget.org/packages/Scry.Server.Mcp/) | Opt-in: the schema, queries and optionally commands, served to AI agents over [MCP](/docs/mcp.md). |
@@ -128,7 +130,8 @@ Every package below is on nuget.org except `scry-client`, which is on npm. Keep 
 | [Scry.Server.MassTransit](https://nuget.org/packages/Scry.Server.MassTransit/) | Opt-in: carries [commands](/docs/commands-masstransit.md) over [MassTransit](https://masstransit.io/). |
 | [Scry.Server.Rebus](https://nuget.org/packages/Scry.Server.Rebus/) | Opt-in: carries [commands](/docs/commands-rebus.md) over [Rebus](https://github.com/rebus-org/Rebus). |
 | [Scry.Server.Wolverine](https://nuget.org/packages/Scry.Server.Wolverine/) | Opt-in: carries [commands](/docs/commands-wolverine.md) over [Wolverine](https://wolverinefx.net/). |
-| [Scry.Server.Commands.SqlServer](https://nuget.org/packages/Scry.Server.Commands.SqlServer/) | Opt-in: keeps the [command mailbox](/docs/commands.md#the-command-mailbox), how each command ended until its caller has been told, in SQL Server, for every node to read. |
+| [Scry.Server.Commands.SqlServer](https://nuget.org/packages/Scry.Server.Commands.SqlServer/) | Opt-in: keeps the [command mailbox](/docs/command-mailbox.md), how each command ended until its caller has been told, in SQL Server, for every node to read. |
+| [Scry.Server.Commands.PostgreSql](https://nuget.org/packages/Scry.Server.Commands.PostgreSql/) | Opt-in: keeps the same [command mailbox](/docs/command-mailbox.md#the-postgresql-store) in PostgreSQL. |
 | [Scry.Server.Disclosure.SqlServer](https://nuget.org/packages/Scry.Server.Disclosure.SqlServer/) | Opt-in: stores the [disclosure audit](/docs/disclosure-audit.md), a record of everything the server sent to each caller, in SQL Server. |
 | [Scry.Server.Disclosure.Explorer](https://nuget.org/packages/Scry.Server.Disclosure.Explorer/) | Opt-in: a browser explorer over that record, for anyone who has to find out who saw what. |
 
@@ -143,7 +146,7 @@ Every package puts its public types in the `Scry` namespace, except the generate
 - `Scry.Wire` and `Scry.Client` target both `net10.0` and `net11.0`. `Scry.Client.SignalR` targets `net11.0`.
 - `Scry.Annotations` targets `net11.0`, so a model project that references it must target `net11.0` or later.
 - `Scry.Describe` is a .NET tool built for `net11.0`, and rolls forward to a later major runtime.
-- EF Core on the server. The client has no EF dependency, which keeps it small under trimmed Blazor WebAssembly and light in a desktop or console app.
+- EF Core on the server. The client has no EF dependency and is [trimmable](clients.md#trimming), which keeps it small under Blazor WebAssembly and light in a desktop or console app.
 - The [TypeScript client](typescript.md) (`scry-client`) runs on Node 22.18 or later, and in any browser a bundler targets.
 
-Editing these docs is covered in [CONTRIBUTING.md](../CONTRIBUTING.md).
+Editing these docs is covered in [contributing.md](../contributing.md).

@@ -1,13 +1,9 @@
-// UseSqlServer only — importing the whole Microsoft.EntityFrameworkCore namespace would pull in EF
-// Core's own IQueryable extensions and collide with the Scry client terminals.
-using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
-
 /// <summary>
 /// Scry served to an agent over MCP, with nothing mapped but the MCP endpoint. What has to hold is that an
 /// agent is a client like any other: the same answers, the same refusals, the same policies deciding them
 /// from the same caller — and that nothing is served that the access level did not ask for.
 /// </summary>
-[NotInParallel]
+[NotInParallel(nameof(McpTests))]
 public class McpTests
 {
     static SqlDatabase<LedgerContext> database = null!;
@@ -352,7 +348,7 @@ public class McpTests
         using (Assert.Multiple())
         {
             await Assert.That(error.Code).IsEqualTo(ScryErrorCode.InvalidPayload);
-            await Assert.That(error.Errors!.Single()).IsEqualTo(new CommandError(CommandHubTests.LedgerNameValidator.Message) {Member = "Name"});
+            await Assert.That(error.Errors!.Single()).IsEqualTo(new(CommandHubTests.LedgerNameValidator.Message) {Member = "Name"});
         }
     }
 

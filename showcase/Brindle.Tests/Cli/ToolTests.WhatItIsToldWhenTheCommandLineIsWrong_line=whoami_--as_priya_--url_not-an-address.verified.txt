@@ -1,0 +1,7 @@
+﻿{
+  Code: 2,
+  Output: ,
+  Error:
+--url is the gateway's address, such as http://localhost:5400, and 'not-an-address' is not one.
+
+}

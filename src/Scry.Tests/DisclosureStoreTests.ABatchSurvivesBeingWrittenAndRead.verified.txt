@@ -50,7 +50,7 @@
     {
       Source: Employee,
       Key: [2],
-      Via: 
+      Via:
     },
     {
       Slot: 1,
@@ -62,7 +62,7 @@
       Ordinal: 1,
       Source: Employee,
       Key: ["A",7],
-      Via: 
+      Via:
     }
   ],
   Contents: [
@@ -78,7 +78,7 @@
       Kind: Bytes,
       Length: 2048,
       Held: false,
-      Text: 
+      Text:
     }
   ],
   Close: {

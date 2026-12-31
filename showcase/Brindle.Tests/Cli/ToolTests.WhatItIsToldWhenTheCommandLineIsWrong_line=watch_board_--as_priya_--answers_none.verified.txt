@@ -1,0 +1,7 @@
+﻿{
+  Code: 2,
+  Output: ,
+  Error:
+--answers is a whole number above nought, and 'none' is not.
+
+}

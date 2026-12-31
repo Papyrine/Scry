@@ -1,0 +1,8 @@
+﻿{
+  Code: 2,
+  Output: ,
+  Error:
+'export' takes nothing but options, and was given 'extra'.
+'brindle help' lists the commands and their options.
+
+}

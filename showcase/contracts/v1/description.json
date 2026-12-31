@@ -1,0 +1,1999 @@
+{
+  "version": 2,
+  "maxPageSize": 200,
+  "sources": [
+    {
+      "name": "CatastropheEvent",
+      "kind": "Poco",
+      "model": "CatastropheEventQueryModel"
+    },
+    {
+      "name": "Claim",
+      "kind": "Entity",
+      "model": "ClaimQueryModel"
+    },
+    {
+      "name": "ClaimDocument",
+      "kind": "Entity",
+      "model": "ClaimDocumentQueryModel"
+    },
+    {
+      "name": "ClaimNote",
+      "kind": "Entity",
+      "model": "ClaimNoteQueryModel"
+    },
+    {
+      "name": "Claimant",
+      "kind": "Entity",
+      "model": "ClaimantQueryModel"
+    },
+    {
+      "name": "CoverType",
+      "kind": "Entity",
+      "model": "CoverTypeQueryModel"
+    },
+    {
+      "name": "Delegation",
+      "kind": "Entity",
+      "model": "DelegationQueryModel"
+    },
+    {
+      "name": "DeskFreeze",
+      "kind": "Entity",
+      "model": "DeskFreezeQueryModel"
+    },
+    {
+      "name": "Party",
+      "kind": "Entity",
+      "model": "PartyQueryModel"
+    },
+    {
+      "name": "Payment",
+      "kind": "Entity",
+      "model": "PaymentQueryModel"
+    },
+    {
+      "name": "Policy",
+      "kind": "Entity",
+      "model": "PolicyQueryModel"
+    },
+    {
+      "name": "Policyholder",
+      "kind": "Entity",
+      "model": "PolicyholderQueryModel"
+    },
+    {
+      "name": "Region",
+      "kind": "Entity",
+      "model": "RegionQueryModel"
+    },
+    {
+      "name": "RegionWorkload",
+      "kind": "View",
+      "model": "RegionWorkloadQueryModel"
+    },
+    {
+      "name": "RepairJob",
+      "kind": "Entity",
+      "model": "RepairJobQueryModel"
+    },
+    {
+      "name": "StaffMember",
+      "kind": "Entity",
+      "model": "StaffMemberQueryModel"
+    },
+    {
+      "name": "Supplier",
+      "kind": "Entity",
+      "model": "SupplierQueryModel"
+    },
+    {
+      "name": "ThirdParty",
+      "kind": "Entity",
+      "model": "ThirdPartyQueryModel"
+    },
+    {
+      "name": "Witness",
+      "kind": "Entity",
+      "model": "WitnessQueryModel"
+    }
+  ],
+  "types": [
+    {
+      "model": "AddressQueryModel",
+      "members": [
+        {
+          "name": "Line1",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Postcode",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Town",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "declared": [
+        "Line1",
+        "Town",
+        "Postcode"
+      ]
+    },
+    {
+      "model": "CatastropheEventQueryModel",
+      "members": [
+        {
+          "name": "Code",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "DeclaredOn",
+          "typeDisplay": "global::System.DateOnly",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "LossType",
+          "typeDisplay": "LossType",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Name",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "RegionCode",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "declared": [
+        "Code",
+        "Name",
+        "LossType",
+        "DeclaredOn",
+        "RegionCode"
+      ]
+    },
+    {
+      "model": "ClaimQueryModel",
+      "members": [
+        {
+          "name": "Adjuster",
+          "typeDisplay": "StaffMemberQueryModel?",
+          "needsNullDefault": false,
+          "isNavigation": true,
+          "isCollection": false
+        },
+        {
+          "name": "AdjusterId",
+          "typeDisplay": "int?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Archived",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "CanAddNote",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "AddNote"
+        },
+        {
+          "name": "CanAssignClaim",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "AssignClaim"
+        },
+        {
+          "name": "CanProposePayment",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "ProposePayment"
+        },
+        {
+          "name": "CanReopenClaim",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "ReopenClaim"
+        },
+        {
+          "name": "CanScreenClaim",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "ScreenClaim"
+        },
+        {
+          "name": "CanSetReserve",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "SetReserve"
+        },
+        {
+          "name": "CanWithdrawClaim",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "WithdrawClaim"
+        },
+        {
+          "name": "ClaimedAmount",
+          "typeDisplay": "decimal?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Documents",
+          "typeDisplay": "global::System.Collections.Generic.IReadOnlyList<ClaimDocumentQueryModel>",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": true
+        },
+        {
+          "name": "DueAt",
+          "typeDisplay": "global::System.DateTimeOffset",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "FraudScore",
+          "typeDisplay": "int?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Jobs",
+          "typeDisplay": "global::System.Collections.Generic.IReadOnlyList<RepairJobQueryModel>",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": true
+        },
+        {
+          "name": "LodgedAt",
+          "typeDisplay": "global::System.DateTimeOffset",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "LossDate",
+          "typeDisplay": "global::System.DateOnly",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "LossType",
+          "typeDisplay": "LossType",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Notes",
+          "typeDisplay": "global::System.Collections.Generic.IReadOnlyList<ClaimNoteQueryModel>",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": true
+        },
+        {
+          "name": "Number",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Parties",
+          "typeDisplay": "global::System.Collections.Generic.IReadOnlyList<PartyQueryModel>",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": true
+        },
+        {
+          "name": "Payments",
+          "typeDisplay": "global::System.Collections.Generic.IReadOnlyList<PaymentQueryModel>",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": true
+        },
+        {
+          "name": "Policy",
+          "typeDisplay": "PolicyQueryModel?",
+          "needsNullDefault": false,
+          "isNavigation": true,
+          "isCollection": false
+        },
+        {
+          "name": "PolicyId",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Region",
+          "typeDisplay": "RegionQueryModel?",
+          "needsNullDefault": false,
+          "isNavigation": true,
+          "isCollection": false
+        },
+        {
+          "name": "RegionId",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Reserve",
+          "typeDisplay": "decimal?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Status",
+          "typeDisplay": "ClaimStatus",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Summary",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "WhyNotAddNote",
+          "typeDisplay": "string?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "AddNote"
+        },
+        {
+          "name": "WhyNotAssignClaim",
+          "typeDisplay": "string?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "AssignClaim"
+        },
+        {
+          "name": "WhyNotProposePayment",
+          "typeDisplay": "string?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "ProposePayment"
+        },
+        {
+          "name": "WhyNotReopenClaim",
+          "typeDisplay": "string?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "ReopenClaim"
+        },
+        {
+          "name": "WhyNotScreenClaim",
+          "typeDisplay": "string?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "ScreenClaim"
+        },
+        {
+          "name": "WhyNotSetReserve",
+          "typeDisplay": "string?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "SetReserve"
+        },
+        {
+          "name": "WhyNotWithdrawClaim",
+          "typeDisplay": "string?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "WithdrawClaim"
+        }
+      ],
+      "declared": [
+        "Id",
+        "Number",
+        "PolicyId",
+        "Policy",
+        "RegionId",
+        "Region",
+        "AdjusterId",
+        "Adjuster",
+        "Status",
+        "LossType",
+        "LossDate",
+        "LodgedAt",
+        "DueAt",
+        "Summary",
+        "ClaimedAmount",
+        "Reserve",
+        "FraudScore",
+        "Archived",
+        "Notes",
+        "Documents",
+        "Payments",
+        "Parties",
+        "Jobs",
+        "CanAddNote",
+        "WhyNotAddNote",
+        "CanAssignClaim",
+        "WhyNotAssignClaim",
+        "CanProposePayment",
+        "WhyNotProposePayment",
+        "CanReopenClaim",
+        "WhyNotReopenClaim",
+        "CanScreenClaim",
+        "WhyNotScreenClaim",
+        "CanSetReserve",
+        "WhyNotSetReserve",
+        "CanWithdrawClaim",
+        "WhyNotWithdrawClaim"
+      ]
+    },
+    {
+      "model": "ClaimDocumentQueryModel",
+      "members": [
+        {
+          "name": "Claim",
+          "typeDisplay": "ClaimQueryModel?",
+          "needsNullDefault": false,
+          "isNavigation": true,
+          "isCollection": false
+        },
+        {
+          "name": "ClaimId",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Content",
+          "typeDisplay": "global::Scry.ScryAttachment",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false,
+          "isAttachment": true
+        },
+        {
+          "name": "ContentType",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "FileName",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Kind",
+          "typeDisplay": "DocumentKind",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Size",
+          "typeDisplay": "long",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Thumbnail",
+          "typeDisplay": "byte[]",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "UploadedAt",
+          "typeDisplay": "global::System.DateTimeOffset",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "keys": [
+        "Id"
+      ],
+      "declared": [
+        "Id",
+        "ClaimId",
+        "Claim",
+        "FileName",
+        "Kind",
+        "ContentType",
+        "Size",
+        "UploadedAt",
+        "Content",
+        "Thumbnail"
+      ]
+    },
+    {
+      "model": "ClaimNoteQueryModel",
+      "members": [
+        {
+          "name": "Author",
+          "typeDisplay": "StaffMemberQueryModel?",
+          "needsNullDefault": false,
+          "isNavigation": true,
+          "isCollection": false
+        },
+        {
+          "name": "AuthorId",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Claim",
+          "typeDisplay": "ClaimQueryModel?",
+          "needsNullDefault": false,
+          "isNavigation": true,
+          "isCollection": false
+        },
+        {
+          "name": "ClaimId",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Privileged",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Text",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "WrittenAt",
+          "typeDisplay": "global::System.DateTimeOffset",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "declared": [
+        "Id",
+        "ClaimId",
+        "Claim",
+        "AuthorId",
+        "Author",
+        "WrittenAt",
+        "Text",
+        "Privileged"
+      ]
+    },
+    {
+      "model": "ClaimantQueryModel",
+      "members": [
+        {
+          "name": "Relationship",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "base": "PartyQueryModel",
+      "declared": [
+        "Relationship"
+      ]
+    },
+    {
+      "model": "CoverTypeQueryModel",
+      "members": [
+        {
+          "name": "Code",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "DefaultExcess",
+          "typeDisplay": "decimal",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Name",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Retired",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "declared": [
+        "Id",
+        "Code",
+        "Name",
+        "DefaultExcess",
+        "Retired"
+      ]
+    },
+    {
+      "model": "DelegationQueryModel",
+      "members": [
+        {
+          "name": "From",
+          "typeDisplay": "global::System.DateOnly",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Region",
+          "typeDisplay": "RegionQueryModel?",
+          "needsNullDefault": false,
+          "isNavigation": true,
+          "isCollection": false
+        },
+        {
+          "name": "RegionId",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "StaffMember",
+          "typeDisplay": "StaffMemberQueryModel?",
+          "needsNullDefault": false,
+          "isNavigation": true,
+          "isCollection": false
+        },
+        {
+          "name": "StaffMemberId",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Until",
+          "typeDisplay": "global::System.DateOnly",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "declared": [
+        "Id",
+        "StaffMemberId",
+        "StaffMember",
+        "RegionId",
+        "Region",
+        "From",
+        "Until"
+      ]
+    },
+    {
+      "model": "DeskFreezeQueryModel",
+      "members": [
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Reason",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "StartedAt",
+          "typeDisplay": "global::System.DateTimeOffset",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "StartedBy",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "declared": [
+        "Id",
+        "Reason",
+        "StartedBy",
+        "StartedAt"
+      ]
+    },
+    {
+      "model": "PartyQueryModel",
+      "members": [
+        {
+          "name": "Claim",
+          "typeDisplay": "ClaimQueryModel?",
+          "needsNullDefault": false,
+          "isNavigation": true,
+          "isCollection": false
+        },
+        {
+          "name": "ClaimId",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Name",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Phone",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "declared": [
+        "Id",
+        "ClaimId",
+        "Claim",
+        "Name",
+        "Phone"
+      ]
+    },
+    {
+      "model": "PaymentQueryModel",
+      "members": [
+        {
+          "name": "Amount",
+          "typeDisplay": "decimal",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "ApprovedBy",
+          "typeDisplay": "StaffMemberQueryModel?",
+          "needsNullDefault": false,
+          "isNavigation": true,
+          "isCollection": false
+        },
+        {
+          "name": "ApprovedById",
+          "typeDisplay": "int?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "CanApprovePayment",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "ApprovePayment"
+        },
+        {
+          "name": "CanIssuePayment",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "IssuePayment"
+        },
+        {
+          "name": "Claim",
+          "typeDisplay": "ClaimQueryModel?",
+          "needsNullDefault": false,
+          "isNavigation": true,
+          "isCollection": false
+        },
+        {
+          "name": "ClaimId",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "IssuedAt",
+          "typeDisplay": "global::System.DateTimeOffset?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Payee",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "ProposedAt",
+          "typeDisplay": "global::System.DateTimeOffset",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Reference",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Status",
+          "typeDisplay": "PaymentStatus",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "WhyNotApprovePayment",
+          "typeDisplay": "string?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "ApprovePayment"
+        },
+        {
+          "name": "WhyNotIssuePayment",
+          "typeDisplay": "string?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "IssuePayment"
+        }
+      ],
+      "declared": [
+        "Id",
+        "ClaimId",
+        "Claim",
+        "Amount",
+        "Payee",
+        "Status",
+        "ApprovedById",
+        "ApprovedBy",
+        "ProposedAt",
+        "IssuedAt",
+        "Reference",
+        "CanApprovePayment",
+        "WhyNotApprovePayment",
+        "CanIssuePayment",
+        "WhyNotIssuePayment"
+      ]
+    },
+    {
+      "model": "PolicyQueryModel",
+      "members": [
+        {
+          "name": "Claims",
+          "typeDisplay": "global::System.Collections.Generic.IReadOnlyList<ClaimQueryModel>",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": true
+        },
+        {
+          "name": "CoverType",
+          "typeDisplay": "CoverTypeQueryModel?",
+          "needsNullDefault": false,
+          "isNavigation": true,
+          "isCollection": false
+        },
+        {
+          "name": "CoverTypeId",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "EndsOn",
+          "typeDisplay": "global::System.DateOnly",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Excess",
+          "typeDisplay": "decimal?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Number",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Policyholder",
+          "typeDisplay": "PolicyholderQueryModel?",
+          "needsNullDefault": false,
+          "isNavigation": true,
+          "isCollection": false
+        },
+        {
+          "name": "PolicyholderId",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "StartsOn",
+          "typeDisplay": "global::System.DateOnly",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Status",
+          "typeDisplay": "PolicyStatus",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "SumInsured",
+          "typeDisplay": "decimal?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "declared": [
+        "Id",
+        "Number",
+        "PolicyholderId",
+        "Policyholder",
+        "CoverTypeId",
+        "CoverType",
+        "SumInsured",
+        "Excess",
+        "StartsOn",
+        "EndsOn",
+        "Status",
+        "Claims"
+      ]
+    },
+    {
+      "model": "PolicyholderQueryModel",
+      "members": [
+        {
+          "name": "Address",
+          "typeDisplay": "AddressQueryModel?",
+          "needsNullDefault": false,
+          "isNavigation": true,
+          "isCollection": false
+        },
+        {
+          "name": "BankAccount",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "DateOfBirth",
+          "typeDisplay": "global::System.DateOnly?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Email",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Name",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "NationalId",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false,
+          "isSensitive": true
+        },
+        {
+          "name": "Phone",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Policies",
+          "typeDisplay": "global::System.Collections.Generic.IReadOnlyList<PolicyQueryModel>",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": true
+        }
+      ],
+      "declared": [
+        "Id",
+        "Name",
+        "DateOfBirth",
+        "Email",
+        "Phone",
+        "Address",
+        "NationalId",
+        "BankAccount",
+        "Policies"
+      ]
+    },
+    {
+      "model": "RegionQueryModel",
+      "members": [
+        {
+          "name": "Code",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Name",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "declared": [
+        "Id",
+        "Code",
+        "Name"
+      ]
+    },
+    {
+      "model": "RegionWorkloadQueryModel",
+      "members": [
+        {
+          "name": "Open",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Region",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Reserve",
+          "typeDisplay": "decimal",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Unassigned",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "declared": [
+        "Region",
+        "Open",
+        "Unassigned",
+        "Reserve"
+      ]
+    },
+    {
+      "model": "RepairJobQueryModel",
+      "members": [
+        {
+          "name": "BookedFor",
+          "typeDisplay": "global::System.DateOnly?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Claim",
+          "typeDisplay": "ClaimQueryModel?",
+          "needsNullDefault": false,
+          "isNavigation": true,
+          "isCollection": false
+        },
+        {
+          "name": "ClaimId",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Quote",
+          "typeDisplay": "decimal",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Scope",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Status",
+          "typeDisplay": "JobStatus",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Supplier",
+          "typeDisplay": "SupplierQueryModel?",
+          "needsNullDefault": false,
+          "isNavigation": true,
+          "isCollection": false
+        },
+        {
+          "name": "SupplierId",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "declared": [
+        "Id",
+        "ClaimId",
+        "Claim",
+        "SupplierId",
+        "Supplier",
+        "Scope",
+        "Status",
+        "Quote",
+        "BookedFor"
+      ]
+    },
+    {
+      "model": "StaffMemberQueryModel",
+      "members": [
+        {
+          "name": "Active",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "AuthorityLimit",
+          "typeDisplay": "decimal?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Email",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Login",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Name",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Region",
+          "typeDisplay": "RegionQueryModel?",
+          "needsNullDefault": false,
+          "isNavigation": true,
+          "isCollection": false
+        },
+        {
+          "name": "RegionId",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Role",
+          "typeDisplay": "StaffRole",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "declared": [
+        "Id",
+        "Login",
+        "Name",
+        "Email",
+        "Role",
+        "RegionId",
+        "Region",
+        "AuthorityLimit",
+        "Active"
+      ]
+    },
+    {
+      "model": "SupplierQueryModel",
+      "members": [
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Jobs",
+          "typeDisplay": "global::System.Collections.Generic.IReadOnlyList<RepairJobQueryModel>",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": true
+        },
+        {
+          "name": "Name",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Preferred",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Region",
+          "typeDisplay": "RegionQueryModel?",
+          "needsNullDefault": false,
+          "isNavigation": true,
+          "isCollection": false
+        },
+        {
+          "name": "RegionId",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Trade",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "declared": [
+        "Id",
+        "Name",
+        "Trade",
+        "RegionId",
+        "Region",
+        "Preferred",
+        "Jobs"
+      ]
+    },
+    {
+      "model": "ThirdPartyQueryModel",
+      "members": [
+        {
+          "name": "Insurer",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "VehicleRegistration",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "base": "PartyQueryModel",
+      "declared": [
+        "Insurer",
+        "VehicleRegistration"
+      ]
+    },
+    {
+      "model": "WitnessQueryModel",
+      "members": [
+        {
+          "name": "Statement",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "base": "PartyQueryModel",
+      "declared": [
+        "Statement"
+      ]
+    }
+  ],
+  "enums": [
+    {
+      "name": "ClaimStatus",
+      "values": [
+        "Lodged",
+        "Assessing",
+        "Approved",
+        "Declined",
+        "Settled",
+        "Withdrawn"
+      ],
+      "constants": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ],
+      "underlying": "int"
+    },
+    {
+      "name": "DocumentKind",
+      "values": [
+        "Photo",
+        "Quote",
+        "Invoice",
+        "Report",
+        "Letter"
+      ],
+      "constants": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "underlying": "int"
+    },
+    {
+      "name": "JobStatus",
+      "values": [
+        "Offered",
+        "Accepted",
+        "Booked",
+        "Completed",
+        "Cancelled"
+      ],
+      "constants": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "underlying": "int"
+    },
+    {
+      "name": "LossType",
+      "values": [
+        "Storm",
+        "Fire",
+        "Theft",
+        "Collision",
+        "Water",
+        "Liability"
+      ],
+      "constants": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ],
+      "underlying": "int"
+    },
+    {
+      "name": "PaymentStatus",
+      "values": [
+        "Proposed",
+        "Approved",
+        "Issued",
+        "Failed"
+      ],
+      "constants": [
+        "0",
+        "1",
+        "2",
+        "3"
+      ],
+      "underlying": "int"
+    },
+    {
+      "name": "PolicyStatus",
+      "values": [
+        "Active",
+        "Lapsed",
+        "Cancelled"
+      ],
+      "constants": [
+        "0",
+        "1",
+        "2"
+      ],
+      "underlying": "int"
+    },
+    {
+      "name": "StaffRole",
+      "values": [
+        "Adjuster",
+        "Supervisor",
+        "FraudAnalyst",
+        "Finance",
+        "PrivacyOfficer",
+        "OpsAdmin"
+      ],
+      "constants": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ],
+      "underlying": "int"
+    }
+  ],
+  "commands": [
+    {
+      "name": "AddNote",
+      "properties": [
+        {
+          "name": "ClaimId",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Privileged",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Text",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "target": "Claim",
+      "keys": [
+        "ClaimId"
+      ]
+    },
+    {
+      "name": "ApprovePayment",
+      "properties": [
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "target": "Payment",
+      "keys": [
+        "Id"
+      ]
+    },
+    {
+      "name": "AssignClaim",
+      "properties": [
+        {
+          "name": "AdjusterId",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "target": "Claim",
+      "keys": [
+        "Id"
+      ]
+    },
+    {
+      "name": "EndFreeze",
+      "properties": []
+    },
+    {
+      "name": "IssuePayment",
+      "properties": [
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "target": "Payment",
+      "keys": [
+        "Id"
+      ]
+    },
+    {
+      "name": "LodgeClaim",
+      "properties": [
+        {
+          "name": "Amounts",
+          "typeDisplay": "global::System.Collections.Generic.IReadOnlyList<decimal>",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Items",
+          "typeDisplay": "global::System.Collections.Generic.IReadOnlyList<string>",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "LossDate",
+          "typeDisplay": "global::System.DateOnly",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "LossType",
+          "typeDisplay": "LossType",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "PolicyNumber",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "RegionId",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Summary",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "result": {
+        "name": "ClaimLodged",
+        "properties": [
+          {
+            "name": "Id",
+            "typeDisplay": "int",
+            "needsNullDefault": false,
+            "isNavigation": false,
+            "isCollection": false
+          },
+          {
+            "name": "Number",
+            "typeDisplay": "string",
+            "needsNullDefault": true,
+            "isNavigation": false,
+            "isCollection": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "ProposePayment",
+      "properties": [
+        {
+          "name": "Amount",
+          "typeDisplay": "decimal",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "ClaimId",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Payee",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "target": "Claim",
+      "keys": [
+        "ClaimId"
+      ],
+      "result": {
+        "name": "PaymentProposed",
+        "properties": [
+          {
+            "name": "Id",
+            "typeDisplay": "int",
+            "needsNullDefault": false,
+            "isNavigation": false,
+            "isCollection": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "ReassignClaims",
+      "properties": [
+        {
+          "name": "FromAdjusterId",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "ToAdjusterId",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "result": {
+        "name": "ClaimsReassigned",
+        "properties": [
+          {
+            "name": "Count",
+            "typeDisplay": "int",
+            "needsNullDefault": false,
+            "isNavigation": false,
+            "isCollection": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "ReopenClaim",
+      "properties": [
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "target": "Claim",
+      "keys": [
+        "Id"
+      ]
+    },
+    {
+      "name": "ScreenClaim",
+      "properties": [
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "target": "Claim",
+      "keys": [
+        "Id"
+      ]
+    },
+    {
+      "name": "SetReserve",
+      "properties": [
+        {
+          "name": "Amount",
+          "typeDisplay": "decimal",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "ClaimId",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "target": "Claim",
+      "keys": [
+        "ClaimId"
+      ]
+    },
+    {
+      "name": "StartFreeze",
+      "properties": [
+        {
+          "name": "Reason",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ]
+    },
+    {
+      "name": "WithdrawClaim",
+      "properties": [
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Reason",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "target": "Claim",
+      "keys": [
+        "Id"
+      ]
+    }
+  ],
+  "capabilities": [
+    {
+      "name": "ReadArchive"
+    }
+  ],
+  "queryEndpoint": "/api/query",
+  "queryUrlLimit": 4096,
+  "sqlPreview": false,
+  "schemaStamp": "QdHjUGNYKqEfmzLb"
+}

@@ -1,5 +1,3 @@
-using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
-
 /// <summary>
 /// Commands over NServiceBus between real endpoints in this process, over the learning transport: a
 /// Scry server that dispatches, and a worker that handles and replies. What is pinned is the round

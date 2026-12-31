@@ -116,7 +116,7 @@
       Name: RegionSummary,
       Kind: View,
       Model: RegionSummaryQueryModel,
-      Obsolete: 
+      Obsolete:
     },
     {
       Name: Report,
@@ -171,6 +171,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -181,6 +182,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -201,6 +203,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -221,6 +224,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -231,6 +235,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -251,6 +256,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -261,6 +267,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: true,
           Command: Pin
         },
@@ -272,6 +279,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -282,6 +290,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -292,6 +301,7 @@
           IsCollection: true,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -302,6 +312,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -312,6 +323,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: true,
           Command: Pin
         }
@@ -338,6 +350,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -358,6 +371,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -368,6 +382,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -378,6 +393,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -388,6 +404,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -410,6 +427,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: true,
           Command: SealContract
         },
@@ -422,6 +440,7 @@
           IsAttachment: true,
           ContentType: application/pdf,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -432,6 +451,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -442,6 +462,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -452,6 +473,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: true,
           Command: SealContract
         }
@@ -479,6 +501,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -489,6 +512,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -509,6 +533,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -520,6 +545,7 @@
           Obsolete: Counts open roles too; use the Region rollup.,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -540,6 +566,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -550,6 +577,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -560,6 +588,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: true,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -570,6 +599,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -580,6 +610,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -590,6 +621,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -600,6 +632,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -610,6 +643,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -620,6 +654,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -630,6 +665,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -640,6 +676,7 @@
           IsCollection: true,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -650,6 +687,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -660,6 +698,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -691,6 +730,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -701,6 +741,7 @@
           IsCollection: true,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: true,
           IsCapability: false
         },
         {
@@ -711,6 +752,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: true,
           IsCapability: false
         },
         {
@@ -721,6 +763,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: true,
           IsCapability: false
         },
         {
@@ -731,6 +774,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -741,6 +785,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: true,
           IsCapability: false
         },
         {
@@ -751,6 +796,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -761,6 +807,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -771,6 +818,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: true,
           IsCapability: false
         },
         {
@@ -781,6 +829,7 @@
           IsCollection: true,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: true,
           IsCapability: false
         }
       ],
@@ -809,6 +858,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -819,6 +869,7 @@
           IsCollection: true,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -829,6 +880,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -850,6 +902,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -870,6 +923,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -880,6 +934,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -900,6 +955,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -910,6 +966,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -920,6 +977,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -930,6 +988,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -940,6 +999,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: true,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -950,6 +1010,7 @@
           IsCollection: true,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -960,6 +1021,7 @@
           IsCollection: true,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -985,6 +1047,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -995,6 +1058,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1005,6 +1069,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -1026,6 +1091,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1036,6 +1102,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1046,6 +1113,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: true,
           Command: RestoreNotice
         },
@@ -1057,6 +1125,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1067,6 +1136,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1077,6 +1147,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1087,6 +1158,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: true,
           Command: RestoreNotice
         }
@@ -1113,6 +1185,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1123,6 +1196,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1133,6 +1207,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1143,6 +1218,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1153,6 +1229,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1163,6 +1240,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1173,6 +1251,7 @@
           IsCollection: true,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1183,6 +1262,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1193,6 +1273,7 @@
           IsCollection: true,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1203,6 +1284,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1213,6 +1295,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1223,6 +1306,7 @@
           IsCollection: true,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1233,6 +1317,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1243,6 +1328,7 @@
           IsCollection: true,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -1275,6 +1361,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1285,6 +1372,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1295,6 +1383,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1305,6 +1394,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1315,6 +1405,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1325,6 +1416,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1335,6 +1427,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -1360,6 +1453,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1370,6 +1464,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1380,6 +1475,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -1401,6 +1497,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -1421,6 +1518,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -1441,6 +1539,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1451,6 +1550,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -1472,6 +1572,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: true,
           Command: SubmitReport
         },
@@ -1483,6 +1584,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1493,6 +1595,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1503,6 +1606,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1513,6 +1617,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: true,
           IsCapability: false
         },
         {
@@ -1523,6 +1628,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1533,6 +1639,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1543,6 +1650,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1553,6 +1661,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: true,
           Command: SubmitReport
         }
@@ -1581,6 +1690,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1591,6 +1701,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -1611,6 +1722,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: true,
           Command: CloseShift
         },
@@ -1622,6 +1734,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: true,
           Command: RenameShift
         },
@@ -1633,6 +1746,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1643,6 +1757,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1653,6 +1768,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1663,6 +1779,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1673,6 +1790,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1683,6 +1801,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1693,6 +1812,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1703,6 +1823,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: true,
           Command: CloseShift
         },
@@ -1714,6 +1835,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: true,
           Command: RenameShift
         }
@@ -1744,6 +1866,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -1767,6 +1890,7 @@
           IsCollection: true,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1777,6 +1901,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1787,6 +1912,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1797,6 +1923,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1807,6 +1934,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1817,6 +1945,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -1841,6 +1970,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1851,6 +1981,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1861,6 +1992,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1871,6 +2003,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -1893,6 +2026,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1903,6 +2037,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1913,6 +2048,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -1934,6 +2070,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -1954,6 +2091,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: true,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1964,6 +2102,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: true,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -1974,6 +2113,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -1995,6 +2135,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -2068,6 +2209,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -2087,6 +2229,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -2097,6 +2240,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -2107,6 +2251,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -2121,6 +2266,7 @@
             IsCollection: false,
             IsAttachment: false,
             IsSensitive: false,
+            IsMasked: false,
             IsCapability: false
           }
         ]
@@ -2137,6 +2283,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         },
         {
@@ -2147,6 +2294,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -2167,6 +2315,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -2186,6 +2335,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],
@@ -2205,6 +2355,7 @@
           IsCollection: false,
           IsAttachment: false,
           IsSensitive: false,
+          IsMasked: false,
           IsCapability: false
         }
       ],

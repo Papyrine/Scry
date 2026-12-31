@@ -82,6 +82,7 @@ public sealed class ScrySidecarSession
     public string? Error { get; private set; }
 
     /// <summary>The most recent answer, pretty-printed, when it was small enough to keep.</summary>
+    [Syntax(Syntax.Json)]
     public string? LatestAnswer { get; private set; }
 
     /// <summary>

@@ -2,22 +2,29 @@
 
 Type-safe, serializable LINQ from a client to a server-side EF Core model.
 
-When a UI changes quickly, server-side querying usually forces a choice. Either hand-code a bespoke endpoint and contract for each use case, or adopt GraphQL/OData and write queries in a separate query language. Scry removes that trade-off, and keeps everything in C# and strongly typed end to end:
+When a UI changes quickly, server-side querying usually forces a choice. Either hand-code a bespoke endpoint and contract for each use case, or adopt GraphQL/OData and write queries in a separate query language. Scry removes that trade-off. Queries are written in the client's own language, C# or TypeScript, and are strongly typed end to end:
 
-1. The EF Core model lives **server-side**. The client never references it — it is *pointed at by path*.
-1. A **source generator** in the client reads the model assembly directly by path (`System.Reflection.Metadata`), applies an **allow-list**, and generates strongly-typed client query DTOs plus a queryable entry point.
-1. The UI writes ordinary **LINQ** against the generated types.
-1. The LINQ is captured and **serialized to a restricted query AST**.
+1. The EF Core model lives **server-side**. The client never references it.
+1. Strongly-typed query types, and an entry point to query from, are **generated** from the part of the model an **allow-list** opens. For a .NET client, a source generator reads the model assembly directly by path (`System.Reflection.Metadata`). For a [TypeScript client](docs/typescript.md), a generator reads a description of the same surface.
+1. The UI writes ordinary **LINQ** against the generated types, or the same operators in TypeScript.
+1. The query is captured and **serialized to a restricted query AST**. Both clients send the same request for the same query.
 1. The server **deserializes, re-validates against the allow-list at runtime, rebinds to the real EF types, executes**, and returns the projected rows.
 
-To add or extend a query, write LINQ in the client. No new endpoint or contract is needed, and the server stays in full control of which types, properties, shapes, and rows can ever be returned.
+To add or extend a query, write it in the client. No new endpoint or contract is needed, and the server stays in full control of which types, properties, shapes, and rows can ever be returned.
+
+**See it running:** [showcase.webscry.net](https://showcase.webscry.net/) is [Brindle Claims](showcase/readme.md), a whole application built on Scry. Signing in is a choice of persona, and the data is made up.
 
 
 ## Intended use
 
-Scry is designed for a **.NET client that runs outside the server's process** — a Blazor WebAssembly front end, a WPF or Windows Forms desktop app, a console tool, or another service — that talks to its own back end. A [TypeScript client](docs/typescript.md) covers a browser or Node front end in the same position. The client has no EF dependency, so it stays small in a trimmed WebAssembly publish and light in an installed desktop app, while still being strongly typed against the server's EF Core model. [Client hosts](docs/clients.md) covers what each host needs.
+Scry is designed for a **client that runs outside the server's process** and talks to its own back end. That client is written in one of two ways:
 
-It also assumes the client and the back end are built by the **same team** and deployed together. A generated client is bound to the model surface it was generated against, and the two are expected to change in lockstep. Scry is deliberately *not* a general-purpose web API: it is not intended as a stable public contract for multiple external consumers, third-party apps, or clients on release cycles the team does not control. See [docs/schema-versioning.md](docs/schema-versioning.md) for how drift between the two is detected and mitigated.
+- **.NET**: a Blazor WebAssembly front end, a WPF or Windows Forms desktop app, a console tool, or another service. [Client hosts](docs/clients.md) covers what each host needs.
+- **TypeScript**: a browser front end or a Node app. See [TypeScript](docs/typescript.md).
+
+Both are strongly typed against the server's EF Core model, and neither depends on EF. A .NET client therefore stays small in a trimmed WebAssembly publish and light in an installed desktop app.
+
+Scry also assumes the client and the back end are built by the **same team** and deployed together. A generated client is bound to the model surface it was generated against, and the two are expected to change in lockstep. Scry is deliberately *not* a general-purpose web API: it is not intended as a stable public contract for multiple external consumers, third-party apps, or clients on release cycles the team does not control. See [docs/schema-versioning.md](docs/schema-versioning.md) for how drift between the two is detected and mitigated.
 
 "Same team" is about coupling, not trust. The client is still treated as hostile — the generated code, the LINQ, and the wire request are all attacker-controlled — and every guarantee is re-enforced server-side at runtime. See [docs/security.md](docs/security.md).
 
@@ -117,6 +124,7 @@ Every package below is on nuget.org except `scry-client`, which is on npm. Keep 
 | [scry-client](https://www.npmjs.com/package/scry-client) | The [TypeScript client](/docs/typescript.md). Generated from the server's description rather than the model DLL, and sends the same requests as `Scry.Client`. |
 | [Scry.Describe](https://nuget.org/packages/Scry.Describe/) | A .NET tool, `scry-describe`, that writes the server's description from the model DLL at build time, for the [TypeScript client](/docs/typescript.md#at-build-time). |
 | [Scry.Server.Delta](https://nuget.org/packages/Scry.Server.Delta/) | Opt-in: `304 Not Modified` for a repeated query, and a change probe for live queries, both read from the database's change marker through [Delta](https://github.com/SimonCropp/Delta). See [Caching and 304](/docs/caching.md). |
+| [Scry.Server.FluentValidation](https://nuget.org/packages/Scry.Server.FluentValidation/) | Opt-in: validates a command's payload with a [FluentValidation](https://docs.fluentvalidation.net) validator, each failure told against the payload member it is about. See [Saying what was wrong](/docs/command-policies.md#saying-what-was-wrong). |
 | [Scry.Server.SignalR](https://nuget.org/packages/Scry.Server.SignalR/) | Opt-in: the query surface over a SignalR hub, so many [live queries](/docs/live-queries.md) share one connection. |
 | [Scry.Client.SignalR](https://nuget.org/packages/Scry.Client.SignalR/) | Opt-in: a `ScryClient` over a SignalR hub connection. |
 | [Scry.Server.Mcp](https://nuget.org/packages/Scry.Server.Mcp/) | Opt-in: the schema, queries and optionally commands, served to AI agents over [MCP](/docs/mcp.md). |
@@ -126,7 +134,8 @@ Every package below is on nuget.org except `scry-client`, which is on npm. Keep 
 | [Scry.Server.MassTransit](https://nuget.org/packages/Scry.Server.MassTransit/) | Opt-in: carries [commands](/docs/commands-masstransit.md) over [MassTransit](https://masstransit.io/). |
 | [Scry.Server.Rebus](https://nuget.org/packages/Scry.Server.Rebus/) | Opt-in: carries [commands](/docs/commands-rebus.md) over [Rebus](https://github.com/rebus-org/Rebus). |
 | [Scry.Server.Wolverine](https://nuget.org/packages/Scry.Server.Wolverine/) | Opt-in: carries [commands](/docs/commands-wolverine.md) over [Wolverine](https://wolverinefx.net/). |
-| [Scry.Server.Commands.SqlServer](https://nuget.org/packages/Scry.Server.Commands.SqlServer/) | Opt-in: keeps the [command mailbox](/docs/commands.md#the-command-mailbox), how each command ended until its caller has been told, in SQL Server, for every node to read. |
+| [Scry.Server.Commands.SqlServer](https://nuget.org/packages/Scry.Server.Commands.SqlServer/) | Opt-in: keeps the [command mailbox](/docs/command-mailbox.md), how each command ended until its caller has been told, in SQL Server, for every node to read. |
+| [Scry.Server.Commands.PostgreSql](https://nuget.org/packages/Scry.Server.Commands.PostgreSql/) | Opt-in: keeps the same [command mailbox](/docs/command-mailbox.md#the-postgresql-store) in PostgreSQL. |
 | [Scry.Server.Disclosure.SqlServer](https://nuget.org/packages/Scry.Server.Disclosure.SqlServer/) | Opt-in: stores the [disclosure audit](/docs/disclosure-audit.md), a record of everything the server sent to each caller, in SQL Server. |
 | [Scry.Server.Disclosure.Explorer](https://nuget.org/packages/Scry.Server.Disclosure.Explorer/) | Opt-in: a browser explorer over that record, for anyone who has to find out who saw what. |
 
@@ -284,7 +293,7 @@ static async Task<int> Reprice(ScryQuery query, int id)
     }
 }
 ```
-<sup><a href='/samples/Sample.ConsoleClient/Program.cs#L124-L152' title='Snippet source file'>snippet source</a> | <a href='#snippet-consoleCommand' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.ConsoleClient/Program.cs#L131-L159' title='Snippet source file'>snippet source</a> | <a href='#snippet-consoleCommand' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -401,7 +410,7 @@ public class EmployeeCreated
 <sup><a href='/samples/Sample.Model/Commands/EmployeeCommands.cs#L3-L44' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandMessages' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A targeted command adds a `Can{Command}` member to its target's query model. The member is computed in the database from the command's policy, so a screen can enable a row's button from the row itself. Inside a live query, the member is computed again for every result. A command still running after the client's wait (`CommandWait`, three seconds by default) is reported `Pending`. The client follows it to the end on the same response, and lists it in `PendingWork`, which a Blazor app can show with the `ScryPendingWork` component. Commands are off until a server sets `MaxPendingCommands`, and they can be carried to a worker over NServiceBus, MassTransit, Rebus or Wolverine. A server that keeps a [command mailbox](docs/commands.md#the-command-mailbox) tells a caller how each such command ended wherever they next connect: on another node, after a restart, or in another browser. See [Commands](docs/commands.md).
+A targeted command adds a `Can{Command}` member to its target's query model. The member is computed in the database from the command's policy, so a screen can enable a row's button from the row itself. Inside a live query, the member is computed again for every result. A command still running after the client's wait (`CommandWait`, three seconds by default) is reported `Pending`. The client follows it to the end on the same response, and lists it in `PendingWork`, which a Blazor app can show with the `ScryPendingWork` component. Commands are off until a server sets `MaxPendingCommands`, and they can be carried to a worker over NServiceBus, MassTransit, Rebus or Wolverine. A server that keeps a [command mailbox](docs/command-mailbox.md) tells a caller how each such command ended wherever they next connect: on another node, after a restart, or in another browser. See [Commands](docs/commands.md).
 
 <img src="samples/Sample.Tests/CommandUiTests.SampleCommands.verified.png" border="1" alt="The sample's commands page: a live table of employees, each row with Deactivate, Rename and Delete buttons, only the inactive row's Delete enabled, and a form to hire">
 
@@ -448,8 +457,9 @@ The [documentation index](docs/readme.md) lists every page, grouped by what it i
 - [Server](docs/server.md): registration, options and limits.
 - [Security model](docs/security.md): what is enforced, and where.
 - [Sample](docs/sample.md): running the sample solution.
+- [Brindle Claims](showcase/readme.md): a whole application built on Scry, with a tour of every feature it uses. It runs at [showcase.webscry.net](https://showcase.webscry.net/), where signing in is a choice of persona and the data is made up.
 
-[CONTRIBUTING.md](CONTRIBUTING.md) covers editing these docs.
+[contributing.md](contributing.md) covers editing these docs.
 
 
 ## Icon

@@ -182,6 +182,7 @@ sealed class SseTee(
         }
         catch (Exception)
         {
+            // A failure this client cannot read is still one, and is told in the words above.
         }
 
         Close(ScryLive.Error, said, reconnect: false);
@@ -189,6 +190,7 @@ sealed class SseTee(
 
     // Kept only for what carries something worth reading, and only when all of it arrived: half a
     // payload shown as if it were whole would be worse than a size on its own.
+    [return: Json]
     static string? Kept(SseFrame frame)
     {
         if (frame.Truncated ||

@@ -115,7 +115,7 @@ public sealed partial class ScrySqlServerDisclosureStore
         return new(at, by, source, text, units);
     }
 
-    static void Row(SqlCommand command, byte[] row, string source, string key)
+    static void Row(SqlCommand command, byte[] row, string source, [Json] string key)
     {
         var parameters = command.Parameters;
         parameters.Add(

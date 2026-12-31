@@ -1,0 +1,35 @@
+﻿<section class="lens-region" data-lens-region="Anything">
+  <header class="lens-region-head">
+    <span class="lens-region-name">
+      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24">
+        <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+          <path d="M3 7V5a2 2 0 0 1 2-2h2m10 0h2a2 2 0 0 1 2 2v2m0 10v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"></path>
+          <circle cx="12" cy="12" r="1"></circle>
+          <path d="M18.944 12.33a1 1 0 0 0 0-.66a7.5 7.5 0 0 0-13.888 0a1 1 0 0 0 0 .66a7.5 7.5 0 0 0 13.888 0"></path>
+        </g>
+      </svg>
+      Anything</span>
+    <span class="lens-chips">
+      <span class="lens-feature">
+        <span class="lens-chip" data-lens-feature="typed-queries" tabindex="0">Typed LINQ</span>
+        <span class="lens-about" data-testid="lens-about">
+          <span class="lens-about-text">Written as ordinary LINQ against generated types, captured in the browser and sent as a restricted syntax tree. It runs on the server, as SQL.
+            <a class="lens-docs" href="https://github.com/WebScry/Scry/blob/main/docs/querying.md" target="_blank" rel="noopener" aria-label="Typed LINQ docs, in a new tab">docs</a>
+          </span>
+        </span>
+      </span>
+      <span class="lens-feature">
+        <span class="lens-chip" data-lens-feature="row-policies" tabindex="0">Row policies</span>
+        <span class="lens-about" data-testid="lens-about">
+          <span class="lens-about-text">The server narrows this to the rows you may read before anything the query asked is applied. Sign in as someone else and the same query answers differently.
+            <a class="lens-docs" href="https://github.com/WebScry/Scry/blob/main/docs/policies.md" target="_blank" rel="noopener" aria-label="Row policies docs, in a new tab">docs</a>
+          </span>
+        </span>
+      </span>
+    </span>
+    <button type="button" class="lens-inspect" data-testid="lens-inspect" aria-pressed="false" title="What this part of the page asked the server, and what the server did" blazor:onclick="1">
+      Inspect
+    </button>
+  </header>
+  <p>inside</p>
+</section>

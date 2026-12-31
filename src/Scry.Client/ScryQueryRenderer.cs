@@ -1,26 +1,4 @@
-/// <summary>Why <see cref="ScryQueryRenderer.TryRender(QueryRequest, out string?, out RenderRefusal)"/> declined to render a request.</summary>
-enum RenderRefusal
-{
-    None,
-
-    /// <summary>
-    /// The request compares a <c>[Sensitive]</c> member against a constant. The constant is the
-    /// secret, and a rendered snippet is made to be shared — so it is never produced.
-    /// </summary>
-    SensitiveConstants,
-
-    /// <summary>The terminal has no explorer spelling that produces the same wire bytes.</summary>
-    UnsupportedTerminal,
-
-    /// <summary>An operator or expression shape the snippet dialect cannot faithfully re-spell.</summary>
-    UnsupportedShape,
-
-    /// <summary>
-    /// The request needs a registered query model — an enum constant's type, a nullable member's
-    /// <c>.Value</c>, an <c>OfType</c> target — and no model for the source is known here.
-    /// </summary>
-    UnresolvedModel
-}
+﻿namespace Scry;
 
 /// <summary>
 /// Renders a wire <see cref="QueryRequest"/> back into the C# LINQ snippet dialect the query
@@ -28,21 +6,31 @@ enum RenderRefusal
 /// round-trips: translating it through <c>ToScryRequest</c> produces the original request,
 /// byte for byte.
 /// </summary>
-static class ScryQueryRenderer
+/// <remarks>
+/// For tooling that shows a person what a request asks: a debug panel, a log viewer, an
+/// explanation of a screen. Nothing is contacted and nothing runs.
+/// </remarks>
+public static class ScryQueryRenderer
 {
-    /// <summary>Renders the request, or returns false where no faithful snippet exists.</summary>
+    /// <summary>
+    /// Renders the request, or returns false where no faithful snippet exists: a request that
+    /// compares a <c>[Sensitive]</c> member with a constant, since the constant is the secret and a
+    /// snippet is made to be shown; a terminal or a shape the dialect cannot spell so that it
+    /// translates back to the same bytes; or a source this process has built no query over, whose
+    /// generated model is then unknown here.
+    /// </summary>
     public static bool TryRender(QueryRequest request, [NotNullWhen(true)] out string? code) =>
         TryRender(request, out code, out _);
 
     /// <summary>Renders the request, also reporting why rendering was refused.</summary>
-    public static bool TryRender(QueryRequest request, [NotNullWhen(true)] out string? code, out RenderRefusal refusal) =>
+    internal static bool TryRender(QueryRequest request, [NotNullWhen(true)] out string? code, out RenderRefusal refusal) =>
         Render(request, SensitiveModel.ModelFor(request.Root), out code, out refusal);
 
     /// <summary>
     /// Renders against an explicitly supplied root model, for callers outside the ambient source
     /// registry — a sidecar reading requests this process never captured.
     /// </summary>
-    public static bool TryRender(QueryRequest request, Type rootModel, [NotNullWhen(true)] out string? code, out RenderRefusal refusal) =>
+    internal static bool TryRender(QueryRequest request, Type rootModel, [NotNullWhen(true)] out string? code, out RenderRefusal refusal) =>
         Render(request, rootModel, out code, out refusal);
 
     static bool Render(QueryRequest request, Type? rootModel, out string? code, out RenderRefusal refusal)

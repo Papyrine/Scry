@@ -2,8 +2,112 @@ sealed partial class Schema
 {
     Dictionary<string, CapabilityMeta> capabilities = new(StringComparer.Ordinal);
 
+    Dictionary<string, CapabilityMeta> capabilityPreviousNames = new(StringComparer.Ordinal);
+
     public bool TryGetCapability(string name, [MaybeNullWhen(false)] out CapabilityMeta capability) =>
-        capabilities.TryGetValue(name, out capability);
+        capabilities.TryGetValue(name, out capability) ||
+        capabilityPreviousNames.TryGetValue(name, out capability);
+
+    /// <summary>
+    /// Registers the names each command and capability used to have, from <c>[PreviousNames]</c> on its
+    /// class: the name a deployed client still sends a renamed command under, and asks about it by. A
+    /// targeted one's row members answer to their old names too. Nothing here is described, stamped or
+    /// generated: a previous name is the server's alone.
+    /// </summary>
+    static void RegisterActionPreviousNames(Schema schema)
+    {
+        foreach (var command in schema.Commands)
+        {
+            foreach (var previous in schema.PreviousActionNames(command.ClrType, command.Name, command.Target, "command"))
+            {
+                schema.commandPreviousNames[previous] = command;
+                command.PreviousNames.Add(previous);
+            }
+        }
+
+        foreach (var capability in schema.Capabilities)
+        {
+            foreach (var previous in schema.PreviousActionNames(capability.ClrType, capability.Name, capability.Target, "capability"))
+            {
+                schema.capabilityPreviousNames[previous] = capability;
+                capability.PreviousNames.Add(previous);
+            }
+        }
+    }
+
+    // Checks one class's previous names against every name a command or capability answers to, and
+    // gives a targeted one's members their old names. Yields each name for its caller to claim, so a
+    // later name of the same class is checked against the earlier ones.
+    IEnumerable<string> PreviousActionNames(Type type, string current, ScrySource? target, string kind)
+    {
+        foreach (var previous in PreviousNamesOf(type))
+        {
+            EnsureNotBlank(previous, $"'{type.Name}'");
+
+            if (previous == current)
+            {
+                throw new($"[PreviousNames] on '{type.Name}' lists '{previous}', which is already its current {kind} name. Remove it.");
+            }
+
+            if (commands.TryGetValue(previous, out var liveCommand))
+            {
+                throw new($"[PreviousNames] on '{type.Name}' lists '{previous}', which is the current name of the command '{liveCommand.ClrType.Name}'.");
+            }
+
+            if (capabilities.TryGetValue(previous, out var liveCapability))
+            {
+                throw new($"[PreviousNames] on '{type.Name}' lists '{previous}', which is the current name of the capability '{liveCapability.ClrType.Name}'.");
+            }
+
+            if (commandPreviousNames.TryGetValue(previous, out var claimedCommand))
+            {
+                throw new($"[PreviousNames] on '{type.Name}' lists '{previous}', which is already a previous name of the command '{claimedCommand.Name}'.");
+            }
+
+            if (capabilityPreviousNames.TryGetValue(previous, out var claimedCapability))
+            {
+                throw new($"[PreviousNames] on '{type.Name}' lists '{previous}', which is already a previous name of the capability '{claimedCapability.Name}'.");
+            }
+
+            if (target is not null)
+            {
+                AliasCapability(target.ClrType, current, previous, type);
+            }
+
+            yield return previous;
+        }
+    }
+
+    // The two members a targeted command or capability adds, under the names they had: on the target and
+    // every type deriving from it, as the members themselves are. An alias is the same member, so it is
+    // decided, masked and recorded as the current one is.
+    void AliasCapability(Type target, string current, string previous, Type declaring)
+    {
+        string[] prefixes = ["Can", "WhyNot"];
+        var metas = types.Values
+            .Where(_ => target.IsAssignableFrom(_.ClrType))
+            .ToList();
+        foreach (var meta in metas)
+        {
+            foreach (var prefix in prefixes)
+            {
+                var alias = prefix + previous;
+                if (meta.Members.ContainsKey(alias) ||
+                    meta.PreviousNames.ContainsKey(alias))
+                {
+                    throw new($"[PreviousNames] on '{declaring.Name}' lists '{previous}', which would have '{meta.ClrType.Name}' answer to '{alias}' twice: it already answers to that name.");
+                }
+            }
+        }
+
+        foreach (var meta in metas)
+        {
+            foreach (var prefix in prefixes)
+            {
+                meta.PreviousNames[prefix + previous] = meta.Members[prefix + current];
+            }
+        }
+    }
 
     /// <summary>Every capability, ordered by name.</summary>
     internal IEnumerable<CapabilityMeta> Capabilities =>

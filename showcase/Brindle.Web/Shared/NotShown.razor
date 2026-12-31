@@ -1,0 +1,14 @@
+@* A value the server kept back. The page asked for it, as it does for every caller, and was answered
+   with a null: by a mask on the member, or because it is read through a row this caller may not read. *@
+<span class="not-shown" title="@Why">
+    @Lucide.EyeOff.ToMarkup(13, 13)
+    Not shown
+</span>
+
+@code {
+
+    /// <summary>Why, in the words of whoever is reading: the tooltip.</summary>
+    [Parameter]
+    public string Why { get; set; } = "The server did not send this to you";
+
+}

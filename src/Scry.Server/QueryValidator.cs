@@ -961,16 +961,7 @@ sealed class QueryValidator(Schema schema, ScryOptions options)
 
         if (set.OperandOps is { } operandOps)
         {
-            if (set.Predicate is not null)
-            {
-                throw Reject("A set operand carries its filter as a predicate or as operand ops, never both.");
-            }
-
             ValidateSideOps(operandOps, other.ClrType, "a set operand");
-        }
-        else if (set.Predicate is { } predicate)
-        {
-            ValidatePredicate(predicate, other.ClrType);
         }
     }
 
@@ -1150,16 +1141,7 @@ sealed class QueryValidator(Schema schema, ScryOptions options)
 
         if (join.InnerOps is { } innerOps)
         {
-            if (join.InnerPredicate is not null)
-            {
-                throw Reject("A join carries its inner filter as a predicate or as inner ops, never both.");
-            }
-
             ValidateSideOps(innerOps, innerType, "a join's inner side");
-        }
-        else if (join.InnerPredicate is { } predicate)
-        {
-            ValidatePredicate(predicate, innerType);
         }
 
         if (join.Result.Count == 0)

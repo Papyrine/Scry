@@ -1,5 +1,3 @@
-using System.IO.Pipelines;
-
 /// <summary>
 /// A scripted command server, for tests of what a client makes of the answers: each command request —
 /// a command sent, or one asked for again by its id — is answered by the next step of the script, and
@@ -238,8 +236,8 @@ sealed class CommandStub
             Error = error
         };
 
-    static string Event(string name, string data) =>
-        $"event: {name}\ndata: {data}\n\n";
+    static string Event(string name, string json) =>
+        $"event: {name}\ndata: {json}\n\n";
 
     sealed class StubHandler(CommandStub stub) :
         HttpMessageHandler

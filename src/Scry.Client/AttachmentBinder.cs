@@ -154,11 +154,13 @@ static class AttachmentBinder
         return constructor.Invoke(arguments);
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2080", Justification = Trimmed.Model)]
     static PropertyInfo? Property(Type type, string name) =>
         properties.GetOrAdd(
             (type, name),
             key => key.Item1.GetProperty(key.Item2, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase));
 
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = Trimmed.Model)]
     static ConstructorInfo? Constructor(Type type) =>
         constructors.GetOrAdd(
             type,

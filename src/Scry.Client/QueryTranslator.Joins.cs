@@ -44,15 +44,10 @@ sealed partial class QueryTranslator
                 $"The other side of '{call.Method.Name}' must Select the shape both sides share, last.");
         }
 
-        if (ops.All(_ => _ is WhereOp))
-        {
-            return new(kind, provider.Root, FoldPredicates(ops), projection);
-        }
-
         ValidateSideOps(ops, $"the other side of '{call.Method.Name}'");
-        return new(kind, provider.Root, null, projection)
+        return new(kind, provider.Root, projection)
         {
-            OperandOps = ops
+            OperandOps = ops.Count > 0 ? ops : null
         };
     }
 
@@ -69,7 +64,7 @@ sealed partial class QueryTranslator
             throw new NotSupportedException("A join must supply an inner source, both key selectors, and a result selector.");
         }
 
-        var (root, innerPredicate, innerOps) = InnerSource(arguments[1]);
+        var (root, innerOps) = InnerSource(arguments[1]);
         var outerKey = Lambda(arguments[2]);
         var innerKey = Lambda(arguments[3]);
         var result = Lambda(arguments[4]);
@@ -84,7 +79,6 @@ sealed partial class QueryTranslator
             kind,
             TranslateJoinKey(outerKey),
             TranslateJoinKey(innerKey),
-            innerPredicate,
             JoinMembers(result, kind))
         {
             InnerOps = innerOps
@@ -112,11 +106,10 @@ sealed partial class QueryTranslator
         };
     }
 
-    // The joined source is a captured queryable of its own. A plain filter crosses as the predicate
-    // every server reads; an ordering bounded by paging crosses as the inner side's own pipeline,
-    // under the wire version that introduced it. Every other operator would describe rows the join
-    // has already consumed.
-    (string Root, Node? Predicate, IReadOnlyList<QueryOp>? Ops) InnerSource(Expression expression)
+    // The joined source is a captured queryable of its own, and crosses as the inner side's own
+    // pipeline: filters, then an ordering bounded by paging. Every other operator would describe rows
+    // the join has already consumed.
+    (string Root, IReadOnlyList<QueryOp>? Ops) InnerSource(Expression expression)
     {
         var value = Evaluate(expression);
         if (value is not IQueryable {Provider: QueryProvider provider} queryable)
@@ -127,27 +120,13 @@ sealed partial class QueryTranslator
         Beside(provider, "The inner side of a join");
 
         var ops = Translate(queryable.Expression);
-        if (ops.All(_ => _ is WhereOp))
-        {
-            return (provider.Root, FoldPredicates(ops), null);
-        }
-
         ValidateSideOps(ops, "the inner side of a join");
-        return (provider.Root, null, ops);
-    }
-
-    static Node? FoldPredicates(IReadOnlyList<QueryOp> ops)
-    {
-        Node? predicate = null;
-        foreach (var op in ops)
+        if (ops.Count == 0)
         {
-            var where = (WhereOp)op;
-            predicate = predicate is null
-                ? where.Predicate
-                : new BinaryNode(BinaryOp.AndAlso, predicate, where.Predicate);
+            return (provider.Root, null);
         }
 
-        return predicate;
+        return (provider.Root, ops);
     }
 
     /// <summary>

@@ -56,6 +56,13 @@
         services.AddSampleCommandHandlers(builder.Configuration);
         // end-snippet
 
+        // The /mailbox page's payroll: a queue and a worker in this process, standing in for a bus and
+        // another process. A singleton, since it is both the dispatcher the server hands commands to
+        // and the hosted service that works through them.
+        var payrollDelay = builder.Configuration.GetValue("Sample:Payroll:Delay", TimeSpan.FromSeconds(5));
+        services.AddSingleton(_ => new Payroll(payrollDelay, _.GetRequiredService<IServiceScopeFactory>(), _.GetRequiredService<ILogger<Payroll>>()));
+        services.AddHostedService(_ => _.GetRequiredService<Payroll>());
+
         // begin-snippet: serverRegistration
         services
             .AddScry<SampleContext>(_ =>
@@ -83,9 +90,10 @@
 
                 // What a cached response belongs to. This server has sources whose answers depend on
                 // who asked — the row policy above, and Department.Handbook's attachment check — and
-                // MapScry refuses to start without this. The sample has no sign-in, so the caller
-                // half is a constant; a real app returns its tenant or its principal, and a client
-                // signing in as someone else is then never handed the previous one's rows.
+                // MapScry refuses to start without this. Every caller here is granted the same rows,
+                // whoever the /mailbox page's demo sign-in says they are, so the caller half is a
+                // constant; a real app returns its tenant or its principal, and a client signing in as
+                // someone else is then never handed the previous one's rows.
                 //
                 // The grants version is the other half, and is the part worth copying. A response
                 // varies by what the caller is allowed to see, and QueryFreshness only watches the
@@ -109,6 +117,19 @@
                 // how many it will have in flight, which is also what maps the routes — see
                 // /docs/commands.md.
                 _.UseSampleCommands();
+
+                // begin-snippet: sampleWebCommandMailbox
+                // SetEmployeeStatus goes to payroll rather than being handled in the request. The server
+                // reports it as pending, and payroll reports how it ended a few seconds later.
+                _.AddDispatcher<Payroll>();
+
+                // What became of each command payroll carries, kept for the caller who sent it: every tab
+                // and browser they sign in from is told, and reloading the page loses nothing. Kept in
+                // this process's memory, which is enough for one node. A restart loses it, as it loses
+                // payroll's queue. The caller is the signed-in user, which is ScryOptions.Caller's
+                // default, so nothing here names one: see DemoSignIn.
+                _.UseCommandMailbox();
+                // end-snippet
 
                 // begin-snippet: mcpAccessSample
                 // An AI agent's way in: the schema, queries and commands over MCP. Off until a server
@@ -141,6 +162,11 @@
         app.UseBlazorFrameworkFiles();
         app.UseStaticFiles();
 
+        // Who the visitor is, for the command mailbox: a name the /mailbox page sets, taken on trust.
+        // A demonstration of having a name, not of signing in.
+        app.UseDemoSignIn();
+        app.MapDemoSignIn();
+
         // begin-snippet: mapScry
         app.MapScry("/api/query");
         // end-snippet
@@ -162,7 +188,7 @@
         // end-snippet
 
         // Point an MCP client at http://localhost:<port>/mcp. A real host puts RequireAuthorization on
-        // what this returns; the sample has no sign-in.
+        // what this returns; the sample's demo sign-in is not one.
         // begin-snippet: mapScryMcpSample
         app.MapScryMcp("/mcp");
         // end-snippet

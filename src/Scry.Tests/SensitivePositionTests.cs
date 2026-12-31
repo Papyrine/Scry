@@ -37,14 +37,20 @@ public class SensitivePositionTests
             QueryRequest.Create(
                 "Employee",
                 [
-                    new JoinOp("Invoice", JoinKind.Inner, new MemberNode(["Id"]), new MemberNode(["Id"]), Compared("Reviewer"), [new("Name", JoinSide.Outer, ["Name"])])
+                    new JoinOp("Invoice", JoinKind.Inner, new MemberNode(["Id"]), new MemberNode(["Id"]), [new("Name", JoinSide.Outer, ["Name"])])
+                    {
+                        InnerOps = [new WhereOp(Compared("Reviewer"))]
+                    }
                 ]), DisplayName: "a join's inner predicate");
         yield return new(
             QueryRequest.Create(
                 "Employee",
                 [
                     new SelectOp(new([Named("Name", "Name")])),
-                    new SetOp(SetKind.Union, "Employee", Compared("Workstation", "Extension"), new([Named("Name", "Name")])),
+                    new SetOp(SetKind.Union, "Employee", new([Named("Name", "Name")]))
+                    {
+                        OperandOps = [new WhereOp(Compared("Workstation", "Extension"))]
+                    },
                     new CountOp()
                 ]), DisplayName: "a set operand's predicate");
         yield return new(
@@ -106,14 +112,14 @@ public class SensitivePositionTests
             QueryRequest.Create(
                 "Employee",
                 [
-                    new JoinOp("Invoice", JoinKind.Inner, new MemberNode(["Id"]), new MemberNode(["Id"]), null, [new("Name", JoinSide.Outer, ["Name"]), new("Reviewer", JoinSide.Inner, ["Reviewer"])])
+                    new JoinOp("Invoice", JoinKind.Inner, new MemberNode(["Id"]), new MemberNode(["Id"]), [new("Name", JoinSide.Outer, ["Name"]), new("Reviewer", JoinSide.Inner, ["Reviewer"])])
                 ]), DisplayName: "a join result");
         yield return new(
             QueryRequest.Create(
                 "Employee",
                 [
                     new SelectOp(new([Named("Name", "Name")])),
-                    new SetOp(SetKind.Union, "Invoice", null, new([Named("Name", "Reviewer")]))
+                    new SetOp(SetKind.Union, "Invoice", new([Named("Name", "Reviewer")]))
                 ]), DisplayName: "a set operand's projection");
     }
 

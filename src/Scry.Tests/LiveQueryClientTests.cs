@@ -1,5 +1,3 @@
-using System.IO.Pipelines;
-
 /// <summary>
 /// What the client makes of a live query's connection: which events are answers, what ends it for
 /// good and what is asked for again, and what each of the three ways of consuming one promises.
@@ -804,7 +802,7 @@ public class LiveQueryClientTests
                     Code = code
                 }));
 
-    static string Event(string name, string? id, string data)
+    static string Event(string name, string? id, [Json] string data)
     {
         if (id is null)
         {

@@ -1,0 +1,5 @@
+# Migrations are scaffolded by `dotnet ef` and never restyled by hand: a migration that has shipped is
+# history. Marked as generated so the repository's analyzers, which the build treats as errors, leave
+# what the tool writes alone.
+[*.cs]
+generated_code = true

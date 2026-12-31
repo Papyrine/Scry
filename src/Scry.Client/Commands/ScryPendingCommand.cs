@@ -17,6 +17,7 @@ public sealed class ScryPendingCommand
         Guid id,
         string? target,
         IReadOnlyList<string?> keys,
+        string label,
         DateTimeOffset sent,
         Task<ScryCommandOutcome> completion)
     {
@@ -24,6 +25,7 @@ public sealed class ScryPendingCommand
         Id = id;
         Target = target;
         Keys = keys;
+        Label = label;
         Sent = sent;
         Completion = completion;
     }
@@ -42,6 +44,12 @@ public sealed class ScryPendingCommand
     /// for naming the row the command acts on. Empty for an untargeted command.
     /// </summary>
     public IReadOnlyList<string?> Keys { get; }
+
+    /// <summary>
+    /// What to call the command where a person sees it: the label <see cref="ScryClient.CommandLabels"/>
+    /// makes of it, or else its name and the row it acts on, such as "SetEmployeeStatus · Employee 3".
+    /// </summary>
+    public string Label { get; }
 
     /// <summary>
     /// True where this client did not send the command: the server's mailbox listed it as one the same

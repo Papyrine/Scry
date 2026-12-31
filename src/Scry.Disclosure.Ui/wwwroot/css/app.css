@@ -56,56 +56,20 @@ a {
     color: var(--accent);
 }
 
-/* The pre-Blazor boot screen (index.html). */
-.loading {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    min-height: 60vh;
-    color: var(--muted);
+/*
+  The pre-Blazor boot screen (index.html) is BlazorBoot's, in the palette above: the spinner and the
+  message in the accent, the build in muted text, and why the app could not start in the body text.
+*/
+.blazor-boot {
+    --blazor-boot-accent: var(--accent);
+    --blazor-boot-track: var(--border-strong);
+    --blazor-boot-muted: var(--muted);
+    --blazor-boot-text: var(--text);
 }
 
-.loading::before {
-    content: "";
-    width: 26px;
-    height: 26px;
-    margin-bottom: 1rem;
-    border: 3px solid var(--border-strong);
-    border-top-color: var(--accent);
-    border-radius: 50%;
-    animation: spin 0.8s linear infinite;
-}
-
+/* The spinner beside a view's "Reading…" hint turns with this. */
 @keyframes spin {
     to { transform: rotate(1turn); }
-}
-
-.loading p {
-    margin: 0;
-}
-
-/* The build, written in by the server, tucked under the message. */
-.loading-version {
-    margin-top: 0.25rem;
-    font-size: 0.8rem;
-}
-
-/* Why the app could not start, in place of the spinner; selectable, so it can be pasted into a report. */
-.loading-error {
-    max-width: min(40rem, calc(100vw - 2rem));
-    margin-top: 1rem;
-    color: var(--text);
-    font-family: var(--mono);
-    font-size: 0.85rem;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    text-align: center;
-    user-select: text;
-}
-
-.loading.failed::before {
-    display: none;
 }
 
 .loading-hint::before {

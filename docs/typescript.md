@@ -153,7 +153,7 @@ A host calls `WriteScryDescription` once the app is built:
 ```cs
 app.WriteScryDescription("client/scry.description.json");
 ```
-<sup><a href='/src/Scry.Tests/DescriptionFileTests.cs#L16-L18' title='Snippet source file'>snippet source</a> | <a href='#snippet-describeAtStartup' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/DescriptionFileTests.cs#L14-L16' title='Snippet source file'>snippet source</a> | <a href='#snippet-describeAtStartup' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `WriteScryDescription` writes the document that `{explorer route}/introspect` serves, minus the settings only the explorer uses (where it sends queries, and whether it offers SQL), to a path relative to the content root. It includes the limits the host configured, whereas a description written at build time has to be given them as options. The description exposes the whole allow-listed surface, so it is written only in Development unless `always: true` is passed. Like the build step, it writes only when the contents have changed.
@@ -231,8 +231,9 @@ The file also contains every enum the model uses (a `[Flags]` enum as `Flags`), 
 | `[Attachment] byte[]` | `AttachmentMember` in a query, `Attachment` in a row |
 | An enum | A union of its names |
 | `T?` | `T \| null` |
+| A [masked](masking.md) `string` or `byte[]` | `string \| null` or `Uint8Array \| null`, since it reads as null where it is hidden |
 
-Introspection does not say whether a `string` or `byte[]` member can be null, so neither is typed as nullable. The C# client's generated models do not mark them either. A nullable value in a command payload can be omitted.
+Introspection does not say whether any other `string` or `byte[]` member can be null, so none is typed as nullable. The C# client's generated models follow the same rule. A nullable value in a command payload can be omitted.
 
 
 ## Connecting
@@ -440,7 +441,7 @@ const deleted = await scry.notice
   .select(_ => ({ title: _.title }))
   .toList();
 ```
-<sup><a href='/clients/typescript/test/query.test.ts#L107-L113' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptIgnoreQueryFilters' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/clients/typescript/test/query.test.ts#L99-L105' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptIgnoreQueryFilters' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It applies to the whole query, so the request carries it first wherever in the chain it is written, and it is refused on a query used as a join's inner side, a set operation's operand or a membership test's source. See [Query filters](query-filters.md).
@@ -759,25 +760,31 @@ Each entry in `errors` has a `message`. Where the error is about one value, it a
 
 ### The command mailbox
 
-Where the server keeps [a command mailbox](commands.md#the-command-mailbox), the commands follow it with one call:
+Where the server keeps [a command mailbox](command-mailbox.md), the commands follow it with one call:
 
 <!-- snippet: typescriptMailbox -->
 <a id='snippet-typescriptMailbox'></a>
 ```ts
-const commands = createCommands<Commands>(scry);
+const commands = createCommands<Commands>(scry, {
+  labels: {
+    setEmployeeStatus: _ => `Set 'Employee ${_.id}' status to ${_.status}`
+  }
+});
 commands.onPendingChanged(() => {
   for (const command of commands.pending) {
     if (command.sentElsewhere) {
-      show(`${command.command} ${command.keys.join(", ")}: ${command.status}`);
+      show(`${command.label}: ${command.status}`);
     }
   }
 });
 await commands.followMailbox();
 ```
-<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L163-L173' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptMailbox' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L163-L177' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptMailbox' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `followMailbox()` opens one connection, kept open and opened again under the `retry` policy until `close()`, and settles once the mailbox has been read for the first time. It rejects with `ScryNotServedError` where the server keeps no mailbox and with `ScryPermissionError` where the caller has no name, and can then be called again.
+
+Each pending command has a `label`, for a person to read. By default the label is the command's name and the row it acts on, such as `SetEmployeeStatus · Employee 3`. The `labels` option gives each command type a label of its own, made from its payload, as the example above does. The payload is read as the model says. For a command sent from somewhere else, it is the payload the mailbox kept, so every tab shows the same label. A label that throws, or a payload the client cannot read, falls back to the default.
 
 What the mailbox lists is in `commands.pending`, beside what these commands sent. A command the same caller sent from somewhere else (another tab, another machine, this page before it was reloaded) has `sentElsewhere` set, and its `completion` settles when the mailbox says how it ended. Its `keys` are the wire's values. Its result is read as the model says where the model has the command, and is handed over as the server wrote it otherwise. One that leaves the mailbox before its outcome was heard here, because another client acknowledged it, leaves the list and ends `Unknown`.
 

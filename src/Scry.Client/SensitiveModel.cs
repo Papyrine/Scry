@@ -86,7 +86,7 @@ static class SensitiveModel
             return Marked(described);
         }
 
-        for (var i = 0; i < path.Count; i++)
+        foreach (var segment in path)
         {
             if (described.Sensitive)
             {
@@ -95,19 +95,19 @@ static class SensitiveModel
 
             // The type the path has reached, returned whole: the element of a collection the query
             // flattened into and never projected. The same question an empty path asks of a source.
-            if (path[i] == SensitiveWalk.AnyMember)
+            if (segment == SensitiveWalk.AnyMember)
             {
                 return Marked(described);
             }
 
-            if (!described.Members.TryGetValue(path[i], out var property))
+            if (!described.Members.TryGetValue(segment, out var property))
             {
                 // A segment this client cannot see. It may be a member of a shape the walk could not
                 // name; answer as though the path were unresolved rather than as though it were safe.
                 return Unresolved(path);
             }
 
-            if (described.SensitiveMembers.Contains(path[i]))
+            if (described.SensitiveMembers.Contains(segment))
             {
                 return true;
             }
@@ -154,6 +154,7 @@ static class SensitiveModel
     public static Type Element(Type type) =>
         Unwrap(type);
 
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = Trimmed.Model)]
     static Model Describe(Type model) =>
         models.GetOrAdd(
             model,
@@ -183,6 +184,7 @@ static class SensitiveModel
 
     // A navigation is nullable and a collection stands for its element; neither changes which members
     // the next segment can name.
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = Trimmed.Enumerable)]
     static Type Unwrap(Type type)
     {
         var unwrapped = Nullable.GetUnderlyingType(type) ?? type;

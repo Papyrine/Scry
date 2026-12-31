@@ -1,0 +1,77 @@
+﻿{
+  All: {
+    Total: 31,
+    First: [
+      BR-2025-000018 Settled: Visitor slipped on icy front path (Mungo Calloway),
+      BR-2025-000019 Declined: Falling slate damaged neighbour's car (Tamsin Hawthorne),
+      BR-2026-000020 Declined: Jewellery and laptop stolen while away (Farah Nethercott)
+    ]
+  },
+  All, '000041': {
+    Total: 1,
+    First: [
+      BR-2026-000041 Assessing: Roof tiles lifted in overnight gale (Harriet Lowe)
+    ]
+  },
+  All, 'gale': {
+    Total: 1,
+    First: [
+      BR-2026-000041 Assessing: Roof tiles lifted in overnight gale (Harriet Lowe)
+    ]
+  },
+  All, 'Lowe': {
+    Total: 3,
+    First: [
+      BR-2026-000027 Settled: Rear-ended at traffic lights (Harriet Lowe),
+      BR-2026-000047 Lodged: Bicycles taken from locked shed (Harriet Lowe),
+      BR-2026-000041 Assessing: Roof tiles lifted in overnight gale (Harriet Lowe)
+    ]
+  },
+  All, 'nothing like this': {
+    First: []
+  },
+  All, storm, 'roof': {
+    Total: 3,
+    First: [
+      BR-2026-000045 Lodged: Hail damage to conservatory roof (Tamsin Hawthorne),
+      BR-2026-000046 Lodged: Hail damage to conservatory roof (Nerys Hawthorne),
+      BR-2026-000041 Assessing: Roof tiles lifted in overnight gale (Harriet Lowe)
+    ]
+  },
+  Closed: {
+    Total: 16,
+    First: [
+      BR-2025-000018 Settled: Visitor slipped on icy front path (Mungo Calloway),
+      BR-2025-000019 Declined: Falling slate damaged neighbour's car (Tamsin Hawthorne),
+      BR-2026-000020 Declined: Jewellery and laptop stolen while away (Farah Nethercott)
+    ]
+  },
+  Open: {
+    Total: 15,
+    First: [
+      BR-2026-000034 Approved: Jewellery and laptop stolen while away (Mungo Calloway),
+      BR-2026-000024 Assessing: Bicycles taken from locked shed (Farah Nethercott),
+      BR-2026-000036 Assessing: Hit a deer on a country road (Elspeth Mossop)
+    ]
+  },
+  Open, '  fire ': {
+    Total: 1,
+    First: [
+      BR-2026-000038 Assessing: Kitchen fire from chip pan (Edwin Marlow)
+    ]
+  },
+  Open, overdue: {
+    Total: 1,
+    First: [
+      BR-2026-000034 Approved: Jewellery and laptop stolen while away (Mungo Calloway)
+    ]
+  },
+  Open, storm: {
+    Total: 3,
+    First: [
+      BR-2026-000045 Lodged: Hail damage to conservatory roof (Tamsin Hawthorne),
+      BR-2026-000046 Lodged: Hail damage to conservatory roof (Nerys Hawthorne),
+      BR-2026-000041 Assessing: Roof tiles lifted in overnight gale (Harriet Lowe)
+    ]
+  }
+}

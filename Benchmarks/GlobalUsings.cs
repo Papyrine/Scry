@@ -1,0 +1,13 @@
+global using System.Diagnostics;
+global using System.Security.Cryptography;
+global using System.Text;
+global using System.Text.Json;
+global using BenchmarkDotNet.Attributes;
+global using BenchmarkDotNet.Running;
+global using Microsoft.AspNetCore.Builder;
+global using Microsoft.AspNetCore.TestHost;
+global using Microsoft.Data.SqlClient;
+global using Microsoft.EntityFrameworkCore;
+global using Microsoft.Extensions.DependencyInjection;
+global using Microsoft.Extensions.Logging;
+global using Scry;

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Brings a database up to this build's schema, then exits. Run before the hosts of a release start:
+    by the AppHost on a developer's machine, and as a job ahead of a new revision in Azure. No host
+    migrates on startup, so two nodes starting together never race to alter the same table.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <ProjectReference Include="..\Brindle.Database\Brindle.Database.csproj" />
+    <!-- For the key sign-ins are protected with, which the migrator writes before any node starts. -->
+    <ProjectReference Include="..\Brindle.Server\Brindle.Server.csproj" />
+    <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

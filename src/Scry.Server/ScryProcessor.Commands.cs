@@ -291,13 +291,25 @@ public sealed partial class ScryProcessor
                     _ => new(true, null)
                 };
                 decided.Add((command.Name, decision));
+
+                // A client deployed before a rename asks by the name it was built with, and the document
+                // carries no word of who is asking: so a renamed command is listed under each name.
+                foreach (var previous in command.PreviousNames)
+                {
+                    decided.Add((previous, decision));
+                }
             }
         }
 
         // A capability is decided whether commands are on or not: it sends nothing.
         foreach (var capability in schema.Capabilities)
         {
-            decided.Add((capability.Name, CapabilityPolicy.Caller(capability.Policy, capability.ClrType, context)));
+            var decision = CapabilityPolicy.Caller(capability.Policy, capability.ClrType, context);
+            decided.Add((capability.Name, decision));
+            foreach (var previous in capability.PreviousNames)
+            {
+                decided.Add((previous, decision));
+            }
         }
 
         var allowed = new List<string>();
@@ -370,7 +382,7 @@ public sealed partial class ScryProcessor
     /// await calls <see cref="CompleteCommandAsync(Guid, JsonElement?, IReadOnlyList{ScryDisclosureRow}, IServiceProvider?, Cancel)"/>.
     /// </remarks>
     public bool CompleteCommand(Guid id, JsonElement? result, IReadOnlyList<ScryDisclosureRow> rows) =>
-        Sync(CompleteCommandAsync(id, result, rows));
+        Sync(CompleteCommandAsync(id, result, rows, cancel: Cancel.None));
 
     // With no mailbox a command finishes without waiting on anything, and this returns what it did.
     static bool Sync(ValueTask<bool> settled)
@@ -432,7 +444,7 @@ public sealed partial class ScryProcessor
     /// read — the real failure belongs in a log — since this is exactly what reaches the client.
     /// </summary>
     public bool FailCommand(Guid id, string message) =>
-        Sync(FailCommandAsync(id, message));
+        Sync(FailCommandAsync(id, message, cancel: Cancel.None));
 
     ValueTask<bool> Fail(Guid id, string message, Exception? failure, IReadOnlyList<CommandError>? errors, IServiceProvider? services, bool own, Cancel cancel) =>
         Settle(
@@ -570,6 +582,7 @@ public sealed partial class ScryProcessor
                 {
                     rows = null;
                 }
+
                 var scope = new CallScope(services, requestHeaders, new HeaderDictionary());
 
                 // One query and one answer: a row that is not there, one a policy hides, and one a plain

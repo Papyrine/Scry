@@ -23,7 +23,7 @@ public readonly record struct ScryDisclosureUnit(int Ordinal, ScryDisclosureAddr
 /// other side, <c>target</c> for the row a command was sent against, <c>result</c> for a row its
 /// handler said the result was made from (<see cref="ScryCommandContext.Discloses(IEnumerable{ScryDisclosureRow})"/>).
 /// </param>
-public readonly record struct ScryDisclosureEntity(int Ordinal, int Slot, string Source, string Key, string Via)
+public readonly record struct ScryDisclosureEntity(int Ordinal, int Slot, string Source, [Syntax(Syntax.Json)] [property: Syntax(SyntaxAttribute.Json)] string Key, string Via)
 {
     /// <summary>
     /// The version the row was at when the unit was read from it, as the JSON value of the member
@@ -42,6 +42,7 @@ public readonly record struct ScryDisclosureEntity(int Ordinal, int Slot, string
     /// <see cref="int"/> key is asked about with an <see cref="int"/>, a <see cref="Guid"/> with a
     /// <see cref="Guid"/>.
     /// </param>
+    [ReturnSyntax(Syntax.Json)]
     public static string KeyOf(IReadOnlyList<object?> values)
     {
         using var buffer = new PooledBufferWriter();

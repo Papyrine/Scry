@@ -27,6 +27,7 @@
 sealed class DisclosureSql
 {
     // How a segment's schema is told from any other: the store's own, an underscore, six digits.
+    [NumericFormat]
     const string numbered = "000000";
 
     DisclosureTables read;
@@ -338,7 +339,7 @@ sealed class DisclosureSql
     /// What a row is found by: a hash of its source and its key together. A key is text a row chose,
     /// of any length, so it is never itself an index key.
     /// </summary>
-    public static byte[] RowHash(string source, string key) =>
+    public static byte[] RowHash(string source, [Json] string key) =>
         Hash(source, key);
 
     /// <summary>What a member is found by: a hash of the source it belongs to and its path.</summary>
@@ -361,7 +362,7 @@ sealed class DisclosureSql
     }
 
     // The two parts apart by a byte neither can contain, so that no two pairs read as one.
-    static byte[] Hash(string first, string second)
+    static byte[] Hash(string first, [Syntax(Syntax.Any)] string second)
     {
         var bytes = new byte[Encoding.UTF8.GetByteCount(first) + 1 + Encoding.UTF8.GetByteCount(second)];
         var written = Encoding.UTF8.GetBytes(first, bytes);

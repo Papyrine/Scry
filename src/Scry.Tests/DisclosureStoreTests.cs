@@ -441,13 +441,13 @@ public class DisclosureStoreTests
         }
     }
 
-    static ScryDisclosureAddress Address(byte kind, string text)
+    static ScryDisclosureAddress Address(byte kind, [Any] string text)
     {
         byte[] tagged = [kind, .. Encoding.UTF8.GetBytes(text)];
         return ScryDisclosureAddress.From(SHA256.HashData(tagged));
     }
 
-    static ScryDisclosureContent Content(ScryDisclosureContentKind kind, string text)
+    static ScryDisclosureContent Content(ScryDisclosureContentKind kind, [Json] string text)
     {
         var bytes = Encoding.UTF8.GetBytes(text);
         return new(Address((byte) kind, text), kind, bytes.Length, bytes);

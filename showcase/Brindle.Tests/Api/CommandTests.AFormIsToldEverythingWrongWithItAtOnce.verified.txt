@@ -1,0 +1,20 @@
+﻿[
+  {
+    Member: PolicyNumber,
+    Message: No policy is numbered 'POL-NOPE'.
+  },
+  {
+    Member: LossDate,
+    Message: The loss cannot be in the future.
+  },
+  {
+    Member: Items,
+    Index: 1,
+    Message: Say what this is.
+  },
+  {
+    Member: Amounts,
+    Index: 1,
+    Message: An amount is more than nothing.
+  }
+]

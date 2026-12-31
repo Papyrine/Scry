@@ -1,4 +1,3 @@
-using Bunit;
 using KeysetPage = Sample.WebClient.Pages.KeysetPaging;
 
 // Renders the real Keyset paging page against the real Scry server pipeline (in-memory) and drives the

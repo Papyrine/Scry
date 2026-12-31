@@ -190,11 +190,11 @@ public sealed class ScrySidecarStore(ScrySidecarOptions options)
     }
 
     /// <summary>
-    /// The row a command reported itself under, adding one where nothing has been seen on the wire —
-    /// which is every command sent somewhere this sidecar cannot watch, and every command reported
-    /// before its exchange reaches the handler.
+    /// Writes what a command reported of itself to its row, adding one where nothing has been seen on
+    /// the wire — which is every command sent somewhere this sidecar cannot watch, and every command
+    /// reported before its exchange reaches the handler.
     /// </summary>
-    ScrySidecarCommand ReportedCommand(ScryCommandActivity activity, out bool added)
+    void ReportedCommand(ScryCommandActivity activity, out bool added)
     {
         lock (sync)
         {
@@ -235,8 +235,6 @@ public sealed class ScrySidecarStore(ScrySidecarOptions options)
                     entries[index] = entry with {Duration = DateTimeOffset.Now - entry.Started};
                 }
             }
-
-            return command;
         }
     }
 
@@ -312,6 +310,7 @@ public sealed class ScrySidecarStore(ScrySidecarOptions options)
         }
     }
 
+    [return: Json]
     string? Kept(QueryResponse answer)
     {
         try

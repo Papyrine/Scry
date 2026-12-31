@@ -370,6 +370,7 @@ public class QueryBuilderTests
             await Assert.That(Describe(QueryBuilder.RemoveCodeColumn(query, "Owner", "Upper = _.Owner!.Name.ToUpper()")!.Columns!))
                 .IsEqualTo("Id, `Total = _.Price * 2`, Owner{Name}");
             await Assert.That(QueryBuilder.RemoveCodeColumn(query, null, "Missing = 1")).IsNull();
+            await Assert.That(QueryBuilder.RemoveCodeColumn(Read("Query.Item"), null, "Total = _.Price * 2")).IsNull();
         }
     }
 

@@ -22,8 +22,7 @@ import { refused, ScryRequestError, ScryStaleClientError, ScryWireError, statusF
 import { isObject, refusalIn } from "../response/refusal.ts";
 import { backoff, LiveQuery, type RetryPolicy } from "./live.ts";
 import type * as scry from "../runtime/types.ts";
-import { requiredVersion } from "../request/version.ts";
-import { ScryStream } from "../wire.ts";
+import { ScryStream, WireFormat } from "../wire.ts";
 import { AttachmentReference, Collection, Expression, Grouping, Scope, groupKey, refuseAttachment, row, type GroupKey, type Side } from "./expression.ts";
 import { AttachmentHandle } from "./attachment.ts";
 import { projectionOf, wireName } from "./projection.ts";
@@ -689,7 +688,6 @@ class Query {
       kind,
       outerKey: outer.node,
       innerKey: innerJoined.node,
-      ...(side.predicate === undefined ? {} : { innerPredicate: side.predicate }),
       result: members,
       ...(side.ops === undefined ? {} : { innerOps: side.ops })
     };
@@ -712,7 +710,6 @@ class Query {
       $type: "set",
       kind,
       root: other.state.root,
-      ...(side.predicate === undefined ? {} : { predicate: side.predicate }),
       projection: last.projection,
       ...(side.ops === undefined ? {} : { operandOps: side.ops })
     };
@@ -958,7 +955,7 @@ class Query {
     }
 
     const { client } = this.#state;
-    let request: QueryRequest = { version: requiredVersion(pipeline), root: this.#state.root, pipeline };
+    let request: QueryRequest = { version: WireFormat.Version, root: this.#state.root, pipeline };
     if (client.options.stamp !== false) {
       request = { ...request, stamp: client.schema.stamp };
     }
@@ -1425,31 +1422,10 @@ function joinMembers(value: unknown, kind: JoinOp["kind"]): [JoinMember[], boole
   return [members, sensitive, { kind: "object", members: planned }];
 }
 
-// The other side of a join or a set operation: its filters cross as one predicate every server reads,
-// and anything more as a pipeline of its own: Where* [OrderBy ThenBy* (Skip [Take] | Take)].
-function sidePipeline(ops: readonly QueryOp[], side: string): { predicate?: Node; ops?: QueryOp[] } {
+// The other side of a join or a set operation crosses as a pipeline of its own:
+// Where* [OrderBy ThenBy* (Skip [Take] | Take)].
+function sidePipeline(ops: readonly QueryOp[], side: string): { ops?: QueryOp[] } {
   refuseLifting(ops, side);
-  if (ops.every(_ => _.$type === "where")) {
-    let predicate: Node | undefined;
-    for (const op of ops) {
-      if (op.$type !== "where") {
-        continue;
-      }
-
-      if (predicate === undefined) {
-        predicate = op.predicate;
-      } else {
-        predicate = { $type: "binary", op: "AndAlso", left: predicate, right: op.predicate };
-      }
-    }
-
-    if (predicate === undefined) {
-      return {};
-    }
-
-    return { predicate };
-  }
-
   let stage = 0;
   for (const op of ops) {
     if (op.$type === "where" && stage === 0) {
@@ -1482,7 +1458,29 @@ function sidePipeline(ops: readonly QueryOp[], side: string): { predicate?: Node
     throw new Error(`An ordering on ${side} must be bounded by skip() or take(): unbounded, a subquery discards it.`);
   }
 
+  if (ops.length === 0) {
+    return {};
+  }
+
   return { ops: [...ops] };
+}
+
+// A membership source's filters cross as the one predicate its node carries.
+function foldedFilter(ops: readonly QueryOp[]): Node | undefined {
+  let predicate: Node | undefined;
+  for (const op of ops) {
+    if (op.$type !== "where") {
+      continue;
+    }
+
+    if (predicate === undefined) {
+      predicate = op.predicate;
+    } else {
+      predicate = { $type: "binary", op: "AndAlso", left: predicate, right: op.predicate };
+    }
+  }
+
+  return predicate;
 }
 
 // Lifting the filters is the whole query's to ask, so a side asking would be asking for its outer query.
@@ -1507,13 +1505,13 @@ export function inSource(value: Expression, sourceQuery: unknown, selector: (_: 
     throw new Error("What a source's rows are looked up by is an expression.");
   }
 
-  const side = sidePipeline(ops, "a source a value is looked up in");
+  const predicate = foldedFilter(ops);
   const node: InSourceNode = {
     $type: "inSource",
     value: value.node,
     root,
     selector: selected.node,
-    ...(side.predicate === undefined ? {} : { predicate: side.predicate })
+    ...(predicate === undefined ? {} : { predicate })
   };
   return new Expression(node, { value: { scalar: "bool" }, nullable: false }, value.scope, value.sensitive || selected.sensitive || source.state.sensitive);
 }

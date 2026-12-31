@@ -24,7 +24,7 @@ Turning it on takes three lines. The sample sets the access in its Scry options:
 // says what an agent may do.
 _.Mcp = ScryMcpAccess.ReadWrite;
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L113-L117' title='Snippet source file'>snippet source</a> | <a href='#snippet-mcpAccessSample' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L134-L138' title='Snippet source file'>snippet source</a> | <a href='#snippet-mcpAccessSample' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It registers the MCP server beside `AddScry`:
@@ -35,7 +35,7 @@ It registers the MCP server beside `AddScry`:
 // For MapScryMcp.
 services.AddScryMcp();
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L126-L129' title='Snippet source file'>snippet source</a> | <a href='#snippet-addScryMcpSample' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L147-L150' title='Snippet source file'>snippet source</a> | <a href='#snippet-addScryMcpSample' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 And it maps the endpoint at `/mcp`:
@@ -45,7 +45,7 @@ And it maps the endpoint at `/mcp`:
 ```cs
 app.MapScryMcp("/mcp");
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L166-L168' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScryMcpSample' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L192-L194' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScryMcpSample' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `AddScryMcp` registers a stateless MCP server: each tool call is an HTTP request of its own, answered in that request's scope ([Who is asking](#who-is-asking)). `MapScryMcp` runs the same startup checks as `MapScry`, as well as the `ReadWrite` check in the table above. Authorization goes on what it returns, and applies to every tool.
@@ -178,7 +178,7 @@ var answer = await client.CallToolAsync(
         ["pipeline"] = JsonDocument.Parse("""[{"$type":"count"}]""").RootElement
     });
 ```
-<sup><a href='/IntegrationTests/McpTests.cs#L82-L101' title='Snippet source file'>snippet source</a> | <a href='#snippet-mcpClientConnect' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/IntegrationTests/McpTests.cs#L78-L97' title='Snippet source file'>snippet source</a> | <a href='#snippet-mcpClientConnect' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 ### Checking it works
@@ -197,7 +197,7 @@ Ask the agent a question the data can answer, such as *"Which active employees a
 | `query` | `Read` | Takes `root` (a source name) and `pipeline` (the operators, written as in the [wire format](wire-format.md)). Returns the query's response: `kind`, `payload`, `stamp`, and `multiple` where a `single` matched more than one row ([Response](wire-format.md#response)). |
 | `send_command` | `ReadWrite` | Takes `command` and `payload`. Returns the command's receipt: `Completed` with its `result`, `Failed` with its `error`, or `Pending` with the `id` to check on later. |
 | `command_receipt` | `ReadWrite` | Takes that `id` and returns the receipt in its current state. Only the caller that sent the command gets an answer. |
-| `command_mailbox` | `ReadWrite`, and a host that keeps [a command mailbox](commands.md#the-command-mailbox) | Returns what the mailbox holds for this caller: each command still being handled, and each outcome nobody has acknowledged, whichever of the caller's clients sent it. Read once per call, never held open. |
+| `command_mailbox` | `ReadWrite`, and a host that keeps [a command mailbox](command-mailbox.md) | Returns what the mailbox holds for this caller: each command still being handled, and each outcome nobody has acknowledged, whichever of the caller's clients sent it. Read once per call, never held open. |
 | `acknowledge_commands` | The same | Takes `ids`, the commands whose outcomes the agent has read, and returns how many were marked. An acknowledged outcome is not listed again, to the agent or to any other client of the caller. |
 | `capabilities` | `Read` | Returns the [capabilities](capabilities.md) this caller has and, under `ReadWrite`, the commands its policies allow at all, in one list by name. Under `ReadWrite` it also says whether the server is read-only, and why. Under `Read` the commands are left out, as `describe_schema` leaves them out, and the disclosure audit records the answer as sent. |
 

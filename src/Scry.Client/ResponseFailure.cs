@@ -12,7 +12,7 @@ static class ResponseFailure
     /// catch covers every stale-client failure and can prompt a reload; a denial surfaces as its own
     /// type, since retrying it will not help and only the caller knows what to tell a user.
     /// </summary>
-    public static Exception Read(HttpStatusCode status, byte[] body)
+    public static Exception Read(HttpStatusCode status, [Json] byte[] body)
     {
         // Not one of ours, or from something in the way that answers in its own shape: there is no
         // code to dispatch on and the status is all the caller gets.
@@ -37,13 +37,13 @@ static class ResponseFailure
     /// answered with is given: code that catches a rejection should not have to know whether it came
     /// before the first answer or after the tenth.
     /// </summary>
-    public static Exception Read(byte[] body) =>
+    public static Exception Read([Json] byte[] body) =>
         Read(Status(ScryJson.TryDeserializeError(body)?.Code ?? ScryErrorCode.Unknown), body);
 
     static HttpStatusCode Status(ScryErrorCode code) =>
         code switch
         {
-            ScryErrorCode.WireFormat or ScryErrorCode.Validation or ScryErrorCode.StaleClient or ScryErrorCode.InvalidPayload => HttpStatusCode.BadRequest,
+            ScryErrorCode.WireFormat or ScryErrorCode.Validation or ScryErrorCode.StaleClient or ScryErrorCode.InvalidPayload or ScryErrorCode.InvalidCursor => HttpStatusCode.BadRequest,
             ScryErrorCode.Forbidden => HttpStatusCode.Forbidden,
             ScryErrorCode.UnsupportedMedia => HttpStatusCode.UnsupportedMediaType,
             ScryErrorCode.SubscriptionLimit or ScryErrorCode.CommandLimit => HttpStatusCode.ServiceUnavailable,

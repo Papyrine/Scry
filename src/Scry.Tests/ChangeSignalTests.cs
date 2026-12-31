@@ -1,5 +1,3 @@
-using System.Transactions;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 /// <summary>
@@ -7,7 +5,6 @@ using Microsoft.EntityFrameworkCore;
 /// what it names — because one reported too early is read before it exists and never looked for again,
 /// and one that names the wrong entity reaches nobody.
 /// </summary>
-[NotInParallel]
 public class ChangeSignalTests
 {
     [Test]
@@ -607,6 +604,7 @@ public class ChangeSignalTests
     }
 
     [Test]
+    [NotInParallel]
     public async Task ABackplaneFailureIsCounted()
     {
         List<(string Instrument, long Value, Dictionary<string, object?> Tags)> measurements = [];
@@ -702,6 +700,7 @@ public class ChangeSignalTests
         await Assert.That(built.Published.Single().Everything).IsTrue();
     }
 
+    // A listener hears the whole process, so a test that has one runs with nothing beside it.
     static MeterListener Counters(List<(string Instrument, long Value, Dictionary<string, object?> Tags)> measurements)
     {
         var listener = new MeterListener

@@ -1,0 +1,56 @@
+﻿{
+  Totals: {
+    Open: 1,
+    Overdue: 0,
+    Unassigned: 0,
+    Reserve: 0.00
+  },
+  Regions: null,
+  Losses: [
+    {
+      Loss: Storm,
+      Claims: 1,
+      Overdue: 0,
+      Claimed: 0.00
+    }
+  ],
+  Payments: null,
+  Catastrophes: [
+    {
+      Code: CAT-2605,
+      Name: Storm Odalys,
+      Loss: Storm,
+      DeclaredOn: 2026-05-14,
+      Region: NTH
+    },
+    {
+      Code: CAT-2603,
+      Name: Severn valley flooding,
+      Loss: Water,
+      DeclaredOn: 2026-03-03,
+      Region: WST
+    },
+    {
+      Code: CAT-2511,
+      Name: Autumn hailstorms,
+      Loss: Storm,
+      DeclaredOn: 2025-11-22,
+      Region: MID
+    },
+    {
+      Code: CAT-2508,
+      Name: Storm Ferdia,
+      Loss: Storm,
+      DeclaredOn: 2025-08-08,
+      Region: STH
+    }
+  ],
+  Exposures: [
+    {
+      Region: NTH,
+      Loss: Storm,
+      Claims: 1
+    }
+  ],
+  Latest: null
+}

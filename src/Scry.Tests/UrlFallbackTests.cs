@@ -118,12 +118,6 @@ public class UrlFallbackTests
         public string Name { get; set; } = "";
     }
 
-    static ScryClient Streaming(string body) =>
-        Stubbed(_ => new(HttpStatusCode.OK)
-        {
-            Content = new StringContent(body, Encoding.UTF8, ScryStream.ContentType)
-        });
-
     static ScryClient Stubbed(Func<HttpRequestMessage, HttpResponseMessage> respond)
     {
         var http = new HttpClient(new StubHandler(respond))

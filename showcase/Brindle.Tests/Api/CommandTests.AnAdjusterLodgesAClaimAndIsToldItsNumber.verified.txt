@@ -1,0 +1,11 @@
+﻿{
+  LossType: Water,
+  LossDate: 2026-05-30,
+  LodgedAt: 2026-06-01 09:00 +0,
+  DueAt: 2026-06-11 09:00 +0,
+  ClaimedAmount: 2270.00,
+  Adjuster: true,
+  Notes: [
+    Lodged by phone. Claimed: Kitchen flooring (£1,850); Washing machine (£420).
+  ]
+}

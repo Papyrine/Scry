@@ -1,0 +1,15 @@
+@* What the server said of one field, under it. *@
+@if (Message is not null)
+{
+    <span class="field-error" role="alert" data-testid="@TestId">@Message</span>
+}
+
+@code {
+
+    [Parameter]
+    public string? Message { get; set; }
+
+    [Parameter]
+    public string? TestId { get; set; }
+
+}

@@ -2,8 +2,6 @@ public class BatchTests
 {
     // ReSharper disable NotAccessedPositionalProperty.Local
     record EmployeeRow(string Name, Status Status);
-
-    record OrderRow(string Region, decimal Amount);
     // ReSharper restore NotAccessedPositionalProperty.Local
 
     [Test]
@@ -391,6 +389,6 @@ public class BatchTests
             WriteIndented = true
         };
 
-    static string Pretty([StringSyntax(StringSyntaxAttribute.Json)] string json) =>
-        JsonSerializer.Serialize(JsonSerializer.Deserialize<JsonElement>(json), indented);
+    static string Pretty([Json] string text) =>
+        JsonSerializer.Serialize(JsonSerializer.Deserialize<JsonElement>(text), indented);
 }

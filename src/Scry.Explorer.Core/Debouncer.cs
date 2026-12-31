@@ -87,8 +87,9 @@ public sealed class Debouncer(int delayMs = 500) :
         {
             // Nothing awaits this task, so an exception here has nowhere else to go: a GetValue after
             // the editor was torn down, or a failed interop call, would otherwise be an update that
-            // silently never happened.
-            await Console.Error.WriteLineAsync($"Scry: a debounced action failed. {exception}");
+            // silently never happened. Not the action's token: a later call cancels it, and the report
+            // is owed all the same.
+            await Console.Error.WriteLineAsync($"Scry: a debounced action failed. {exception}".AsMemory(), Cancel.None);
         }
     }
 

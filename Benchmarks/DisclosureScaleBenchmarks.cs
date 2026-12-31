@@ -1,10 +1,3 @@
-using System.Diagnostics;
-using System.Security.Cryptography;
-using System.Text;
-using BenchmarkDotNet.Attributes;
-using Microsoft.Data.SqlClient;
-using Scry;
-
 namespace Benchmarks;
 
 /// <summary>
@@ -53,7 +46,7 @@ public class DisclosureScaleBenchmarks
 
     ScrySqlServerDisclosureStore store = null!;
     ScrySqlServerDisclosureStore? busy;
-    CancellationTokenSource? stopping;
+    CancelSource? stopping;
     Task? writing;
     long written;
     string report = "";
@@ -196,7 +189,7 @@ public class DisclosureScaleBenchmarks
             for (var from = first; from < end; from += slice)
             {
                 var to = Math.Min(end, from + slice);
-                await Parallel.ForAsync(from, to, new ParallelOptions {MaxDegreeOfParallelism = 8}, async (index, cancel) => await store.AppendAsync(Answer(index), cancel));
+                await Parallel.ForAsync(from, to, new ParallelOptions {MaxDegreeOfParallelism = 8}, (index, cancel) => store.AppendAsync(Answer(index), cancel));
                 while (await store.DrainAsync() > 0)
                 {
                 }
@@ -219,7 +212,7 @@ public class DisclosureScaleBenchmarks
             while (!cancel.IsCancellationRequested)
             {
                 var round = index;
-                await Parallel.ForAsync(round, round + 40, new ParallelOptions {MaxDegreeOfParallelism = 4, CancellationToken = cancel}, async (at, token) => await other.AppendAsync(Answer(at), token));
+                await Parallel.ForAsync(round, round + 40, new ParallelOptions {MaxDegreeOfParallelism = 4, CancellationToken = cancel}, (at, token) => other.AppendAsync(Answer(at), token));
                 index += 40;
                 Interlocked.Add(ref written, 40);
                 await other.DrainAsync(cancel);

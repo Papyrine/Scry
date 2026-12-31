@@ -265,7 +265,6 @@ public class QueryFilterTests
                     JoinKind.Inner,
                     new MemberNode(["Id"]),
                     new MemberNode(["BoardId"]),
-                    null,
                     [new("Title", JoinSide.Inner, ["Title"])])
                 {
                     InnerOps = [new IgnoreQueryFiltersOp()]

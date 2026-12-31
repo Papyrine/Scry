@@ -44,11 +44,16 @@
              Targets="Publish"
              Properties="Configuration=$(Configuration);TargetFramework=net11.0" />
     <ItemGroup>
-      <_ScryDisclosureUiFile Include="$(DisclosureUiPublishDir)\**\*.*"
-                             Exclude="$(DisclosureUiPublishDir)\**\*.br;$(DisclosureUiPublishDir)\**\*.gz" />
+      <_ScryDisclosureUiPublished Include="$(DisclosureUiPublishDir)\**\*.*"
+                                  Exclude="$(DisclosureUiPublishDir)\index.html;$(DisclosureUiPublishDir)\**\*.br;$(DisclosureUiPublishDir)\**\*.gz" />
+      <_ScryDisclosureUiFile Include="$(DisclosureUiPublishDir)\index.html" />
+      <_ScryDisclosureUiFile Include="%(_ScryDisclosureUiPublished.FullPath).br"
+                             Condition="Exists('%(_ScryDisclosureUiPublished.FullPath).br')" />
+      <_ScryDisclosureUiFile Include="%(_ScryDisclosureUiPublished.FullPath)"
+                             Condition="!Exists('%(_ScryDisclosureUiPublished.FullPath).br')" />
       <EmbeddedResource Include="@(_ScryDisclosureUiFile)"
                         WithCulture="false"
-                        LogicalName="scryui/%(_ScryDisclosureUiFile.RecursiveDir)%(_ScryDisclosureUiFile.Filename)%(_ScryDisclosureUiFile.Extension)" />
+                        LogicalName="scryui/$([MSBuild]::MakeRelative('$(DisclosureUiPublishDir)', '%(_ScryDisclosureUiFile.FullPath)'))" />
     </ItemGroup>
     <GetFileHash Files="@(_ScryDisclosureUiFile)" Algorithm="SHA256">
       <Output TaskParameter="Items" ItemName="_ScryDisclosureUiHashed" />

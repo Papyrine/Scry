@@ -21,9 +21,9 @@ public static class ScryClientServiceExtensions
         /// <see cref="HttpClient"/> has no handler pipeline, so a WebAssembly app that adds a handler — the
         /// debug sidecar's, or the 304 cache's — uses the named overload too.
         /// </remarks>
-        public IServiceCollection AddScryClient(string endpoint)
+        public IServiceCollection AddScryClient([Syntax(Syntax.Uri)] string endpoint)
         {
-            services.AddScoped(_ => ScryClient.ForHttp(_.GetRequiredService<HttpClient>(), endpoint));
+            services.AddScoped(_ => Labelled(_, ScryClient.ForHttp(_.GetRequiredService<HttpClient>(), endpoint)));
             return AddClientStores(services);
         }
 
@@ -46,12 +46,37 @@ public static class ScryClientServiceExtensions
         /// transient. Its <see cref="ScryClient.PendingWork"/> is registered beside it, at the same lifetime.
         /// </para>
         /// </remarks>
-        public IServiceCollection AddScryClient(string endpoint,
+        public IServiceCollection AddScryClient([Syntax(Syntax.Uri)] string endpoint,
             Func<IServiceProvider, HttpClient> httpClient)
         {
-            services.AddScoped(_ => ScryClient.ForHttp(httpClient(_), endpoint));
+            services.AddScoped(_ => Labelled(_, ScryClient.ForHttp(httpClient(_), endpoint)));
             return AddClientStores(services);
         }
+
+        /// <summary>
+        /// Registers what each kind of command is called in pending work, for every
+        /// <see cref="ScryClient"/> that <c>AddScryClient</c> registers: its
+        /// <see cref="ScryClient.CommandLabels"/>.
+        /// </summary>
+        /// <param name="labels">Adds the labels, one command at a time.</param>
+        public IServiceCollection AddScryCommandLabels(Action<ScryCommandLabels> labels)
+        {
+            var added = new ScryCommandLabels();
+            labels(added);
+            services.AddSingleton(added);
+            return services;
+        }
+    }
+
+    // The labels the container holds, where it holds any.
+    static ScryClient Labelled(IServiceProvider services, ScryClient client)
+    {
+        if (services.GetService<ScryCommandLabels>() is { } labels)
+        {
+            client.CommandLabels = labels;
+        }
+
+        return client;
     }
 
     // Off the client rather than beside it, so a component injecting the store sees the commands of the

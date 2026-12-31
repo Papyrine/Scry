@@ -1,0 +1,11 @@
+is_global = true
+# Above src/.globalconfig, which is level 100, so the setting below wins for the projects that take this file.
+global_level = 101
+
+# Test projects use the shortcut attributes ([Json], [Uri]) everywhere, public test methods included, since
+# nothing outside a test project reads its members. So SSA007, off for src as a whole, is on here.
+dotnet_diagnostic.SSA007.severity = warning
+
+# SSA010 asks for [StringSyntax] on a public member that only its name tags, for the sake of callers in other
+# assemblies. A test project has none.
+dotnet_diagnostic.SSA010.severity = none

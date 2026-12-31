@@ -15,6 +15,8 @@ static class ScryCommandModels
     /// The target key a command carries, each value in the spelling a query constant of it travels in —
     /// what a pending-work panel names the row by. Empty for an untargeted command.
     /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2111", Justification = Trimmed.Model)]
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = Trimmed.Model)]
     public static IReadOnlyList<string?> Keys(object command, ScryCommandAttribute model)
     {
         if (model.Keys.Length == 0)

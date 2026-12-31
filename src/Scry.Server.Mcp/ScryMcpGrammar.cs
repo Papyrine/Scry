@@ -1,5 +1,3 @@
-using System.Text.Json.Serialization;
-
 // What an agent is told about the wire format: enough to write a query without reading docs/wire-format.md.
 // The closed sets — operators, nodes, functions, operators on values, constant tags — are read from the wire
 // types themselves, so what the agent is told can never drift from what the server reads.

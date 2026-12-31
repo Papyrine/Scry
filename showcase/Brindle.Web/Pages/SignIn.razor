@@ -1,0 +1,68 @@
+@inject SessionState Session
+
+<PageTitle>Sign in · Brindle Claims</PageTitle>
+
+<div class="signin">
+    <header class="signin-head">
+        <BrandMark />
+        <div>
+            <h1>Brindle Claims</h1>
+            <p>
+                This is a showcase for <a href="https://webscry.net/">Scry</a>, which lets a client write
+                LINQ that the server checks, narrows to what its caller may read, and runs through EF Core.
+                The insurer is made up. The application is a whole one, and
+                <a href="https://github.com/WebScry/Scry/tree/main/showcase">its source</a> is there to read.
+            </p>
+            <p>Once you are in, turn on the <strong>Lens</strong> in the top bar to see the query behind each part of a page.</p>
+        </div>
+    </header>
+
+    <div class="signin-choose">
+        <h2>Choose who to be</h2>
+        <p>Each of them is shown a different desk by the same pages, because the server decides what a caller may read. Open two in tabs of their own to compare them.</p>
+    </div>
+
+    <ul class="signin-grid">
+        @foreach (var persona in Session.Personas)
+        {
+            <li>
+                <a class="signin-card" data-persona="@persona.Login" href="@Session.As(persona.Login)">
+                    <Avatar Name="@persona.Name" Kind="@persona.Kind" />
+                    <span class="signin-card-text">
+                        <strong>@persona.Name</strong>
+                        <span class="signin-card-title">@persona.Title</span>
+                        <span class="signin-card-blurb">@persona.Blurb</span>
+                    </span>
+                    @Lucide.ArrowRight.ToMarkup(18, 18)
+                </a>
+            </li>
+        }
+    </ul>
+
+    @if (Customer is { } customer)
+    {
+        @* Another site, in a tab of its own: this one is still here for choosing somebody at the desk. *@
+        <p class="signin-portal">
+            Customers have a site of their own.
+            <a href="@TabCaller.Address($"{Routes.Portal}/", customer.Login)" target="_blank" data-testid="portal-link">Open the customer portal as @customer.Name</a>,
+            in a tab beside the desk, to follow one claim from both sides.
+        </p>
+    }
+
+    <p class="signin-foot">
+        @Lucide.Info.ToMarkup(14, 14)
+        A demonstration sign-in: there are no passwords, and none of these people exist.
+    </p>
+
+    @if (Session.Shared)
+    {
+        <p class="signin-foot signin-shared" data-testid="shared-notice">
+            @Lucide.Users.ToMarkup(14, 14)
+            Every visitor shares this desk, so whatever is written here is read by whoever comes next. The data is made up, and is put back as it started every night.
+        </p>
+    }
+</div>
+
+@code {
+    Persona? Customer => Session.Personas.FirstOrDefault(_ => _.Kind == "Policyholder");
+}

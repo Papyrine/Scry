@@ -81,7 +81,7 @@ public sealed partial class ScryClient
     /// </summary>
     async IAsyncEnumerable<LiveFrame> LiveAsync(
         HttpClient http,
-        string endpoint,
+        [Uri] string endpoint,
         QueryRequest request,
         ScryCall? call,
         string? lastEventId,
@@ -122,6 +122,7 @@ public sealed partial class ScryClient
 
         if (!response.IsSuccessStatusCode)
         {
+            // language=json
             var body = await response.Content.ReadAsByteArrayAsync(cancel);
             throw ResponseFailure.Read(response.StatusCode, body);
         }

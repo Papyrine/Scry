@@ -1,0 +1,26 @@
+{
+  "name": "brindle-portal",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Brindle Mutual's customer portal: a policyholder's own claims, in TypeScript, its model generated from the description the API's build writes.",
+  "type": "module",
+  "engines": {
+    "node": ">=23.6"
+  },
+  "scripts": {
+    "generate": "scry-codegen --input scry.description.json --output src/scry.generated.ts",
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc -p .",
+    "test": "node --test \"test/*.test.ts\"",
+    "check": "npm run generate && tsc -p . && node --test \"test/*.test.ts\""
+  },
+  "dependencies": {
+    "scry-client": "file:../../clients/typescript"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  }
+}

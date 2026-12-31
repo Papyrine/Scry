@@ -1,12 +1,3 @@
-using System.Text.RegularExpressions;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Http.Connections;
-using Microsoft.AspNetCore.SignalR.Client;
-// UseSqlServer only — importing the whole Microsoft.EntityFrameworkCore namespace would pull in EF
-// Core's own ToListAsync/CountAsync IQueryable extensions and collide with the Scry client terminals.
-using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
-using SampleContext = Sample.Model.SampleContext;
-
 /// <summary>
 /// The disclosure audit over real transports: that turning it on changes nothing about what is sent,
 /// that an answer given over HTTP, the hub or MCP is recorded under whoever that transport says is
@@ -19,18 +10,10 @@ using SampleContext = Sample.Model.SampleContext;
 /// are once the response writer and the capture share a buffer, and what a client is left holding
 /// when the record fails part-way through a response that had already started.
 /// </remarks>
-[NotInParallel]
+[NotInParallel(nameof(DisclosureTests))]
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public partial class DisclosureTests
 {
-    static SqlInstance<SampleContext> sqlInstance = new(
-        constructInstance: _ => new(_.Options),
-        buildTemplate: _ =>
-        {
-            SampleContext.Initialize(_);
-            return Task.CompletedTask;
-        });
-
     const string names =
         """{"version":1,"root":"Employee","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Name"},"descending":false},{"$type":"select","projection":{"members":["Name"]}}]}""";
 
@@ -49,7 +32,7 @@ public partial class DisclosureTests
     [Before(Class)]
     public static async Task StartServers()
     {
-        shared = await sqlInstance.Build();
+        shared = await SampleData.Instance.Build();
         plain = await Server.Start(shared, audit: false);
         audited = await Server.Start(shared);
     }
@@ -93,7 +76,7 @@ public partial class DisclosureTests
     [Test]
     public async Task ABatchAndAStreamAreTheSameBytesToo()
     {
-        await using var database = await sqlInstance.Build();
+        await using var database = await SampleData.Instance.Build();
         await using var plain = await Server.Start(database, audit: false);
         await using var audited = await Server.Start(database);
         var batch = $$"""{"version":1,"queries":[{{string.Join(',', FastWriterGoldenTests.Corpus().Select(_ => _.Item2))}}]}""";
@@ -118,13 +101,32 @@ public partial class DisclosureTests
         }
     }
 
+    // A recorded answer that cannot be asked about again is kept by nobody, and a QUERY's cannot: it
+    // is given no tag. So the audit's no-store replaces what a QUERY's answer otherwise says.
+    [Test]
+    public async Task ARecordedAnswerToAQueryMethodIsKeptByNobody()
+    {
+        await using var database = await SampleData.Instance.Build();
+        await using var server = await Server.Start(database);
+
+        using var response = await server.Send(names, method: HttpMethod.Query);
+
+        var recorded = await server.Store.ReceivedBy("tester", DateTimeOffset.MinValue, DateTimeOffset.MaxValue).ToListAsync();
+        using (Assert.Multiple())
+        {
+            await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+            await Assert.That(response.Headers.CacheControl!.ToString()).IsEqualTo("no-store");
+            await Assert.That(recorded).Count().IsEqualTo(1);
+        }
+    }
+
     // Whoever a transport says is asking is who its answers are recorded under: the endpoint's
     // caller over HTTP, the connection's over the hub, the agent's over MCP. An attachment's fetch
     // and the schema an agent reads are answers too.
     [Test]
     public async Task EveryTransportRecordsUnderItsOwnCaller()
     {
-        await using var database = await sqlInstance.Build();
+        await using var database = await SampleData.Instance.Build();
         await using var server = await Server.Start(database);
 
         await server.Post(names, user: "http.user");
@@ -186,7 +188,7 @@ public partial class DisclosureTests
     [Test]
     public async Task AnAnswerForNobodyIsNotGiven()
     {
-        await using var database = await sqlInstance.Build();
+        await using var database = await SampleData.Instance.Build();
         await using var server = await Server.Start(database);
 
         using var response = await server.Send(names, user: null);
@@ -270,7 +272,7 @@ public partial class DisclosureTests
     {
         const string passwords =
             """{"version":1,"root":"Employee","pipeline":[{"$type":"where","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":["Department","Name"]},"right":{"$type":"const","value":"Engineering","tag":"String"}}},{"$type":"select","projection":{"members":["Name","Password",{"name":"Department","value":{"$type":"node","node":{"$type":"member","path":["Department","Name"]}}}]}}]}""";
-        await using var database = await sqlInstance.Build();
+        await using var database = await SampleData.Instance.Build();
         await using var server = await Server.Start(database, sql: true);
         var store = server.Service<ScrySqlServerDisclosureStore>();
 
@@ -479,10 +481,11 @@ public partial class DisclosureTests
             string request,
             string path = "/api/query",
             string? user = "tester",
-            HttpCompletionOption completion = HttpCompletionOption.ResponseContentRead)
+            HttpCompletionOption completion = HttpCompletionOption.ResponseContentRead,
+            HttpMethod? method = null)
         {
             var client = app.GetTestClient();
-            using var message = new HttpRequestMessage(HttpMethod.Post, path);
+            using var message = new HttpRequestMessage(method ?? HttpMethod.Post, path);
             message.Content = new StringContent(request, Encoding.UTF8, "application/json");
             if (user is not null)
             {

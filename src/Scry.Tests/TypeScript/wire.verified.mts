@@ -85,7 +85,7 @@ export const ScryWireException = {
 } as const;
 
 export const WireFormat = {
-  Version: 2,
+  Version: 1,
   SchemaStampHeader: "Scry-Schema-Stamp",
   UrlLimitHeader: "Scry-Url-Limit",
 } as const;
@@ -342,6 +342,7 @@ export const ScryErrorCode = [
   "Refused",
   "InvalidPayload",
   "ReadOnly",
+  "InvalidCursor",
 ] as const;
 export type ScryErrorCode = (typeof ScryErrorCode)[number];
 
@@ -490,6 +491,7 @@ export interface CommandMailboxEntry {
   accepted: string;
   target?: string;
   keys?: unknown[];
+  payload?: unknown;
   receipt?: CommandReceipt;
   acknowledged?: boolean;
 }
@@ -595,7 +597,6 @@ export interface JoinOp {
   kind: JoinKind;
   outerKey: Node;
   innerKey: Node;
-  innerPredicate?: Node;
   result: JoinMember[];
   innerOps?: QueryOp[];
 }
@@ -840,6 +841,7 @@ export interface ScryMemberInfo {
   isAttachment?: boolean;
   contentType?: string;
   isSensitive?: boolean;
+  isMasked?: boolean;
   isCapability?: boolean;
   command?: string;
 }
@@ -896,7 +898,6 @@ export interface SetOp {
   $type: "set";
   kind: SetKind;
   root: string;
-  predicate?: Node;
   projection: Projection;
   operandOps?: QueryOp[];
 }

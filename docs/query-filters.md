@@ -16,7 +16,7 @@ builder.Entity<Board>()
     .HasQueryFilter("Archive", _ => !_.Archived)
     .HasQueryFilter("Privacy", _ => !_.Private);
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1352-L1358' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryFilters' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1355-L1361' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryFilters' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A query asks for what they hide as well as the rest:
@@ -97,7 +97,7 @@ public sealed class ArchivistPolicy :
         context.Services.GetService<Archivist>()?.Allowed == true;
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L296-L303' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryFilterPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L295-L302' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryFilterPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 How the policy is used:
@@ -142,7 +142,7 @@ public class RestoreNotice
     public int Id { get; set; }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L279-L285' title='Snippet source file'>snippet source</a> | <a href='#snippet-restoreCommand' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L278-L284' title='Snippet source file'>snippet source</a> | <a href='#snippet-restoreCommand' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Its row is found past the filters the host lets queries lift, and only those: a host lifting `"Archive"` alone finds no row a different filter hides, and returns not found. It is still found through the target's row policies, and decided by the command's own [policy](command-policies.md). The query filter policy is not asked: the command's own policy decides who may send it.

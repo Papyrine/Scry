@@ -57,14 +57,6 @@ test("a terminal returning no row, and one with its own condition, project nothi
     [{ $type: "first", orDefault: false, predicate: { $type: "member", path: ["Active"] } }]);
 });
 
-test("a request names the version it needs and no more", async () => {
-  const plain = await capture(() => scry.order.where(_ => gt(_.amount, 1)).toList());
-  const richer = await capture(() => scry.order.join(scry.order.orderBy(_ => _.amount).take(1), _ => _.region, _ => _.region, (outer, inner) => ({ code: outer.code, matched: inner.amount })).toList());
-
-  assert.equal(plain.version, 1);
-  assert.equal(richer.version, 2);
-});
-
 test("JavaScript's own operators on an expression are refused rather than sending something else", () => {
   assert.throws(() => scry.order.where(_ => (_.amount as unknown as number) > 5 as never), /JavaScript's own operators/);
   assert.throws(() => scry.order.select(_ => ({ label: `${_.region as unknown as string}!` as never })), /JavaScript's own operators/);

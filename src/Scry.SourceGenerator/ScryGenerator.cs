@@ -475,7 +475,6 @@ public class ScryGenerator :
             """);
         foreach (var property in source.Properties)
         {
-            var initializer = property.NeedsNullDefault || property.IsAttachment ? " = null!;" : "";
             if (property.Capability is { } command)
             {
                 var summary = property.TypeDisplay == "bool"
@@ -486,11 +485,28 @@ public class ScryGenerator :
 
             builder.Append(Obsolete(property.Obsolete, indent: "    "));
             builder.Append(Sensitive(property.IsSensitive, indent: "    "));
-            builder.AppendLine($"    public {ModelStamp.Display(property)} {CSharpIdentifier.Escape(property.Name)} {{ get; init; }}{initializer}");
+            builder.AppendLine(Declaration(property));
         }
 
         builder.AppendLine("}");
         return builder.ToString();
+    }
+
+    // The line declaring a member of a query model, a command or a result.
+    static string Declaration(PropertyInfo property)
+    {
+        var display = ModelStamp.Display(property);
+        var name = CSharpIdentifier.Escape(property.Name);
+
+        // A reference that can be null says so, with no initializer to suppress: one a caller may leave
+        // unset, or one a mask can hide.
+        if (property.NullableReference)
+        {
+            return $"    public {display}? {name} {{ get; init; }}";
+        }
+
+        var initializer = property.NeedsNullDefault || property.IsAttachment ? " = null!;" : "";
+        return $"    public {display} {name} {{ get; init; }}{initializer}";
     }
 
     /// <summary>
@@ -757,18 +773,8 @@ public class ScryGenerator :
     {
         foreach (var property in properties)
         {
-            // A reference the model declares nullable is one here too, with no initializer to suppress:
-            // null is a value the caller may leave it at.
-            if (property.NullableReference)
-            {
-                builder.Append(Obsolete(property.Obsolete, indent: "    "));
-                builder.AppendLine($"    public {property.TypeDisplay}? {CSharpIdentifier.Escape(property.Name)} {{ get; init; }}");
-                continue;
-            }
-
-            var initializer = property.NeedsNullDefault ? " = null!;" : "";
             builder.Append(Obsolete(property.Obsolete, indent: "    "));
-            builder.AppendLine($"    public {property.TypeDisplay} {CSharpIdentifier.Escape(property.Name)} {{ get; init; }}{initializer}");
+            builder.AppendLine(Declaration(property));
         }
     }
 

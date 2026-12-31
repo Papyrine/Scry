@@ -14,6 +14,7 @@ public class ResponseReadTests
         {"version":1,"kind":"List","payload":[{"name":"Alice","rank":1,"status":"FullTime"},{"name":"Bob","rank":2,"status":"PartTime"}],"stamp":"abc123"}
         """;
 
+    [return: Json]
     static byte[] Utf8(string json) =>
         Encoding.UTF8.GetBytes(json);
 

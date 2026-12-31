@@ -28,7 +28,8 @@ public sealed partial class ScryClient
 
     /// <summary>
     /// Whether this client tells the server, by itself, that an outcome reached it: each one it
-    /// surfaced, whether it followed the command to its end or was told of it by the mailbox. On unless
+    /// surfaced, whether it was the first answer to a command this client sent, came at the end of
+    /// following one, or was told by the mailbox. On unless
     /// set. Off, nothing is acknowledged until the application calls <see cref="AcknowledgeAsync"/> —
     /// for one that counts an outcome as delivered only once a person has seen it.
     /// </summary>
@@ -201,7 +202,7 @@ public sealed partial class ScryClient
     }
 
     // One document: what changed, or — where it is whole — everything there is.
-    async Task Deliver(CommandMailbox document, SynchronizationContext? context)
+    Task Deliver(CommandMailbox document, SynchronizationContext? context)
     {
         List<Guid> reached = [];
         HashSet<Guid> listed = [];
@@ -258,8 +259,10 @@ public sealed partial class ScryClient
 
         if (AcknowledgeOutcomes)
         {
-            await QuietlyAcknowledge(reached).ConfigureAwait(false);
+            return QuietlyAcknowledge(reached);
         }
+
+        return Task.CompletedTask;
     }
 
     enum Sender
@@ -299,8 +302,11 @@ public sealed partial class ScryClient
     bool Adopt(CommandMailboxEntry entry, CommandReceipt receipt, SynchronizationContext? context)
     {
         (ScryPendingCommand Listed, TaskCompletionSource<ScryCommandOutcome> Outcome) held;
-        var request = CommandRequest.Create(entry.Command, entry.Id, JsonSerializer.SerializeToElement(new { }, ScryJson.Options), SchemaStamp);
+        var request = CommandRequest.Create(entry.Command, entry.Id, noPayload, SchemaStamp);
         var added = false;
+        // Made outside the lock, since a label is the application's code.
+        IReadOnlyList<string?> keys = [.. (entry.Keys ?? []).Select(Key)];
+        var label = CommandLabels.For(entry.Command, entry.Target, keys, entry.Payload);
         lock (mailboxSync)
         {
             if (!adopted.TryGetValue(entry.Id, out held))
@@ -310,7 +316,8 @@ public sealed partial class ScryClient
                     entry.Command,
                     entry.Id,
                     entry.Target,
-                    [.. (entry.Keys ?? []).Select(Key)],
+                    keys,
+                    label,
                     entry.Accepted.ToLocalTime(),
                     outcome.Task)
                 {
@@ -353,6 +360,9 @@ public sealed partial class ScryClient
     }
 
     // A key value as a pending command carries its keys: in its wire spelling.
+    // What an adopted command is listed with: its payload was another client's to send.
+    static JsonElement noPayload = JsonDocument.Parse("{}").RootElement.Clone();
+
     static string? Key(JsonElement value) =>
         value.ValueKind switch
         {
@@ -419,11 +429,14 @@ public sealed partial class ScryClient
         }
     }
 
-    // A command this client sent, whose end it has surfaced. Acknowledged where it was followed to
-    // that end, by a server known to keep a mailbox: one answered pending is one it may be keeping. A
-    // server not yet heard from is not asked, so one that keeps none is never sent an acknowledgement
-    // it has no route for; the outcome is told again, and acknowledged then.
-    void Settled(Guid id, bool followed)
+    // A command this client sent, whose end it has surfaced. Acknowledged where the server is known to
+    // keep a mailbox, however the outcome arrived: a command answered with its outcome at once may be
+    // kept too (handled in its request under Keep, or carried and finished within the server's sync
+    // window), and is left out of the caller's other clients only for as long as the server's grace,
+    // waiting on this. An id the server did not keep changes nothing there. A server not yet heard
+    // from is not asked, so one that keeps none is never sent an acknowledgement it has no route for;
+    // the outcome is told again, and acknowledged then.
+    void Settled(Guid id)
     {
         lock (mailboxSync)
         {
@@ -432,8 +445,7 @@ public sealed partial class ScryClient
             Remember(id);
         }
 
-        if (followed &&
-            AcknowledgeOutcomes &&
+        if (AcknowledgeOutcomes &&
             MailboxKept)
         {
             _ = QuietlyAcknowledge([id]);
@@ -518,7 +530,7 @@ public sealed partial class ScryClient
         {
             await receipts.DisposeAsync().ConfigureAwait(false);
             reading.Dispose();
-            return Task.FromResult(Finished(request, first, attempt: 2, followed: true));
+            return Task.FromResult(Finished(request, first, attempt: 2));
         }
 
         ReportCommand(request, ScryCommandActivityKind.Pending, attempt: 2, receipt: first);
@@ -532,7 +544,7 @@ public sealed partial class ScryClient
         return follower;
     }
 
-    async IAsyncEnumerable<CommandMailbox> GetMailboxAsync(HttpClient http, string endpoint, [EnumeratorCancellation] Cancel cancel)
+    async IAsyncEnumerable<CommandMailbox> GetMailboxAsync(HttpClient http, [Uri] string endpoint, [EnumeratorCancellation] Cancel cancel)
     {
         using var message = new HttpRequestMessage(HttpMethod.Get, endpoint);
         message.Headers.Accept.Add(new(ScryLive.ContentType));
@@ -541,6 +553,7 @@ public sealed partial class ScryClient
         RecordServerHeaders(response);
         if (!response.IsSuccessStatusCode)
         {
+            // language=json
             var error = await response.Content.ReadAsByteArrayAsync(cancel);
 
             // No such route, and no word from the endpoint: the server keeps no mailbox.
@@ -580,7 +593,7 @@ public sealed partial class ScryClient
         }
     }
 
-    async Task PostAcknowledgementAsync(HttpClient http, string endpoint, CommandAcknowledgement acknowledgement, Cancel cancel)
+    async Task PostAcknowledgementAsync(HttpClient http, [Uri] string endpoint, CommandAcknowledgement acknowledgement, Cancel cancel)
     {
         using var message = new HttpRequestMessage(HttpMethod.Post, endpoint);
         message.Content = JsonBody(ScryJson.SerializeToUtf8(acknowledgement));
@@ -592,6 +605,7 @@ public sealed partial class ScryClient
             return;
         }
 
+        // language=json
         var error = await response.Content.ReadAsByteArrayAsync(cancel);
         if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed &&
             ScryJson.TryDeserializeError(error) is not {Error.Length: > 0})

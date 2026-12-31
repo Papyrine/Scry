@@ -9,6 +9,7 @@ public sealed class ScryExplorerOptions
 
     /// <summary>The existing <c>MapScry</c> query endpoint the explorer sends validated requests to.
     /// Default <c>/api/query</c>.</summary>
+    [Syntax(Syntax.Uri)]
     public string QueryEndpoint { get; set; } = "/api/query";
 
     /// <summary>

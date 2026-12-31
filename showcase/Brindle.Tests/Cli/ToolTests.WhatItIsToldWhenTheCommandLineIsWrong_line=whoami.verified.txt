@@ -1,0 +1,7 @@
+﻿{
+  Code: 2,
+  Output: ,
+  Error:
+Say who is asking: --as <login>, or --key <agent key>.
+
+}

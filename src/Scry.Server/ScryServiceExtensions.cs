@@ -155,7 +155,7 @@ public static partial class ScryServiceExtensions
     }
 
     /// <summary>Maps the query-execution endpoint at <paramref name="pattern"/>.</summary>
-    public static IEndpointConventionBuilder MapScry(this IEndpointRouteBuilder endpoints, string pattern)
+    public static IEndpointConventionBuilder MapScry(this IEndpointRouteBuilder endpoints, [Syntax("Route")] string pattern)
     {
         ScryOptions options;
         bool hasCapabilities;
@@ -181,10 +181,10 @@ public static partial class ScryServiceExtensions
         // by key exactly what the guard on the others exists to protect.
         List<IEndpointConventionBuilder> builders =
         [
-            endpoints.MapPost(pattern, Handle),
-            endpoints.MapPost($"{pattern.TrimEnd('/')}/stream", HandleStream),
-            endpoints.MapPost($"{pattern.TrimEnd('/')}/batch", HandleBatch),
-            endpoints.MapPost($"{pattern.TrimEnd('/')}/attachment", HandleAttachment)
+            MapRead(endpoints, pattern, Handle),
+            MapRead(endpoints, $"{pattern.TrimEnd('/')}/stream", HandleStream),
+            MapRead(endpoints, $"{pattern.TrimEnd('/')}/batch", HandleBatch),
+            MapRead(endpoints, $"{pattern.TrimEnd('/')}/attachment", HandleAttachment)
         ];
 
         // The same query, asked as a URL. One handler serves both: a GET carries the request in its
@@ -195,7 +195,7 @@ public static partial class ScryServiceExtensions
         // content on the GET.
         //
         // A limit of zero says this deployment will not have queries in URLs at all, and the route is
-        // simply not mapped: routing then answers a GET with a 405 naming POST, which is both the
+        // simply not mapped: routing then answers a GET with a 405 naming the others, which is both the
         // accurate status and a capability that is absent rather than guarded — there is no handler for
         // a stale client to reach, and no URL for this server to read or log.
         if (options.QueryUrlLimit > 0)
@@ -209,7 +209,7 @@ public static partial class ScryServiceExtensions
         // so whatever guards a query guards the stream of its answers.
         if (options.MaxSubscriptions > 0)
         {
-            builders.Add(endpoints.MapPost($"{pattern.TrimEnd('/')}/{ScryLive.Route}", HandleSubscribe));
+            builders.Add(MapRead(endpoints, $"{pattern.TrimEnd('/')}/{ScryLive.Route}", HandleSubscribe));
         }
 
         // Commands: the one write surface, mapped only where the deployment said how many it will have in
@@ -239,6 +239,15 @@ public static partial class ScryServiceExtensions
 
         return new Endpoints(builders);
     }
+
+    // What reads and changes nothing, asked with a body: by POST, or by QUERY (RFC 10008), which is a
+    // POST's body with a GET's promise that asking twice is harmless. One handler for both, so neither
+    // is validated or guarded differently. A command is never mapped this way: it writes, and a hop
+    // may repeat a QUERY of its own accord.
+    static IEndpointConventionBuilder MapRead(IEndpointRouteBuilder endpoints, [Syntax("Route")] string pattern, RequestDelegate handler) =>
+        endpoints.MapMethods(pattern, readMethods, handler);
+
+    static string[] readMethods = [HttpMethods.Post, HttpMethods.Query];
 
     /// <summary>
     /// Refuses at startup to answer conditionally from a source whose rows depend on who asked, unless
@@ -312,6 +321,7 @@ public static partial class ScryServiceExtensions
         }
 
         var started = Stopwatch.GetTimestamp();
+        // language=json
         var body = await ReadBody(context);
 
         QueryRequest request;
@@ -463,6 +473,7 @@ public static partial class ScryServiceExtensions
         }
 
         var started = Stopwatch.GetTimestamp();
+        // language=json
         var body = await ReadBody(context);
 
         QueryBatchRequest request;
@@ -558,6 +569,7 @@ public static partial class ScryServiceExtensions
     /// trusted as the amount to read. A body shorter than its Content-Length stays what it is today — a
     /// short buffer, so a parse failure and a 400 — rather than an exhausted read surfacing as a 500.
     /// </remarks>
+    [return: Json]
     internal static async Task<byte[]> ReadBody(HttpContext context)
     {
         if (context.Request.ContentLength is > 0 and <= PresizeCeiling)
@@ -799,6 +811,7 @@ public static partial class ScryServiceExtensions
         }
 
         var started = Stopwatch.GetTimestamp();
+        // language=json
         var body = await ReadBody(context);
 
         AttachmentRequest request;
@@ -894,12 +907,20 @@ public static partial class ScryServiceExtensions
         var headers = context.Response.Headers;
         headers[WireFormat.SchemaStampHeader] = processor.SchemaStamp;
         headers[WireFormat.UrlLimitHeader] = options.QueryUrlLimit.ToString(CultureInfo.InvariantCulture);
+
+        // The answer to a QUERY may be stored where a POST's may not, so it has to say whose it is, for
+        // the reason a GET's does: rows are shaped by who asked. Written here, ahead of anything that
+        // decides the answer may not be kept at all and replaces it with no-store.
+        if (HttpMethods.IsQuery(context.Request.Method))
+        {
+            headers.CacheControl = "private, no-cache";
+        }
     }
 
     /// <summary>
     /// Refuses a body that is not declared JSON, before it is read. A JSON API's one cheap defence
     /// against a cross-site form: a form can send <c>text/plain</c> shaped like JSON, but it cannot
-    /// send <c>application/json</c>, so requiring it keeps every POST here to callers that can set a
+    /// send <c>application/json</c>, so requiring it keeps every body here to callers that can set a
     /// header — which is every Scry client, and no browser navigation.
     /// </summary>
     internal static async Task<bool> RequireJson(HttpContext context)

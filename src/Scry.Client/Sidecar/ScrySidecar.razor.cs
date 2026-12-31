@@ -563,7 +563,7 @@ public partial class ScrySidecar :
         }
     }
 
-    static string FileName(byte[] attachmentRequest, string? contentType)
+    static string FileName([Json] byte[] attachmentRequest, string? contentType)
     {
         var extension = AttachmentMedia.Extension(contentType);
         try

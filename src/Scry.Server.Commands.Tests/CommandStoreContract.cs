@@ -1,6 +1,7 @@
 /// <summary>
 /// What an <see cref="IScryCommandStore"/> does, said once and run against each store: the in-memory
-/// one, which is the plainest statement of it, and the SQL Server one, which has to agree.
+/// one, which is the plainest statement of it, and the SQL Server and PostgreSQL ones, which have to
+/// agree.
 /// </summary>
 public abstract class CommandStoreContract
 {
@@ -169,6 +170,66 @@ public abstract class CommandStoreContract
             await Assert.That(none.Changes).IsEmpty();
             await Assert.That(none.Version).IsGreaterThanOrEqualTo(all.Version);
             await Assert.That(later.Changes.Single().State).IsEqualTo(ScryStoredCommandState.Acknowledged);
+        }
+    }
+
+    // An acknowledgement changes several entries in one call, which a store may give one version.
+    // Read a page of one at a time, each is read once all the same.
+    [Test]
+    public async Task EveryEntryOneCallChangesIsRead()
+    {
+        var store = await Store();
+        var ids = Enumerable.Range(0, 3).Select(_ => Guid.NewGuid()).ToList();
+        foreach (var id in ids)
+        {
+            await store.Accept(Command(id, "ann"), Cancel.None);
+            await store.Finish(id, "done"u8.ToArray(), start.AddMinutes(1), Cancel.None);
+        }
+
+        var cursor = (await store.ChangesSince(null, 10, Cancel.None)).Version;
+        await store.Acknowledge("ann", ids, start.AddMinutes(2), Cancel.None);
+        List<ScryCommandChange> read = [];
+        for (var turn = 0; turn < 10; turn++)
+        {
+            var page = await store.ChangesSince(cursor, 1, Cancel.None);
+            read.AddRange(page.Changes);
+            cursor = page.Version;
+            if (page.Changes.Count == 0)
+            {
+                break;
+            }
+        }
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(read.Select(_ => _.Id)).IsEquivalentTo(ids);
+            await Assert.That(read.Select(_ => _.State).Distinct()).IsEquivalentTo([ScryStoredCommandState.Acknowledged]);
+        }
+    }
+
+    // A server tells the entry it wrote from the same id sent again by its accept time, so every time
+    // comes back as it was given, to the microsecond.
+    [Test]
+    public async Task TimesAreKeptToTheMicrosecond()
+    {
+        var store = await Store();
+        var id = Guid.NewGuid();
+        var accepted = start.AddMicroseconds(123_457);
+        var finished = start.AddMinutes(1).AddMicroseconds(1);
+        var acknowledged = start.AddMinutes(2).AddMicroseconds(999_999);
+
+        await store.Accept(Command(id, "ann", accepted), Cancel.None);
+        var won = await store.Finish(id, "done"u8.ToArray(), finished, Cancel.None);
+        await store.Acknowledge("ann", [id], acknowledged, Cancel.None);
+        var kept = await store.Find(id, "ann", Cancel.None);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(won!.Accepted).IsEqualTo(accepted);
+            await Assert.That(won.Finished).IsEqualTo(finished);
+            await Assert.That(kept!.Accepted).IsEqualTo(accepted);
+            await Assert.That(kept.Finished).IsEqualTo(finished);
+            await Assert.That(kept.Acknowledged).IsEqualTo(acknowledged);
         }
     }
 

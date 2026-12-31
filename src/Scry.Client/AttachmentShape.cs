@@ -10,6 +10,7 @@ static class AttachmentShape
     public static bool Carries(Type type) =>
         carries.GetOrAdd(type, _ => Walk(_, depth: 0));
 
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = Trimmed.Model)]
     static bool Walk(Type type, int depth)
     {
         // A projection nests as deeply as the navigations it descends into, which the server bounds by

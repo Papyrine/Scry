@@ -6,9 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <PackageReadmeFile>nuget-readme.md</PackageReadmeFile>
     <Description>An opt-in, browser-Roslyn query explorer (GraphiQL-style) for the Scry server API: write LINQ with IntelliSense, inspect the wire request, and run it.</Description>
-    <!-- net10.0: the explorer page stays a major behind the rest; see the note on Microsoft.CodeAnalysis
-         in Directory.Packages.props. -->
-    <ExplorerUiPublishDir>$(MSBuildThisFileDirectory)..\Scry.Explorer.Ui\bin\$(Configuration)\net10.0\publish\wwwroot</ExplorerUiPublishDir>
+    <ExplorerUiPublishDir>$(MSBuildThisFileDirectory)..\Scry.Explorer.Ui\bin\$(Configuration)\net11.0\publish\wwwroot</ExplorerUiPublishDir>
   </PropertyGroup>
   <ItemGroup>
     <!-- The host page is built once per mapping - its base href written in, its inline scripts hashed
@@ -23,7 +21,7 @@
     <None Include="nuget-readme.md" Pack="true" PackagePath="\" />
   </ItemGroup>
   <!--
-    Publish the Blazor WASM UI and embed its published wwwroot (verbatim, paths preserved) as
+    Publish the Blazor WASM UI and embed its published wwwroot (compressed, paths preserved) as
     manifest resources, so the explorer is fully self-contained inside this package — no static
     web assets manifest required at the consumer. Runs before compile so CoreCompile embeds them.
 
@@ -52,32 +50,40 @@
              Properties="Configuration=$(Configuration)" />
     <MSBuild Projects="..\Scry.Explorer.Ui\Scry.Explorer.Ui.csproj"
              Targets="Publish"
-             Properties="Configuration=$(Configuration);TargetFramework=net10.0" />
+             Properties="Configuration=$(Configuration);TargetFramework=net11.0" />
     <ItemGroup>
-      <!-- Two-step with qualified metadata: a single glob Include with unqualified %(Filename) does
-           not batch inside a target, so every item collapses to the same LogicalName. -->
-      <!-- Exclude the pre-compressed (.br/.gz) copies: the serving endpoint only serves the
-           uncompressed assets, so embedding the compressed variants would ~triple the payload. -->
-      <_ScryExplorerUiFile Include="$(ExplorerUiPublishDir)\**\*.*"
-                           Exclude="$(ExplorerUiPublishDir)\**\*.br;$(ExplorerUiPublishDir)\**\*.gz" />
+      <!-- One form of each asset, never two: the Brotli copy the publish made of it, at under a third
+           of the size, which ExplorerAssets sends as it is to a client that reads Brotli and
+           decompresses for one that does not. The host page's Brotli copy is left behind, since the
+           page is rewritten before it is served, and so is any gzip copy: the publish makes none, but
+           a folder published to before it stopped still holds them. An asset the publish made no
+           Brotli copy of is embedded as it is. -->
+      <_ScryExplorerUiPublished Include="$(ExplorerUiPublishDir)\**\*.*"
+                                Exclude="$(ExplorerUiPublishDir)\index.html;$(ExplorerUiPublishDir)\**\*.br;$(ExplorerUiPublishDir)\**\*.gz" />
+      <_ScryExplorerUiFile Include="$(ExplorerUiPublishDir)\index.html" />
+      <_ScryExplorerUiFile Include="%(_ScryExplorerUiPublished.FullPath).br"
+                           Condition="Exists('%(_ScryExplorerUiPublished.FullPath).br')" />
+      <_ScryExplorerUiFile Include="%(_ScryExplorerUiPublished.FullPath)"
+                           Condition="!Exists('%(_ScryExplorerUiPublished.FullPath).br')" />
+      <!-- Named by the path under wwwroot, taken off the full one. Qualified metadata throughout: with
+           it unqualified, nothing here batches inside a target, and every item collapses to the same
+           LogicalName. -->
       <EmbeddedResource Include="@(_ScryExplorerUiFile)"
                         WithCulture="false"
-                        LogicalName="scryui/%(_ScryExplorerUiFile.RecursiveDir)%(_ScryExplorerUiFile.Filename)%(_ScryExplorerUiFile.Extension)" />
+                        LogicalName="scryui/$([MSBuild]::MakeRelative('$(ExplorerUiPublishDir)', '%(_ScryExplorerUiFile.FullPath)'))" />
     </ItemGroup>
-    <!-- Every published path with a hash of its contents. Hashing rather than reading %(ModifiedTime):
+    <!-- Every embedded path with a hash of its contents. Hashing rather than reading %(ModifiedTime):
          MSBuild answers that from a cache that outlives the build, so a file whose timestamp moved
          still reports the old one and the stamp would never change. WriteOnlyWhenDifferent then
          leaves the stamp (and so its own timestamp) alone while the published bytes are unchanged, so
          this forces a recompile exactly when they differ and never otherwise. Named without the
          "scryui/" prefix so ExplorerAssets does not serve it as one of the assets — it reads it
-         instead, the hash being each asset's ETag. -->
+         instead, the hash being what each asset's ETag is made from. -->
     <GetFileHash Files="@(_ScryExplorerUiFile)" Algorithm="SHA256">
       <Output TaskParameter="Items" ItemName="_ScryExplorerUiHashed" />
     </GetFileHash>
     <ItemGroup>
-      <!-- The path each asset is served at. RecursiveDir is a glob's own metadata and does not
-           survive the hash task, whose output named every asset by its file name alone; the path is
-           taken back off the full one instead, qualified so this batches per item. -->
+      <!-- The path each asset is embedded at, as its LogicalName has it. -->
       <_ScryExplorerUiStamped Include="@(_ScryExplorerUiHashed)">
         <Served>$([MSBuild]::MakeRelative('$(ExplorerUiPublishDir)', '%(_ScryExplorerUiHashed.FullPath)'))</Served>
       </_ScryExplorerUiStamped>

@@ -232,7 +232,7 @@
           {
             source: Patient,
             key: [1],
-            via: 
+            via:
           },
           {
             source: Ward,

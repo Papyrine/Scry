@@ -1624,14 +1624,9 @@ sealed class ExpressionBuilder(
         return Expression.Condition(test, ifTrue, ifFalse);
     }
 
-    Expression BuildMemberAccess(Expression root, IReadOnlyList<string> path) =>
-        BuildMemberAccess(root, path, out _);
-
-    // Also says whether the path stepped through a policy, for a caller that goes on reading members
-    // off what it returns — a nested projection — and has to widen those the same way.
-    Expression BuildMemberAccess(Expression root, IReadOnlyList<string> path, out bool policied)
+    Expression BuildMemberAccess(Expression root, IReadOnlyList<string> path)
     {
-        var expression = BuildMemberAccess(root, path, out policied, out var shown);
+        var expression = BuildMemberAccess(root, path, out _, out var shown);
 
         // Only a nested projection reads on past the navigation a path ends at, and it holds what it
         // reads there to the mask itself. The validator lets a navigation end no other path.
@@ -1643,9 +1638,11 @@ sealed class ExpressionBuilder(
         return expression;
     }
 
-    // Also says, for a path ending at a navigation, the condition the row it reaches is shown under
-    // where it passed a masked member: a nested projection holds everything it reads off that row to it.
-    // A path ending anywhere else is returned masked already, and says null.
+    // Also says whether the path stepped through a policy, for a caller that goes on reading members
+    // off what it returns — a nested projection — and has to widen those the same way. And, for a path
+    // ending at a navigation, the condition the row it reaches is shown under where it passed a masked
+    // member: a nested projection holds everything it reads off that row to it. A path ending anywhere
+    // else is returned masked already, and says null.
     Expression BuildMemberAccess(Expression root, IReadOnlyList<string> path, out bool policied, out Expression? shown)
     {
         var expression = root;

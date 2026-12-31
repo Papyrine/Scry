@@ -20,6 +20,7 @@ static class ResponseBody
     /// </summary>
     internal const int PresizeCeiling = 64 * 1024 * 1024;
 
+    [return: Json]
     public static async Task<byte[]> ReadAsync(HttpContent content, Cancel cancel)
     {
         await using var stream = await content.ReadAsStreamAsync(cancel);

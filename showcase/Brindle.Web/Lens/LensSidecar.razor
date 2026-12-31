@@ -1,0 +1,19 @@
+@implements IDisposable
+@inject LensState Lens
+
+@* Scry's own debug panel, opened by its button in the corner or by Alt+Q. Only while the Lens is on: with
+   it off there is no such component, so no button, no shortcut listened for and nothing loaded. *@
+@if (Lens.On)
+{
+    <ScrySidecar />
+}
+
+@code {
+
+    protected override void OnInitialized() =>
+        Lens.Changed += StateHasChanged;
+
+    public void Dispose() =>
+        Lens.Changed -= StateHasChanged;
+
+}

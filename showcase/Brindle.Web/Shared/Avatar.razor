@@ -1,0 +1,20 @@
+@* Initials on a colour that says what kind of caller this is. The colour comes from a class: the app
+   is served under a policy that refuses inline styles. *@
+<span class="avatar avatar-@Kind.ToLowerInvariant()" aria-hidden="true">@Initials</span>
+
+@code {
+
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string Kind { get; set; } = "";
+
+    string Initials =>
+        string.Concat(
+            Name
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Take(2)
+                .Select(_ => _[0]));
+
+}

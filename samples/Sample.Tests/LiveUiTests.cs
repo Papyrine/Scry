@@ -5,7 +5,8 @@
 /// would render nothing at all.
 /// </summary>
 [Category("Browser")]
-[NotInParallel]
+[ParallelGroup(BrowserFixture.Writing)]
+[NotInParallel(nameof(LiveUiTests))]
 public class LiveUiTests :
     BrowserFixture
 {

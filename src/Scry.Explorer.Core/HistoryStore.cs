@@ -27,12 +27,6 @@ public sealed class HistoryStore
     /// <summary>The storage key the list is persisted under.</summary>
     public const string Key = "queries";
 
-    /// <summary>
-    /// The key the explorer used before entries carried labels and favorites, when the value was a
-    /// plain array of query strings. Read once so an upgrade does not discard anyone's history.
-    /// </summary>
-    public const string LegacyKey = "scry-history";
-
     List<HistoryItem> items = [];
 
     /// <summary>Favorites first, then the ordinary entries, both newest-first.</summary>
@@ -163,6 +157,7 @@ public sealed class HistoryStore
         return builder.ToString();
     }
 
+    [ReturnSyntax(Syntax.Json)]
     public string Serialize() =>
         JsonSerializer.Serialize(items, StorageJson.Options);
 
@@ -176,7 +171,7 @@ public sealed class HistoryStore
     /// render — before the button that clears the storage was reachable. Those entries are dropped and
     /// the rest are kept.
     /// </remarks>
-    public void Load(string? json)
+    public void Load([Syntax(Syntax.Json)] string? json)
     {
         items.Clear();
         if (string.IsNullOrEmpty(json))
@@ -196,42 +191,6 @@ public sealed class HistoryStore
         catch (JsonException)
         {
             // Corrupt or from a shape this version does not read. Start empty.
-        }
-    }
-
-    /// <summary>
-    /// Adopts a value written under <see cref="LegacyKey"/> — a plain array of query strings — as
-    /// unlabelled, non-favorite entries, newest-first as they were stored.
-    /// </summary>
-    public void LoadLegacy(string? json)
-    {
-        items.Clear();
-        if (string.IsNullOrEmpty(json))
-        {
-            return;
-        }
-
-        try
-        {
-            var queries = JsonSerializer.Deserialize<List<string?>>(json);
-            if (queries is null)
-            {
-                return;
-            }
-
-            items.AddRange(
-                queries
-                    .Where(_ => !string.IsNullOrWhiteSpace(_))
-                    .Select(_ =>
-                        new HistoryItem
-                        {
-                            Query = _!
-                        }));
-            Evict();
-        }
-        catch (JsonException)
-        {
-            // Corrupt. Start empty.
         }
     }
 

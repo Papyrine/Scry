@@ -18,6 +18,22 @@ public class DisclosureUiTests :
         Timeout = 30_000
     };
 
+    // A page that cannot start links to a new issue on Scry's repository. The issue is public, so it
+    // names neither the server the page is mounted in nor the caller the page's address asks about.
+    [Test]
+    public async Task APageThatCannotStartLinksToAnIssue()
+    {
+        var page = await SignedIn(Reviewer);
+        await page.RouteAsync("**/_framework/blazor.webassembly*.js", _ => _.AbortAsync());
+        await page.GotoAsync($"{BaseUrl}/scry-disclosures/#caller?caller=ann.private");
+
+        var link = await page.WaitForSelectorAsync(".blazor-boot-report", 30);
+        var address = await link!.GetAttributeAsync("href");
+        await Assert.That(address).StartsWith("https://github.com/Papyrine/Scry/issues/new?title=Scry+Disclosures+could+not+start");
+        await Assert.That(address).DoesNotContain(new Uri(BaseUrl).Host);
+        await Assert.That(address).DoesNotContain("ann.private");
+    }
+
     // A link to a question opens that question: the form shows what is being asked, and the answer
     // says who was sent the row, which members went with it, and flags the one the model marks sensitive.
     [Test]
@@ -372,6 +388,21 @@ public class DisclosureUiTests :
             """);
 
         await Assert.That(statuses).IsEquivalentTo([404, 404, 404, 404]);
+    }
+
+    // The cookie that names the visitor is secure. A browser takes one over plain http from this
+    // machine's own address, so the visitor still has a name, and signing out still takes it away.
+    [Test]
+    public async Task TheSignInCookieIsSecure()
+    {
+        var page = await SignedIn("meg.secure");
+        await Assertions.Expect(page.Locator("body")).ToContainTextAsync("You are meg.secure");
+        var cookie = (await page.Context.CookiesAsync()).Single(_ => _.Name == "scry-demo-user");
+        await Assert.That(cookie.Secure).IsTrue();
+
+        await page.GotoAsync($"{BaseUrl}/demo/sign-out");
+        await Assertions.Expect(page.Locator("body")).ToContainTextAsync("You are nobody");
+        await Assert.That((await page.Context.CookiesAsync()).Any(_ => _.Name == "scry-demo-user")).IsFalse();
     }
 
     // The theme the page is given is kept, and is the one the query explorer on the same host reads.

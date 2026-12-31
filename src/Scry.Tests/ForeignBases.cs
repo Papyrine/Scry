@@ -30,7 +30,7 @@ public abstract class ForeignCollectionBase
 
 public abstract class ForeignKeyBase
 {
-    [System.ComponentModel.DataAnnotations.Key]
+    [Key]
     public virtual int Code { get; set; }
 }
 

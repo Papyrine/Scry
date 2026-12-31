@@ -793,7 +793,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
             // The inner side reads the joined source as a list, narrowed by the filters it carries.
             if (!buildOnly &&
                 schema.TryGetSource(join.Root, out var joinedSource) &&
-                ProbeSideSource(joinedSource, db, scope, side => SideFilters(builder, side, joinedSource.ClrType, join.InnerOps, join.InnerPredicate)) is { } innerProbe)
+                ProbeSideSource(joinedSource, db, scope, side => SideFilters(builder, side, joinedSource.ClrType, join.InnerOps)) is { } innerProbe)
             {
                 probes.Add(innerProbe);
             }
@@ -823,7 +823,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
             // The operand reads its source as a list, narrowed by the filters it carries.
             if (!buildOnly &&
                 schema.TryGetSource(set.Root, out var operandSource) &&
-                ProbeSideSource(operandSource, db, scope, side => SideFilters(builder, side, operandSource.ClrType, set.OperandOps, set.Predicate)) is { } operandProbe)
+                ProbeSideSource(operandSource, db, scope, side => SideFilters(builder, side, operandSource.ClrType, set.OperandOps)) is { } operandProbe)
             {
                 probes.Add(operandProbe);
             }
@@ -834,10 +834,6 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
             if (set.OperandOps is { } operandOps)
             {
                 otherSource = ApplySideOps(builder, otherSource, operandOps, otherType);
-            }
-            else if (set.Predicate is { } otherPredicate)
-            {
-                otherSource = Apply(otherSource, "Where", builder.BuildPredicate(otherPredicate, otherType));
             }
 
             if (builder.BuildDistinctRow(set.Projection, otherType) is not var (rightSelector, _, _, rightLeftOut) ||
@@ -1029,10 +1025,6 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         if (join.InnerOps is { } innerOps)
         {
             inner = ApplySideOps(builder, inner, innerOps, innerType);
-        }
-        else if (join.InnerPredicate is { } predicate)
-        {
-            inner = Apply(inner, "Where", builder.BuildPredicate(predicate, innerType));
         }
 
         var (outerKey, innerKey) = builder.BuildJoinKeys(join.OuterKey, outerType, join.InnerKey, innerType);
@@ -1242,6 +1234,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         public ScryDisclosureField? Field { get; init; }
 
         /// <summary>The row's key as the disclosure audit records keys, where the row has one it can name.</summary>
+        [Json]
         public string? Key { get; init; }
 
         public ScryAttachmentResult Finish(object? row)
@@ -1606,26 +1599,16 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         return DeniedRowProbe.Rows(Side(use => !use.Errors(DeniedPosition.RootList)), Side(include: null), db);
     }
 
-    // The filters a side pipeline carries — the operators before its ordering and paging, which the
-    // validator has pinned to come first — or the one predicate the older shape carries instead.
-    static IQueryable SideFilters(ExpressionBuilder builder, IQueryable side, Type elementType, IReadOnlyList<QueryOp>? ops, Node? predicate)
+    // The filters a side pipeline carries: the operators before its ordering and paging, which the
+    // validator has pinned to come first.
+    static IQueryable SideFilters(ExpressionBuilder builder, IQueryable side, Type elementType, IReadOnlyList<QueryOp>? ops)
     {
-        if (ops is not null)
+        foreach (var where in ops?.OfType<WhereOp>() ?? [])
         {
-            foreach (var where in ops.OfType<WhereOp>())
-            {
-                side = Apply(side, "Where", builder.BuildPredicate(where.Predicate, elementType));
-            }
-
-            return side;
+            side = Apply(side, "Where", builder.BuildPredicate(where.Predicate, elementType));
         }
 
-        if (predicate is null)
-        {
-            return side;
-        }
-
-        return Apply(side, "Where", builder.BuildPredicate(predicate, elementType));
+        return side;
     }
 
     /// <summary>
@@ -1842,7 +1825,10 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         if (!seekSafe && page.Cursor is not null)
         {
             throw new ScryValidationException(
-                "Cursor paging requires a seek-safe query: a source with a key, ordered by non-nullable, unmasked members, with no Skip or Take, and no Where, OfType or Reverse after the ordering.");
+                "Cursor paging requires a seek-safe query: a source with a key, ordered by non-nullable, unmasked members, with no Skip or Take, and no Where, OfType or Reverse after the ordering.")
+            {
+                InvalidCursor = true
+            };
         }
 
         // Stamped once the tiebreaker is known, so it describes the order actually seeked rather than
@@ -1873,10 +1859,29 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
                 if (cursorOrder != order)
                 {
                     throw new ScryValidationException(
-                        "Paging cursor does not match the query's ordering. A cursor resumes the ordering it was issued for; re-request the first page after changing the sort.");
+                        "Paging cursor does not match the query's ordering. A cursor resumes the ordering it was issued for; re-request the first page after changing the sort.")
+                    {
+                        InvalidCursor = true
+                    };
                 }
 
-                query = Apply(query, "Where", builder.BuildSeekPredicate(keys, values, elementType));
+                LambdaExpression seek;
+                try
+                {
+                    seek = builder.BuildSeekPredicate(keys, values, elementType);
+                }
+                catch (ScryValidationException exception)
+                {
+                    // The cursor opened, and a value in it does not fit the member it resumes: one
+                    // issued under another model by a server sharing this one's key. It is refused
+                    // in the words a constant would be, and as the cursor it is.
+                    throw new ScryValidationException(exception.Message)
+                    {
+                        InvalidCursor = true
+                    };
+                }
+
+                query = Apply(query, "Where", seek);
             }
         }
 

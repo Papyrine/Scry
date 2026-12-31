@@ -98,7 +98,7 @@ public static partial class ScryServiceExtensions
         // the stream to bound its lifetime — and then it is told so rather than sent it.
         if (answers.Current.Id == context.Request.Headers[ScryLive.LastEventIdHeader].ToString())
         {
-            await WriteEvent(context, ScryLive.Unchanged, id: null, data: default);
+            await WriteEvent(context, ScryLive.Unchanged, id: null, json: default);
         }
         else
         {

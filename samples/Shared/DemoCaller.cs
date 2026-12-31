@@ -19,12 +19,16 @@ static class DemoCaller
     public static string? Name(HttpContext context)
     {
         var name = context.Request.Headers[Header].ToString();
-        if (name is {Length: > 0 and <= 40} &&
-            name.All(_ => char.IsAsciiLetterOrDigit(_) || _ is '.' or '-'))
+        if (Valid(name))
         {
             return name;
         }
 
         return null;
     }
+
+    /// <summary>Whether a name is short and plain: a few letters, digits, dots or dashes. It is written onto a page and into a cookie.</summary>
+    public static bool Valid(string? name) =>
+        name is {Length: > 0 and <= 40} &&
+        name.All(_ => char.IsAsciiLetterOrDigit(_) || _ is '.' or '-');
 }

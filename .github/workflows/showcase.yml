@@ -1,0 +1,295 @@
+name: Showcase
+
+# Brindle Claims, the showcase application under showcase/. A workflow of its own so that the
+# library's build keeps its duration, and so that a red showcase reads as what it is.
+#
+# It runs when the showcase changes and when the library under it does: Brindle is built against
+# src/ by project reference, so a library change that breaks an application shows here.
+on:
+  push:
+    branches: [main]
+    paths:
+      - showcase/**
+      - src/**
+      - clients/typescript/**
+      - global.json
+      - Directory.Build.props
+      - .github/workflows/showcase.yml
+  pull_request:
+    paths:
+      - showcase/**
+      - src/**
+      - clients/typescript/**
+      - global.json
+      - Directory.Build.props
+      - .github/workflows/showcase.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: showcase-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  DOTNET_NOLOGO: true
+
+jobs:
+  # The app as a deployment has it, beside the test job rather than after it: nothing here reads what
+  # that job makes, and run after it these steps made the workflow half as long again. The price is a
+  # second build.
+  published:
+    # Windows for the reasons the test job is, and with its limit.
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      # Everything down to the build is as the test job has it, which says why each is needed.
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # As the test job installs it, and for its reasons.
+      - name: Install wasm-tools workload
+        run: dotnet workload install wasm-tools --skip-manifest-update
+
+      # This cache and the browsers' are restored and never saved: the test job saves both, under the
+      # same keys.
+      - name: Restore NuGet packages
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-showcase-${{ runner.os }}-${{ hashFiles('global.json', 'showcase/Directory.Packages.props', 'src/Directory.Packages.props', '**/Directory.Build.props', 'showcase/**/*.csproj', 'src/**/*.csproj') }}
+          restore-keys: nuget-showcase-${{ runner.os }}-
+
+      - name: Check LocalDB
+        shell: pwsh
+        run: |
+          $info = sqllocaldb info
+          if ($LASTEXITCODE -ne 0) {
+            throw "SQL Server LocalDB is not on this image. Both of Brindle's test projects need it (EfLocalDb)."
+          }
+          $info
+
+      - name: Restore Playwright browsers
+        uses: actions/cache/restore@v6
+        with:
+          path: ~\AppData\Local\ms-playwright
+          key: playwright-showcase-${{ hashFiles('showcase/Directory.Packages.props') }}
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: |
+            clients/typescript/package-lock.json
+            showcase/brindle-portal/package-lock.json
+
+      - name: Build
+        id: build
+        run: dotnet build showcase/Showcase_Brindle.slnx -c Release -p:GeneratePackageOnBuild=false
+
+      # What a first visit to the staff app downloads, held to a limit: the gateway published as a
+      # deployment publishes it, and each file counted in the compressed form a browser is sent.
+      # A count and not a timing, so it means the same here as anywhere. Before the suite, which
+      # starts hosts from the build this would otherwise be writing beside.
+      - name: Download size
+        shell: pwsh
+        run: ./showcase/download-size.ps1
+
+      # The integration suite again, over the gateway just published: the staff app trimmed, as a
+      # deployment serves it and as no build's output is. Scry's client assemblies are trimmed
+      # there, and what trimming took that the app reads by reflection shows nowhere else.
+      - name: Integration tests over the published app
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          BRINDLE_GATEWAY: ${{ github.workspace }}/showcase/artifacts/gateway/Brindle.Gateway.dll
+        run: dotnet test --project showcase/Brindle.IntegrationTests -c Release --no-build --maximum-parallel-tests 4
+
+      # Every benchmark run once, at the smallest seed, with nothing timed. A hosted runner's
+      # timings say nothing, so none is taken: this holds that each benchmark still runs.
+      - name: Check the benchmarks
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: dotnet run -c Release --project showcase/Brindle.Benchmarks -p:GeneratePackageOnBuild=false -- --check
+
+      - name: Upload received on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: showcase-published-received
+          path: 'showcase/**/*.received.*'
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The Bicep compiled, which is the check that Azure would take it. It reads only what is committed,
+  # and the test job holds that to what the AppHost publishes, so it needs neither .NET nor a build.
+  deployment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # Every file under deploy, so the budget's guard, which is written by hand and published by
+      # nothing, is compiled with what the AppHost wrote.
+      - name: Compile the deployment
+        shell: pwsh
+        run: |
+          foreach ($file in Get-ChildItem showcase/deploy -Recurse -Filter *.bicep) {
+            az bicep build --file $file.FullName --stdout | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+              throw "$($file.Name) does not compile"
+            }
+          }
+
+  # The build, and every suite over it.
+  test:
+    # Windows because the database is SQL Server LocalDB, and because the screenshot baselines were
+    # rasterized there: png comparison is rasterizer-sensitive even with SSIM tolerance.
+    runs-on: windows-latest
+
+    # Well past what a run takes: one was ended by its limit while it was saving its package cache,
+    # with nothing left to do, and a cancelled run deploys nothing.
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # The audit host serves Scry's disclosure explorer, and building that page relinks the
+      # WebAssembly runtime, which needs the build tools. The library's own workflow installs them
+      # for the same reason.
+      #
+      # --skip-manifest-update because the runner's image has the Android, iOS, Mac and MAUI workloads
+      # installed, and an install that moves the manifests on updates every one of them too.
+      - name: Install wasm-tools workload
+        run: dotnet workload install wasm-tools --skip-manifest-update
+
+      # The job's last step saves it.
+      - name: Restore NuGet packages
+        id: nuget-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-showcase-${{ runner.os }}-${{ hashFiles('global.json', 'showcase/Directory.Packages.props', 'src/Directory.Packages.props', '**/Directory.Build.props', 'showcase/**/*.csproj', 'src/**/*.csproj') }}
+          restore-keys: nuget-showcase-${{ runner.os }}-
+
+      # Fails here, naming the reason, rather than sixty tests later as a connection timeout.
+      - name: Check LocalDB
+        shell: pwsh
+        run: |
+          $info = sqllocaldb info
+          if ($LASTEXITCODE -ne 0) {
+            throw "SQL Server LocalDB is not on this image. Both of Brindle's test projects need it (EfLocalDb)."
+          }
+          $info
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6
+        with:
+          path: ~\AppData\Local\ms-playwright
+          key: playwright-showcase-${{ hashFiles('showcase/Directory.Packages.props') }}
+
+      # The customer portal is TypeScript. The integration tests' build runs its build (npm ci, then
+      # Vite), so Node has to be here before the build is.
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: |
+            clients/typescript/package-lock.json
+            showcase/brindle-portal/package-lock.json
+
+      # One build for both scenarios. The integration tests start the hosts this wrote, from the
+      # folders it wrote them to, so they are never built a second way.
+      #
+      # GeneratePackageOnBuild=false because the library's projects pack on a Release build, and
+      # nothing here publishes a package.
+      - name: Build
+        id: build
+        run: dotnet build showcase/Showcase_Brindle.slnx -c Release -p:GeneratePackageOnBuild=false
+
+      # The portal's own checks: its model generated from the description the build just wrote, the
+      # compiler over every page, and its tests, which hold each request it sends to a snapshot. The
+      # portal uses the TypeScript client as source, by path, and the compiler follows it there, so
+      # the client's own packages are installed first.
+      - name: Install the TypeScript client
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: clients/typescript
+        run: npm ci
+
+      - name: Check the portal
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: showcase/brindle-portal
+        run: npm run check
+
+      # Scenario 1: one process. The API on a test server, pages in bUnit, a database cloned from a
+      # template the migrations and the seed build. See showcase/docs/scenario-tests.md.
+      - name: Tests
+        run: dotnet test --project showcase/Brindle.Tests -c Release --no-build --report-trx
+
+      # Scenario 2: the real processes. A gateway and two API nodes on one database, and a browser.
+      # See showcase/docs/scenario-integration-tests.md.
+      #
+      # Runs even when scenario 1 failed, so that one failure does not hide the other's results, and
+      # only over a build that succeeded. The cap is the one the library's browser suite uses, for
+      # its reason: what a running browser test costs is a booted WebAssembly runtime, and a
+      # four-core agent given more of them than that times out instead of failing.
+      - name: Integration tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: dotnet test --project showcase/Brindle.IntegrationTests -c Release --no-build --report-trx --maximum-parallel-tests 4
+
+      # Scenario 4, as far as it goes with no subscription: what the AppHost describes for Azure,
+      # written out as Bicep and held to the copy in the repository, so that a change to the
+      # deployment is a difference somebody was shown. The deployment job compiles that copy.
+      # Nothing is signed in to and nothing is created. See showcase/docs/scenario-azure.md.
+      - name: Publish the deployment
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          ./showcase/deploy/publish.ps1
+          git add --intent-to-add showcase/deploy/bicep
+          git diff --exit-code -- showcase/deploy/bicep
+          if ($LASTEXITCODE -ne 0) {
+            throw "showcase/deploy/bicep is not what the AppHost now publishes. Run showcase/deploy/publish.ps1 and commit the result."
+          }
+
+      - name: Upload test results
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: showcase-test-results
+          path: '**/*.trx'
+          if-no-files-found: ignore
+
+      # What a snapshot or screenshot failure produced, so that a baseline can be compared with the
+      # run that rejected it without reproducing it locally first.
+      - name: Upload received on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: showcase-received
+          path: 'showcase/**/*.received.*'
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # On main alone. What a pull request saves can be read only by that pull request, and saving a
+      # cache of this size takes minutes. Last, so that a job that failed saves nothing.
+      - name: Save NuGet packages
+        if: github.ref == 'refs/heads/main' && steps.nuget-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.nuget/packages
+          key: ${{ steps.nuget-cache.outputs.cache-primary-key }}

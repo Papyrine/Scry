@@ -1,5 +1,3 @@
-using System.Collections.Frozen;
-
 namespace Scry;
 
 public sealed partial class ScryClient :
@@ -50,6 +48,13 @@ public sealed partial class ScryClient :
 
     /// <summary>The commands this client stopped waiting for while the server was still handling them.</summary>
     public ScryPendingWorkStore PendingWork { get; } = new();
+
+    /// <summary>
+    /// What each kind of command is called in <see cref="PendingWork"/>. None unless added here, or
+    /// registered in the container with <c>AddScryCommandLabels</c>, which <c>AddScryClient</c> hands to
+    /// the client.
+    /// </summary>
+    public ScryCommandLabels CommandLabels { get; set; } = new();
 
     /// <summary>
     /// Raised as this client's commands are sent, refused, answered as pending, asked for again and
@@ -224,8 +229,8 @@ public sealed partial class ScryClient :
         var next = new KnownCapabilities(
             commands.ToFrozenSet(StringComparer.Ordinal),
             (refused ?? [])
-                .DistinctBy(_ => _.Command, StringComparer.Ordinal)
-                .ToFrozenDictionary(_ => _.Command, _ => _.Reason, StringComparer.Ordinal),
+            .DistinctBy(_ => _.Command, StringComparer.Ordinal)
+            .ToFrozenDictionary(_ => _.Command, _ => _.Reason, StringComparer.Ordinal),
             readOnly);
         var previous = Interlocked.Exchange(ref capabilities, next);
         if (previous is not null &&
@@ -296,6 +301,7 @@ public sealed partial class ScryClient :
         ScryCommandOutcome<TResult>.From(await SendCommand(command, cancel));
     // end-snippet
 
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = Trimmed.Model)]
     async Task<ScryCommandOutcome> SendCommand(object command, Cancel cancel)
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -561,11 +567,14 @@ public sealed partial class ScryClient :
     // only before accepting it. A coded refusal, a denial, a stale client, or a server that serves no
     // commands; a failure the server could not name, or one from something in the way, says nothing.
     static bool WasRefused(Exception exception) =>
-        exception is ScryPermissionException or ScryStaleClientException or NotSupportedException ||
-        exception is ScryRequestException
-        {
-            Code: not (ScryErrorCode.ExecutionFailed or ScryErrorCode.Unknown)
-        };
+        exception is
+            ScryPermissionException or
+            ScryStaleClientException or
+            NotSupportedException or
+            ScryRequestException
+            {
+                Code: not (ScryErrorCode.ExecutionFailed or ScryErrorCode.Unknown)
+            };
 
     ScryPendingCommand List(
         CommandRequest request,
@@ -575,7 +584,8 @@ public sealed partial class ScryClient :
         Task<ScryCommandOutcome> follower,
         SynchronizationContext? context)
     {
-        var pending = new ScryPendingCommand(request.Command, request.Id, model.Target, ScryCommandModels.Keys(command, model), sent, follower);
+        var keys = ScryCommandModels.Keys(command, model);
+        var pending = new ScryPendingCommand(request.Command, request.Id, model.Target, keys, CommandLabels.For(command, model, keys), sent, follower);
         PendingWork.Add(pending, context);
         _ = Unlist(pending, follower);
         return pending;
@@ -668,7 +678,7 @@ public sealed partial class ScryClient :
                         quietSince = Stopwatch.GetTimestamp();
                         if (receipt.Status != CommandStatus.Pending)
                         {
-                            return Finished(request, receipt, attempt, followed: true);
+                            return Finished(request, receipt, attempt);
                         }
                     }
                 }
@@ -772,9 +782,9 @@ public sealed partial class ScryClient :
             _ => CommandEnding.Refused
         };
 
-    ScryCommandOutcome Finished(CommandRequest request, CommandReceipt receipt, int attempt, bool followed = false)
+    ScryCommandOutcome Finished(CommandRequest request, CommandReceipt receipt, int attempt)
     {
-        Settled(request.Id, followed);
+        Settled(request.Id);
         if (receipt.Status == CommandStatus.Completed)
         {
             ReportCommand(request, ScryCommandActivityKind.Completed, attempt, receipt);
@@ -790,7 +800,7 @@ public sealed partial class ScryClient :
         // The mailbox said how it ended while this was still asking: that is its outcome.
         if (Overheard(request.Id) is { } receipt)
         {
-            return Finished(request, receipt, attempt, followed: true);
+            return Finished(request, receipt, attempt);
         }
 
         // Not remembered as settled: should the mailbox come to know how it ended, that is shown.
@@ -889,10 +899,10 @@ public sealed partial class ScryClient :
         }
     }
 
-    IAsyncEnumerable<CommandReceipt> PostCommandAsync(HttpClient http, string endpoint, CommandRequest request, Cancel cancel) =>
+    IAsyncEnumerable<CommandReceipt> PostCommandAsync(HttpClient http, [Uri] string endpoint, CommandRequest request, Cancel cancel) =>
         ReceiptsAsync(http, HttpMethod.Post, endpoint, ScryJson.SerializeToUtf8(request), bareRefusalIsNotServing: true, cancel);
 
-    IAsyncEnumerable<CommandReceipt> GetReceiptAsync(HttpClient http, string endpoint, Guid id, Cancel cancel) =>
+    IAsyncEnumerable<CommandReceipt> GetReceiptAsync(HttpClient http, [Uri] string endpoint, Guid id, Cancel cancel) =>
         ReceiptsAsync(http, HttpMethod.Get, $"{endpoint}/{id:D}", body: null, bareRefusalIsNotServing: false, cancel);
 
     /// <summary>
@@ -903,7 +913,7 @@ public sealed partial class ScryClient :
     async IAsyncEnumerable<CommandReceipt> ReceiptsAsync(
         HttpClient http,
         HttpMethod method,
-        string endpoint,
+        [Uri] string endpoint,
         byte[]? body,
         bool bareRefusalIsNotServing,
         [EnumeratorCancellation] Cancel cancel)
@@ -923,6 +933,7 @@ public sealed partial class ScryClient :
 
         if (!response.IsSuccessStatusCode)
         {
+            // language=json
             var error = await response.Content.ReadAsByteArrayAsync(cancel);
 
             // No such route, and no word from the endpoint: the server has not said how many commands
@@ -972,7 +983,7 @@ public sealed partial class ScryClient :
         }
     }
 
-    async Task<CommandCapabilities?> GetCapabilitiesAsync(HttpClient http, string endpoint, Cancel cancel)
+    async Task<CommandCapabilities?> GetCapabilitiesAsync(HttpClient http, [Uri] string endpoint, Cancel cancel)
     {
         using var message = new HttpRequestMessage(HttpMethod.Get, endpoint);
         message.Headers.Accept.Add(new("application/json"));
@@ -985,6 +996,7 @@ public sealed partial class ScryClient :
             return null;
         }
 
+        // language=json
         var body = await ResponseBody.ReadAsync(response.Content, cancel);
         if (!response.IsSuccessStatusCode)
         {

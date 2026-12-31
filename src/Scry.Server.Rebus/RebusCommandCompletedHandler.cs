@@ -12,9 +12,11 @@ public sealed class RebusCommandCompletedHandler(ScryProcessor processor, IServi
     /// <inheritdoc />
     public async Task Handle(RebusCommandCompleted message)
     {
+        // Rebus passes a handler no token. The bus's shutdown token is on the message context.
+        var cancel = MessageContext.Current.GetCancellationToken();
         if (!message.Succeeded)
         {
-            await processor.FailCommandAsync(message.Id, message.Error ?? "Command execution failed.", services);
+            await processor.FailCommandAsync(message.Id, message.Error ?? "Command execution failed.", services, cancel);
             return;
         }
 
@@ -25,6 +27,6 @@ public sealed class RebusCommandCompletedHandler(ScryProcessor processor, IServi
             result = document.RootElement.Clone();
         }
 
-        await processor.CompleteCommandAsync(message.Id, result, ScryDisclosureRow.Parse(message.Rows), services);
+        await processor.CompleteCommandAsync(message.Id, result, ScryDisclosureRow.Parse(message.Rows), services, cancel);
     }
 }

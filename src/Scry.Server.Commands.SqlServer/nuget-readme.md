@@ -1,6 +1,6 @@
 # Scry.Server.Commands.SqlServer
 
-A SQL Server store for the [Scry](https://github.com/Papyrine/Scry) [command mailbox](https://github.com/Papyrine/Scry/blob/main/docs/commands.md#the-command-mailbox): where a server keeps how each command ended until the person who sent it has been told.
+A SQL Server store for the [Scry](https://github.com/Papyrine/Scry) [command mailbox](https://github.com/Papyrine/Scry/blob/main/docs/command-mailbox.md): where a server keeps how each command ended until the person who sent it has been told.
 
 ```cs
 builder.Services.AddScry<SampleContext>(
@@ -17,4 +17,4 @@ If the database does not accept a command, the command is refused before anythin
 
 Docs:
 
-- [The command mailbox](https://github.com/Papyrine/Scry/blob/main/docs/commands.md#the-command-mailbox)
+- [The command mailbox](https://github.com/Papyrine/Scry/blob/main/docs/command-mailbox.md)

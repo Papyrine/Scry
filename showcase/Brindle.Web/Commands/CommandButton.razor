@@ -1,0 +1,38 @@
+@* A button for a command. It is on where the server said this caller may send it against this row,
+   and off with the server's reason where it said not. *@
+<button type="button"
+        class="action @Class"
+        disabled="@(!Can || Busy)"
+        title="@(Can ? null : Why)"
+        data-testid="@TestId"
+        data-why="@(Can ? null : Why)"
+        @onclick="OnClick">
+    @ChildContent
+</button>
+
+@code {
+
+    /// <summary>The row's <c>Can{Command}</c>.</summary>
+    [Parameter, EditorRequired]
+    public bool Can { get; set; }
+
+    /// <summary>The row's <c>WhyNot{Command}</c>.</summary>
+    [Parameter]
+    public string? Why { get; set; }
+
+    [Parameter]
+    public bool Busy { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    [Parameter]
+    public string? TestId { get; set; }
+
+    [Parameter]
+    public EventCallback OnClick { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+}

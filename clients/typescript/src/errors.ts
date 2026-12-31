@@ -72,6 +72,7 @@ export function statusFor(code: ScryErrorCode | undefined): number {
     case "Validation":
     case "StaleClient":
     case "InvalidPayload":
+    case "InvalidCursor":
       return 400;
     case "Forbidden":
       return 403;

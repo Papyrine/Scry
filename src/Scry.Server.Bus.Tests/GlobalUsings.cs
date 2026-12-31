@@ -6,3 +6,4 @@ global using Microsoft.Extensions.Logging;
 global using Parcels;
 global using Scry;
 global using TUnit.Assertions.Enums;
+global using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;

@@ -10,7 +10,8 @@
 /// puts it in the panel at all.
 /// </remarks>
 [Category("Browser")]
-[NotInParallel]
+[ParallelGroup(BrowserFixture.Writing)]
+[NotInParallel(nameof(CommandUiTests))]
 public class CommandUiTests :
     BrowserFixture
 {

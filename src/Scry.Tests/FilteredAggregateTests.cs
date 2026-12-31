@@ -2,8 +2,7 @@
 /// Composed aggregates over a group: a <c>Where</c> before the fold filters the rows —
 /// <c>Count(predicate)</c> abbreviates it — and <c>Select</c> + <c>Distinct</c> folds only the
 /// distinct selected values. EF folds the filter into the aggregate itself (<c>SUM(CASE WHEN … END)</c>,
-/// <c>COUNT(DISTINCT …)</c>), and the composed fields travel under wire version 2, so a server
-/// predating them rejects the request rather than folding unfiltered.
+/// <c>COUNT(DISTINCT …)</c>).
 /// </summary>
 public class FilteredAggregateTests
 {
@@ -112,40 +111,6 @@ public class FilteredAggregateTests
         {
             await Assert.That(regions.Single(_ => _.Key == "North").Discounts).IsEqualTo(1);
             await Assert.That(regions.Single(_ => _.Key == "South").Discounts).IsEqualTo(1);
-        }
-    }
-
-    [Test]
-    public async Task TheComposedFieldsTravelUnderVersion2()
-    {
-        var plain = QueryRequest.Create(
-            "Order",
-            [
-                new GroupByOp([new MemberNode(["Region"])]),
-                new SelectOp(new([new("Rows", new NodeValue(new AggregateNode(AggregateFn.Count)))]))
-            ]);
-
-        var filtered = QueryRequest.Create(
-            "Order",
-            [
-                new GroupByOp([new MemberNode(["Region"])]),
-                new SelectOp(
-                    new(
-                    [
-                        new(
-                            "Big",
-                            new NodeValue(
-                                new AggregateNode(AggregateFn.Count)
-                                {
-                                    Predicate = new BinaryNode(BinaryOp.GreaterThan, new MemberNode(["Amount"]), new ConstNode("90", ClrTypeTag.Decimal))
-                                }))
-                    ]))
-            ]);
-
-        using (Assert.Multiple())
-        {
-            await Assert.That(plain.Version).IsEqualTo(1);
-            await Assert.That(filtered.Version).IsEqualTo(2);
         }
     }
 

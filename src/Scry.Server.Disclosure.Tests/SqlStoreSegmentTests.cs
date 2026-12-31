@@ -1,5 +1,3 @@
-using static SqlStores;
-
 /// <summary>
 /// The record kept in segments, as a log is kept in files: one written to, a new one started when the
 /// last has had its time or reached its size, and the oldest retired when there are more than are to

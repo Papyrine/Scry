@@ -48,4 +48,12 @@ public sealed class ScryValidationException(string message) :
     /// <see cref="ScryErrorCode.Validation"/>. Null for every other rejection.
     /// </summary>
     public IReadOnlyList<CommandError>? Errors { get; init; }
+
+    /// <summary>
+    /// True when what was refused is the paging cursor the query was sent with, and nothing else
+    /// about it. Reported as <see cref="ScryErrorCode.InvalidCursor"/> in place of
+    /// <see cref="ScryErrorCode.Validation"/>, so a client can tell a place that was lost, which
+    /// reading the first page again recovers, from a query that will never be accepted.
+    /// </summary>
+    public bool InvalidCursor { get; init; }
 }

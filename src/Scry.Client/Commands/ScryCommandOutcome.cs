@@ -157,6 +157,7 @@ public sealed class ScryCommandOutcome<TResult> :
     /// <see cref="ScryCommandOutcome.EnsureCompleted"/> for what it throws — so read
     /// <see cref="ScryCommandOutcome.Status"/> first where a failure is expected.
     /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = Trimmed.Model)]
     public TResult Value
     {
         get

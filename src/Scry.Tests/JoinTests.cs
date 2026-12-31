@@ -258,7 +258,6 @@ public class JoinTests
                     JoinKind.Inner,
                     new MemberNode(["DepartmentId"]),
                     new MemberNode(["Id"]),
-                    null,
                     [new("Name", JoinSide.Outer, ["Name"])])
             ]);
 
@@ -282,7 +281,6 @@ public class JoinTests
                     JoinKind.Inner,
                     new MemberNode(["DepartmentId"]),
                     new MemberNode(["Id"]),
-                    null,
                     [new("Salary", JoinSide.Outer, ["Salary"])])
             ]);
 
@@ -303,7 +301,6 @@ public class JoinTests
                     JoinKind.Inner,
                     new MemberNode(["DepartmentId"]),
                     new MemberNode(["Id"]),
-                    null,
                     [new("Region", JoinSide.Inner, ["Region"])])
             ]);
 
@@ -326,7 +323,6 @@ public class JoinTests
                     JoinKind.Inner,
                     new MemberNode(["Name"]),
                     new MemberNode(["Id"]),
-                    null,
                     [new("Name", JoinSide.Outer, ["Name"])])
             ]);
 
@@ -350,7 +346,6 @@ public class JoinTests
                     JoinKind.Inner,
                     new MemberNode(["DepartmentId"]),
                     new MemberNode(["Id"]),
-                    null,
                     [new("Name", JoinSide.Outer, ["Name"])]),
                 new OrderByOp(new MemberNode(["Name"]), Descending: false)
             ]);
@@ -374,7 +369,6 @@ public class JoinTests
                     JoinKind.Inner,
                     new MemberNode(["DepartmentId"]),
                     new MemberNode(["Id"]),
-                    null,
                     [])
             ]);
 

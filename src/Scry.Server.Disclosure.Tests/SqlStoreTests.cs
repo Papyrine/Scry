@@ -1,5 +1,3 @@
-using static SqlStores;
-
 /// <summary>
 /// The SQL Server store behind the outbox: what was accepted is moved into tables that are only ever
 /// added to, once, and the three questions are answered from those tables as the in-memory store

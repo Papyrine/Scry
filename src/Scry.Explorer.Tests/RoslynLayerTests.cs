@@ -429,6 +429,46 @@ public class RoslynLayerTests
         }
     }
 
+    // Declared as the generator declares them: a masked string or byte[] nullable, which its display does
+    // not say, and a masked value or collection as its display has it.
+    [Test]
+    public async Task SynthesizesAMaskedReferenceAsNullable()
+    {
+        const string list = "global::System.Collections.Generic.IReadOnlyList<string>";
+        var masked = new ScryIntrospection(
+            ScryIntrospection.CurrentVersion,
+            MaxPageSize: 200,
+            Sources: [new("Person", "EfCore", "PersonQueryModel")],
+            Types:
+            [
+                new("PersonQueryModel",
+                [
+                    new("Name", "string", NeedsNullDefault: true, IsNavigation: false),
+                    new("BankAccount", "string", NeedsNullDefault: true, IsNavigation: false) {IsMasked = true},
+                    new("Photo", "byte[]", NeedsNullDefault: true, IsNavigation: false) {IsMasked = true},
+                    new("Salary", "decimal?", NeedsNullDefault: false, IsNavigation: false) {IsMasked = true},
+                    new("Manager", "PersonQueryModel?", NeedsNullDefault: false, IsNavigation: true) {IsMasked = true},
+                    new("Tags", list, NeedsNullDefault: true, IsNavigation: false, IsCollection: true) {IsMasked = true}
+                ])
+            ],
+            Enums: [])
+        {
+            SchemaStamp = "masked"
+        };
+
+        var source = ModelSynthesizer.Synthesize(masked);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(source).Contains("public string Name { get; init; } = null!;");
+            await Assert.That(source).Contains("public string? BankAccount { get; init; }");
+            await Assert.That(source).Contains("public byte[]? Photo { get; init; }");
+            await Assert.That(source).Contains("public decimal? Salary { get; init; }");
+            await Assert.That(source).Contains("public PersonQueryModel? Manager { get; init; }");
+            await Assert.That(source).Contains($"public {list} Tags {{ get; init; }} = null!;");
+        }
+    }
+
     // Variables declared ahead of the query. A variable is captured state like any other, so what the
     // query reads from it folds into the constant it stood for — the request is the one the query
     // would have produced with the value written inline, and carries no trace of the name.

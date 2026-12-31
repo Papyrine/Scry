@@ -1,5 +1,3 @@
-using System.ComponentModel;
-
 // The tools an agent is served. Each is a thin transport over ScryProcessor, as ScryHub's methods are:
 // everything a query or command is subject to — validation, the allow-list, policies, limits, audit — is
 // the processor's, so it applies here unchanged. Requests are read by ScryJson and nothing else, so the

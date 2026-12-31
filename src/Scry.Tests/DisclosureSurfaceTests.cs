@@ -9,7 +9,6 @@ using Microsoft.EntityFrameworkCore;
 /// stream a chunk at a time, a live query's answers and only the ones that were sent, an attachment,
 /// a command's receipts, a refusal that says a row exists, the schema, the SQL a query would run.
 /// </summary>
-[NotInParallel]
 public class DisclosureSurfaceTests
 {
     static TimeSpan patience = TimeSpan.FromSeconds(30);

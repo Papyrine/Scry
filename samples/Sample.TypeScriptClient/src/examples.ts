@@ -161,11 +161,15 @@ export async function hire(): Promise<void> {
 
 export async function followMailbox(): Promise<void> {
   // begin-snippet: typescriptMailbox
-  const commands = createCommands<Commands>(scry);
+  const commands = createCommands<Commands>(scry, {
+    labels: {
+      setEmployeeStatus: _ => `Set 'Employee ${_.id}' status to ${_.status}`
+    }
+  });
   commands.onPendingChanged(() => {
     for (const command of commands.pending) {
       if (command.sentElsewhere) {
-        show(`${command.command} ${command.keys.join(", ")}: ${command.status}`);
+        show(`${command.label}: ${command.status}`);
       }
     }
   });

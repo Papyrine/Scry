@@ -1,8 +1,3 @@
-using System.Text;
-using System.Text.Json;
-using BenchmarkDotNet.Attributes;
-using Scry;
-
 namespace Benchmarks;
 
 /// <summary>

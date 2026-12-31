@@ -1,8 +1,4 @@
-﻿// UseSqlServer only — importing the whole Microsoft.EntityFrameworkCore namespace would pull in EF
-// Core's own ToListAsync/CountAsync IQueryable extensions and collide with the Scry client terminals.
-using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
-
-/// <summary>
+﻿/// <summary>
 /// The budget a server publishes for queries asked as a URL: how a client learns it, and what a
 /// deployment that wants no URL form at all looks like from the outside.
 /// </summary>
@@ -11,7 +7,7 @@ using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
 /// context is touched — or never gets past routing, so both servers are built over a connection string
 /// nothing connects to. That is the point of the tests: none of this behaviour is about data.
 /// </remarks>
-[NotInParallel]
+[NotInParallel(nameof(UrlLimitTests))]
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public class UrlLimitTests
 {
@@ -21,8 +17,8 @@ public class UrlLimitTests
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Services.AddDbContext<Sample.Model.SampleContext>(_ => _.UseSqlServer(unusable));
-        builder.Services.AddScry<Sample.Model.SampleContext>(
+        builder.Services.AddDbContext<SampleContext>(_ => _.UseSqlServer(unusable));
+        builder.Services.AddScry<SampleContext>(
             options =>
             {
                 options.AddPocoSource(_ => Sample.Model.Holiday.Seed());
@@ -129,8 +125,8 @@ public class UrlLimitTests
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Services.AddDbContext<Sample.Model.SampleContext>(_ => _.UseSqlServer(unusable));
-        builder.Services.AddScry<Sample.Model.SampleContext>(
+        builder.Services.AddDbContext<SampleContext>(_ => _.UseSqlServer(unusable));
+        builder.Services.AddScry<SampleContext>(
             options =>
             {
                 options.AddPocoSource(_ => Sample.Model.Holiday.Seed());
@@ -156,8 +152,8 @@ public class UrlLimitTests
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Services.AddDbContext<Sample.Model.SampleContext>(_ => _.UseSqlServer(unusable));
-        builder.Services.AddScry<Sample.Model.SampleContext>(
+        builder.Services.AddDbContext<SampleContext>(_ => _.UseSqlServer(unusable));
+        builder.Services.AddScry<SampleContext>(
             options =>
             {
                 options.AddPocoSource(_ => Sample.Model.Holiday.Seed());
@@ -190,8 +186,8 @@ public class UrlLimitTests
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Services.AddDbContext<Sample.Model.SampleContext>(_ => _.UseSqlServer(unusable));
-        builder.Services.AddScry<Sample.Model.SampleContext>(
+        builder.Services.AddDbContext<SampleContext>(_ => _.UseSqlServer(unusable));
+        builder.Services.AddScry<SampleContext>(
             options =>
             {
                 options.AddPocoSource(_ => Sample.Model.Holiday.Seed());

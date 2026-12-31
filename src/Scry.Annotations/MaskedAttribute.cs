@@ -13,10 +13,11 @@ namespace Scry;
 /// </para>
 /// <para>
 /// The marking is on the model rather than in the host because it changes what a client is generated
-/// with: a member of a value type that is never null — an <c>int</c>, a <c>Guid</c> — is generated as
-/// its nullable, to hold the null it reads as where it is masked. So marking one moves the
-/// <see href="/docs/schema-versioning.md">schema stamp</see>; a reference, a navigation and a
-/// collection could already say there was nothing, and are generated as they were.
+/// with: a member that is never null is generated as its nullable, for the null it reads as where it is
+/// masked. For a value type — an <c>int</c>, a <c>Guid</c> — that is another type, so marking one moves
+/// the <see href="/docs/schema-versioning.md">schema stamp</see>. For a <c>string</c> or a
+/// <c>byte[]</c> it is an annotation, and the stamp stays as it was; a navigation and a collection could
+/// already say there was nothing, and are generated as they were.
 /// </para>
 /// </remarks>
 [AttributeUsage(AttributeTargets.Property)]

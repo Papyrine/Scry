@@ -10,24 +10,25 @@ sealed class NonNullElementsConverterFactory :
 {
     // The request vocabulary only. A response is the server's own, and a batch response's entries are
     // read with a range scope that needs the reader they arrived on rather than one scoped to a value.
-    static HashSet<Type> elements =
-    [
-        typeof(QueryOp),
-        typeof(Node),
-        typeof(JoinMember),
-        typeof(ProjectionMember),
-        typeof(QueryRequest),
-        typeof(AttachmentKey)
-    ];
+    // Each with the converter made for it by name, not through MakeGenericType: a trimmed application
+    // keeps what is named, and a constructor reached only by reflection is one it may drop.
+    static Dictionary<Type, Func<JsonConverter>> elements = new()
+    {
+        [typeof(QueryOp)] = () => new NonNullElementsConverter<QueryOp>(),
+        [typeof(Node)] = () => new NonNullElementsConverter<Node>(),
+        [typeof(JoinMember)] = () => new NonNullElementsConverter<JoinMember>(),
+        [typeof(ProjectionMember)] = () => new NonNullElementsConverter<ProjectionMember>(),
+        [typeof(QueryRequest)] = () => new NonNullElementsConverter<QueryRequest>(),
+        [typeof(AttachmentKey)] = () => new NonNullElementsConverter<AttachmentKey>()
+    };
 
     public override bool CanConvert(Type typeToConvert) =>
         typeToConvert.IsGenericType &&
         typeToConvert.GetGenericTypeDefinition() == typeof(IReadOnlyList<>) &&
-        elements.Contains(typeToConvert.GetGenericArguments()[0]);
+        elements.ContainsKey(typeToConvert.GetGenericArguments()[0]);
 
     public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options) =>
-        (JsonConverter)Activator.CreateInstance(
-            typeof(NonNullElementsConverter<>).MakeGenericType(typeToConvert.GetGenericArguments()[0]))!;
+        elements[typeToConvert.GetGenericArguments()[0]]();
 
     sealed class NonNullElementsConverter<T> :
         JsonConverter<IReadOnlyList<T>>
@@ -40,6 +41,9 @@ sealed class NonNullElementsConverterFactory :
                 throw new JsonException($"Expected an array of {typeof(T).Name}.");
             }
 
+            // Asked of the options, which answer the wire's own types from the generated set: the
+            // serializer's untyped entry points would have it reflect over T, which trimming cannot follow.
+            var element = (JsonTypeInfo<T>)options.GetTypeInfo(typeof(T));
             var items = new List<T>();
             while (reader.Read() &&
                    reader.TokenType != JsonTokenType.EndArray)
@@ -49,7 +53,7 @@ sealed class NonNullElementsConverterFactory :
                     throw new JsonException($"An element of an array of {typeof(T).Name} cannot be null.");
                 }
 
-                items.Add(JsonSerializer.Deserialize<T>(ref reader, options)!);
+                items.Add(JsonSerializer.Deserialize(ref reader, element)!);
             }
 
             return items;
@@ -57,10 +61,11 @@ sealed class NonNullElementsConverterFactory :
 
         public override void Write(Utf8JsonWriter writer, IReadOnlyList<T> value, JsonSerializerOptions options)
         {
+            var element = (JsonTypeInfo<T>)options.GetTypeInfo(typeof(T));
             writer.WriteStartArray();
             foreach (var item in value)
             {
-                JsonSerializer.Serialize(writer, item, options);
+                JsonSerializer.Serialize(writer, item, element);
             }
 
             writer.WriteEndArray();

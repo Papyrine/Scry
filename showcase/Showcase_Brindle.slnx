@@ -1,0 +1,20 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+  </Folder>
+  <Project Path="Brindle.Model/Brindle.Model.csproj" />
+  <Project Path="Brindle.Database/Brindle.Database.csproj" />
+  <Project Path="Brindle.Migrator/Brindle.Migrator.csproj" />
+  <Project Path="Brindle.Server/Brindle.Server.csproj" />
+  <Project Path="Brindle.Api/Brindle.Api.csproj" />
+  <Project Path="Brindle.Worker/Brindle.Worker.csproj" />
+  <Project Path="Brindle.Audit/Brindle.Audit.csproj" />
+  <Project Path="Brindle.Client/Brindle.Client.csproj" />
+  <Project Path="Brindle.Web/Brindle.Web.csproj" />
+  <Project Path="Brindle.Gateway/Brindle.Gateway.csproj" />
+  <Project Path="Brindle.Cli/Brindle.Cli.csproj" />
+  <Project Path="Brindle.AppHost/Brindle.AppHost.csproj" />
+  <Project Path="Brindle.Tests/Brindle.Tests.csproj" />
+  <Project Path="Brindle.IntegrationTests/Brindle.IntegrationTests.csproj" />
+</Solution>

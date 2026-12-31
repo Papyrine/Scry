@@ -1,5 +1,3 @@
-using System.Text.Json.Serialization.Metadata;
-
 /// <summary>
 /// Writes a list result straight from projected <c>object[]</c> rows to UTF-8 — no per-row
 /// dictionaries, no <see cref="JsonElement"/> round trip, no reflection walk over the envelope — and
@@ -37,6 +35,7 @@ static class ResponseWriter
     static JsonEncodedText stale = JsonEncodedText.Encode(nameof(ScryErrorCode.StaleClient));
     static JsonEncodedText denied = JsonEncodedText.Encode(nameof(ScryErrorCode.Forbidden));
     static JsonEncodedText executionFailed = JsonEncodedText.Encode(nameof(ScryErrorCode.ExecutionFailed));
+    static JsonEncodedText invalidCursor = JsonEncodedText.Encode(nameof(ScryErrorCode.InvalidCursor));
 
     /// <summary>Writes the whole list envelope — version, kind, rows, stamp — returning the row count.</summary>
     /// <remarks>
@@ -286,7 +285,7 @@ static class ResponseWriter
     /// entry's <c>response</c> is — so it is inserted as it stands rather than parsed back into a
     /// document to be written out again.
     /// </summary>
-    public static void WriteEntry(Utf8JsonWriter json, ReadOnlySpan<byte> written)
+    public static void WriteEntry(Utf8JsonWriter json, [Json] ReadOnlySpan<byte> written)
     {
         json.WriteStartObject();
         json.WritePropertyName(response);
@@ -324,7 +323,7 @@ static class ResponseWriter
             _ => throw new ArgumentOutOfRangeException(nameof(entryStatus), entryStatus, null)
         };
 
-    // The four an entry can carry. A code outside them is a new answer the batch has learned to give
+    // The five an entry can carry. A code outside them is a new answer the batch has learned to give
     // without this learning to write it, which is a mismatch with QueryBatchResult rather than
     // something to encode generically.
     static JsonEncodedText Name(ScryErrorCode entryCode) =>
@@ -334,6 +333,7 @@ static class ResponseWriter
             ScryErrorCode.StaleClient => stale,
             ScryErrorCode.Forbidden => denied,
             ScryErrorCode.ExecutionFailed => executionFailed,
+            ScryErrorCode.InvalidCursor => invalidCursor,
             _ => throw new ArgumentOutOfRangeException(nameof(entryCode), entryCode, null)
         };
 }

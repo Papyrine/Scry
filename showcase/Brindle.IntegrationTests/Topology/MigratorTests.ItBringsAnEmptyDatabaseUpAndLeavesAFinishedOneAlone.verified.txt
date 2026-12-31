@@ -1,0 +1,147 @@
+﻿table ClaimDocuments
+  Id: int
+  ClaimId: int
+  FileName: nvarchar(120)
+  Kind: int
+  ContentType: nvarchar(80)
+  Size: bigint
+  UploadedAt: datetimeoffset
+  Content: varbinary(max), null
+  Thumbnail: varbinary(max), null
+
+table ClaimNotes
+  Id: int
+  ClaimId: int
+  AuthorId: int
+  WrittenAt: datetimeoffset
+  Text: nvarchar(2000)
+  Privileged: bit
+
+table Claims
+  Id: int
+  Number: nvarchar(16)
+  PolicyId: int
+  RegionId: int
+  AdjusterId: int, null
+  Status: int
+  LossType: int
+  LossDate: date
+  LodgedAt: datetimeoffset
+  DueAt: datetimeoffset
+  Summary: nvarchar(200)
+  ClaimedAmount: decimal(18,2)
+  Reserve: decimal(18,2)
+  FraudScore: int
+  Archived: bit
+  Version: timestamp
+  Channel: int
+
+table CoverTypes
+  Id: int
+  Code: nvarchar(12)
+  Name: nvarchar(60)
+  DefaultExcess: decimal(18,2)
+  Retired: bit
+  Availability: int
+
+table Delegations
+  Id: int
+  StaffMemberId: int
+  RegionId: int
+  From: date
+  Until: date
+
+table DeskFreezes
+  Id: int
+  Reason: nvarchar(120)
+  StartedBy: nvarchar(80)
+  StartedAt: datetimeoffset
+
+table Parties
+  Id: int
+  ClaimId: int
+  Name: nvarchar(80)
+  Phone: nvarchar(24), null
+  Discriminator: nvarchar(13)
+  Relationship: nvarchar(40), null
+  Insurer: nvarchar(80), null
+  VehicleRegistration: nvarchar(12), null
+  Statement: nvarchar(1000), null
+
+table Payments
+  Id: int
+  ClaimId: int
+  Amount: decimal(18,2)
+  Payee: nvarchar(80)
+  Status: int
+  ApprovedById: int, null
+  ProposedAt: datetimeoffset
+  IssuedAt: datetimeoffset, null
+  Reference: nvarchar(40), null
+
+table Policies
+  Id: int
+  Number: nvarchar(16)
+  PolicyholderId: int
+  CoverTypeId: int
+  SumInsured: decimal(18,2)
+  Excess: decimal(18,2)
+  StartsOn: date
+  EndsOn: date
+  Status: int
+
+table Policyholders
+  Id: int
+  Login: nvarchar(40)
+  Name: nvarchar(80)
+  DateOfBirth: date
+  Email: nvarchar(120)
+  Phone: nvarchar(24)
+  NationalId: nvarchar(16)
+  BankAccount: nvarchar(34)
+  Address_Line1: nvarchar(120)
+  Address_Postcode: nvarchar(12)
+  Address_Town: nvarchar(60)
+
+table Regions
+  Id: int
+  Code: nvarchar(8)
+  Name: nvarchar(60)
+
+view RegionWorkload
+  Region: nvarchar(60)
+  Open: int
+  Unassigned: int
+  Reserve: decimal(18,2)
+
+table RepairJobs
+  Id: int
+  ClaimId: int
+  SupplierId: int
+  Scope: nvarchar(200)
+  Status: int
+  Quote: decimal(18,2)
+  BookedFor: date, null
+
+table SigningKeys
+  Id: int
+  Name: nvarchar(200)
+  Xml: nvarchar(max)
+
+table Staff
+  Id: int
+  Login: nvarchar(40)
+  Name: nvarchar(80)
+  Email: nvarchar(120)
+  Role: int
+  RegionId: int
+  AuthorityLimit: decimal(18,2)
+  Active: bit
+
+table Suppliers
+  Id: int
+  Login: nvarchar(40)
+  Name: nvarchar(80)
+  Trade: nvarchar(40)
+  RegionId: int
+  Preferred: bit

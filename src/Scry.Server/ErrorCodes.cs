@@ -26,6 +26,13 @@ static class ErrorCodes
             return ScryErrorCode.StaleClient;
         }
 
+        // After the stamp: a cursor a drifted client holds may be refused because the model moved,
+        // and reloading is then the remedy, with the first page read again as part of it.
+        if (exception.InvalidCursor)
+        {
+            return ScryErrorCode.InvalidCursor;
+        }
+
         return ScryErrorCode.Validation;
     }
 

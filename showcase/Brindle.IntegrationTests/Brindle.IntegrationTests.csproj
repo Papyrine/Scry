@@ -1,0 +1,62 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Scenario 2: Brindle as it is deployed. Every host is its own process, started from its build
+    output: two API nodes and the gateway in front of them, over one database. The tests reach it the
+    way a caller does, over HTTP through the gateway and with a browser.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The template database, the same one scenario 1 clones: the migrations, then the test seed. -->
+    <Compile Include="..\Brindle.Tests\Setup\TestDatabase.cs" Link="Setup\TestDatabase.cs" />
+    <PackageReference Include="TUnit" />
+    <PackageReference Include="Verify.TUnit" />
+    <PackageReference Include="Verify.Playwright" />
+    <PackageReference Include="Microsoft.Playwright" />
+    <PackageReference Include="DiffEngine" />
+    <PackageReference Include="EfLocalDb" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    <PackageReference Include="ModelContextProtocol.Core" />
+    <ProjectReference Include="..\Brindle.Client\Brindle.Client.csproj" />
+    <ProjectReference Include="..\Brindle.Database\Brindle.Database.csproj" />
+    <ProjectReference Include="..\Brindle.Server\Brindle.Server.csproj" />
+    <!-- For the tests that hold a query open over the hub, as the staff app can. -->
+    <ProjectReference Include="..\..\src\Scry.Client.SignalR\Scry.Client.SignalR.csproj" />
+    <!-- Built before these tests and launched from their own output folders. None is referenced: a
+         host's Program is not something to have in scope, and a test that could call into one would
+         no longer be a test of the process. -->
+    <ProjectReference Include="..\Brindle.Api\Brindle.Api.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\Brindle.Gateway\Brindle.Gateway.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\Brindle.Worker\Brindle.Worker.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\Brindle.Audit\Brindle.Audit.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\Brindle.Migrator\Brindle.Migrator.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\Brindle.Cli\Brindle.Cli.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <!--
+    The customer portal, built with Node before the tests that drive it through the gateway. It is
+    the one part of Brindle that needs Node, and only this scenario builds it: -p:BrindlePortal=false
+    leaves it out, and the portal's tests then say they were skipped. Built again only when its
+    source, its description or the TypeScript client changed.
+  -->
+  <PropertyGroup>
+    <PortalDirectory>$(MSBuildThisFileDirectory)..\brindle-portal\</PortalDirectory>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(BrindlePortal)' != 'false'">
+    <PortalInput Include="$(PortalDirectory)src\**\*;$(PortalDirectory)public\**\*" />
+    <PortalInput Include="$(PortalDirectory)index.html;$(PortalDirectory)vite.config.ts;$(PortalDirectory)package-lock.json;$(PortalDirectory)scry.description.json" />
+    <PortalInput Include="$(MSBuildThisFileDirectory)..\..\clients\typescript\src\**\*" />
+  </ItemGroup>
+  <!-- begin-snippet: brindlePortalBuild -->
+  <Target Name="BuildPortal"
+          AfterTargets="Build"
+          Condition="'$(BrindlePortal)' != 'false'"
+          Inputs="@(PortalInput)"
+          Outputs="$(PortalDirectory)dist\index.html">
+    <Exec Command="npm ci" WorkingDirectory="$(PortalDirectory)" Condition="!Exists('$(PortalDirectory)node_modules')" />
+    <Exec Command="npm run build" WorkingDirectory="$(PortalDirectory)" />
+    <Touch Files="$(PortalDirectory)dist\index.html" />
+  </Target>
+  <!-- end-snippet -->
+</Project>

@@ -129,14 +129,15 @@ The document is written with the wire's serializer settings (`ScryJson.Options`)
 | Field | Meaning |
 | --- | --- |
 | `name` | The member's name. |
-| `typeDisplay` | The exact C# type the source generator declares the property with: `int`, `string`, `global::System.DateOnly`, `Status?`, `EmployeeQueryModel?`, `global::System.Collections.Generic.IReadOnlyList<T>` or `global::Scry.ScryAttachment`. The explorer and the TypeScript generator both parse it, and a display the TypeScript generator does not know fails generation. |
-| `needsNullDefault` | `true` where the generated property is initialized with `= null!`: a `string`, a `byte[]`, a collection or an attachment. |
+| `typeDisplay` | The exact C# type the source generator declares the property with: `int`, `string`, `global::System.DateOnly`, `Status?`, `EmployeeQueryModel?`, `global::System.Collections.Generic.IReadOnlyList<T>` or `global::Scry.ScryAttachment`. A `string` or `byte[]` the generator declares with a `?` is displayed without it: a masked one (see `isMasked`), and a command's or a result's property the model declares nullable. The explorer and the TypeScript generator both parse it, and a display the TypeScript generator does not know fails generation. |
+| `needsNullDefault` | `true` for a `string`, a `byte[]`, a collection or an attachment: the generated property is initialized with `= null!`, unless it is declared with a `?`. |
 | `isNavigation` | `true` for a reference to another query model. A query can read through it, and can project into it, but cannot return it as a value. |
 | `isCollection` | `true` for a [`[QueryableCollection]`](annotations.md#collections): asked about through a subquery (`Any`, `Count`, `Sum`, …), never read as a path. |
 | `obsolete` | As on a source. Not part of the schema stamp: an obsolete member is still allowed. |
 | `isAttachment` | `true` for an [`[Attachment]`](attachments.md), which no query reads and which is fetched by its row's key. Written only when true. |
 | `contentType` | The media type an attachment declares. Left out where it declares none, and such an attachment is served as `application/octet-stream`. Not part of the schema stamp. |
 | `isSensitive` | `true` for a [`[Sensitive]`](annotations.md#sensitive) member. A query comparing it against a constant is sent as a body, and a response projecting it is not stored. Written only when true. |
+| `isMasked` | `true` for a [`[Masked]`](masking.md) member, which reads as null, or for a collection as empty, on each row its mask policy hides it on. The TypeScript generator and the explorer declare a masked `string` or `byte[]` nullable from it, as the source generator does from the model. It says that there is a policy, and nothing about what the policy decides. Written only when true. Not part of the schema stamp, although marking a value type changes its `typeDisplay`, which is. |
 | `isCapability` | `true` for a `Can{Name}` or `WhyNot{Name}` member, which a targeted command or capability adds to its target, and which the server computes from the policy for each row. Written only when true. |
 | `command` | The command or capability a capability member answers for. |
 

@@ -1,10 +1,3 @@
-// UseSqlServer only — importing the whole Microsoft.EntityFrameworkCore namespace would pull in EF
-// Core's own ToListAsync/CountAsync IQueryable extensions and collide with the Scry client terminals.
-
-using Microsoft.AspNetCore.Http.Connections;
-using Microsoft.AspNetCore.SignalR.Client;
-using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
-using SampleContext = Sample.Model.SampleContext;
 // These drive a live query's enumerator by hand and end it by disposing it, which is what the
 // await using below is for — a live query runs "until cancel is cancelled or the enumeration is
 // abandoned", and these abandon it. Where a token is wanted it goes to the call that opens the
@@ -20,23 +13,15 @@ using SampleContext = Sample.Model.SampleContext;
 /// Long polling, because the test server has no sockets. The hub protocol above it is the same
 /// whichever transport carries it.
 /// </remarks>
-[NotInParallel]
+[NotInParallel(nameof(SignalRTests))]
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public class SignalRTests
 {
-    static readonly SqlInstance<SampleContext> sqlInstance = new(
-        constructInstance: _ => new(_.Options),
-        buildTemplate: _ =>
-        {
-            SampleContext.Initialize(_);
-            return Task.CompletedTask;
-        });
-
     static SqlDatabase<SampleContext> database = null!;
 
     [Before(Class)]
     public static async Task BuildDatabase() =>
-        database = await sqlInstance.Build();
+        database = await SampleData.Instance.Build();
 
     [After(Class)]
     public static async Task DropDatabase() =>
@@ -160,6 +145,85 @@ public class SignalRTests
         await server.Connection.StartAsync();
         await Assert.That(await moving).IsTrue();
         await Assert.That(answers.Current).IsZero();
+    }
+
+    // A server closes a connection it has heard nothing from — a laptop that slept, a tab the browser
+    // held back — and says so with an error. SignalR ends every stream on it with a HubException, the
+    // type it also uses for a call the hub refused, and then connects again by itself. The live query
+    // has to be asked again on the new connection, or it hears nothing more.
+    [Test]
+    public async Task ALiveQueryOutlivesAConnectionTheServerClosed()
+    {
+        // Well inside the fifteen seconds a client lets pass before it says it is still there.
+        await using var server = await Server.Start(database, hub: _ => _.ClientTimeoutInterval = TimeSpan.FromSeconds(3), overSocket: true);
+        server.Connection.Reconnecting += _ =>
+        {
+            // Heard from often enough once it is back, so that it is closed once.
+            server.Connection.KeepAliveInterval = TimeSpan.FromMilliseconds(100);
+            return Task.CompletedTask;
+        };
+
+        await GoesOnPastALostConnection(server, "HubClosed", () => {});
+    }
+
+    // Cut with nothing said, as when the network fails or the server dies. The socket's own exception
+    // is what ends the streams then, and it is a connection lost as much as any other.
+    [Test]
+    public async Task ALiveQueryOutlivesAConnectionThatWasCut()
+    {
+        await using var server = await Server.Start(database, overSocket: true);
+
+        await GoesOnPastALostConnection(server, "HubCut", server.Sockets.Cut);
+    }
+
+    static async Task GoesOnPastALostConnection(Server server, string region, Action lose)
+    {
+        server.Client.Reconnect = new Every(TimeSpan.FromMilliseconds(50));
+        var reconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        server.Connection.Reconnected += _ =>
+        {
+            reconnected.TrySetResult();
+            return Task.CompletedTask;
+        };
+        await using var answers = server.Query.Order
+            .LiveCount(_ => _.Region == region)
+            .GetAsyncEnumerator();
+        await Assert.That(await Next(answers)).IsTrue();
+        await Assert.That(answers.Current).IsZero();
+
+        lose();
+        await reconnected.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        await server.AddOrder(region);
+
+        // An answer asked again for may repeat the last one, so the count is waited for rather than
+        // expected as the next answer.
+        while (answers.Current == 0)
+        {
+            await Assert.That(await Next(answers)).IsTrue();
+        }
+
+        await Assert.That(answers.Current).IsEqualTo(1);
+    }
+
+    // The same exception type as a connection the server closed, and not the same thing: the hub was
+    // reached and said no, and would say it again.
+    [Test]
+    public async Task ACallTheHubRefusesIsNotAskedAgain()
+    {
+        await using var server = await Server.Start(database, hub: _ => _.AddFilter(new Refusing()), overSocket: true);
+        server.Client.Reconnect = new Every(TimeSpan.FromMilliseconds(50));
+        await using var answers = server.Query.Order.LiveCount().GetAsyncEnumerator();
+
+        var exception = (await Assert.ThrowsExactlyAsync<HubException>(() => Next(answers)))!;
+
+        await Assert.That(exception.Message).Contains("Not for you.");
+    }
+
+    sealed class Refusing :
+        IHubFilter
+    {
+        public ValueTask<object?> InvokeMethodAsync(HubInvocationContext context, Func<HubInvocationContext, ValueTask<object?>> next) =>
+            throw new HubException("Not for you.");
     }
 
     sealed class Every(TimeSpan delay) :
@@ -438,7 +502,7 @@ public class SignalRTests
     }
 
     /// <summary>A server that maps the hub and nothing else, and a client connected to it.</summary>
-    sealed class Server(WebApplication app, HubConnection connection) :
+    sealed class Server(WebApplication app, HubConnection connection, OpenSockets sockets) :
         IAsyncDisposable
     {
         public HubConnection Connection => connection;
@@ -447,16 +511,30 @@ public class SignalRTests
 
         public ScryQuery Query => new(Client);
 
+        public OpenSockets Sockets => sockets;
+
+        // Over a socket, the server is a real one: a test server has none, and a client that long polls
+        // instead is heard from with every poll, so it is never given up on.
         public static async Task<Server> Start(
             SqlDatabase<SampleContext> database,
             Action<ScryOptions>? configure = null,
             bool refuseEveryone = false,
-            DateTimeOffset? ticketExpires = null)
+            DateTimeOffset? ticketExpires = null,
+            Action<HubOptions>? hub = null,
+            bool overSocket = false)
         {
             var builder = WebApplication.CreateBuilder();
-            builder.WebHost.UseTestServer();
+            if (overSocket)
+            {
+                builder.WebHost.UseUrls("http://127.0.0.1:0");
+            }
+            else
+            {
+                builder.WebHost.UseTestServer();
+            }
+
             builder.Logging.ClearProviders();
-            builder.Services.AddSignalR();
+            builder.Services.AddSignalR(_ => hub?.Invoke(_));
             builder.Services.AddDbContext<SampleContext>(
                 (services, options) => options
                     .UseSqlServer(database.ConnectionString)
@@ -487,8 +565,14 @@ public class SignalRTests
             }
 
             var app = builder.Build();
+            var sockets = new OpenSockets();
             try
             {
+                if (overSocket)
+                {
+                    app.Use(sockets.Hold);
+                }
+
                 if (refuseEveryone)
                 {
                     app.UseAuthentication();
@@ -507,23 +591,33 @@ public class SignalRTests
 
                 await app.StartAsync();
 
-                var connection = new HubConnectionBuilder()
-                    .WithUrl(
-                        "http://localhost/hub",
-                        options =>
-                        {
-                            options.HttpMessageHandlerFactory = _ => app.GetTestServer().CreateHandler();
-                            options.Transports = HttpTransportType.LongPolling;
-                        })
-                    .Build();
+                var connection = Connect(app, overSocket);
                 await connection.StartAsync();
-                return new(app, connection);
+                return new(app, connection, sockets);
             }
             catch
             {
                 await app.DisposeAsync();
                 throw;
             }
+        }
+
+        static HubConnection Connect(WebApplication app, bool overSocket)
+        {
+            if (overSocket)
+            {
+                return OpenSockets.Connect(app);
+            }
+
+            return new HubConnectionBuilder()
+                .WithUrl(
+                    "http://localhost/hub",
+                    options =>
+                    {
+                        options.HttpMessageHandlerFactory = _ => app.GetTestServer().CreateHandler();
+                        options.Transports = HttpTransportType.LongPolling;
+                    })
+                .Build();
         }
 
         public async Task AddOrder(string region)
@@ -574,8 +668,8 @@ public class SignalRTests
     {
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
-            var principal = new System.Security.Claims.ClaimsPrincipal(
-                new System.Security.Claims.ClaimsIdentity([new("name", "reader")], "Test", "name", "role"));
+            var principal = new ClaimsPrincipal(
+                new ClaimsIdentity([new("name", "reader")], "Test", "name", "role"));
             var properties = new AuthenticationProperties
             {
                 ExpiresUtc = Options.Expires
@@ -593,6 +687,7 @@ public class SignalRTests
             Final
         }
 
+        // ReSharper disable once NotAccessedPositionalProperty.Local
         public record Doc(int Id, string Name, DocumentKind Kind);
     }
 

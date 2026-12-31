@@ -141,9 +141,33 @@ public class StartupRefusalTests
         "has no wire name",
         DisplayName = "a previous name on a type that is not a source")]
     [Arguments(
-        "[Queryable] public class A { public int Id { get; set; } } [Command] [PreviousNames(\"Old\")] public class Close { }",
-        "set Name in its attribute to the old name",
-        DisplayName = "a previous name on a command")]
+        "[Queryable] public class A { public int Id { get; set; } } [Command] [PreviousNames(\"Close\")] public class Close { }",
+        "already its current command name",
+        DisplayName = "a command's previous name that is its current name")]
+    [Arguments(
+        "[Queryable] public class A { public int Id { get; set; } } [Command] [PreviousNames(\"Open\")] public class Close { } [Command] public class Open { }",
+        "which is the current name of the command 'Open'",
+        DisplayName = "a command's previous name that is another command")]
+    [Arguments(
+        "[Queryable] public class A { public int Id { get; set; } } [Command] [PreviousNames(\"See\")] public class Close { } [Capability(Policy = typeof(P))] public class See; public sealed class P : ICapabilityPolicy<See> { public string? Refuse(ScryPolicyContext context) => null; }",
+        "which is the current name of the capability 'See'",
+        DisplayName = "a command's previous name that is a capability")]
+    [Arguments(
+        "[Queryable] public class A { public int Id { get; set; } } [Command] [PreviousNames(\"Old\")] public class Close { } [Command] [PreviousNames(\"Old\")] public class Open { }",
+        "already a previous name of the command 'Close'",
+        DisplayName = "a command's previous name claimed twice")]
+    [Arguments(
+        "[Queryable] public class A { public int Id { get; set; } } [Command] [PreviousNames(\"Old\")] public class Close { } [Capability(Policy = typeof(P))] [PreviousNames(\"Old\")] public class See; public sealed class P : ICapabilityPolicy<See> { public string? Refuse(ScryPolicyContext context) => null; }",
+        "already a previous name of the command 'Close'",
+        DisplayName = "a capability's previous name claimed by a command")]
+    [Arguments(
+        "[Queryable] public class A { public int Id { get; set; } } [Command] [PreviousNames(\" \")] public class Close { }",
+        "contains a blank name",
+        DisplayName = "a command's blank previous name")]
+    [Arguments(
+        "[Queryable] public class A { public int Id { get; set; } public bool CanShut { get; set; } } [Command(typeof(A))] [PreviousNames(\"Shut\")] public class Close { public int Id { get; set; } }",
+        "which would have 'A' answer to 'CanShut' twice",
+        DisplayName = "a command's previous name whose member the target already has")]
     [Arguments(
         "public class Plain { public int Id { get; set; } }",
         "Nothing in assembly",

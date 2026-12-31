@@ -161,7 +161,7 @@ static class AttachmentRules
     // computed leaf is not the key, whatever it was computed from.
     static bool Projects(IAnonymousFunctionOperation lambda, string owner, string key, KnownTypes known)
     {
-        foreach (var operation in ExpressionRules.Descendants(lambda))
+        foreach (var operation in lambda.Descendants())
         {
             if (operation is IPropertyReferenceOperation property &&
                 !known.IsAttachment(property.Type) &&
@@ -177,7 +177,7 @@ static class AttachmentRules
 
     static IEnumerable<IPropertyReferenceOperation> Attachments(IAnonymousFunctionOperation lambda, KnownTypes known)
     {
-        foreach (var operation in ExpressionRules.Descendants(lambda))
+        foreach (var operation in lambda.Descendants())
         {
             if (operation is IPropertyReferenceOperation property &&
                 known.IsAttachment(property.Type))

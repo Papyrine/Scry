@@ -487,6 +487,13 @@ class Generator {
       throw new Error(`'${where}' is described as one kind of member, and its display, '${member.typeDisplay}', as another.`);
     }
 
+    // A masked value reads as null wherever its policy hides it. A value type is displayed as its
+    // nullable already; a string or bytes is not, since the display is in the schema stamp.
+    if (display.kind === "value" &&
+        (member.isMasked ?? false)) {
+      return { ...display, nullable: true };
+    }
+
     return display;
   }
 

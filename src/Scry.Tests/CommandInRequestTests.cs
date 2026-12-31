@@ -1,6 +1,3 @@
-using Microsoft.EntityFrameworkCore.Storage;
-using Microsoft.Extensions.Hosting;
-
 // RenameShift is deprecated in the test model, to exercise a deprecated command; these tests still
 // send it, as the other command tests do.
 #pragma warning disable CS0618

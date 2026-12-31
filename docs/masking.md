@@ -16,7 +16,7 @@ public decimal Rate { get; set; }
 [Masked<PayPolicy>]
 public string? BankAccount { get; set; }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L203-L209' title='Snippet source file'>snippet source</a> | <a href='#snippet-maskedMembers' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L202-L208' title='Snippet source file'>snippet source</a> | <a href='#snippet-maskedMembers' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Any member a query reads can be masked: a value, a string or `byte[]`, a navigation, a collection of rows, or a collection of values. What each reads as where it is hidden:
@@ -24,11 +24,15 @@ Any member a query reads can be masked: a value, a string or `byte[]`, a navigat
 | Member | Where it is hidden it reads as |
 | --- | --- |
 | A value type that is never null (`decimal`, `int`, `Guid`, an enum) | null, so it is generated as its nullable: `decimal?` |
-| A string or a `byte[]` | null |
+| A string or a `byte[]` | null, so it is generated as nullable, `string?` or `byte[]?`, even where the model declares it non-nullable |
 | A navigation | no row: every member read through it is null, and a nested object built from it has null members |
 | A collection | no elements: a count of it is zero, `Any` is false, a sum is zero, and a projected list is empty |
 
-The marking is on the model rather than in the host because it changes what a client is generated with: a value type has to be generated as its nullable to hold the null. So marking one changes the [schema stamp](schema-versioning.md). Marking a string, a navigation or a collection does not, since each can already be null or empty.
+The marking is on the model rather than in the host because it changes what a client is generated with. The compiler then reports a client that reads a masked member as though it were always there, such as `row.BankAccount.Length`: a warning in C#, and an error in [TypeScript](typescript.md), whose generated model types a masked string as `string | null`.
+
+A value type has to be generated as another type to hold the null, so marking one changes the [schema stamp](schema-versioning.md). Marking a string, a `byte[]`, a navigation or a collection does not, since each can already be null or empty. A client deployed before a string was marked still reads its nulls, and is not reported as stale. It gets the nullable type, and what the compiler has to say about it, when it is next generated from the new model.
+
+The server's [introspection](introspection.md) says which members are masked, so anyone who can read that document learns that a policy applies to the member. It does not say who the policy shows the member to, or on which rows.
 
 
 ## Writing a mask policy
@@ -66,7 +70,7 @@ public sealed class PayPolicy :
     }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L352-L369' title='Snippet source file'>snippet source</a> | <a href='#snippet-maskPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L351-L368' title='Snippet source file'>snippet source</a> | <a href='#snippet-maskPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The policy is asked once per call, with the caller's [context](policies.md#writing-a-policy), however many members it decides and however many rows the query reads. A rule about the caller alone returns `_ => true` or `_ => false`. A rule about the row reads its columns. A rule that needs another table reads it through a set captured from `context.Db`, which the database runs as a subquery. Every value the expression captures is bound as a parameter, so two callers share one statement and no caller's grant is spelled into the SQL.
@@ -92,7 +96,7 @@ The host then attaches the policy in code. A policy attached in code also replac
 ```cs
 options.AddMaskPolicy<Engagement, OpenGradePolicy>(_ => _.Grade);
 ```
-<sup><a href='/src/Scry.Tests/MaskTests.cs#L284-L286' title='Snippet source file'>snippet source</a> | <a href='#snippet-addMaskPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/MaskTests.cs#L392-L394' title='Snippet source file'>snippet source</a> | <a href='#snippet-addMaskPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 One registration may name several members. It applies to the type it names and to every type deriving from it, the nearest registration winning. A member marked with no policy, by either route, is refused at startup rather than shown or hidden by default.

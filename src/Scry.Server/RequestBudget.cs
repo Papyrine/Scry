@@ -109,7 +109,6 @@ static class RequestBudget
                 case JoinOp join:
                     Node(join.OuterKey);
                     Node(join.InnerKey);
-                    Node(join.InnerPredicate);
                     if (join.InnerOps is { } innerOps)
                     {
                         Pipeline(innerOps);
@@ -124,7 +123,6 @@ static class RequestBudget
 
                     break;
                 case SetOp set:
-                    Node(set.Predicate);
                     if (set.OperandOps is { } operandOps)
                     {
                         Pipeline(operandOps);

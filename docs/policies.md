@@ -86,7 +86,7 @@ public sealed class ActiveOnlyPolicy :
         source.Where(_ => _.Active);
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1155-L1163' title='Snippet source file'>snippet source</a> | <a href='#snippet-returnablePolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1158-L1166' title='Snippet source file'>snippet source</a> | <a href='#snippet-returnablePolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The `context` carries the request-scoped service provider, the active `DbContext`, and the call's HTTP headers:
@@ -169,7 +169,7 @@ public sealed class EchoHeaderPolicy :
     }
 }
 ```
-<sup><a href='/IntegrationTests/HttpRoundTripTests.cs#L1245-L1255' title='Snippet source file'>snippet source</a> | <a href='#snippet-echoHeaderPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/IntegrationTests/HttpRoundTripTests.cs#L1303-L1313' title='Snippet source file'>snippet source</a> | <a href='#snippet-echoHeaderPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A policy runs while the query is being built, before the response starts, on both the query endpoint and the stream endpoint. On the stream endpoint the headers are fixed once the first row is written, and the policy has run by then. So a header write takes effect, except in two cases where the headers have already been sent:
@@ -213,7 +213,7 @@ public class Person
     public Person? Manager { get; set; }
 }
 ```
-<sup><a href='/IntegrationTests/AttachmentTests.cs#L458-L479' title='Snippet source file'>snippet source</a> | <a href='#snippet-returnableWithAttribute' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/IntegrationTests/AttachmentTests.cs#L484-L505' title='Snippet source file'>snippet source</a> | <a href='#snippet-returnableWithAttribute' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Or in code, which takes precedence over the attribute on the same type:
@@ -255,7 +255,7 @@ This test demonstrates it: the request carries no filter on `Active`, yet the in
 <a id='snippet-ExecutionTests.PolicyScopesRowsBeforeClientFilter.verified.txt'></a>
 ```txt
 {
-  "version": 2,
+  "version": 1,
   "kind": "List",
   "payload": [
     {
@@ -405,7 +405,7 @@ options.AddPolicy<Employee, ActiveOnlyPolicy>(new()
     RootList = DeniedRowMode.Error
 });
 ```
-<sup><a href='/src/Scry.Tests/AsyncExecutionTests.cs#L176-L181' title='Snippet source file'>snippet source</a> | <a href='#snippet-deniedRowError' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/AsyncExecutionTests.cs#L213-L218' title='Snippet source file'>snippet source</a> | <a href='#snippet-deniedRowError' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The response is a 403 with one fixed message, `The query was denied by a server policy.`, which names no source, member, row, or policy. Returning an error already discloses that something matched; naming what matched would also disclose the shape of the policy. Clients throw `ScryPermissionException` for it on the query, stream, and batch paths alike. In a batch, the 403 is one entry's result and the other entries are answered normally. The 403 is never cached, and the outcome is recorded as `Denied` rather than as a failure, because a mode that discloses existence is worth being able to count.
@@ -501,7 +501,7 @@ Register it with the column that shows a row has changed:
 // what it answered. Revision tells it which rows changed and need deciding again.
 _.AddCachedPolicy<Order, long, RegionAccessPolicy>(_ => _.Revision);
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L73-L77' title='Snippet source file'>snippet source</a> | <a href='#snippet-addCachedPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L80-L84' title='Snippet source file'>snippet source</a> | <a href='#snippet-addCachedPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Underneath, a cached policy is applied as an ordinary `IReturnablePolicy<T>`, so everything on this page still applies. It applies at the root, at a join's inner side, at a narrowing, at a membership test and at a traversal. It narrows alongside any other policy on the chain, and it takes the same `DeniedRowHandling`.
@@ -537,7 +537,7 @@ app.MapPost(
         return Results.NoContent();
     });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L189-L207' title='Snippet source file'>snippet source</a> | <a href='#snippet-cachedPolicyReadThrough' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L215-L233' title='Snippet source file'>snippet source</a> | <a href='#snippet-cachedPolicyReadThrough' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The watermark waits before it moves. A writer can take a version and commit after another writer's higher version has already been read, and a watermark moved straight past it would never decide the late row. So the watermark passes a version only `options.CachedPolicySettle` (thirty seconds by default) after a refresh first read it. Until then, the rows above the watermark are read again on each refresh, and decided again only where their version changed. Set the window longer than the longest transaction that writes the version column.
@@ -559,7 +559,7 @@ app.MapPost(
         return Results.NoContent();
     });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L175-L187' title='Snippet source file'>snippet source</a> | <a href='#snippet-invalidateCachedPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L201-L213' title='Snippet source file'>snippet source</a> | <a href='#snippet-invalidateCachedPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `InvalidateRows<T>(keys)` is the narrower form, for a grant on particular rows. Each key has to be of the key member's own type (an `int` key is not matched by a `long`), and a call with one that is not throws an `ArgumentException` before anything is forgotten.

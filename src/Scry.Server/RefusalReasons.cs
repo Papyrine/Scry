@@ -24,7 +24,7 @@ static class RefusalReasons
     static MethodInfo concat = typeof(string).GetMethod(nameof(string.Concat), [typeof(string), typeof(string)])!;
     static MethodInfo list = typeof(ScryReasons).GetMethod(nameof(ScryReasons.List))!;
 
-    const string Rule = "Every reason is a string literal or a value the policy worked out before writing the expression, chosen between with ?:, joined with +, or listed with ScryReasons.List; a string member of the row is read only as a piece of a joined reason — `_ => _.Shipped ? \"'\" + _.Name + \"' has shipped\" : null`.";
+    const string rule = "Every reason is a string literal or a value the policy worked out before writing the expression, chosen between with ?:, joined with +, or listed with ScryReasons.List; a string member of the row is read only as a piece of a joined reason — `_ => _.Shipped ? \"'\" + _.Name + \"' has shipped\" : null`.";
 
     /// <summary>
     /// The rows <paramref name="reasons"/> allows — those it answers null for — and the reasons with what
@@ -35,7 +35,7 @@ static class RefusalReasons
         var reads = new List<PropertyInfo>();
         if (Problem(reasons.Body, reasons.Parameters[0], reads) is { } problem)
         {
-            throw new($"{kind} policy '{policy.Name}' answers RefuseRow for '{subject.Name}' with a reason {problem}. {Rule}");
+            throw new($"{kind} policy '{policy.Name}' answers RefuseRow for '{subject.Name}' with a reason {problem}. {rule}");
         }
 
         return new(Expression.Lambda(Absent(reasons.Body), reasons.Parameters), reasons)

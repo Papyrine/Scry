@@ -1,8 +1,3 @@
-// UseSqlServer only — importing the whole Microsoft.EntityFrameworkCore namespace would pull in EF
-// Core's own ToListAsync/CountAsync IQueryable extensions and collide with the Scry client terminals.
-using System.Net.ServerSentEvents;
-using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
-using SampleContext = Sample.Model.SampleContext;
 // These drive a live query's enumerator by hand and end it by disposing it, which is what the
 // await using below is for — a live query runs "until cancel is cancelled or the enumeration is
 // abandoned", and these abandon it. Where a token is wanted it goes to the call that opens the
@@ -19,23 +14,15 @@ using SampleContext = Sample.Model.SampleContext;
 /// option; they share a database, which the tests that write to it keep their hands off each other in
 /// by writing to regions of their own.
 /// </remarks>
-[NotInParallel]
+[NotInParallel(nameof(SubscriptionHttpTests))]
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public class SubscriptionHttpTests
 {
-    static SqlInstance<SampleContext> sqlInstance = new(
-        constructInstance: _ => new(_.Options),
-        buildTemplate: _ =>
-        {
-            SampleContext.Initialize(_);
-            return Task.CompletedTask;
-        });
-
     static SqlDatabase<SampleContext> database = null!;
 
     [Before(Class)]
     public static async Task BuildDatabase() =>
-        database = await sqlInstance.Build();
+        database = await SampleData.Instance.Build();
 
     [After(Class)]
     public static async Task DropDatabase() =>
@@ -61,6 +48,27 @@ public class SubscriptionHttpTests
             await Assert.That(first.EventType).IsEqualTo(ScryLive.Result);
             await Assert.That(first.Data).IsEqualTo(expected);
             await Assert.That(first.EventId).IsNotEmpty();
+        }
+    }
+
+    // Asked by QUERY the stream is the same one, and still nothing's to keep: what an event stream
+    // says of itself replaces what a QUERY's answer otherwise would.
+    [Test]
+    public async Task AQueryMethodOpensTheSameStream()
+    {
+        await using var server = await Server.Start(database);
+        var request = Amounts("North");
+        await using var posted = await LiveStream.Open(server.Http, request);
+        await using var queried = await LiveStream.Open(server.Http, request, method: HttpMethod.Query);
+
+        var expected = await posted.Next();
+        var first = await queried.Next();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(first.EventType).IsEqualTo(ScryLive.Result);
+            await Assert.That(first.Data).IsEqualTo(expected.Data);
+            await Assert.That(queried.Response.Headers.CacheControl!.ToString()).IsEqualTo("no-store");
         }
     }
 
@@ -617,12 +625,24 @@ public class SubscriptionHttpTests
         }
     }
 
-    // Free when asked, and nothing else on the machine is racing these tests for it.
+    // Below the range the system hands ports out from, so that nothing running beside this test is given
+    // it in the time that nothing here is listening on it.
     static int FreePort()
     {
-        using var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint) listener.LocalEndpoint).Port;
+        while (true)
+        {
+            var port = Random.Shared.Next(20_000, 40_000);
+            using var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, port);
+            try
+            {
+                listener.Start();
+                return port;
+            }
+            catch (System.Net.Sockets.SocketException)
+            {
+                // Taken. Another will not be.
+            }
+        }
     }
 
     sealed class Every(TimeSpan delay) :
@@ -674,9 +694,9 @@ public class SubscriptionHttpTests
 
         public HttpResponseMessage Response => response;
 
-        public static async Task<LiveStream> Open(HttpClient http, QueryRequest request, string? lastEventId = null)
+        public static async Task<LiveStream> Open(HttpClient http, QueryRequest request, string? lastEventId = null, HttpMethod? method = null)
         {
-            var message = new HttpRequestMessage(HttpMethod.Post, "/api/query/subscribe")
+            var message = new HttpRequestMessage(method ?? HttpMethod.Post, "/api/query/subscribe")
             {
                 Content = Json(request)
             };
@@ -861,8 +881,8 @@ public class SubscriptionHttpTests
 
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
-            var principal = new System.Security.Claims.ClaimsPrincipal(
-                new System.Security.Claims.ClaimsIdentity([new("name", "reader")], "Test", "name", "role"));
+            var principal = new ClaimsPrincipal(
+                new ClaimsIdentity([new("name", "reader")], "Test", "name", "role"));
             var properties = new AuthenticationProperties();
             if (ExpiresIn is { } span)
             {

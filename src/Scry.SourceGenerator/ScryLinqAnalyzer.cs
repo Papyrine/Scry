@@ -32,7 +32,9 @@ public sealed class ScryLinqAnalyzer :
 
     static void Start(CompilationStartAnalysisContext context)
     {
-        // Nothing in this compilation was generated against a Scry model, so no chain can be one.
+        // Only where Scry.Client is not referenced. The analyzer ships in that package, beside the
+        // model attribute, so in practice this always continues and the per-call checks do the
+        // filtering.
         if (KnownTypes.For(context.Compilation) is not { } known)
         {
             return;
@@ -75,15 +77,17 @@ public sealed class ScryLinqAnalyzer :
             return;
         }
 
-        // A chain written inside a query lambda reads a row rather than composing the query — a
-        // membership test against another source, an aggregate over a collection navigation — and what
-        // it may carry is a different rule set. Left to the translator rather than guessed at here.
-        if (QueryChain.InsideQueryLambda(invocation, known))
+        // Most calls are no chain at all, and Of rules them out at the first link. InsideQueryLambda
+        // walks every enclosing operation, so it runs only for a chain.
+        if (QueryChain.Of(invocation, known, out var inherited) is not { } chain)
         {
             return;
         }
 
-        if (QueryChain.Of(invocation, known, out var inherited) is not { } chain)
+        // A chain written inside a query lambda reads a row rather than composing the query — a
+        // membership test against another source, an aggregate over a collection navigation — and what
+        // it may carry is a different rule set. Left to the translator rather than guessed at here.
+        if (QueryChain.InsideQueryLambda(invocation, known))
         {
             return;
         }
@@ -322,7 +326,7 @@ public sealed class ScryLinqAnalyzer :
         }
 
         var group = result.Symbol.Parameters[1];
-        foreach (var operation in ExpressionRules.Descendants(result))
+        foreach (var operation in result.Descendants())
         {
             if (operation is not IParameterReferenceOperation reference ||
                 !SymbolEqualityComparer.Default.Equals(reference.Parameter, group) ||

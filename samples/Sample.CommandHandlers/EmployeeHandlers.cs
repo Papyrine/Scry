@@ -54,6 +54,20 @@ public sealed class SetEmployeeActiveHandler(SampleContext data) :
     }
 }
 
+/// <summary>
+/// Moves an employee to another status. A host with nowhere else to send it handles it here, in the
+/// request. Sample.WebServer hands it to a worker instead, as a host would hand it to payroll.
+/// </summary>
+public sealed class SetEmployeeStatusHandler(SampleContext data) :
+    ICommandHandler<SetEmployeeStatus>
+{
+    public async Task Handle(SetEmployeeStatus command, ScryCommandContext context, Cancel cancel)
+    {
+        var employee = await data.Employees.SingleAsync(_ => _.Id == command.Id, cancel);
+        employee.Status = command.Status;
+    }
+}
+
 /// <summary>Hires an employee, saving to learn the new row's id, which is what it answers with.</summary>
 public sealed class CreateEmployeeHandler(SampleContext data) :
     ICommandHandler<CreateEmployee, EmployeeCreated>

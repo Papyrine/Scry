@@ -215,12 +215,9 @@ sealed class DisclosurePlanner(Schema schema, Func<IModel> model, ScryDisclosure
 
         // Whether this is a read of a member the host left out of the record: the member itself, read
         // off the row, or anything beneath one that holds a value of several parts.
-        var excluded = origin.Left;
-        if (origin.Prefix.Length == 0 &&
-            settings.Excludes(owner, member.Name))
-        {
-            excluded = true;
-        }
+        var excluded = origin.Left ||
+                       (origin.Prefix.Length == 0 &&
+                        settings.Excludes(owner, member.Name));
 
         origin = origin with
         {
@@ -706,6 +703,7 @@ sealed class DisclosurePlanner(Schema schema, Func<IModel> model, ScryDisclosure
     /// model's order. Left as they arrive, a row of two key values would be recorded as one row by a
     /// query and as another by a fetch of the same row.
     /// </remarks>
+    [return: Json]
     public static string? OrderedKey(
         IModel model,
         ScryDisclosureOptions audit,

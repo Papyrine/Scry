@@ -1,5 +1,3 @@
-using Microsoft.AspNetCore.Components;
-
 namespace Scry;
 
 /// <summary>
@@ -87,15 +85,8 @@ public partial class BuilderPane
         return "false";
     }
 
-    bool IsOpen(string key, bool projected)
-    {
-        if (expanded.TryGetValue(key, out var open))
-        {
-            return open;
-        }
-
-        return projected;
-    }
+    bool IsOpen(string key, bool projected) =>
+        expanded.GetValueOrDefault(key, projected);
 
     Task Change(Func<BuilderQuery, BuilderQuery?> change) =>
         OnEdit.InvokeAsync(_ => QueryBuilder.Edit(Index, _, change));

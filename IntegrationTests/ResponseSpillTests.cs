@@ -1,8 +1,4 @@
-﻿// UseSqlServer only — importing the whole Microsoft.EntityFrameworkCore namespace would pull in EF
-// Core's own ToListAsync/CountAsync IQueryable extensions and collide with the Scry client terminals.
-using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
-
-/// <summary>
+﻿/// <summary>
 /// What happens when a response outgrows the buffer it was being held in. A result that fits is still
 /// answered exactly as it always was — whole, with a declared length, and with a failure part-way
 /// through it still a 500 carrying a body. One that does not gives up the length and the error, but
@@ -12,7 +8,7 @@ using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
 /// Every source here is a <c>[QueryablePoco]</c>, so nothing touches a database: the rows are supplied
 /// by the fixture, which is also the only way to have a read that fails part-way on demand.
 /// </remarks>
-[NotInParallel]
+[NotInParallel(nameof(ResponseSpillTests))]
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public class ResponseSpillTests
 {
@@ -269,7 +265,7 @@ public class ResponseSpillTests
         var parsed = ScryJson.DeserializeRequest(request);
         var processor = app.Services.GetRequiredService<ScryProcessor>();
         using var scope = app.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<Sample.Model.SampleContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SampleContext>();
         return ScryJson.Serialize(processor.Execute(parsed, db, scope.ServiceProvider));
     }
 
@@ -280,7 +276,7 @@ public class ResponseSpillTests
         var parsed = ScryJson.DeserializeBatchRequest(request);
         var processor = app.Services.GetRequiredService<ScryProcessor>();
         using var scope = app.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<Sample.Model.SampleContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SampleContext>();
         return ScryJson.Serialize(processor.ExecuteBatch(parsed, db, scope.ServiceProvider));
     }
 
@@ -290,9 +286,9 @@ public class ResponseSpillTests
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Services.AddDbContext<Sample.Model.SampleContext>(
+        builder.Services.AddDbContext<SampleContext>(
             _ => _.UseSqlServer("Server=(localdb)\\ScryUnused;Database=ScryUnused"));
-        builder.Services.AddScry<Sample.Model.SampleContext>(options =>
+        builder.Services.AddScry<SampleContext>(options =>
         {
             options.ResponseSpillThreshold = threshold;
             options.MaxResponseBytes = maxResponseBytes;

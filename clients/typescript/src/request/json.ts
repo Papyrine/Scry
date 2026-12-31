@@ -219,7 +219,6 @@ function operator(op: QueryOp): string {
         kind: quote(op.kind),
         outerKey: node(op.outerKey),
         innerKey: node(op.innerKey),
-        innerPredicate: optional(op.innerPredicate, node),
         result: array(op.result, joinMember),
         innerOps: optional(op.innerOps, _ => array(_, operator))
       });
@@ -228,7 +227,6 @@ function operator(op: QueryOp): string {
         $type: quote(op.$type),
         kind: quote(op.kind),
         root: quote(op.root),
-        predicate: optional(op.predicate, node),
         projection: projection(op.projection),
         operandOps: optional(op.operandOps, _ => array(_, operator))
       });

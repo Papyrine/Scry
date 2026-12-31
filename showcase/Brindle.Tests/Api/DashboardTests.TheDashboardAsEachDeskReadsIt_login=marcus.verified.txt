@@ -1,0 +1,204 @@
+﻿{
+  Totals: {
+    Open: 15,
+    Overdue: 1,
+    Unassigned: 3,
+    Reserve: 91560.00
+  },
+  Regions: [
+    {
+      Region: Midlands,
+      Open: 5,
+      Unassigned: 0,
+      Reserve: 47720.00
+    },
+    {
+      Region: North,
+      Open: 5,
+      Unassigned: 1,
+      Reserve: 26150.00
+    },
+    {
+      Region: South,
+      Open: 4,
+      Unassigned: 1,
+      Reserve: 17690.00
+    },
+    {
+      Region: West,
+      Open: 1,
+      Unassigned: 1,
+      Reserve: 0.00
+    }
+  ],
+  Losses: [
+    {
+      Loss: Theft,
+      Claims: 6,
+      Overdue: 1,
+      Claimed: 59200.00
+    },
+    {
+      Loss: Storm,
+      Claims: 3,
+      Overdue: 0,
+      Claimed: 20250.00
+    },
+    {
+      Loss: Collision,
+      Claims: 2,
+      Overdue: 0,
+      Claimed: 7500.00
+    },
+    {
+      Loss: Liability,
+      Claims: 2,
+      Overdue: 0,
+      Claimed: 28900.00
+    },
+    {
+      Loss: Fire,
+      Claims: 1,
+      Overdue: 0,
+      Claimed: 18500.00
+    },
+    {
+      Loss: Water,
+      Claims: 1,
+      Overdue: 0,
+      Claimed: 6200.00
+    }
+  ],
+  Payments: [
+    {
+      Status: Proposed,
+      Payments: 2,
+      Amount: 26400.00
+    },
+    {
+      Status: Issued,
+      Payments: 11,
+      Amount: 119030.00
+    }
+  ],
+  Catastrophes: [
+    {
+      Code: CAT-2605,
+      Name: Storm Odalys,
+      Loss: Storm,
+      DeclaredOn: 2026-05-14,
+      Region: NTH
+    },
+    {
+      Code: CAT-2603,
+      Name: Severn valley flooding,
+      Loss: Water,
+      DeclaredOn: 2026-03-03,
+      Region: WST
+    },
+    {
+      Code: CAT-2511,
+      Name: Autumn hailstorms,
+      Loss: Storm,
+      DeclaredOn: 2025-11-22,
+      Region: MID
+    },
+    {
+      Code: CAT-2508,
+      Name: Storm Ferdia,
+      Loss: Storm,
+      DeclaredOn: 2025-08-08,
+      Region: STH
+    }
+  ],
+  Exposures: [
+    {
+      Region: MID,
+      Loss: Theft,
+      Claims: 3
+    },
+    {
+      Region: MID,
+      Loss: Liability,
+      Claims: 2
+    },
+    {
+      Region: NTH,
+      Loss: Storm,
+      Claims: 1
+    },
+    {
+      Region: NTH,
+      Loss: Fire,
+      Claims: 1
+    },
+    {
+      Region: NTH,
+      Loss: Theft,
+      Claims: 2
+    },
+    {
+      Region: NTH,
+      Loss: Water,
+      Claims: 1
+    },
+    {
+      Region: STH,
+      Loss: Storm,
+      Claims: 1
+    },
+    {
+      Region: STH,
+      Loss: Theft,
+      Claims: 1
+    },
+    {
+      Region: STH,
+      Loss: Collision,
+      Claims: 2
+    },
+    {
+      Region: WST,
+      Loss: Storm,
+      Claims: 1
+    }
+  ],
+  Latest: [
+    {
+      ClaimId: 40,
+      Claim: BR-2026-000040,
+      At: 2026-05-31 11:56 +0,
+      What: Quote reviewed, within the expected range.
+    },
+    {
+      ClaimId: 39,
+      Claim: BR-2026-000039,
+      At: 2026-05-31 09:22 +0,
+      What: Chased the customer for proof of ownership.
+    },
+    {
+      ClaimId: 34,
+      Claim: BR-2026-000034,
+      At: 2026-05-30 13:49 +0,
+      What: Quote reviewed, within the expected range.
+    },
+    {
+      ClaimId: 44,
+      Claim: BR-2026-000044,
+      At: 2026-05-30 09:46 +0,
+      What: Reserve set after first assessment.
+    },
+    {
+      ClaimId: 38,
+      Claim: BR-2026-000038,
+      At: 2026-05-29 21:00 +0,
+      What: Payment proposed to Edwin Marlow
+    },
+    {
+      ClaimId: 43,
+      Claim: BR-2026-000043,
+      At: 2026-05-29 15:12 +0,
+      What: Chased the customer for proof of ownership.
+    }
+  ]
+}

@@ -1,5 +1,3 @@
-using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
-
 /// <summary>
 /// The Scry server every bus fixture hosts: commands over a context whose model is all it is ever
 /// asked for, since each command here is untargeted.

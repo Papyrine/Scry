@@ -53,7 +53,7 @@ public sealed record ScryChange(IReadOnlyList<string> Entities, Guid Origin)
     /// shared infrastructure, so a message that is not one of these is somebody else's — or a newer
     /// node's — and is dropped rather than faulted on.
     /// </summary>
-    public static bool TryParse(string text, [NotNullWhen(true)] out ScryChange? change)
+    public static bool TryParse([Syntax(Syntax.Any)] string text, [NotNullWhen(true)] out ScryChange? change)
     {
         change = null;
         try

@@ -42,3 +42,14 @@ public class EmployeeCreated
     public int Id { get; set; }
 }
 // end-snippet
+
+/// <summary>
+/// Moves one employee to another status: full-time, part-time or contractor. Payroll has to agree,
+/// which takes a while, so a host may hand it to a worker elsewhere rather than handle it in the request.
+/// </summary>
+[Command(typeof(Employee))]
+public class SetEmployeeStatus
+{
+    public int Id { get; set; }
+    public Status Status { get; set; }
+}

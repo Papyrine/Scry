@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scry: type-safe LINQ from a client to a server-side EF Core model</title>
+  <meta name="description" content="Write ordinary LINQ in the client. Scry serializes it, and the server validates it against an allow-list, runs it through EF Core and returns only the projected rows.">
+  <meta property="og:title" content="Scry">
+  <meta property="og:description" content="Type-safe, serializable LINQ from a client to a server-side EF Core model.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://webscry.net/">
+  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/">
+      <img src="icon.png" alt="" width="28" height="28">
+      <span>Scry</span>
+    </a>
+    <nav aria-label="Main">
+      <a href="https://github.com/WebScry/Scry/blob/main/docs/getting-started.md">Docs</a>
+      <a href="https://showcase.webscry.net/">Showcase</a>
+      <a class="quiet-button" href="https://github.com/WebScry/Scry">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-text">
+        <p class="eyebrow">For .NET and TypeScript clients</p>
+        <h1>LINQ in the client. EF Core on the server. Nothing in between to write.</h1>
+        <p class="lede">
+          Scry captures the LINQ a client writes, sends it as a restricted query, and has the
+          server validate it against an allow-list before EF Core runs it. No endpoint for each
+          screen, no second query language, and the server still decides every type, member and
+          row that can leave it.
+        </p>
+        <div class="actions">
+          <a class="button" href="https://github.com/WebScry/Scry/blob/main/docs/getting-started.md">Get started</a>
+          <a class="button secondary" href="https://showcase.webscry.net/">See it running</a>
+        </div>
+      </div>
+
+      <figure class="code" aria-label="A query written in the client">
+        <figcaption>Client-side C# code</figcaption>
+<pre><code><span class="k">var</span> waiting = <span class="k">await</span> query.Payment
+    .<span class="m">Where</span>(_ =&gt; _.Status == PaymentStatus.Proposed)
+    .<span class="m">OrderBy</span>(_ =&gt; _.Id)
+    .<span class="m">Select</span>(_ =&gt; <span class="k">new</span> { _.Id, _.CanApprovePayment })
+    .<span class="m">ToListAsync</span>();
+
+<span class="c">// Captured, never run here. The server checks it
+// against its allow-list, applies the caller's row
+// policies, and answers with these two columns.</span></code></pre>
+      </figure>
+    </section>
+
+    <section class="steps" aria-labelledby="how">
+      <h2 id="how">How a query travels</h2>
+      <ol>
+        <li>
+          <h3>The model stays on the server</h3>
+          <p>The client never references the EF Core model. A source generator reads the model's built assembly by path and writes query types for the allow-listed surface only.</p>
+        </li>
+        <li>
+          <h3>The client writes LINQ</h3>
+          <p>Ordinary LINQ against the generated types, checked by the compiler. It is captured and serialized to a closed set of operators, and never executed in the client.</p>
+        </li>
+        <li>
+          <h3>The server decides</h3>
+          <p>Every request is validated to completion before anything touches EF Core, narrowed by row policies, run, and answered with the projected rows and nothing else.</p>
+        </li>
+      </ol>
+    </section>
+
+    <section class="grid" aria-labelledby="more">
+      <h2 id="more">More than a query</h2>
+      <div class="cards">
+        <a class="card" href="https://github.com/WebScry/Scry/blob/main/docs/security.md">
+          <h3>Hostile by assumption</h3>
+          <p>The generated code, the LINQ and the wire request are all treated as attacker-controlled. Every guarantee is enforced on the server at run time.</p>
+        </a>
+        <a class="card" href="https://github.com/WebScry/Scry/blob/main/docs/live-queries.md">
+          <h3>Live queries</h3>
+          <p>The same query, answered again whenever what it read has changed, over server-sent events or SignalR.</p>
+        </a>
+        <a class="card" href="https://github.com/WebScry/Scry/blob/main/docs/commands.md">
+          <h3>Commands</h3>
+          <p>Writes as messages, with policies, validation and per-row capabilities a page can ask for like any other member.</p>
+        </a>
+        <a class="card" href="https://github.com/WebScry/Scry/blob/main/docs/masking.md">
+          <h3>Policies and masks</h3>
+          <p>Which rows a caller may read, and which members of them, decided per caller and applied before any client operator.</p>
+        </a>
+        <a class="card" href="https://github.com/WebScry/Scry/blob/main/docs/typescript.md">
+          <h3>A TypeScript client</h3>
+          <p>Generated from the server's description of itself, writing the same request the C# client writes, byte for byte.</p>
+        </a>
+        <a class="card" href="https://github.com/WebScry/Scry/blob/main/docs/disclosure-audit.md">
+          <h3>A record of what was sent</h3>
+          <p>An optional audit of every row that left the server and who received it, with an explorer for reading it back.</p>
+        </a>
+      </div>
+    </section>
+
+    <section class="showcase" aria-labelledby="showcase">
+      <div>
+        <p class="eyebrow">The showcase</p>
+        <h2 id="showcase">Brindle Claims</h2>
+        <p>
+          The claims desk of a fictional insurer, built on Scry the way a product would be: a
+          staff app, a customer portal, a worker, an audit host and three databases. Sign in as
+          any of its people, there are no passwords, and turn the Lens on to see the query behind
+          each part of a page.
+        </p>
+        <div class="actions">
+          <a class="button" href="https://showcase.webscry.net/">Open the showcase</a>
+          <a class="button secondary" href="https://github.com/WebScry/Scry/tree/main/showcase">Read how it is built</a>
+        </div>
+        <p class="note">It sleeps when nobody is using it, so a first visit can take up to a minute to answer. The data is made up, and anyone can change it.</p>
+      </div>
+    </section>
+
+    <section class="fit" aria-labelledby="fit">
+      <h2 id="fit">Where it fits</h2>
+      <div class="two">
+        <div>
+          <h3>Built for</h3>
+          <p>A client that runs outside the server's process and talks to its own back end: Blazor WebAssembly, WPF, Windows Forms, a console tool, another service, or a browser in TypeScript. Client and server are built by one team and released together.</p>
+        </div>
+        <div>
+          <h3>Not built for</h3>
+          <p>A stable public API for outside consumers. A generated client is bound to the model it was generated from. <a href="https://github.com/WebScry/Scry/blob/main/docs/comparisons.md">Comparisons</a> sets Scry beside GraphQL, OData and hand-written endpoints, and says when it is the wrong choice.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>Scry</span>
+    <nav aria-label="Footer">
+      <a href="https://github.com/WebScry/Scry">GitHub</a>
+      <a href="https://github.com/WebScry/Scry/blob/main/docs/readme.md">Documentation</a>
+      <a href="https://showcase.webscry.net/">Showcase</a>
+    </nav>
+  </footer>
+</body>
+</html>

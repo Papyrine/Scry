@@ -22,15 +22,15 @@ public partial class StatusView
     string? verifyFailure;
     bool verifying;
 
-    protected override async Task OnParametersSetAsync()
+    protected override Task OnParametersSetAsync()
     {
         if (Address == shown)
         {
-            return;
+            return Task.CompletedTask;
         }
 
         shown = Address;
-        await Load();
+        return Load();
     }
 
     async Task Load()

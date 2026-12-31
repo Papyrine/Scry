@@ -123,7 +123,7 @@ public sealed class RoslynWorkspace :
             language: LanguageNames.CSharp,
             compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
                 .WithConcurrentBuild(false),
-            metadataReferences: [.. Net100.References.All, .. scryReferences]);
+            metadataReferences: [.. Net110.References.All, .. scryReferences]);
 
         var project = workspace.AddProject(projectInfo);
         workspace.AddDocument(project.Id, "Generated.cs", SourceText.From(generatedSource));

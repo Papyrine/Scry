@@ -25,17 +25,19 @@ None of these can be configured; [Why the options aren't configurable](#why-the-
 
 | Method | Route | Mapped | Request | Response |
 | --- | --- | --- | --- | --- |
-| `POST` | `{pattern}` | Always | A [query](#request) | A [response](#response) |
+| `POST`, `QUERY` | `{pattern}` | Always | A [query](#request) | A [response](#response) |
 | `GET` | `{pattern}?q=…` | When `QueryUrlLimit` is above 0 (the default) | A query, in [the URL form](#the-url-form) | A response, or a `304` |
-| `POST` | `{pattern}/stream` | Always | A query | [Streamed rows](#streamed-results) |
-| `POST` | `{pattern}/batch` | Always | Several queries | [A batch of results](#batched-queries) |
-| `POST` | `{pattern}/attachment` | Always | [An attachment request](#attachment-retrieval) | The raw bytes |
-| `POST` | `{pattern}/subscribe` | When `MaxSubscriptions` is above 0 | A query | [Events](#live-queries) |
+| `POST`, `QUERY` | `{pattern}/stream` | Always | A query | [Streamed rows](#streamed-results) |
+| `POST`, `QUERY` | `{pattern}/batch` | Always | Several queries | [A batch of results](#batched-queries) |
+| `POST`, `QUERY` | `{pattern}/attachment` | Always | [An attachment request](#attachment-retrieval) | The raw bytes |
+| `POST`, `QUERY` | `{pattern}/subscribe` | When `MaxSubscriptions` is above 0 | A query | [Events](#live-queries) |
 | `POST` | `{pattern}/command` | When `MaxPendingCommands` is above 0 | [A command](#commands) | A receipt, or events |
 | `GET` | `{pattern}/command/{id}` | When `MaxPendingCommands` is above 0 | — | The same as the command's own response |
 | `GET` | `{pattern}/capabilities` | When `MaxPendingCommands` is above 0, or the model declares a [capability](capabilities.md) | — | [What the caller may do](#commands) |
-| `GET` | `{pattern}/command/mailbox` | When commands are on and the host keeps [a command mailbox](commands.md#the-command-mailbox) | — | [Events](#the-command-mailbox), each a `CommandMailbox` |
+| `GET` | `{pattern}/command/mailbox` | When commands are on and the host keeps [a command mailbox](command-mailbox.md) | — | [Events](#the-command-mailbox), each a `CommandMailbox` |
 | `POST` | `{pattern}/command/mailbox/ack` | The same | A `CommandAcknowledgement` | `204` |
+
+A [`QUERY`](https://www.rfc-editor.org/rfc/rfc10008.html) is read and answered exactly as a `POST` of the same body is. Only its `Cache-Control` differs, since the answer to a `QUERY` may be stored: see [HTTP headers](#http-headers).
 
 A client generated from the model DLL learns the schema from the generator; any other client can read it from the server's [introspection](introspection.md) document.
 
@@ -59,7 +61,7 @@ A client generated from the model DLL learns the schema from the generator; any 
 
 Because `root` is part of the contract, prefer setting `Name` over relying on the type name if the CLR type is likely to be renamed.
 
-`QueryRequest.Create(root, pipeline)` fills in the lowest wire version that can carry the pipeline (`WireFormat.RequiredVersion`), and takes an optional schema stamp.
+`QueryRequest.Create(root, pipeline)` fills in the current wire version (`WireFormat.Version`), and takes an optional schema stamp.
 
 
 ### One spelling per request
@@ -101,7 +103,7 @@ GET {pattern}?q=eyJ2ZXJzaW9uIjoxLCJyb290IjoiRW1wbG95ZWUi...
 | Limit | `ScryOptions.QueryUrlLimit`, by default `QueryUrl.MaxLength` (4096 encoded characters). Every response carries it in the `Scry-Url-Limit` header. The header is advisory: a longer URL is still answered, since the limit describes the hops in between rather than the server. |
 | Over the limit | sent as a body instead |
 
-`MapScry` maps `GET` and `POST` on the same pattern to the same handler, so the two forms get the same validation, the same allow-list and the same policies. The answers differ only where the transport does: a `GET` answer carries `Cache-Control: private, no-cache` and can be a [`304`](caching.md) when the host has set `QueryFreshness`, only a `GET` can be refused with [`requiresBody`](#the-error-body), and only a `POST` must declare `application/json`. The form is not a property of the query. A client can send either, and the server accepts both. A `QueryUrlLimit` of `0` is the exception: `MapScry` then maps no `GET` route, a `GET` gets the host's `405`, the `Scry-Url-Limit` header says `0`, and the client sends every query as a body. [Which transport a query gets](caching.md#which-transport-a-query-gets) shows how the client chooses between the two forms.
+`MapScry` maps `GET` and `POST` on the same pattern to the same handler, so the two forms get the same validation, the same allow-list and the same policies. The answers differ only where the transport does: a `GET` answer carries `Cache-Control: private, no-cache` and can be a [`304`](caching.md) when the host has set `QueryFreshness`, only a `GET` can be refused with [`requiresBody`](#the-error-body), and only a body must be declared `application/json`. The form is not a property of the query. A client can send either, and the server accepts both. A `QueryUrlLimit` of `0` is the exception: `MapScry` then maps no `GET` route, a `GET` gets the host's `405`, the `Scry-Url-Limit` header says `0`, and the client sends every query as a body. [Which transport a query gets](caching.md#which-transport-a-query-gets) shows how the client chooses between the two forms.
 
 A URL is logged by every hop it passes through, and appears in the `Referer` of the page's next request, constants included. Mark a member [`[Sensitive]`](annotations.md#sensitive), and the client sends any query that compares it with a constant as a body, whatever its length. A server that marks a member the client was generated before refuses the URL with [`requiresBody`](#the-error-body), and the client sends the same request again as a body.
 
@@ -127,8 +129,8 @@ Each pipeline entry is an object whose `$type` names the operator:
 | `groupBy` | `keys: Node[]` | Groups by one to eight keys. Must be followed by `select`. |
 | `distinct` | — | Deduplicates the projected rows. At most one. |
 | `reverse` | — | Inverts the ordering. Needs an ordering before it. |
-| `join` | `root`, `kind`, `outerKey`, `innerKey`, `result`, optional `innerPredicate` or `innerOps` | Joins a second source. See [`join`](#join). |
-| `set` | `kind`, `root`, `projection`, optional `predicate` or `operandOps` | Combines the projected rows with a second source. See [`set`](#set). |
+| `join` | `root`, `kind`, `outerKey`, `innerKey`, `result`, optional `innerOps` | Joins a second source. See [`join`](#join). |
+| `set` | `kind`, `root`, `projection`, optional `operandOps` | Combines the projected rows with a second source. See [`set`](#set). |
 | `count` / `longCount` | optional `predicate: Node` | Terminal, scalar. |
 | `any` | optional `predicate: Node` | Terminal, scalar. |
 | `all` | `predicate: Node` | Terminal, scalar. |
@@ -165,8 +167,7 @@ Where each operator may stand is set out in [Ordering rules](querying.md#orderin
 | `kind` | Which rows the join keeps (below). |
 | `outerKey`, `innerKey` | Scalar expressions, each read against its own side. A composite key is a [`compositeKey`](#compositekey) on both sides, with the same number of parts. The two keys must produce the same type. |
 | `result` | The join's projection. Each member has a `name`, the `side` it reads (`Outer` or `Inner`), and a `path` on that side. In a `Group` join, an inner member carries an `aggregate` instead, written without `$type` and with an empty `path`, because the group can only be folded. |
-| `innerPredicate` | Optional. A single filter on the inner side. |
-| `innerOps` | Optional. A side pipeline on the inner side: `where` operators, then an `orderBy` with any `thenBy`, bounded by `skip`, `take` or both. Needs wire version 2. |
+| `innerOps` | Optional. A side pipeline on the inner side: `where` operators, then an `orderBy` with any `thenBy`, bounded by `skip`, `take` or both. Absent when the join reads the whole inner source. |
 
 | `kind` | C# | Keeps |
 | --- | --- | --- |
@@ -175,7 +176,7 @@ Where each operator may stand is set out in [Ordering rules](querying.md#orderin
 | `Right` | `RightJoin` | Every inner row, with nulls where the outer side has no match. The outer side cannot be narrowed: a `where`, `ofType`, `skip` or `take` before the join, or a row policy on the outer source, is refused. |
 | `Group` | `GroupJoin` | Every outer row, paired with its matching inner rows as a group. The group is only ever aggregated, because a projected group would make the response nested. |
 
-A join has its own projection, `result`, rather than a following `select`, and a query has at most one join. It cannot follow a `groupBy`, a `select` or a `distinct`. Only `count`, `longCount`, `any`, `first` and `single` can follow a `join`, each without a predicate; with none of them, the joined rows are returned as a list. The inner side is filtered with `innerPredicate` or with `innerOps`, never both.
+A join has its own projection, `result`, rather than a following `select`, and a query has at most one join. It cannot follow a `groupBy`, a `select` or a `distinct`. Only `count`, `longCount`, `any`, `first` and `single` can follow a `join`, each without a predicate; with none of them, the joined rows are returned as a list.
 
 
 ### `set`
@@ -201,7 +202,7 @@ A join has its own projection, `result`, rather than a following `select`, and a
 | `Intersect` | `Intersect` | Rows on both sides. |
 | `Except` | `Except` | Rows on the first side that are not on the second. |
 
-A `set` follows the query's `select` and combines its rows with the rows of the source `root`. A query has at most one, and it cannot follow a `groupBy`, a `distinct` or a `join`. `projection` is the second side's own projection. It must list the same member names, in the same order, as the first side's, and both must be flat lists of at most eight members. The second side can be filtered with `predicate`, or with `operandOps`, a side pipeline under the same rules as a join's `innerOps`, which also needs wire version 2. Only `count`, `longCount` and `any` can follow a `set`, each without a predicate.
+A `set` follows the query's `select` and combines its rows with the rows of the source `root`. A query has at most one, and it cannot follow a `groupBy`, a `distinct` or a `join`. `projection` is the second side's own projection. It must list the same member names, in the same order, as the first side's, and both must be flat lists of at most eight members. The second side can carry `operandOps`, a side pipeline under the same rules as a join's `innerOps`. Only `count`, `longCount` and `any` can follow a `set`, each without a predicate.
 
 
 ## Expressions
@@ -514,7 +515,7 @@ Tests whether `value`, read from the row, is among the `selector` values of the 
 | `distinct: bool` | `_.Select(sel).Distinct().Count()` | Folds only the distinct selected values. Needs a `selector`, `Count` included. Omitted when false. |
 | `separator: string` | `string.Join(", ", _.Select(sel))` | Required by `Join`, and refused by every other function. `Join` takes no `predicate` or `distinct`. |
 
-A request that uses `predicate` or `distinct` needs wire version 2. An `aggregate` node is valid in the `select` or `where` that follows a `groupBy`, and as the `aggregate` of a `Group` join's inner member. The `aggregate` operator folds a whole sequence instead, and carries only `function` and `selector`.
+An `aggregate` node is valid in the `select` or `where` that follows a `groupBy`, and as the `aggregate` of a `Group` join's inner member. The `aggregate` operator folds a whole sequence instead, and carries only `function` and `selector`.
 
 
 ### `groupKey`
@@ -577,7 +578,7 @@ A projection must have at least one member. Outside a grouped select, a `node` v
 
 ```json
 {
-  "version": 2,
+  "version": 1,
   "kind": "List",
   "payload": [ { "name": "Alice", "status": "FullTime" } ],
   "stamp": "9PcWs1g22NAOclcT"
@@ -610,7 +611,7 @@ A `first`, `single` or `last` that found no row is answered, not refused, with a
 
 ```json
 {
-  "version": 2,
+  "version": 1,
   "kind": "List",
   "payload": [ { "name": "Carol", "status": "Contractor" } ],
   "stamp": "9PcWs1g22NAOclcT",
@@ -632,7 +633,7 @@ Past the threshold, the status is already sent, so a later failure cannot become
 A request sent to the [`…/stream` endpoint](server.md#mapping-the-endpoint) gets a newline-delimited JSON response (`application/x-ndjson`) instead: one JSON value per line, with a marker line before and after the rows.
 
 ```
-{"$scry":"begin","version":2,"stamp":"WsQ9hxzDNvqFuufg"}
+{"$scry":"begin","version":1,"stamp":"WsQ9hxzDNvqFuufg"}
 {"name":"Aaron","status":"FullTime"}
 {"name":"Alice","status":"FullTime"}
 {"$scry":"end"}
@@ -657,7 +658,7 @@ A request sent to the [`…/batch` endpoint](server.md#mapping-the-endpoint) con
 
 ```json
 {
-  "version": 2,
+  "version": 1,
   "queries": [
     { "version": 1, "root": "Employee", "pipeline": [ { "$type": "count" } ] },
     { "version": 1, "root": "Department", "pipeline": [ { "$type": "count" } ] }
@@ -669,9 +670,9 @@ The response has one result per entry, in the same order as the entries, and is 
 
 ```json
 {
-  "version": 2,
+  "version": 1,
   "results": [
-    { "response": { "version": 2, "kind": "Scalar", "payload": 4, "stamp": "WsQ9hxzDNvqFuufg" } },
+    { "response": { "version": 1, "kind": "Scalar", "payload": 4, "stamp": "WsQ9hxzDNvqFuufg" } },
     { "error": "Unknown source 'Secret'.", "status": "BadRequest", "code": "Validation" }
   ],
   "stamp": "WsQ9hxzDNvqFuufg"
@@ -695,7 +696,7 @@ A request sent to the [`…/subscribe` endpoint](server.md#mapping-the-endpoint)
 ```
 event: result
 id: 3q2-7wEJk1xP…
-data: {"version":2,"kind":"List","payload":[…],"stamp":"WsQ9hxzDNvqFuufg"}
+data: {"version":1,"kind":"List","payload":[…],"stamp":"WsQ9hxzDNvqFuufg"}
 
 event: ping
 data:
@@ -866,12 +867,12 @@ A command's name, payload and result are part of the [schema stamp](#schema-stam
 
 ### The command mailbox
 
-A host that keeps [a command mailbox](commands.md#the-command-mailbox) maps two more routes. Neither is mapped without one, and nothing else on the wire changes: the mailbox adds `mailbox` to the capabilities document and nothing to a request or a receipt.
+A host that keeps [a command mailbox](command-mailbox.md) maps two more routes. Neither is mapped without one, and nothing else on the wire changes: the mailbox adds `mailbox` to the capabilities document and nothing to a request or a receipt.
 
 `GET …/command/mailbox` answers `200 text/event-stream`, in a live query's framing, with its heartbeat and its lifetime. Each `result` event carries a `CommandMailbox`:
 
 ```json
-{"version":1,"entries":[{"id":"8c5b3f0e-6a0c-4b8e-9f4e-2d7f1c0b9a31","command":"RepriceOrder","accepted":"2026-03-04T09:00:00+00:00","target":"Order","keys":[1],"receipt":{"version":1,"id":"8c5b3f0e-6a0c-4b8e-9f4e-2d7f1c0b9a31","status":"Pending","stamp":"WsQ9hxzDNvqFuufg"}}],"whole":true,"stamp":"WsQ9hxzDNvqFuufg"}
+{"version":1,"entries":[{"id":"8c5b3f0e-6a0c-4b8e-9f4e-2d7f1c0b9a31","command":"RepriceOrder","accepted":"2026-03-04T09:00:00+00:00","target":"Order","keys":[1],"payload":{"id":1},"receipt":{"version":1,"id":"8c5b3f0e-6a0c-4b8e-9f4e-2d7f1c0b9a31","status":"Pending","stamp":"WsQ9hxzDNvqFuufg"}}],"whole":true,"stamp":"WsQ9hxzDNvqFuufg"}
 ```
 
 | Field | Meaning |
@@ -890,6 +891,7 @@ Each entry:
 | `accepted` | When the server accepted it. |
 | `target` | The source a targeted command acts on. Omitted for an untargeted one. |
 | `keys` | The target row's key values, in key order. Omitted for an untargeted command. |
+| `payload` | The payload the caller sent the command with, as the server received it, so that a client that did not send the command can label it. Omitted on an entry that has left the mailbox. |
 | `receipt` | The command's `CommandReceipt` as it stands: `Pending`, or its outcome. |
 | `acknowledged` | `true` on an entry that has left the mailbox, which then carries no receipt. Omitted otherwise. |
 
@@ -1005,6 +1007,7 @@ The same `code` travels where there is no status of its own: in a batch entry's 
 | `304` | — | `GET {pattern}` | The caller's copy is still current, where the host has set `QueryFreshness` (see [Caching](caching.md)). No body. |
 | `400` | `WireFormat` | Every endpoint that reads a request | The request cannot be read: malformed JSON, a `q` that does not decode, an unknown `$type`, a `$type` that is not first, an enum name the enum does not declare, a member the vocabulary does not name, a property named twice, or a required member that is missing. Never attributed to a stale client. |
 | `400` | `Validation` | Query, stream, batch, live query, attachment, command | The request was read and refused: a member or source outside the allow-list, a limit, an unsupported version, a rule on this page, an unknown or unavailable command, a duplicate command `id`, or a command payload that does not bind. Can carry `requiresBody`. |
+| `400` | `InvalidCursor` | Query, batch | A [paging cursor](paging.md#handling-a-rejected-cursor) the server will not resume from: altered, sealed with a key this node does not hold, issued for another ordering, or sent with a query that cannot be resumed by cursor. The remedy is the first page again, which is why it is not `Validation`. |
 | `400` | `InvalidPayload` | `…/command` | The payload breaks the command's DataAnnotations or a registered validator. `errors` lists each one. |
 | `403` | `Forbidden` | Query, stream, batch, live query, command | A policy refused: a [row policy](policies.md) set to `Error` denied rows, a [query-filter policy](query-filters.md) refused to lift the filters, or a command's caller-wide or payload policy refused the command. |
 | `404` | `NotFound` | `…/command`, `…/command/{id}` | The command's target is absent, hidden, or refused by its row policy, all answered alike; or the id is not one this node holds for this caller. |
@@ -1012,7 +1015,7 @@ The same `code` travels where there is no status of its own: in a batch entry's 
 | `409` | `Refused` | `…/command` | A target the caller can read, refused by a policy that says why. `error` is the reason. |
 | `409` | `ReadOnly` | `…/command` | The host's read-only policy says the server takes no commands right now. `error` is the reason, the same for every caller. |
 | `413` | `PayloadTooLarge` | `…/command` | The body is larger than `MaxCommandBytes` (64 KiB by default): `A command body may be at most N bytes.` The server stops reading at the limit, so nothing of the body is bound. |
-| `415` | `UnsupportedMedia` | Every `POST` | The body is not declared `application/json`: `A request body must be sent as application/json.` |
+| `415` | `UnsupportedMedia` | Every `POST` and `QUERY` | The body is not declared `application/json`: `A request body must be sent as application/json.` |
 | `429` | `SubscriptionLimit` | `…/subscribe` | This caller already holds as many live queries as it may. `Retry-After: 5`. |
 | `429` | `CommandLimit` | `…/command` | This caller already has as many commands in flight as it may. `Retry-After: 1`. Nothing ran. |
 | `500` | `ExecutionFailed` | Query, stream, batch, live query | `Query execution failed.` The query passed validation and failed while executing, or the host's freshness source failed while checking a `304`. |
@@ -1021,7 +1024,9 @@ The same `code` travels where there is no status of its own: in a batch entry's 
 | `503` | `SubscriptionLimit` | `…/subscribe` | The server already holds as many live queries as it allows. `Retry-After: 5`. |
 | `503` | `CommandLimit` | `…/command` | The server already has as many commands in flight as it allows. `Retry-After: 1`. Nothing ran. |
 
-When the request's [schema stamp](#schema-stamp) differs from the server's, a `400` or `500` that would have carried `Validation` or `ExecutionFailed` carries `StaleClient` **instead**: the failure is attributed to a client generated against another model surface, and the client's remedy (regenerate, or reload) is the same either way. Two `500`s are exceptions and always say `ExecutionFailed`: a batch envelope's own, and a `GET`'s when checking for a `304` fails, since both fail before the request's stamp is read. A `WireFormat` failure is never attributed this way, because a request that cannot be read carries no usable stamp, and a payload that broke a command's own rules stays `InvalidPayload`, because its remedy is what the errors say.
+When the request's [schema stamp](#schema-stamp) differs from the server's, a `400` or `500` that would have carried `Validation`, `InvalidCursor` or `ExecutionFailed` carries `StaleClient` **instead**: the failure is attributed to a client generated against another model surface, and the client's remedy (regenerate, or reload) is the same either way. Two `500`s are exceptions and always say `ExecutionFailed`: a batch envelope's own, and a `GET`'s when checking for a `304` fails, since both fail before the request's stamp is read. A `WireFormat` failure is never attributed this way, because a request that cannot be read carries no usable stamp, and a payload that broke a command's own rules stays `InvalidPayload`, because its remedy is what the errors say.
+
+A code is a name, and a server may come to send one a deployed client was built before. A client reads a code it does not know as `Unknown`, in an error body and in a batch entry alike, and goes by the status, so a new code never costs a client the rest of an answer.
 
 The `500` messages are fixed. Stack traces, SQL and EF Core messages never reach the client, and the only variable part is the `code`.
 
@@ -1032,12 +1037,12 @@ Some statuses come from the host rather than from Scry, and carry no `ScryError`
 
 | Header | Direction | Where | Meaning |
 | --- | --- | --- | --- |
-| `Content-Type: application/json` | Request | Every `POST` | Required. Anything else is a `415`. |
+| `Content-Type: application/json` | Request | Every `POST` and `QUERY` | Required. Anything else is a `415`. |
 | `Content-Type` | Response | Every response with a body | `application/json` for an answer, a receipt, the capabilities document or an error; `application/x-ndjson` for a [stream](#streamed-results); `text/event-stream` for a live query or a pending command; `multipart/mixed; boundary=…` for an answer or a stream with [binary parts](#binary-transfer); the attachment's own media type for an attachment. |
 | `Content-Length` | Response | A query or batch answer that fits under `ResponseSpillThreshold`, and an attachment's `200` | Left out where the answer is sent as it is written ([Response](#response)). |
 | `Scry-Schema-Stamp` | Response | Every response from these endpoints, refusals included | The server's [schema stamp](#schema-stamp). |
 | `Scry-Url-Limit` | Response | Every response from these endpoints | `QueryUrlLimit`: the longest `q` the client should put in [a URL](#the-url-form). Advisory. |
-| `Cache-Control: private, no-cache` | Response | An answer to a `GET` query | Only the caller's own cache may keep it, and must revalidate it. |
+| `Cache-Control: private, no-cache` | Response | An answer to a `GET` or a `QUERY`, unless it is `no-store` | Only the caller's own cache may keep it, and must revalidate it. An answer to a `QUERY` carries no `ETag`, so revalidating it means asking again. |
 | `ETag`, `If-None-Match` | Both | A `GET` query, where the host has set `QueryFreshness` | Revalidation, answered with a `304` (see [Caching](caching.md)). |
 | `Cache-Control: no-cache` | Request | A `GET` query, where the host has set `QueryFreshness` | Skips the `304` comparison, so the query is answered in full. |
 | `Cache-Control: no-store` | Response | Every `ScryError`; every event stream; receipts and capabilities; an answer that projects a [`[Sensitive]`](annotations.md#sensitive) member; an answer the [disclosure audit](disclosure-audit.md) records, unless it can be asked about again (a `GET` on a server with `QueryFreshness`) | Nothing may keep it. |
@@ -1051,17 +1056,16 @@ A header a query attaches with [`WithHeader`](querying.md#headers) travels besid
 
 ## Versioning
 
-The current wire format version is 2 (`WireFormat.Version`).
+The current wire format version is 1 (`WireFormat.Version`).
 
-`QueryResponse.Create` stamps the current version. `QueryRequest.Create` stamps the lowest version that can carry the request's pipeline, so a query that uses nothing newer keeps working against an older server. The server rejects a request whose `version` is **greater** than its own, so a newer client talking to an older server fails closed instead of being partly understood. Older requests are still accepted, down to version 1.
+`QueryRequest.Create` and `QueryResponse.Create` stamp the current version. The server rejects a request whose `version` is **greater** than its own, so a newer client talking to an older server fails closed instead of being partly understood.
 
 The `ScryJson` options, the `$type` discriminator strings, and the enum member names are all part of the contract. Changing any of them is a wire break.
 
 What a change to the vocabulary does to the version depends on whether an older server could misread it:
 
-- **A new operator, node type or function** does not bump the version. A request that uses only the older vocabulary stays byte-identical, so it keeps working against an older server, and bumping the version would break those requests for no reason. A request that does use the new name reaches an older server as an unknown `$type` or enum name, and deserialization fails closed instead of partly understanding it. That is the same guarantee the version check gives, reached from the other direction.
-- **A new member on an existing operator or node** does bump it. This server refuses a member it does not name, but an older server could skip the member and answer a different query, so a request that uses one is stamped with the version that introduced it. That is what version 2 is: a side pipeline on a join or a set operation (`innerOps`, `operandOps`), and an aggregate's `predicate` or `distinct`.
-- **Removing or renaming** anything is a break, and would bump the version.
+- **A new operator, node type, function or member** does not bump the version. A request that uses only the older vocabulary stays byte-identical, so it keeps working against an older server, and bumping the version would break those requests for no reason. A request that does use the new name reaches an older server as an unknown `$type`, enum name or member, and deserialization fails closed instead of partly understanding it, because the server refuses a member it does not name rather than skipping it. That is the same guarantee the version check gives, reached from the other direction.
+- **Changing what an existing name means, removing it or renaming it** is a break, and bumps the version.
 
 
 ## Schema stamp
@@ -1228,7 +1232,7 @@ Over HTTP, request and response look like this:
       Scry-Schema-Stamp: {Scrubbed},
       Scry-Url-Limit: 4096
     },
-    ResponseContent: {"version":2,"kind":"List","payload":[{"name":"Aaron","status":"FullTime","manager":"Alice","department":"Engineering"},{"name":"Alice","status":"FullTime","manager":null,"department":"Engineering"},{"name":"Carol","status":"Contractor","manager":null,"department":"Sales"}],"stamp":"{scrubbed stamp}"}
+    ResponseContent: {"version":1,"kind":"List","payload":[{"name":"Aaron","status":"FullTime","manager":"Alice","department":"Engineering"},{"name":"Alice","status":"FullTime","manager":null,"department":"Engineering"},{"name":"Carol","status":"Contractor","manager":null,"department":"Sales"}],"stamp":"{scrubbed stamp}"}
   }
 ]
 ```
@@ -1243,7 +1247,7 @@ Why the format is the way it is. Nothing here is needed to write a client.
 
 ### The vocabulary is source-generated
 
-Because the vocabulary is closed, its serialization metadata can all be generated at compile time. `WireJsonContext` is a `System.Text.Json` `JsonSerializerContext` over the wire roots. The generator follows properties and `[JsonDerivedType]` from there, so it covers every operator, node, and envelope without any of them being listed twice. No wire type is read through reflection at run time. This matters most in a trimmed or ahead-of-time-compiled client, especially a Blazor WASM app, which would otherwise pay to build that metadata on its first query.
+Because the vocabulary is closed, its serialization metadata can all be generated at compile time. `WireJsonContext` is a `System.Text.Json` `JsonSerializerContext` over the wire roots. The generator follows properties and `[JsonDerivedType]` from there, so it covers every operator, node, and envelope without any of them being listed twice. No wire type is read through reflection at run time. This matters most in a trimmed or ahead-of-time-compiled client, especially a Blazor WASM app, which would otherwise pay to build that metadata on its first query. It is also what lets `Scry.Wire` be marked trimmable ([Trimming](clients.md#trimming)).
 
 The one thing that cannot be generated here is the **payload**. Its type belongs to the consumer (a generated query model, an anonymous projection, or the consumer's own DTO), and this assembly has never seen it. So a reflection resolver sits *behind* the generated set in the resolver chain, and only handles types the wire does not name. No part of the AST goes through reflection.
 

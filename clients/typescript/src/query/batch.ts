@@ -38,7 +38,15 @@ export class Batch<S> {
   constructor(scry: Scry<S>) {
     this.#scry = rebind(scry, original => {
       this.#transport = original;
-      return { query: (request, context) => this.#collect(request, context) };
+      const collecting: Transport = { query: (request, context) => this.#collect(request, context) };
+      if (original?.attachment === undefined) {
+        return collecting;
+      }
+
+      // A row read in a batch carries its attachments' handles as any row does, and a handle is
+      // opened later, in a request of its own: through the client's transport, since nothing of a
+      // batch is left by then.
+      return { ...collecting, attachment: (json, signal) => original.attachment!(json, signal) };
     });
   }
 

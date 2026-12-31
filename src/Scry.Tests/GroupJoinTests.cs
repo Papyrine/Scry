@@ -131,7 +131,6 @@ public class GroupJoinTests
                     JoinKind.Group,
                     new MemberNode(["Id"]),
                     new MemberNode(["DepartmentId"]),
-                    InnerPredicate: null,
                     [
                         new("Department", JoinSide.Outer, ["Name"]),
                         new("Headcount", JoinSide.Inner, [])
@@ -164,7 +163,6 @@ public class GroupJoinTests
                     JoinKind.Group,
                     new MemberNode(["Id"]),
                     new MemberNode(["DepartmentId"]),
-                    InnerPredicate: null,
                     [
                         new("Department", JoinSide.Outer, ["Name"]),
                         new("Employee", JoinSide.Inner, ["Name"])
@@ -190,7 +188,6 @@ public class GroupJoinTests
                     JoinKind.Group,
                     new MemberNode(["Id"]),
                     new MemberNode(["DepartmentId"]),
-                    InnerPredicate: null,
                     [new("Department", JoinSide.Outer, ["Name"])])
             ]);
 
@@ -213,7 +210,6 @@ public class GroupJoinTests
                     JoinKind.Inner,
                     new MemberNode(["Id"]),
                     new MemberNode(["DepartmentId"]),
-                    InnerPredicate: null,
                     [
                         new("Department", JoinSide.Outer, ["Name"]),
                         new("Headcount", JoinSide.Inner, [])

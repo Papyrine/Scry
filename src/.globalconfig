@@ -1,0 +1,15 @@
+is_global = true
+
+# StringSyntaxAttributeAnalyzer skips targets in these namespaces, since nothing here can annotate them.
+# System* and Microsoft* are its default. ModelContextProtocol is added because a tool answer's
+# TextContentBlock.Text takes text of any syntax, and TUnit because an assertion's Assert.That and
+# IsEqualTo do too.
+stringsyntax.suppressed_target_namespaces = System*,Microsoft*,ModelContextProtocol*,TUnit*
+
+# Shortcut attributes ([Json], [Uri]) go only on members nothing outside the assembly sees, so SSA007,
+# which asks for them on every member, public API included, is off.
+dotnet_diagnostic.SSA007.severity = none
+
+# A member named for a syntax (json, url, html, xml and the rest) carries that syntax without an
+# attribute, and SSA008 reports an attribute that only repeats what the name says.
+stringsyntax.name_conventions = enabled

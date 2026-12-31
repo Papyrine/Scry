@@ -20,10 +20,10 @@ public class RedisBackplaneTests
                 heard.Add(change);
                 return ValueTask.CompletedTask;
             },
-            default);
+            Cancel.None);
 
         var change = new ScryChange(["Sample.Order", "Sample.OrderLine"], Guid.NewGuid());
-        await here.PublishAsync(change, default);
+        await here.PublishAsync(change, Cancel.None);
 
         using (Assert.Multiple())
         {
@@ -46,10 +46,10 @@ public class RedisBackplaneTests
                 heard.Add(change);
                 return ValueTask.CompletedTask;
             },
-            default);
+            Cancel.None);
         var origin = Guid.NewGuid();
 
-        await node.PublishAsync(new([], origin), default);
+        await node.PublishAsync(new([], origin), Cancel.None);
 
         using (Assert.Multiple())
         {
@@ -71,7 +71,7 @@ public class RedisBackplaneTests
                 heard.Add(change);
                 return ValueTask.CompletedTask;
             },
-            default);
+            Cancel.None);
 
         await redis.PublishAsync("scry:changes", "not a change");
 
@@ -105,9 +105,9 @@ public class RedisBackplaneTests
                 heard.Add(change);
                 return ValueTask.CompletedTask;
             },
-            default);
+            Cancel.None);
 
-        await ours.PublishAsync(new(["Sample.Order"], Guid.NewGuid()), default);
+        await ours.PublishAsync(new(["Sample.Order"], Guid.NewGuid()), Cancel.None);
 
         await Assert.That(heard).IsEmpty();
     }
@@ -124,10 +124,10 @@ public class RedisBackplaneTests
                 heard.Add(change);
                 return ValueTask.CompletedTask;
             },
-            default);
+            Cancel.None);
 
         await listening.DisposeAsync();
-        await node.PublishAsync(new([], Guid.NewGuid()), default);
+        await node.PublishAsync(new([], Guid.NewGuid()), Cancel.None);
 
         await Assert.That(heard).IsEmpty();
     }
@@ -168,10 +168,10 @@ public class RedisBackplaneTests
                 heard.TrySetResult(change);
                 return ValueTask.CompletedTask;
             },
-            default);
+            Cancel.None);
 
         var change = new ScryChange(["Sample.Order"], Guid.NewGuid());
-        await here.PublishAsync(change, default);
+        await here.PublishAsync(change, Cancel.None);
 
         var received = await heard.Task.WaitAsync(TimeSpan.FromSeconds(10));
         await Assert.That(received.Entities).IsEqualTo(change.Entities);

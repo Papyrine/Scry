@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Everything about the database that is not the model: the migrations that own its schema, the
+    options every host opens it with, and the seed. Kept apart from Brindle.Model so that the contract
+    a client is generated from carries no migration history.
+  -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    <!-- For `dotnet ef`, which loads this assembly to scaffold a migration. Nothing at runtime needs it. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
+    <ProjectReference Include="..\Brindle.Model\Brindle.Model.csproj" />
+  </ItemGroup>
+</Project>

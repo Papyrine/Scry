@@ -149,5 +149,5 @@ static class LinqDiagnostics
             severity,
             true,
             description,
-            SupportedLinq.Docs);
+            SupportedLinq.DocsUrl);
 }

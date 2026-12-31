@@ -276,7 +276,7 @@ export interface EngagementQuery {
   readonly name: scry.Expr<string>;
   readonly agency: scry.Expr<string>;
   readonly rate: scry.Expr<scry.Decimal | null>;
-  readonly bankAccount: scry.Expr<string>;
+  readonly bankAccount: scry.Expr<string | null>;
   readonly departmentId: scry.Expr<number | null>;
   readonly department: scry.Optional<DepartmentQuery>;
   readonly timesheets: scry.Collection<TimesheetQuery, TimesheetRow>;
@@ -290,7 +290,7 @@ export interface EngagementRow {
   name: string;
   agency: string;
   rate: scry.Decimal | null;
-  bankAccount: string;
+  bankAccount: string | null;
   departmentId: number | null;
   grade: number | null;
 }
@@ -498,7 +498,7 @@ export interface ReportQuery {
   readonly currentState: scry.Expr<string>;
   readonly outlook: scry.Expr<string>;
   readonly submitted: scry.Expr<boolean>;
-  readonly reviewer: scry.Expr<string>;
+  readonly reviewer: scry.Expr<string | null>;
   readonly canSubmitReport: scry.Expr<boolean>;
   readonly whyNotSubmitReport: scry.Expr<string | null>;
 }
@@ -511,7 +511,7 @@ export interface ReportRow {
   currentState: string;
   outlook: string;
   submitted: boolean;
-  reviewer: string;
+  reviewer: string | null;
   canSubmitReport: boolean;
   whyNotSubmitReport: string | null;
 }
@@ -1429,7 +1429,7 @@ export const schema = {
             "value": {
               "scalar": "string"
             },
-            "nullable": false
+            "nullable": true
           }
         },
         "department": {
@@ -2187,7 +2187,7 @@ export const schema = {
             "value": {
               "scalar": "string"
             },
-            "nullable": false
+            "nullable": true
           }
         },
         "scope": {

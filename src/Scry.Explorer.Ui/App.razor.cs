@@ -1,14 +1,4 @@
-﻿using System.Net;
-using System.Text;
-using System.Text.Json;
-using BlazorMonaco;
-using BlazorMonaco.Editor;
-using Microsoft.AspNetCore.Components;
-using BlazorMonaco.Languages;
-using Microsoft.CodeAnalysis;
-using Microsoft.JSInterop;
-
-namespace Scry;
+﻿namespace Scry;
 
 public partial class App
 {
@@ -169,7 +159,8 @@ public partial class App
 
     /// <summary>
     /// Whether there is anything to export. The exports are of the rows the result table is showing,
-    /// so an empty result offers none of them — and CSV additionally needs <see cref="resultFlat"/>.
+    /// so an empty result offers none of them — and CSV additionally needs them flat, with no
+    /// nested projection.
     /// </summary>
     bool CanExport => result is { Rows.Count: > 0 };
 
@@ -192,16 +183,16 @@ public partial class App
     bool SqlPreview => introspection?.SqlPreview == true;
 
     /// <summary>Downloads the result table as CSV — the rows as rendered, in their displayed order.</summary>
-    async Task DownloadCsv()
+    Task DownloadCsv()
     {
         if (result is null)
         {
-            return;
+            return Task.CompletedTask;
         }
 
         // The BOM is what makes Excel read the UTF-8 as UTF-8 rather than as the local codepage, which
         // otherwise mangles any non-ASCII value in an exported column.
-        await Download(
+        return Download(
             "csv",
             "text/csv;charset=utf-8",
             ResultExporter.Csv(result.Columns, result.Rows),
@@ -212,29 +203,29 @@ public partial class App
     /// Downloads the rows as JSON, exactly as the server sent them. Unlike CSV this keeps a nested
     /// projection nested, so it is offered for every result the table can render.
     /// </summary>
-    async Task DownloadJson()
+    Task DownloadJson()
     {
         if (result is null)
         {
-            return;
+            return Task.CompletedTask;
         }
 
         // No BOM: a leading U+FEFF is not valid JSON, and strict parsers reject it.
-        await Download("json", "application/json", ResultExporter.Json(result.PayloadRows), bom: false);
+        return Download("json", "application/json", ResultExporter.Json(result.PayloadRows), bom: false);
     }
 
     /// <summary>
     /// Downloads the rows as XML — a <c>row</c> element each, with a child element per member. Like
     /// JSON, and unlike CSV, a nested projection stays nested.
     /// </summary>
-    async Task DownloadXml()
+    Task DownloadXml()
     {
         if (result is null)
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        await Download("xml", "application/xml", ResultExporter.Xml(result.PayloadRows), bom: false);
+        return Download("xml", "application/xml", ResultExporter.Xml(result.PayloadRows), bom: false);
     }
 
     Task Download(string extension, string type, string text, bool bom) =>
@@ -294,6 +285,7 @@ public partial class App
 
             if (!response.IsSuccessStatusCode)
             {
+                // language=json
                 var body = await response.Content.ReadAsStringAsync();
                 error = ScryJson.TryDeserializeError(body) is {Error.Length: > 0} failure ? failure.Error : body;
                 return;
@@ -391,6 +383,7 @@ public partial class App
 
             using var content = new StringContent(json, Encoding.UTF8, "application/json");
             using var response = await Http.PostAsync("sql", content);
+            // language=json
             var body = await response.Content.ReadAsStringAsync();
             if (run != generation)
             {
@@ -561,6 +554,7 @@ public partial class App
             // Not read as a string: a result carrying [BinaryTransfer] values arrives as multipart,
             // and the reader folds its parts back into the envelope as base64 — so a diverted member
             // renders, exports, and tabulates as the byte[] it is either way.
+            // language=json
             var body = await BinaryResponseReader.ReadAsync(response);
             if (run != generation)
             {
@@ -638,9 +632,9 @@ public partial class App
         Value = tabs.Active.Query,
         AutomaticLayout = true,
         Theme = resolvedDark ? "vs-dark" : "vs",
-        Minimap = new EditorMinimapOptions { Enabled = false },
+        Minimap = new() { Enabled = false },
         ScrollBeyondLastLine = false,
-        Padding = new EditorPaddingOptions
+        Padding = new()
         {
             Top = 14,
             Bottom = 14
@@ -661,30 +655,30 @@ public partial class App
         // The commands that belong to the editor, so they follow its focus and appear in its context
         // menu. The ones that do not — the panes, the dialogs — are document-level instead; see
         // App.Shell.cs.
-        await editor.AddAction(new ActionDescriptor
+        await editor.AddAction(new()
         {
             Id = "scry-run",
             Label = "Run Scry query",
             ContextMenuGroupId = "navigation",
-            Keybindings = [(int)KeyMod.CtrlCmd | (int)BlazorMonaco.KeyCode.Enter],
+            Keybindings = [(int)KeyMod.CtrlCmd | (int)KeyCode.Enter],
             Run = _ => FromEditor(Run)
         });
 
-        await editor.AddAction(new ActionDescriptor
+        await editor.AddAction(new()
         {
             Id = "scry-prettify",
             Label = "Format Scry query",
             ContextMenuGroupId = "navigation",
-            Keybindings = [(int) KeyMod.CtrlCmd | (int) KeyMod.Shift | (int) BlazorMonaco.KeyCode.KeyP],
+            Keybindings = [(int) KeyMod.CtrlCmd | (int) KeyMod.Shift | (int) KeyCode.KeyP],
             Run = _ => FromEditor(Prettify)
         });
 
-        await editor.AddAction(new ActionDescriptor
+        await editor.AddAction(new()
         {
             Id = "scry-copy",
             Label = "Copy Scry query",
             ContextMenuGroupId = "navigation",
-            Keybindings = [(int)KeyMod.CtrlCmd | (int)KeyMod.Shift | (int)BlazorMonaco.KeyCode.KeyC],
+            Keybindings = [(int)KeyMod.CtrlCmd | (int)KeyMod.Shift | (int)KeyCode.KeyC],
             Run = _ => InvokeAsync(CopyQuery)
         });
 
@@ -725,9 +719,6 @@ public partial class App
             "scry");
     }
 
-    // Text only — the glyph beside it is the inline svg in App.razor.
-    string ThemeLabel => themeMode switch { "light" => "Light", "dark" => "Dark", _ => "System" };
-
     bool ResolveDark(IJSInProcessRuntime js) =>
         themeMode == "dark" || (themeMode != "light" && js.Invoke<bool>("scry.systemDark"));
 
@@ -752,7 +743,7 @@ public partial class App
     // Retints the page and the editor together: the page follows data-theme, Monaco follows its own
     // registered theme, and the two have to be set from the same decision or they disagree. Apart
     // from storing the choice, so that forgetting the stored data can retint without writing.
-    async Task Retint()
+    Task Retint()
     {
         if (JS is IJSInProcessRuntime js)
         {
@@ -760,7 +751,7 @@ public partial class App
             resolvedDark = ResolveDark(js);
         }
 
-        await BlazorMonaco.Editor.Global.SetTheme(JS, resolvedDark ? "vs-dark" : "vs");
+        return BlazorMonaco.Editor.Global.SetTheme(JS, resolvedDark ? "vs-dark" : "vs");
     }
 
     /// <summary>
@@ -788,7 +779,7 @@ public partial class App
     Task CopyQuery() =>
         editor.GetValue().ContinueWith(_ => Copy(_.Result, "query"), TaskScheduler.Current).Unwrap();
 
-    async Task Copy(string text, string key)
+    async Task Copy([Any] string text, string key)
     {
         // Whether it landed is the browser's answer, not an assumption: the clipboard refuses a
         // document without focus, and a permission the user declined.
@@ -821,7 +812,7 @@ public partial class App
     Task CopySql() =>
         CopyIfAny(sqlText, "sql");
 
-    Task CopyIfAny(string? text, string key)
+    Task CopyIfAny([Any] string? text, string key)
     {
         if (text is null)
         {
@@ -867,12 +858,12 @@ public partial class App
         // there.
         if (introspection?.SqlPreview == true)
         {
-            await editor.AddAction(new ActionDescriptor
+            await editor.AddAction(new()
             {
                 Id = "scry-sql",
                 Label = "Show Scry SQL",
                 ContextMenuGroupId = "navigation",
-                Keybindings = [(int) KeyMod.CtrlCmd | (int) KeyMod.Shift | (int) BlazorMonaco.KeyCode.KeyQ],
+                Keybindings = [(int) KeyMod.CtrlCmd | (int) KeyMod.Shift | (int) KeyCode.KeyQ],
                 Run = _ => FromEditor(ShowSql)
             });
         }
@@ -931,9 +922,9 @@ public partial class App
                 return null!;
             }
 
-            return new Hover
+            return new()
             {
-                Contents = [new MarkdownString { Value = hover.Text }],
+                Contents = [new() { Value = hover.Text }],
                 Range = ToRange(text, hover.Start, hover.End)
             };
         }
@@ -1000,28 +991,8 @@ public partial class App
         });
     }
 
-    // A value under the legacy key is a plain array of query strings from before entries carried
-    // labels and favorites. It is adopted once and then rewritten in the current shape, so an upgrade
-    // does not discard anyone's history.
-    void LoadHistory()
-    {
-        var json = storage.Get(HistoryStore.Key);
-        if (json is not null)
-        {
-            history.Load(json);
-            return;
-        }
-
-        var legacy = storage.RawGet(HistoryStore.LegacyKey);
-        if (legacy is null)
-        {
-            return;
-        }
-
-        history.LoadLegacy(legacy);
-        SaveHistory();
-        storage.RawRemove(HistoryStore.LegacyKey);
-    }
+    void LoadHistory() =>
+        history.Load(storage.Get(HistoryStore.Key));
 
     void SaveHistory() =>
         storage.Set(HistoryStore.Key, history.Serialize());
@@ -1096,7 +1067,7 @@ public partial class App
             suffix++;
         }
 
-        var inserted = edited[prefix..(edited.Length - suffix)];
+        var inserted = edited[prefix..^suffix];
         await editor.PushUndoStop();
         await editor.ExecuteEdits(
             "scry-builder",
@@ -1114,7 +1085,7 @@ public partial class App
         if (inserted.Length > 0)
         {
             var (line, _) = ToLineColumn(edited, prefix);
-            await editor.RevealLineInCenterIfOutsideViewport(line, null);
+            await editor.RevealLineInCenterIfOutsideViewport(line);
         }
 
         tabs.Active.Query = edited;
@@ -1138,6 +1109,7 @@ public partial class App
     {
         var utf8 = Encoding.UTF8.GetBytes(json);
         var encoded = QueryUrl.Encode(utf8);
+        // language=uri
         var endpoint = introspection!.QueryEndpoint;
         if (requiresBody ||
             !QueryUrl.WithinLimit(encoded, introspection.QueryUrlLimit))
@@ -1151,6 +1123,7 @@ public partial class App
 
     static readonly JsonSerializerOptions indented = new() { WriteIndented = true };
 
+    [return: Json]
     static string Prettify(string json)
     {
         try
@@ -1164,7 +1137,8 @@ public partial class App
         }
     }
 
-    static string Prettify(ReadOnlyMemory<byte> utf8)
+    [return: Json]
+    static string Prettify([Json] ReadOnlyMemory<byte> utf8)
     {
         try
         {
@@ -1190,7 +1164,7 @@ public partial class App
     // render to the next until a run replaces it.
     static MarkupString Highlighted(
         ref (string? Text, MarkupString Markup) cache,
-        string text,
+        [Any] string text,
         Func<string, MarkupString> highlight)
     {
         if (!ReferenceEquals(cache.Text, text))

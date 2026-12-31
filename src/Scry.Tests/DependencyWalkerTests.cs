@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata;
 
 /// <summary>
 /// What a live query listens for is what its last run read — read off the query as it actually ran,

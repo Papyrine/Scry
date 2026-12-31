@@ -1,4 +1,3 @@
-using Bunit;
 using IndexPage = Sample.WebClient.Pages.Index;
 
 // Renders the real Index page against the real Scry server pipeline (in-memory), then snapshots
@@ -30,7 +29,7 @@ public class IndexPageTests
                 """
                 {
                   Instance: {},
-                  NodeCount: 182
+                  NodeCount: 185
                 }
                 """);
     }
@@ -47,11 +46,11 @@ public class IndexPageTests
         var services = context.Services;
         services.AddSingleton(
             new ScryClient((_, _) =>
-            Task.FromException<QueryResponse>(
-                new ScryStaleClientException(
-                    "Property 'Renamed' is not allow-listed on 'Employee'. The request's schema stamp does " +
-                    "not match this server's model, so the client was generated against a different model " +
-                    "surface — regenerate the client."))));
+                Task.FromException<QueryResponse>(
+                    new ScryStaleClientException(
+                        "Property 'Renamed' is not allow-listed on 'Employee'. The request's schema stamp does " +
+                        "not match this server's model, so the client was generated against a different model " +
+                        "surface — regenerate the client."))));
         services.AddSingleton<ScryQuery>();
 
         var page = context.Render<IndexPage>();
@@ -64,7 +63,7 @@ public class IndexPageTests
                 """
                 {
                   Instance: {},
-                  NodeCount: 53
+                  NodeCount: 56
                 }
                 """);
     }
@@ -94,7 +93,7 @@ public class IndexPageTests
                 """
                 {
                   Instance: {},
-                  NodeCount: 53
+                  NodeCount: 56
                 }
                 """);
     }

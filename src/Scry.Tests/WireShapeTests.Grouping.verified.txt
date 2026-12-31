@@ -404,7 +404,7 @@ _ => _.Source<Order>("Order").GroupBy(_ => _.Region).Where(_ => _.Sum(o => o.Amo
 
 _ => _.Source<Order>("Order").GroupBy(_ => _.Region).Select(_ => new {_.Key, Big = _.Count(_ => _.Amount > 90m), Graded = _.Count(_ => _.Grade == 'A')}).ToListAsync()
 {
-  "version": 2,
+  "version": 1,
   "root": "Order",
   "pipeline": [
     {
@@ -484,7 +484,7 @@ _ => _.Source<Order>("Order").GroupBy(_ => _.Region).Select(_ => new {_.Key, Big
 
 _ => _.Source<Order>("Order").GroupBy(_ => _.Region).Select(_ => new {_.Key, Grades = _.Select(_ => _.Grade).Distinct().Count()}).ToListAsync()
 {
-  "version": 2,
+  "version": 1,
   "root": "Order",
   "pipeline": [
     {

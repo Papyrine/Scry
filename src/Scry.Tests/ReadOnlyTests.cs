@@ -101,6 +101,7 @@ public class ReadOnlyTests
                         ("RenameShift", frozen),
                         ("RestoreNotice", frozen),
                         ("SealContract", frozen),
+                        ("ShutShift", frozen),
                         ("SubmitReport", frozen)
                     ],
                     CollectionOrdering.Matching);

@@ -1,8 +1,3 @@
-using System.Net;
-using System.Text.Json;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.TestHost;
-
 /// <summary>
 /// The disclosure explorer's questions, asked over HTTP: what each is answered with, that every one
 /// of them is in the record before it is answered, and that every way in is shut until a host opens it.
@@ -419,6 +414,33 @@ public class ExplorerApiTests
         }
     }
 
+    // The page's assets are embedded as Brotli and sent so to a client that offers to read it, and
+    // decompressed to any other. The page itself is written per route, and is never compressed here.
+    [Test]
+    public async Task AssetsAreSentAsBrotliToAClientThatReadsIt()
+    {
+        await using var host = await ExplorerHost.Run();
+
+        using var plain = await host.Client.GetAsync("/scry-disclosures/css/app.css");
+        using var asked = new HttpRequestMessage(HttpMethod.Get, "/scry-disclosures/css/app.css");
+        asked.Headers.TryAddWithoutValidation("Accept-Encoding", "gzip, deflate, br");
+        using var brotli = await host.Client.SendAsync(asked);
+        using var pageAsked = new HttpRequestMessage(HttpMethod.Get, "/scry-disclosures/");
+        pageAsked.Headers.TryAddWithoutValidation("Accept-Encoding", "gzip, deflate, br");
+        using var page = await host.Client.SendAsync(pageAsked);
+        await using var stream = new BrotliStream(await brotli.Content.ReadAsStreamAsync(), CompressionMode.Decompress);
+        using var reader = new StreamReader(stream);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(plain.Content.Headers.ContentEncoding).IsEmpty();
+            await Assert.That(brotli.Content.Headers.ContentEncoding).IsEquivalentTo(["br"]);
+            await Assert.That(brotli.Headers.GetValues("X-Content-Type-Options").Single()).IsEqualTo("nosniff");
+            await Assert.That(await reader.ReadToEndAsync()).IsEqualTo(await plain.Content.ReadAsStringAsync());
+            await Assert.That(page.Content.Headers.ContentEncoding).IsEmpty();
+        }
+    }
+
     // The policy names the hash of each inline script the page holds, taken after the route has been
     // written into the page — so a token that ever lands inside a script takes its hash with it.
     [Test]
@@ -453,7 +475,7 @@ public class ExplorerApiTests
         using (Assert.Multiple())
         {
             await Assert.That(page.Html).Contains("""<base href="/audit/" />""");
-            await Assert.That(page.Html).Contains($"""<p class="loading-version">{ExplorerAssets.Version}</p>""");
+            await Assert.That(page.Html).Contains($"""<p class="blazor-boot-version">{ExplorerAssets.Version}</p>""");
             await Assert.That(page.Html).DoesNotContain("__SCRY_");
             await Assert.That(hashes).Count().IsEqualTo(2);
             await Assert.That(page.Policy).Contains($"script-src 'self' 'wasm-unsafe-eval' {string.Join(' ', hashes)};");

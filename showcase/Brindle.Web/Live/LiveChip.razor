@@ -1,0 +1,51 @@
+@implements IDisposable
+@inject LiveDesk Desk
+
+@* Whether what is on screen is being kept current, and by which transport. Pressing it changes the
+   transport, which reloads the page. *@
+@if (Desk.State != LiveState.Idle)
+{
+    <button type="button"
+            class="live-chip"
+            data-testid="live"
+            data-state="@Desk.State"
+            data-transport="@Desk.Transport"
+            title="@Title"
+            @onclick="Swap">
+        <span class="live-dot"></span>
+        <span>@Word</span>
+        <span class="live-by">@By</span>
+    </button>
+}
+
+@code {
+
+    string Word =>
+        Desk.State switch
+        {
+            LiveState.Live => "Live",
+            LiveState.Reconnecting => "Reconnecting",
+            _ => "Connecting"
+        };
+
+    string By =>
+        Desk.Transport == LiveTransport.Socket ? "socket" : "events";
+
+    string Title =>
+        Desk.Transport == LiveTransport.Socket
+            ? "This page is kept current over one web socket to a SignalR hub, which every query it holds open shares. Press to use server-sent events."
+            : "This page is kept current by server-sent events, one held response for each query. Press to use one web socket.";
+
+    protected override void OnInitialized() =>
+        Desk.Changed += Redraw;
+
+    void Redraw() =>
+        _ = InvokeAsync(StateHasChanged);
+
+    Task Swap() =>
+        Desk.Use(Desk.Transport == LiveTransport.Socket ? LiveTransport.Events : LiveTransport.Socket);
+
+    public void Dispose() =>
+        Desk.Changed -= Redraw;
+
+}

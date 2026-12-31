@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!--
+    The query and command endpoints. Stateless: everything a request needs is in the database or in
+    the caller's cookie, so any number of these run behind the gateway and any one of them can answer.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\Brindle.Server\Brindle.Server.csproj" />
+    <!-- The two doors only this host has: an agent's, and the query explorer. -->
+    <ProjectReference Include="..\..\src\Scry.Server.Mcp\Scry.Server.Mcp.csproj" />
+    <ProjectReference Include="..\..\src\Scry.Server.Explorer\Scry.Server.Explorer.csproj" />
+    <!--
+      Built first and not referenced: WritePortalDescription below runs it, from wherever this build
+      put it. A solution build makes it in Debug whatever the solution is built as, since it is in
+      no solution, so its path is taken from the reference and not worked out again.
+    -->
+    <ProjectReference Include="..\..\src\Scry.Describe\Scry.Describe.csproj" ReferenceOutputAssembly="false" OutputItemType="ScryDescribe" Private="false" />
+  </ItemGroup>
+
+  <!--
+    The description the customer portal generates its client from, written from the model DLL as this
+    project builds, so no node has to be running for the portal to be built. MaxPageSize is the one
+    limit BrindleScry.Configure sets that a description carries, so it is said again here, and
+    ContractTests holds this file to what a node says of itself.
+  -->
+  <!-- begin-snippet: brindlePortalDescription -->
+  <Target Name="WritePortalDescription" AfterTargets="Build">
+    <PropertyGroup>
+      <ScryDescribe>@(ScryDescribe)</ScryDescribe>
+      <PortalModel>$(TargetDir)Brindle.Model.dll</PortalModel>
+      <PortalDescription>$(MSBuildThisFileDirectory)..\brindle-portal\scry.description.json</PortalDescription>
+      <PortalDescribing>--model &quot;$(PortalModel)&quot; --max-page-size 200 --output &quot;$(PortalDescription)&quot;</PortalDescribing>
+    </PropertyGroup>
+    <Exec Command="dotnet &quot;$(ScryDescribe)&quot; $(PortalDescribing)" />
+  </Target>
+  <!-- end-snippet -->
+</Project>

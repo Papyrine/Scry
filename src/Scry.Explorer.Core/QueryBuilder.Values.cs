@@ -5,6 +5,7 @@ namespace Scry;
 public static partial class QueryBuilder
 {
     // What a datetime-local input holds, with and without seconds, and a bare date for a hand-typed one.
+    [DateTimeFormat]
     static readonly string[] momentFormats =
     [
         "yyyy-MM-ddTHH:mm",
@@ -12,6 +13,7 @@ public static partial class QueryBuilder
         "yyyy-MM-dd"
     ];
 
+    [TimeOnlyFormat]
     static readonly string[] timeFormats =
     [
         "HH:mm",

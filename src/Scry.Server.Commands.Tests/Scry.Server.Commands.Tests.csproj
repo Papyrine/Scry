@@ -5,9 +5,9 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <!--
-    The command mailbox's stores, against a real SQL Server LocalDB. A project of its own so that a
-    database driver stays out of Scry.Tests. One suite says what a store does, and runs against the
-    in-memory store and the SQL one alike.
+    The command mailbox's stores, against a real SQL Server LocalDB and, where ScryPostgres names
+    one, a real PostgreSQL. A project of its own so that database drivers stay out of Scry.Tests. One
+    suite says what a store does, and runs against the in-memory store and both database ones alike.
   -->
   <ItemGroup>
     <PackageReference Include="TUnit" />
@@ -19,5 +19,6 @@
     <ProjectReference Include="..\Scry.Wire\Scry.Wire.csproj" />
     <ProjectReference Include="..\Scry.Server\Scry.Server.csproj" />
     <ProjectReference Include="..\Scry.Server.Commands.SqlServer\Scry.Server.Commands.SqlServer.csproj" />
+    <ProjectReference Include="..\Scry.Server.Commands.PostgreSql\Scry.Server.Commands.PostgreSql.csproj" />
   </ItemGroup>
 </Project>

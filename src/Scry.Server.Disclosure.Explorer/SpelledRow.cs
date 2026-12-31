@@ -14,6 +14,7 @@ sealed class SpelledRow(IScryDisclosureReader reader, string source, IReadOnlyLi
     /// The key as the record holds the row: the one spelling it was found under, or the key as typed
     /// where it was found under none — or, as text can be, under several.
     /// </summary>
+    [Json]
     public string ReadAs
     {
         get

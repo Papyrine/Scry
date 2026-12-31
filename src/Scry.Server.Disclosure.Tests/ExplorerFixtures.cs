@@ -1,7 +1,3 @@
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.TestHost;
-
 /// <summary>
 /// A host with the disclosure audit on and the explorer mapped over it, in this process and with no
 /// port: what the explorer's tests ask their questions of.
@@ -134,6 +130,7 @@ sealed class ExplorerHost :
     }
 
     /// <summary>The answer to a question, as text, having said it was answered.</summary>
+    [return: Json]
     public async Task<string> Answer(string path, string? body = null, string? reviewer = "records.officer")
     {
         using var response = await Ask(path, body, reviewer);
@@ -228,7 +225,7 @@ sealed class ExplorerHost :
         };
 
     // A batch whose first unit also reached another row, through a navigation.
-    static ScryDisclosureBatch Reached(ScryDisclosureBatch batch, string source, string key, string via) =>
+    static ScryDisclosureBatch Reached(ScryDisclosureBatch batch, string source, [Json] string key, string via) =>
         new()
         {
             EventId = batch.EventId,

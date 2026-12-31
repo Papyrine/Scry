@@ -1,18 +1,10 @@
-using System.Linq.Expressions;
-using System.Net.ServerSentEvents;
-using System.Security.Claims;
-using Microsoft.AspNetCore.Http;
-// UseSqlServer only — importing the whole Microsoft.EntityFrameworkCore namespace would pull in EF
-// Core's own IQueryable extensions and collide with the Scry client terminals.
-using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
-
 /// <summary>
 /// Commands over HTTP, read as raw bodies and with the platform's own server-sent-events parser, so
 /// that what is pinned is the wire: which answers are statuses, what a receipt says, how a pending
 /// command's stream runs and ends, and that a row a caller may not act on answers exactly as a row
 /// that is not there. Self-contained, with a model, context and server of its own.
 /// </summary>
-[NotInParallel]
+[NotInParallel(nameof(CommandHttpTests))]
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public partial class CommandHttpTests
 {
@@ -208,6 +200,22 @@ public partial class CommandHttpTests
         using var response = await server.Http.PostAsync("/api/query/command", content);
 
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.UnsupportedMediaType);
+    }
+
+    // A QUERY promises to change nothing and a hop may send it again by itself, so a command, which
+    // writes, is not mapped for it.
+    [Test]
+    public async Task ACommandIsNotTakenByAQueryMethod()
+    {
+        await using var server = await Server.Start(database);
+
+        using var request = new HttpRequestMessage(HttpMethod.Query, "/api/query/command")
+        {
+            Content = new StringContent(ScryJson.Serialize(Command("OpenLedger", new {name = "x"})), Encoding.UTF8, "application/json")
+        };
+        using var response = await server.Http.SendAsync(request);
+
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.MethodNotAllowed);
     }
 
     [Test]

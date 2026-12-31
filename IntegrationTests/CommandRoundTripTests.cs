@@ -1,8 +1,5 @@
 using Sample.CommandHandlers;
 using Sample.Model;
-// UseSqlServer only — importing the whole Microsoft.EntityFrameworkCore namespace would pull in EF
-// Core's own IQueryable extensions and collide with the Scry client terminals.
-using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
 using Status = Scry.Generated.Status;
 
 // These drive a live query's enumerator by hand and end it by disposing it.
@@ -14,18 +11,10 @@ using Status = Scry.Generated.Status;
 /// DLL and the server binds into the model's own classes, so what has to hold is that the two agree —
 /// on names, on keys, on the payload's shape and its enums, and on what comes back.
 /// </summary>
-[NotInParallel]
+[NotInParallel(nameof(CommandRoundTripTests))]
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public class CommandRoundTripTests
 {
-    static SqlInstance<SampleContext> sqlInstance = new(
-        constructInstance: _ => new(_.Options),
-        buildTemplate: _ =>
-        {
-            SampleContext.Initialize(_);
-            return Task.CompletedTask;
-        });
-
     static WebApplication app = null!;
     static SqlDatabase<SampleContext> database = null!;
     static ScryClient client = null!;
@@ -34,7 +23,7 @@ public class CommandRoundTripTests
     [Before(Class)]
     public static async Task StartServer()
     {
-        database = await sqlInstance.Build();
+        database = await SampleData.Instance.Build();
 
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();

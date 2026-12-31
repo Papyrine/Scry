@@ -450,7 +450,7 @@ sealed class DisclosureCapture(
     }
 
     /// <summary>Says which row of which source the unit about to be recorded was read from.</summary>
-    public void AddEntity(int slot, string entitySource, string key, string via, string? version = null) =>
+    public void AddEntity(int slot, string entitySource, [Json] string key, string via, string? version = null) =>
         entities.Add(
             new(ordinal, slot, entitySource, key, via)
             {

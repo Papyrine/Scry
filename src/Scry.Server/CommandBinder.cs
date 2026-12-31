@@ -1,5 +1,3 @@
-using System.Text.Json.Serialization.Metadata;
-
 /// <summary>
 /// Binds a command's payload into the server's own class, through its allow-listed properties alone:
 /// a member the payload names that the class does not expose to clients is refused, a key it omits is

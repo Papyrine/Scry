@@ -5,11 +5,20 @@ namespace Scry;
 /// manifest resources under the <c>scryui/</c> prefix (see Scry.Server.Explorer.csproj); this maps
 /// request paths back to those resources and supplies the content types a Blazor WASM app needs.
 /// </summary>
+/// <remarks>
+/// All but the host page are embedded as the Brotli copy the publish made of them, which is what a
+/// client that reads Brotli is sent. Any other is sent the same asset decompressed as it goes out:
+/// browsers offer Brotli only where the connection is secure or the machine is their own, so an
+/// explorer opened over plain http on another machine is one of those.
+/// </remarks>
 sealed partial class ExplorerAssets
 {
     const string prefix = "scryui/";
 
-    // Every published path with the hash of its contents, written by the embedding target so a
+    // What an asset embedded compressed is named with, after the path it is asked for by.
+    const string brotliExtension = ".br";
+
+    // Every embedded path with the hash of its contents, written by the embedding target so a
     // changed asset recompiles this assembly. Read here for a second purpose: the hash is the
     // asset's ETag.
     const string stamp = "scryui.stamp";
@@ -19,11 +28,14 @@ sealed partial class ExplorerAssets
     public static ExplorerAssets Instance => lazy.Value;
 
     Assembly assembly = typeof(ExplorerAssets).Assembly;
-    Dictionary<string, string> pathToResource = new(StringComparer.OrdinalIgnoreCase);
-    Dictionary<string, string> pathToTag = new(StringComparer.OrdinalIgnoreCase);
+    Dictionary<string, Asset> pathToAsset = new(StringComparer.OrdinalIgnoreCase);
+
+    // The hash is of the bytes embedded, or null for an asset the stamp does not list.
+    sealed record Asset(string Resource, bool Compressed, string? Hash);
 
     ExplorerAssets()
     {
+        var hashes = ReadStamp();
         foreach (var name in assembly.GetManifestResourceNames())
         {
             if (!name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
@@ -31,20 +43,27 @@ sealed partial class ExplorerAssets
                 continue;
             }
 
-            pathToResource[Normalize(name[prefix.Length..])] = name;
-        }
+            var path = Normalize(name[prefix.Length..]);
+            var hash = hashes.GetValueOrDefault(path);
+            var compressed = path.EndsWith(brotliExtension, StringComparison.OrdinalIgnoreCase);
+            if (compressed)
+            {
+                path = path[..^brotliExtension.Length];
+            }
 
-        ReadStamp();
+            pathToAsset[path] = new(name, compressed, hash);
+        }
     }
 
     // One line per asset: the path, a space, the hash. The path is written by MSBuild, so its
     // separators are the build machine's.
-    void ReadStamp()
+    Dictionary<string, string> ReadStamp()
     {
+        var hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         using var stream = assembly.GetManifestResourceStream(stamp);
         if (stream is null)
         {
-            return;
+            return hashes;
         }
 
         using var reader = new StreamReader(stream);
@@ -56,8 +75,10 @@ sealed partial class ExplorerAssets
                 continue;
             }
 
-            pathToTag[Normalize(line[..split])] = $"\"{line[(split + 1)..]}\"";
+            hashes[Normalize(line[..split])] = line[(split + 1)..];
         }
+
+        return hashes;
     }
 
     /// <summary>
@@ -65,7 +86,7 @@ sealed partial class ExplorerAssets
     /// it is the one asset a mapping cannot start without, and the only one whose absence would
     /// otherwise surface as an exception mid-request.
     /// </summary>
-    public bool HasAssets => pathToResource.ContainsKey("index.html");
+    public bool HasAssets => pathToAsset.ContainsKey("index.html");
 
     /// <summary>
     /// The build, as the loading screen shows it: <c>v0.1.0-beta.14+1ebbf46</c>, the package's
@@ -99,6 +120,7 @@ sealed partial class ExplorerAssets
     /// mounted at, and the build it is. What both explorers serve, and what they hash and tag — so this
     /// runs first, and a token that ever moves inside a script takes its hash with it.
     /// </summary>
+    [return: Html]
     public static string Rewrite(string html, string basePath) =>
         html
             .Replace("__SCRY_BASE__", basePath.TrimEnd('/') + "/")
@@ -136,28 +158,95 @@ sealed partial class ExplorerAssets
     private static partial Regex InlineScript();
 
     /// <summary>
-    /// Opens an embedded asset. The tag is the entity tag its content hash makes, quoted as the
-    /// header wants it, or null for an asset the stamp does not list.
+    /// Answers a request for an embedded asset: as it is embedded for a client that reads Brotli,
+    /// decompressed for one that does not, and a 404 for a path nothing is embedded at.
     /// </summary>
-    public bool TryOpen(string path, out Stream stream, out string contentType, out string? tag)
+    public IResult Serve(HttpContext context, string path)
     {
-        if (pathToResource.TryGetValue(Normalize(path), out var name))
+        if (!pathToAsset.TryGetValue(Normalize(path), out var asset))
         {
-            stream = assembly.GetManifestResourceStream(name)!;
-            contentType = ContentType(path);
-            tag = pathToTag.GetValueOrDefault(Normalize(path));
-            return true;
+            return Results.NotFound();
         }
 
-        stream = Stream.Null;
-        contentType = "application/octet-stream";
-        tag = null;
-        return false;
+        var headers = context.Response.Headers;
+        var brotli = asset.Compressed && AcceptsBrotli(context.Request);
+        if (asset.Compressed)
+        {
+            // On the 304 as well, and appended to whatever the host varies by: a cache in between must
+            // not hand the Brotli bytes to a client that did not ask for them.
+            headers.Append(HeaderNames.Vary, HeaderNames.AcceptEncoding);
+        }
+
+        if (Unchanged(context, Tag(asset, brotli)))
+        {
+            return Results.StatusCode(StatusCodes.Status304NotModified);
+        }
+
+        if (brotli)
+        {
+            headers.ContentEncoding = "br";
+            return Results.Stream(assembly.GetManifestResourceStream(asset.Resource)!, ContentType(path));
+        }
+
+        return Results.Stream(Open(asset), ContentType(path));
     }
 
+    // The two forms are different bytes, so each has a tag of its own: with one between them, a copy
+    // kept in one form would be confirmed for a client that can only read the other.
+    static string? Tag(Asset asset, bool brotli)
+    {
+        if (asset.Hash is null)
+        {
+            return null;
+        }
+
+        return brotli ? $"\"{asset.Hash}-br\"" : $"\"{asset.Hash}\"";
+    }
+
+    // By name alone. A wildcard is not taken for it: the clients that send one are not browsers, and
+    // the decompressed asset is right for any client.
+    static bool AcceptsBrotli(HttpRequest request) =>
+        StringWithQualityHeaderValue.TryParseList(request.Headers.AcceptEncoding, out var accepted) &&
+        accepted.Any(_ => _.Value.Equals("br", StringComparison.OrdinalIgnoreCase) && _.Quality != 0);
+
+    /// <summary>
+    /// Sets the response's cache validators and answers whether the caller already holds the bytes.
+    /// </summary>
+    /// <remarks>
+    /// Every asset asks to be revalidated rather than cached blind or not at all. The
+    /// <c>_framework</c> names are stable across releases — the query explorer's executor fetches the
+    /// client and wire assemblies by name — so a cache that kept an old assembly under a new boot
+    /// manifest would fail the integrity check the manifest declares, and one that kept nothing would
+    /// download the runtime on every visit. A tag from the embedded content hash makes an unchanged
+    /// asset a 304 and a changed one new bytes, at the cost of one conditional request each.
+    /// </remarks>
+    public static bool Unchanged(HttpContext context, string? tag)
+    {
+        var headers = context.Response.Headers;
+        headers.CacheControl = "no-cache";
+        if (tag is null)
+        {
+            return false;
+        }
+
+        var ours = new EntityTagHeaderValue(tag);
+        headers.ETag = ours.ToString();
+        return EntityTagHeaderValue.TryParseList(context.Request.Headers.IfNoneMatch, out var held) &&
+               held.Any(_ => _.Equals(EntityTagHeaderValue.Any) || _.Compare(ours, useStrongComparison: false));
+    }
+
+    // The asset as it was published, whichever way it is embedded.
+    Stream Open(Asset asset)
+    {
+        var stream = assembly.GetManifestResourceStream(asset.Resource)!;
+        return asset.Compressed ? new BrotliStream(stream, CompressionMode.Decompress) : stream;
+    }
+
+    // An embedded asset of any kind: the page, a script, a stylesheet.
+    [return: Any]
     public string ReadText(string path)
     {
-        using var stream = assembly.GetManifestResourceStream(pathToResource[Normalize(path)])!;
+        using var stream = Open(pathToAsset[Normalize(path)]);
         using var reader = new StreamReader(stream);
 
         // Line endings as the HTML parser normalizes them, so a hash computed over this text is the

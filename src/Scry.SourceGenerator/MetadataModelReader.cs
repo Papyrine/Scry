@@ -370,7 +370,7 @@ static class MetadataModelReader
             {
                 var value = attribute.DecodeValue(decoder);
                 string? target = null;
-                if (value.FixedArguments is [{Value: SerializedTypeDecoded {FullName: { } targetName}} _])
+                if (value.FixedArguments is [{Value: SerializedTypeDecoded {FullName: { } targetName}}])
                 {
                     target = targetName;
                 }
@@ -424,7 +424,7 @@ static class MetadataModelReader
             {
                 var value = attribute.DecodeValue(decoder);
                 string? target = null;
-                if (value.FixedArguments is [{Value: SerializedTypeDecoded {FullName: { } targetName}} _])
+                if (value.FixedArguments is [{Value: SerializedTypeDecoded {FullName: { } targetName}}])
                 {
                     target = targetName;
                 }
@@ -973,7 +973,7 @@ static class MetadataModelReader
             return fullName;
         }
 
-        return fullName.Substring(dot + 1);
+        return fullName[(dot + 1)..];
     }
 
     static bool HasPublicInstanceSetter(MetadataReader reader, PropertyDefinition property) =>
@@ -1130,9 +1130,13 @@ static class MetadataModelReader
                 continue;
             }
 
+            // An attachment is emitted as its handle, which no mask hides: the server refuses the two
+            // together.
+            var masked = !attachment &&
+                         (HasAttribute(reader, attributes, maskedAttribute) ||
+                          HasAttribute(reader, attributes, maskedWithPolicyAttribute));
             var info = classified ?? new("", "", NeedsNullDefault: false);
-            if (HasAttribute(reader, attributes, maskedAttribute) ||
-                HasAttribute(reader, attributes, maskedWithPolicyAttribute))
+            if (masked)
             {
                 info = Masked(info);
             }
@@ -1146,25 +1150,37 @@ static class MetadataModelReader
                     ContentType = attachment ? ContentTypeOf(reader, attributes, decoder) : null,
                     HasBinaryTransfer = HasAttribute(reader, attributes, binaryTransferAttribute),
                     IsKey = HasAttribute(reader, attributes, keyAttribute),
-                    IsSensitive = HasAttribute(reader, attributes, sensitiveAttribute)
+                    IsSensitive = HasAttribute(reader, attributes, sensitiveAttribute),
+                    IsMasked = masked
                 });
         }
 
         return properties.ToImmutable();
     }
 
-    // A [Masked] member reads as null wherever its policy hides it, so a value type that is never null
-    // is generated as its nullable, to hold that null. A reference, a navigation and a collection can
-    // already say there is nothing, and are generated as they are. Mirrors Schema.DescribeShape.
+    // A [Masked] member reads as null wherever its policy hides it, so it is generated as its nullable,
+    // however the model declares it. A navigation always is, and a collection reads as empty instead.
+    //
+    // For a value type the nullable is another type, needed to hold the null, so it is the display and
+    // is in the stamp. Mirrors Schema.DescribeShape. A string or byte[] holds a null already, and only
+    // the annotation on the generated member is missing. That is kept out of the display, so marking
+    // one leaves the stamp of every deployed client as it was; the description says it is masked
+    // beside the display (ScryMemberInfo.IsMasked).
     static PropertyInfo Masked(PropertyInfo info)
     {
         if (info.IsNavigation ||
             info.IsCollection ||
-            info.NeedsNullDefault ||
-            info.TypeDisplay.Length == 0 ||
             info.TypeDisplay[^1] == '?')
         {
             return info;
+        }
+
+        if (info.NeedsNullDefault)
+        {
+            return info with
+            {
+                NullableReference = true
+            };
         }
 
         return info with
@@ -1816,7 +1832,7 @@ static class MetadataModelReader
             return name;
         }
 
-        return name.Substring(0, tick);
+        return name[..tick];
     }
 
     static string Combine(string ns, string name)

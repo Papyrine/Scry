@@ -14,7 +14,7 @@ services.AddOpenTelemetry()
     .WithTracing(_ => _.AddSource(ScryInstrumentation.ActivitySourceName))
     .WithMetrics(_ => _.AddMeter(ScryInstrumentation.MeterName));
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L133-L137' title='Snippet source file'>snippet source</a> | <a href='#snippet-openTelemetry' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L154-L158' title='Snippet source file'>snippet source</a> | <a href='#snippet-openTelemetry' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Nothing in Scry depends on OpenTelemetry. The traces come from a plain `ActivitySource` and the metrics from a plain `Meter`, so any collector based on `ActivityListener`/`MeterListener` works the same way.
@@ -89,7 +89,7 @@ Each [command](commands.md) gets its own activity, `scry.command {name}`. It is 
 | `scry.server.command.handling.duration` | histogram | `s` | `scry.command`, `scry.outcome` — from acceptance to the outcome, however the command was carried |
 | `scry.server.commands.pending` | up-down counter | `{command}` | |
 | `scry.server.command.audit.failures` | counter | `{failure}` | `scry.command`, `error.type` — an auditor threw while recording the end of a command that was answered pending |
-| `scry.server.command.mailbox.readers` | up-down counter | `{reader}` | — clients reading their caller's [mailbox](commands.md#the-command-mailbox) on this node |
+| `scry.server.command.mailbox.readers` | up-down counter | `{reader}` | — clients reading their caller's [mailbox](command-mailbox.md) on this node |
 | `scry.server.command.mailbox.delivered` | counter | `{entry}` | — mailbox entries handed to a client, each time one was |
 | `scry.server.command.mailbox.acknowledged` | counter | `{outcome}` | — outcomes a client acknowledged |
 | `scry.server.command.mailbox.abandoned` | counter | `{outcome}` | — outcomes forgotten with nobody having acknowledged them |

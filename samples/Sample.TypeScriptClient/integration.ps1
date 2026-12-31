@@ -5,7 +5,7 @@
 # sample built by Vite, type-checked, and driven headless in Edge or Chrome; and the client's own
 # server tests, all against the same server.
 #
-# CI runs it after the suites, on the Windows job that has LocalDB. It runs the same way locally:
+# CI runs it in the build job, after its suites. It runs the same way locally:
 #   ./samples/Sample.TypeScriptClient/integration.ps1
 param(
     [string] $Configuration = 'Debug',

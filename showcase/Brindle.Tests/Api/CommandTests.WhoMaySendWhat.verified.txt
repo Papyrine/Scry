@@ -1,0 +1,95 @@
+﻿{
+  dana: {
+    LodgeClaim: Claims are lodged by the claims desk, or by the customer.,
+    AssignClaim: Claims are given out by a supervisor.,
+    SetReserve: Reserves are set by the claims desk.,
+    WithdrawClaim: A claim is withdrawn by the claims desk, or by the customer.,
+    ReopenClaim: A closed claim is reopened by a supervisor.,
+    ProposePayment: Payments are proposed by the claims desk.,
+    ApprovePayment: Payments are approved by the claims desk.,
+    IssuePayment: Payments are issued by finance.,
+    ReassignClaims: Claims are moved between adjusters by a supervisor or by operations.,
+    StartFreeze: The month-end freeze is finance's to start and end.,
+    EndFreeze: The month-end freeze is finance's to start and end.
+  },
+  felix: {
+    LodgeClaim: Claims are lodged by the claims desk, or by the customer.,
+    AssignClaim: Claims are given out by a supervisor.,
+    SetReserve: Reserves are set by the claims desk.,
+    WithdrawClaim: A claim is withdrawn by the claims desk, or by the customer.,
+    ReopenClaim: A closed claim is reopened by a supervisor.,
+    ProposePayment: Payments are proposed by the claims desk.,
+    ApprovePayment: Payments are approved by the claims desk.,
+    ScreenClaim: Screening is run by the fraud team.,
+    ReassignClaims: Claims are moved between adjusters by a supervisor or by operations.
+  },
+  harriet: {
+    AssignClaim: Claims are given out by a supervisor.,
+    AddNote: Notes on a file are written by Brindle's staff.,
+    SetReserve: Reserves are set by the claims desk.,
+    ReopenClaim: A closed claim is reopened by a supervisor.,
+    ProposePayment: Payments are proposed by the claims desk.,
+    ApprovePayment: Payments are approved by the claims desk.,
+    IssuePayment: Payments are issued by finance.,
+    ScreenClaim: Screening is run by the fraud team.,
+    ReassignClaims: Claims are moved between adjusters by a supervisor or by operations.,
+    StartFreeze: The month-end freeze is finance's to start and end.,
+    EndFreeze: The month-end freeze is finance's to start and end.
+  },
+  marcus: {
+    IssuePayment: Payments are issued by finance.,
+    ScreenClaim: Screening is run by the fraud team.,
+    StartFreeze: The month-end freeze is finance's to start and end.,
+    EndFreeze: The month-end freeze is finance's to start and end.
+  },
+  olive: {
+    LodgeClaim: Claims are lodged by the claims desk, or by the customer.,
+    AssignClaim: Claims are given out by a supervisor.,
+    SetReserve: Reserves are set by the claims desk.,
+    WithdrawClaim: A claim is withdrawn by the claims desk, or by the customer.,
+    ReopenClaim: A closed claim is reopened by a supervisor.,
+    ProposePayment: Payments are proposed by the claims desk.,
+    ApprovePayment: Payments are approved by the claims desk.,
+    IssuePayment: Payments are issued by finance.,
+    ScreenClaim: Screening is run by the fraud team.,
+    ReassignClaims: Claims are moved between adjusters by a supervisor or by operations.,
+    StartFreeze: The month-end freeze is finance's to start and end.,
+    EndFreeze: The month-end freeze is finance's to start and end.
+  },
+  priya: {
+    AssignClaim: Claims are given out by a supervisor.,
+    ReopenClaim: A closed claim is reopened by a supervisor.,
+    IssuePayment: Payments are issued by finance.,
+    ScreenClaim: Screening is run by the fraud team.,
+    ReassignClaims: Claims are moved between adjusters by a supervisor or by operations.,
+    StartFreeze: The month-end freeze is finance's to start and end.,
+    EndFreeze: The month-end freeze is finance's to start and end.
+  },
+  sam: {
+    LodgeClaim: Claims are lodged by the claims desk, or by the customer.,
+    SetReserve: Reserves are set by the claims desk.,
+    WithdrawClaim: A claim is withdrawn by the claims desk, or by the customer.,
+    ReopenClaim: A closed claim is reopened by a supervisor.,
+    ProposePayment: Payments are proposed by the claims desk.,
+    ApprovePayment: Payments are approved by the claims desk.,
+    IssuePayment: Payments are issued by finance.,
+    ScreenClaim: Screening is run by the fraud team.,
+    StartFreeze: The month-end freeze is finance's to start and end.,
+    EndFreeze: The month-end freeze is finance's to start and end.
+  },
+  tomas: {
+    LodgeClaim: Claims are lodged by the claims desk, or by the customer.,
+    AssignClaim: Claims are given out by a supervisor.,
+    AddNote: Notes on a file are written by Brindle's staff.,
+    SetReserve: Reserves are set by the claims desk.,
+    WithdrawClaim: A claim is withdrawn by the claims desk, or by the customer.,
+    ReopenClaim: A closed claim is reopened by a supervisor.,
+    ProposePayment: Payments are proposed by the claims desk.,
+    ApprovePayment: Payments are approved by the claims desk.,
+    IssuePayment: Payments are issued by finance.,
+    ScreenClaim: Screening is run by the fraud team.,
+    ReassignClaims: Claims are moved between adjusters by a supervisor or by operations.,
+    StartFreeze: The month-end freeze is finance's to start and end.,
+    EndFreeze: The month-end freeze is finance's to start and end.
+  }
+}

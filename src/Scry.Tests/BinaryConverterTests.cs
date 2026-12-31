@@ -161,6 +161,6 @@ public class BinaryConverterTests
         Assert.ThrowsExactly<JsonException>(() => ScryJson.DeserializePayload<List<Row>>(bare));
     }
 
-    static QueryResponse Response(string payload) =>
+    static QueryResponse Response([Json] string payload) =>
         QueryResponse.Create(ResultKind.List, JsonSerializer.Deserialize<JsonElement>(payload));
 }

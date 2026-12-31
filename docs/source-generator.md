@@ -176,7 +176,7 @@ public class EmployeeQueryModel
 
 The model this was generated from also gives `Employee` a `decimal Salary` marked `[QueryIgnore]`, which is absent. A navigation appears only if the type it reaches is itself opted in.
 
-Properties are `init`-only. A reference navigation is emitted as a nullable reference to the *other query model*, so `e.Manager!.Name` type-checks and traverses. A `string` gets ` = null!;` to satisfy nullable analysis. So does a `string?`: a query model does not say whether a reference-typed member can be null, since its types are the ones the server's description and the schema stamp use, which carry no nullable annotation. A command or result property declared `string?` is the exception, and is emitted as `string?`, so a sender can leave it unset.
+Properties are `init`-only. A reference navigation is emitted as a nullable reference to the *other query model*, so `e.Manager!.Name` type-checks and traverses. A `string` gets ` = null!;` to satisfy nullable analysis. So does a `string?`: a query model does not say whether a reference-typed member can be null, since its types are the ones the server's description and the schema stamp use, which carry no nullable annotation. There are two exceptions, neither of them in the stamp. A `string` or `byte[]` marked [`[Masked]`](masking.md) is emitted as `string?` or `byte[]?`, however the model declares it, since a hidden value reads as null. A command or result property declared `string?` is emitted as `string?`, so a sender can leave it unset.
 
 A query model for a derived type inherits its base's query model, so `OfType` can narrow to it on the client ([Inheritance](annotations.md#inheritance)). A [`[QueryableComplex]`](annotations.md#queryablecomplex) type gets a query model too, reached through the navigations that use it, but no entry point.
 
@@ -302,7 +302,7 @@ Each targeted command or capability also adds a `bool Can{Name}` and a `string? 
 | a [`[QueryableCollection]`](annotations.md#collections) of an opted-in type, or of values | `global::System.Collections.Generic.IReadOnlyList<T>` (with ` = null!;`), where `T` is `{Type}QueryModel` or the value's type |
 | a `byte[]` marked [`[Attachment]`](attachments.md) | `global::Scry.ScryAttachment` (with ` = null!;`) |
 | a nullable value type | the above with `?` |
-| a value type marked [`[Masked]`](masking.md) | the above with `?`, since a hidden value reads as null |
+| a value type, `string` or `byte[]` marked [`[Masked]`](masking.md) | the above with `?` and no initializer, since a hidden value reads as null |
 | anything else | omitted |
 
 

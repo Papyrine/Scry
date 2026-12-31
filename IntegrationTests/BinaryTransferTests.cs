@@ -1,7 +1,3 @@
-// UseSqlServer only — importing the whole Microsoft.EntityFrameworkCore namespace would pull in EF
-// Core's own ToListAsync/CountAsync IQueryable extensions and collide with the Scry client terminals.
-using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
-
 // ReSharper disable NotAccessedPositionalProperty.Local
 
 /// <summary>
@@ -13,7 +9,7 @@ using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
 /// the parts already sent left intact. The fixture is self-contained — the sample model has no binary
 /// member — with its own context, schema, and server.
 /// </summary>
-[NotInParallel]
+[NotInParallel(nameof(BinaryTransferTests))]
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public class BinaryTransferTests
 {

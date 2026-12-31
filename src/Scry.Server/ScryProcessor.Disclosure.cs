@@ -1,5 +1,3 @@
-using System.Runtime.ExceptionServices;
-
 namespace Scry;
 
 public sealed partial class ScryProcessor
@@ -295,6 +293,7 @@ public sealed partial class ScryProcessor
         }
 
         var source = "";
+        // language=json
         string? targetKey = null;
         if (record.Target is null)
         {

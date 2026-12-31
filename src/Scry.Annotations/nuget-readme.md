@@ -17,7 +17,7 @@ Members:
 - `[Masked]`, `[Masked<TPolicy>]`: shows a member's values only to the callers, and on the rows, that a mask policy allows.
 - `[BinaryTransfer]`: sends a `byte[]` as a raw multipart part instead of base64.
 - `[Attachment]`: makes a `byte[]` a claim check, never returned by a query and fetched on demand by row key.
-- `[PreviousNames("...")]`: keeps accepting the names a source, member, or enum value was previously exposed under.
+- `[PreviousNames("...")]`: keeps accepting the names a source, member, enum value, command or capability was previously exposed under.
 
 Policies:
 

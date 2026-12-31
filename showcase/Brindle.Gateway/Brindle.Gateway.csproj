@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!--
+    The one address a browser talks to. It serves the staff app's files and forwards everything under
+    /api to whichever API node is next, so the app and its API are one origin: no CORS, and a sign-in
+    cookie that is sent without being asked for.
+  -->
+  <ItemGroup>
+    <PackageReference Include="Yarp.ReverseProxy" />
+    <ProjectReference Include="..\Brindle.Web\Brindle.Web.csproj" />
+  </ItemGroup>
+  <!--
+    A published gateway carries the customer portal, where it has been built (npm run build in
+    brindle-portal), in a folder named portal beside it: Gateway:Portal=portal then serves it. From
+    source the gateway is pointed at brindle-portal/dist instead and this does nothing.
+  -->
+  <ItemGroup>
+    <Content Include="..\brindle-portal\dist\**" Link="portal\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" CopyToOutputDirectory="Never" Pack="false" />
+  </ItemGroup>
+</Project>

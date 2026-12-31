@@ -1,17 +1,10 @@
-using Microsoft.AspNetCore.Http.Connections;
-using Microsoft.AspNetCore.SignalR;
-using Microsoft.AspNetCore.SignalR.Client;
-// UseSqlServer only — importing the whole Microsoft.EntityFrameworkCore namespace would pull in EF
-// Core's own IQueryable extensions and collide with the Scry client terminals.
-using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
-
 /// <summary>
 /// Commands over a SignalR hub, through both adapter packages at once, with nothing mapped but the hub.
 /// What has to hold is that nothing is different from HTTP — the outcomes, the refusals and the
 /// exceptions they surface as, the limits — except the connection, which a pending command outlives.
 /// </summary>
 /// <remarks>Long polling, because the test server has no sockets.</remarks>
-[NotInParallel]
+[NotInParallel(nameof(CommandHubTests))]
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public class CommandHubTests
 {
@@ -71,8 +64,12 @@ public class CommandHubTests
         var gate = server.Gate();
         server.Client.CommandWait = TimeSpan.FromMilliseconds(100);
         await using var other = ScrySignalRClient.Create(server.Connection);
+        var accepted = server.Accepted();
 
         var sent = await server.Client.SendCommandAsync(new RenameLedgerRequest {Id = 1, Name = "Cash"});
+
+        // In the mailbox only once the server has accepted it, which the sender did not wait to hear.
+        await accepted.WaitAsync(patience);
         await other.FollowMailboxAsync().WaitAsync(patience);
         var listed = other.PendingWork.Items.Single();
         gate.SetResult();
@@ -114,15 +111,10 @@ public class CommandHubTests
         var client = server.Client;
         client.CommandWait = TimeSpan.Zero;
         client.Reconnect = new Every(TimeSpan.FromMilliseconds(50));
-        var accepted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var accepted = server.Accepted();
         var reattaching = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         client.CommandActivity += _ =>
         {
-            if (_.Kind == ScryCommandActivityKind.Pending)
-            {
-                accepted.TrySetResult();
-            }
-
             if (_.Kind == ScryCommandActivityKind.Reattaching)
             {
                 reattaching.TrySetResult();
@@ -134,11 +126,31 @@ public class CommandHubTests
 
         // The client stopped waiting at once, before the server had answered. Only the server's own
         // pending answer says it accepted the command, which is what there is to ask for again.
-        await accepted.Task.WaitAsync(patience);
+        await accepted.WaitAsync(patience);
         await server.Connection.StopAsync();
         await reattaching.Task.WaitAsync(patience);
         gate.SetResult();
         await server.Connection.StartAsync();
+
+        await Assert.That((await outcome.Completion.WaitAsync(patience)).Status).IsEqualTo(ScryCommandStatus.Completed);
+    }
+
+    // As above, with the socket cut under the command rather than the connection stopped by its owner:
+    // what ends the stream is then the socket's own exception, which says nothing of the command.
+    [Test]
+    public async Task APendingCommandOutlivesAConnectionThatWasCut()
+    {
+        await using var server = await Server.Start(database, _ => _.CommandSyncWindow = TimeSpan.Zero, overSocket: true);
+        var gate = server.Gate();
+        var client = server.Client;
+        client.CommandWait = TimeSpan.Zero;
+        client.Reconnect = new Every(TimeSpan.FromMilliseconds(50));
+        var accepted = server.Accepted();
+
+        var outcome = await client.SendCommandAsync(new RenameLedgerRequest {Id = 2, Name = "Bank"});
+        await accepted.WaitAsync(patience);
+        server.Sockets.Cut();
+        gate.SetResult();
 
         await Assert.That((await outcome.Completion.WaitAsync(patience)).Status).IsEqualTo(ScryCommandStatus.Completed);
     }
@@ -168,7 +180,7 @@ public class CommandHubTests
         using (Assert.Multiple())
         {
             await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Failed);
-            await Assert.That(outcome.Errors.Single()).IsEqualTo(new CommandError(LedgerNameValidator.Message) {Member = "Name"});
+            await Assert.That(outcome.Errors.Single()).IsEqualTo(new(LedgerNameValidator.Message) {Member = "Name"});
         }
     }
 
@@ -211,7 +223,7 @@ public class CommandHubTests
     {
         public const string Reason = "The books are closed for the year.";
 
-        public string? ReadOnly(ScryPolicyContext context) =>
+        public string ReadOnly(ScryPolicyContext context) =>
             Reason;
     }
 
@@ -260,8 +272,13 @@ public class CommandHubTests
             });
         var gate = server.Gate();
         server.Client.CommandWait = TimeSpan.Zero;
+        var accepted = server.Accepted();
         var held = await server.Client.SendCommandAsync(new RenameLedgerRequest {Id = 1, Name = "Cash"});
         await Assert.That(held.Status).IsEqualTo(ScryCommandStatus.Pending);
+
+        // The client stopped waiting before the server had answered, so until it does the one place is
+        // still free, and the second command could be the one that takes it.
+        await accepted.WaitAsync(patience);
 
         // Waited for, so that the refusal is thrown: a sender that has stopped waiting by the time one
         // arrives is told it as a failed outcome instead.
@@ -331,20 +348,31 @@ public class CommandHubTests
     }
 
     /// <summary>A server that maps the hub and nothing else, and a client connected to it as a user.</summary>
-    sealed class Server(WebApplication app, HubConnection connection, LedgerGate gate) :
+    sealed class Server(WebApplication app, HubConnection connection, LedgerGate gate, OpenSockets sockets) :
         IAsyncDisposable
     {
         public HubConnection Connection => connection;
 
         public ScryClient Client { get; } = ScrySignalRClient.Create(connection);
 
+        public OpenSockets Sockets => sockets;
+
         public static async Task<Server> Start(
             SqlDatabase<LedgerContext> database,
             Action<ScryOptions>? configure = null,
-            string? user = null)
+            string? user = null,
+            bool overSocket = false)
         {
             var builder = WebApplication.CreateBuilder();
-            builder.WebHost.UseTestServer();
+            if (overSocket)
+            {
+                builder.WebHost.UseUrls("http://127.0.0.1:0");
+            }
+            else
+            {
+                builder.WebHost.UseTestServer();
+            }
+
             builder.Logging.ClearProviders();
             builder.Services.AddSignalR(_ => _.AddFilter<CallerFilter>());
             var gate = new LedgerGate();
@@ -369,27 +397,21 @@ public class CommandHubTests
                 .AddScheme<AuthenticationSchemeOptions, HeaderUserHandler>("Test", _ => { });
 
             var app = builder.Build();
+            var sockets = new OpenSockets();
             try
             {
+                if (overSocket)
+                {
+                    app.Use(sockets.Hold);
+                }
+
                 app.UseAuthentication();
                 app.MapScryHub("/hub");
                 await app.StartAsync();
 
-                var connection = new HubConnectionBuilder()
-                    .WithUrl(
-                        "http://localhost/hub",
-                        options =>
-                        {
-                            options.HttpMessageHandlerFactory = _ => app.GetTestServer().CreateHandler();
-                            options.Transports = HttpTransportType.LongPolling;
-                            if (user is not null)
-                            {
-                                options.Headers.Add(HeaderUserHandler.Header, user);
-                            }
-                        })
-                    .Build();
+                var connection = Connect(app, user, overSocket);
                 await connection.StartAsync();
-                return new(app, connection, gate);
+                return new(app, connection, gate, sockets);
             }
             catch
             {
@@ -398,12 +420,49 @@ public class CommandHubTests
             }
         }
 
+        static HubConnection Connect(WebApplication app, string? user, bool overSocket)
+        {
+            if (overSocket)
+            {
+                return OpenSockets.Connect(app);
+            }
+
+            return new HubConnectionBuilder()
+                .WithUrl(
+                    "http://localhost/hub",
+                    options =>
+                    {
+                        options.HttpMessageHandlerFactory = _ => app.GetTestServer().CreateHandler();
+                        options.Transports = HttpTransportType.LongPolling;
+                        if (user is not null)
+                        {
+                            options.Headers.Add(HeaderUserHandler.Header, user);
+                        }
+                    })
+                .Build();
+        }
+
         // Has every rename carried by the worker, and held there until the test completes what this returns.
         public TaskCompletionSource Gate()
         {
             var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             gate.Held = held;
             return held;
+        }
+
+        // Completes when the server answers a command pending, which says it was accepted. A pending
+        // outcome does not: the client gives one as soon as it stops waiting. Asked for before sending.
+        public Task Accepted()
+        {
+            var accepted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Client.CommandActivity += _ =>
+            {
+                if (_.Kind == ScryCommandActivityKind.Pending)
+                {
+                    accepted.TrySetResult();
+                }
+            };
+            return accepted.Task;
         }
 
         public async ValueTask DisposeAsync()

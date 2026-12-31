@@ -15,6 +15,7 @@ public static class ScryExplorerExtensions
             var options = new ScryExplorerOptions();
             configure(options);
 
+            // language=route
             var basePath = "/" + options.Route.Trim('/');
             var assets = ExplorerAssets.Instance;
             if (!assets.HasAssets)
@@ -118,44 +119,7 @@ public static class ScryExplorerExtensions
             return Index(context, pages.For(context.Request.PathBase.Value));
         }
 
-        if (assets.TryOpen(path, out var stream, out var contentType, out var tag))
-        {
-            if (Unchanged(context, tag))
-            {
-                stream.Dispose();
-                return Results.StatusCode(StatusCodes.Status304NotModified);
-            }
-
-            return Results.Stream(stream, contentType);
-        }
-
-        return Results.NotFound();
-    }
-
-    /// <summary>
-    /// Sets the response's cache validators and answers whether the caller already holds the bytes.
-    /// </summary>
-    /// <remarks>
-    /// Every asset asks to be revalidated rather than cached blind or not at all. The
-    /// <c>_framework</c> names are stable across releases — the executor fetches the client and wire
-    /// assemblies by name — so a cache that kept an old assembly under a new boot manifest would fail
-    /// the integrity check the manifest declares, and one that kept nothing would download Roslyn on
-    /// every visit. A tag from the embedded content hash makes an unchanged asset a 304 and a changed
-    /// one new bytes, at the cost of one conditional request each.
-    /// </remarks>
-    static bool Unchanged(HttpContext context, string? tag)
-    {
-        var headers = context.Response.Headers;
-        headers.CacheControl = "no-cache";
-        if (tag is null)
-        {
-            return false;
-        }
-
-        var ours = new EntityTagHeaderValue(tag);
-        headers.ETag = ours.ToString();
-        return EntityTagHeaderValue.TryParseList(context.Request.Headers.IfNoneMatch, out var held) &&
-               held.Any(_ => _.Equals(EntityTagHeaderValue.Any) || _.Compare(ours, useStrongComparison: false));
+        return assets.Serve(context, path);
     }
 
     static IResult Introspect(HttpContext context, ScryExplorerOptions options, ScryProcessor processor)
@@ -181,7 +145,8 @@ public static class ScryExplorerExtensions
     /// against its origin, so without the prefix a host mounted under one would be asked at an address
     /// nothing answers. An absolute URL, and a path relative to the page, are handed on as they are.
     /// </summary>
-    internal static string QueryEndpointUnder(string endpoint, string? pathBase)
+    [return: Uri]
+    internal static string QueryEndpointUnder([Uri] string endpoint, string? pathBase)
     {
         if (!endpoint.StartsWith('/') ||
             endpoint.StartsWith("//", StringComparison.Ordinal))
@@ -220,6 +185,7 @@ public static class ScryExplorerExtensions
                 statusCode: StatusCodes.Status415UnsupportedMediaType);
         }
 
+        // language=json
         string body;
         using (var reader = new StreamReader(context.Request.Body))
         {
@@ -273,7 +239,7 @@ public static class ScryExplorerExtensions
         // cached page runs under is this one rather than the one it was first served with.
         context.Response.Headers.ContentSecurityPolicy = page.Policy;
 
-        if (Unchanged(context, page.Tag))
+        if (ExplorerAssets.Unchanged(context, page.Tag))
         {
             return Results.StatusCode(StatusCodes.Status304NotModified);
         }

@@ -81,7 +81,6 @@ public class CompositeJoinKeyTests
                     JoinKind.Inner,
                     new CompositeKeyNode([new MemberNode(["Region"]), new MemberNode(["Grade"])]),
                     new MemberNode(["Region"]),
-                    null,
                     [new("Code", JoinSide.Outer, ["Code"])])
             ]);
 
@@ -104,7 +103,6 @@ public class CompositeJoinKeyTests
                     JoinKind.Inner,
                     new CompositeKeyNode([new MemberNode(["Region"]), new MemberNode(["Grade"])]),
                     new CompositeKeyNode([new MemberNode(["Region"])]),
-                    null,
                     [new("Code", JoinSide.Outer, ["Code"])])
             ]);
 

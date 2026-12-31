@@ -1,10 +1,3 @@
-using System.Diagnostics;
-using System.Security.Cryptography;
-using System.Text;
-using BenchmarkDotNet.Attributes;
-using Microsoft.Data.SqlClient;
-using Scry;
-
 namespace Benchmarks;
 
 /// <summary>
@@ -179,7 +172,7 @@ public class DisclosureReadBenchmarks
         {
             for (var index = 0; index < small; index++)
             {
-                await store.AppendAsync(Answer(index, [1 + index % 100]), default);
+                await store.AppendAsync(Answer(index, [1 + index % 100]), Cancel.None);
                 await Roll(index, small);
             }
 
@@ -196,7 +189,7 @@ public class DisclosureReadBenchmarks
                 patients[index] = 10_000 + index;
             }
 
-            await store.AppendAsync(Answer(index, patients), default);
+            await store.AppendAsync(Answer(index, patients), Cancel.None);
             await Roll(index, answers);
         }
     }

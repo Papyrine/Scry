@@ -24,6 +24,7 @@ public sealed record ScrySidecarEntry
     public required string Method { get; init; }
 
     /// <summary>The absolute request URL — what the attachment download action re-sends to.</summary>
+    [Syntax(Syntax.Uri)]
     public required string Url { get; init; }
 
     public required ScrySidecarKind Kind { get; init; }
@@ -35,6 +36,7 @@ public sealed record ScrySidecarEntry
     public QueryRequest? Request { get; init; }
 
     /// <summary>The request pretty-printed as JSON, for display.</summary>
+    [Syntax(Syntax.Json)]
     public string? RequestJson { get; init; }
 
     public required IReadOnlyList<KeyValuePair<string, string>> RequestHeaders { get; init; }
@@ -50,6 +52,7 @@ public sealed record ScrySidecarEntry
     /// envelope with the <c>$bin</c> references intact — the parts themselves are listed by size in
     /// <see cref="BinaryPartSizes"/> rather than inlined as base64.
     /// </summary>
+    [Syntax(Syntax.Json)]
     public string? ResponseJson { get; init; }
 
     /// <summary>Byte sizes of a multipart response's binary parts, in wire order.</summary>

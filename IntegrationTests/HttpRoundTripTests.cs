@@ -1,25 +1,16 @@
-// UseSqlServer only — importing the whole Microsoft.EntityFrameworkCore namespace would pull in EF
-// Core's own ToListAsync/CountAsync IQueryable extensions and collide with the Scry client terminals.
-using static Microsoft.EntityFrameworkCore.SqlServerDbContextOptionsExtensions;
 // ReSharper disable NotAccessedPositionalProperty.Local
 
-[NotInParallel]
+// One test at a time, and beside the other classes' tests: every class in this assembly has a server and
+// a database of its own, and is keyed by its own name.
+[NotInParallel(nameof(HttpRoundTripTests))]
 [DependsOn<StaleClient>(nameof(StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
 public class HttpRoundTripTests
 {
-    static readonly SqlInstance<Sample.Model.SampleContext> sqlInstance = new(
-        constructInstance: _ => new(_.Options),
-        buildTemplate: _ =>
-        {
-            Sample.Model.SampleContext.Initialize(_);
-            return Task.CompletedTask;
-        });
-
     static WebApplication app = null!;
     static HttpClient http = null!;
     static ScryClient client = null!;
     static ScryQuery query = null!;
-    static SqlDatabase<Sample.Model.SampleContext> database = null!;
+    static SqlDatabase<SampleContext> database = null!;
     static string? lastMethod;
     static readonly List<string> methods = [];
 
@@ -42,12 +33,28 @@ public class HttpRoundTripTests
     [Before(Class)]
     public static async Task StartServer()
     {
-        database = await sqlInstance.Build();
+        database = await SampleData.Instance.Build();
+        app = await Start(
+            database,
+            _ =>
+            {
+                lastMethod = _;
+                methods.Add(_);
+            });
 
+        http = app.GetTestClient();
+        client = ScryClient.ForHttp(http, "/api/query");
+        query = new(client);
+    }
+
+    // Told how each query travelled as well as answering it. The client chooses between a URL and a body
+    // by length, and a test that only checked the rows could not tell which path produced them.
+    static async Task<WebApplication> Start(SqlDatabase<SampleContext> data, Action<string> asked)
+    {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Services.AddDbContext<Sample.Model.SampleContext>(_ => _.UseSqlServer(database.ConnectionString));
-        builder.Services.AddScry<Sample.Model.SampleContext>(options =>
+        builder.Services.AddDbContext<SampleContext>(_ => _.UseSqlServer(data.ConnectionString));
+        builder.Services.AddScry<SampleContext>(options =>
         {
             options.AddPocoSource(_ => Sample.Model.Holiday.Seed());
             options.MaxPageSize = 200;
@@ -61,23 +68,16 @@ public class HttpRoundTripTests
             options.AddAttachmentPolicy<Sample.Model.Employee, AllowPhotoAttachmentPolicy>();
         });
 
-        app = builder.Build();
-
-        // Records how each query actually travelled. The client chooses between a URL and a body by
-        // length, and a test that only checked the rows could not tell which path produced them.
-        app.Use((context, next) =>
+        var server = builder.Build();
+        server.Use((context, next) =>
             {
-                lastMethod = context.Request.Method;
-                methods.Add(lastMethod);
+                asked(context.Request.Method);
                 return next();
             });
 
-        app.MapScry("/api/query");
-        await app.StartAsync();
-
-        http = app.GetTestClient();
-        client = ScryClient.ForHttp(http, "/api/query");
-        query = new(client);
+        server.MapScry("/api/query");
+        await server.StartAsync();
+        return server;
     }
 
     [After(Class)]
@@ -645,6 +645,68 @@ public class HttpRoundTripTests
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.MethodNotAllowed);
     }
 
+    // QUERY is a POST's body under a method that promises to change nothing: the same handler and the
+    // same bytes. What differs is that its answer may be stored, so it says whose it is, which a
+    // POST's never has to.
+    [Test]
+    [Arguments("/api/query")]
+    [Arguments("/api/query/stream")]
+    [Arguments("/api/query/batch")]
+    public async Task AQueryMethodIsAnsweredAsAPostIs(string path)
+    {
+        var employees = query
+            .Employee
+            .OrderBy(_ => _.Name)
+            .Select(_ => new {_.Name})
+            .ToScryRequest();
+        var body = path.EndsWith("batch", StringComparison.Ordinal)
+            ? ScryJson.Serialize(QueryBatchRequest.Create([employees, employees]))
+            : ScryJson.Serialize(employees);
+
+        using var posted = await Ask(HttpMethod.Post);
+        using var queried = await Ask(HttpMethod.Query);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(posted.StatusCode).IsEqualTo(HttpStatusCode.OK);
+            await Assert.That(queried.StatusCode).IsEqualTo(HttpStatusCode.OK);
+            await Assert.That(await queried.Content.ReadAsStringAsync()).IsEqualTo(await posted.Content.ReadAsStringAsync());
+            await Assert.That(posted.Headers.CacheControl).IsNull();
+            await Assert.That(queried.Headers.CacheControl!.Private).IsTrue();
+            await Assert.That(queried.Headers.CacheControl!.NoCache).IsTrue();
+        }
+
+        async Task<HttpResponseMessage> Ask(HttpMethod method)
+        {
+            using var request = new HttpRequestMessage(method, path)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            };
+            return await http.SendAsync(request);
+        }
+    }
+
+    // What guards a POST's body guards a QUERY's: a form's content type is refused, a source outside
+    // the allow-list is refused, and neither refusal may be kept.
+    [Test]
+    [Arguments("text/plain", HttpStatusCode.UnsupportedMediaType)]
+    [Arguments("application/json", HttpStatusCode.BadRequest)]
+    public async Task AQueryMethodIsRefusedAsAPostIs(string mediaType, HttpStatusCode status)
+    {
+        var body = ScryJson.Serialize(QueryRequest.Create("NotASource", [new CountOp()]));
+        using var request = new HttpRequestMessage(HttpMethod.Query, "/api/query")
+        {
+            Content = new StringContent(body, Encoding.UTF8, mediaType)
+        };
+        using var response = await http.SendAsync(request);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(response.StatusCode).IsEqualTo(status);
+            await Assert.That(response.Headers.CacheControl!.NoStore).IsTrue();
+        }
+    }
+
     // A batch is one response, so a header one entry's policy writes is on it once — for the whole
     // batch, since the entries share a response. Pinned as intended.
     [Test]
@@ -1205,24 +1267,20 @@ public class HttpRoundTripTests
     /// client in the process opened a source as: once anything here opens the generated Employee, which
     /// marks Password, no client in this process can be stale about it, and this asks in a body at once.
     /// A class of its own, over a server of its own, because every other test class depends on it and a
-    /// class cannot depend on one of its own tests.
+    /// class cannot depend on one of its own tests. No <c>[NotInParallel]</c>, and so nothing shared with
+    /// the class around it: a test holds the keys of what it depends on along with its own, so a key here
+    /// would be one that every test in the assembly waits for.
     /// </remarks>
-    [NotInParallel]
     public class StaleClient
     {
-        [Before(Class)]
-        public static Task StartServer() =>
-            HttpRoundTripTests.StartServer();
-
-        [After(Class)]
-        public static Task StopServer() =>
-            HttpRoundTripTests.StopServer();
-
         [Test]
         public async Task AClientThatDoesNotKnowRetriesInABody()
         {
-            var stale = ScryClient.ForHttp(http, "/api/query");
-            methods.Clear();
+            List<string> asked = [];
+            await using var data = await SampleData.Instance.Build();
+            await using var server = await Start(data, asked.Add);
+            using var connection = server.GetTestClient();
+            var stale = ScryClient.ForHttp(connection, "/api/query");
 
             var rows = await stale.Source<UnmarkedEmployee>("Employee", ["Id", "Name", "Password"])
                 .Where(_ => _.Password == "hunter2")
@@ -1231,7 +1289,7 @@ public class HttpRoundTripTests
 
             // Asked the way it believed it could, refused, and asked again the way it was told to —
             // which is the whole of the self-healing, and is why this is two requests rather than one.
-            await Assert.That(methods).IsEquivalentTo(["GET", "POST"], CollectionOrdering.Matching);
+            await Assert.That(asked).IsEquivalentTo(["GET", "POST"], CollectionOrdering.Matching);
             await Assert.That(rows).IsEmpty();
         }
     }

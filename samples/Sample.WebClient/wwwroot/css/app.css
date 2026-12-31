@@ -134,6 +134,16 @@ thead {
     min-height: 1.5em;
 }
 
+/* The mailbox page: who is signed in, or the form to sign in, above the table. */
+#signed-in,
+#sign-in {
+    margin-bottom: 0.5rem;
+}
+
+#statuses .actions button {
+    white-space: nowrap;
+}
+
 #blazor-error-ui {
     display: none;
     position: fixed;

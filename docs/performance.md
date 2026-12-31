@@ -24,18 +24,18 @@ Each row has nine scalar members, which makes it wide enough for shaping and ser
 
 | Result | Rows | Dictionaries + `JsonElement` + serialize | Written from projected rows |
 | --- | --- | --- | --- |
-| List | 1000 | 2391 KB / 3097 µs | **905 KB / 1354 µs** |
-| List | 100 | 256 KB / 602 µs | **143 KB** / 896 µs |
-| List | 1 | 22 KB / 473 µs | 61 KB / 870 µs |
-| Page | 1000 | 2433 KB / 3247 µs | **948 KB / 1779 µs** |
-| Page | 100 | 269 KB / 967 µs | **157 KB** / 1199 µs |
-| Page | 1 | 32 KB / 826 µs | 71 KB / 1134 µs |
+| List | 1000 | 2603 KB / 3204 µs | **911 KB / 976 µs** |
+| List | 100 | 277 KB / 494 µs | **148 KB / 481 µs** |
+| List | 1 | 23 KB / 330 µs | 66 KB / 430 µs |
+| Page | 1000 | 2684 KB / 3548 µs | **991 KB / 1443 µs** |
+| Page | 100 | 300 KB / 919 µs | **172 KB** / 927 µs |
+| Page | 1 | 39 KB / 741 µs | 83 KB / 883 µs |
 
-A page costs almost the same as a list (948 KB against 905 KB at a thousand rows), because the same rows go through the same writer, with the `items`/`hasMore`/`cursor` envelope written around them. The rest of the difference comes from the ordering a page requires, which the list in this benchmark does not use.
+A page costs almost the same as a list (991 KB against 911 KB at a thousand rows), because the same rows go through the same writer, with the `items`/`hasMore`/`cursor` envelope written around them. The rest of the difference comes from the ordering a page requires, which the list in this benchmark does not use.
 
-The general path is what `ScryProcessor.Execute` returns, and it serves every transport other than the HTTP endpoint. The endpoint itself falls back to it for any result the writer cannot reproduce byte-for-byte. `FastWriterGoldenTests` checks that the two produce exactly the same bytes.
+The general path is what `ScryProcessor.Execute` returns, and it serves every transport other than the HTTP endpoint. `FastWriterGoldenTests` checks that the two produce exactly the same bytes.
 
-A third arm of the same benchmark measures what that fallback costs. Currently the only result that takes it is the response to a drifted client: a request whose schema stamp differs from the server's, so the response carries the enum alias table. At a thousand rows it allocates **2588 KB**, against the writer's 905 KB. That is the general path's own cost plus the fixed cost of HTTP, and nothing more. The envelope is serialized into the same response buffer that a written result fills, rather than into a separate array that is then sent in a single write.
+A third arm of the same benchmark asks as a drifted client: a request whose schema stamp differs from the server's, so the response carries the enum alias table. The writer answers that client too, with the table written into the envelope after the stamp, so the arm costs what the writer's does: **912 KB** at a thousand rows against 911 KB, and the same time to within what a run varies by.
 
 
 ### Outgrowing the buffer
@@ -55,11 +55,11 @@ A batch is the same work repeated, so this benchmark varies the number of entrie
 
 | Entries | Rows each | Dictionaries + `JsonElement` + serialize | Written from projected rows |
 | --- | --- | --- | --- |
-| 1 | 100 | 256 KB / 640 µs | **144 KB** / 935 µs |
-| 5 | 100 | 1280 KB / 3426 µs | **567 KB** / 3475 µs |
-| 20 | 100 | 5117 KB / 12663 µs | **2146 KB** / 12623 µs |
+| 1 | 100 | 278 KB / 496 µs | **149 KB / 481 µs** |
+| 5 | 100 | 1388 KB / 2630 µs | **580 KB / 2166 µs** |
+| 20 | 100 | 5550 KB / 10368 µs | **2196 KB / 8500 µs** |
 
-Measured as the growth from 1 entry to 20, each entry costs 256 KB on the general path and 105 KB through the writer (**−59%**). The times are about even at a hundred rows per entry because, as the single-response table shows, that is roughly where the two arms cross.
+Measured as the growth from 1 entry to 20, each entry costs 277 KB on the general path and 108 KB through the writer (**−61%**), and 520 µs against 422 µs (**−19%**). The times are closer than the allocations because, as the single-response table shows, a hundred rows is roughly where the two arms cross.
 
 The difference is that the general path builds a dictionary per row and a `JsonElement` per entry, and then serializes every one of those elements a second time when it writes the envelope. The batch endpoint writes each entry's rows into the envelope as it goes, so the payload's bytes are produced only once.
 
@@ -72,11 +72,11 @@ A terminal (a count, an aggregate, a `First`) costs the same whatever the source
 
 | Per entry | Dictionary + `JsonElement` + serialize | Written from the projected values |
 | --- | --- | --- |
-| Scalar | 9.6 KB | 10.0 KB |
-| Single row | 24.3 KB | 26.2 KB |
+| Scalar | 9.7 KB | 10.1 KB |
+| Single row | 25.1 KB | 27.8 KB |
 | *List of one row, for comparison* | *19.8 KB* | *25.4 KB* |
 
-Read the third row before the second. A list of one row goes through the same writer and shows the same gap. So the second row does not show a cost of terminals. It shows the fixed cost the writer pays for any result, which it spreads over the rows in that result. With one row there is nothing to spread it over, whatever shape the result has. The same effect explains the single-row entries in the tables above. `TerminalBenchmarks` has no arm for the third row, so a run of it reports only the first two.
+Read the third row before the second. A list of one row goes through the same writer and shows the same gap. So the second row does not show a cost of terminals. It shows the fixed cost the writer pays for any result, which it spreads over the rows in that result. With one row there is nothing to spread it over, whatever shape the result has. The same effect explains the single-row entries in the tables above. `TerminalBenchmarks` has no arm for the third row, so a run of it reports only the first two, and the third is from an earlier measurement, on .NET 10.
 
 So going through the writer saves a terminal nothing here. What it gains is that the writer is one path for every result kind: a terminal is written by the same code that the golden tests already check against the general path byte for byte, instead of being the one shape with code of its own.
 
@@ -87,16 +87,16 @@ This section measures what the server spends on a request before it queries the 
 
 | Shape | Allocated |
 | --- | --- |
-| A predicate and a projection | 5.82 KB |
-| Temporal reads, one through a nullable | 5.48 KB |
-| A membership list | 4.95 KB |
-| An inner join | 4.69 KB |
-| A row policy | 5.88 KB |
-| A deduplicated projection, ordered | 4.92 KB |
-| The baseline carried into EF's translation | 13.05 KB |
-| *The request's JSON alone, for comparison* | *4.17 KB* |
+| A predicate and a projection | 6.18 KB |
+| Temporal reads, one through a nullable | 5.95 KB |
+| A membership list | 5.44 KB |
+| An inner join | 5.26 KB |
+| A row policy | 6.47 KB |
+| A deduplicated projection, ordered | 5.24 KB |
+| The baseline carried into EF's translation | 13.24 KB |
+| *The request's JSON alone, for comparison* | *4.76 KB* |
 
-A whole preparation takes a few microseconds and a few kilobytes. A server-side source generator could not improve on that: nothing here is compiled per request, and the projection comes from the client, so there is no shape to generate ahead of time. Nothing uses reflection per request either. Resolving a source's set, composing an operator, reading a temporal part or an optional's `Value`, applying a policy and keying the row writer each use a delegate or a lookup that is built once.
+A whole preparation takes three to five microseconds and five or six kilobytes, and the same request carried on through EF's work about twenty microseconds. A server-side source generator could not improve on that: nothing here is compiled per request, and the projection comes from the client, so there is no shape to generate ahead of time. Nothing uses reflection per request either. Resolving a source's set, composing an operator, reading a temporal part or an optional's `Value`, applying a policy and keying the row writer each use a delegate or a lookup that is built once.
 
 The last row takes the same request on through EF's pre-execution work (funcletizing, hashing, the compiled-query lookup, the command text), so the server's share can be compared with the provider's. The table gives allocations only. As the note below says, the timings of these arms vary by a third between runs, and a difference of two microseconds between two arms is within that variation.
 
@@ -107,9 +107,9 @@ This section measures what the [disclosure audit](disclosure-audit.md) adds to a
 
 | Rows | Audit off | Recorded, the sink discarding it | Recorded through a journal |
 | --- | --- | --- | --- |
-| 1 | 57 KB / 815 µs | 64 KB / 898 µs | 71 KB / 1221 µs |
-| 100 | 139 KB / 825 µs | 210 KB / 1021 µs | 272 KB / 1583 µs |
-| 1000 | 902 KB / 1451 µs | 1373 KB / 1823 µs | 1960 KB / 4318 µs |
+| 1 | 62 KB / 396 µs | 70 KB / 429 µs | 77 KB / 1076 µs |
+| 100 | 144 KB / 446 µs | 218 KB / 526 µs | 282 KB / 1255 µs |
+| 1000 | 906 KB / 932 µs | 1394 KB / 1424 µs | 1994 KB / 3758 µs |
 
 **Audit off is the baseline**: a host that never turned the audit on, which pays only a null check where a capture would be made ([What it costs](disclosure-audit.md#what-it-costs)). The first column is a few kilobytes lower than the first table on the page because the hosts in this benchmark write no logs, while that benchmark leaves the console logger on.
 
@@ -117,12 +117,12 @@ This section measures what the [disclosure audit](disclosure-audit.md) adds to a
 
 | Per row | Audit off | Recorded | Through a journal |
 | --- | --- | --- | --- |
-| Allocated | 0.85 KB | 1.31 KB | 1.89 KB |
-| Time | 0.64 µs | 0.93 µs | 3.10 µs |
+| Allocated | 0.85 KB | 1.33 KB | 1.92 KB |
+| Time | 0.54 µs | 1.00 µs | 2.68 µs |
 
-So for a row a little over 200 bytes long, the capture adds about half a kilobyte and three tenths of a microsecond, plus about 7 KB per answer, whatever the answer contains. This row has no binary member, so it is serialized once either way: the bytes that are hashed are the bytes that are sent. A row with a binary member is written a second time for the record, with the binary value replaced by its digest. So is a row with a value the host [left out of the record](disclosure-audit.md#leaving-a-member-out), with a marker in place of the value. Neither case is measured here.
+So for a row a little over 200 bytes long, the capture adds about half a kilobyte and a little under half a microsecond, plus about 8 KB per answer, whatever the answer contains. This row has no binary member, so it is serialized once either way: the bytes that are hashed are the bytes that are sent. A row with a binary member is written a second time for the record, with the binary value replaced by its digest. So is a row with a value the host [left out of the record](disclosure-audit.md#leaving-a-member-out), with a marker in place of the value. Neither case is measured here.
 
-**The disk sets the cost of a durable accept.** The journal adds a write and a flush before the answer is sent. For a small answer, the flush is most of the third column: a third to two thirds of a millisecond on this machine, depending on the run. The rest grows with the amount written. This is the one figure on this page that reflects the machine more than the code, and it is the least stable. The SQL outbox pays for a committed insert at the same point. Nothing here measures that, because it is a round trip to a database and the benchmark has no database.
+**The disk sets the cost of a durable accept.** The journal adds a write and a flush before the answer is sent. For a small answer, the flush is most of the third column: about two thirds of a millisecond on this machine. The rest grows with the amount written. This is the one figure on this page that reflects the machine more than the code, and it is the least stable. The SQL outbox pays for a committed insert at the same point. Nothing here measures that, because it is a round trip to a database and the benchmark has no database.
 
 The table does not show the database's share of recording either. A key slot is a column added to the query, and a navigation guarded by a policy adds one correlated subquery for its key. The benchmark reads an in-memory source, where reading a key is a property read.
 
@@ -136,20 +136,20 @@ The record is kept in [segments](disclosure-audit.md#sql-server), and every ques
 
 | Question | Record | 1 segment | 6 | 24 |
 | --- | --- | --- | --- | --- |
-| Who received a row | Repeated | 11 ms | 17 ms | 34 ms |
-| | Drifting | 9.9 ms | 13 ms | 32 ms |
-| | Small | 2.9 ms | 5.6 ms | 13 ms |
-| What a caller received | Repeated | 0.46 ms | 0.52 ms | 0.73 ms |
-| | Drifting | 0.46 ms | 0.53 ms | 0.73 ms |
-| | Small | 12.3 ms | 18.5 ms | 21.2 ms |
-| Whether a caller was sent a member | Repeated | 1.9 ms | 2.9 ms | 12.7 ms |
-| | Drifting | 1.8 ms | 4.3 ms | 22.8 ms |
-| | Small | 21.9 ms | 37.2 ms | 93.0 ms |
-| An answer put back together | Repeated | 5.4 ms | 5.5 ms | 5.5 ms |
-| | Drifting | 7.6 ms | 6.8 ms | 5.8 ms |
-| | Small | 0.17 ms | 0.17 ms | 0.22 ms |
+| Who received a row | Repeated | 15 ms | 18 ms | 43 ms |
+| | Drifting | 15 ms | 18 ms | 42 ms |
+| | Small | 4.6 ms | 5.1 ms | 15 ms |
+| What a caller received | Repeated | 0.51 ms | 0.57 ms | 0.79 ms |
+| | Drifting | 0.51 ms | 0.56 ms | 0.79 ms |
+| | Small | 15.6 ms | 21.1 ms | 27.0 ms |
+| Whether a caller was sent a member | Repeated | 1.3 ms | 3.2 ms | 13.0 ms |
+| | Drifting | 1.4 ms | 3.6 ms | 14.9 ms |
+| | Small | 23.6 ms | 44.1 ms | 111.5 ms |
+| An answer put back together | Repeated | 7.6 ms | 7.6 ms | 7.7 ms |
+| | Drifting | 9.8 ms | 8.6 ms | 7.9 ms |
+| | Small | 0.27 ms | 0.28 ms | 0.34 ms |
 
-**Putting an answer back together costs the same however many segments there are.** The store first finds which segment holds the answer, by searching all of them, and then reads everything else from that one segment. The other three questions read every segment, so they grow with the number of segments, though more slowly than the number itself. Who received a row costs about three times as much over twenty-four segments as over one. What a caller received costs hardly more at all, since it is one index seek in each segment. Whether a caller was sent a member grows the most, because the store then looks into each of the caller's answers, and the database searches every segment for each one even though the statement tells it the answer's own segment.
+**Putting an answer back together costs the same however many segments there are.** The store first finds which segment holds the answer, by searching all of them, and then reads everything else from that one segment. The other three questions read every segment, so they grow with the number of segments, though more slowly than the number itself. Who received a row costs about three times as much over twenty-four segments as over one. What a caller received costs about half as much again, since it is one index seek in each segment. Whether a caller was sent a member grows the most, because the store then looks into each of the caller's answers, and the database searches every segment for each one even though the statement tells it the answer's own segment.
 
 That last point is how the database reads a view over segments. It skips a segment only when the segment's number is written into the statement. If the statement says that a row's segment is the same as some other row's, or passes the number as a parameter, the database searches every segment and finds nothing in most of them. So an answer is put back together by a statement written for its one segment, and a question that covers every segment pays for every segment.
 
@@ -157,12 +157,12 @@ That last point is how the database reads a view over segments. It skips a segme
 
 | Question | Record | 1 segment | 6 | 24 |
 | --- | --- | --- | --- | --- |
-| Who received a row, lately | Repeated | 1.4 ms | 1.4 ms | 6.3 ms |
-| | Drifting | 0.85 ms | 0.89 ms | 7.0 ms |
-| | Small | 0.68 ms | 3.5 ms | 6.9 ms |
-| What a caller received, lately | Repeated | 0.25 ms | 0.09 ms | 0.14 ms |
-| | Drifting | 0.43 ms | 0.10 ms | 0.13 ms |
-| | Small | 1.2 ms | 0.92 ms | 0.93 ms |
+| Who received a row, lately | Repeated | 1.3 ms | 1.1 ms | 10.0 ms |
+| | Drifting | 1.3 ms | 1.2 ms | 9.4 ms |
+| | Small | 0.50 ms | 5.0 ms | 7.6 ms |
+| What a caller received, lately | Repeated | 0.29 ms | 0.14 ms | 0.19 ms |
+| | Drifting | 0.29 ms | 0.14 ms | 0.19 ms |
+| | Small | 1.3 ms | 0.93 ms | 0.94 ms |
 
 What a caller received in a span is quicker with segments than without, because the one or two segments the span reaches are a fraction of the record. Past a few segments, who received a row in a span is not quicker, although [the row's receipts](#a-rows-receipts-in-time-order) are read only from the segments the span reaches. A listing read a page at a time gains in the same way from its second page on, because each page begins where the last one ended, which makes it a span of time.
 
@@ -173,23 +173,23 @@ What a caller received in a span is quicker with segments than without, because 
 
 ### At a million answers
 
-`DisclosureScaleBenchmarks` asks the same questions of a record the size a busy host produces: a million answers from a thousand callers, each of one to ten rows out of a hundred thousand, a second apart, so about eleven and a half days of answers. Every row is in about fifty answers, and the row the benchmark asks about is in ten thousand. Each caller has a thousand answers. A listing is read for its first page only, two hundred lines, as a screen would read it, and the row's receipts are also read to the end, as an export would read them. Each question runs while the database does nothing else. The questions about a caller and an answer were also run while a second record in the same database accepted answers from four writers and moved them on from its outbox as they arrived, a few thousand answers in the time each case ran. Those cells show idle / writing.
+`DisclosureScaleBenchmarks` asks the same questions of a record the size a busy host produces: a million answers from a thousand callers, each of one to ten rows out of a hundred thousand, a second apart, so about eleven and a half days of answers. Every row is in about fifty answers, and the row the benchmark asks about is in ten thousand. Each caller has a thousand answers. A listing is read for its first page only, two hundred lines, as a screen would read it, and the row's receipts are also read to the end, as an export would read them. Each question runs while the database does nothing else, and again while a second record in the same database accepts answers from four writers and moves them on from its outbox as they arrive, a few thousand answers in the time each case ran. Each cell shows idle / writing.
 
 | Question | 1 segment | 6 | 24 |
 | --- | --- | --- | --- |
-| Who received a row | 4.5 ms | 5.5 ms | 13 ms |
-| Every receipt of that row | 0.26 s | 0.29 s | 0.64 s |
-| Who received a row, lately | 4.9 ms | 5.2 ms | 7.8 ms |
-| What a caller received | 1.2 ms / 1.7 ms | 2.0 ms / 2.6 ms | 2.0 ms / 2.3 ms |
-| What a caller received, lately | 0.40 ms / 0.62 ms | 0.44 ms / 0.66 ms | 0.58 ms / 0.85 ms |
-| Whether a caller was sent a member | 3.0 ms / 3.5 ms | 5.7 ms / 6.5 ms | 13 ms / 16 ms |
-| An answer put back together | 0.23 ms / 0.43 ms | 0.26 ms / 0.52 ms | 0.26 ms / 0.45 ms |
+| Who received a row | 6.5 ms / 6.5 ms | 6.5 ms / 6.8 ms | 16 ms / 18 ms |
+| Every receipt of that row | 0.36 s / 0.38 s | 0.36 s / 0.38 s | 0.75 s / 0.79 s |
+| Who received a row, lately | 6.3 ms / 6.6 ms | 6.3 ms / 6.6 ms | 6.6 ms / 7.0 ms |
+| What a caller received | 1.2 ms / 1.3 ms | 2.1 ms / 2.3 ms | 2.1 ms / 2.3 ms |
+| What a caller received, lately | 0.44 ms / 0.48 ms | 0.42 ms / 0.47 ms | 0.58 ms / 0.64 ms |
+| Whether a caller was sent a member | 3.5 ms / 3.7 ms | 8.9 ms / 9.5 ms | 23 ms / 29 ms |
+| An answer put back together | 0.28 ms / 0.35 ms | 0.30 ms / 0.37 ms | 0.37 ms / 0.45 ms |
 
 **A record a hundred times the size makes the questions about a caller or an answer no slower.** What a caller received, whether it was sent a member, and an answer put back together cost here what they cost on the records a hundredth the size above, at every segment count. Each is an index seek to the caller's or the answer's own entries, and the rest of the record is never read.
 
-**Nor does it slow the questions about a row, read a page at a time.** For a row in ten thousand answers, one page takes a few milliseconds and all fifty pages a quarter of a second, for the reason the next section gives. Over twenty-four segments the two row questions without a span cost two to three times what they cost over one, since without a span a page of receipts reads every segment begun before the point the page starts from, which for the first page is all of them. The member question grows the most with the number of segments, as it does at the smaller size.
+**Nor does it slow the questions about a row, read a page at a time.** For a row in ten thousand answers, one page takes a few milliseconds and all fifty pages a third of a second, for the reason the next section gives. Over twenty-four segments the two row questions without a span cost two to three times what they cost over one, since without a span a page of receipts reads every segment begun before the point the page starts from, which for the first page is all of them. The member question grows the most with the number of segments, as it does at the smaller size.
 
-**Writing another record at the same time makes every question slower.** The database also had four writers and a mover to serve. The idle / writing pairs show the cost: the questions that take several milliseconds slowed by about a sixth to a quarter, those of a millisecond or two by a sixth to two fifths, and those under a millisecond by about half or more, up to double. None changed in kind.
+**Writing another record at the same time makes every question a little slower.** The database also had four writers and a mover to serve. The idle / writing pairs show the cost: most questions slowed by a tenth or less. Putting an answer back together, the quickest of them, slowed by about a quarter, as did the member question over twenty-four segments. None changed in kind.
 
 The record's answers repeat every hundred thousand, so in one segment each list is stored once for every ten answers. With more segments it is stored once per segment, since segments share nothing, and that accounts for most of how the record grows with the number of segments. Accepting the answers that fill the record and moving them on took 13 to 19 minutes. LocalDB limits a database to ten gigabytes, so the next size up needs a full SQL Server.
 
@@ -215,30 +215,30 @@ The small record here was filled separately from the one the segment sizes above
 
 | | Rows | Body as a string, payload via `JsonElement` | Body as the UTF-8 it arrived as |
 | --- | --- | --- | --- |
-| Response | 1000 | 1011 KB / 955 µs | **499 KB / 646 µs** |
-| Response | 100 | 99 KB / 86 µs | **51 KB / 64 µs** |
-| Response | 1 | 2.3 KB / 1.5 µs | **1.6 KB / 1.0 µs** |
-| One streamed row | — | 1064 B / 1102 ns | **488 B / 403 ns** |
+| Response | 1000 | 1011 KB / 1212 µs | **499 KB / 866 µs** |
+| Response | 100 | 99 KB / 113 µs | **51 KB / 86 µs** |
+| Response | 1 | 2.3 KB / 2.1 µs | **1.6 KB / 1.4 µs** |
+| One streamed row | — | 1064 B / 1471 ns | **488 B / 585 ns** |
 
 The client reads the bytes as they arrived. The string-and-`JsonElement` arm is measured alongside it because that is what most transports use by default, and because the gap between the two is what `QueryResponse` gains by keeping its payload as bytes until something reads it.
 
-At a thousand rows the UTF-8 arm causes no gen-2 collections at all, against 143.6 per 1000 operations for the other arm, because nothing on that path is large enough or lives long enough to reach the large object heap. That matters most in WebAssembly, and on any client whose process runs long enough for allocations to add up.
+At a thousand rows the UTF-8 arm causes no gen-2 collections at all, against 142.6 per 1000 operations for the other arm, because nothing on that path is large enough or lives long enough to reach the large object heap. That matters most in WebAssembly, and on any client whose process runs long enough for allocations to add up.
 
 
 ## Reading the numbers
 
 **Allocations are the reliable figure.** They repeat between runs to within a few bytes. Times vary with whatever else the machine is doing. Two runs of the same build here differed by a third or more in wall-clock time (one arm by 43%), while the allocation columns were identical to the byte. Treat the timings as approximate, and the ratios as more meaningful than the absolute values.
 
-**Only the fast arm pays for HTTP.** It goes through the real endpoint over a loopback round trip, while the general-path arm calls the processor directly. So each fast-arm figure includes a fixed cost that the figure beside it does not, which is why at **one row it looks worse**: 2.8× the allocations for a list. Nothing is wrong there; the fixed cost dominates. Read the growth from 1 row to 1000 instead, which is what each path adds per row:
+**Only the fast arm pays for HTTP.** It goes through the real endpoint over a loopback round trip, while the general-path arm calls the processor directly. So each fast-arm figure includes a fixed cost that the figure beside it does not, which is why at **one row it looks worse**: 2.9× the allocations for a list. Nothing is wrong there; the fixed cost dominates. Read the growth from 1 row to 1000 instead, which is what each path adds per row:
 
 | Per row | Dictionaries + `JsonElement` + serialize | Written from projected rows | |
 | --- | --- | --- | --- |
-| List | 2.37 KB / 2.63 µs | 0.85 KB / 0.48 µs | −64% / −82% |
-| Page | 2.40 KB / 2.42 µs | 0.88 KB / 0.65 µs | −63% / −73% |
+| List | 2.58 KB / 2.88 µs | 0.85 KB / 0.55 µs | −67% / −81% |
+| Page | 2.65 KB / 2.81 µs | 0.91 KB / 0.56 µs | −66% / −80% |
 
 The crossover is around a hundred rows.
 
-**These are one machine's numbers,** taken on Windows 11 with .NET 10.0.12 (x64, RyuJIT AVX2) under BenchmarkDotNet 0.15.2, on a developer machine rather than dedicated hardware. The project has targeted .NET 11 since they were taken, and they have not been measured on it. They show the shape of the difference and make a regression obvious; they are not a specification. Re-run them rather than relying on them.
+**These are one machine's numbers,** taken on 26 December 2026 on Windows 11 with .NET 11.0.1 (x64, RyuJIT) under BenchmarkDotNet 0.16.0-preview.2, on a developer machine (an AMD Ryzen 9 5900X) rather than dedicated hardware, in one run of every class with nothing else running. They show the shape of the difference and make a regression obvious; they are not a specification. Re-run them rather than relying on them.
 
 
 ## Where the difference comes from

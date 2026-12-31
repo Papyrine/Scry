@@ -1,0 +1,18 @@
+﻿As priya
+  The workboard's top: 1 request (200), 2 in it, 2 to the database
+  The workboard's next page: 1 request (200), 1 in it, 2 to the database
+  That page, asked again with nothing changed: 1 request (304), 1 in it, 1 to the database
+  A claim's file, every part: 1 request (200), 11 in it, 11 to the database
+  The dashboard: 1 request (200), 10 in it, 9 to the database
+  The regions, first asked: 1 request (200), 1 in it, 2 to the database
+  The regions, asked again with nothing changed: 1 request (304), 1 in it, 1 to the database
+  A note added: 1 request (200), 1 in it, 3 to the database
+As marcus
+  The workboard's top: 1 request (200), 2 in it, 2 to the database
+  The workboard's next page: 1 request (200), 1 in it, 2 to the database
+  That page, asked again with nothing changed: 1 request (304), 1 in it, 1 to the database
+  A claim's file, every part: 1 request (200), 11 in it, 11 to the database
+  The dashboard: 1 request (200), 10 in it, 9 to the database
+  The regions, first asked: 1 request (200), 1 in it, 2 to the database
+  The regions, asked again with nothing changed: 1 request (304), 1 in it, 1 to the database
+  A note added: 1 request (200), 1 in it, 3 to the database

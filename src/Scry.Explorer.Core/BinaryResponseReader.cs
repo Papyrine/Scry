@@ -37,6 +37,7 @@ public static class BinaryResponseReader
     /// Bytes rather than text: the caller both parses the body and prettifies it for display, and each
     /// reads UTF-8 directly — so the only string made is the displayed one.
     /// </remarks>
+    [ReturnSyntax(Syntax.Json)]
     public static async Task<ReadOnlyMemory<byte>> ReadAsync(HttpResponseMessage response, Cancel cancel = default)
     {
         if (!MultipartResponse.TryGetBoundary(response, out var boundary))
@@ -53,7 +54,7 @@ public static class BinaryResponseReader
     /// names — or, past <see cref="InlineLimit"/>, a string giving its size — leaving the rest of the
     /// document byte-identical.
     /// </summary>
-    public static ReadOnlyMemory<byte> Inline(ReadOnlyMemory<byte> envelope, IReadOnlyList<byte[]> parts)
+    public static ReadOnlyMemory<byte> Inline([Syntax(Syntax.Json)] ReadOnlyMemory<byte> envelope, IReadOnlyList<byte[]> parts)
     {
         using var document = JsonDocument.Parse(envelope);
         var buffer = new ArrayBufferWriter<byte>();

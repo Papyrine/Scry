@@ -1,5 +1,3 @@
-using Microsoft.JSInterop;
-
 /// <summary>
 /// localStorage, reached through the <c>window.scry</c> helpers so quota failures come back as a
 /// result rather than as an interop exception.
@@ -17,6 +15,7 @@ sealed class JsStorageBackend(IJSInProcessRuntime js) :
 
     public bool Set(string key, string value)
     {
+        // language=json
         var result = js.Invoke<string>("scry.storageSet", key, value);
         using var document = JsonDocument.Parse(result);
         return document.RootElement.GetProperty("ok").GetBoolean();

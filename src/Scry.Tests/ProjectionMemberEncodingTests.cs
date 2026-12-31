@@ -88,6 +88,7 @@ public class ProjectionMemberEncodingTests
     public void AMemberThatIsNeitherAStringNorAnObjectIsRefused() =>
         Assert.ThrowsExactly<ScryWireException>(() => Deserialize("[7]"));
 
+    [return: Json]
     static string Serialize(ProjectionMember member) =>
         ScryJson.Serialize(QueryRequest.Create("Employee", [new SelectOp(new([member]))]));
 

@@ -26,6 +26,7 @@ public sealed record ScryDisclosureRow(string Source, IReadOnlyList<object?> Key
     /// Writes rows as the text a bus's completion message carries them in: plain JSON, so an endpoint's
     /// serializer never has to understand a Scry type. Null where there are none.
     /// </summary>
+    [ReturnSyntax(Syntax.Json)]
     public static string? Serialize(IEnumerable<ScryDisclosureRow> rows)
     {
         using var buffer = new PooledBufferWriter();
@@ -65,7 +66,7 @@ public sealed record ScryDisclosureRow(string Source, IReadOnlyList<object?> Key
     /// JSON it was written as, so the key is recorded as the same text.
     /// </summary>
     /// <exception cref="FormatException">The text is not rows <see cref="Serialize"/> wrote.</exception>
-    public static IReadOnlyList<ScryDisclosureRow> Parse(string? text)
+    public static IReadOnlyList<ScryDisclosureRow> Parse([Syntax(Syntax.Json)] string? text)
     {
         if (string.IsNullOrEmpty(text))
         {

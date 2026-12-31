@@ -144,12 +144,10 @@ public class AttachmentLinkerTests
             JoinKind.Inner,
             new MemberNode(["Id"]),
             new MemberNode(["Id"]),
-            InnerPredicate: null,
             [new("Id", JoinSide.Outer, ["Id"])]);
         yield return new SetOp(
             SetKind.Union,
             "Contract",
-            Predicate: null,
             new([new("Id", new NodeValue(new MemberNode(["Id"])))]));
         yield return new GroupByOp([new MemberNode(["Name"])]);
     }

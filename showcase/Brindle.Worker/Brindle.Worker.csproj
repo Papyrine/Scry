@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!--
+    Does the work that outlasts a request: taking a payment to the bank, screening a claim, moving
+    an adjuster's claims. It answers nobody, so it has no sign-in and no Scry; its only addresses are
+    the two a platform asks to learn whether it is up.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\Brindle.Server\Brindle.Server.csproj" />
+  </ItemGroup>
+</Project>

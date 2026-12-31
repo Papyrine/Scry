@@ -65,18 +65,20 @@ The one call maps up to eight routes:
 
 | Route | Method | Request | Response |
 | --- | --- | --- | --- |
-| the pattern given | `GET` or `POST` | [`QueryRequest`](wire-format.md), [in the URL](wire-format.md#the-url-form) or in the body | one `QueryResponse` |
-| `…/stream` | `POST` | the same `QueryRequest` | [newline-delimited rows](wire-format.md#streamed-results), for [`ToAsyncEnumerable`](querying.md#streaming-rows) |
-| `…/batch` | `POST` | [`QueryBatchRequest`](wire-format.md#batched-queries) | one result per entry, for [batching](batching.md) |
-| `…/attachment` | `POST` | an [attachment request](wire-format.md#attachment-retrieval): source, member and row key | the value's bytes, for [attachments](attachments.md) |
-| `…/subscribe` | `POST` | the same `QueryRequest` | [server-sent events](wire-format.md#live-queries), each a whole `QueryResponse`, for [live queries](live-queries.md) — mapped only where `MaxSubscriptions` is set |
+| the pattern given | `GET`, `POST` or `QUERY` | [`QueryRequest`](wire-format.md), [in the URL](wire-format.md#the-url-form) or in the body | one `QueryResponse` |
+| `…/stream` | `POST` or `QUERY` | the same `QueryRequest` | [newline-delimited rows](wire-format.md#streamed-results), for [`ToAsyncEnumerable`](querying.md#streaming-rows) |
+| `…/batch` | `POST` or `QUERY` | [`QueryBatchRequest`](wire-format.md#batched-queries) | one result per entry, for [batching](batching.md) |
+| `…/attachment` | `POST` or `QUERY` | an [attachment request](wire-format.md#attachment-retrieval): source, member and row key | the value's bytes, for [attachments](attachments.md) |
+| `…/subscribe` | `POST` or `QUERY` | the same `QueryRequest` | [server-sent events](wire-format.md#live-queries), each a whole `QueryResponse`, for [live queries](live-queries.md) — mapped only where `MaxSubscriptions` is set |
 | `…/command` | `POST` | [`CommandRequest`](wire-format.md#commands) | the command's receipt, or a stream of receipts for a command that takes longer, for [commands](commands.md) — mapped only where `MaxPendingCommands` is set |
 | `…/command/{id}` | `GET` | the command's id | the same response again, for the caller that sent the command |
 | `…/capabilities` | `GET` | nothing | the commands this caller may send, and the [capabilities](capabilities.md) it has — mapped only where `MaxPendingCommands` is set or the model declares a capability |
 
-The query pattern handles both methods with the same handler. A `GET` carries the request base64url-encoded in a `q` parameter instead of in a body, and everything after that (validation, the allow-list, policies, shaping) is identical. Clients use `GET` by default, because a response identified by a URL can be cached and revalidated by existing infrastructure, which a `POST` response never can; see [Caching](caching.md).
+The query pattern handles every method with the same handler. A `GET` carries the request base64url-encoded in a `q` parameter instead of in a body, and everything after that (validation, the allow-list, policies, shaping) is identical. Clients use `GET` by default, because a response identified by a URL can be cached and revalidated by existing infrastructure, which a `POST` response never can; see [Caching](caching.md).
 
-Setting [`QueryUrlLimit`](#limits) to `0` maps no `GET` route at all, and routing then rejects a `GET` with a `405` naming `POST`. A client learns the limit from every response and stops sending URLs once it is `0`. So it can get the `405` only before then: on its first queries, or after the limit is lowered while it is running.
+[`QUERY`](https://www.rfc-editor.org/rfc/rfc10008.html) carries the same body as a `POST` and gets the same answer. It differs in what it tells everything between the client and the server: a `QUERY` changes nothing, so a proxy or a retry policy may safely send it again. Every route that only reads accepts it. A command writes, so `…/command` does not. Scry's own clients do not send `QUERY` yet; it is there for other clients. A cross-origin host has to allow the method in its CORS policy, and a proxy or firewall in front of the server has to let it through.
+
+Setting [`QueryUrlLimit`](#limits) to `0` maps no `GET` route at all, and routing then rejects a `GET` with a `405` naming `POST` and `QUERY`. A client learns the limit from every response and stops sending URLs once it is `0`. So it can get the `405` only before then: on its first queries, or after the limit is lowered while it is running.
 
 The routes are mapped together deliberately. Streaming reads the same query surface a row at a time, batching sends several of its queries at once, and the attachment route answers about rows of the same model. None widens what can be queried, so turning them on separately would only invite deployments where one route is protected and the others are not. `MapScry` returns an `IEndpointConventionBuilder` covering **every** route it mapped, so the usual conventions are applied once:
 
@@ -271,7 +273,7 @@ Because `ScryClient` takes any transport delegate, the same processor also suppo
 static ScryClient ClientFor(TestContext context) =>
     new((request, _) => Task.FromResult(SharedProcessor.Instance.Execute(request, context)));
 ```
-<sup><a href='/src/Scry.Tests/ClientRoundTripTests.cs#L672-L675' title='Snippet source file'>snippet source</a> | <a href='#snippet-inProcessClient' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/ClientRoundTripTests.cs#L702-L705' title='Snippet source file'>snippet source</a> | <a href='#snippet-inProcessClient' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -292,7 +294,7 @@ For each request the server, in order:
 
 ```mermaid
 flowchart TD
-    R["A GET carrying q,<br/>or a POST with a body"] --> CT{"A POST body<br/>declared<br/>application/json?"}
+    R["A GET carrying q,<br/>or a POST or QUERY<br/>with a body"] --> CT{"A body<br/>declared<br/>application/json?"}
     CT -- No --> E0["415 UnsupportedMedia"]
     CT -- "Yes, or a GET" --> W{"Reads as the<br/>wire format?"}
     W -- No --> E1["400 WireFormat"]
@@ -354,7 +356,7 @@ Responses are JSON with camelCased keys and enums as names:
 <a id='snippet-ExecutionTests.GroupByWithAggregates.verified.txt'></a>
 ```txt
 {
-  "version": 2,
+  "version": 1,
   "kind": "List",
   "payload": [
     {
@@ -446,7 +448,7 @@ Every public member of `ScryOptions`, and the extension methods other packages a
 | `AddCommandPolicy<TCommand, TPolicy>()` | Attaches the policy deciding who may send a command, and against which rows, replacing `[Command(Policy = ...)]`. | [Command policies](command-policies.md) |
 | `AddCommandPayloadPolicy<TCommand, TPolicy>()` | Attaches a policy that decides from what the command carries, replacing `[Command(Policy = ...)]`. A command has one policy. | [Command policies](command-policies.md) |
 | `AddCommandValidator<TCommand, TValidator>()` | Adds a validator that says what is wrong with a command's payload. | [Command policies](command-policies.md) |
-| `UseCommandMailbox(...)` | Keeps each command a dispatcher carries, with how it ended, for the caller that sent it, in a store every node shares, until one of the caller's clients acknowledges the outcome. Off unless called. | [The command mailbox](commands.md#the-command-mailbox) |
+| `UseCommandMailbox(...)` | Keeps each command a dispatcher carries, with how it ended, for the caller that sent it, in a store every node shares, until one of the caller's clients acknowledges the outcome. Off unless called. | [The command mailbox](command-mailbox.md) |
 | `UseReadOnlyPolicy<TPolicy>()` | Puts every command not marked `WhileReadOnly` behind a policy that says whether the server takes commands right now. | [Command policies](command-policies.md) |
 | `UseCommandTransaction<TTransaction>()` | Runs every command inside an `ICommandTransaction` of the host's: begun before the request's context is first resolved, committed before the command is answered, and rolled back where anything failed. | [A transaction around a command](commands.md#a-transaction-around-a-command) |
 | `AddDispatcher<TDispatcher>()`, `AddDispatcher<TDispatcher>(factory)` | Adds an `ICommandDispatcher`, which hands commands on to another bus or queue. Dispatchers are asked in the order added, and the first that claims a command carries it; a command none claims goes to its in-process handler. The factory form registers the dispatcher as a singleton. | [Dispatching to another bus](commands.md#dispatching-to-another-bus) |

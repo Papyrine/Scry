@@ -76,6 +76,7 @@ public sealed class ScrySidecarHandler(ScrySidecarStore store, ScrySidecarOption
             return response;
         }
 
+        // language=json
         byte[] body;
         try
         {
@@ -180,7 +181,7 @@ public sealed class ScrySidecarHandler(ScrySidecarStore store, ScrySidecarOption
     // What a command's whole answer says about it: its receipt, or why there was none. A missing
     // target is an outcome of the command; a refusal when asked for again — not found, or not answered
     // for at all — is losing track of it, since the command was accepted before anything was asked.
-    static void Answered(ScrySidecarCommand command, CommandIdentity identity, HttpResponseMessage response, byte[] body, string? error)
+    static void Answered(ScrySidecarCommand command, CommandIdentity identity, HttpResponseMessage response, [Json] byte[] body, string? error)
     {
         if (response.IsSuccessStatusCode)
         {
@@ -281,6 +282,7 @@ public sealed class ScrySidecarHandler(ScrySidecarStore store, ScrySidecarOption
             if (request.Content is not null &&
                 kind is ScrySidecarKind.Query or ScrySidecarKind.Batch or ScrySidecarKind.Attachment or ScrySidecarKind.Subscription or ScrySidecarKind.Command)
             {
+                // language=json
                 var body = await request.Content.ReadAsByteArrayAsync(cancel);
                 return entry with
                 {
@@ -310,7 +312,7 @@ public sealed class ScrySidecarHandler(ScrySidecarStore store, ScrySidecarOption
     static async Task<ScrySidecarEntry> CaptureBody(
         ScrySidecarEntry entry,
         HttpResponseMessage response,
-        byte[] body,
+        [Json] byte[] body,
         Cancel cancel)
     {
         try

@@ -34,7 +34,7 @@ static class ExpressionRules
     {
         foreach (var lambda in Wired(link))
         {
-            foreach (var operation in Descendants(lambda))
+            foreach (var operation in lambda.Descendants())
             {
                 switch (operation)
                 {
@@ -412,17 +412,5 @@ static class ExpressionRules
 
         return parent is IInvocationOperation call &&
                folds.Contains(call.TargetMethod.Name);
-    }
-
-    public static IEnumerable<IOperation> Descendants(IOperation operation)
-    {
-        foreach (var child in operation.ChildOperations)
-        {
-            yield return child;
-            foreach (var nested in Descendants(child))
-            {
-                yield return nested;
-            }
-        }
     }
 }

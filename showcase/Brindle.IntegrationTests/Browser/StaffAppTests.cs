@@ -1,0 +1,242 @@
+/// <summary>
+/// The staff app in a real browser, through the gateway, against two nodes. What a person would do,
+/// and what they would then see.
+/// </summary>
+[Category("Browser")]
+public class StaffAppTests :
+    BrowserTests
+{
+    [Test]
+    public async Task ItOpensOnTheChoiceOfWhoToBe()
+    {
+        var page = await Open();
+
+        await Assertions.Expect(page.Locator("[data-persona]")).ToHaveCountAsync(8);
+        await Assertions.Expect(page.Locator(".shell")).ToHaveCountAsync(0);
+    }
+
+    [Test]
+    public async Task SigningInOpensThatPersonsDesk()
+    {
+        var page = await SignedIn("priya");
+
+        // An adjuster in the North, so the North's open claims and no others.
+        await Assertions.Expect(page.Locator("h1")).ToHaveTextAsync("Workboard");
+        await Assertions.Expect(page.Locator("[data-testid='board-count']")).ToHaveTextAsync("5 open");
+        await Assertions.Expect(page.Locator("[data-testid='workboard'] .row")).ToHaveCountAsync(5);
+        await Assertions.Expect(page.Locator(".persona-button")).ToContainTextAsync("Priya Nair");
+    }
+
+    // begin-snippet: brindleBrowserTest
+    [Test]
+    public async Task TheSamePageIsADifferentDeskForSomeoneElse()
+    {
+        var page = await SignedIn("harriet");
+        await Assertions.Expect(page.Locator("h1")).ToHaveTextAsync("Your claims");
+        await Assertions.Expect(page.Locator("[data-testid='board-count']")).ToHaveTextAsync("2 open");
+
+        // Switching is a sign-in as someone else, and the page starts again: nothing answered for
+        // one caller is left on screen for the next.
+        await page.Locator(".persona-button").ClickAsync();
+        await page.Locator(".persona-item", hasText: "Reyes Roofing").ClickAsync();
+        await Assertions.Expect(page.Locator("h1")).ToHaveTextAsync("Your jobs", timeout: slow);
+
+        await Assertions.Expect(page.Locator("[data-testid='board-count']")).ToHaveTextAsync("1 open");
+
+        // A firm is told whose roof it is, and never what was claimed for it: its desk has no
+        // column for a value the server would not send.
+        var board = page.Locator("[data-testid='workboard']");
+        await Assertions.Expect(board.Locator(".row")).ToContainTextAsync("Harriet Lowe");
+        await Assertions.Expect(board.Locator("thead")).Not.ToContainTextAsync("Claimed");
+    }
+    // end-snippet
+
+    [Test]
+    public async Task ASignInOutlivesTheTab()
+    {
+        var page = await SignedIn("marcus");
+
+        await page.ReloadAsync();
+        await Loaded(page);
+
+        await Assertions.Expect(page.Locator(".persona-button")).ToContainTextAsync("Marcus Bell");
+    }
+
+    [Test]
+    public async Task SigningOutReturnsToTheChoice()
+    {
+        var page = await SignedIn("felix");
+
+        await page.Locator(".persona-button").ClickAsync();
+        await page.Locator(".persona-signout").ClickAsync();
+
+        await Assertions.Expect(page.Locator("[data-persona]")).ToHaveCountAsync(8, timeout: slow);
+    }
+
+    [Test]
+    public async Task TheLensIsOffUntilAskedForAndThenRemembered()
+    {
+        var page = await SignedIn("priya");
+        var regions = page.Locator("[data-lens-region]");
+        await Assertions.Expect(regions).ToHaveCountAsync(0);
+
+        await page.Locator(".lens-toggle").ClickAsync();
+
+        await Assertions.Expect(regions).ToHaveCountAsync(1);
+        await Assertions.Expect(page.Locator("[data-lens-region='Claims'] [data-lens-feature]")).ToHaveCountAsync(12);
+
+        // Remembered by the browser, so it is still on after the page starts again.
+        await page.ReloadAsync();
+        await Loaded(page);
+        await Assertions.Expect(regions).ToHaveCountAsync(1);
+
+        await page.Locator(".lens-toggle").ClickAsync();
+        await Assertions.Expect(regions).ToHaveCountAsync(0);
+    }
+
+    [Test]
+    public async Task ALinkCanTurnTheLensOn()
+    {
+        var page = await SignedIn("priya", "?lens=1");
+
+        await Assertions.Expect(page.Locator("[data-lens-region]")).ToHaveCountAsync(1);
+    }
+
+    // begin-snippet: brindleLensDocs
+    [Test]
+    public async Task AChipSaysWhatItIsAndOpensItsDocsInANewTab()
+    {
+        var page = await SignedIn("priya", "?lens=1");
+
+        // Answered here: what is under test is where the link goes, and not the page that is there.
+        await page.Context.RouteAsync("https://github.com/**", _ => _.FulfillAsync(status: 200, contentType: "text/html", body: "docs"));
+
+        var chip = page.Locator("[data-lens-feature='typed-queries']");
+        var about = page.Locator(".lens-feature", has: chip).Locator("[data-testid='lens-about']");
+        await Assertions.Expect(about).ToBeHiddenAsync();
+
+        // Pointed at, it says what the feature does here, and stays while the pointer goes to the link.
+        await chip.HoverAsync();
+        await Assertions.Expect(about).ToBeVisibleAsync();
+        var docs = await page.Context.RunAndWaitForPageAsync(() => about.Locator("a").ClickAsync());
+
+        await Assertions.Expect(docs).ToHaveURLAsync("https://github.com/WebScry/Scry/blob/main/docs/querying.md");
+        await Assertions.Expect(page.Locator("[data-testid='workboard']")).ToBeVisibleAsync();
+    }
+    // end-snippet
+
+    [Test]
+    public async Task WhatAChipSaysIsReachedByTheKeyboard()
+    {
+        var page = await SignedIn("priya", "?lens=1");
+        var about = page.Locator(".lens-feature").First.Locator("[data-testid='lens-about']");
+
+        // From the last control before the region, so that the chip is reached as a person reaches it.
+        await page.Locator(".persona-button").FocusAsync();
+        await page.Keyboard.PressAsync("Tab");
+        await Assertions.Expect(about).ToBeVisibleAsync();
+
+        await page.Keyboard.PressAsync("Tab");
+        await Assertions.Expect(about.Locator("a")).ToBeFocusedAsync();
+        await Assertions.Expect(about).ToBeVisibleAsync();
+    }
+
+    [Test]
+    public async Task WhatAChipSaysIsInsideTheWindowWhereverTheChipIs()
+    {
+        var page = await SignedIn("priya", "?lens=1");
+        var chips = page.Locator(".lens-feature");
+        var count = await chips.CountAsync();
+
+        foreach (var width in new[] {Desktop.Width, PhoneWidth})
+        {
+            await page.SetViewportSizeAsync(width, Desktop.Height);
+
+            // Hidden and still laid out, so every one of them can be measured where it would be shown.
+            for (var i = 0; i < count; i++)
+            {
+                var box = await chips.Nth(i).Locator("[data-testid='lens-about']").BoundingBoxAsync();
+                await Assert.That(box!.X).IsGreaterThanOrEqualTo(0);
+                await Assert.That(box.X + box.Width).IsLessThanOrEqualTo(width);
+            }
+
+            // And none of them makes the page itself any wider.
+            await Assert.That(await page.EvaluateAsync<int>("document.documentElement.scrollWidth")).IsLessThanOrEqualTo(width);
+        }
+    }
+
+    // begin-snippet: brindleInspectorJourney
+    [Test]
+    public async Task APartOfThePageSaysWhatItAskedAndWhatTheServerRan()
+    {
+        var page = await SignedIn("priya", "dashboard?lens=1");
+        await DashboardLoaded(page);
+
+        await page.Locator("[data-lens-region='Regions'] [data-testid='lens-inspect']").ClickAsync();
+
+        // Read back out of the request the browser sent, by code running in the browser.
+        await Assertions.Expect(page.Locator("[data-testid='lens-travel']"))
+            .ToHaveTextAsync("One request carried 10 queries. 1 was for this part.");
+        await Assertions.Expect(page.Locator("[data-testid='lens-linq']")).ToContainTextAsync("Query.RegionWorkload");
+
+        // Asked of the server, through the gateway, as the person signed in.
+        await page.Locator("[data-testid='lens-explain']").ClickAsync();
+        var sql = page.Locator("[data-testid='lens-sql']");
+        await Assertions.Expect(sql).ToContainTextAsync("FROM [RegionWorkload]", timeout: slow);
+
+        // Her query named no region. Her row policy did.
+        await Assertions.Expect(sql).ToContainTextAsync("N'North'");
+    }
+    // end-snippet
+
+    [Test]
+    public async Task EverythingTheAppAskedIsListedWithThePartsItWasFor()
+    {
+        var page = await SignedIn("priya", "?lens=1");
+        await page.Locator("[data-testid='nav-dashboard']").ClickAsync();
+        await DashboardLoaded(page);
+
+        await page.Locator("[data-testid='lens-timeline']").ClickAsync();
+
+        var newest = page.Locator("[data-testid='lens-exchanges'] .lens-exchange").First;
+        await Assertions.Expect(newest.Locator("code")).ToHaveTextAsync($"POST {Routes.Query}/batch");
+        await Assertions.Expect(newest.Locator(".lens-chip-part")).ToHaveTextAsync(
+            ["Headline", "Regions", "Kinds of loss", "Payments", "Catastrophes", "Latest"]);
+
+        await page.Locator("[data-testid='lens-close']").ClickAsync();
+        await Assertions.Expect(page.Locator("[data-testid='lens-panel']")).ToHaveCountAsync(0);
+    }
+
+    [Test]
+    public async Task EveryPageFitsAPhone()
+    {
+        // Drawn for a desktop and rearranged for a phone: the rail lies across the top where it
+        // stood down the side, so the page has the screen's width and nothing scrolls sideways but
+        // a table inside its card.
+        var page = await SignedIn("priya");
+        await Fits(page);
+
+        await page.Locator("[data-testid='workboard'] .row a").First.ClickAsync();
+        await ClaimLoaded(page);
+        await Fits(page);
+
+        await page.Locator("[data-testid='nav-dashboard']").ClickAsync();
+        await DashboardLoaded(page);
+        await Fits(page);
+
+        await page.Locator("[data-testid='nav-lodge']").ClickAsync();
+        await page.Locator("[data-testid='lodge']").WaitForAsync(timeout: slow);
+        await Fits(page);
+    }
+
+    static async Task Fits(IPage page)
+    {
+        var (document, content) = await OnAPhone(page, "main.content");
+        var rail = await page.Locator(".rail").EvaluateAsync<double>("_ => _.getBoundingClientRect().height");
+
+        await Assert.That(document).IsLessThanOrEqualTo(PhoneWidth);
+        await Assert.That(content).IsEqualTo(PhoneWidth);
+        await Assert.That(rail).IsLessThan(80);
+        await page.SetViewportSizeAsync(Desktop.Width, Desktop.Height);
+    }
+}

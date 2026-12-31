@@ -1,5 +1,3 @@
-using Microsoft.JSInterop;
-
 namespace Scry;
 
 // The shell around the editor: the tabs, the resizable panes, the plugin column, the dialogs, and the
@@ -396,10 +394,10 @@ public partial class App
     void CloseShortKeys() =>
         shortKeysOpen = false;
 
-    async Task SelectTheme(string mode)
+    Task SelectTheme(string mode)
     {
         themeMode = mode;
-        await ApplyTheme();
+        return ApplyTheme();
     }
 
     // Forgets the stored data and the state it came from, together. Removing the keys alone left the
@@ -409,7 +407,6 @@ public partial class App
     {
         storage.Clear();
         storage.RawRemove(ThemeKey);
-        storage.RawRemove(HistoryStore.LegacyKey);
         history.Load(null);
 
         tabs.Reset(opening);

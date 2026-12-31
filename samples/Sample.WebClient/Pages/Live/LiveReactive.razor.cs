@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Sample.WebClient.Pages.Live;
 
 public partial class LiveReactive

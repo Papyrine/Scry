@@ -22,6 +22,7 @@ public sealed class RebusCommandCompleted
     /// The rows the handler said the result was made from, as <see cref="ScryDisclosureRow.Serialize"/>
     /// wrote them. Null where it said none, and from a worker older than this property.
     /// </summary>
+    [Syntax(Syntax.Json)]
     public string? Rows { get; init; }
 
     /// <summary>Why it failed: only ever what a caller may read.</summary>
