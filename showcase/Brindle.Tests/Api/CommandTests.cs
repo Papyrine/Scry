@@ -86,6 +86,38 @@ public class CommandTests
     // end-snippet
 
     [Test]
+    public async Task AFormsLinesAreHeldToACountAndALength()
+    {
+        // A list of text has no attribute for either, and staff's lines are written into one note:
+        // without these the only limit on that note was the size of a whole command.
+        var app = await commands.Value;
+        var desk = await app.As("priya");
+
+        var outcome = await desk.Query.Commands.LodgeClaim(
+            new()
+            {
+                PolicyNumber = "POL-NOPE",
+                RegionId = desk.Session.RegionId!.Value,
+                LossType = LossType.Theft,
+                LossDate = new(2026, 5, 30),
+                Summary = "Everything taken from the shed overnight",
+                Items = [.. Enumerable.Range(0, 21).Select(_ => _ == 3 ? new string('x', 101) : new string('x', 100))],
+                Amounts = [.. Enumerable.Repeat(10m, 21)]
+            });
+
+        await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Failed);
+        await Assert.That(
+                outcome.Errors
+                    .Where(_ => _.Member == nameof(LodgeClaim.Items))
+                    .Select(_ => $"{_.Index}: {_.Message}"))
+            .IsEquivalentTo(
+            [
+                ": List no more than 20 things. Put the rest in a note.",
+                "3: Say what this is in 100 characters or fewer."
+            ]);
+    }
+
+    [Test]
     public async Task AFormsAttributesAreCheckedBeforeItsValidator()
     {
         // The summary's length is an attribute on the command. Broken, it is refused before the

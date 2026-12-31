@@ -11,6 +11,9 @@
 sealed class LodgeClaimValidator :
     AbstractValidator<LodgeClaim>
 {
+    const int MostLines = 20;
+    const int LongestLine = 100;
+
     public LodgeClaimValidator(DeskClock clock, PublicText text)
     {
         // The policy is read once and says one thing, against whichever field it is about.
@@ -52,6 +55,15 @@ sealed class LodgeClaimValidator :
         RuleFor(_ => _.Items)
             .NotEmpty()
             .WithMessage("List at least one thing lost or damaged.");
+
+        // The lines are a list of text, which an attribute on the command can hold to neither a
+        // count nor a length. A claim lodged by staff has its lines written into one note.
+        RuleFor(_ => _.Items)
+            .Must(_ => _.Count <= MostLines)
+            .WithMessage($"List no more than {MostLines} things. Put the rest in a note.");
+        RuleForEach(_ => _.Items)
+            .MaximumLength(LongestLine)
+            .WithMessage($"Say what this is in {LongestLine} characters or fewer.");
 
         // What a desk anyone can reach will not have written on it, each against its own field.
         RuleFor(_ => _.Summary).Presentable(text);
