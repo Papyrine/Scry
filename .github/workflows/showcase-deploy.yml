@@ -181,8 +181,8 @@ jobs:
       # Builds an image of each host, makes or updates everything in showcase/deploy/bicep, and
       # points each container app at its new image. The two keys are the ones every node shares:
       # 32 random bytes each, in base64, made once and kept as this environment's secrets. The
-      # name and its certificate are "none" where there is none: Aspire stops a deployment at a
-      # parameter whose value is empty.
+      # name and its certificate are left empty where there is none, which the AppHost reads as
+      # a deployment with no name of its own.
       - name: Deploy
         working-directory: showcase
         env:
@@ -191,8 +191,8 @@ jobs:
           Azure__ResourceGroup: ${{ env.GROUP }}
           Parameters__cursorKey: ${{ secrets.BRINDLE_CURSOR_KEY }}
           Parameters__recordKey: ${{ secrets.BRINDLE_RECORD_KEY }}
-          Parameters__domain: ${{ env.BRINDLE_DOMAIN || 'none' }}
-          Parameters__certificate: ${{ steps.certificate.outputs.name || 'none' }}
+          Parameters__domain: ${{ env.BRINDLE_DOMAIN }}
+          Parameters__certificate: ${{ steps.certificate.outputs.name }}
         run: |
           dotnet tool restore
           dotnet aspire deploy --apphost Brindle.AppHost/Brindle.AppHost.csproj --non-interactive --nologo --include-exception-details

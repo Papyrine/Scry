@@ -85,8 +85,8 @@ static class Deployment
         // first time a name is deployed too: it is kept in the environment, and that deployment
         // is what makes the environment. A word and not an empty value, because Aspire takes a
         // parameter with an empty value for one nobody has answered and stops the deployment.
-        var domain = builder.AddParameter("domain", none, publishValueAsDefault: true);
-        var certificate = builder.AddParameter("certificate", none, publishValueAsDefault: true);
+        var domain = builder.AddParameter("domain", () => Given(builder, "domain"));
+        var certificate = builder.AddParameter("certificate", () => Given(builder, "certificate"));
 
         // A job, not an app: it is started, brings the three databases up to date, seeds an empty
         // one, and exits. The deployment workflow starts it and waits for it before it lets a new
@@ -255,6 +255,11 @@ static class Deployment
 
     static IdentifierExpression Named(ProvisioningParameter parameter) =>
         new(parameter.BicepIdentifier);
+
+    // What the deployment was told for a parameter that may be left out. Read here, because a
+    // parameter declared with a value of its own is never asked for in the deployment's settings.
+    static string Given(IDistributedApplicationBuilder builder, string name) =>
+        builder.Configuration[$"Parameters:{name}"] is { Length: > 0 } value ? value : none;
 
     static BicepExpression Unset(BicepExpression value) =>
         new BinaryExpression(value, BinaryBicepOperator.Equal, new StringLiteralExpression(none));
