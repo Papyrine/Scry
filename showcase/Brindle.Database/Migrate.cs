@@ -16,6 +16,13 @@ public static class Migrate
     /// </summary>
     public static async Task EnsureExists(string connectionString, Cancel cancel = default)
     {
+        // Asked of the database itself first. A platform that makes the databases makes the migrator
+        // a user in each of them and nobody in master, where the question below would be refused.
+        if (await Exists(connectionString, cancel))
+        {
+            return;
+        }
+
         var builder = new SqlConnectionStringBuilder(connectionString);
         var name = builder.InitialCatalog;
         builder.InitialCatalog = "master";
@@ -28,5 +35,29 @@ public static class Migrate
         command.CommandText = $"if db_id(@name) is null create database [{name.Replace("]", "]]")}]";
         command.Parameters.AddWithValue("@name", name);
         await command.ExecuteNonQueryAsync(cancel);
+    }
+
+    static async Task<bool> Exists(string connectionString, Cancel cancel)
+    {
+        var builder = new SqlConnectionStringBuilder(connectionString)
+        {
+            // A pool remembers a refused connection against its connection string for some seconds,
+            // and whoever opened the database next, a moment after it was made, would be told the same.
+            Pooling = false
+        };
+
+        await using var connection = new SqlConnection(builder.ConnectionString);
+        try
+        {
+            await connection.OpenAsync(cancel);
+            return true;
+        }
+
+        // 4060 is "cannot open database", which is what a missing one answers. Anything else is a
+        // failure of its own, and is the caller's to hear.
+        catch (SqlException exception) when (exception.Number == 4060)
+        {
+            return false;
+        }
     }
 }
