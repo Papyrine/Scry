@@ -109,6 +109,12 @@ public static class Tour
             "portal.md",
             "typescript.md"),
         new(
+            "The debug sidecar",
+            "Every exchange the app has made with the server, with its request, its answer and the headers of both, and every query held open with each answer it was given.",
+            "Over any page of the staff app: Alt+Q, while the Lens is on",
+            "lens.md",
+            "sidecar.md"),
+        new(
             "The disclosure explorer",
             "The record of what was sent, read back in a browser: who was sent a person's data, and the answer each of them was given.",
             "The record, at /audit, for the privacy officer",

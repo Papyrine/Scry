@@ -38,6 +38,12 @@ static class PageHost
         services.AddSingleton<SessionState>();
         services.AddSingleton<BoardState>();
         services.AddSingleton<LensState>();
+        services.AddScrySidecar(
+            _ =>
+            {
+                _.ToggleButton = ScrySidecarOptions.Never;
+                _.ExplorerRoute = null;
+            });
         services.AddSingleton<Brindle.Web.Live.LiveDesk>();
         services.AddSingleton(log);
         services.AddSingleton(new LensClient(desk.Http));

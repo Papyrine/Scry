@@ -164,7 +164,7 @@ public IDisposable Watch<T>(ScryLiveQuery<T> query, Func<T, Task> answered)
     return new Watching(this, subscription);
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Live/LiveDesk.cs#L136-L157' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWatch' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Live/LiveDesk.cs#L141-L162' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWatch' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The layout holds the freeze. An answer that agrees with what the window already shows is every answer but a change, and a change is answered by asking again what this caller may do, which is where the banner and every button's reason come from. It asks until the answer agrees with what it was told, for up to three seconds: a node keeps what it last read of the freeze for a second, and the gateway may send the question to a node that has not noticed yet. The claim's page reads its buttons again the same way.
@@ -189,7 +189,7 @@ Task Frozen(FreezeNotice? notice)
         });
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Layout/MainLayout.razor#L65-L82' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveBanner' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Layout/MainLayout.razor#L66-L83' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveBanner' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A claim's page holds its pulse. The first answer is the file as it was read a moment before, and a pulse that agrees with what is on screen is the page's own write coming back to it. Anything else is somebody else, and the page reads its batch again:
@@ -442,7 +442,12 @@ void Open()
             })
         .WithAutomaticReconnect()
         .Build();
-    hub = new(ScrySignalRClient.Create(connection));
+    var client = ScrySignalRClient.Create(connection);
+    hub = new(client);
+
+    // What is held over the socket passes no HTTP handler, which is where the sidecar listens, so
+    // it is told of this client directly.
+    sidecar.Observe(client);
     _ = Start(connection);
 }
 
@@ -467,7 +472,7 @@ static async Task Start(HubConnection connection)
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Live/LiveDesk.cs#L89-L130' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleHubClient' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Live/LiveDesk.cs#L89-L135' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleHubClient' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The socket is opened without negotiating first. Negotiation is a request of its own, and the gateway shares requests out between the nodes: one node would be asked for a connection and another handed the socket for it. A web socket opened directly needs no agreement between nodes, since the node that takes it keeps it.

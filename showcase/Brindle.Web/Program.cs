@@ -8,11 +8,26 @@ var origin = new Uri(builder.HostEnvironment.BaseAddress);
 // Scry's own client, named so that the handlers it grows (a cache, the sidecar) are its alone. The
 // app is served from the same origin as the API, through the gateway, so the sign-in cookie rides
 // along on every request without being mentioned here.
+// begin-snippet: brindleSidecar
 services
     .AddHttpClient("scry", _ => _.BaseAddress = origin)
 
+    // Scry's debug sidecar, listing every exchange. Outside the Lens's handler and not under it: it
+    // reads an answer whole and hands on a copy, whose length is not what the server said was sent.
+    .AddHttpMessageHandler<ScrySidecarHandler>()
+
     // The Lens notes each request on its way past, to say afterwards what a part of a page asked.
     .AddHttpMessageHandler<LensTap>();
+
+// No button of its own in the corner: it is part of the Lens, and Alt+Q opens it. Nor a link from a query
+// to the explorer, which only some hosts serve, and to staff: the app cannot tell where it would be a 404.
+services.AddScrySidecar(
+    _ =>
+    {
+        _.ToggleButton = ScrySidecarOptions.Never;
+        _.ExplorerRoute = null;
+    });
+// end-snippet
 services.AddSingleton<LensLog>();
 services.AddTransient<LensTap>();
 services.AddScryClient(
@@ -36,4 +51,11 @@ services.AddScoped<LiveDesk>();
 services.AddScoped<LensState>();
 services.AddSingleton(TimeProvider.System);
 
-await builder.Build().RunAsync();
+var host = builder.Build();
+
+// What the client says of its own commands and live queries, beside what the sidecar saw of them.
+host.Services
+    .GetRequiredService<ScrySidecarStore>()
+    .Observe(host.Services.GetRequiredService<ScryClient>());
+
+await host.RunAsync();
