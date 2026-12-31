@@ -136,6 +136,52 @@ public class PortalTests :
         await Assertions.Expect(page.Locator("[data-testid='claims']")).ToHaveCountAsync(0);
     }
 
+    [Test]
+    public async Task TheSignInPageOpensThePortalBesideTheDesk()
+    {
+        var desk = await Open();
+        var customer = await desk.Context.RunAndWaitForPageAsync(
+            () => desk
+                .Locator("[data-testid='portal-link']")
+                .ClickAsync(timeout: slow));
+        Watch(customer);
+        await ListLoaded(customer);
+        await Assertions.Expect(customer.Locator("[data-testid='who']")).ToHaveTextAsync("Harriet Lowe");
+
+        // The page it was opened from is still nobody's, and somebody at the desk is chosen there.
+        await desk.ReloadAsync();
+        await desk.Locator("[data-persona='priya']").ClickAsync(timeout: slow);
+        await Loaded(desk);
+        await Assertions.Expect(desk.Locator(".persona-button")).ToContainTextAsync("Priya Nair");
+
+        await customer.ReloadAsync();
+        await ListLoaded(customer);
+        await Assertions.Expect(customer.Locator("[data-testid='who']")).ToHaveTextAsync("Harriet Lowe");
+    }
+
+    // begin-snippet: brindlePortalTabTest
+    [Test]
+    public async Task ACustomerAndTheirAdjusterShareABrowser()
+    {
+        var adjuster = await SignedIn("priya");
+        var customer = await Beside(adjuster, "portal/?as=harriet");
+        await ListLoaded(customer);
+        await Assertions.Expect(customer.Locator("[data-testid='who']")).ToHaveTextAsync("Harriet Lowe");
+
+        await adjuster.ReloadAsync();
+        await Loaded(adjuster);
+        await Assertions.Expect(adjuster.Locator(".persona-button")).ToContainTextAsync("Priya Nair");
+
+        // Her signing out is hers alone, and her tab is then nobody's.
+        await customer.Locator("[data-testid='sign-out']").ClickAsync();
+        await Assertions.Expect(customer.Locator("[data-testid='customers']")).ToBeVisibleAsync();
+        await Assert.That(new Uri(customer.Url).Query).IsEmpty();
+        await adjuster.ReloadAsync();
+        await Loaded(adjuster);
+        await Assertions.Expect(adjuster.Locator(".persona-button")).ToContainTextAsync("Priya Nair");
+    }
+    // end-snippet
+
     // begin-snippet: brindlePortalStaleTest
     [Test]
     public async Task APageBuiltAgainstAnOlderModelOffersToLoadTheNewOne()

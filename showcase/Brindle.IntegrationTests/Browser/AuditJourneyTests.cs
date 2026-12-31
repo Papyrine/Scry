@@ -63,6 +63,25 @@ public class AuditJourneyTests :
         await Assert.That(new Uri(officer.Url).AbsolutePath).IsEqualTo(Routes.Audit + "/");
     }
 
+    // The record's page is Scry's and knows nothing of tabs. What it asks is answered as whoever the
+    // browser is, so the link from the officer's tab makes the browser hers.
+    [Test]
+    [DependsOn(nameof(ThePrivacyOfficerAsksWhoWasSentAClaim))]
+    public async Task TheOfficersTabReachesTheRecordWhoeverElseIsSignedIn()
+    {
+        var supervisor = await SignedIn("marcus");
+        var officer = await Beside(supervisor, "?as=olive");
+        await officer.Locator("[data-testid='nav-record']").ClickAsync(timeout: slow);
+
+        await officer.Locator("[data-testid='rail-status']").WaitForAsync(timeout: slow);
+        await Assertions.Expect(officer).ToHaveURLAsync(new Regex($"^{Regex.Escape($"{Running.Url}{Routes.Audit}/")}(#.*)?$"));
+
+        // His tab is still his.
+        await supervisor.ReloadAsync();
+        await Loaded(supervisor);
+        await Assertions.Expect(supervisor.Locator(".persona-button")).ToContainTextAsync("Marcus Bell");
+    }
+
     /// <summary>
     /// A page at the record's explorer, signed in as that persona. The sign-in is the staff app's:
     /// a cookie from a node, which the audit host reads by the keys the nodes share.

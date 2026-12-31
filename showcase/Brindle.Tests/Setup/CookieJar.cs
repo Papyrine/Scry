@@ -7,6 +7,9 @@ sealed class CookieJar(HttpMessageHandler inner) :
 {
     readonly CookieContainer cookies = new();
 
+    /// <summary>What the browser holds, for a test to take something from it.</summary>
+    public CookieContainer Held => cookies;
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, Cancel cancel)
     {
         var address = request.RequestUri!;

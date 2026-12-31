@@ -11,12 +11,246 @@ Signing in is a choice of who to be: eight seeded people and no passwords. **It 
 
 Everything after the sign-in is as a real application has it:
 
-- A cookie, `brindle-session`: `HttpOnly`, `SameSite=Strict`, eight hours, sliding.
+- A cookie, `brindle-session`: `HttpOnly`, `SameSite=Strict`, eight hours, sliding. Each person signed in to the browser has [one of their own](#several-people-in-one-browser) beside it.
 - An authenticated principal on every request, carrying claims: whether the caller is staff, a repair firm or a customer, the key of their row, and for staff their role, region and authority limit.
 - `CurrentCaller`, which reads those claims once per request. Every policy asks it, and deciding what a caller may read costs no query.
 - The query endpoint requires authorization. A caller who has not signed in is answered 401, and an API caller is never redirected to a page.
 
 `SameSite=Strict` is the defence against a request forged from another site: the browser does not send the cookie with one. It works because the app and its API are one origin, which is the gateway's doing.
+
+### Several people in one browser
+
+The same page as two people, side by side, is most of what there is to see here, and a browser keeps one set of cookies for all its tabs. So every sign-in leaves a cookie of its own, `brindle-session-priya`, and a tab says whose it is. The address carries the name, `?as=priya`, and every request the tab makes repeats it in a header, `Brindle-As`. A web socket's opening request can carry no header from a browser, so there the name is in the address.
+
+<!-- snippet: brindleTabSignIn -->
+<a id='snippet-brindleTabSignIn'></a>
+```cs
+public static class TabSignIn
+{
+    /// <summary>The header a tab names its person in.</summary>
+    public const string Header = "Brindle-As";
+
+    /// <summary>
+    /// The same in an address, for what a browser gives no headers to: a web socket's opening
+    /// request, and a page followed from a link.
+    /// </summary>
+    public const string Parameter = "as";
+
+    internal const string SchemeName = "Tab";
+
+    internal static string? Named(HttpRequest request)
+    {
+        // Escaped by the tab, since a header holds little more than ASCII.
+        if (request.Headers[Header].ToString() is {Length: > 0} header)
+        {
+            return Uri.UnescapeDataString(header);
+        }
+
+        if (request.Query[Parameter].ToString() is {Length: > 0} asked)
+        {
+            return asked;
+        }
+
+        return null;
+    }
+
+    /// <summary>Signs someone in to this browser.</summary>
+    /// <param name="tab">
+    /// For one tab alone, as a link that names someone does. Otherwise they are also who the browser
+    /// is from here on, wherever a request names nobody.
+    /// </param>
+    internal static async Task SignIn(HttpContext http, Caller caller, bool tab)
+    {
+        var principal = CallerClaims.Write(caller);
+        http.Items[typeof(TabCookies)] = caller.Login;
+        await http.SignInAsync(SchemeName, principal);
+        if (!tab)
+        {
+            await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal);
+        }
+    }
+
+    /// <summary>
+    /// For a tab that named nobody and is being told who it is. It names them from here on, so they
+    /// are given the cookie they are then found by: theirs may have run out before the browser's did,
+    /// or never have been written.
+    /// </summary>
+    internal static async Task Answered(HttpContext http, Caller caller)
+    {
+        if (Named(http.Request) is null &&
+            !AgentKeys.Carried(http.Request))
+        {
+            await SignIn(http, caller, tab: true);
+        }
+    }
+
+    /// <summary>
+    /// Signs the caller out of this browser. Anyone else signed in to it stays so in their own tabs,
+    /// and an address that names nobody then offers the choice of who to be.
+    /// </summary>
+    internal static async Task SignOut(HttpContext http, Caller caller)
+    {
+        http.Items[typeof(TabCookies)] = caller.Login;
+        await http.SignOutAsync(SchemeName);
+        await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+    }
+}
+
+/// <summary>The cookie of whoever a request names, in place of the one cookie every tab shares.</summary>
+sealed class TabCookies :
+    ICookieManager
+{
+    readonly ChunkingCookieManager cookies = new();
+
+    public string? GetRequestCookie(HttpContext context, string key) =>
+        cookies.GetRequestCookie(context, Name(context, key));
+
+    public void AppendResponseCookie(HttpContext context, string key, string? value, CookieOptions options) =>
+        cookies.AppendResponseCookie(context, Name(context, key), value, options);
+
+    public void DeleteCookie(HttpContext context, string key, CookieOptions options) =>
+        cookies.DeleteCookie(context, Name(context, key), options);
+
+    // Whoever is signing in or out, where someone is, and otherwise whoever the request names.
+    static string Name(HttpContext context, string key)
+    {
+        var login = context.Items[typeof(TabCookies)] as string ?? TabSignIn.Named(context.Request) ?? "";
+        return $"{key}-{Uri.EscapeDataString(login)}";
+    }
+}
+```
+<sup><a href='/showcase/Brindle.Server/Callers/TabSignIn.cs#L11-L105' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTabSignIn' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+**The name chooses a sign-in and is not one.** A request that names somebody who has not signed in to that browser is answered 401, and never as whoever else has. What signs somebody in is still `POST /api/session`, and the cookie it answers with.
+
+<!-- snippet: brindleTabsTest -->
+<a id='snippet-brindleTabsTest'></a>
+```cs
+[Test]
+public async Task TwoTabsOfOneBrowserAreTwoPeople()
+{
+    var app = await SharedApp.Instance;
+    var browser = new CookieJar(app.Handler());
+    await new SessionClient(Tab(browser)).SignIn("priya");
+    await new SessionClient(Tab(browser)).SignIn("marcus");
+
+    // Every cookie goes with every request. Which of them it is made with is what the tab says.
+    var adjuster = await Claims(Tab(browser, "priya"));
+    var supervisor = await Claims(Tab(browser, "marcus"));
+
+    await Assert.That(adjuster).IsEqualTo(await Claims((await app.As("priya")).Http));
+    await Assert.That(supervisor).IsEqualTo(await Claims((await app.As("marcus")).Http));
+    await Assert.That(adjuster).IsLessThan(supervisor);
+}
+
+[Test]
+public async Task NamingSomeoneWhoHasNotSignedInIsRefused()
+{
+    var app = await SharedApp.Instance;
+    var browser = new CookieJar(app.Handler());
+    await new SessionClient(Tab(browser)).SignIn("marcus");
+
+    // The name chooses a sign-in and is not one. Nor is it answered as whoever else is here.
+    var tab = Tab(browser, "olive");
+    await Assert.That(await new SessionClient(tab).Current()).IsNull();
+    var refused = await Assert.ThrowsAsync<ScryRequestException>(() => Claims(tab));
+    await Assert.That(refused!.StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Api/TabTests.cs#L9-L40' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTabsTest' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The name decides which of the browser's sign-ins checks the request, beside the key an agent holds:
+
+<!-- snippet: brindleSignInSchemes -->
+<a id='snippet-brindleSignInSchemes'></a>
+```cs
+// A person holds a cookie and an agent holds a key. A browser several people are signed in
+// to holds a cookie for each, and its tabs say whose they are. What a request carries says
+// which of the three checks it, and everything after that reads one principal.
+schemes.AddPolicyScheme(SignIn, null, _ => _.ForwardDefaultSelector = Scheme);
+schemes.AddScheme<AuthenticationSchemeOptions, AgentKeys>(AgentKeys.SchemeName, null);
+schemes.AddCookie(Cookie);
+schemes.AddCookie(
+    TabSignIn.SchemeName,
+    _ =>
+    {
+        Cookie(_);
+        _.CookieManager = new TabCookies();
+    });
+```
+<sup><a href='/showcase/Brindle.Server/BrindleServer.cs#L90-L104' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSignInSchemes' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+`brindle-session` is whoever last chose who to be, on the sign-in page or from the menu. It answers for a request that names nobody: the operations tool's, and an address with no name in it. The staff app then puts the name in the address, so that a reload, a bookmark or a copied address is the same person whatever other tabs do.
+
+<!-- snippet: brindleTabLoads -->
+<a id='snippet-brindleTabLoads'></a>
+```cs
+async Task<Session?> Open()
+{
+    // Whoever the address names, and where it names nobody, whoever last signed in here.
+    tab.Login = Named(navigation.Uri);
+    var current = await client.Current();
+    if (current is null &&
+        tab.Login is { } named)
+    {
+        // A link that names somebody signs them in, to this tab and no other.
+        current = await client.SignInToTab(named);
+    }
+
+    // From here on the tab is theirs, whoever signs in to another.
+    tab.Login = current?.Login;
+    return current;
+}
+```
+<sup><a href='/showcase/Brindle.Web/Shared/SessionState.cs#L68-L85' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTabLoads' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+| Address | Signed in | Not signed in |
+| --- | --- | --- |
+| `/claims/12` | Opens as whoever last chose, and becomes `/claims/12?as=priya` | The choice of who to be, then the claim |
+| `/claims/12?as=marcus` | Opens as Marcus | Signs in as Marcus, in that tab alone, then opens |
+
+- **A link that names somebody signs them in.** That is right for a demonstration with no passwords, where it saves the person following it a step. An application with real sign-ins sends them to its provider instead.
+- **A copied address opens as the person it was copied from.** The part after the `?` can be left off to have it open as whoever follows it.
+- **Signing out is one person's.** Other tabs stay signed in as the people they were. The browser is then nobody's, so an address that names nobody offers the choice.
+
+Scry's explorers are pages at the same origin that know nothing of tabs. What they ask names nobody, and is answered as whoever the browser is. A link to one that names a person makes the browser theirs on the way, which is what The record in the privacy officer's rail does:
+
+<!-- snippet: brindleHandOver -->
+<a id='snippet-brindleHandOver'></a>
+```cs
+public static void UseHandOver(this WebApplication app, string page) =>
+    app.Use(
+        async (http, next) =>
+        {
+            var request = http.Request;
+            if (HttpMethods.IsGet(request.Method) &&
+                request.Path.StartsWithSegments(page) &&
+                request.Query[TabSignIn.Parameter].ToString() is {Length: > 0} login)
+            {
+                var data = http.RequestServices.GetRequiredService<ClaimsContext>();
+                if (await SessionEndpoints.Find(data, login, http.RequestAborted) is { } caller)
+                {
+                    await TabSignIn.SignIn(http, caller, tab: false);
+
+                    // The same address without the name, which has done its work.
+                    var rest = QueryString.Create(request.Query.Where(_ => _.Key != TabSignIn.Parameter));
+                    http.Response.Redirect($"{request.PathBase}{request.Path}{rest}");
+                    return;
+                }
+            }
+
+            await next(http);
+        });
+```
+<sup><a href='/showcase/Brindle.Server/Callers/TabSignIn.cs#L114-L138' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleHandOver' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+If somebody else is then chosen in another tab, an explorer left open is answered as them.
+
 
 ### Replacing it
 

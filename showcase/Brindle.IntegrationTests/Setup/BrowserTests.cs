@@ -122,6 +122,22 @@ public abstract class BrowserTests
         await context.Clock.SetFixedTimeAsync(Seed.ReferenceTime.UtcDateTime);
 
         var page = await context.NewPageAsync();
+        Watch(page);
+        return page;
+    }
+
+    /// <summary>Another tab of the same browser, with the same sign-ins and storage, at that address.</summary>
+    protected async Task<IPage> Beside(IPage page, string path)
+    {
+        var tab = await page.Context.NewPageAsync();
+        Watch(tab);
+        await tab.GotoAsync($"{Running.Url}/{path}");
+        return tab;
+    }
+
+    /// <summary>Holds what a page logs against the test, for a page the browser opened by itself too.</summary>
+    protected void Watch(IPage page)
+    {
         page.Console += (_, message) =>
         {
             // A Debug build of the staff app asks for hot-reload settings that only dotnet watch
@@ -150,7 +166,6 @@ public abstract class BrowserTests
             console.Enqueue($"{message.Text} ({message.Location})");
         };
         page.PageError += (_, error) => console.Enqueue(error);
-        return page;
     }
 
     /// <summary>A page signed in as that persona, with their first screen loaded.</summary>

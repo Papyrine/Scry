@@ -35,6 +35,7 @@ static class PageHost
         services.AddSingleton<ScryQuery>();
         services.AddSingleton<ReferenceData>();
         services.AddSingleton(new SessionClient(desk.Http));
+        services.AddSingleton<TabCaller>();
         services.AddSingleton<SessionState>();
         services.AddSingleton<BoardState>();
         services.AddSingleton<LensState>();

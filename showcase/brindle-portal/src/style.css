@@ -217,11 +217,10 @@ form.card {
 }
 
 .persona {
-    cursor: pointer;
+    color: inherit;
     display: flex;
     flex-direction: column;
-    font: inherit;
-    text-align: left;
+    text-decoration: none;
 }
 
 .persona:hover {

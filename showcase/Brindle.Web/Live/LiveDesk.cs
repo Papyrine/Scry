@@ -41,7 +41,7 @@ public enum LiveState
 /// held open was asked over the one being left.
 /// </para>
 /// </remarks>
-public sealed class LiveDesk(ScryQuery http, IJSRuntime js, NavigationManager navigation, ScrySidecarStore sidecar) :
+public sealed class LiveDesk(ScryQuery http, IJSRuntime js, NavigationManager navigation, ScrySidecarStore sidecar, TabCaller tab) :
     IAsyncDisposable
 {
     const string key = "brindle.live";
@@ -91,11 +91,12 @@ public sealed class LiveDesk(ScryQuery http, IJSRuntime js, NavigationManager na
     {
         // Straight to a web socket, with no negotiation first. Negotiating is a request of its own,
         // and behind a gateway that shares requests out it may be answered by one node and the
-        // socket opened on another, which knows nothing of it. The sign-in cookie rides along on
-        // the socket's opening request, as on any request to the same origin.
+        // socket opened on another, which knows nothing of it. The sign-in cookies ride along on
+        // the socket's opening request, as on any request to the same origin. Whose tab this is
+        // goes in the address, since a browser gives a socket no headers.
         connection = new HubConnectionBuilder()
             .WithUrl(
-                navigation.ToAbsoluteUri(Routes.Hub),
+                navigation.ToAbsoluteUri(tab.Address(Routes.Hub)),
                 _ =>
                 {
                     _.SkipNegotiation = true;
