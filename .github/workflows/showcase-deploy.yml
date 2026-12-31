@@ -127,8 +127,10 @@ jobs:
         with:
           global-json-file: global.json
 
+      # --skip-manifest-update as the Showcase workflow has it, so that a deployment is not built with a
+      # newer workload than the one its tests passed on.
       - name: Install wasm-tools workload
-        run: dotnet workload install wasm-tools
+        run: dotnet workload install wasm-tools --skip-manifest-update
 
       - name: Set up Node
         uses: actions/setup-node@v7
