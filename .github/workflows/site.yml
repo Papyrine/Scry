@@ -1,0 +1,56 @@
+name: Site
+
+# The page at webscry.net: what Scry is, and where the showcase is. It is the files under site/,
+# as they are, with no build. This uploads them to a Cloudflare Pages project when they change on
+# main, and can be started by hand.
+#
+# It needs, once: a Pages project's name in the SITE_PROJECT variable, the Cloudflare account's id
+# in CLOUDFLARE_ACCOUNT_ID, and in the CLOUDFLARE_PAGES_TOKEN secret a token for that account that
+# may edit Cloudflare Pages and nothing else. The name webscry.net is given to the project once,
+# in Cloudflare, under the project's custom domains.
+on:
+  push:
+    branches: [main]
+    paths:
+      - site/**
+      - .github/workflows/site.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: site
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # The first run makes the project. A later one finds it there, which wrangler reports as a
+      # failure, so the list is asked first.
+      - name: Make the project where there is none
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          SITE_PROJECT: ${{ vars.SITE_PROJECT }}
+        run: |
+          if ! npx --yes wrangler@4 pages project list | grep -q -w "$SITE_PROJECT"; then
+            npx --yes wrangler@4 pages project create "$SITE_PROJECT" --production-branch main
+          fi
+
+      - name: Upload
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          SITE_PROJECT: ${{ vars.SITE_PROJECT }}
+        run: npx --yes wrangler@4 pages deploy site --project-name "$SITE_PROJECT" --branch main --commit-dirty=true
