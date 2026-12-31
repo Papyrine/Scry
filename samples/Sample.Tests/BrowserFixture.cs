@@ -63,6 +63,11 @@ public abstract class BrowserTests
 
         // The contexts opened for pages that share storage; closed after their pages.
         public ConcurrentBag<IBrowserContext> Contexts { get; } = [];
+
+        // The explorer the test borrowed, and what stops this test recording it once it is handed on.
+        public SharedExplorer? Explorer { get; set; }
+
+        public Action? StopRecording { get; set; }
     }
 
     RunningTest Current { get; } = new();
@@ -95,14 +100,65 @@ public abstract class BrowserTests
     protected async Task<IPage> NewPageInAsync(IBrowserContext context) =>
         Track(await context.NewPageAsync());
 
+    /// <summary>
+    /// An explorer as it opens, which may already have been used by another test. For a test of what the
+    /// explorer does once it is open: most of what such a test costs is the opening.
+    /// </summary>
+    /// <remarks>
+    /// Not for a test of how the explorer opens, nor for one that reloads or navigates, answers a request
+    /// in the server's place, or replaces something of the page's own. Those open a page with
+    /// <see cref="NewPageAsync"/>. One to a test: two would be two tests' pages at once.
+    /// </remarks>
+    protected async Task<IPage> SharedExplorerAsync()
+    {
+        if (Server.Explorers.TryTake(out var explorer))
+        {
+            Current.StopRecording = Record(explorer.Page);
+            Current.Explorer = explorer;
+            return explorer.Page;
+        }
+
+        var page = await Server.Browser.NewPageAsync();
+        Current.StopRecording = Record(page);
+        try
+        {
+            Current.Explorer = await SharedExplorer.OpenAsync(page, BaseUrl);
+        }
+        catch
+        {
+            // Not an explorer yet, so closed as any other page is.
+            Current.Pages.Add(page);
+            throw;
+        }
+
+        return page;
+    }
+
     IPage Track(IPage page)
+    {
+        Current.Pages.Add(page);
+        Record(page);
+        return page;
+    }
+
+    /// <summary>Records what the page logs as this test's, until what is returned is called.</summary>
+    Action Record(IPage page)
     {
         // Resolved once, here, rather than inside the handlers, which run on Playwright's threads.
         var test = Current;
-        test.Pages.Add(page);
-        page.Console += (_, message) => test.Console.Enqueue($"[{message.Type}] {message.Text}");
-        page.PageError += (_, error) => test.Console.Enqueue($"[pageerror] {error}");
-        return page;
+        page.Console += Logged;
+        page.PageError += Threw;
+        return () =>
+        {
+            page.Console -= Logged;
+            page.PageError -= Threw;
+        };
+
+        void Logged(object? sender, IConsoleMessage message) =>
+            test.Console.Enqueue($"[{message.Type}] {message.Text}");
+
+        void Threw(object? sender, string error) =>
+            test.Console.Enqueue($"[pageerror] {error}");
     }
 
     /// <summary>
@@ -147,7 +203,43 @@ public abstract class BrowserTests
             }
         }
 
+        await HandOnExplorer();
+
         await RefuseContentSecurityPolicyViolations(Current);
+    }
+
+    /// <summary>
+    /// Leaves the explorer this test borrowed for another, or closes it after a failure, which could have
+    /// left it in any state.
+    /// </summary>
+    async Task HandOnExplorer()
+    {
+        if (Current.Explorer is not { } explorer)
+        {
+            return;
+        }
+
+        var handedOn = false;
+        try
+        {
+            if (!Failed())
+            {
+                await explorer.ResetAsync();
+                handedOn = true;
+            }
+        }
+        finally
+        {
+            Current.StopRecording!();
+            if (handedOn)
+            {
+                Server.Explorers.Add(explorer);
+            }
+            else
+            {
+                await explorer.Page.CloseAsync();
+            }
+        }
     }
 
     /// <summary>

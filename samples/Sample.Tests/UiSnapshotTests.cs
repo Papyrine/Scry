@@ -11,7 +11,8 @@
 // the in-process tests.
 // Its tests run in parallel with each other: the cost of one is a WASM boot that the machine spends
 // mostly waiting on, and a page opened through the fixture already carries a context — and so a
-// storage — of its own, which is what keeps two of them from meeting.
+// storage — of its own, which is what keeps two of them from meeting. A test of what the explorer does
+// once it is open borrows one with SharedExplorerAsync, and most of the time boots nothing.
 [Category("Browser")]
 public class UiSnapshotTests :
     BrowserFixture
@@ -316,8 +317,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerOffersNoWordBasedSuggestions()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         await page.SetEditorValueAsync("""Query.Employee.Where(_ => _.Name == "Emplo")""");
 
@@ -439,8 +439,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerCompletesTerminals()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         await page.SetEditorValueAsync("Query.Employee.To");
         var items = await page.SuggestAsync();
@@ -462,8 +461,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerAcceptsASuggestionAtTheCursor()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         await page.SetEditorValueAsync("Query.Employee.Where(_ => _.)");
 
@@ -488,8 +486,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerCompletesAtTheCursorRatherThanTheEndOfTheQuery()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         // A finished query on both sides of the caret. At the end of this text an Employee member is not
         // something that can be written at all, so offering one is only possible from the caret's own
@@ -506,8 +503,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerReplacesATypedPrefixWithTheSuggestion()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         await page.SetEditorValueAsync("Query.Employee.Where(_ => _.Ac)");
 
@@ -528,8 +524,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerShowsSql()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         await page.SetEditorValueAsync(
             """
@@ -815,8 +810,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerInlineSuggestions()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         // Place the caret at the end (after "e.") and trigger IntelliSense via Monaco's API.
         await page.EvaluateAsync(
@@ -840,8 +834,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerRun()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         // Set a complete query, then run it.
         await page.SetEditorValueAsync(
@@ -891,8 +884,7 @@ public class UiSnapshotTests :
     [Arguments("Query.Employee.ToListAsync(totalGarbage, 42)", "'totalGarbage'")]
     public async Task ExplorerRefusesAQueryThatDoesNotCompile(string query, string expected)
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         await page.SetEditorValueAsync(query);
         await page.Locator("[data-testid='run']").ClickAsync();
@@ -913,8 +905,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerRefusesToShowSqlForAQueryThatDoesNotCompile()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         await page.SetEditorValueAsync("Query.Employee.ToDictionaryAsync()");
         await page.Locator("[data-testid='sql-preview']").ClickAsync();
@@ -929,8 +920,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerClearsThePanesWhenARunIsRefused()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         await RunQueryAsync(page, "Query.Employee.OrderBy(_ => _.Name).Select(_ => new { _.Name })", 1);
         await Assertions.Expect(page.Locator("[data-testid='wire']")).ToHaveCountAsync(1);
@@ -952,8 +942,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerRunsAQueryThatCompiles()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         await RunQueryAsync(page, "Query.Employee.ToDictionaryAsync(_ => _.Name)", 1);
 
@@ -967,8 +956,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerForgetsOneHistoryEntry()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         await RunQueryAsync(page, "Query.Employee.Where(_ => _.Active).Select(_ => new { _.Name })", 1);
         await RunQueryAsync(page, "Query.Department.OrderBy(_ => _.Name).Select(_ => new { _.Name })", 2);
@@ -985,8 +973,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerClearsTheHistory()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         await RunQueryAsync(page, "Query.Employee.Where(_ => _.Active).Select(_ => new { _.Name })", 1);
 
@@ -1032,8 +1019,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerRunCarryingBinary()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         await page.SetEditorValueAsync(
             """
@@ -1070,8 +1056,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerRunToList()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         await page.SetEditorValueAsync("Query.Employee.ToList()");
         await page.Locator("[data-testid='run']").ClickAsync();
@@ -1088,8 +1073,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerRunCount()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         await page.SetEditorValueAsync(
             """
@@ -1113,8 +1097,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerRunFirst()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         await page.SetEditorValueAsync(
             """
@@ -1142,8 +1125,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerRunWithVariables()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         await page.SetEditorValueAsync(
             """
@@ -1168,8 +1150,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerRefusesAStatementThatIsNotAVariable()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         await page.SetEditorValueAsync(
             """
@@ -1304,8 +1285,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerRunViaKeyboard()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         await page.EvaluateAsync(
             """
@@ -1326,34 +1306,30 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerDiagnostics()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         // 'Nope' is not a member of the Employee model → a diagnostic marker should appear.
         await page.SetEditorValueAsync("Query.Employee.Where(_ => _.Nope)");
+        // One that names it: an explorer another test has used was put back to the query it opens on,
+        // which is unfinished and so has markers of its own.
         await page.WaitForFunctionAsync(
-            "() => monaco.editor.getModelMarkers({}).length > 0",
+            "() => monaco.editor.getModelMarkers({}).some(_ => _.message.includes('Nope'))",
             timeout: 30_000);
-
-        var count = await page.EvaluateAsync<int>("() => monaco.editor.getModelMarkers({}).length");
-        await Assert.That(count).IsGreaterThan(0);
     }
 
     // The shell. Everything below is about the app frame rather than about the query pipeline: the
     // panes it divides into, the tabs it holds, and what survives a reload.
     //
-    // These are grouped by feature rather than split one assertion per test, and deliberately: every
-    // [Test] here pays for a fresh page, and a page here means booting Blazor WebAssembly and the
-    // in-browser Roslyn — around nineteen seconds on a CI agent against under four on a developer
-    // machine. Splitting these back out costs about four minutes of CI for isolation that a linear
-    // sequence of assertions against one screen does not need. Where a test does need its own page —
-    // because it reloads, or clears the stored state, or drags a pane — it still has one.
+    // These are grouped by feature rather than split one assertion per test: a linear sequence of
+    // assertions against one screen needs no isolation between them. Where a test needs its own page —
+    // because it reloads, or clears the stored state, or drags a pane — it has one, which means booting
+    // Blazor WebAssembly and the in-browser Roslyn: around nineteen seconds on a CI agent against under
+    // four on a developer machine. The rest borrow one that is already open.
 
     [Test]
     public async Task ExplorerManagesTabs()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         var tabs = page.Locator("[data-testid='tab']");
 
@@ -1518,8 +1494,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerBrowsesTheSchema()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         var type = page.Locator("[data-testid='schema-type']");
 
@@ -1570,8 +1545,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerRunsTheQueriesTheSchemaOffers()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         foreach (var source in new[] {"Holiday", "Order", "Department"})
         {
@@ -1598,8 +1572,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerBuildsAQueryWithTheBuilder()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
         await page.Locator("[data-testid='tab-add']").ClickAsync();
         await page.Locator("[data-testid='rail-builder']").ClickAsync();
 
@@ -1664,8 +1637,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerBuilderOpensANavigationWithoutProjectingIt()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
         await page.Locator("[data-testid='tab-add']").ClickAsync();
         await page.Locator("[data-testid='rail-builder']").ClickAsync();
 
@@ -1707,8 +1679,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerBuilderFollowsTheEditor()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
         await page.Locator("[data-testid='rail-builder']").ClickAsync();
 
         await page.SetEditorValueAsync("Query.Department.Where(_ => _.Name.Contains(\"g\")).Select(_ => new { _.Name })");
@@ -1744,8 +1715,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerCuratesTheHistory()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         await RunQueryAsync(page, "Query.Employee.OrderBy(_ => _.Name).Select(_ => new { _.Name })", 1);
         await RunQueryAsync(page, "Query.Department.OrderBy(_ => _.Name).Select(_ => new { _.Name })", 2);
@@ -1772,8 +1742,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerReportsTheOutcomeAndTheTransport()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         await page.SetEditorValueAsync("Query.Employee.Select(_ => new { _.Name })");
         await page.Locator("[data-testid='run']").ClickAsync();
@@ -1941,8 +1910,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerFormatsTheQuery()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         await page.SetEditorValueAsync(
             "Query.Employee.Where(_ => _.Active).Select(_ => new { _.Name, _.Status })");
@@ -1993,8 +1961,7 @@ public class UiSnapshotTests :
     [Test]
     public async Task ExplorerRunsAFormattedQuery()
     {
-        var page = await NewPageAsync();
-        await page.GoToExplorerAsync(BaseUrl);
+        var page = await SharedExplorerAsync();
 
         await page.SetEditorValueAsync(
             "Query.Employee.Where(_ => _.Active).Select(_ => new { _.Name, Department = new { _.Department!.Name } })");

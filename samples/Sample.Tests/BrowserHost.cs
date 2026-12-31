@@ -44,6 +44,9 @@ public class BrowserHost :
 
     public IBrowser Browser { get; private set; } = null!;
 
+    /// <summary>The explorers open and waiting for a test to use them. Closed with the browser.</summary>
+    public ConcurrentBag<SharedExplorer> Explorers { get; } = [];
+
     public async Task InitializeAsync()
     {
         var port = GetFreePort();
