@@ -12,6 +12,8 @@ When a UI changes quickly, server-side querying usually forces a choice. Either 
 
 To add or extend a query, write it in the client. No new endpoint or contract is needed, and the server stays in full control of which types, properties, shapes, and rows can ever be returned.
 
+**See it running:** [showcase.webscry.net](https://showcase.webscry.net/) is [Brindle Claims](showcase/readme.md), a whole application built on Scry. Signing in is a choice of persona, and the data is made up.
+
 
 ## Intended use
 
@@ -455,7 +457,7 @@ The [documentation index](docs/readme.md) lists every page, grouped by what it i
 - [Server](docs/server.md): registration, options and limits.
 - [Security model](docs/security.md): what is enforced, and where.
 - [Sample](docs/sample.md): running the sample solution.
-- [Brindle Claims](showcase/readme.md): a whole application built on Scry, with a tour of every feature it uses.
+- [Brindle Claims](showcase/readme.md): a whole application built on Scry, with a tour of every feature it uses. It runs at [showcase.webscry.net](https://showcase.webscry.net/), where signing in is a choice of persona and the data is made up.
 
 [contributing.md](contributing.md) covers editing these docs.
 
