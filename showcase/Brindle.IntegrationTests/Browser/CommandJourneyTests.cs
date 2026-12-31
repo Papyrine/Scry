@@ -43,7 +43,9 @@ public class CommandJourneyTests :
     {
         var supervisor = await SignedIn("marcus");
         await OpenClaim(supervisor, "Roof tiles lifted in overnight gale");
-        var claim = supervisor.Url;
+
+        // The claim's address without the part that says whose tab it is on, which would open it as him.
+        var claim = new Uri(supervisor.Url).GetLeftPart(UriPartial.Path);
 
         // Proposed and approved by the supervisor, whose authority covers it.
         await supervisor.Locator("[data-testid='do-propose']").ClickAsync();

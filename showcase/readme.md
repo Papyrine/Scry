@@ -79,7 +79,7 @@ The app explains itself. A toggle in the top bar turns on the Lens, which outlin
 
 Signing in is a choice of who to be: eight seeded people, no passwords. It is a demonstration, and [Security](docs/security.md) says what replaces it.
 
-<img src="Brindle.IntegrationTests/Browser/ScreenshotTests.SignIn.verified.png" border="1" alt="The sign-in page: what Scry is and where to read about it, then eight cards, one per persona, each saying what that person does and may see">
+<img src="Brindle.IntegrationTests/Browser/ScreenshotTests.SignIn.verified.png" border="1" alt="The sign-in page: what Scry is and where to read about it, then eight cards, one per persona, each saying what that person does and may see, and a link to the customer portal">
 
 | Sign in as | Who | Reads |
 | --- | --- | --- |
@@ -91,6 +91,8 @@ Signing in is a choice of who to be: eight seeded people, no passwords. It is a 
 | Sam Whitlock | Operations | Every region |
 | Tomas Reyes | Reyes Roofing, a repair firm | The claims it was sent work on, and no figure of what was claimed or insured |
 | Harriet Lowe | A customer | Her own policies and claims |
+
+Each browser tab can be [a different person](docs/security.md#several-people-in-one-browser), so two of them can have one claim open side by side. The address says who: `/?as=marcus`.
 
 <img src="Brindle.IntegrationTests/Browser/ScreenshotTests.WorkboardAsACustomer.verified.png" border="1" alt="The same page signed in as a customer: it lists her own two claims, under a heading that says so">
 

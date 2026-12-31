@@ -25,7 +25,7 @@ interface Properties {
   readonly label?: string;
   readonly current?: string;
   readonly data?: Readonly<Record<string, string>>;
-  readonly click?: () => void;
+  readonly click?: (event: MouseEvent) => void;
 }
 
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, properties: Properties = {}, ...children: Child[]): HTMLElementTagNameMap[K] {
@@ -73,7 +73,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, properties: Pro
   }
 
   if (click !== undefined) {
-    element.addEventListener("click", click);
+    (element as HTMLElement).addEventListener("click", click);
   }
 
   append(element, children);

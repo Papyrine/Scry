@@ -4,7 +4,8 @@ namespace Brindle.Server;
 public sealed record Session(string Login, string Name, string Kind, string? Role, string? Region, decimal AuthorityLimit, int Id, int? RegionId);
 
 /// <summary>What a client sends to sign in.</summary>
-public sealed record SignInRequest(string Login);
+/// <param name="Tab">For the tab that asks and no other: see <see cref="TabSignIn"/>.</param>
+public sealed record SignInRequest(string Login, bool Tab = false);
 
 /// <summary>
 /// Signing in by choosing who to be. <b>A demonstration</b>: there is no password, because the point
@@ -39,8 +40,16 @@ public static class SessionEndpoints
 
         endpoints.MapGet(
             "/api/session",
-            (CurrentCaller caller) =>
-                caller.Value.Kind == CallerKind.Nobody ? Results.NoContent() : Results.Ok(Describe(caller.Value)));
+            async (CurrentCaller caller, HttpContext http) =>
+            {
+                if (caller.Value.Kind == CallerKind.Nobody)
+                {
+                    return Results.NoContent();
+                }
+
+                await TabSignIn.Answered(http, caller.Value);
+                return Results.Ok(Describe(caller.Value));
+            });
 
         endpoints.MapPost(
             "/api/session",
@@ -52,15 +61,15 @@ public static class SessionEndpoints
                     return Results.Problem("Nobody signs in with that name.", statusCode: StatusCodes.Status400BadRequest);
                 }
 
-                await http.SignInAsync(CallerClaims.Write(caller));
+                await TabSignIn.SignIn(http, caller, request.Tab);
                 return Results.Ok(Describe(caller));
             });
 
         endpoints.MapDelete(
             "/api/session",
-            async (HttpContext http) =>
+            async (CurrentCaller caller, HttpContext http) =>
             {
-                await http.SignOutAsync();
+                await TabSignIn.SignOut(http, caller.Value);
                 return Results.NoContent();
             });
     }

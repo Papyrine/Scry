@@ -5,12 +5,18 @@ builder.RootComponents.Add<HeadOutlet>("head::after");
 var services = builder.Services;
 var origin = new Uri(builder.HostEnvironment.BaseAddress);
 
+// Whose tab this is, said on every request below. One for the app: a handler is given services of
+// its own, and has to read the same one the pages do.
+services.AddSingleton<TabCaller>();
+services.AddTransient<TabCallerHandler>();
+
 // Scry's own client, named so that the handlers it grows (a cache, the sidecar) are its alone. The
-// app is served from the same origin as the API, through the gateway, so the sign-in cookie rides
+// app is served from the same origin as the API, through the gateway, so the sign-in cookies ride
 // along on every request without being mentioned here.
 // begin-snippet: brindleSidecar
 services
     .AddHttpClient("scry", _ => _.BaseAddress = origin)
+    .AddHttpMessageHandler<TabCallerHandler>()
 
     // Scry's debug sidecar, listing every exchange. Outside the Lens's handler and not under it: it
     // reads an answer whole and hands on a copy, whose length is not what the server said was sent.
@@ -41,7 +47,9 @@ services.AddScoped<ScryQuery>();
 services.AddScoped<ReferenceData>();
 
 // Everything that is not a query: signing in and out.
-services.AddHttpClient("brindle", _ => _.BaseAddress = origin);
+services
+    .AddHttpClient("brindle", _ => _.BaseAddress = origin)
+    .AddHttpMessageHandler<TabCallerHandler>();
 services.AddScoped(_ => new SessionClient(_.GetRequiredService<IHttpClientFactory>().CreateClient("brindle")));
 services.AddScoped<SessionState>();
 services.AddScoped(_ => new LensClient(_.GetRequiredService<IHttpClientFactory>().CreateClient("brindle")));

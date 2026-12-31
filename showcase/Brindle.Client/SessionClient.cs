@@ -27,7 +27,7 @@ public sealed record Persona(string Login, string Kind, string Name, string Titl
 
 /// <summary>
 /// The calls that are not queries: who can sign in, signing in, signing out. Plain HTTP against the
-/// same origin as the query endpoint, so the cookie a sign-in sets is the one every query then carries.
+/// same origin as the query endpoint, so the cookies a sign-in sets are what every query then carries.
 /// </summary>
 public sealed class SessionClient(HttpClient http)
 {
@@ -58,11 +58,28 @@ public sealed class SessionClient(HttpClient http)
         return await response.Content.ReadFromJsonAsync<Session>(cancel);
     }
 
+    /// <summary>Signs in, as who this client is from here on.</summary>
     public async Task<Session> SignIn(string login, Cancel cancel = default)
     {
         using var response = await http.PostAsJsonAsync("api/session", new {login}, cancel);
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<Session>(cancel))!;
+    }
+
+    /// <summary>
+    /// Signs in for the tab that asks and no other, or answers null where nobody signs in with that
+    /// name. Whoever the browser was before is who it still is.
+    /// </summary>
+    public async Task<Session?> SignInToTab(string login, Cancel cancel = default)
+    {
+        using var response = await http.PostAsJsonAsync("api/session", new {login, tab = true}, cancel);
+        if (response.StatusCode == HttpStatusCode.BadRequest)
+        {
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<Session>(cancel);
     }
 
     public async Task SignOut(Cancel cancel = default)

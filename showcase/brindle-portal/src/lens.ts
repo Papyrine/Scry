@@ -138,7 +138,7 @@ export function describe(endpoint: string, method: string, url: string, body: st
 
 /** A fetch that notes each request to the query endpoint, and what it was answered with. */
 // begin-snippet: brindlePortalLensFetch
-export function noting(endpoint: string): typeof fetch {
+export function noting(endpoint: string, send: typeof fetch): typeof fetch {
   return async (input, init) => {
     let body = "";
     if (typeof init?.body === "string") {
@@ -149,7 +149,7 @@ export function noting(endpoint: string): typeof fetch {
     exchanges.push(exchange);
     changed();
     try {
-      const response = await fetch(input, init);
+      const response = await send(input, init);
       exchange.status = String(response.status);
       return response;
     } catch (error) {

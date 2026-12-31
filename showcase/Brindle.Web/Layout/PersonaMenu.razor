@@ -23,13 +23,14 @@
                 <p class="persona-menu-head">Switch to</p>
                 @foreach (var persona in Session.Personas.Where(_ => _.Login != session.Login))
                 {
-                    <button type="button" role="menuitem" class="persona-item" @onclick="() => Session.SignIn(persona.Login)">
+                    @* A link, so that a browser asked to can open them in a tab of their own. *@
+                    <a role="menuitem" class="persona-item" href="@Session.As(persona.Login)">
                         <Avatar Name="@persona.Name" Kind="@persona.Kind" />
                         <span class="persona-text">
                             <strong>@persona.Name</strong>
                             <span>@persona.Title</span>
                         </span>
-                    </button>
+                    </a>
                 }
                 <button type="button" role="menuitem" class="persona-item persona-signout" @onclick="Session.SignOut">
                     @Lucide.LogOut.ToMarkup(16, 16)

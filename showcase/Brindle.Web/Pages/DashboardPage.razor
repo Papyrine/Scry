@@ -13,7 +13,7 @@
 {
     <div class="card empty" data-testid="staff-only">
         <h1>For Brindle's staff</h1>
-        <p class="page-sub">The dashboard is the claims desk's own. <a href="">Back to your claims.</a></p>
+        <p class="page-sub">The dashboard is the claims desk's own. <a href="@Session.Link()">Back to your claims.</a></p>
     </div>
 }
 else if (error is not null)
@@ -244,7 +244,7 @@ else
                                         <div class="feed-text">
                                             <span>@happened.What</span>
                                             <span class="sub muted">
-                                                <a class="mono" href="claims/@happened.ClaimId">@happened.Claim</a> · @Format.Moment(happened.At)
+                                                <a class="mono" href="@Session.Link($"claims/{happened.ClaimId}")">@happened.Claim</a> · @Format.Moment(happened.At)
                                             </span>
                                         </div>
                                     </li>

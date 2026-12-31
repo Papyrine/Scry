@@ -19,18 +19,14 @@
 
     <div class="signin-choose">
         <h2>Choose who to be</h2>
-        <p>Each of them is shown a different desk by the same pages, because the server decides what a caller may read.</p>
+        <p>Each of them is shown a different desk by the same pages, because the server decides what a caller may read. Open two in tabs of their own to compare them.</p>
     </div>
 
     <ul class="signin-grid">
         @foreach (var persona in Session.Personas)
         {
             <li>
-                <button type="button"
-                        class="signin-card"
-                        data-persona="@persona.Login"
-                        disabled="@(busy is not null)"
-                        @onclick="() => Choose(persona.Login)">
+                <a class="signin-card" data-persona="@persona.Login" href="@Session.As(persona.Login)">
                     <Avatar Name="@persona.Name" Kind="@persona.Kind" />
                     <span class="signin-card-text">
                         <strong>@persona.Name</strong>
@@ -38,10 +34,20 @@
                         <span class="signin-card-blurb">@persona.Blurb</span>
                     </span>
                     @Lucide.ArrowRight.ToMarkup(18, 18)
-                </button>
+                </a>
             </li>
         }
     </ul>
+
+    @if (Customer is { } customer)
+    {
+        @* Another site, in a tab of its own: this one is still here for choosing somebody at the desk. *@
+        <p class="signin-portal">
+            Customers have a site of their own.
+            <a href="@TabCaller.Address($"{Routes.Portal}/", customer.Login)" target="_blank" data-testid="portal-link">Open the customer portal as @customer.Name</a>,
+            in a tab beside the desk, to follow one claim from both sides.
+        </p>
+    }
 
     <p class="signin-foot">
         @Lucide.Info.ToMarkup(14, 14)
@@ -58,12 +64,5 @@
 </div>
 
 @code {
-    string? busy;
-
-    Task Choose(string login)
-    {
-        busy = login;
-        return Session.SignIn(login);
-    }
-
+    Persona? Customer => Session.Personas.FirstOrDefault(_ => _.Kind == "Policyholder");
 }

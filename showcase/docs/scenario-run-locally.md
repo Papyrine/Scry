@@ -13,7 +13,7 @@ It needs the .NET SDK named in `global.json` and SQL Server LocalDB. It starts n
 | Address | What |
 | --- | --- |
 | http://localhost:5400 | The app, through the gateway. The only address a browser needs |
-| http://localhost:5400/portal/ | [The customer portal](portal.md), once it has been built: `npm ci` and `npm run build` in `showcase/brindle-portal`. Until then the gateway logs that it has none and serves the rest |
+| http://localhost:5400/portal/ | [The customer portal](portal.md), once it has been built: `npm ci` and `npm run build` in `showcase/brindle-portal`. Until then the gateway logs that it has none and serves the rest, and the sign-in page's link to it finds nothing at that address |
 | http://localhost:5411 | `node-a`, directly |
 | http://localhost:5412 | `node-b`, directly |
 | http://localhost:5420 | The worker. It serves its health and nothing else |
@@ -205,14 +205,15 @@ That is one node on port 5410 and the gateway on 5400, which is where the gatewa
 ## What to try
 
 - Sign in as Priya Nair, then use the menu at the top right to become Harriet Lowe, then Tomas Reyes. The page is the same page each time. What it lists was decided by the server.
+- Open the menu again and Ctrl-click Marcus Bell. He opens in a tab of his own, and the first tab is still who it was. Each tab's address says whose it is: `http://localhost:5400/?as=marcus`. See [Several people in one browser](security.md#several-people-in-one-browser).
 - Turn on the Lens in the top bar. See [The Lens](lens.md).
 - Type in the search, switch the board to All, and drag its scrollbar to the foot. The network tab shows the top of a board as one `POST` and each stretch of rows after it as one `GET`, asked for when it is scrolled to. See [Queries](queries.md#the-workboard).
 - Open the browser's network tab and reload. The request to `/api/query` is the LINQ the page wrote, as a syntax tree, and the response's `Brindle-Node` header alternates between the two nodes.
 - Stop a node from the dashboard and keep going.
 - Open a claim as Priya Nair, then become Olive Brandt, the privacy officer, and follow The record in the rail. Ask who received that claim. See [The record](audit.md).
-- Open `http://localhost:5400/portal/` in one window as Harriet Lowe and her roof claim in another as Priya Nair, and write a note or change the reserve. The customer's page follows without being touched. See [The customer portal](portal.md).
+- Follow the sign-in page's link to the customer portal, which opens `http://localhost:5400/portal/?as=harriet` in a tab of its own, and open her roof claim in another as Priya Nair, and write a note or change the reserve. The customer's page follows without being touched. See [The customer portal](portal.md).
 - From a terminal: `dotnet run --project showcase/Brindle.Cli -- watch workload --as marcus`, then withdraw a claim in the portal. See [The operations tool](cli.md).
-- Point an MCP client at `http://localhost:5400/api/mcp`, or open `http://localhost:5400/api/explorer/` signed in as a member of staff. See [Agents and the explorer](agents-and-explorer.md).
+- Point an MCP client at `http://localhost:5400/api/mcp`, or open `http://localhost:5400/api/explorer/?as=marcus`, which signs in as him on the way. See [Agents and the explorer](agents-and-explorer.md).
 
 
 ## Files the run leaves

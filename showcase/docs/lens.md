@@ -521,6 +521,7 @@ It is registered as any app registers it, with no button of its own in the corne
 ```cs
 services
     .AddHttpClient("scry", _ => _.BaseAddress = origin)
+    .AddHttpMessageHandler<TabCallerHandler>()
 
     // Scry's debug sidecar, listing every exchange. Outside the Lens's handler and not under it: it
     // reads an answer whole and hands on a copy, whose length is not what the server said was sent.
@@ -538,7 +539,7 @@ services.AddScrySidecar(
         _.ExplorerRoute = null;
     });
 ```
-<sup><a href='/showcase/Brindle.Web/Program.cs#L11-L30' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSidecar' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Program.cs#L16-L36' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSidecar' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Two things about it are Brindle's:

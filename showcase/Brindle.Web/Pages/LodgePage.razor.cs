@@ -69,7 +69,7 @@ public partial class LodgePage
             lodged is {Status: ScryCommandStatus.Completed})
         {
             // The handler's answer: the claim it opened, to go straight to.
-            Navigation.NavigateTo($"claims/{lodged.Value.Id}");
+            Navigation.NavigateTo(Session.Link($"claims/{lodged.Value.Id}"));
         }
     }
     // end-snippet

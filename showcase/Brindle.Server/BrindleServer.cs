@@ -3,7 +3,10 @@ namespace Brindle.Server;
 /// <summary>What every Brindle host registers, so that each host's own startup is only what is its own.</summary>
 public static class BrindleServer
 {
-    /// <summary>The cookie a sign-in is kept in.</summary>
+    /// <summary>
+    /// The cookie a sign-in is kept in: whoever last chose who to be, for a request that names
+    /// nobody. <see cref="TabSignIn"/> keeps one beside it for each person, under this name and theirs.
+    /// </summary>
     public const string SessionCookie = "brindle-session";
 
     /// <summary>The scheme every endpoint is held to: a person's cookie or an agent's key, whichever was sent.</summary>
@@ -85,40 +88,59 @@ public static class BrindleServer
         var schemes = services.AddAuthentication(SignIn);
 
         // begin-snippet: brindleSignInSchemes
-        // A person holds a cookie and an agent holds a key. Which of the two a request carries
-        // says which of the two checks it, and everything after that reads one principal.
-        schemes.AddPolicyScheme(
-            SignIn,
-            null,
-            _ => _.ForwardDefaultSelector = context =>
-                AgentKeys.Carried(context.Request) ? AgentKeys.SchemeName : CookieAuthenticationDefaults.AuthenticationScheme);
+        // A person holds a cookie and an agent holds a key. A browser several people are signed in
+        // to holds a cookie for each, and its tabs say whose they are. What a request carries says
+        // which of the three checks it, and everything after that reads one principal.
+        schemes.AddPolicyScheme(SignIn, null, _ => _.ForwardDefaultSelector = Scheme);
         schemes.AddScheme<AuthenticationSchemeOptions, AgentKeys>(AgentKeys.SchemeName, null);
+        schemes.AddCookie(Cookie);
+        schemes.AddCookie(
+            TabSignIn.SchemeName,
+            _ =>
+            {
+                Cookie(_);
+                _.CookieManager = new TabCookies();
+            });
         // end-snippet
 
-        schemes
-            .AddCookie(
-                _ =>
-                {
-                    _.Cookie.Name = SessionCookie;
-                    _.Cookie.HttpOnly = true;
-                    _.Cookie.SameSite = SameSiteMode.Strict;
-                    _.ExpireTimeSpan = TimeSpan.FromHours(8);
-                    _.SlidingExpiration = true;
-
-                    // Every caller here is a client of an API, so being signed out is a status to
-                    // handle and never a page to be sent to.
-                    _.Events.OnRedirectToLogin = context =>
-                    {
-                        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-                        return Task.CompletedTask;
-                    };
-                    _.Events.OnRedirectToAccessDenied = context =>
-                    {
-                        context.Response.StatusCode = StatusCodes.Status403Forbidden;
-                        return Task.CompletedTask;
-                    };
-                });
         services.AddAuthorization();
+    }
+
+    static string Scheme(HttpContext context)
+    {
+        if (AgentKeys.Carried(context.Request))
+        {
+            return AgentKeys.SchemeName;
+        }
+
+        if (TabSignIn.Named(context.Request) is not null)
+        {
+            return TabSignIn.SchemeName;
+        }
+
+        return CookieAuthenticationDefaults.AuthenticationScheme;
+    }
+
+    static void Cookie(CookieAuthenticationOptions options)
+    {
+        options.Cookie.Name = SessionCookie;
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SameSite = SameSiteMode.Strict;
+        options.ExpireTimeSpan = TimeSpan.FromHours(8);
+        options.SlidingExpiration = true;
+
+        // Every caller here is a client of an API, so being signed out is a status to handle and
+        // never a page to be sent to.
+        options.Events.OnRedirectToLogin = context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return Task.CompletedTask;
+        };
+        options.Events.OnRedirectToAccessDenied = context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return Task.CompletedTask;
+        };
     }
 
     /// <summary>

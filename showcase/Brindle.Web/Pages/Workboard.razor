@@ -108,7 +108,7 @@
                     <Virtualize ItemsProvider="More" ItemComparer="sameClaim" ItemSize="rowHeight" OverscanCount="overscan" SpacerElement="tr" Context="row">
                         <ItemContent>
                             <tr class="row" @key="row.Id">
-                                <td class="mono"><a href="claims/@row.Id">@row.Number</a></td>
+                                <td class="mono"><a href="@Session.Link($"claims/{row.Id}")">@row.Number</a></td>
                                 <td class="what">
                                     <span class="loss">
                                         <LossIcon Loss="row.LossType" />
