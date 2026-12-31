@@ -343,7 +343,7 @@ $env:BRINDLE_GATEWAY = "$PWD/showcase/artifacts/gateway/Brindle.Gateway.dll"
 dotnet test --project showcase/Brindle.IntegrationTests
 ```
 
-CI does both, one after the other.
+CI does both, one after the other, in a job of their own beside the one that runs the suites over the build.
 
 It fails past a limit written at its top. Raise the limit in the commit that needs the bytes, and say there what they bought. Three things keep the figure where it is:
 
