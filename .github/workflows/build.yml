@@ -11,8 +11,8 @@ on:
 permissions:
   contents: read
 
-# The browser suite is the long pole, so a superseded run is worth cancelling rather than letting
-# two of them queue against each other.
+# Two jobs here take ten minutes and more of a Windows machine each, so a superseded run is worth
+# cancelling rather than letting two of them queue against each other.
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
@@ -23,9 +23,9 @@ env:
   DOTNET_NOLOGO: true
 
 jobs:
+  # The packages, and every suite but the samples', which the job below runs beside this one.
   build:
-    # Windows for two reasons: the SQL-backed suites need LocalDB, and the screenshot baselines were
-    # rasterized here — png comparison is rasterizer-sensitive even with SSIM tolerance.
+    # Windows because the SQL-backed suites need LocalDB.
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -46,7 +46,7 @@ jobs:
         run: dotnet workload install wasm-tools --skip-manifest-update
 
       # Keyed on everything that decides the package graph. restore-keys lets a changed graph start
-      # from the previous cache rather than empty. The job's last step saves it.
+      # from the previous cache rather than empty. The job's last step saves it, for the samples job too.
       - name: Restore NuGet packages
         id: nuget-cache
         uses: actions/cache/restore@v6
@@ -84,12 +84,6 @@ jobs:
           }
           "ScryPostgres=Host=localhost;Username=postgres;Password=root" >> $env:GITHUB_ENV
 
-      - name: Cache Playwright browsers
-        uses: actions/cache@v6
-        with:
-          path: ~\AppData\Local\ms-playwright
-          key: playwright-${{ hashFiles('samples/Directory.Packages.props') }}
-
       # The tag is the version: tag 1.2.3 (or v1.2.3) builds 1.2.3. Other builds use the
       # Version in src/Directory.Build.props.
       - name: Resolve the version from the tag
@@ -106,32 +100,22 @@ jobs:
       # A concurrent build deletes that Usings.cs without regenerating it. See CLAUDE.md.
       - name: Build src
         run: dotnet build src/Scry.slnx -c Release ${{ env.VERSION_ARGUMENT }}
-      # These two carry no version because they pack nothing — the nupkgs are already written by the
-      # step above, so rebuilding the src assemblies underneath them cannot reach inside one.
+      # No version here, nor on any build after it, because they pack nothing — the nupkgs are already
+      # written by the step above, so rebuilding the src assemblies underneath them cannot reach inside
+      # one.
       - name: Build integration tests
-        run: dotnet build IntegrationTests/IntegrationTests.slnx -c Release -p:GeneratePackageOnBuild=false
-      - name: Build samples
         id: build
-        run: dotnet build samples/Scry.Samples.slnx -c Release -p:GeneratePackageOnBuild=false
+        run: dotnet build IntegrationTests/IntegrationTests.slnx -c Release -p:GeneratePackageOnBuild=false
 
-      # Every suite runs even when an earlier one fails, so one failure does not hide the others'
-      # results — and the job still fails, because a failed step keeps its outcome. Gated on the
-      # builds rather than on !cancelled() alone: a broken build would otherwise reach these and fail
-      # again, less legibly, three more times.
+      # Both suites run even when the first fails, so one failure does not hide the other's results —
+      # and the job still fails, because a failed step keeps its outcome. Gated on the builds rather
+      # than on !cancelled() alone: a broken build would otherwise reach this and the steps after it,
+      # and fail again, less legibly, at each.
       - name: Test src
         run: dotnet test --solution src/Scry.slnx -c Release --no-build --report-trx
       - name: Test integration
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: dotnet test --solution IntegrationTests/IntegrationTests.slnx -c Release --no-build --report-trx
-      # Includes the headless-browser tests; VerifyPlaywright.Initialize(installPlaywright: true)
-      # fetches Chromium on a cache miss.
-      # --maximum-parallel-tests caps the assembly's ParallelLimiter of eight, which is tuned for a
-      # developer machine: what a running test costs here is a booted WASM runtime, so the ceiling is
-      # memory rather than cores, and eight of them on a four-core agent starves the suite into
-      # 30-second navigation timeouts rather than failing outright.
-      - name: Test samples
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: dotnet test --solution samples/Scry.Samples.slnx -c Release --no-build --report-trx --maximum-parallel-tests 4
 
       # The model as a package: Sample.Model packed into the folder Sample.ModelPackageClient restores it
       # from, then that client built against it, which fails if the model or the EF Core beneath it
@@ -146,11 +130,20 @@ jobs:
         if: ${{ !cancelled() && steps.pack-model.outcome == 'success' }}
         run: dotnet build samples/Sample.ModelPackageClient -c Release -p:GeneratePackageOnBuild=false
 
+      # The server the next two steps read. Here and not in the samples job because a project built on
+      # its own carries Release down to the src projects, which this job has built and that one has not:
+      # there it would publish both explorers' pages again. Its build also writes the description the
+      # TypeScript samples are generated from.
+      - name: Build the sample server
+        id: build-server
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: dotnet build samples/Sample.WebServer -c Release -p:GeneratePackageOnBuild=false
+
       # The description tool as nuget.org would carry it: installed from the package the src build
-      # wrote, run on the sample model, and held to the description the samples build wrote by running
+      # wrote, run on the sample model, and held to the description the server's build wrote by running
       # the project itself. Gated as the steps above are.
       - name: Check the description tool
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build-server.outcome == 'success' }}
         shell: pwsh
         run: |
           $package = Get-ChildItem nugets/Scry.Describe.*.nupkg | Select-Object -First 1
@@ -162,7 +155,7 @@ jobs:
           & (Join-Path $tools scry-describe.exe) --model samples/Sample.WebServer/bin/Release/net11.0/Sample.Model.dll --max-page-size 200 --output $written
           if ($LASTEXITCODE -ne 0) { throw "scry-describe failed." }
           if ((Get-FileHash $written).Hash -ne (Get-FileHash samples/Sample.TypeScriptClient/scry.description.json).Hash) {
-            throw "The packed tool wrote another description than the one the samples build wrote."
+            throw "The packed tool wrote another description than the one the server's build wrote."
           }
 
       # The TypeScript client against a real Sample.WebServer, which needs this job's LocalDB: one client
@@ -171,7 +164,7 @@ jobs:
       # server tests. Gated as the steps above are. The typescript job checks everything that needs no
       # server.
       - name: Set up Node
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build-server.outcome == 'success' }}
         uses: actions/setup-node@v7
         with:
           node-version: 26
@@ -181,7 +174,7 @@ jobs:
             samples/Sample.TypeScriptClient/package-lock.json
             samples/Sample.TypeScriptWeb/package-lock.json
       - name: Run the TypeScript client end to end
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build-server.outcome == 'success' }}
         shell: pwsh
         run: ./samples/Sample.TypeScriptClient/integration.ps1 -Configuration Release
 
@@ -205,7 +198,7 @@ jobs:
           retention-days: 14
 
       # Kept even when a suite failed: being able to look at the packages is half of working out why
-      # they were not published. The publish job only runs when this job succeeded.
+      # they were not published. The publish job only runs when this job and the samples' succeeded.
       - name: Upload packages
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
@@ -215,6 +208,12 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+      # The samples job reads this cache and saves none: at this size two would not fit what a
+      # repository is allowed. So what only the samples use is fetched here, before it is saved.
+      - name: Fetch the samples' NuGet packages
+        if: github.ref == 'refs/heads/main' && steps.nuget-cache.outputs.cache-hit != 'true'
+        run: dotnet restore samples/Scry.Samples.slnx
+
       # On main alone. What a pull request saves can be read only by that pull request, and saving a
       # cache of this size takes minutes. Last, so that a job that failed saves nothing.
       - name: Save NuGet packages
@@ -223,6 +222,82 @@ jobs:
         with:
           path: ~/.nuget/packages
           key: ${{ steps.nuget-cache.outputs.cache-primary-key }}
+
+  # The samples' suites, the browser one among them. Beside the build job and not after it: a samples
+  # build makes the src projects for itself, as Debug, since they are not in its solution, so it has
+  # nothing to wait for. The publish jobs need both.
+  samples:
+    # Windows for three reasons: the suites need LocalDB, two of the clients are desktop ones, and the
+    # screenshot baselines were rasterized here — png comparison is rasterizer-sensitive even with SSIM
+    # tolerance.
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # As the build job installs it, and for its reasons.
+      - name: Install wasm-tools workload
+        run: dotnet workload install wasm-tools --skip-manifest-update
+
+      # Restored and never saved: the build job saves it, with what the samples use in it, under the
+      # same key.
+      - name: Restore NuGet packages
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', '**/Directory.Packages.props', '**/Directory.Build.props', '**/*.csproj', '**/*.fsproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Check LocalDB
+        shell: pwsh
+        run: |
+          $info = sqllocaldb info
+          if ($LASTEXITCODE -ne 0) {
+            throw "SQL Server LocalDB is not on this image. Sample.Tests and Sample.FSharp.Tests need it (EfLocalDb)."
+          }
+          $info
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6
+        with:
+          path: ~\AppData\Local\ms-playwright
+          key: playwright-${{ hashFiles('samples/Directory.Packages.props') }}
+
+      - name: Build samples
+        id: build
+        run: dotnet build samples/Scry.Samples.slnx -c Release -p:GeneratePackageOnBuild=false
+
+      # Includes the headless-browser tests; VerifyPlaywright.Initialize(installPlaywright: true)
+      # fetches Chromium on a cache miss.
+      # --maximum-parallel-tests caps the assembly's ParallelLimiter of eight, which is tuned for a
+      # developer machine: what a running test costs here is a booted WASM runtime, so the ceiling is
+      # memory rather than cores, and eight of them on a four-core agent starves the suite into
+      # 30-second navigation timeouts rather than failing outright.
+      - name: Test samples
+        run: dotnet test --solution samples/Scry.Samples.slnx -c Release --no-build --report-trx --maximum-parallel-tests 4
+
+      - name: Upload test results
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: samples-test-results
+          path: '**/*.trx'
+          if-no-files-found: ignore
+
+      # The screenshots and snapshots a failure produced, as the build job uploads its own.
+      - name: Upload received on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: samples-received
+          path: '**/*.received.*'
+          if-no-files-found: ignore
+          retention-days: 14
 
   # The TypeScript client, checked against the fixtures the .NET suites keep as snapshots. It reads
   # only what is committed, so it needs neither .NET nor a database and runs beside the build rather
@@ -274,7 +349,7 @@ jobs:
         run: npm run typecheck
 
       # The browser sample, built by Vite from the same committed description, so the plugin generates
-      # its model; then type-checked. Its browser test needs a server, so it runs in the Windows job.
+      # its model; then type-checked. Its browser test needs a server, so it runs in the build job.
       - name: Install the browser sample
         working-directory: samples/Sample.TypeScriptWeb
         run: npm ci
@@ -329,7 +404,7 @@ jobs:
   # Environments), and a tag ruleset lets only repository admins create, move or delete tags
   # (Settings > Rules > Rulesets).
   publish:
-    needs: build
+    needs: [build, samples]
     environment: nuget
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
@@ -375,7 +450,7 @@ jobs:
   # and the package carries provenance. What it publishes is the tarball the typescript job built and
   # verified, after the .NET suites and the end-to-end run have passed for the same commit.
   publish-npm:
-    needs: [build, typescript]
+    needs: [build, samples, typescript]
     environment: npm
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
