@@ -10,8 +10,22 @@
       </svg>
       Anything</span>
     <span class="lens-chips">
-      <span class="lens-chip" data-lens-feature="typed-queries" title="Written as ordinary LINQ against generated types, captured in the browser and sent as a restricted syntax tree. It runs on the server, as SQL.">Typed LINQ</span>
-      <span class="lens-chip" data-lens-feature="row-policies" title="The server narrows this to the rows you may read before anything the query asked is applied. Sign in as someone else and the same query answers differently.">Row policies</span>
+      <span class="lens-feature">
+        <span class="lens-chip" data-lens-feature="typed-queries" tabindex="0">Typed LINQ</span>
+        <span class="lens-about" data-testid="lens-about">
+          <span class="lens-about-text">Written as ordinary LINQ against generated types, captured in the browser and sent as a restricted syntax tree. It runs on the server, as SQL.
+            <a class="lens-docs" href="https://github.com/WebScry/Scry/blob/main/docs/querying.md" target="_blank" rel="noopener" aria-label="Typed LINQ docs, in a new tab">docs</a>
+          </span>
+        </span>
+      </span>
+      <span class="lens-feature">
+        <span class="lens-chip" data-lens-feature="row-policies" tabindex="0">Row policies</span>
+        <span class="lens-about" data-testid="lens-about">
+          <span class="lens-about-text">The server narrows this to the rows you may read before anything the query asked is applied. Sign in as someone else and the same query answers differently.
+            <a class="lens-docs" href="https://github.com/WebScry/Scry/blob/main/docs/policies.md" target="_blank" rel="noopener" aria-label="Row policies docs, in a new tab">docs</a>
+          </span>
+        </span>
+      </span>
     </span>
     <button type="button" class="lens-inspect" data-testid="lens-inspect" aria-pressed="false" title="What this part of the page asked the server, and what the server did" blazor:onclick="1">
       Inspect

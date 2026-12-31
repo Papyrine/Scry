@@ -101,6 +101,70 @@ public class StaffAppTests :
 
         await Assertions.Expect(page.Locator("[data-lens-region]")).ToHaveCountAsync(1);
     }
+
+    // begin-snippet: brindleLensDocs
+    [Test]
+    public async Task AChipSaysWhatItIsAndOpensItsDocsInANewTab()
+    {
+        var page = await SignedIn("priya", "?lens=1");
+
+        // Answered here: what is under test is where the link goes, and not the page that is there.
+        await page.Context.RouteAsync("https://github.com/**", _ => _.FulfillAsync(status: 200, contentType: "text/html", body: "docs"));
+
+        var chip = page.Locator("[data-lens-feature='typed-queries']");
+        var about = page.Locator(".lens-feature", has: chip).Locator("[data-testid='lens-about']");
+        await Assertions.Expect(about).ToBeHiddenAsync();
+
+        // Pointed at, it says what the feature does here, and stays while the pointer goes to the link.
+        await chip.HoverAsync();
+        await Assertions.Expect(about).ToBeVisibleAsync();
+        var docs = await page.Context.RunAndWaitForPageAsync(() => about.Locator("a").ClickAsync());
+
+        await Assertions.Expect(docs).ToHaveURLAsync("https://github.com/WebScry/Scry/blob/main/docs/querying.md");
+        await Assertions.Expect(page.Locator("[data-testid='workboard']")).ToBeVisibleAsync();
+    }
+    // end-snippet
+
+    [Test]
+    public async Task WhatAChipSaysIsReachedByTheKeyboard()
+    {
+        var page = await SignedIn("priya", "?lens=1");
+        var about = page.Locator(".lens-feature").First.Locator("[data-testid='lens-about']");
+
+        // From the last control before the region, so that the chip is reached as a person reaches it.
+        await page.Locator(".persona-button").FocusAsync();
+        await page.Keyboard.PressAsync("Tab");
+        await Assertions.Expect(about).ToBeVisibleAsync();
+
+        await page.Keyboard.PressAsync("Tab");
+        await Assertions.Expect(about.Locator("a")).ToBeFocusedAsync();
+        await Assertions.Expect(about).ToBeVisibleAsync();
+    }
+
+    [Test]
+    public async Task WhatAChipSaysIsInsideTheWindowWhereverTheChipIs()
+    {
+        var page = await SignedIn("priya", "?lens=1");
+        var chips = page.Locator(".lens-feature");
+        var count = await chips.CountAsync();
+
+        foreach (var width in new[] {Desktop.Width, PhoneWidth})
+        {
+            await page.SetViewportSizeAsync(width, Desktop.Height);
+
+            // Hidden and still laid out, so every one of them can be measured where it would be shown.
+            for (var i = 0; i < count; i++)
+            {
+                var box = await chips.Nth(i).Locator("[data-testid='lens-about']").BoundingBoxAsync();
+                await Assert.That(box!.X).IsGreaterThanOrEqualTo(0);
+                await Assert.That(box.X + box.Width).IsLessThanOrEqualTo(width);
+            }
+
+            // And none of them makes the page itself any wider.
+            await Assert.That(await page.EvaluateAsync<int>("document.documentElement.scrollWidth")).IsLessThanOrEqualTo(width);
+        }
+    }
+
     // begin-snippet: brindleInspectorJourney
     [Test]
     public async Task APartOfThePageSaysWhatItAskedAndWhatTheServerRan()

@@ -18,7 +18,7 @@ The choice is remembered in the browser's local storage, so it survives a reload
 
 ## What it shows
 
-Each instrumented part of a page is a region. With the Lens on, a region is outlined, named, and carries a chip for each feature at work in it. Hovering over a chip says in a sentence what that feature is doing for this part of the screen.
+Each instrumented part of a page is a region. With the Lens on, a region is outlined, named, and carries a chip for each feature at work in it. Pointing at a chip, or reaching it by the keyboard, says in a sentence what that feature is doing for this part of the screen, and ends in a link to the page of Scry's documentation that covers it, which opens in a new tab.
 
 A page is as many regions as it has parts that were asked for differently. A claim's page has seven:
 
@@ -37,7 +37,7 @@ Every region has an Inspect button. It opens a panel beside the page that says w
 
 From the top:
 
-- **At work here** is each of the region's features, in the sentence its chip shows on hover.
+- **At work here** is each of the region's features, in the sentence its chip shows, with the same link to its documentation.
 - **What it asked** is the most recent request that carried a query for this part: how it travelled (alone as an address, or with others in a batch, and how many of them were for this part), the status, the size, which API node answered and how long it took.
 - **The LINQ** is each of this part's queries, written back as C#.
 - **On the wire** is the request itself, as JSON.
@@ -346,7 +346,7 @@ public async Task APartOfThePageSaysWhatItAskedAndWhatTheServerRan()
     await Assertions.Expect(sql).ToContainTextAsync("N'North'");
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/StaffAppTests.cs#L104-L126' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleInspectorJourney' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/StaffAppTests.cs#L168-L190' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleInspectorJourney' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -408,7 +408,14 @@ The component is short enough to read whole:
             <span class="lens-chips">
                 @foreach (var feature in Features)
                 {
-                    <span class="lens-chip" data-lens-feature="@feature.Key" title="@feature.Summary">@feature.Name</span>
+                    @* Drawn by the stylesheet when the chip is pointed at or reached by the keyboard, and
+                       not a title: a browser's own tooltip cannot hold a link. *@
+                    <span class="lens-feature">
+                        <span class="lens-chip" data-lens-feature="@feature.Key" tabindex="0">@feature.Name</span>
+                        <span class="lens-about" data-testid="lens-about">
+                            <span class="lens-about-text"><FeatureText Feature="feature" /></span>
+                        </span>
+                    </span>
                 }
             </span>
             <button type="button"
@@ -452,13 +459,42 @@ else
 
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Lens/LensRegion.razor#L1-L59' title='Snippet source file'>snippet source</a> | <a href='#snippet-Lens/LensRegion.razor' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Lens/LensRegion.razor#L1-L66' title='Snippet source file'>snippet source</a> | <a href='#snippet-Lens/LensRegion.razor' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+What a chip says is drawn by the stylesheet and not left to a `title`, since a browser's own tooltip cannot hold a link. The browser tests point at one and follow it:
+
+<!-- snippet: brindleLensDocs -->
+<a id='snippet-brindleLensDocs'></a>
+```cs
+[Test]
+public async Task AChipSaysWhatItIsAndOpensItsDocsInANewTab()
+{
+    var page = await SignedIn("priya", "?lens=1");
+
+    // Answered here: what is under test is where the link goes, and not the page that is there.
+    await page.Context.RouteAsync("https://github.com/**", _ => _.FulfillAsync(status: 200, contentType: "text/html", body: "docs"));
+
+    var chip = page.Locator("[data-lens-feature='typed-queries']");
+    var about = page.Locator(".lens-feature", has: chip).Locator("[data-testid='lens-about']");
+    await Assertions.Expect(about).ToBeHiddenAsync();
+
+    // Pointed at, it says what the feature does here, and stays while the pointer goes to the link.
+    await chip.HoverAsync();
+    await Assertions.Expect(about).ToBeVisibleAsync();
+    var docs = await page.Context.RunAndWaitForPageAsync(() => about.Locator("a").ClickAsync());
+
+    await Assertions.Expect(docs).ToHaveURLAsync("https://github.com/WebScry/Scry/blob/main/docs/querying.md");
+    await Assertions.Expect(page.Locator("[data-testid='workboard']")).ToBeVisibleAsync();
+}
+```
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/StaffAppTests.cs#L105-L126' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLensDocs' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
 ## One catalog
 
-Every feature the Lens can name is an entry in one list, `Features` in `Brindle.Web/Lens/Feature.cs`. An entry has a stable key, a name for its chip, a sentence for its tooltip, and the page of Scry's documentation that covers it.
+Every feature the Lens can name is an entry in one list, `Features` in `Brindle.Web/Lens/Feature.cs`. An entry has a stable key, a name for its chip, the sentence the chip shows, and the page of Scry's documentation that covers it.
 
 <!-- snippet: brindleLensFeature -->
 <a id='snippet-brindleLensFeature'></a>
@@ -512,9 +548,9 @@ A region is tagged with entries from that list and nowhere else, so the chips on
 
 ## The debug sidecar
 
-The Lens says what a part of a page asked. Scry ships a panel of its own that lists every exchange the app has made, whole: the request, the answer, and the headers of both, with a query held open as one entry and each answer it was given under it. With the Lens on, <kbd>Alt</kbd>+<kbd>Q</kbd> opens it over any page, and closes it again. [Debug sidecar](/docs/sidecar.md) is the page for what it shows.
+The Lens says what a part of a page asked. Scry ships a panel of its own that lists every exchange the app has made, whole: the request, the answer, and the headers of both, with a query held open as one entry and each answer it was given under it. With the Lens on, the **Scry** button in the bottom right corner opens it over any page. <kbd>Alt</kbd>+<kbd>Q</kbd> opens and closes it too. [Debug sidecar](/docs/sidecar.md) is the page for what it shows.
 
-It is registered as any app registers it, with no button of its own in the corner:
+It is registered as any app registers it:
 
 <!-- snippet: brindleSidecar -->
 <a id='snippet-brindleSidecar'></a>
@@ -530,21 +566,16 @@ services
     // The Lens notes each request on its way past, to say afterwards what a part of a page asked.
     .AddHttpMessageHandler<LensTap>();
 
-// No button of its own in the corner: it is part of the Lens, and Alt+Q opens it. Nor a link from a query
-// to the explorer, which only some hosts serve, and to staff: the app cannot tell where it would be a 404.
-services.AddScrySidecar(
-    _ =>
-    {
-        _.ToggleButton = ScrySidecarOptions.Never;
-        _.ExplorerRoute = null;
-    });
+// With no link from a query to the explorer, which only some hosts serve, and to staff: the app cannot
+// tell where it would be a 404.
+services.AddScrySidecar(_ => _.ExplorerRoute = null);
 ```
-<sup><a href='/showcase/Brindle.Web/Program.cs#L16-L36' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSidecar' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Program.cs#L16-L31' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSidecar' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Two things about it are Brindle's:
 
-- **It is there only while the Lens is on.** `LensSidecar` draws Scry's component inside that condition, so with the Lens off nothing listens for the shortcut and its script is never fetched. What it lists is kept either way, up to a hundred exchanges, so turning the Lens on shows what was asked before.
+- **It is there only while the Lens is on.** `LensSidecar` draws Scry's component inside that condition, so with the Lens off there is no button, nothing listens for the shortcut and its script is never fetched. What it lists is kept either way, up to a hundred exchanges, so turning the Lens on shows what was asked before.
 - **It is told of the socket.** The queries a window holds open travel by a web socket, which passes no HTTP handler. `LiveDesk` hands that client to the sidecar as it makes it, and they are listed with the rest.
 
 Its link from a captured query to [the query explorer](agents-and-explorer.md) is left out. The explorer is served to staff and only where a host is told to, and the app has no way to know whether this one was.
@@ -717,9 +748,11 @@ public async Task TheFeatureMapInTheDocsIsTheCatalog()
 | `TourTests.TheFeatureMapInTheDocsIsTheCatalog` | The feature map in the docs is what the catalog would write |
 | `LensTests.OffARegionIsItsContentAndNothingElse` | Off is absent |
 | `LensTests.OnItNamesItsFeatures` | What a region renders when on, as a snapshot |
+| `LensTests.WhatAFeatureSaysEndsInALinkToItsDocs` | Every feature's sentence ends in a link to its own page of the documentation, for a new tab |
 | `LensTests.TogglingRedrawsEveryRegion` | The button reaches regions already on screen |
-| `LensSidecarTests.ItIsThereOnlyWhileTheLensIsOn` | The debug sidecar is drawn with the Lens on and is absent with it off |
+| `LensSidecarTests.ItIsThereOnlyWhileTheLensIsOn` | The debug sidecar is drawn with the Lens on, closed and with its button, and is absent with it off |
 | `SidecarTests.WithTheLensOnTheShortcutListsWhatTheAppHasAsked` | In a browser: the shortcut opens it, on the board's batch and on what the socket carries |
+| `SidecarTests.TheButtonInTheCornerOpensIt` | In a browser: the button opens it, comes back when it is closed, and goes with the Lens |
 | `SidecarTests.ItIsStyledUnderTheContentPolicy` | The gateway's content policy lets its stylesheet in |
 | `SidecarTests.WithTheLensOffThereIsNoShortcut` | With the Lens off its script is never fetched, and it goes when the Lens does |
 | `WorkboardPageTests.WithTheLensOnTheTableSaysWhatIsBehindIt` | The workboard's region carries its ten features |
@@ -727,6 +760,9 @@ public async Task TheFeatureMapInTheDocsIsTheCatalog()
 | `DashboardPageTests.WithTheLensOnEveryPartOfThePageSaysWhatIsBehindIt` | Each of the dashboard's six regions and its features, as a snapshot |
 | `StaffAppTests.TheLensIsOffUntilAskedForAndThenRemembered` | In a browser: off at first, on after a click, still on after a reload |
 | `StaffAppTests.ALinkCanTurnTheLensOn` | `?lens=1` |
+| `StaffAppTests.AChipSaysWhatItIsAndOpensItsDocsInANewTab` | In a browser: pointed at, a chip shows its sentence, and the link in it opens the documentation beside the app |
+| `StaffAppTests.WhatAChipSaysIsReachedByTheKeyboard` | Tab reaches the chip, which shows its sentence, and then the link |
+| `StaffAppTests.WhatAChipSaysIsInsideTheWindowWhereverTheChipIs` | No chip's sentence runs off the side of a desktop or a phone, or makes the page wider |
 | `LensInspectorTests.APartOfThePageSaysWhatItAskedAndWhatTheServerRan` | The panel for one region: how its query travelled, its LINQ, and its SQL as a snapshot |
 | `LensInspectorTests.APartFilledBySeveralQueriesShowsEachOfThem` | Four queries for one part, three with LINQ and one that says why it has none |
 | `LensInspectorTests.AQueryThatFoldsToOneValueSaysWhyThereIsNoSqlToShow` | The server's refusal is shown in its own words |

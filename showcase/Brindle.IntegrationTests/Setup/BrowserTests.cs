@@ -259,6 +259,13 @@ public abstract class BrowserTests
             await Assertions.Expect(page.Locator("[data-testid='live'][data-state='Live']")).ToBeVisibleAsync(timeout: slow);
         }
 
+        // The sidecar's button, which is there with the Lens on, comes a moment after the page and is
+        // put in its corner by a stylesheet that comes after that.
+        if (await page.Locator(".shell.lens-on").CountAsync() > 0)
+        {
+            await Assertions.Expect(page.Locator("[data-testid='sidecar-toggle']")).ToHaveCSSAsync("position", "fixed", timeout: slow);
+        }
+
         // Nothing moving, and no caret: a capture taken mid-transition is a different picture each time.
         await page.EvaluateAsync("() => document.fonts.ready");
         return await page.ScreenshotAsync(

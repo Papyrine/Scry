@@ -35,6 +35,22 @@ public class LensTests
     }
 
     [Test]
+    public async Task WhatAFeatureSaysEndsInALinkToItsDocs()
+    {
+        await using var context = await PageHost.SignedIn("priya");
+
+        foreach (var feature in Features.All)
+        {
+            var text = context.Render<FeatureText>(_ => _.Add(text => text.Feature, feature));
+
+            var link = text.Find("a");
+            await Assert.That(link.GetAttribute("href")).IsEqualTo($"https://github.com/WebScry/Scry/blob/main/docs/{feature.Doc}");
+            await Assert.That(link.GetAttribute("target")).IsEqualTo("_blank");
+            await Assert.That(text.Nodes.Aggregate("", (said, node) => said + node.TextContent).Trim()).IsEqualTo($"{feature.Summary} docs");
+        }
+    }
+
+    [Test]
     public async Task TogglingRedrawsEveryRegion()
     {
         await using var context = await PageHost.SignedIn("priya");

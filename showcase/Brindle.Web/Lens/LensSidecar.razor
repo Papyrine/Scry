@@ -1,8 +1,8 @@
 @implements IDisposable
 @inject LensState Lens
 
-@* Scry's own debug panel, which Alt+Q opens and closes. Only while the Lens is on: with it off there
-   is no such component, so no shortcut is listened for and nothing is loaded. *@
+@* Scry's own debug panel, opened by its button in the corner or by Alt+Q. Only while the Lens is on: with
+   it off there is no such component, so no button, no shortcut listened for and nothing loaded. *@
 @if (Lens.On)
 {
     <ScrySidecar />

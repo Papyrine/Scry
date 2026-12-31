@@ -255,12 +255,29 @@ async ValueTask<ItemsProviderResult<WorkboardRow>> More(ItemsProviderRequest req
     await board.Gate.WaitAsync(cancel);
     try
     {
+        if (listing != board)
+        {
+            // Begun again, or narrowed, while this waited its turn. The rows are the new board's.
+            return await More(request);
+        }
+
         while (board.Rows.Count < wanted &&
                board.Cursor is { } cursor)
         {
+            // Given up on between pages and never during one. The list changes its mind as it opens
+            // and as it is scrolled, and whatever it wants next starts with this same page: one
+            // stopped part way would only be asked for again.
+            cancel.ThrowIfCancellationRequested();
             var size = Math.Clamp(wanted - board.Rows.Count, PageSize, WorkboardQueries.LongestPage);
-            board.Add(await Query.MoreOfBoard(board.Filter, cursor, size, cancel));
+            board.Add(await Query.MoreOfBoard(board.Filter, cursor, size));
         }
+    }
+    catch (Exception exception) when (
+        listing != board &&
+        exception is ScryRequestException or ScryPermissionException)
+    {
+        // More of a board that is no longer the one on screen. What became of it is nobody's concern.
+        return new([], 0);
     }
     catch (OperationCanceledException) when (cancel.IsCancellationRequested)
     {
@@ -301,16 +318,18 @@ async ValueTask<ItemsProviderResult<WorkboardRow>> More(ItemsProviderRequest req
     return new(board.Rows.Skip(request.StartIndex).Take(request.Count), board.Reach);
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/Workboard.razor.cs#L146-L242' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWorkboardPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/Workboard.razor.cs#L146-L259' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWorkboardPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Three things about it were learned from the running app, and each is now held by a test or a comment where it is decided.
+Four things about it were learned from the running app, and each is now held by a test or a comment where it is decided.
 
 **The list is told the true count.** Telling it only how many rows had been read so far made the scrollbar grow as it was dragged, and dragging it to the foot of a board of several hundred left the table blank. The count from the opening batch is how long the list is. It can be a little out by the time the foot is reached, since claims come and go, so once the last page is in, the rows themselves say.
 
 **A long jump is a few long pages.** A cursor only goes forward, so reaching row 400 means reading the rows before it. A cursor says where a page starts and nothing about how long it is, so the page that closes a gap is as long as the gap, up to the 200 rows the server allows any page to be. Dragging to the foot of a 458-claim board is three requests, and stepping past the last row read is one of 25.
 
 **One request at a time.** The list asks again before the last answer is back when it is scrolled fast. Each page starts where the one before it ended, so the page holds them to a queue.
+
+**A page asked for is seen through.** On a screen tall enough to want rows of the second page, the list asks for them as it opens, measures itself, gives that up, and asks again. Handing its token to the request made the browser abandon the first and send a second for the same rows, on every visit. Those rows are wanted either way, so the list is let go between pages and never during one.
 
 
 ### A cursor the server no longer takes
@@ -452,6 +471,52 @@ public async Task TheNextPageIsAskedForWhenItIsScrolledToAndNoSooner()
 }
 ```
 <sup><a href='/showcase/Brindle.IntegrationTests/Browser/WorkboardTests.cs#L12-L43' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoardScroll' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+On a screen taller than a page, with the server put as far away as a deployed one is, the next page is still asked for once:
+
+<!-- snippet: brindleBoardTall -->
+<a id='snippet-brindleBoardTall'></a>
+```cs
+[Test]
+public async Task AScreenTallerThanAPageAsksOnceForTheNext()
+{
+    // Tall enough to want rows of a second page, and not so tall that the whole board is in view:
+    // a list that can see its own end has nothing to measure twice.
+    var page = await SignedIn("marcus");
+    await page.SetViewportSizeAsync(Desktop.Width, 1000);
+    await page.Locator("[data-testid='stage-all']").ClickAsync();
+    await Assertions.Expect(page.Locator("[data-testid='board-count']")).ToHaveTextAsync(new Regex("^\\d+ claims$"));
+    await page.Locator("[data-testid='nav-dashboard']").ClickAsync();
+    await DashboardLoaded(page);
+
+    var asked = Requests(page);
+    var abandoned = new ConcurrentQueue<string>();
+    page.RequestFailed += (_, request) => abandoned.Enqueue($"{request.Method} {request.Failure}");
+
+    // As far away as a server is. One on this machine answers before the list has measured itself.
+    await page.RouteAsync(
+        _ => new Uri(_).AbsolutePath == Routes.Query,
+        async route =>
+        {
+            await Task.Delay(500);
+            await route.ContinueAsync();
+        });
+    await page.Locator(".rail-link", hasText: "Workboard").ClickAsync();
+
+    // More rows in view than the first page brought. The list asks for them as it opens, and again
+    // a moment later when it has measured itself, giving up on what it asked the first time.
+    var read = page.Locator("[data-testid='workboard'] .row a");
+    await Assertions.Expect(read.Nth(WorkboardQueries.PageSize)).ToBeAttachedAsync();
+    await Assertions.Expect(page.Locator("[data-testid='workboard'] .row-wait")).ToHaveCountAsync(0);
+
+    // The page of rows is wanted either way, so it is asked for once and seen through.
+    string[] both = [$"POST {Routes.Query}/batch", $"GET {Routes.Query}"];
+    await Assert.That(asked).IsEquivalentTo(both, CollectionOrdering.Matching);
+    await Assert.That(abandoned).IsEmpty();
+}
+```
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/WorkboardTests.cs#L45-L83' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoardTall' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -659,7 +724,7 @@ public async Task TheArchiveOpensFromTheBoardAndAnArchivedClaimFromItsRow()
     await Assertions.Expect(page.Locator("[data-testid='stage-archived']")).ToHaveAttributeAsync("aria-pressed", "true");
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/WorkboardTests.cs#L92-L114' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleArchiveJourney' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/WorkboardTests.cs#L132-L154' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleArchiveJourney' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -1916,7 +1981,7 @@ public async Task ComingBackTheBrowserIsToldItsReferenceDataIsStillCurrent()
     await Assertions.Expect(page.Locator("[data-testid='board-region'] option")).ToHaveCountAsync(5);
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/WorkboardTests.cs#L142-L179' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBrowserNotModified' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/WorkboardTests.cs#L182-L219' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBrowserNotModified' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A browser reports a revalidated response to the page, and to Playwright, as a `200` with the rows it kept. So the test reads the tag off the browser's own request and puts it to the server directly.
