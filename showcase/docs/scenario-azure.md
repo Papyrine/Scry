@@ -2,7 +2,7 @@
 
 The same hosts as [the app run locally](scenario-run-locally.md), in Azure Container Apps, with everything that can stop when nobody is there made to stop. Left alone it costs about what its container registry costs, which is a few dollars a month.
 
-**This scenario has not been deployed.** It is written, it publishes to Bicep, and what can be checked with no subscription is checked on every build ([below](#what-is-checked-without-a-subscription)). Nobody has yet run it against Azure, so read the steps as the ones a first deployment takes and expect the first run to find something. [What has not been tried](#what-has-not-been-tried) lists the places most likely to need a change.
+**It is deployed**, from this repository, at <https://showcase.webscry.net>. [A workflow](#deploying-it) deploys whatever passes the Showcase workflow on `main`, the deployment has [a budget that stops it](#the-budget-and-what-stops-it), and [Cloudflare stands in front of it](#cloudflare-in-front-and-nobody-else-let-in). Making it found seven things that reading the documentation had not, all fixed and all listed in [What the first deployment found](#what-the-first-deployment-found). [What has not been tried](#what-has-not-been-tried) is what is left.
 
 
 ## What is deployed
@@ -17,11 +17,14 @@ The same hosts as [the app run locally](scenario-run-locally.md), in Azure Conta
 | Claims, messages and record databases | Azure SQL, serverless, under the free offer | Paused |
 | Queues | Service Bus, Basic tier: `work`, `done`, and one for messages a handler gave up on | Holds what is waiting |
 | Images | A container registry, Basic tier | The one fixed cost |
-| Logs | A Log Analytics workspace | Nothing |
+| Logs | A Log Analytics workspace, which takes 0.15 GB a day and no more | Nothing |
+| A name of its own | A record in Cloudflare, proxied, and a certificate kept in the container environment. Left out, the deployment is the gateway at the address Azure gave it | Nothing |
+| The budget | A budget on the resource group, and a Logic App that stops the four apps when it is spent | Nothing |
 
 ```mermaid
 flowchart LR
     browser["Browser"]
+    edge["Cloudflare<br/>where the deployment<br/>has a name"]
     subgraph apps["Container Apps"]
         gateway["Gateway<br/>the only public address"]
         api["API<br/>none to two replicas"]
@@ -32,7 +35,8 @@ flowchart LR
     bus[["Service Bus<br/>the queues"]]
     sql[("Azure SQL, serverless<br/>claims, messages, record")]
 
-    browser --> gateway
+    browser --> edge
+    edge --> gateway
     gateway -- "/api" --> api
     gateway -- "/audit" --> audit
     api -- "work" --> bus
@@ -62,7 +66,21 @@ public static void Describe(IDistributedApplicationBuilder builder)
     // Where the containers run. The consumption plan: a host is billed for the seconds it is
     // running, and one with nothing to do is stopped. Aspire's own dashboard is left out, since
     // it would be a container that never stops.
-    var logs = builder.AddAzureLogAnalyticsWorkspace("logs");
+    //
+    // Logs are the one meter nothing else here bounds, so a day's are held to a little under a
+    // thirtieth of the five gigabytes a month that are free. Past that Azure takes no more
+    // until the next day.
+    var logs = builder
+        .AddAzureLogAnalyticsWorkspace("logs")
+        .ConfigureInfrastructure(
+            _ =>
+            {
+                var workspace = _.GetProvisionableResources().OfType<OperationalInsightsWorkspace>().Single();
+                workspace.WorkspaceCapping = new()
+                {
+                    DailyQuotaInGB = 0.15
+                };
+            });
     builder
         .AddAzureContainerAppEnvironment("apps")
         .WithAzureLogAnalyticsWorkspace(logs)
@@ -99,6 +117,15 @@ public static void Describe(IDistributedApplicationBuilder builder)
     // secrets of the container apps, so that they outlast any one container.
     var cursorKey = builder.AddParameter("cursorKey", secret: true);
     var recordKey = builder.AddParameter("recordKey", secret: true);
+
+    // The name the deployment answers to, and the certificate Azure holds for that name. Both
+    // are "none" for a deployment with no name of its own, which is reached at the address
+    // Azure gives the gateway and has nothing in front of it. The certificate is "none" the
+    // first time a name is deployed too: it is kept in the environment, and that deployment
+    // is what makes the environment. A word and not an empty value, because Aspire takes a
+    // parameter with an empty value for one nobody has answered and stops the deployment.
+    var domain = builder.AddParameter("domain", () => Given(builder, "domain"));
+    var certificate = builder.AddParameter("certificate", () => Given(builder, "certificate"));
 
     // A job, not an app: it is started, brings the three databases up to date, seeds an empty
     // one, and exits. The deployment workflow starts it and waits for it before it lets a new
@@ -171,10 +198,15 @@ public static void Describe(IDistributedApplicationBuilder builder)
         // Never asks a node whether it is ready. Azure does that itself, and a gateway that
         // asked every five seconds would be the request that keeps the nodes from stopping.
         .WithEnvironment("Gateway__HealthSeconds", "0")
-        .PublishAsAzureContainerApp((_, app) => Scale(app, 0, 1));
+        .PublishAsAzureContainerApp(
+            (infrastructure, app) =>
+            {
+                Scale(app, 0, 1);
+                BehindCloudflare(infrastructure, app, domain, certificate);
+            });
 }
 ```
-<sup><a href='/showcase/Brindle.AppHost/Deployment.cs#L21-L138' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeployment' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.AppHost/Deployment.cs#L24-L169' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeployment' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Three things differ from a developer's machine, each for the bill.
@@ -214,7 +246,7 @@ static ContainerAppScaleRule WaitingWork(ProvisioningParameter space, Provisioni
         }
     };
 ```
-<sup><a href='/showcase/Brindle.AppHost/Deployment.cs#L146-L165' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeploymentScale' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.AppHost/Deployment.cs#L267-L286' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeploymentScale' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Which transport a host uses is one setting, `Messaging:Transport`, and the handlers, the commands, every check and the mailbox are the same code in all three:
@@ -269,6 +301,8 @@ The messages database stays. Wolverine's outbox is in it, and so is the mailbox 
 
 A report the worker sends while no API replica is running waits in `done`. The next request anyone makes starts a replica, which reads it. Nothing is lost, and whoever sent the command is told how it ended the next time they open the app, which is what the mailbox is for.
 
+On the deployment, a fraud screening sent from a claim's page while the worker was stopped had its outcome on the page, with no reload, 52 seconds later. A worker was starting 37 seconds after the click, running 12 seconds after that, and done 3 seconds later. Looked at again twenty minutes on, it had stopped.
+
 
 ## What it costs
 
@@ -277,37 +311,211 @@ Prices as understood when this was written. They change, and the price pages are
 | Piece | Free each month | Past that | What uses it up |
 | --- | --- | --- | --- |
 | Container registry, Basic | Nothing | About $5 a month, fixed | Existing |
-| Container Apps, consumption | 180,000 vCPU-seconds, 360,000 GiB-seconds, 2 million requests | By the second | A host that never stops: a monitor asking for a page every minute, or a browser left open on a live page |
+| Container Apps, consumption | 180,000 vCPU-seconds, 360,000 GiB-seconds, 2 million requests | By the second | A host that never stops: a monitor asking for a page every minute, or a browser left open on any page of the staff app |
 | Azure SQL, free offer | 100,000 vCore-seconds and 32 GB for each database, up to ten databases in a subscription | Nothing: each database is set to pause until the next month | A host that never stops, since a running node keeps its databases awake |
 | Service Bus, Basic | Nothing | $0.05 for a million operations | Nothing a demonstration does |
-| Log Analytics | 5 GB of logs | By the gigabyte | Debug logging left on |
+| Log Analytics | 5 GB of logs | Nothing: the workspace takes 0.15 GB a day, which is under a thirtieth of the 5 GB, and no more until the next day | Debug logging left on, which now costs the day's later logs and no money |
 | Deployment scripts | Nothing | Cents for each deployment | Each deployment runs a short script for each host and database, to give the host's identity its database role |
+| The name | Nothing | $11.86 a year for `webscry.net` at Cloudflare's registrar, which sells a name for what the registry charges | Existing |
+| Cloudflare | Everything used here | Nothing | Nothing |
+| The budget and its Logic App | The budget | A fraction of a cent for each action the Logic App runs, and a cutoff is a handful | Nothing: it runs when the budget is spent |
 
-Used for an afternoon's demonstration a few times a month, that is the registry and little else. Left running with something keeping it awake, the compute allowance of Container Apps is about a hundred hours of one replica at the default size, so about fifty of a gateway and a node together, and the bill grows from there by the second.
+Used for an afternoon's demonstration a few times a month, that is the registry, the name and little else. Left running with something keeping it awake, the compute allowance of Container Apps is about a hundred hours of one replica at the default size, so about fifty of a gateway and a node together, and the bill grows from there by the second.
 
-Two limits keep a bad month bounded. No app scales past two replicas, and most not past one. And a database whose allowance is spent pauses until the month ends; it does not start to bill. The app is then down until the month ends or the database is moved off the free offer.
+A browser left open is something keeping it awake. With one workboard open and nothing asked for eleven minutes, the gateway and a node were both still running, where Container Apps stops an app five minutes after its last request: the page's web socket and its mailbox stream are requests that have not ended. The audit host and the worker, which nothing was holding open, had both stopped.
+
+Four limits keep a bad month bounded. No app scales past two replicas, and most not past one. A database whose allowance is spent pauses until the month ends; it does not start to bill. The logs stop at their daily cap. And the month has [a budget](#the-budget-and-what-stops-it), which stops the apps when it is spent.
 
 
-## Does it need DDoS protection
+## The budget, and what stops it
 
-Not one that is paid for. Every public address in Azure has the platform's own network-level protection at no charge. The paid plan, DDoS Network Protection, is priced for an organisation's production estate at thousands of dollars a month, and is far out of proportion to a demonstration.
+A subscription that is billed for what it uses has no limit of its own, and a budget in Azure only sends word. So the deployment carries something that acts on the word. It is `showcase/deploy/guard/guard.bicep`, written by hand, since none of it is part of the app, and applied to the resource group by the workflow after every deployment:
 
-What a demonstration on a public address should worry about is smaller and more likely:
+- **A budget** on the resource group for the month, so that it counts what the deployment costs and nothing else in the subscription. The amount is the `BRINDLE_BUDGET` variable, in the currency the subscription is billed in.
+- **An action group**, which is the only thing a budget can call, with one receiver.
+- **A Logic App**, the receiver. It asks Azure to stop each of the four container apps, signing in as itself.
+- **A role made for it**, on this resource group, that may read a container app and stop one. It cannot start one, change one or read a secret.
 
-- **A flood that costs money.** Bounded by the replica limits above and by the databases pausing when their allowance is spent. A budget alert on the resource group is worth the two minutes.
-- **Strangers using it.** Sign-in is a choice of persona with no password ([Security](security.md)), so anyone who finds the address can read the demonstration's data and send its commands. The data is made up, so nothing is exposed, and anyone can change it. Either restrict the gateway's ingress to known addresses (`az containerapp ingress access-restriction set`), or delete the deployment between showings: it is one command to make again.
-- **Being left on.** The most likely way this costs anything.
+<!-- snippet: brindleBudget -->
+<a id='snippet-brindleBudget'></a>
+```bicep
+// On the group, so it counts what the deployment costs and nothing else in the subscription.
+resource budget 'Microsoft.Consumption/budgets@2023-11-01' = {
+  name: 'brindle-monthly'
+  properties: {
+    category: 'Cost'
+    amount: amount
+    timeGrain: 'Monthly'
+    timePeriod: {
+      startDate: start
+    }
+    notifications: {
+      // Half spent: a word, and nothing done.
+      half: {
+        enabled: true
+        operator: 'GreaterThanOrEqualTo'
+        threshold: 50
+        thresholdType: 'Actual'
+        contactEmails: [
+          email
+        ]
+      }
+
+      // On course to spend it all: a word, while there is still time to look.
+      heading: {
+        enabled: true
+        operator: 'GreaterThanOrEqualTo'
+        threshold: 100
+        thresholdType: 'Forecasted'
+        contactEmails: [
+          email
+        ]
+      }
+
+      // Spent: the apps are stopped.
+      spent: {
+        enabled: true
+        operator: 'GreaterThanOrEqualTo'
+        threshold: 100
+        thresholdType: 'Actual'
+        contactEmails: [
+          email
+        ]
+        contactGroups: [
+          spent.id
+        ]
+      }
+    }
+  }
+}
+```
+<sup><a href='/showcase/deploy/guard/guard.bicep#L132-L182' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBudget' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+**What a cutoff leaves.** A stopped app costs nothing, and a database nothing asks anything of pauses after its hour. The registry's few dollars carry on. Nothing is deleted: the claims, the record and whatever waits in a queue are there when the apps start again. A stopped gateway's address answers `404`.
+
+**What keeps it stopped.** A stop is worth nothing if the next push to `main` undoes it. The workflow's first job asks whether the gateway is stopped, and a run the Showcase workflow started deploys nothing where it is, and says so in its summary. Only a run started by hand starts the apps again, and then deploys. The same workflow run with `stop` does by hand what the budget does.
+
+**About a day late.** Azure works a budget out about once a day, from costs that are themselves hours old. The cutoff bounds a month and not an hour. What bounds an hour is the replica limits, and Cloudflare.
+
+**What was tried.** Calling the Logic App stopped all four apps. A test notification sent through the action group, as a budget alert (`az monitor action-group test-notifications create`), stopped them again. A run started by hand started them and deployed. No real budget alert has arrived, and no run the Showcase workflow started has met stopped apps: [What has not been tried](#what-has-not-been-tried).
+
+
+## Cloudflare in front, and nobody else let in
+
+Every public address in Azure has the platform's own protection against a flood at the network level, at no charge. The paid plan, DDoS Network Protection, is priced for an organisation's estate at thousands of dollars a month, far out of proportion to a demonstration. Cloudflare's free plan absorbs a flood aimed at a name it proxies, with no meter, and that is what stands in front of this deployment. It takes three things, and each is needed.
+
+**The name is proxied.** `showcase.webscry.net` is a record in Cloudflare that points at the gateway's address in Azure, with the proxy on: a browser reaches Cloudflare, and Cloudflare reaches Azure. The workflow writes the record after every deployment, because the gateway's own address changes if the resource group is deleted and made again.
+
+**Azure answers Cloudflare and nobody else.** The address Azure gave the gateway is public, and a flood sent straight to it would go round Cloudflare. So the gateway's ingress lets in the fifteen ranges Cloudflare publishes for its own addresses and refuses everyone else. A request sent straight to the `azurecontainerapps.io` address is answered `403`. The ranges are written into the deployment, and every run of the workflow reads Cloudflare's list and warns where the two have come apart.
+
+**A certificate Azure can show Cloudflare.** Azure issues a free certificate for a name it can reach itself, and a proxied name leads to Cloudflare. So the certificate is one from Cloudflare's own Origin CA, which Cloudflare trusts and nobody else has to. The workflow makes a key on its runner, has Cloudflare sign a request for fifteen years, uploads both to the container environment, and deletes the key: it is kept nowhere but in Azure. The zone is set to check that certificate (Full, strict).
+
+<!-- snippet: brindleDeploymentEdge -->
+<a id='snippet-brindleDeploymentEdge'></a>
+```cs
+// A name of its own for the gateway, with Cloudflare in front of it and nobody else let in.
+// All of it hangs on the name: a deployment given none has neither list, and is the gateway at
+// the address Azure gave it.
+static void BehindCloudflare(
+    AzureResourceInfrastructure infrastructure,
+    ContainerApp app,
+    IResourceBuilder<ParameterResource> domain,
+    IResourceBuilder<ParameterResource> certificate)
+{
+    var name = Named(domain.AsProvisioningParameter(infrastructure));
+    var held = Named(certificate.AsProvisioningParameter(infrastructure));
+    var environment = Named(
+        infrastructure.GetProvisionableResources()
+            .OfType<ProvisioningParameter>()
+            .Single(_ => _.BicepIdentifier == "apps_outputs_azure_container_apps_environment_id"));
+
+    // The certificate is one Cloudflare issues for the far side of its own connection, uploaded
+    // to the environment. Azure's free certificates need Azure to reach the name itself, and a
+    // name behind Cloudflare leads to Cloudflare. Until one is uploaded the name is claimed and
+    // not yet answered.
+    var bound = new ObjectExpression(
+        new PropertyExpression("name", name),
+        new PropertyExpression(
+            "bindingType",
+            new ConditionalExpression(
+                Unset(held),
+                new StringLiteralExpression("Disabled"),
+                new StringLiteralExpression("SniEnabled"))),
+        new PropertyExpression(
+            "certificateId",
+            new ConditionalExpression(
+                Unset(held),
+                new NullLiteralExpression(),
+                new InterpolatedStringExpression([environment, new StringLiteralExpression("/certificates/"), held]))));
+
+    var ingress = app.Configuration.Ingress;
+    ingress.CustomDomains = BicepList<ContainerAppCustomDomain>.FromExpression(
+        _ => new(),
+        new ConditionalExpression(Unset(name), new ArrayExpression(), new ArrayExpression(bound)));
+
+    // Cloudflare can only stand in front of an address that answers nobody else. Without this
+    // the address Azure gave the gateway would still answer anyone who found it.
+    ingress.IPSecurityRestrictions = BicepList<ContainerAppIPSecurityRestrictionRule>.FromExpression(
+        _ => new(),
+        new ConditionalExpression(
+            Unset(name),
+            new ArrayExpression(),
+            new ArrayExpression([.. cloudflare.Select(Allowed)])));
+}
+```
+<sup><a href='/showcase/Brindle.AppHost/Deployment.cs#L198-L248' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeploymentEdge' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+All of it hangs on one parameter, the name. Given none, the Bicep writes neither list, and the deployment is the gateway at the address Azure gave it, which is how [the first run](#deploying-it) was made.
+
+Two more records and one more pass come with a name. Azure binds a name to an app only for a subscription the name's owner has named, in a `TXT` record beside it (`asuid.showcase`), which the workflow writes before it deploys. And a first deployment has no container environment to hold a certificate, so it deploys, makes and uploads the certificate, and deploys again to bind the name to it. Every later run finds the certificate and deploys once.
+
+**The zone's settings** are made once, by hand, in Cloudflare's dashboard, and are in no file here:
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| SSL/TLS encryption | Full (strict) | Cloudflare reaches Azure over TLS and checks the certificate it is shown |
+| Always Use HTTPS | On | |
+| Minimum TLS version | 1.2 | |
+| Email Address Obfuscation | Off | It rewrites a page and adds a script. The gateway serves under `script-src 'self'` ([Security](security.md)), which refuses one |
+| Rocket Loader | Off | The same |
+| Web Analytics | Off | The same |
+| Rate limiting | One rule: more than 200 requests in 10 seconds to `/api/` from one address are blocked for 10 seconds | The free plan has one rule, and `/api/` is everything that reaches a node and a database |
+
+**What was seen through it.** The staff app's first page arrives as the 709 bytes the gateway sent, with its content policy header, and nothing added. A page's web socket connects, so live queries are held through Cloudflare. A node's answer arrives still compressed as the node compressed it, with its tag unchanged, and a repeat of the query is answered `304`. The smoke test's browser, on a GitHub runner, was not challenged.
+
+**What Cloudflare does not do.** Sign-in is a choice of persona with no password ([Security](security.md)), so anyone who finds the address can read the demonstration's data and send its commands. The data is made up, so nothing is exposed, and anyone can change it. That is left open on purpose, as a showcase. And Cloudflare gives up on a request that has had no answer for 100 seconds, which a visit to a deployment that has been asleep for an hour may come near: see [What has not been tried](#what-has-not-been-tried).
 
 
 ## Deploying it
 
-The workflow is `.github/workflows/showcase-deploy.yml`, started by hand. It builds the solution, signs in to Azure with the repository's own token, deploys, starts the migrator and waits for it, and then asks the deployment the first things a person would in a browser.
+The workflow is `.github/workflows/showcase-deploy.yml`. It runs when the Showcase workflow has passed for a push to `main`, deploying the commit that workflow tested, and it can be started by hand with one of three actions: `deploy`, `stop` and `destroy`.
+
+A deployment, in order:
+
+| Step | What it does |
+| --- | --- |
+| Build | The whole solution, on Linux, which also builds the portal the gateway's image carries |
+| Start what was stopped | Only in a run started by hand that found the apps stopped |
+| Claim the name | The `TXT` record that lets Azure bind the name |
+| Deploy | `aspire deploy`: an image of each host, everything in `showcase/deploy/bicep`, and each container app pointed at its new image |
+| Make the certificate, and deploy again | Only where the environment holds no certificate |
+| Point the name at the gateway | The proxied record |
+| Guard the budget | `guard.bicep`, with the budget's amount and who is told |
+| Migrate | Starts the migrator job and waits for it |
+| Smoke test | A browser, at the deployment's address |
+
+Three runs took between nine and a half and eleven minutes: two for the build, four to five for the deployment, one for the migrator, and the rest in installing things.
 
 It needs, once:
 
-1. An app registration with a federated credential for this repository's `azure` environment, and the Contributor and User Access Administrator roles on the subscription or on a resource group made beforehand. The second role is for the role assignments the deployment makes for each host's identity.
-2. Three variables on the `azure` environment: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`.
-3. Two secrets on it, each 32 random bytes in base64: `BRINDLE_CURSOR_KEY` and `BRINDLE_RECORD_KEY`. Changing the first ends every page a browser is partway through; changing the second orphans the record written under the old one.
+1. The resource providers the deployment uses registered on the subscription: `Microsoft.App`, `Microsoft.ContainerRegistry`, `Microsoft.Sql`, `Microsoft.ServiceBus`, `Microsoft.OperationalInsights`, `Microsoft.ManagedIdentity`, `Microsoft.ContainerInstance`, `Microsoft.Storage`, `Microsoft.Insights`, `Microsoft.Logic` and `Microsoft.Consumption`.
+2. An app registration with a federated credential for this repository's `azure` environment, and the Contributor and User Access Administrator roles on the subscription. The second role is for the role assignments the deployment makes for each host's identity, and for the role the budget's Logic App is given. The credential's subject has to be the one GitHub's token carries, and [the first run found](#what-the-first-deployment-found) that it is not the one the documentation shows.
+3. An `azure` environment on the repository that takes deployments from `main` and no other branch, so that no other branch's workflow can ask for what follows.
+4. Four variables on it: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, and `BRINDLE_BUDGET`, the month's limit as a whole number.
+5. Three secrets on it. `BRINDLE_CURSOR_KEY` and `BRINDLE_RECORD_KEY` are each 32 random bytes in base64: changing the first ends every page a browser is partway through, and changing the second orphans the record written under the old one. `BRINDLE_ALERT_EMAIL` is who the budget writes to, kept as a secret so that an address is not in a public repository.
+6. For a name of its own, two more variables and one more secret: `BRINDLE_DOMAIN`, the name; `CLOUDFLARE_ZONE_ID`, the zone it is in; and `CLOUDFLARE_API_TOKEN`, a token for that zone alone that may edit its DNS records and its SSL certificates. With none of the three, every step about a name is left out.
 
 From a machine, with the Azure CLI signed in and a container runtime running:
 
@@ -325,7 +533,7 @@ The migrator is a job, so deploying it runs nothing: it is started afterwards, a
 
 ## The smoke test
 
-The last step of the workflow, and the only test that runs against a deployment. It is skipped unless `BRINDLE_SMOKE_URL` names a gateway.
+The last step of the workflow, and the only test that runs against a deployment. It is skipped unless `BRINDLE_SMOKE_URL` names a gateway. Where the deployment has a name the test asks at that name, through Cloudflare, since the address Azure gave the gateway then answers nobody else.
 
 <!-- snippet: brindleSmokeTest -->
 <a id='snippet-brindleSmokeTest'></a>
@@ -355,23 +563,25 @@ public async Task AnAdjusterSignsInAndIsShownTheirBoard()
 <sup><a href='/showcase/Brindle.IntegrationTests/Deployed/SmokeTests.cs#L49-L71' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSmokeTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Every wait in it is four minutes. A deployment nobody has used for a while has stopped its containers and paused its databases, and the first request waits for a gateway to start, then a node, then a database to resume. The staff app shows its sign-in page as soon as the gateway is up; the wait is on the first thing asked of a node.
+Every wait in it is four minutes. A deployment nobody has used for a while has stopped its containers and paused its databases, and the first request waits for a gateway to start, then a node, then a database to resume. The staff app shows its sign-in page as soon as the gateway is up; the wait is on the first thing asked of a node. The first request to a gateway that had stopped was answered in 44 seconds.
 
 
 ## Taking it down
+
+The workflow with `stop` stops the four apps and keeps everything, which is what [the budget](#the-budget-and-what-stops-it) does. The workflow with `deploy` starts them again.
 
 ```
 az group delete --name <group> --yes
 ```
 
-or the same workflow with `destroy`. Everything the deployment made is in the one resource group. Nothing is kept: the databases and the record go with it.
+or the workflow with `destroy`, deletes it. Everything the deployment made is in the one resource group, the budget and what stops it included. Nothing is kept: the databases and the record go with it. The name's records in Cloudflare stay, pointing at an address that is gone, until the next deployment makes its certificate again and points them at the new one.
 
 
 ## What is checked without a subscription
 
 Three things, on every build ([Scenario 1](scenario-tests.md) and the Showcase workflow).
 
-**The Bicep is what was reviewed.** `showcase/deploy/publish.ps1` runs `aspire publish`, which writes what the AppHost describes into `showcase/deploy/bicep` and signs in to nothing. The folder is committed, and the workflow fails where publishing changes it, so a change to the deployment is a difference in a pull request. It then compiles each file.
+**The Bicep is what was reviewed.** `showcase/deploy/publish.ps1` runs `aspire publish`, which writes what the AppHost describes into `showcase/deploy/bicep` and signs in to nothing. The folder is committed, and the workflow fails where publishing changes it, so a change to the deployment is a difference in a pull request. It then compiles each file under `showcase/deploy`, the budget's among them.
 
 **Each host's queues.** Which queues a host reads and writes on Service Bus, worked out from its configuration with the host never started:
 
@@ -435,14 +645,37 @@ static IEnumerable<string> Queues(MessagingRole role)
 **A published gateway carries the portal.** `download-size.ps1` publishes the gateway as a deployment does, and the portal's files are in a `portal` folder beside it.
 
 
+## What the first deployment found
+
+Seven things, none of which a build with no subscription could have found. Each is fixed.
+
+**The name GitHub signs in under.** Azure takes the workflow's token for a sign-in where the token's subject is the one the app registration was told to expect. The documented subject is `repo:{owner}/{repository}:environment:{name}`. The token this repository is given names the owner and the repository by number as well, as `repo:{owner}@{id}/{repository}@{id}:environment:azure`, and the first run was refused (`AADSTS700213`). The refusal quotes the subject it was shown, which is the one to give the credential.
+
+**The CLI stops to ask.** The container app commands are an extension of the Azure CLI, which asks before it fetches one, and a workflow has nobody to answer. `az config set extension.use_dynamic_install=yes_without_prompt` comes first.
+
+**A browser needs more than itself on Linux.** The tests fetch Chromium where it is missing, and on a bare Linux runner Chromium wants system libraries nothing had fetched. The workflow runs Playwright's own install with `--with-deps` before the smoke test.
+
+**The migrator has no place in `master`.** It asked `master` whether each of its databases was there, which is where that is asked on a developer's machine. Azure had made the databases and made the migrator's identity a user in each, and nobody in `master`, so the question was refused as a failed sign-in. The migrator now asks the database itself first: [Database](database.md#from-localdb-to-sql-server).
+
+**A parameter with nothing in it stops a deployment.** The name and its certificate are parameters, and a deployment with no name has nothing to give them. Aspire takes a parameter whose value is empty for one nobody has answered, and stops. So each is the word `none` where there is nothing to say, and the Bicep compares with that.
+
+**A parameter with a value of its own is never asked for.** Declared with `none` as a literal, the name was never read from the deployment's settings: the run that was given a name deployed a gateway with none. Cloudflare answered `525`, having been shown no certificate, while the address Azure gave the gateway still answered anyone. The value is now read from the settings in the parameter's own callback.
+
+**Cached answers were confirmed after a write.** The one that mattered, because nothing failed. A query asked as a URL is answered `304` for as long as a marker read from the database has not moved ([Queries](queries.md#once-changed)). On the deployment, a note was added to a claim, and the list of regions, asked for again with the tag from before the note, was confirmed. It went on being confirmed, 232 times over the four minutes after. A reserve set on the same claim moved the tag within a second.
+
+The marker is where the transaction log ends, which any write moves, for a host that may read the server's state. A host's identity in Azure SQL has a place in its databases and none on the server, and the marker is then the change tracking version beside the last row version. Brindle's database tracked nothing and had a row version on one table, `Claims`. A write to any other table left every cached answer confirmed. The same marker is what tells a node of a write it did not make ([Live queries](live.md)), so by the same reading such a write would have reached a query held on another node only at that query's next poll.
+
+Two migrations turn change tracking on, for the database and for every table in it, and a test holds every later table to the same: [Database](database.md#from-localdb-to-sql-server). With them deployed the experiment was run again, asking once a second: seventeen answers confirmed, a note added, and a new tag 1.4 seconds after it. Every answer for the forty seconds after that was confirmed again.
+
+What worked as it was written: the build on Linux, `aspire deploy` and the names of the settings it reads its answers from, every host's sign-in to SQL as its own identity, Wolverine's durable outbox and inbox over the Basic tier of Service Bus with no host allowed to make a queue, the rule that starts a worker from the length of a queue, and sign-in keys read from the claims database by every host: the audit host was shown a sign-in an API node had made, and read it.
+
+
 ## What has not been tried
 
-Each of these is written from documentation and from reading the published Bicep, and none has met Azure.
-
-- **The deployment itself.** `aspire deploy` in the workflow, the names of the settings it reads its answers from, and the build of the solution on Linux, which until now has only been built on Windows.
-- **Signing in to SQL as a managed identity.** The connection string Aspire writes says `Authentication="Active Directory Default"`, which the SQL client takes from a package of its own (`Microsoft.Data.SqlClient.Extensions.Azure`, referenced by `Brindle.Server`). Aspire makes every host's identity `db_owner` of the databases it references; a deployment that matters narrows that, as [Database](database.md) describes.
-- **Service Bus.** Wolverine's durable outbox and inbox over it, and whether the Basic tier refuses anything Wolverine asks for. No host is allowed to make a queue, so a queue Wolverine wants and the deployment did not declare would show as a failure at start.
-- **The scale rule.** That Azure reads the queue's length as the worker's own identity.
-- **Freshness.** Cached answers are confirmed by a marker read from the database's log ([Queries](queries.md)). Query Store is on by default in Azure SQL and writes on its own schedule, so fewer answers may be confirmed there than locally.
-- **Live queries across a stop.** A held query is a web socket through two ingresses. Whether Container Apps counts an open socket as a reason to keep a replica is what decides whether a browser left open keeps the deployment awake.
-- **Sign-in keys.** Container Apps offers to keep Data Protection keys for an app. Brindle keeps its own in the claims database so that every node reads the same ones, and the app's own setting is expected to win.
+- **A run nobody started.** The workflow has only been started by hand, from a branch. That it follows a passing Showcase run on `main`, and that such a run leaves stopped apps stopped, are written and not yet seen.
+- **A real budget alert.** The path from the action group to stopped apps was tested with Azure's own test notification. What a budget sends when it is in fact spent, and how late, has not been seen.
+- **A first deployment with a name, in one run.** Each step has run: the claim, the first deployment, the certificate made and uploaded, the second deployment, the record. They have not run together since the name's parameter was put right, so a deployment into an empty resource group with a name has not been seen end to end.
+- **A visit after an hour asleep.** A stopped gateway took 44 seconds over its first answer, and a stopped audit host about as long, each with its databases awake. A database paused for the hour has to resume as well, and Cloudflare gives up at 100 seconds with no answer. The staff app's first page comes from the gateway alone, so it is the first thing asked of a node that would be given up on.
+- **Two nodes at once.** Nothing has yet made Azure start a second API replica, so a change reaching a query held on the other replica has only been seen locally.
+- **Narrower roles.** Aspire makes every host's identity `db_owner` of the databases it references; a deployment that matters narrows that, as [Database](database.md) describes.
+- **A month's bill.** The costs above are from the price pages. No month has yet ended.

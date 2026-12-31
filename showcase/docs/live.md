@@ -129,7 +129,7 @@ flowchart LR
 
 The interceptor was already there: `AddBrindle` puts Scry's `ScryChangeInterceptor` on the context. It collects the entity types a save touches and reports them when the transaction commits, so a rolled-back command wakes nothing.
 
-The probe is the part that makes two nodes work, and it is one line. `UseDeltaChanges` reads the same marker `UseDeltaFreshness` reads to answer a `304`: the log sequence number of the database's last write. A node that sees it move runs its held queries again. Nothing connects the nodes to each other, and no broker, cache or backplane is deployed for this. The marker says that something was written and not what, so a query woken by it runs whether or not it read what changed; one whose answer is the same sends nothing.
+The probe is the part that makes two nodes work, and it is one line. `UseDeltaChanges` reads the same marker `UseDeltaFreshness` reads to answer a `304`: the log sequence number of the database's last write, or the change tracking version for a host that may not read the log ([Database](database.md#from-localdb-to-sql-server)). A node that sees it move runs its held queries again. Nothing connects the nodes to each other, and no broker, cache or backplane is deployed for this. The marker says that something was written and not what, so a query woken by it runs whether or not it read what changed; one whose answer is the same sends nothing.
 
 That is also why the queues are in [a database of their own](messaging.md#the-messages-database). A queue is written to whether or not there is work, and in the claims database every one of those writes would wake every held query on every node.
 

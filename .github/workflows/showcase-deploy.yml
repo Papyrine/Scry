@@ -138,8 +138,8 @@ jobs:
       - name: Build
         run: dotnet build showcase/Showcase_Brindle.slnx -c Release -p:GeneratePackageOnBuild=false
 
-      # As an app registration that trusts this repository's token for this environment. See
-      # the page for the three commands that make one.
+      # As an app registration that trusts this repository's token for this environment. The page
+      # has what it needs, and the subject the token really carries.
       - name: Sign in to Azure
         uses: azure/login@v2
         with:
