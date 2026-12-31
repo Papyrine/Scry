@@ -12,6 +12,8 @@ When a UI changes quickly, server-side querying usually forces a choice. Either 
 
 To add or extend a query, write LINQ in the client. No new endpoint or contract is needed, and the server stays in full control of which types, properties, shapes, and rows can ever be returned.
 
+**See it running:** [showcase.webscry.net](https://showcase.webscry.net/) is [Brindle Claims](showcase/readme.md), a whole application built on Scry. Signing in is a choice of persona, and the data is made up.
+
 
 ## Intended use
 
