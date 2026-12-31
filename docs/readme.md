@@ -149,4 +149,4 @@ Every package puts its public types in the `Scry` namespace, except the generate
 - EF Core on the server. The client has no EF dependency and is [trimmable](clients.md#trimming), which keeps it small under Blazor WebAssembly and light in a desktop or console app.
 - The [TypeScript client](typescript.md) (`scry-client`) runs on Node 22.18 or later, and in any browser a bundler targets.
 
-Editing these docs is covered in [CONTRIBUTING.md](../CONTRIBUTING.md).
+Editing these docs is covered in [contributing.md](../contributing.md).

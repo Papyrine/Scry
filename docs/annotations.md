@@ -947,4 +947,4 @@ The [explorer](explorer.md) shows the same deprecations: it rebuilds the models 
 
 ## Keeping the two readers aligned
 
-The generator reads these attributes from the model DLL's metadata at build time, and the server reads them by reflection at startup. Scry's tests hold the two to the same surface. The server's reading is the one every request is checked against, whatever the client was generated against. [CONTRIBUTING.md](../CONTRIBUTING.md#keeping-the-readers-aligned) says how the two are kept in step.
+The generator reads these attributes from the model DLL's metadata at build time, and the server reads them by reflection at startup. Scry's tests hold the two to the same surface. The server's reading is the one every request is checked against, whatever the client was generated against. [contributing.md](../contributing.md#keeping-the-readers-aligned) says how the two are kept in step.

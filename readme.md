@@ -452,7 +452,7 @@ The [documentation index](docs/readme.md) lists every page, grouped by what it i
 - [Sample](docs/sample.md): running the sample solution.
 - [Brindle Claims](showcase/readme.md): a whole application built on Scry, with a tour of every feature it uses.
 
-[CONTRIBUTING.md](CONTRIBUTING.md) covers editing these docs.
+[contributing.md](contributing.md) covers editing these docs.
 
 
 ## Icon
