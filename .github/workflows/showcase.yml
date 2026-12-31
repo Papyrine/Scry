@@ -169,8 +169,11 @@ jobs:
       # The audit host serves Scry's disclosure explorer, and building that page relinks the
       # WebAssembly runtime, which needs the build tools. The library's own workflow installs them
       # for the same reason.
+      #
+      # --skip-manifest-update because the runner's image has the Android, iOS, Mac and MAUI workloads
+      # installed, and an install that moves the manifests on updates every one of them too.
       - name: Install wasm-tools workload
-        run: dotnet workload install wasm-tools
+        run: dotnet workload install wasm-tools --skip-manifest-update
 
       # The job's last step saves it.
       - name: Restore NuGet packages
