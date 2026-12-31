@@ -450,7 +450,7 @@ The [documentation index](docs/readme.md) lists every page, grouped by what it i
 - [Server](docs/server.md): registration, options and limits.
 - [Security model](docs/security.md): what is enforced, and where.
 - [Sample](docs/sample.md): running the sample solution.
-- [Brindle Claims](showcase/readme.md): a whole application built on Scry, with a tour of every feature it uses.
+- [Brindle Claims](showcase/readme.md): a whole application built on Scry, with a tour of every feature it uses. It runs at [showcase.webscry.net](https://showcase.webscry.net/), where signing in is a choice of persona and the data is made up.
 
 [CONTRIBUTING.md](CONTRIBUTING.md) covers editing these docs.
 
