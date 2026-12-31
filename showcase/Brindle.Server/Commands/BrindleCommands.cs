@@ -29,7 +29,12 @@ static class BrindleCommands
         services.AddDeskClock();
         services.AddSingleton<FreezeState>();
         services.AddSingleton<FreezePolicy>();
+        services.AddSingleton<PublicText>();
         services.AddScoped<LodgeClaimValidator>();
+
+        // Only a deployment anyone can reach says how long a freeze lasts, and only there does
+        // this watch for one that has outlasted it.
+        services.AddHostedService<FreezeExpiry>();
 
         services.AddScoped<ICommandHandler<LodgeClaim, ClaimLodged>, LodgeClaimHandler>();
         services.AddScoped<ICommandHandler<AssignClaim>, AssignClaimHandler>();
@@ -79,6 +84,12 @@ static class BrindleCommands
         options.AddFluentValidator<AssignClaim, AssignClaimValidator>();
         options.AddFluentValidator<ProposePayment, ProposePaymentValidator>();
         options.AddFluentValidator<MoveCaseload, ReassignClaimsValidator>();
+
+        // What a desk anyone can reach will not have written on it. Each of these asks PublicText,
+        // which takes everything unless Brindle:Public is set.
+        options.AddFluentValidator<AddNote, AddNoteValidator>();
+        options.AddFluentValidator<WithdrawClaim, WithdrawClaimValidator>();
+        options.AddFluentValidator<StartFreeze, StartFreezeValidator>();
 
         // The month-end freeze: one switch, asked before anything else about a command.
         options.UseReadOnlyPolicy<FreezePolicy>();

@@ -60,6 +60,9 @@ public class SmokeTests
         page.PageError += (_, error) => errors.Enqueue(error);
 
         await page.GotoAsync(url, timeout: waking);
+
+        // A deployment is a desk anyone can reach, and its sign-in page says that it is shared.
+        await Assertions.Expect(page.Locator("[data-testid='shared-notice']")).ToBeVisibleAsync(timeout: waking);
         await page.Locator("[data-persona='priya']").ClickAsync(timeout: waking);
 
         // The seed's own claims, dated from the day the migrator ran. How many are still open

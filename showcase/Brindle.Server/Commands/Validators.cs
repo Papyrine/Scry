@@ -11,7 +11,7 @@
 sealed class LodgeClaimValidator :
     AbstractValidator<LodgeClaim>
 {
-    public LodgeClaimValidator(DeskClock clock)
+    public LodgeClaimValidator(DeskClock clock, PublicText text)
     {
         // The policy is read once and says one thing, against whichever field it is about.
         RuleFor(_ => _)
@@ -52,6 +52,10 @@ sealed class LodgeClaimValidator :
         RuleFor(_ => _.Items)
             .NotEmpty()
             .WithMessage("List at least one thing lost or damaged.");
+
+        // What a desk anyone can reach will not have written on it, each against its own field.
+        RuleFor(_ => _.Summary).Presentable(text);
+        RuleForEach(_ => _.Items).Presentable(text);
 
         // About the form as a whole: no one field is wrong.
         RuleFor(_ => _)
@@ -117,7 +121,10 @@ sealed class AssignClaimValidator :
 sealed class ProposePaymentValidator :
     AbstractValidator<ProposePayment>
 {
-    public ProposePaymentValidator() =>
+    public ProposePaymentValidator(PublicText text)
+    {
+        RuleFor(_ => _.Payee).Presentable(text);
+
         RuleFor(_ => _.Amount)
             .CustomAsync(
                 async (amount, context, cancel) =>
@@ -145,6 +152,7 @@ sealed class ProposePaymentValidator :
                         context.AddFailure($"That takes payments to {Says.Money(total)}, past the reserve of {Says.Money(claim.Reserve)}. Raise the reserve first.");
                     }
                 });
+    }
 }
 
 /// <summary>Claims move between two different adjusters, to one who is working.</summary>

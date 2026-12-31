@@ -4,17 +4,23 @@ name: Showcase deploy
 # workflow passes on main, so that what is deployed is what was tested, and by hand. It creates
 # things that are billed for, which is why the deployment has a budget and something that stops it
 # when the budget is spent (showcase/deploy/guard).
+#
+# And every night it puts the data back as it started. Anyone can reach the deployment and sign in
+# as anyone, so what one visitor writes the next one reads, and by morning it is gone.
 on:
   workflow_run:
     workflows: [Showcase]
     types: [completed]
     branches: [main]
+  schedule:
+    # 17:00 UTC, which is three or four in the morning where the deployment is.
+    - cron: "0 17 * * *"
   workflow_dispatch:
     inputs:
       action:
-        description: deploy makes or updates the deployment and starts it if it was stopped, stop stops its apps and keeps everything, destroy deletes its resource group
+        description: deploy makes or updates the deployment and starts it if it was stopped, refresh puts its data back as it started, stop stops its apps and keeps everything, destroy deletes its resource group
         type: choice
-        options: [deploy, stop, destroy]
+        options: [deploy, refresh, stop, destroy]
         default: deploy
       location:
         description: The Azure region
@@ -41,7 +47,8 @@ env:
   GROUP: ${{ inputs.group || 'brindle-showcase' }}
   LOCATION: ${{ inputs.location || 'australiaeast' }}
 
-  # The four hosts that are container apps. The migrator is a job, which runs only when started.
+  # The four hosts that are container apps. The migrator and the refresh are jobs, which run only
+  # when started.
   APPS: gateway api audit worker
 
   # The version of Azure's container app API that the start and stop below are asked of.
@@ -320,6 +327,75 @@ jobs:
             az rest --method post --url "https://management.azure.com/subscriptions/${{ vars.AZURE_SUBSCRIPTION_ID }}/resourceGroups/$GROUP/providers/Microsoft.App/containerApps/$app/stop?api-version=$APPS_API"
             echo "Stopped $app"
           done
+
+  # The data put back as it started, every night and by hand. The refresh job is the migrator told
+  # to empty the tables the seed writes and seed them again, in one transaction.
+  #
+  # The nightly run does nothing where it would only cost: where the apps are stopped, since the
+  # budget stopped them to stop the spending, and where nobody asked the API anything since the
+  # night before, since then nobody wrote anything either and the databases can stay asleep. A
+  # database woken every night for nothing would use most of the month's free allowance by itself.
+  refresh:
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && inputs.action == 'refresh')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: azure
+    steps:
+      - name: Sign in to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Ask whether there is anything to put back
+        id: due
+        run: |
+          az config set extension.use_dynamic_install=yes_without_prompt
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "due=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          status=$(az containerapp show --name gateway --resource-group "$GROUP" --query properties.runningStatus --output tsv 2>/dev/null || true)
+          if [ "$status" = "Stopped" ] || [ -z "$status" ]; then
+            echo "due=false" >> "$GITHUB_OUTPUT"
+            echo "Not refreshed: the apps are ${status:-not there}." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # A little over a day, so that a run that started late leaves no hour unread. A count
+          # that cannot be read is taken as visitors: the data is put back when in doubt.
+          api=$(az containerapp show --name api --resource-group "$GROUP" --query id --output tsv)
+          asked=$(az monitor metrics list --resource "$api" --metric Requests --aggregation Total --interval PT1H --offset 26h --query "sum(value[0].timeseries[].data[].total || \`[]\`)" --output tsv 2>/dev/null || echo unknown)
+          echo "Requests to the API since the night before: $asked"
+          if [ "$asked" = "0" ] || [ "$asked" = "0.0" ]; then
+            echo "due=false" >> "$GITHUB_OUTPUT"
+            echo "Not refreshed: nobody asked the API anything since the night before." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "due=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Put the data back
+        if: ${{ steps.due.outputs.due == 'true' }}
+        run: |
+          execution=$(az containerapp job start --name refresh --resource-group "$GROUP" --query name --output tsv)
+          echo "Started $execution"
+          for attempt in $(seq 1 90); do
+            status=$(az containerapp job execution show --name refresh --resource-group "$GROUP" --job-execution-name "$execution" --query properties.status --output tsv)
+            echo "$status"
+            if [ "$status" = "Succeeded" ]; then
+              echo "The data is as it started." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if [ "$status" = "Failed" ] || [ "$status" = "Stopped" ]; then
+              exit 1
+            fi
+            sleep 10
+          done
+          exit 1
 
   destroy:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.action == 'destroy' }}

@@ -48,9 +48,16 @@ export async function currentSession(): Promise<Session | null> {
   return await ok(response).json() as Session;
 }
 
+/**
+ * Whether every visitor shares one set of data, which a deployment anyone can reach says beside
+ * its list of who can sign in. False until `customers` has been asked.
+ */
+export let shared = false;
+
 /** The customers this demonstration can sign in as. A real portal has a sign-in page in its place. */
 export async function customers(): Promise<Persona[]> {
   const response = await fetch("/api/personas");
+  shared = response.headers.has("Brindle-Shared");
   const everyone = await ok(response).json() as Persona[];
   return everyone.filter(_ => _.kind === "Policyholder");
 }

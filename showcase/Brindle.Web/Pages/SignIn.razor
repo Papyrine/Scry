@@ -36,6 +36,14 @@
         @Lucide.Info.ToMarkup(14, 14)
         A demonstration sign-in: there are no passwords, and none of these people exist.
     </p>
+
+    @if (Session.Shared)
+    {
+        <p class="signin-foot signin-shared" data-testid="shared-notice">
+            @Lucide.Users.ToMarkup(14, 14)
+            Every visitor shares this desk, so whatever is written here is read by whoever comes next. The data is made up, and is put back as it started every night.
+        </p>
+    }
 </div>
 
 @code {

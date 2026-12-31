@@ -522,7 +522,7 @@ onStale(() => {
       h("button", { class: "link", type: "button", click: () => location.reload() }, "Load the new one")));
 });
 ```
-<sup><a href='/showcase/brindle-portal/src/main.ts#L117-L124' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalStale' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/brindle-portal/src/main.ts#L123-L130' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalStale' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: brindlePortalStaleTest -->

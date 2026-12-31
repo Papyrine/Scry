@@ -6,6 +6,9 @@
 //   Brindle:Seed                     Demo (the default), Tests, Benchmarks, or None.
 //   Brindle:Reset                    true drops the claims database first. LocalDB only: for a demo
 //                                    whose data has aged, and refused anywhere a database matters.
+//   Brindle:Refresh                  true empties the tables the seed writes and seeds them again, in
+//                                    one transaction and in any database. For a deployment anyone can
+//                                    reach, each night: what its visitors wrote is gone by morning.
 var builder = Host.CreateApplicationBuilder(
     new HostApplicationBuilderSettings
     {
@@ -72,7 +75,12 @@ if (string.Equals(seed, "None", StringComparison.OrdinalIgnoreCase))
 }
 
 var size = Enum.Parse<SeedSize>(seed, ignoreCase: true);
-if (await Seed.Run(context, DateTimeOffset.UtcNow, size))
+if (configuration.GetValue<bool>("Brindle:Refresh"))
+{
+    await Seed.Again(context, DateTimeOffset.UtcNow, size);
+    logger.LogInformation("Put the data back as it started: {Size}, {Claims} claims", size, await context.Claims.IgnoreQueryFilters().CountAsync());
+}
+else if (await Seed.Run(context, DateTimeOffset.UtcNow, size))
 {
     logger.LogInformation("Seeded {Size} data: {Claims} claims", size, await context.Claims.IgnoreQueryFilters().CountAsync());
 }

@@ -74,6 +74,26 @@ module migrator_roles_sql 'migrator-roles-sql/migrator-roles-sql.bicep' = {
   }
 }
 
+module refresh_identity 'refresh-identity/refresh-identity.bicep' = {
+  name: 'refresh-identity'
+  scope: rg
+  params: {
+    location: location
+  }
+}
+
+module refresh_roles_sql 'refresh-roles-sql/refresh-roles-sql.bicep' = {
+  name: 'refresh-roles-sql'
+  scope: rg
+  params: {
+    location: location
+    sql_outputs_name: sql.outputs.name
+    sql_outputs_sqlserveradminname: sql.outputs.sqlServerAdminName
+    principalId: refresh_identity.outputs.principalId
+    principalName: refresh_identity.outputs.principalName
+  }
+}
+
 module api_identity 'api-identity/api-identity.bicep' = {
   name: 'api-identity'
   scope: rg
@@ -167,6 +187,10 @@ output migrator_identity_id string = migrator_identity.outputs.id
 output sql_sqlServerFqdn string = sql.outputs.sqlServerFqdn
 
 output migrator_identity_clientId string = migrator_identity.outputs.clientId
+
+output refresh_identity_id string = refresh_identity.outputs.id
+
+output refresh_identity_clientId string = refresh_identity.outputs.clientId
 
 output api_identity_id string = api_identity.outputs.id
 

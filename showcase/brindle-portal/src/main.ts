@@ -3,7 +3,7 @@
 // which is what ends its live queries.
 
 import "./style.css";
-import { commands, currentSession, customers, onStale, signIn, signOut, type Session } from "./client.ts";
+import { commands, currentSession, customers, onStale, shared, signIn, signOut, type Session } from "./client.ts";
 import { h, messageOf } from "./dom.ts";
 import { lens } from "./lens.ts";
 import { claimPage } from "./pages/claim.ts";
@@ -70,6 +70,12 @@ async function signInPage(): Promise<void> {
         h("button", { class: "card persona", type: "button", test: "customer", data: { login: customer.login }, click: () => void enter(customer.login) },
           h("span", { class: "card-name" }, customer.name),
           h("span", { class: "muted" }, customer.blurb)));
+    }
+
+    if (shared) {
+      main.append(
+        h("p", { class: "muted", test: "shared-notice" },
+          "Every visitor shares these claims, so whatever is written here is read by whoever comes next. The data is made up, and is put back as it started every night."));
     }
   } catch (error) {
     main.append(h("p", { class: "problem", role: "alert" }, messageOf(error)));

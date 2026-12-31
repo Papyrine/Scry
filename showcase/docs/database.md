@@ -198,7 +198,7 @@ await Migrate.Run(context);
 SigningKeys.EnsureFirst(connection);
 logger.LogInformation("The key sign-ins are protected with is there");
 ```
-<sup><a href='/showcase/Brindle.Migrator/Program.cs#L31-L51' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMigrator' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Migrator/Program.cs#L34-L54' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMigrator' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 In order: it applies every migration the database has not had, creating the database where there is none and the login may; it writes the first [signing key](security.md#signing-keys) where there is none; it creates the record database empty where one is named; it creates [the messages database](#the-messages-database), its queues and the mailbox where one is named; and it seeds a database that holds no data.

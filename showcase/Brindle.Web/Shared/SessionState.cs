@@ -15,6 +15,9 @@ public sealed class SessionState(SessionClient client, ScryClient scry, Referenc
 
     public bool Loaded { get; private set; }
 
+    /// <summary>Whether this is a desk anyone can reach, where every visitor reads what the last one wrote.</summary>
+    public bool Shared => client.Shared;
+
     public async Task Load()
     {
         if (Loaded)

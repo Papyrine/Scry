@@ -18,9 +18,24 @@ public sealed record SignInRequest(string Login);
 /// </remarks>
 public static class SessionEndpoints
 {
+    /// <summary>On the answer that lists who can sign in, where every visitor shares one set of data.</summary>
+    public const string SharedHeader = "Brindle-Shared";
+
     public static void MapBrindleSession(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet("/api/personas", () => Personas.All);
+        endpoints.MapGet(
+            "/api/personas",
+            (HttpContext http, IConfiguration configuration) =>
+            {
+                // Said beside the list and not in it: a desk anyone can reach tells its sign-in page
+                // so, and the page then says that its data is shared and put back each night.
+                if (configuration.GetValue(PublicText.Setting, false))
+                {
+                    http.Response.Headers[SharedHeader] = "true";
+                }
+
+                return Personas.All;
+            });
 
         endpoints.MapGet(
             "/api/session",

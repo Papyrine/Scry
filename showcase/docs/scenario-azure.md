@@ -14,6 +14,7 @@ The same hosts as [the app run locally](scenario-run-locally.md), in Azure Conta
 | Worker | A container app with no address, none or one replica | Stopped, until a message waits |
 | Audit host | A container app, reached through the gateway at `/audit` | Stopped |
 | Migrator | A container app job, started by the deployment | Not running |
+| Refresh | The migrator again, as a job that puts the data back; started each night by the workflow | Not running |
 | Claims, messages and record databases | Azure SQL, serverless, under the free offer | Paused |
 | Queues | Service Bus, Basic tier: `work`, `done`, and one for messages a handler gave up on | Holds what is waiting |
 | Images | A container registry, Basic tier | The one fixed cost |
@@ -137,6 +138,16 @@ public static void Describe(IDistributedApplicationBuilder builder)
         .WithReference(record)
         .PublishAsAzureContainerAppJob();
 
+    // The same program told to put the data back as it started, which the deployment workflow
+    // starts each night. A job of its own, and not the migrator started with another setting:
+    // a job is started as it was declared, and one started with something overridden has to be
+    // told everything else about itself again.
+    builder
+        .AddDotnetProject("refresh", "../Brindle.Migrator/Brindle.Migrator.csproj")
+        .WithReference(database)
+        .WithEnvironment("Brindle__Refresh", "true")
+        .PublishAsAzureContainerAppJob();
+
     // One app where a developer's machine has two named nodes. Azure makes the second when the
     // first is busy and takes both away when nobody has asked anything for five minutes. Each
     // replica has a host name of its own, and that is the name its answers carry.
@@ -150,6 +161,12 @@ public static void Describe(IDistributedApplicationBuilder builder)
         .WithEnvironment("Messaging__Transport", "AzureServiceBus")
         .WithEnvironment("Brindle__CursorKey", cursorKey)
         .WithEnvironment("Brindle__RecordKey", recordKey)
+
+        // Anyone can reach this desk and sign in as anyone. So it takes no web address and no
+        // word from its list in what is written on it, says on its sign-in page that the data
+        // is shared, and ends a freeze by itself, since whoever started one has gone home.
+        .WithEnvironment("Brindle__Public", "true")
+        .WithEnvironment("Brindle__FreezeLasts", freezeLasts)
         .PublishAsAzureContainerApp((_, app) => Scale(app, 0, 2));
 
     // Scale(app, 0, 2) is the whole of it: an app with an address is started by a request and
@@ -165,6 +182,7 @@ public static void Describe(IDistributedApplicationBuilder builder)
         .WithReference(messages)
         .WithReference(bus)
         .WithEnvironment("Messaging__Transport", "AzureServiceBus")
+        .WithEnvironment("Brindle__FreezeLasts", freezeLasts)
         .PublishAsAzureContainerApp(
             (infrastructure, app) =>
             {
@@ -206,7 +224,7 @@ public static void Describe(IDistributedApplicationBuilder builder)
             });
 }
 ```
-<sup><a href='/showcase/Brindle.AppHost/Deployment.cs#L24-L169' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeployment' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.AppHost/Deployment.cs#L27-L189' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeployment' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Three things differ from a developer's machine, each for the bill.
@@ -246,7 +264,7 @@ static ContainerAppScaleRule WaitingWork(ProvisioningParameter space, Provisioni
         }
     };
 ```
-<sup><a href='/showcase/Brindle.AppHost/Deployment.cs#L267-L286' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeploymentScale' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.AppHost/Deployment.cs#L287-L306' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeploymentScale' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Which transport a host uses is one setting, `Messaging:Transport`, and the handlers, the commands, every check and the mailbox are the same code in all three:
@@ -464,7 +482,7 @@ static void BehindCloudflare(
             new ArrayExpression([.. cloudflare.Select(Allowed)])));
 }
 ```
-<sup><a href='/showcase/Brindle.AppHost/Deployment.cs#L198-L248' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeploymentEdge' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.AppHost/Deployment.cs#L218-L268' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeploymentEdge' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 All of it hangs on one parameter, the name. Given none, the Bicep writes neither list, and the deployment is the gateway at the address Azure gave it, which is how [the first run](#deploying-it) was made.
@@ -485,7 +503,217 @@ Two more records and one more pass come with a name. Azure binds a name to an ap
 
 **What was seen through it.** The staff app's first page arrives as the 709 bytes the gateway sent, with its content policy header, and nothing added. A page's web socket connects, so live queries are held through Cloudflare. A node's answer arrives still compressed as the node compressed it, with its tag unchanged, and a repeat of the query is answered `304`. The smoke test's browser, on a GitHub runner, was not challenged.
 
-**What Cloudflare does not do.** Sign-in is a choice of persona with no password ([Security](security.md)), so anyone who finds the address can read the demonstration's data and send its commands. The data is made up, so nothing is exposed, and anyone can change it. That is left open on purpose, as a showcase. And Cloudflare gives up on a request that has had no answer for 100 seconds, which a visit to a deployment that has been asleep for an hour may come near: see [What has not been tried](#what-has-not-been-tried).
+**What Cloudflare does not do.** Sign-in is a choice of persona with no password ([Security](security.md)), so anyone who finds the address can read the demonstration's data and send its commands. The data is made up, so nothing is exposed, and anyone can change it. That is left open on purpose, as a showcase, and [the next section](#a-desk-anyone-can-reach) is what is done about it. And Cloudflare gives up on a request that has had no answer for 100 seconds, which a visit to a deployment that has been asleep for an hour may come near: see [What has not been tried](#what-has-not-been-tried).
+
+
+## A desk anyone can reach
+
+Every visitor signs in as one of the same few people, so each one reads what the last one wrote: a note on a claim, a payee, the reason a claim was withdrawn, the reason the desk is frozen across the top of every page. Four things are done about that, and each is off everywhere but here. Two settings turn them on, which the deployment gives the API: `Brindle:Public` and `Brindle:FreezeLasts`.
+
+**The data is put back every night.** This is the one that matters, since it also undoes what no rule about text can catch. The `refresh` job is the migrator told to empty every table the seed writes and seed them again:
+
+<!-- snippet: brindleSeedAgain -->
+<a id='snippet-brindleSeedAgain'></a>
+```cs
+public static async Task Again(ClaimsContext context, DateTimeOffset now, SeedSize size, Cancel cancel = default)
+{
+    var tables = context.Model.GetEntityTypes()
+        .Where(_ => _.ClrType != typeof(SigningKey) && _.GetTableName() is not null)
+        .Select(_ => $"[{_.GetSchema() ?? "dbo"}].[{_.GetTableName()}]")
+        .Distinct()
+        .ToList();
+
+    await using var transaction = await context.Database.BeginTransactionAsync(cancel);
+
+    // No order of deleting suits every foreign key, so they are not checked while the tables
+    // empty, and are checked again, every row, once each table is.
+    var sql = new StringBuilder();
+    foreach (var table in tables)
+    {
+        sql.AppendLine($"alter table {table} nocheck constraint all;");
+    }
+
+    foreach (var table in tables)
+    {
+        sql.AppendLine($"delete from {table};");
+
+        // A table that has never held a row gives its first row the number it is set back to,
+        // and any other the number after it.
+        sql.AppendLine(
+            $"""
+             if exists (
+                 select 1 from sys.identity_columns
+                 where object_id = object_id('{table}') and last_value is not null)
+               dbcc checkident('{table}', reseed, 0) with no_infomsgs;
+             """);
+    }
+
+    foreach (var table in tables)
+    {
+        sql.AppendLine($"alter table {table} with check check constraint all;");
+    }
+
+    await context.Database.ExecuteSqlRawAsync(sql.ToString(), cancel);
+
+    var seeder = new Seeder(context, now, size);
+    await seeder.Run(cancel);
+    await transaction.CommitAsync(cancel);
+}
+```
+<sup><a href='/showcase/Brindle.Database/Seeding/Seed.cs#L54-L99' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSeedAgain' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The workflow starts it at 17:00 UTC, and by hand with the `refresh` action. A nightly run does nothing where the apps are stopped, since the budget stopped them to stop the spending, and nothing where nobody asked the API anything since the night before, which Azure's own count of the API's requests says without waking a database. A database woken every night for nothing would use most of a month's free allowance.
+
+Only the claims database is put back. The record keeps what it recorded, which is what a record is for, so text that was written and read during a day is still in what the privacy officer's page shows of that day.
+
+**A web address is refused, and so is a word from a short list.** A command validator on each command with text in it asks one class:
+
+<!-- snippet: brindlePublicText -->
+<a id='snippet-brindlePublicText'></a>
+```cs
+sealed partial class PublicText
+{
+    public const string Setting = "Brindle:Public";
+
+    const string Shared = "Everyone who visits reads what is written here.";
+
+    readonly HashSet<string> words;
+
+    public PublicText(IConfiguration configuration)
+    {
+        On = configuration.GetValue(Setting, false);
+        words = On ? ReadWords() : [];
+    }
+
+    /// <summary>Whether this desk is one anyone can reach.</summary>
+    public bool On { get; }
+
+    /// <summary>Why that text is not taken, or null where it is.</summary>
+    public string? Refuse(string? text)
+    {
+        if (!On ||
+            string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        if (Address().IsMatch(text))
+        {
+            return $"Leave web addresses out. {Shared}";
+        }
+
+        return Tokens(text).Any(Listed) ? $"Choose other words. {Shared}" : null;
+    }
+```
+<sup><a href='/showcase/Brindle.Server/Public/PublicText.cs#L13-L47' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePublicText' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The refusal is an error against the field, as any other validator's is, so the form says it where the text was typed. A length needed no rule: every one of these fields already has a `StringLength` in the model. The list is short, whole words only, and leaves out any word a claim has a use for. It stops the careless and nobody determined, which is why it comes second.
+
+<!-- snippet: brindlePublicDeskTest -->
+<a id='snippet-brindlePublicDeskTest'></a>
+```cs
+[Test]
+public async Task APublicDeskRefusesALinkAndSaysWhichFieldItWasIn()
+{
+    await using var app = await BrindleApp.Start("Public", _ => _["Brindle:Public"] = "true");
+    var claim = Stories.Roof(app);
+    var desk = await app.As("priya");
+
+    var refused = await desk.Query.Commands.AddNote(new() {ClaimId = claim, Text = "Best roofers in town: roofdeals.com"});
+    await Assert.That(refused.Status).IsEqualTo(ScryCommandStatus.Failed);
+    var error = refused.Errors.Single();
+    await Assert.That(error.Member).IsEqualTo(nameof(Brindle.Model.AddNote.Text));
+    await Assert.That(error.Message).IsEqualTo("Leave web addresses out. Everyone who visits reads what is written here.");
+
+    var taken = await desk.Query.Commands.AddNote(new() {ClaimId = claim, Text = "Customer rang; the tarpaulin is holding."});
+    await Assert.That(taken.Status).IsEqualTo(ScryCommandStatus.Completed);
+
+    // And its sign-in page is told that the desk is shared, beside the list of who to be.
+    var session = new SessionClient(app.Anonymous());
+    await session.Personas();
+    await Assert.That(session.Shared).IsTrue();
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Api/PublicDeskTests.cs#L53-L75' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePublicDeskTest' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+**A freeze ends by itself after five minutes.** Finance freezes the desk and finance ends the freeze, and here finance is a visitor who has since closed the page. Past its time a freeze answers as no freeze at once, on every node, and the node that read it takes its row away, which is what the banner reads:
+
+<!-- snippet: brindleFreezeLasts -->
+<a id='snippet-brindleFreezeLasts'></a>
+```cs
+sealed class FreezeState(IConfiguration configuration, DeskClock clock)
+{
+    public const string LastsSetting = "Brindle:FreezeLasts";
+
+    readonly TimeSpan fresh = configuration.GetValue("Brindle:FreezeKeptFor", TimeSpan.FromSeconds(1));
+
+    readonly Lock sync = new();
+    long read;
+    bool known;
+    string? reason;
+    DateTimeOffset? ends;
+
+    /// <summary>How long a freeze lasts where nobody ends it, or null where it lasts until somebody does.</summary>
+    public TimeSpan? Lasts { get; } = configuration.GetValue<TimeSpan?>(LastsSetting);
+
+    /// <summary>Whether the freeze this node last read has outlasted its time and is still to be taken away.</summary>
+    public bool Overdue
+    {
+        get
+        {
+            lock (sync)
+            {
+                return ends <= clock.GetUtcNow();
+            }
+        }
+    }
+
+    public string? Reason(DbContext data)
+    {
+        lock (sync)
+        {
+            if (known &&
+                Stopwatch.GetElapsedTime(read) < fresh)
+            {
+                return Current();
+            }
+        }
+
+        // Not tracked, and outside the lock: a slow read holds up nobody but its own request.
+        var stored = data.Set<Freeze>()
+            .AsNoTracking()
+            .Select(_ => new {_.Reason, _.StartedAt})
+            .FirstOrDefault();
+        Set(stored?.Reason, stored?.StartedAt);
+        lock (sync)
+        {
+            return Current();
+        }
+    }
+
+    public void Set(string? value, DateTimeOffset? started)
+    {
+        lock (sync)
+        {
+            reason = value;
+            ends = value is null ? null : started + Lasts;
+            known = true;
+            read = Stopwatch.GetTimestamp();
+        }
+    }
+
+    // A freeze past its time is no freeze, whether or not its row has been taken away yet.
+    string? Current() =>
+        ends <= clock.GetUtcNow() ? null : reason;
+}
+```
+<sup><a href='/showcase/Brindle.Server/Commands/Freeze.cs#L18-L84' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleFreezeLasts' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+**The sign-in pages say so.** The answer that lists who can sign in carries a `Brindle-Shared` header on a public desk, and the staff app and the portal each add a line under their list: that the desk is shared, that the data is made up, and that it is put back every night.
 
 
 ## Deploying it
@@ -551,6 +779,9 @@ public async Task AnAdjusterSignsInAndIsShownTheirBoard()
     page.PageError += (_, error) => errors.Enqueue(error);
 
     await page.GotoAsync(url, timeout: waking);
+
+    // A deployment is a desk anyone can reach, and its sign-in page says that it is shared.
+    await Assertions.Expect(page.Locator("[data-testid='shared-notice']")).ToBeVisibleAsync(timeout: waking);
     await page.Locator("[data-persona='priya']").ClickAsync(timeout: waking);
 
     // The seed's own claims, dated from the day the migrator ran. How many are still open
@@ -560,7 +791,7 @@ public async Task AnAdjusterSignsInAndIsShownTheirBoard()
     await Assert.That(errors).IsEmpty();
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Deployed/SmokeTests.cs#L49-L71' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSmokeTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Deployed/SmokeTests.cs#L49-L74' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSmokeTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Every wait in it is four minutes. A deployment nobody has used for a while has stopped its containers and paused its databases, and the first request waits for a gateway to start, then a node, then a database to resume. The staff app shows its sign-in page as soon as the gateway is up; the wait is on the first thing asked of a node. The first request to a gateway that had stopped was answered in 44 seconds.
@@ -673,6 +904,7 @@ What worked as it was written: the build on Linux, `aspire deploy` and the names
 ## What has not been tried
 
 - **A run nobody started.** The workflow has only been started by hand, from a branch. That it follows a passing Showcase run on `main`, and that such a run leaves stopped apps stopped, are written and not yet seen.
+- **A night's refresh.** The job that puts the data back is tested against LocalDB, and the count of requests it is skipped by was read from the deployment by hand. The job has not yet run in Azure, on its schedule or otherwise, and neither has a night it was skipped for.
 - **A real budget alert.** The path from the action group to stopped apps was tested with Azure's own test notification. What a budget sends when it is in fact spent, and how late, has not been seen.
 - **A first deployment with a name, in one run.** Each step has run: the claim, the first deployment, the certificate made and uploaded, the second deployment, the record. They have not run together since the name's parameter was put right, so a deployment into an empty resource group with a name has not been seen end to end.
 - **A visit after an hour asleep.** A stopped gateway took 44 seconds over its first answer, and a stopped audit host about as long, each with its databases awake. A database paused for the hour has to resume as well, and Cloudflare gives up at 100 seconds with no answer. The staff app's first page comes from the gateway alone, so it is the first thing asked of a node that would be given up on.
