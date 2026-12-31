@@ -119,7 +119,7 @@ sealed class TabCookies :
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Callers/TabSignIn.cs#L11-L105' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTabSignIn' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Callers/TabSignIn.cs#L13-L107' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTabSignIn' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 **The name chooses a sign-in and is not one.** A request that names somebody who has not signed in to that browser is answered 401, and never as whoever else has. What signs somebody in is still `POST /api/session`, and the cookie it answers with.
@@ -231,14 +231,18 @@ public static void UseHandOver(this WebApplication app, string page) =>
                 request.Path.StartsWithSegments(page) &&
                 request.Query[TabSignIn.Parameter].ToString() is {Length: > 0} login)
             {
+                // The same address without the name, which by then has done its work.
+                var rest = QueryString.Create(request.Query.Where(_ => _.Key != TabSignIn.Parameter));
+                var address = $"{request.PathBase}{request.Path}{rest}";
+
+                // A path that starts with two slashes is under a page at the root, and a browser
+                // would take it for another site's address. It signs nobody in and sends them nowhere.
                 var data = http.RequestServices.GetRequiredService<ClaimsContext>();
-                if (await SessionEndpoints.Find(data, login, http.RequestAborted) is { } caller)
+                if (RedirectHttpResult.IsLocalUrl(address) &&
+                    await SessionEndpoints.Find(data, login, http.RequestAborted) is { } caller)
                 {
                     await TabSignIn.SignIn(http, caller, tab: false);
-
-                    // The same address without the name, which has done its work.
-                    var rest = QueryString.Create(request.Query.Where(_ => _.Key != TabSignIn.Parameter));
-                    http.Response.Redirect($"{request.PathBase}{request.Path}{rest}");
+                    http.Response.Redirect(address);
                     return;
                 }
             }
@@ -246,7 +250,7 @@ public static void UseHandOver(this WebApplication app, string page) =>
             await next(http);
         });
 ```
-<sup><a href='/showcase/Brindle.Server/Callers/TabSignIn.cs#L114-L138' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleHandOver' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Callers/TabSignIn.cs#L116-L144' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleHandOver' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 If somebody else is then chosen in another tab, an explorer left open is answered as them.
