@@ -167,6 +167,8 @@ public IDisposable Watch<T>(ScryLiveQuery<T> query, Func<T, Task> answered)
 <sup><a href='/showcase/Brindle.Web/Live/LiveDesk.cs#L142-L163' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWatch' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
+A page reads itself first and holds its queries open once it has been answered. By then the person may have gone somewhere else, and a page that is gone has been disposed already: whatever it held open from there on would stay open until the app closed, and read the whole page again at every change for nobody to see. So each page looks at whether it is still there before it asks for one.
+
 The layout holds the freeze. An answer that agrees with what the window already shows is every answer but a change, and a change is answered by asking again what this caller may do, which is where the banner and every button's reason come from. It asks until the answer agrees with what it was told, for up to three seconds: a node keeps what it last read of the freeze for a second, and the gateway may send the question to a node that has not noticed yet. The claim's page reads its buttons again the same way.
 
 <!-- snippet: brindleLiveBanner -->
@@ -206,7 +208,11 @@ void Watch()
     watching = null;
     pulse = null;
     heard = false;
-    if (file is null)
+
+    // Nothing to hold open for a claim that was not found, nor for a page left before it was
+    // answered: nobody would be left to let go of it.
+    if (disposed ||
+        file is null)
     {
         return;
     }
@@ -251,7 +257,7 @@ void Watch()
             }));
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L191-L245' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveClaimPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L191-L249' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveClaimPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The workboard has a harder case, since a list somebody is part way down cannot be swapped for another under them. A board still on its first page is read again where it stands. One that has been scrolled further says it has changed and waits to be asked:
@@ -321,7 +327,7 @@ Task Moved<T>(IReadOnlyList<T> now, IReadOnlyList<T>? shown) =>
             }
         });
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/DashboardPage.razor.cs#L118-L141' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveDashboard' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/DashboardPage.razor.cs#L125-L148' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveDashboard' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <img src="/showcase/Brindle.IntegrationTests/Browser/LiveJourneyTests.ANoteWrittenAtOneDeskAppearsOnTheClaimOpenAtAnother.verified.png" border="1" alt="A claim open at an adjuster's desk, with a note at the top of its file written a moment before by a supervisor in another browser, and a chip in the top bar that reads Live, socket">
@@ -618,6 +624,56 @@ public async Task ABoardOnItsFirstPageIsReadAgainWhenItsTopChanges()
 }
 ```
 <sup><a href='/showcase/Brindle.Tests/Pages/LivePageTests.cs#L44-L64' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveBoardTest' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+A page left before it was answered holds nothing open. The answer is kept back until the page has gone, and what the next page holds is then all there is:
+
+<!-- snippet: brindleLiveLeftEarly -->
+<a id='snippet-brindleLiveLeftEarly'></a>
+```cs
+[Test]
+public Task ABoardLeftBeforeItIsAnsweredHoldsNothingOpen() =>
+    Leave<DashboardPage>(
+        (context, _) => context.Render<Workboard>(),
+        holds: ["RegionWorkload", "ClaimNote"]);
+
+[Test]
+public Task AClaimLeftBeforeItIsAnsweredHoldsNothingOpen() =>
+    Leave<DashboardPage>(
+        (context, app) => context.Render<ClaimPage>(_ => _.Add(_ => _.Id, Stories.Car(app))),
+        holds: ["RegionWorkload", "ClaimNote"]);
+
+[Test]
+public Task ADashboardLeftBeforeItIsAnsweredHoldsNothingOpen() =>
+    Leave<Workboard>(
+        (context, _) => context.Render<DashboardPage>(),
+        holds: ["Claim"]);
+
+// Goes from one page to another before the first has been answered. Only the second is on screen
+// from then on, so what it holds open is all that should be.
+static async Task Leave<TNext>(Action<BunitContext, BrindleApp> open, string[] holds)
+    where TNext : IComponent
+{
+    var app = await live.Value;
+    await using var context = await PageHost.SignedIn("marcus", app: app);
+    var traffic = context.Services.GetRequiredService<Traffic>();
+
+    // The server has answered, and the answer is on its way until the page that asked has gone.
+    var arrives = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    traffic.Answering = () => arrives.Task;
+    open(context, app);
+    await Wait(() => traffic.Statuses.Count > 0);
+    await context.DisposeComponentsAsync();
+    traffic.Answering = null;
+    arrives.SetResult();
+
+    // Asked and answered after the first page's answer came, so whatever that did it has done.
+    context.Render<TNext>();
+    await Wait(() => holds.All(traffic.Held.Contains));
+    await Assert.That(traffic.Held).IsEquivalentTo(holds);
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Pages/LivePageTests.cs#L125-L167' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveLeftEarly' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Over real processes, a query is held on one node by going to it directly, and the write is made on the other:

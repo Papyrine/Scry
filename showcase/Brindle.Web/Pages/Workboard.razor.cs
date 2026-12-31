@@ -327,7 +327,10 @@ public partial class Workboard :
         typing?.Cancel();
         watching?.Dispose();
 
-        // A page of rows still on its way is then of a board that is not on screen.
+        // A board still on its way is then not the last one asked for, and is dropped when it comes:
+        // shown, it would hold a query open that nobody is left to let go of. A page of rows is of a
+        // board that is not on screen.
+        asked++;
         listing = null;
     }
 

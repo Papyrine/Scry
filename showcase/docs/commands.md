@@ -1163,7 +1163,7 @@ void PutBack(Typed typed)
 
 sealed record Typed(string? Form, int Adjuster, decimal? Amount, string Payee, string Reason, string Note, bool Privileged);
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L335-L413' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSendFromPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L339-L417' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSendFromPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A refusal lands under the field it is about:
