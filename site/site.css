@@ -210,25 +210,11 @@ a:focus-visible {
 }
 
 .code figcaption {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.8rem 1rem;
+  padding: 0.8rem 1.5rem;
   border-bottom: 1px solid color-mix(in srgb, var(--code-ink) 10%, transparent);
   font-family: var(--mono);
   font-size: 0.78rem;
   color: var(--code-muted);
-}
-
-.code .dot {
-  width: 0.6rem;
-  height: 0.6rem;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--code-ink) 22%, transparent);
-}
-
-.code .file {
-  margin-left: 0.6rem;
 }
 
 .code pre {
@@ -399,6 +385,10 @@ footer {
 
   .top nav a:first-child {
     display: none;
+  }
+
+  .code figcaption {
+    padding-inline: 1rem;
   }
 
   .code pre {
