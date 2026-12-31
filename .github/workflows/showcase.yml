@@ -55,8 +55,9 @@ jobs:
         with:
           global-json-file: global.json
 
+      # As the test job installs it, and for its reasons.
       - name: Install wasm-tools workload
-        run: dotnet workload install wasm-tools
+        run: dotnet workload install wasm-tools --skip-manifest-update
 
       # This cache and the browsers' are restored and never saved: the test job saves both, under the
       # same keys.
