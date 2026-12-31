@@ -518,17 +518,33 @@ async Task Lodge()
         Channel = Channel.Phone
     };
 
-    ScryCommandOutcome<ClaimLodged>? lodged = null;
-    var outcome = await sending.Send("lodge", async () => lodged = await Query.Commands.LodgeClaim(command));
-    if (outcome is not null &&
-        lodged is {Status: ScryCommandStatus.Completed})
+    lodging = true;
+    try
     {
-        // The handler's answer: the claim it opened, to go straight to.
-        Navigation.NavigateTo($"claims/{lodged.Value.Id}");
+        ScryCommandOutcome<ClaimLodged>? lodged = null;
+        if (await sending.Send("lodge", async () => lodged = await Query.Commands.LodgeClaim(command)) is null ||
+            lodged is null)
+        {
+            return;
+        }
+
+        // Slow, it is listed under Work, and the form stays as it was sent until the answer
+        // comes. The answer is dealt with the same either way.
+        var ended = await lodged.Completion;
+        if (sending.Ended(ended) &&
+            !disposed)
+        {
+            // The handler's answer: the claim it opened, to go straight to.
+            Navigation.NavigateTo($"claims/{ended.Value.Id}");
+        }
+    }
+    finally
+    {
+        lodging = false;
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/LodgePage.razor.cs#L47-L75' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLodgePage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/LodgePage.razor.cs#L53-L97' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLodgePage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 DataAnnotations are checked before any validator runs, so a summary that is too short is reported alone; the validators' errors arrive together once the attributes pass.
@@ -1013,11 +1029,9 @@ public async Task<ScryCommandOutcome?> Send(string name, Func<Task<ScryCommandOu
                 Note = pending ?? "Sent. It is listed under Work until it is done.";
                 return outcome;
 
-            // Refused or failed, as an outcome and not an exception: the reason a policy gave,
-            // or what a validator found wrong with each field.
+            // Refused or failed, as an outcome and not an exception.
             default:
-                Errors = outcome.Errors;
-                Error = Errors.Any(_ => _.Member is not null) ? null : outcome.Error ?? "It could not be done.";
+                Refused(outcome);
                 return null;
         }
     }
@@ -1038,8 +1052,32 @@ public async Task<ScryCommandOutcome?> Send(string name, Func<Task<ScryCommandOu
         Busy = null;
     }
 }
+
+/// <summary>
+/// What became of a command answered as pending: whether it was done. Where it was not, the
+/// reason is kept to be shown just as it would have been had it come at once, which is what a
+/// refusal from a slow server is owed.
+/// </summary>
+public bool Ended(ScryCommandOutcome outcome)
+{
+    Clear();
+    if (outcome.Status == ScryCommandStatus.Completed)
+    {
+        return true;
+    }
+
+    Refused(outcome);
+    return false;
+}
+
+// The reason a policy gave, or what a validator found wrong with each field.
+void Refused(ScryCommandOutcome outcome)
+{
+    Errors = outcome.Errors;
+    Error = Errors.Any(_ => _.Member is not null) ? null : outcome.Error ?? "It could not be done.";
+}
 ```
-<sup><a href='/showcase/Brindle.Web/Commands/Sending.cs#L37-L81' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSending' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Commands/Sending.cs#L37-L103' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSending' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A page sends a command and reads its part of the page again when the command has finished:
@@ -1053,6 +1091,8 @@ A page sends a command and reads its part of the page again when the command has
 async Task Do(string name, Func<Task<ScryCommandOutcome>> send, string? pending = null)
 {
     var claim = Id;
+    var typed = new Typed(form, adjuster, amount, payee, reason, noteText, privileged);
+    waiting = null;
     writing = true;
     try
     {
@@ -1066,7 +1106,8 @@ async Task Do(string name, Func<Task<ScryCommandOutcome>> send, string? pending 
         privileged = false;
         if (outcome.Status == ScryCommandStatus.Pending)
         {
-            _ = Follow(outcome, claim);
+            waiting = typed;
+            _ = Follow(outcome, typed, claim);
             return;
         }
 
@@ -1078,25 +1119,92 @@ async Task Do(string name, Func<Task<ScryCommandOutcome>> send, string? pending 
     }
 }
 
-async Task Follow(ScryCommandOutcome outcome, int claim)
+async Task Follow(ScryCommandOutcome outcome, Typed typed, int claim)
 {
-    await outcome.Completion;
+    var ended = await outcome.Completion;
+    if (disposed ||
+        claim != Id)
+    {
+        return;
+    }
+
+    // Shown as it would have been at once, unless the person has gone on to something else: that
+    // is left alone, and Work says how this ended. By reference, since two buttons pressed one
+    // after the other hold the same nothing.
+    if (ReferenceEquals(waiting, typed))
+    {
+        waiting = null;
+        if (!sending.Ended(ended))
+        {
+            PutBack(typed);
+        }
+    }
 
     // Still this claim's page: read it again, with what the worker did.
-    if (claim == Id)
+    await Read();
+    await InvokeAsync(StateHasChanged);
+}
+
+// A server slower than the client waits says no after the form has closed. It opens again as it
+// was sent, for what was wrong to be shown in it. A note begun since is kept.
+void PutBack(Typed typed)
+{
+    form = typed.Form;
+    adjuster = typed.Adjuster;
+    amount = typed.Amount;
+    payee = typed.Payee;
+    reason = typed.Reason;
+    if (noteText.Length == 0)
     {
-        sending.Clear();
-        await Read();
-        await InvokeAsync(StateHasChanged);
+        noteText = typed.Note;
+        privileged = typed.Privileged;
     }
 }
+
+sealed record Typed(string? Form, int Adjuster, decimal? Amount, string Payee, string Reason, string Note, bool Privileged);
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L329-L373' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSendFromPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L335-L413' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSendFromPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A refusal lands under the field it is about:
 
 <img src="../Brindle.IntegrationTests/Browser/CommandJourneyTests.APaymentPastTheReserveIsRefusedAtItsField.verified.png" border="1" alt="The kitchen fire as a supervisor with the propose payment form open: under the amount of nine thousand, the server's sentence that it takes payments past the reserve of sixteen thousand">
+
+A page keeps its button waiting for three seconds, and then carries on as it does for work that was handed to the worker: the form closes, and the command is listed under Work. A server that is only slow can still say no after that. The refusal belongs at the field all the same, so the form opens again as it was sent, with what was wrong. Where the person has opened another form or sent something else by then, that is left alone, and Work says how the first one ended. A note begun in the meantime is kept. A client that waits no time at all makes every answer a late one, which is how the page is tested for it:
+
+<!-- snippet: brindleLateAnswerTest -->
+<a id='snippet-brindleLateAnswerTest'></a>
+```cs
+[Test]
+public async Task ARefusalThatComesLateOpensTheFormAgainAsItWasSent()
+{
+    var app = await writing.Value;
+    await using var context = await PageHost.SignedIn("marcus", app: app);
+    WaitForNothing(context);
+    var page = await Open(context, Stories.Kitchen(app));
+
+    await page.Find("[data-testid='do-propose']").ClickAsync(new());
+    page.Find("[data-testid='propose-amount']").Change("9000");
+    page.Find("[data-testid='propose-payee']").Change("Marlow & Sons");
+    await page.Find("[data-testid='form-propose']").SubmitAsync();
+
+    // The person writes a note while they wait.
+    page.Find("[data-testid='note-text']").Change("Rang Mr Marlow about the kitchen.");
+    await page.WaitForStateAsync(() => page.FindAll("[data-testid='error-amount']").Count == 1, patience);
+
+    await Assert.That(page.Find("[data-testid='form-propose'] [data-testid='error-amount']").TextContent).Contains("past the reserve");
+    await Assert.That(page.Find("[data-testid='propose-amount']").GetAttribute("value")).IsEqualTo("9000");
+    await Assert.That(page.Find("[data-testid='propose-payee']").GetAttribute("value")).IsEqualTo("Marlow & Sons");
+
+    // It no longer says that it was sent and is being worked on, and the note is as it was.
+    await Assert.That(page.FindAll("[data-testid='action-note']")).IsEmpty();
+    await Assert.That(page.Find("[data-testid='note-text']").GetAttribute("value")).IsEqualTo("Rang Mr Marlow about the kitchen.");
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Pages/CommandPageTests.cs#L151-L177' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLateAnswerTest' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The lodge form stays as it was sent until its answer comes, with its button off, since a second press would open a second claim.
 
 Three levels of test cover a button, and each asserts what only it can see:
 
@@ -1211,10 +1319,11 @@ public async Task APaymentPastTheReserveIsRefusedAtItsField()
         .ToContainTextAsync("past the reserve");
     await Assertions.Expect(page.Locator("[data-testid='payments'] tbody tr")).ToHaveCountAsync(1);
 
+    await ClearWork(page);
     await Verify(await Capture(page, whole: true), "png");
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/CommandJourneyTests.cs#L17-L38' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRefusedInTheBrowser' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/CommandJourneyTests.cs#L17-L39' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRefusedInTheBrowser' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A browser logs any response of 400 or above as an error, and the browser tests fail on a console error. A test that expects a refused command says so first (`ExpectARefusedCommand`), and everything else the page logs is still held against it.

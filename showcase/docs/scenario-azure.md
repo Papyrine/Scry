@@ -636,7 +636,7 @@ public async Task APublicDeskRefusesALinkAndSaysWhichFieldItWasIn()
     await Assert.That(session.Shared).IsTrue();
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Api/PublicDeskTests.cs#L53-L75' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePublicDeskTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Api/PublicDeskTests.cs#L52-L74' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePublicDeskTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 **A freeze ends by itself after five minutes.** Finance freezes the desk and finance ends the freeze, and here finance is a visitor who has since closed the page. Past its time a freeze answers as no freeze at once, on every node, and the node that read it takes its row away, which is what the banner reads:

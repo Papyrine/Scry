@@ -121,6 +121,10 @@ public partial class ClaimPage :
     string noteText = "";
     bool privileged;
 
+    // What was typed into the last thing sent, while its answer is still to come and nothing else
+    // has been started since.
+    Typed? waiting;
+
     string Kind => Session.Current?.Kind ?? "";
 
     bool Staff => Session.Current?.IsStaff == true;
@@ -159,6 +163,7 @@ public partial class ClaimPage :
         shown = null;
         fileError = null;
         form = null;
+        waiting = null;
         sending.Clear();
         await Read();
         loaded = true;
@@ -313,6 +318,7 @@ public partial class ClaimPage :
 
     async Task Show(string which)
     {
+        waiting = null;
         sending.Clear();
         amount = null;
         payee = file?.Customer?.Name ?? "";
@@ -333,6 +339,8 @@ public partial class ClaimPage :
     async Task Do(string name, Func<Task<ScryCommandOutcome>> send, string? pending = null)
     {
         var claim = Id;
+        var typed = new Typed(form, adjuster, amount, payee, reason, noteText, privileged);
+        waiting = null;
         writing = true;
         try
         {
@@ -346,7 +354,8 @@ public partial class ClaimPage :
             privileged = false;
             if (outcome.Status == ScryCommandStatus.Pending)
             {
-                _ = Follow(outcome, claim);
+                waiting = typed;
+                _ = Follow(outcome, typed, claim);
                 return;
             }
 
@@ -358,18 +367,49 @@ public partial class ClaimPage :
         }
     }
 
-    async Task Follow(ScryCommandOutcome outcome, int claim)
+    async Task Follow(ScryCommandOutcome outcome, Typed typed, int claim)
     {
-        await outcome.Completion;
+        var ended = await outcome.Completion;
+        if (disposed ||
+            claim != Id)
+        {
+            return;
+        }
+
+        // Shown as it would have been at once, unless the person has gone on to something else: that
+        // is left alone, and Work says how this ended. By reference, since two buttons pressed one
+        // after the other hold the same nothing.
+        if (ReferenceEquals(waiting, typed))
+        {
+            waiting = null;
+            if (!sending.Ended(ended))
+            {
+                PutBack(typed);
+            }
+        }
 
         // Still this claim's page: read it again, with what the worker did.
-        if (claim == Id)
+        await Read();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // A server slower than the client waits says no after the form has closed. It opens again as it
+    // was sent, for what was wrong to be shown in it. A note begun since is kept.
+    void PutBack(Typed typed)
+    {
+        form = typed.Form;
+        adjuster = typed.Adjuster;
+        amount = typed.Amount;
+        payee = typed.Payee;
+        reason = typed.Reason;
+        if (noteText.Length == 0)
         {
-            sending.Clear();
-            await Read();
-            await InvokeAsync(StateHasChanged);
+            noteText = typed.Note;
+            privileged = typed.Privileged;
         }
     }
+
+    sealed record Typed(string? Form, int Adjuster, decimal? Amount, string Payee, string Reason, string Note, bool Privileged);
     // end-snippet
 
     Task Assign() =>

@@ -95,7 +95,7 @@ else
 
             <div class="lodge-foot">
                 <span class="muted" data-testid="lodge-total">Claimed: @Format.Money(lines.Sum(_ => _.Amount ?? 0))</span>
-                <button type="submit" class="action action-primary" disabled="@(sending.Busy is not null)" data-testid="lodge-submit">
+                <button type="submit" class="action action-primary" disabled="@lodging" data-testid="lodge-submit">
                     @Lucide.FilePlus2.ToMarkup(15, 15)
                     Lodge the claim
                 </button>

@@ -53,11 +53,9 @@ public sealed class Sending
                     Note = pending ?? "Sent. It is listed under Work until it is done.";
                     return outcome;
 
-                // Refused or failed, as an outcome and not an exception: the reason a policy gave,
-                // or what a validator found wrong with each field.
+                // Refused or failed, as an outcome and not an exception.
                 default:
-                    Errors = outcome.Errors;
-                    Error = Errors.Any(_ => _.Member is not null) ? null : outcome.Error ?? "It could not be done.";
+                    Refused(outcome);
                     return null;
             }
         }
@@ -77,6 +75,30 @@ public sealed class Sending
         {
             Busy = null;
         }
+    }
+
+    /// <summary>
+    /// What became of a command answered as pending: whether it was done. Where it was not, the
+    /// reason is kept to be shown just as it would have been had it come at once, which is what a
+    /// refusal from a slow server is owed.
+    /// </summary>
+    public bool Ended(ScryCommandOutcome outcome)
+    {
+        Clear();
+        if (outcome.Status == ScryCommandStatus.Completed)
+        {
+            return true;
+        }
+
+        Refused(outcome);
+        return false;
+    }
+
+    // The reason a policy gave, or what a validator found wrong with each field.
+    void Refused(ScryCommandOutcome outcome)
+    {
+        Errors = outcome.Errors;
+        Error = Errors.Any(_ => _.Member is not null) ? null : outcome.Error ?? "It could not be done.";
     }
     // end-snippet
 }

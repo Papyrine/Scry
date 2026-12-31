@@ -1,6 +1,7 @@
 namespace Brindle.Web.Pages;
 
-public partial class LodgePage
+public partial class LodgePage :
+    IDisposable
 {
     static readonly Feature[] formFeatures =
     [
@@ -35,6 +36,11 @@ public partial class LodgePage
     DateOnly lossDate;
     string summary = "";
 
+    // Whether a claim has been sent and not yet answered, however long that takes: a second press
+    // would open a second claim.
+    bool lodging;
+    bool disposed;
+
     protected override async Task OnInitializedAsync()
     {
         lossDate = DateOnly.FromDateTime(Clock.GetUtcNow().UtcDateTime);
@@ -63,16 +69,35 @@ public partial class LodgePage
             Channel = Channel.Phone
         };
 
-        ScryCommandOutcome<ClaimLodged>? lodged = null;
-        var outcome = await sending.Send("lodge", async () => lodged = await Query.Commands.LodgeClaim(command));
-        if (outcome is not null &&
-            lodged is {Status: ScryCommandStatus.Completed})
+        lodging = true;
+        try
         {
-            // The handler's answer: the claim it opened, to go straight to.
-            Navigation.NavigateTo($"claims/{lodged.Value.Id}");
+            ScryCommandOutcome<ClaimLodged>? lodged = null;
+            if (await sending.Send("lodge", async () => lodged = await Query.Commands.LodgeClaim(command)) is null ||
+                lodged is null)
+            {
+                return;
+            }
+
+            // Slow, it is listed under Work, and the form stays as it was sent until the answer
+            // comes. The answer is dealt with the same either way.
+            var ended = await lodged.Completion;
+            if (sending.Ended(ended) &&
+                !disposed)
+            {
+                // The handler's answer: the claim it opened, to go straight to.
+                Navigation.NavigateTo($"claims/{ended.Value.Id}");
+            }
+        }
+        finally
+        {
+            lodging = false;
         }
     }
     // end-snippet
+
+    public void Dispose() =>
+        disposed = true;
 
     sealed class Line
     {

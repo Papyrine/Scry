@@ -319,7 +319,7 @@ The staff app is WebAssembly, so the first visit downloads the .NET runtime and 
 pwsh showcase/download-size.ps1
 ```
 
-A first visit by a browser set to English is 81 files and 3,605 KiB, of 10,984 KiB before compression. The limit is 3,900. The largest of them:
+A first visit by a browser set to English is 87 files and 3,626 KiB, of 11,043 KiB before compression. The limit is 3,900. The largest of them:
 
 | File | KiB sent | KiB whole |
 |---|---:|---:|
@@ -349,9 +349,73 @@ It fails past a limit written at its top. Raise the limit in the commit that nee
 
 - **Trimming**, which the publish does by default: the framework code nothing reaches is left out.
 - **Icons are inline SVG, written into the app at build time.** `IconifyBundle` is referenced for its build alone (`IncludeAssets="build;buildtransitive"`), so its generator writes the forty-odd icons the code names into `Brindle.Web` and no icon assembly is downloaded. Referenced the ordinary way, the pack's assembly came too, with every icon of the set in it: 136 KiB of a first visit. The cost is that the `<Iconify>` component is not there, and an icon is written `@Lucide.Flame.ToMarkup(16, 16)`.
-- **No JavaScript framework.** `wwwroot/js/brindle.js` is one small file that saves a download and nothing else.
+- **No JavaScript framework.** `wwwroot/js/brindle.js` is one small file that saves a download and nothing else. What [starts the app](#when-a-download-fails) is the one script of any size, and came to 21 KiB with all that goes with it.
 
 The app's assemblies are not loaded lazily. Every page uses the same generated query types and the same Scry client, which is most of what is not the runtime, so there is no large part of the download that only a rarely opened page needs.
+
+
+## When a download fails
+
+Eighty files is eighty chances for a connection to drop, or for a deployment to be half done. The runtime tries a file three times in a tenth of a second and then stops, with the page still saying that it is opening. So the app is started by [BlazorBoot](https://github.com/SimonCropp/BlazorBoot), which tries again after a quarter of a second, a second and three seconds. Where an app still cannot start, the loading screen says why, with a link that opens an issue. Where the downloads take longer than a second, it says how far they have got.
+
+BlazorBoot's own instructions start it from a script in the page, and have the build write an import map there, which saves two round trips. The gateway's [content policy](security.md) refuses both, since neither is a file. The start is a file here, `wwwroot/js/start.js`, and the two round trips are paid.
+
+<!-- snippet: brindleStartTests -->
+<a id='snippet-brindleStartTests'></a>
+```cs
+[Test]
+public async Task ADownloadThatFailsIsTriedAgain()
+{
+    await using var context = await Browsers.Browser.NewContextAsync();
+    var page = await context.NewPageAsync();
+
+    // The runtime tries a file three times itself, within a tenth of a second, which a dropped
+    // connection or a deployment half done outlasts.
+    var attempts = 0;
+    await page.RouteAsync(
+        assembly,
+        route => Interlocked.Increment(ref attempts) <= 3 ? route.AbortAsync() : route.ContinueAsync());
+
+    await page.GotoAsync(Running.Url);
+
+    await Assertions.Expect(page.Locator(".signin")).ToBeVisibleAsync(timeout: slow);
+    await Assert.That(attempts).IsEqualTo(4);
+}
+
+[Test]
+public async Task AnAppThatCannotStartSaysWhy()
+{
+    await using var context = await Browsers.Browser.NewContextAsync();
+    var page = await context.NewPageAsync();
+    var refused = new ConcurrentQueue<string>();
+    page.Console += (_, message) =>
+    {
+        if (message.Text.Contains("Content Security Policy", StringComparison.Ordinal))
+        {
+            refused.Enqueue(message.Text);
+        }
+    };
+    await page.RouteAsync(assembly, route => route.AbortAsync());
+
+    await page.GotoAsync($"{Running.Url}/claims/4321");
+
+    // On the screen that was waiting, in place of a wait with no end.
+    await Assertions.Expect(page.Locator(".blazor-boot-message")).ToHaveTextAsync("Brindle Claims could not start", timeout: slow);
+    await Assertions.Expect(page.Locator(".blazor-boot-error")).ToContainTextAsync("Brindle.Web");
+    await Assertions.Expect(page.Locator(".blazor-boot-spinner")).ToBeHiddenAsync();
+
+    // An issue is public, so it names neither the server nor the claim that was being opened.
+    var report = await page.Locator(".blazor-boot-report").GetAttributeAsync("href");
+    await Assert.That(report!).StartsWith("https://github.com/WebScry/Scry/issues/new?title=Brindle+Claims+could+not+start");
+    await Assert.That(report!).DoesNotContain(new Uri(Running.Url).Port.ToString());
+    await Assert.That(report!).DoesNotContain("4321");
+
+    // And all of it within the page's content policy.
+    await Assert.That(refused).IsEmpty();
+}
+```
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/StartTests.cs#L16-L67' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleStartTests' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 
 ## Timings

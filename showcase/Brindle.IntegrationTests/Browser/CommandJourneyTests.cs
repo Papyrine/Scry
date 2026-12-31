@@ -33,9 +33,40 @@ public class CommandJourneyTests :
             .ToContainTextAsync("past the reserve");
         await Assertions.Expect(page.Locator("[data-testid='payments'] tbody tr")).ToHaveCountAsync(1);
 
+        await ClearWork(page);
         await Verify(await Capture(page, whole: true), "png");
     }
     // end-snippet
+
+    [Test]
+    public async Task ARefusalThatComesLateIsStillShownAtItsField()
+    {
+        ExpectARefusedCommand();
+        var page = await SignedIn("marcus");
+        await OpenClaim(page, "Kitchen fire from chip pan");
+
+        // A server slower than the three seconds a page keeps its button waiting.
+        await page.RouteAsync(
+            "**/api/query/command",
+            async route =>
+            {
+                await Task.Delay(TimeSpan.FromSeconds(4));
+                await route.ContinueAsync();
+            });
+        await page.Locator("[data-testid='do-propose']").ClickAsync();
+        await page.Locator("[data-testid='propose-amount']").FillAsync("9000");
+        await page.Locator("[data-testid='propose-payee']").FillAsync("Edwin Marlow");
+        await page.Locator("[data-testid='submit-propose']").ClickAsync();
+
+        // The page carries on, as it does for work that was handed to somebody else.
+        await Assertions.Expect(page.Locator("[data-testid='form-propose']")).ToHaveCountAsync(0);
+
+        // Told no after all, it opens the form again as it was sent, with what was wrong.
+        await Assertions.Expect(page.Locator("[data-testid='form-propose'] [data-testid='error-amount']"))
+            .ToContainTextAsync("past the reserve");
+        await Assertions.Expect(page.Locator("[data-testid='propose-amount']")).ToHaveValueAsync("9000");
+        await Assertions.Expect(page.Locator("[data-testid='propose-payee']")).ToHaveValueAsync("Edwin Marlow");
+    }
 
     // begin-snippet: brindlePaymentInTheBrowser
     [Test]
@@ -101,6 +132,7 @@ public class CommandJourneyTests :
         await Assertions.Expect(page.Locator("[data-testid='lodge-line']").Nth(1).Locator("[data-testid='error-line-item']"))
             .ToHaveTextAsync("Say what this is.");
 
+        await ClearWork(page);
         await Verify(await Capture(page), "png");
 
         // Put right, the claim is opened and the page goes to it.
@@ -149,6 +181,21 @@ public class CommandJourneyTests :
         }
     }
     // end-snippet
+
+    // The first command sent to servers just started can be answered later than a page waits, and is
+    // then listed under Work as well, where a refusal stays until it is cleared. That is this run's
+    // speed and not what the picture is of.
+    static async Task ClearWork(IPage page)
+    {
+        var clear = page.Locator("[data-testid='pending-work-clear']");
+        if (await clear.CountAsync() == 0)
+        {
+            return;
+        }
+
+        await clear.ClickAsync();
+        await Assertions.Expect(clear).ToHaveCountAsync(0);
+    }
 
     // How long a command has been waiting is true of one run only, so a picture is given the same
     // figure every time.
