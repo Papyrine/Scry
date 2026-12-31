@@ -103,6 +103,11 @@ jobs:
 
     # An environment, so that a deployment can be made to wait for somebody's approval.
     environment: azure
+    env:
+      # The name the deployment answers to, with Cloudflare in front of it. Empty for a deployment
+      # with no name of its own, which every step about a name then leaves out.
+      BRINDLE_DOMAIN: ${{ vars.BRINDLE_DOMAIN }}
+      CLOUDFLARE_ZONE_ID: ${{ vars.CLOUDFLARE_ZONE_ID }}
     steps:
       # The commit the Showcase workflow tested, where it was that workflow that started this.
       - name: Checkout
@@ -156,6 +161,23 @@ jobs:
             echo "Started $app"
           done
 
+      # Azure binds a name to an app only for a subscription the name's owner has named, in a
+      # record beside it. Written before the deployment, which is what asks Azure to bind it.
+      - name: Claim the name
+        if: ${{ env.BRINDLE_DOMAIN != '' }}
+        shell: pwsh
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: ./showcase/deploy/edge.ps1 -Step Claim
+
+      # The certificate Azure answers Cloudflare with is kept in the environment. A first
+      # deployment has no environment yet, and so no certificate to name.
+      - name: Find the certificate
+        id: certificate
+        if: ${{ env.BRINDLE_DOMAIN != '' }}
+        shell: pwsh
+        run: ./showcase/deploy/edge.ps1 -Step Certificate
+
       # Builds an image of each host, makes or updates everything in showcase/deploy/bicep, and
       # points each container app at its new image. The two keys are the ones every node shares:
       # 32 random bytes each, in base64, made once and kept as this environment's secrets.
@@ -167,9 +189,52 @@ jobs:
           Azure__ResourceGroup: ${{ env.GROUP }}
           Parameters__cursorKey: ${{ secrets.BRINDLE_CURSOR_KEY }}
           Parameters__recordKey: ${{ secrets.BRINDLE_RECORD_KEY }}
+          Parameters__domain: ${{ env.BRINDLE_DOMAIN }}
+          Parameters__certificate: ${{ steps.certificate.outputs.name }}
         run: |
           dotnet tool restore
           dotnet aspire deploy --apphost Brindle.AppHost/Brindle.AppHost.csproj --non-interactive --nologo --include-exception-details
+
+      # Only where the environment held no certificate, which is a first deployment and one after
+      # the group was deleted: the deployment above has made the environment, so a certificate is
+      # made and put in it, and the deployment is run again to bind the name to it. Every later
+      # run finds the certificate and deploys once.
+      - name: Make the certificate
+        id: made
+        if: ${{ env.BRINDLE_DOMAIN != '' && steps.certificate.outputs.name == '' }}
+        shell: pwsh
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: ./showcase/deploy/edge.ps1 -Step Certificate -Make
+
+      - name: Deploy again, with the certificate
+        if: ${{ env.BRINDLE_DOMAIN != '' && steps.certificate.outputs.name == '' }}
+        working-directory: showcase
+        env:
+          Azure__SubscriptionId: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          Azure__Location: ${{ env.LOCATION }}
+          Azure__ResourceGroup: ${{ env.GROUP }}
+          Parameters__cursorKey: ${{ secrets.BRINDLE_CURSOR_KEY }}
+          Parameters__recordKey: ${{ secrets.BRINDLE_RECORD_KEY }}
+          Parameters__domain: ${{ env.BRINDLE_DOMAIN }}
+          Parameters__certificate: ${{ steps.made.outputs.name }}
+        run: dotnet aspire deploy --apphost Brindle.AppHost/Brindle.AppHost.csproj --non-interactive --nologo --include-exception-details
+
+      # The gateway's own address changes if the group is deleted and made again, so the name is
+      # pointed at it after every deployment.
+      - name: Point the name at the gateway
+        if: ${{ env.BRINDLE_DOMAIN != '' }}
+        shell: pwsh
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: ./showcase/deploy/edge.ps1 -Step Point
+
+      # The gateway lets in Cloudflare's addresses and no others. Says so where Cloudflare's list
+      # is no longer the one written into the deployment.
+      - name: Check Cloudflare's addresses
+        if: ${{ env.BRINDLE_DOMAIN != '' }}
+        shell: pwsh
+        run: ./showcase/deploy/edge.ps1 -Step Ranges
 
       # The budget on the group, and what stops the apps when it is spent. After the deployment,
       # which is what makes the group on a first run. A budget's start cannot be changed once it
@@ -208,10 +273,15 @@ jobs:
           done
           exit 1
 
+      # Its own name where it has one. The address Azure gave it then answers only Cloudflare.
       - name: Find the gateway
         id: gateway
         run: |
-          host=$(az containerapp show --name gateway --resource-group "$GROUP" --query properties.configuration.ingress.fqdn --output tsv)
+          if [ -n "$BRINDLE_DOMAIN" ]; then
+            host="$BRINDLE_DOMAIN"
+          else
+            host=$(az containerapp show --name gateway --resource-group "$GROUP" --query properties.configuration.ingress.fqdn --output tsv)
+          fi
           echo "url=https://$host" >> "$GITHUB_OUTPUT"
           echo "Brindle is at https://$host" >> "$GITHUB_STEP_SUMMARY"
 

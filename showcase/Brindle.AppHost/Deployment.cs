@@ -76,6 +76,14 @@ static class Deployment
         var cursorKey = builder.AddParameter("cursorKey", secret: true);
         var recordKey = builder.AddParameter("recordKey", secret: true);
 
+        // The name the deployment answers to, and the certificate Azure holds for that name. Both
+        // are empty for a deployment with no name of its own, which is reached at the address
+        // Azure gives the gateway and has nothing in front of it. The certificate is empty the
+        // first time a name is deployed too: it is kept in the environment, and that deployment
+        // is what makes the environment.
+        var domain = builder.AddParameter("domain", "", publishValueAsDefault: true);
+        var certificate = builder.AddParameter("certificate", "", publishValueAsDefault: true);
+
         // A job, not an app: it is started, brings the three databases up to date, seeds an empty
         // one, and exits. The deployment workflow starts it and waits for it before it lets a new
         // revision of anything else take a request.
@@ -147,7 +155,12 @@ static class Deployment
             // Never asks a node whether it is ready. Azure does that itself, and a gateway that
             // asked every five seconds would be the request that keeps the nodes from stopping.
             .WithEnvironment("Gateway__HealthSeconds", "0")
-            .PublishAsAzureContainerApp((_, app) => Scale(app, 0, 1));
+            .PublishAsAzureContainerApp(
+                (infrastructure, app) =>
+                {
+                    Scale(app, 0, 1);
+                    BehindCloudflare(infrastructure, app, domain, certificate);
+                });
     }
     // end-snippet
 
@@ -156,6 +169,91 @@ static class Deployment
         app.Template.Scale.MinReplicas = least;
         app.Template.Scale.MaxReplicas = most;
     }
+
+    // The addresses Cloudflare asks from, as it publishes them at https://www.cloudflare.com/ips-v4.
+    // The deployment workflow reads that list on every run and says where this one has fallen behind.
+    static readonly string[] cloudflare =
+    [
+        "173.245.48.0/20",
+        "103.21.244.0/22",
+        "103.22.200.0/22",
+        "103.31.4.0/22",
+        "141.101.64.0/18",
+        "108.162.192.0/18",
+        "190.93.240.0/20",
+        "188.114.96.0/20",
+        "197.234.240.0/22",
+        "198.41.128.0/17",
+        "162.158.0.0/15",
+        "104.16.0.0/13",
+        "104.24.0.0/14",
+        "172.64.0.0/13",
+        "131.0.72.0/22"
+    ];
+
+    // begin-snippet: brindleDeploymentEdge
+    // A name of its own for the gateway, with Cloudflare in front of it and nobody else let in.
+    // All of it hangs on the name: a deployment given none has neither list, and is the gateway at
+    // the address Azure gave it.
+    static void BehindCloudflare(
+        AzureResourceInfrastructure infrastructure,
+        ContainerApp app,
+        IResourceBuilder<ParameterResource> domain,
+        IResourceBuilder<ParameterResource> certificate)
+    {
+        var name = Named(domain.AsProvisioningParameter(infrastructure));
+        var held = Named(certificate.AsProvisioningParameter(infrastructure));
+        var environment = Named(
+            infrastructure.GetProvisionableResources()
+                .OfType<ProvisioningParameter>()
+                .Single(_ => _.BicepIdentifier == "apps_outputs_azure_container_apps_environment_id"));
+
+        // The certificate is one Cloudflare issues for the far side of its own connection, uploaded
+        // to the environment. Azure's free certificates need Azure to reach the name itself, and a
+        // name behind Cloudflare leads to Cloudflare. Until one is uploaded the name is claimed and
+        // not yet answered.
+        var bound = new ObjectExpression(
+            new PropertyExpression("name", name),
+            new PropertyExpression(
+                "bindingType",
+                new ConditionalExpression(
+                    Empty(held),
+                    new StringLiteralExpression("Disabled"),
+                    new StringLiteralExpression("SniEnabled"))),
+            new PropertyExpression(
+                "certificateId",
+                new ConditionalExpression(
+                    Empty(held),
+                    new NullLiteralExpression(),
+                    new InterpolatedStringExpression([environment, new StringLiteralExpression("/certificates/"), held]))));
+
+        var ingress = app.Configuration.Ingress;
+        ingress.CustomDomains = BicepList<ContainerAppCustomDomain>.FromExpression(
+            _ => new(),
+            new ConditionalExpression(Empty(name), new ArrayExpression(), new ArrayExpression(bound)));
+
+        // Cloudflare can only stand in front of an address that answers nobody else. Without this
+        // the address Azure gave the gateway would still answer anyone who found it.
+        ingress.IPSecurityRestrictions = BicepList<ContainerAppIPSecurityRestrictionRule>.FromExpression(
+            _ => new(),
+            new ConditionalExpression(
+                Empty(name),
+                new ArrayExpression(),
+                new ArrayExpression([.. cloudflare.Select(Allowed)])));
+    }
+    // end-snippet
+
+    static BicepExpression Allowed(string range, int index) =>
+        new ObjectExpression(
+            new PropertyExpression("name", new StringLiteralExpression($"cloudflare-{index + 1}")),
+            new PropertyExpression("ipAddressRange", new StringLiteralExpression(range)),
+            new PropertyExpression("action", new StringLiteralExpression("Allow")));
+
+    static IdentifierExpression Named(ProvisioningParameter parameter) =>
+        new(parameter.BicepIdentifier);
+
+    static BicepExpression Empty(BicepExpression value) =>
+        new FunctionCallExpression(new IdentifierExpression("empty"), value);
 
     // begin-snippet: brindleDeploymentScale
     // One worker while anything waits, none once the queue has been empty for five minutes. Azure
