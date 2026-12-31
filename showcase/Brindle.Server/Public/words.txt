@@ -1,0 +1,41 @@
+# Words a public desk does not take, one to a line, lower case, letters only.
+# Read by PublicText, which also tries each word of the text without a common ending.
+# Short on purpose: whole words only, and none that an insurance claim has a use for.
+arse
+arsehole
+ass
+asshole
+bastard
+bitch
+bollocks
+bullshit
+cocksucker
+cunt
+dickhead
+dipshit
+dumbass
+fag
+faggot
+fuck
+fucker
+fuckwit
+gook
+jackass
+kike
+motherfucker
+nigga
+nigger
+paki
+piss
+pussy
+retard
+shit
+shite
+shithead
+slut
+spastic
+twat
+wank
+wanker
+wetback
+whore

@@ -129,6 +129,12 @@ public static void UseBrindleCommands(this ScryOptions options, IConfiguration c
     options.AddFluentValidator<ProposePayment, ProposePaymentValidator>();
     options.AddFluentValidator<MoveCaseload, ReassignClaimsValidator>();
 
+    // What a desk anyone can reach will not have written on it. Each of these asks PublicText,
+    // which takes everything unless Brindle:Public is set.
+    options.AddFluentValidator<AddNote, AddNoteValidator>();
+    options.AddFluentValidator<WithdrawClaim, WithdrawClaimValidator>();
+    options.AddFluentValidator<StartFreeze, StartFreezeValidator>();
+
     // The month-end freeze: one switch, asked before anything else about a command.
     options.UseReadOnlyPolicy<FreezePolicy>();
 
@@ -164,7 +170,7 @@ public static void UseBrindleCommands(this ScryOptions options, IConfiguration c
 static void Mailbox(ScryCommandMailboxOptions mailbox) =>
     mailbox.MaxReadersPerCaller = 200;
 ```
-<sup><a href='/showcase/Brindle.Server/Commands/BrindleCommands.cs#L47-L117' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCommandOptions' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Commands/BrindleCommands.cs#L52-L128' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCommandOptions' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A command goes through these in a fixed order, and stops at the first that refuses:
@@ -405,7 +411,7 @@ The lodge form has a policy number, a region, a date, a sentence and a list of l
 sealed class LodgeClaimValidator :
     AbstractValidator<LodgeClaim>
 {
-    public LodgeClaimValidator(DeskClock clock)
+    public LodgeClaimValidator(DeskClock clock, PublicText text)
     {
         // The policy is read once and says one thing, against whichever field it is about.
         RuleFor(_ => _)
@@ -447,6 +453,10 @@ sealed class LodgeClaimValidator :
             .NotEmpty()
             .WithMessage("List at least one thing lost or damaged.");
 
+        // What a desk anyone can reach will not have written on it, each against its own field.
+        RuleFor(_ => _.Summary).Presentable(text);
+        RuleForEach(_ => _.Items).Presentable(text);
+
         // About the form as a whole: no one field is wrong.
         RuleFor(_ => _)
             .Must(_ => _.Items.Count == _.Amounts.Count)
@@ -468,7 +478,7 @@ sealed class LodgeClaimValidator :
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Commands/Validators.cs#L10-L76' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLodgeValidator' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Commands/Validators.cs#L10-L80' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLodgeValidator' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 An error in a list carries the index of its line. The page puts each where it belongs:
@@ -813,7 +823,7 @@ sealed class FreezePolicy(FreezeState state) :
         context.Caller().Is(StaffRole.Finance) ? null : "The month-end freeze is finance's to start and end.";
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Commands/Freeze.cs#L57-L72' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleFreezePolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Commands/Freeze.cs#L143-L158' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleFreezePolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Two commands are marked to go through it. A note, because the desk goes on answering the phone:

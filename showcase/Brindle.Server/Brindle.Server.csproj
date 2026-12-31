@@ -24,6 +24,8 @@
     <PackageReference Include="Microsoft.Data.SqlClient.Extensions.Azure" />
     <!-- Wolverine compiles its handler chains as the host starts, which needs the compiler beside it. -->
     <PackageReference Include="WolverineFx.RuntimeCompilation" />
+    <!-- What a desk anyone can reach refuses to have written on it. See Public/PublicText.cs. -->
+    <EmbeddedResource Include="Public\words.txt" LogicalName="Brindle.Server.Public.words.txt" />
     <!-- The policies are internal, and the tests exercise each one on its own. -->
     <InternalsVisibleTo Include="Brindle.Tests" />
   </ItemGroup>

@@ -21,6 +21,9 @@ static class Deployment
     // What a parameter is given where there is nothing to give it.
     const string none = "none";
 
+    // How long a freeze of the desk lasts here, where nobody is left to end it.
+    const string freezeLasts = "00:05:00";
+
     // begin-snippet: brindleDeployment
     public static void Describe(IDistributedApplicationBuilder builder)
     {
@@ -98,6 +101,16 @@ static class Deployment
             .WithReference(record)
             .PublishAsAzureContainerAppJob();
 
+        // The same program told to put the data back as it started, which the deployment workflow
+        // starts each night. A job of its own, and not the migrator started with another setting:
+        // a job is started as it was declared, and one started with something overridden has to be
+        // told everything else about itself again.
+        builder
+            .AddDotnetProject("refresh", "../Brindle.Migrator/Brindle.Migrator.csproj")
+            .WithReference(database)
+            .WithEnvironment("Brindle__Refresh", "true")
+            .PublishAsAzureContainerAppJob();
+
         // One app where a developer's machine has two named nodes. Azure makes the second when the
         // first is busy and takes both away when nobody has asked anything for five minutes. Each
         // replica has a host name of its own, and that is the name its answers carry.
@@ -111,6 +124,12 @@ static class Deployment
             .WithEnvironment("Messaging__Transport", "AzureServiceBus")
             .WithEnvironment("Brindle__CursorKey", cursorKey)
             .WithEnvironment("Brindle__RecordKey", recordKey)
+
+            // Anyone can reach this desk and sign in as anyone. So it takes no web address and no
+            // word from its list in what is written on it, says on its sign-in page that the data
+            // is shared, and ends a freeze by itself, since whoever started one has gone home.
+            .WithEnvironment("Brindle__Public", "true")
+            .WithEnvironment("Brindle__FreezeLasts", freezeLasts)
             .PublishAsAzureContainerApp((_, app) => Scale(app, 0, 2));
 
         // Scale(app, 0, 2) is the whole of it: an app with an address is started by a request and
@@ -126,6 +145,7 @@ static class Deployment
             .WithReference(messages)
             .WithReference(bus)
             .WithEnvironment("Messaging__Transport", "AzureServiceBus")
+            .WithEnvironment("Brindle__FreezeLasts", freezeLasts)
             .PublishAsAzureContainerApp(
                 (infrastructure, app) =>
                 {

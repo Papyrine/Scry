@@ -31,8 +31,19 @@ public sealed record Persona(string Login, string Kind, string Name, string Titl
 /// </summary>
 public sealed class SessionClient(HttpClient http)
 {
-    public async Task<IReadOnlyList<Persona>> Personas(Cancel cancel = default) =>
-        await http.GetFromJsonAsync<List<Persona>>("api/personas", cancel) ?? [];
+    /// <summary>
+    /// Whether every visitor shares one set of data, which a desk anyone can reach says beside its
+    /// list of who can sign in. False until <see cref="Personas"/> has been asked.
+    /// </summary>
+    public bool Shared { get; private set; }
+
+    public async Task<IReadOnlyList<Persona>> Personas(Cancel cancel = default)
+    {
+        using var response = await http.GetAsync("api/personas", cancel);
+        response.EnsureSuccessStatusCode();
+        Shared = response.Headers.Contains("Brindle-Shared");
+        return await response.Content.ReadFromJsonAsync<List<Persona>>(cancel) ?? [];
+    }
 
     /// <summary>The current sign-in, or null where there is none.</summary>
     public async Task<Session?> Current(Cancel cancel = default)

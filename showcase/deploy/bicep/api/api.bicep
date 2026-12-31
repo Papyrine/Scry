@@ -176,6 +176,14 @@ resource api 'Microsoft.App/containerApps@2025-10-02-preview' = {
               secretRef: 'brindle--recordkey'
             }
             {
+              name: 'Brindle__Public'
+              value: 'true'
+            }
+            {
+              name: 'Brindle__FreezeLasts'
+              value: '00:05:00'
+            }
+            {
               name: 'AZURE_CLIENT_ID'
               value: api_identity_outputs_clientid
             }

@@ -655,6 +655,17 @@ svg {
     margin-top: 20px;
 }
 
+/* What a desk anyone can reach adds under it: two lines on a narrow screen, so its icon stays on the first. */
+.signin-shared {
+    align-items: flex-start;
+    margin-top: 8px;
+}
+
+.signin-shared svg {
+    flex: none;
+    margin-top: 2px;
+}
+
 /* ---- The Lens ---- */
 
 .lens-toggle {

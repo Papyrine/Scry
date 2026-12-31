@@ -44,7 +44,7 @@ public class FreezePageTests
                 !told.Contains(asked))
             {
                 told.Add(asked);
-                state.Set(believes);
+                state.Set(believes, Seed.ReferenceTime);
             }
         };
         return told;
