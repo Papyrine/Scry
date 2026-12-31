@@ -222,6 +222,15 @@ svg {
     margin: auto 8px 0;
 }
 
+/* The colour links have elsewhere is for a light card. */
+.rail-foot a {
+    color: inherit;
+}
+
+.rail-foot a:hover {
+    color: #ffffff;
+}
+
 .topbar {
     align-items: center;
     background: var(--card);

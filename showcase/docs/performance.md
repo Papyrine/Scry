@@ -319,7 +319,7 @@ The staff app is WebAssembly, so the first visit downloads the .NET runtime and 
 pwsh showcase/download-size.ps1
 ```
 
-A first visit by a browser set to English is 87 files and 3,626 KiB, of 11,043 KiB before compression. The limit is 3,900. The largest of them:
+A first visit by a browser set to English is 87 files and 3,630 KiB, of 11,056 KiB before compression. The limit is 3,900. The largest of them:
 
 | File | KiB sent | KiB whole |
 |---|---:|---:|
@@ -330,11 +330,11 @@ A first visit by a browser set to English is 87 files and 3,626 KiB, of 11,043 K
 | `System.Text.Json.wasm` | 152 | 473 |
 | `icudt_EFIGS.dat`, language data | 151 | 607 |
 | `System.Linq.Expressions.wasm` | 112 | 355 |
-| `Microsoft.AspNetCore.Components.wasm` | 103 | 293 |
-| `Brindle.Web.wasm`, the app | 78 | 269 |
-| `Brindle.Client.wasm`, the generated types and the queries | 51 | 182 |
+| `Microsoft.AspNetCore.Components.wasm` | 104 | 295 |
+| `Brindle.Web.wasm`, the app | 80 | 274 |
+| `Brindle.Client.wasm`, the generated types and the queries | 52 | 184 |
 
-The app and its queries are 130 KiB of it. Scry's two assemblies are 491 KiB. Both are marked trimmable, so the publish leaves out what Brindle never calls: that took 34 KiB off them, more than half of it from the client. The wire assembly gives up little, because its serialization is generated code that names every operator and node, and a trimmer keeps what is named.
+The app and its queries are 132 KiB of it. Scry's two assemblies are 491 KiB. Both are marked trimmable, so the publish leaves out what Brindle never calls: that took 34 KiB off them, more than half of it from the client. The wire assembly gives up little, because its serialization is generated code that names every operator and node, and a trimmer keeps what is named.
 
 What trimming removes, a build never shows: the tests of a build run the assemblies whole. So the integration suite can be pointed at the gateway this script published, and then drives the staff app as a deployment serves it:
 
