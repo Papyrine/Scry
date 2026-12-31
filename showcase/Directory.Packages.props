@@ -32,13 +32,13 @@
     <PackageVersion Include="YamlDotNet" Version="18.1.2" />
 
     <!-- Messaging -->
-    <PackageVersion Include="WolverineFx" Version="7.4.3" />
-    <PackageVersion Include="WolverineFx.SqlServer" Version="7.4.3" />
-    <PackageVersion Include="WolverineFx.AzureServiceBus" Version="7.4.3" />
+    <PackageVersion Include="WolverineFx" Version="7.4.4" />
+    <PackageVersion Include="WolverineFx.SqlServer" Version="7.4.4" />
+    <PackageVersion Include="WolverineFx.AzureServiceBus" Version="7.4.4" />
     <!-- Signing in to Azure SQL as a managed identity, which the SQL client keeps in a package of its own. -->
     <PackageVersion Include="Microsoft.Data.SqlClient.Extensions.Azure" Version="8.0.0" />
-    <PackageVersion Include="WolverineFx.EntityFrameworkCore" Version="7.4.3" />
-    <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="7.4.3" />
+    <PackageVersion Include="WolverineFx.EntityFrameworkCore" Version="7.4.4" />
+    <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="7.4.4" />
 
     <!-- The staff app -->
     <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.1" />
