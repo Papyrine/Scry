@@ -142,4 +142,37 @@ public class StaffAppTests :
         await page.Locator("[data-testid='lens-close']").ClickAsync();
         await Assertions.Expect(page.Locator("[data-testid='lens-panel']")).ToHaveCountAsync(0);
     }
+
+    [Test]
+    public async Task EveryPageFitsAPhone()
+    {
+        // Drawn for a desktop and rearranged for a phone: the rail lies across the top where it
+        // stood down the side, so the page has the screen's width and nothing scrolls sideways but
+        // a table inside its card.
+        var page = await SignedIn("priya");
+        await Fits(page);
+
+        await page.Locator("[data-testid='workboard'] .row a").First.ClickAsync();
+        await ClaimLoaded(page);
+        await Fits(page);
+
+        await page.Locator("[data-testid='nav-dashboard']").ClickAsync();
+        await DashboardLoaded(page);
+        await Fits(page);
+
+        await page.Locator("[data-testid='nav-lodge']").ClickAsync();
+        await page.Locator("[data-testid='lodge']").WaitForAsync(timeout: slow);
+        await Fits(page);
+    }
+
+    static async Task Fits(IPage page)
+    {
+        var (document, content) = await OnAPhone(page, "main.content");
+        var rail = await page.Locator(".rail").EvaluateAsync<double>("_ => _.getBoundingClientRect().height");
+
+        await Assert.That(document).IsLessThanOrEqualTo(PhoneWidth);
+        await Assert.That(content).IsEqualTo(PhoneWidth);
+        await Assert.That(rail).IsLessThan(80);
+        await page.SetViewportSizeAsync(Desktop.Width, Desktop.Height);
+    }
 }

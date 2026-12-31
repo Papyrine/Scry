@@ -14,6 +14,7 @@ builder.AddBrindleTelemetry("brindle-audit");
 
 var app = builder.Build();
 app.UseNodeName();
+app.UseHandOver(BrindleRecord.ExplorerRoute);
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapBrindleHealth();

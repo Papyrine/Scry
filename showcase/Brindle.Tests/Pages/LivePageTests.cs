@@ -95,7 +95,7 @@ public class LivePageTests
     static async Task Withdraw(BrindleApp app, string address)
     {
         var supervisor = await app.As("marcus");
-        var id = int.Parse(address.Split('/')[^1], CultureInfo.InvariantCulture);
+        var id = int.Parse(Regex.Match(address, @"claims/(\d+)").Groups[1].Value, CultureInfo.InvariantCulture);
         var outcome = await supervisor.Query.Commands.WithdrawClaim(new() {Id = id, Reason = "Customer no longer wishes to claim."});
         await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Completed);
     }

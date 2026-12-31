@@ -43,6 +43,7 @@ public static class ApiHost
     {
         app.UseNodeName();
         app.UseResponseCompression();
+        app.UseHandOver(ExplorerRoute);
         app.UseAuthentication();
         app.UseAuthorization();
 

@@ -282,6 +282,7 @@ builder.AddBrindleTelemetry("brindle-audit");
 
 var app = builder.Build();
 app.UseNodeName();
+app.UseHandOver(BrindleRecord.ExplorerRoute);
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapBrindleHealth();
@@ -306,10 +307,10 @@ await app.RunAsync();
 static bool PrivacyOfficer(HttpContext context) =>
     context.RequestServices.GetRequiredService<CurrentCaller>().Value.Is(StaffRole.PrivacyOfficer);
 ```
-<sup><a href='/showcase/Brindle.Audit/Program.cs#L5-L40' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAuditHost' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Audit/Program.cs#L5-L41' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAuditHost' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-It has no model and answers no query. It shares the nodes' sign-in, reads the record's database, and serves Scry's disclosure explorer at `/audit`, which the gateway forwards to it. Being at the staff app's origin is what lets it read the cookie a node issued; being a separate process is what lets a deployment put the record's reader somewhere the claims desk's nodes are not, with rights of its own.
+It has no model and answers no query. It shares the nodes' sign-in, reads the record's database, and serves Scry's disclosure explorer at `/audit`, which the gateway forwards to it. Being at the staff app's origin is what lets it read the cookies a node issued, and `/audit/?as=olive` is a link that opens it as her ([Several people in one browser](security.md#several-people-in-one-browser)); being a separate process is what lets a deployment put the record's reader somewhere the claims desk's nodes are not, with rights of its own.
 
 Only the privacy officer is served it. Anyone else is answered `404`, as for an address with nothing at it. The staff app shows the privacy officer a link to it in the rail, and nobody else.
 

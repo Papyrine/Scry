@@ -3,7 +3,7 @@
 // which is what ends its live queries.
 
 import "./style.css";
-import { commands, currentSession, customers, onStale, shared, signIn, signOut, type Session } from "./client.ts";
+import { asThisTab, commands, currentSession, customers, onStale, shared, signIn, signOut, type Session } from "./client.ts";
 import { h, messageOf } from "./dom.ts";
 import { lens } from "./lens.ts";
 import { claimPage } from "./pages/claim.ts";
@@ -43,7 +43,7 @@ function show(): void {
     main.append(
       h("div", { class: "card", test: "not-a-customer" },
         h("h1", {}, "This is the customer portal"),
-        h("p", {}, `${session.name} is signed in to the claims desk, which is `, h("a", { href: "/" }, "over here"), ".")));
+        h("p", {}, `${session.name} is signed in to the claims desk, which is `, h("a", { href: asThisTab("/") }, "over here"), ".")));
     return;
   }
 
@@ -67,7 +67,19 @@ async function signInPage(): Promise<void> {
   try {
     for (const customer of await customers()) {
       list.append(
-        h("button", { class: "card persona", type: "button", test: "customer", data: { login: customer.login }, click: () => void enter(customer.login) },
+        h("a", {
+          class: "card persona",
+          href: `?as=${encodeURIComponent(customer.login)}${location.hash}`,
+          test: "customer",
+          data: { login: customer.login },
+          click: event => {
+            // With a key held, the browser is being asked for a tab of their own, and opens the link.
+            if (!event.ctrlKey && !event.metaKey && !event.shiftKey) {
+              event.preventDefault();
+              void enter(customer.login);
+            }
+          }
+        },
           h("span", { class: "card-name" }, customer.name),
           h("span", { class: "muted" }, customer.blurb)));
     }

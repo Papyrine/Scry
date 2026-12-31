@@ -217,6 +217,7 @@ public static void Map(WebApplication app)
 {
     app.UseNodeName();
     app.UseResponseCompression();
+    app.UseHandOver(ExplorerRoute);
     app.UseAuthentication();
     app.UseAuthorization();
 
@@ -253,7 +254,7 @@ public static void Map(WebApplication app)
     app.MapBrindleLens();
 }
 ```
-<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L21-L83' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApiHost' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L21-L84' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApiHost' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It is a class and not a `Program.cs` so that [the tests](scenario-tests.md) host the same startup on a test server, with nothing about it restated.
@@ -261,7 +262,7 @@ It is a class and not a `Program.cs` so that [the tests](scenario-tests.md) host
 
 ## The gateway
 
-One origin for the app and its API means no CORS, and a sign-in cookie that is `SameSite=Strict` and still sent with every request.
+One origin for the app and its API means no CORS, and sign-in cookies that are `SameSite=Strict` and still sent with every request.
 
 The gateway is YARP. Its routing is `/api/{**rest}` to one cluster whose destinations come from one setting, `Gateway:Api`: the nodes' addresses separated by semicolons. Where `Gateway:Audit` names an audit host, `/audit/{**rest}` goes to it.
 

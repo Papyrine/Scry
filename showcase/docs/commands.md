@@ -535,7 +535,7 @@ async Task Lodge()
             !disposed)
         {
             // The handler's answer: the claim it opened, to go straight to.
-            Navigation.NavigateTo($"claims/{ended.Value.Id}");
+            Navigation.NavigateTo(Session.Link($"claims/{ended.Value.Id}"));
         }
     }
     finally

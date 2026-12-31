@@ -14,7 +14,7 @@ public class ScreenshotTests :
     {
         var page = await Open();
 
-        await Verify(await Capture(page), "png");
+        await Verify(await Capture(page, whole: true), "png");
     }
 
     [Test]

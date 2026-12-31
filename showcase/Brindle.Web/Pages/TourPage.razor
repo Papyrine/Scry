@@ -1,5 +1,6 @@
 @page "/tour"
 @inject LensState Lens
+@inject SessionState Session
 
 <PageTitle>The tour · Brindle Claims</PageTitle>
 
@@ -49,7 +50,7 @@
                             @foreach (var place in Tour.Places(feature))
                             {
                                 <li>
-                                    <a href="@place.Href" title="@place.How">@place.Name</a>
+                                    <a href="@Session.Link(place.Href)" title="@place.How">@place.Name</a>
                                 </li>
                             }
                         </ul>

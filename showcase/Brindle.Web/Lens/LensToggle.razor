@@ -1,5 +1,6 @@
 @implements IDisposable
 @inject LensState Lens
+@inject SessionState Session
 
 <button type="button"
         class="lens-toggle @(Lens.On ? "is-on" : null)"
@@ -21,7 +22,7 @@
         @Lucide.ListOrdered.ToMarkup(16, 16)
         <span>Asked</span>
     </button>
-    <a class="lens-timeline" href="tour" data-testid="lens-tour" title="Every feature, and where to go to see it">
+    <a class="lens-timeline" href="@Session.Link("tour")" data-testid="lens-tour" title="Every feature, and where to go to see it">
         @Lucide.Map.ToMarkup(16, 16)
         <span>Tour</span>
     </a>

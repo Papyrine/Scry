@@ -1,6 +1,6 @@
 # The customer portal
 
-Where a policyholder follows a claim: a second front end, in TypeScript, over the same API the staff app uses. It has no server of its own and nothing was added to the API for it. A customer signs in, and every query the portal sends is answered through the row policies and masks that answer an adjuster, which leave a customer their own claims and nothing of anyone else's.
+Where a policyholder follows a claim: a second front end, in TypeScript, over the same API the staff app uses. It has no server of its own and nothing was added to the API for it. A customer signs in, and every query the portal sends is answered through the row policies and masks that answer an adjuster, which leave a customer their own claims and nothing of anyone else's. The staff app's sign-in page links to it, and the link opens it as Harriet Lowe in a tab beside the desk.
 
 <img src="/showcase/Brindle.IntegrationTests/Browser/PortalTests.PortalClaims.verified.png" border="1" alt="The portal as a customer: three claims of her own with their status, two policies beneath them, and a button to make a new claim">
 
@@ -60,17 +60,65 @@ Every page imports one module, which makes the client once.
 <a id='snippet-brindlePortalClient'></a>
 ```ts
 export const scry = createScry<Sources>(schema, {
-  transport: httpTransport({ endpoint, fetch: noting(endpoint) }),
+  transport: httpTransport({ endpoint, fetch: noting(endpoint, send) }),
   onSchemaStale: () => stale.forEach(_ => _())
 });
 
 // A claim is lodged while the customer waits, however long the server takes.
 export const commands = createCommands<Commands>(scry, { wait: Infinity });
 ```
-<sup><a href='/showcase/brindle-portal/src/client.ts#L18-L26' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalClient' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/brindle-portal/src/client.ts#L57-L65' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalClient' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The cookie a sign-in sets is the staff app's cookie: both are served from the gateway's origin, so a browser sends it with every request and the portal never sees it.
+The cookies a sign-in sets are the staff app's cookies: both are served from the gateway's origin, so a browser sends them with every request and the portal never sees them. Which of them a request is made with is said by the tab, as [the staff app's tabs say it](security.md#several-people-in-one-browser), so a customer and their adjuster can be open side by side in one browser. The portal says it in the fetch it hands to Scry's client:
+
+<!-- snippet: brindlePortalTab -->
+<a id='snippet-brindlePortalTab'></a>
+```ts
+// Whose tab this is: whoever the address names, `?as=harriet`, and otherwise whoever last signed in.
+let tab = new URLSearchParams(location.search).get("as") || null;
+
+const send: typeof fetch = (input, init) => {
+  if (tab === null) {
+    return fetch(input, init);
+  }
+
+  const headers = new Headers(init?.headers);
+  headers.set("Brindle-As", encodeURIComponent(tab));
+  return fetch(input, { ...init, headers });
+};
+```
+<sup><a href='/showcase/brindle-portal/src/client.ts#L12-L25' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalTab' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+`/portal/?as=harriet` opens as her, and a page inside the portal is named by the fragment after it: `/portal/?as=harriet#/claims/12`.
+
+<!-- snippet: brindlePortalTabTest -->
+<a id='snippet-brindlePortalTabTest'></a>
+```cs
+[Test]
+public async Task ACustomerAndTheirAdjusterShareABrowser()
+{
+    var adjuster = await SignedIn("priya");
+    var customer = await Beside(adjuster, "portal/?as=harriet");
+    await ListLoaded(customer);
+    await Assertions.Expect(customer.Locator("[data-testid='who']")).ToHaveTextAsync("Harriet Lowe");
+
+    await adjuster.ReloadAsync();
+    await Loaded(adjuster);
+    await Assertions.Expect(adjuster.Locator(".persona-button")).ToContainTextAsync("Priya Nair");
+
+    // Her signing out is hers alone, and her tab is then nobody's.
+    await customer.Locator("[data-testid='sign-out']").ClickAsync();
+    await Assertions.Expect(customer.Locator("[data-testid='customers']")).ToBeVisibleAsync();
+    await Assert.That(new Uri(customer.Url).Query).IsEmpty();
+    await adjuster.ReloadAsync();
+    await Loaded(adjuster);
+    await Assertions.Expect(adjuster.Locator(".persona-button")).ToContainTextAsync("Priya Nair");
+}
+```
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/PortalTests.cs#L162-L183' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalTabTest' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 
 ## Queries
@@ -522,7 +570,7 @@ onStale(() => {
       h("button", { class: "link", type: "button", click: () => location.reload() }, "Load the new one")));
 });
 ```
-<sup><a href='/showcase/brindle-portal/src/main.ts#L123-L130' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalStale' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/brindle-portal/src/main.ts#L135-L142' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalStale' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: brindlePortalStaleTest -->
@@ -552,7 +600,7 @@ public async Task APageBuiltAgainstAnOlderModelOffersToLoadTheNewOne()
     await Assertions.Expect(page.Locator("[data-testid='policy']")).ToHaveCountAsync(2);
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/PortalTests.cs#L139-L163' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalStaleTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/PortalTests.cs#L185-L209' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalStaleTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -567,7 +615,7 @@ It is a wrapper round `fetch`, handed to the client's transport, that notes what
 <!-- snippet: brindlePortalLensFetch -->
 <a id='snippet-brindlePortalLensFetch'></a>
 ```ts
-export function noting(endpoint: string): typeof fetch {
+export function noting(endpoint: string, send: typeof fetch): typeof fetch {
   return async (input, init) => {
     let body = "";
     if (typeof init?.body === "string") {
@@ -578,7 +626,7 @@ export function noting(endpoint: string): typeof fetch {
     exchanges.push(exchange);
     changed();
     try {
-      const response = await fetch(input, init);
+      const response = await send(input, init);
       exchange.status = String(response.status);
       return response;
     } catch (error) {

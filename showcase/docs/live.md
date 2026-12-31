@@ -164,7 +164,7 @@ public IDisposable Watch<T>(ScryLiveQuery<T> query, Func<T, Task> answered)
     return new Watching(this, subscription);
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Live/LiveDesk.cs#L141-L162' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWatch' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Live/LiveDesk.cs#L142-L163' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWatch' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The layout holds the freeze. An answer that agrees with what the window already shows is every answer but a change, and a change is answered by asking again what this caller may do, which is where the banner and every button's reason come from. It asks until the answer agrees with what it was told, for up to three seconds: a node keeps what it last read of the freeze for a second, and the gateway may send the question to a node that has not noticed yet. The claim's page reads its buttons again the same way.
@@ -362,6 +362,7 @@ public static void Map(WebApplication app)
 {
     app.UseNodeName();
     app.UseResponseCompression();
+    app.UseHandOver(ExplorerRoute);
     app.UseAuthentication();
     app.UseAuthorization();
 
@@ -398,7 +399,7 @@ public static void Map(WebApplication app)
     app.MapBrindleLens();
 }
 ```
-<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L21-L83' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApiHost' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L21-L84' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApiHost' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A call over a hub has no request of its own, so the policies cannot find their caller where they find it for HTTP. A hub filter tells each call's services who the connection belongs to, and from there on a policy cannot tell which way a query came:
@@ -430,11 +431,12 @@ void Open()
 {
     // Straight to a web socket, with no negotiation first. Negotiating is a request of its own,
     // and behind a gateway that shares requests out it may be answered by one node and the
-    // socket opened on another, which knows nothing of it. The sign-in cookie rides along on
-    // the socket's opening request, as on any request to the same origin.
+    // socket opened on another, which knows nothing of it. The sign-in cookies ride along on
+    // the socket's opening request, as on any request to the same origin. Whose tab this is
+    // goes in the address, since a browser gives a socket no headers.
     connection = new HubConnectionBuilder()
         .WithUrl(
-            navigation.ToAbsoluteUri(Routes.Hub),
+            navigation.ToAbsoluteUri(tab.Address(Routes.Hub)),
             _ =>
             {
                 _.SkipNegotiation = true;
@@ -472,7 +474,7 @@ static async Task Start(HubConnection connection)
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Live/LiveDesk.cs#L89-L135' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleHubClient' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Live/LiveDesk.cs#L89-L136' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleHubClient' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The socket is opened without negotiating first. Negotiation is a request of its own, and the gateway shares requests out between the nodes: one node would be asked for a connection and another handed the socket for it. A web socket opened directly needs no agreement between nodes, since the node that takes it keeps it.
