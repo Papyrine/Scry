@@ -129,6 +129,7 @@ resource spent 'Microsoft.Insights/actionGroups@2023-01-01' = {
   }
 }
 
+// begin-snippet: brindleBudget
 // On the group, so it counts what the deployment costs and nothing else in the subscription.
 resource budget 'Microsoft.Consumption/budgets@2023-11-01' = {
   name: 'brindle-monthly'
@@ -178,3 +179,4 @@ resource budget 'Microsoft.Consumption/budgets@2023-11-01' = {
     }
   }
 }
+// end-snippet

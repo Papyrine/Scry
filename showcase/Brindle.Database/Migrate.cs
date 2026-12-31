@@ -37,6 +37,7 @@ public static class Migrate
         await command.ExecuteNonQueryAsync(cancel);
     }
 
+    // begin-snippet: brindleDatabaseExists
     static async Task<bool> Exists(string connectionString, Cancel cancel)
     {
         var builder = new SqlConnectionStringBuilder(connectionString)
@@ -60,4 +61,5 @@ public static class Migrate
             return false;
         }
     }
+    // end-snippet
 }
