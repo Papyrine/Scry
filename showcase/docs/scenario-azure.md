@@ -900,10 +900,12 @@ Two migrations turn change tracking on, for the database and for every table in 
 
 What worked as it was written: the build on Linux, `aspire deploy` and the names of the settings it reads its answers from, every host's sign-in to SQL as its own identity, Wolverine's durable outbox and inbox over the Basic tier of Service Bus with no host allowed to make a queue, the rule that starts a worker from the length of a queue, and sign-in keys read from the claims database by every host: the audit host was shown a sign-in an API node had made, and read it.
 
+**A run nobody started deployed, at the second attempt.** The first push to `main` after the workflow was merged passed the Showcase workflow, and this one started by itself and chose to deploy the commit that was tested. Its deployment then failed: Azure could not make the container it runs `audit-roles-sql` in, the script that makes a host a user in its databases, and said `DeploymentScriptContainerGroupCreationFailed` and nothing more. The same script had run in each deployment before it. The failed job was run again with nothing changed and passed in under ten minutes, the migrator and the smoke test included. So a deployment that fails there is run again before anything is looked for.
+
 
 ## What has not been tried
 
-- **A run nobody started.** The workflow has only been started by hand, from a branch. That it follows a passing Showcase run on `main`, and that such a run leaves stopped apps stopped, are written and not yet seen.
+- **A run nobody started, finding the apps stopped.** A run has followed a passing Showcase run on `main` and deployed what it tested: see [What the first deployment found](#what-the-first-deployment-found). That such a run leaves stopped apps stopped is written and not yet seen.
 - **A night's refresh.** The job that puts the data back is tested against LocalDB, and the count of requests it is skipped by was read from the deployment by hand. The job has not yet run in Azure, on its schedule or otherwise, and neither has a night it was skipped for.
 - **A real budget alert.** The path from the action group to stopped apps was tested with Azure's own test notification. What a budget sends when it is in fact spent, and how late, has not been seen.
 - **A first deployment with a name, in one run.** Each step has run: the claim, the first deployment, the certificate made and uploaded, the second deployment, the record. They have not run together since the name's parameter was put right, so a deployment into an empty resource group with a name has not been seen end to end.
