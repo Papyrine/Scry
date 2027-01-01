@@ -75,7 +75,7 @@ public class PortalTests :
         await held;
         await Assertions.Expect(page).ToHaveURLAsync(new Regex($"#/claims/{roof}$"));
 
-        string[] expected = [$"POST {Routes.Query}/batch", $"POST {Routes.Query}/subscribe"];
+        string[] expected = [$"GET {Routes.Query}/batch", $"POST {Routes.Query}/subscribe"];
         await Assert.That(asked.Order()).IsEquivalentTo(expected);
     }
     // end-snippet
@@ -190,7 +190,7 @@ public class PortalTests :
 
         // Every answer to a query sent as a URL, saying it came from a server on another model.
         await page.RouteAsync(
-            new Regex($@"{Regex.Escape(Routes.Query)}\?q="),
+            new Regex($@"{Regex.Escape(Routes.Query)}(/batch)?\?q="),
             async route =>
             {
                 var response = await route.FetchAsync();

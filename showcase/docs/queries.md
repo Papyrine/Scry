@@ -455,22 +455,21 @@ public async Task TheNextPageIsAskedForWhenItIsScrolledToAndNoSooner()
 
     // The top of the board was one request, and the page holds the rows in view and a few
     // either side: not the board, and not even the page it was sent.
-    string[] top = [$"POST {Routes.Query}/batch"];
+    string[] top = [$"GET {Routes.Query}/batch"];
     await Assert.That(asked).IsEquivalentTo(top);
     await Assert.That(await rows.CountAsync()).IsLessThan(WorkboardQueries.PageSize);
 
     // Scrolled to the end, where the rows of the next page would be. That asks for them, once,
-    // by cursor: a single query, small enough to be sent as an address, and not the batch that
-    // opened the board.
+    // by cursor: a single query, and not the batch that opened the board.
     await page.Locator("[data-testid='board']").EvaluateAsync("_ => _.scrollTop = _.scrollHeight");
     var last = (await (await Topology.As("marcus")).Query.Board(new(Stage: Stage.All)).Take(200).ToListAsync())[^1];
     await Assertions.Expect(rows.Last).ToContainTextAsync(last.Number);
 
-    string[] both = [$"POST {Routes.Query}/batch", $"GET {Routes.Query}"];
+    string[] both = [$"GET {Routes.Query}/batch", $"GET {Routes.Query}"];
     await Assert.That(asked).IsEquivalentTo(both, CollectionOrdering.Matching);
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/WorkboardTests.cs#L12-L43' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoardScroll' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/WorkboardTests.cs#L12-L42' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoardScroll' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 On a screen taller than a page, with the server put as far away as a deployed one is, the next page is still asked for once:
@@ -511,12 +510,12 @@ public async Task AScreenTallerThanAPageAsksOnceForTheNext()
     await Assertions.Expect(page.Locator("[data-testid='workboard'] .row-wait")).ToHaveCountAsync(0);
 
     // The page of rows is wanted either way, so it is asked for once and seen through.
-    string[] both = [$"POST {Routes.Query}/batch", $"GET {Routes.Query}"];
+    string[] both = [$"GET {Routes.Query}/batch", $"GET {Routes.Query}"];
     await Assert.That(asked).IsEquivalentTo(both, CollectionOrdering.Matching);
     await Assert.That(abandoned).IsEmpty();
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/WorkboardTests.cs#L45-L83' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoardTall' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/WorkboardTests.cs#L44-L82' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBoardTall' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -724,7 +723,7 @@ public async Task TheArchiveOpensFromTheBoardAndAnArchivedClaimFromItsRow()
     await Assertions.Expect(page.Locator("[data-testid='stage-archived']")).ToHaveAttributeAsync("aria-pressed", "true");
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/WorkboardTests.cs#L132-L154' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleArchiveJourney' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/WorkboardTests.cs#L131-L153' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleArchiveJourney' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -732,7 +731,7 @@ public async Task TheArchiveOpensFromTheBoardAndAnArchivedClaimFromItsRow()
 
 <img src="../Brindle.IntegrationTests/Browser/ScreenshotTests.Claim.verified.png" border="1" alt="A claim's page as a supervisor reads it: the claim and its figures across the top, then notes, documents, payments and repair work, with the customer, the policy and the other people involved down the side">
 
-A claim's page is the claim, its policy, its customer, and up to seven lists: notes, documents, payments, repair work, and the three kinds of other people. Ten queries, and one request. Each is written as it would be alone, and [a batch](/docs/batching.md) carries them. The batch here is `Asking`, Brindle's thin wrapper over `client.Batch()`, which also notes in the browser which part of the page each query is for, so that [the Lens](lens.md#which-part-a-query-was-for) can say; nothing of that is sent:
+A claim's page is the claim, what its caller may do to it, its policy, its customer, and up to seven lists: notes, documents, payments, repair work, and the three kinds of other people. Eleven queries, and one request for them. Each is written as it would be alone, and [a batch](/docs/batching.md) carries them. The batch here is `Asking`, Brindle's thin wrapper over `client.Batch()`, which also notes in the browser which part of the page each query is for, so that [the Lens](lens.md#which-part-a-query-was-for) can say; nothing of that is sent:
 
 <!-- snippet: brindleClaimFile -->
 <a id='snippet-brindleClaimFile'></a>
@@ -745,6 +744,9 @@ public static async Task<ClaimFile?> ReadClaimFile(
     bool archive = false,
     Cancel cancel = default)
 {
+    // The one value no cache may keep, asked for by itself so that the rest of the file can be.
+    var identity = Identity();
+
     // One batch, in which each query says which part of the page it is for.
     var asking = new Asking(client);
 
@@ -762,7 +764,7 @@ public static async Task<ClaimFile?> ReadClaimFile(
     var witnesses = Asked(ClaimParts.People, "Other people", query.WitnessesOn(id));
     var claimants = Asked(ClaimParts.People, "Other people", query.ClaimantsOn(id));
 
-    await asking.SendAsync(cancel);
+    await Task.WhenAll(identity, asking.SendAsync(cancel));
 
     if (await claim is not { } detail)
     {
@@ -774,6 +776,7 @@ public static async Task<ClaimFile?> ReadClaimFile(
         await actions,
         await policy,
         await customer,
+        await identity,
         await notes,
         await documents,
         await payments,
@@ -793,13 +796,26 @@ public static async Task<ClaimFile?> ReadClaimFile(
         return await asking.For(name, Past(rows).Take(most)).ToListAsync(cancel);
     }
 
+    async Task<CustomerIdentity?> Identity()
+    {
+        if (!parts.HasFlag(ClaimParts.Identity))
+        {
+            return null;
+        }
+
+        using (Purpose.Of("Customer and policy"))
+        {
+            return await Past(query.IdentityOf(id)).SingleOrDefaultAsync(cancel);
+        }
+    }
+
     // An archived claim's notes, payments and the rest are hidden by the same filter as the
     // claim, so the whole file is read past it or none is.
     IQueryable<T> Past<T>(IQueryable<T> rows) =>
         archive ? rows.IgnoreQueryFilters() : rows;
 }
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L289-L351' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimFile' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L310-L389' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimFile' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 That call is the whole of what the page fetches:
@@ -828,7 +844,7 @@ async Task Read()
     frozen = Client.ReadOnly ?? frozen;
     try
     {
-        // The whole page, in one request. A caller who may read the archive asks past the
+        // The whole page, in one round trip. A caller who may read the archive asks past the
         // filter that hides an archived claim, so a link to one opens it.
         file = await Client.ReadClaimFile(Query, Id, Parts, Query.Commands.CanReadArchive);
     }
@@ -838,7 +854,7 @@ async Task Read()
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L158-L189' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L159-L190' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The claim comes back null where there is no such claim, and where there is one the caller may not read. The server gives one answer for both, and so does the page.
@@ -874,13 +890,67 @@ public static IQueryable<CustomerDetail> CustomerOf(this ScryQuery query, int cl
                 holder.Address!.Town,
                 holder.Address!.Postcode,
                 holder.DateOfBirth,
-                holder.BankAccount,
-                holder.NationalId));
+                holder.BankAccount));
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L183-L207' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRootedQueries' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L188-L211' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRootedQueries' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The customer is found with [a join](/docs/querying.md#joins), since the claim is two steps away and Scry refuses a subquery inside a subquery. Each side of a join is narrowed by its own row policy before the two are matched, so a customer the caller may not read is not found by way of a policy they may.
+
+
+### One value asked for apart
+
+A twelfth query goes at the same moment as the batch and not in it. It reads one value, the customer's national identifier:
+
+<!-- snippet: brindleIdentityOf -->
+<a id='snippet-brindleIdentityOf'></a>
+```cs
+public static IQueryable<CustomerIdentity> IdentityOf(this ScryQuery query, int claim) =>
+    query
+        .Policy
+        .Where(_ => _.Claims.Any(made => made.Id == claim))
+        .Select(_ => new CustomerIdentity(_.Policyholder!.NationalId));
+```
+<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L217-L223' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleIdentityOf' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The model marks that member [`[Sensitive]`](/docs/annotations.md#sensitive): it is never sent in a URL, and an answer with it in is one no cache may keep. A batch is one answer, kept or not as a whole ([Kept by the client](#once-changed)). In the batch, that one value would have kept the whole file out of the browser's cache for everyone who opens a claim, and most of them are not shown it. Apart, it is sent each time and kept nowhere, and the rest of the file is kept:
+
+<!-- snippet: brindleSensitiveApart -->
+<a id='snippet-brindleSensitiveApart'></a>
+```cs
+[Test]
+public async Task AClaimOpenedAgainIsConfirmedButForTheValueNoCacheKeeps()
+{
+    await using var app = await BrindleApp.Start("CachingClaim");
+    Stories.Remember(app);
+    var desk = await app.As("dana", new());
+    var claim = Stories.Kitchen(app);
+
+    var first = await desk.Scry.ReadClaimFile(desk.Query, claim, ClaimParts.All);
+    desk.Traffic.Clear();
+    var second = await desk.Scry.ReadClaimFile(desk.Query, claim, ClaimParts.All);
+
+    // Dana is shown the national identifier. It is in an answer of its own, sent in full each
+    // time and kept nowhere, and the eleven queries of the rest of the file are one 304: the
+    // photos' previews among them, which come as bytes beside the JSON and are kept with it.
+    var statuses = desk.Traffic.Statuses.Order();
+    await Assert.That(statuses).IsEquivalentTo([200, 304], CollectionOrdering.Matching);
+    await Assert.That(second!.Identity!.NationalId).IsNotNull();
+    await Assert.That(second.Identity).IsEqualTo(first!.Identity);
+    await Assert.That(second.Documents.Count(_ => _.Thumbnail is {Length: > 0})).IsGreaterThan(0);
+
+    // Asked as the page asks it, to read what a cache is told of each.
+    using var identity = await desk.Http.GetAsync(
+        $"{ApiHost.QueryRoute}?{QueryUrl.Parameter}={QueryUrl.Encode(desk.Query.IdentityOf(claim).ToScryRequest())}");
+    await Assert.That(identity.Headers.CacheControl!.NoStore).IsTrue();
+    await Assert.That(identity.Headers.ETag).IsNull();
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Api/CachingTests.cs#L135-L163' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSensitiveApart' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+A repair firm's page has no row for it, and does not ask.
 
 
 ### One table, three kinds
@@ -898,7 +968,7 @@ public static IQueryable<ThirdPartyRow> ThirdPartiesOn(this ScryQuery query, int
         .OrderBy(_ => _.Id)
         .Select(_ => new ThirdPartyRow(_.Id, _.Name, _.Phone, _.Insurer, _.VehicleRegistration));
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L255-L263' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOfType' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L271-L279' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOfType' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The row policy on `Party` covers all three, so asking for a kind by name is no way round it.
@@ -917,11 +987,11 @@ ClaimParts Parts =>
     Kind switch
     {
         "Supplier" => ClaimParts.Documents | ClaimParts.Jobs,
-        "Policyholder" => ClaimParts.Documents | ClaimParts.Payments | ClaimParts.Jobs,
+        "Policyholder" => ClaimParts.Documents | ClaimParts.Payments | ClaimParts.Jobs | ClaimParts.Identity,
         _ => ClaimParts.All
     };
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L142-L152' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimParts' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L143-L153' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimParts' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 That is economy, and it protects nothing. A firm that asked for the notes would be sent none: `HostileClientTests` asks for them as the firm, directly and through a claim it may read. Each query in a batch answers for itself, through its own source's policy, so nothing is reached by being asked for beside a claim.
@@ -929,7 +999,7 @@ That is economy, and it protects nothing. A firm that asked for the notes would 
 <img src="../Brindle.IntegrationTests/Browser/ScreenshotTests.ClaimAsTheFirm.verified.png" border="1" alt="The roof claim as the firm re-tiling it reads it: the claim, its photographs and quote, the firm's own job, the customer's name and address, and the policy's number and cover. Its own quote is the only amount on the page">
 
 
-### Held to one request
+### Held to one round trip
 
 Three tests hold the cost, each at a different distance from the page.
 
@@ -939,7 +1009,7 @@ The call the page makes, counted at the API:
 <a id='snippet-brindleOneRoundTrip'></a>
 ```cs
 [Test]
-public async Task TheWholeFileIsOneRequest()
+public async Task TheWholeFileIsOneRoundTrip()
 {
     var app = await SharedApp.Instance;
     var desk = await app.As("marcus");
@@ -948,12 +1018,12 @@ public async Task TheWholeFileIsOneRequest()
 
     await Assert.That(file).IsNotNull();
 
-    // One round trip, and in it the eleven queries the page is made of: the claim, what may be
-    // done to it, its policy and its customer, four parts of its file, and the three kinds of
-    // other people.
+    // Two requests, sent together. One is the value no cache may keep, by itself. The other is
+    // the rest of the page, which is eleven queries: the claim, what may be done to it, its
+    // policy and its customer, four parts of its file, and the three kinds of other people.
     var sent = desk.Traffic.Requests;
-    await Assert.That(sent).HasSingleItem();
-    await Assert.That(sent[0].Path).IsEqualTo($"{ApiHost.QueryRoute}/batch");
+    string[] paths = [ApiHost.QueryRoute, $"{ApiHost.QueryRoute}/batch"];
+    await Assert.That(sent.Select(_ => _.Path)).IsEquivalentTo(paths);
     string[] expected =
     [
         "Claim",
@@ -968,7 +1038,7 @@ public async Task TheWholeFileIsOneRequest()
         "Party",
         "Party"
     ];
-    await Assert.That(sent[0].Batch).IsEquivalentTo(expected);
+    await Assert.That(sent.Single(_ => _.Path != ApiHost.QueryRoute).Batch).IsEquivalentTo(expected);
 }
 ```
 <sup><a href='/showcase/Brindle.Tests/Api/ClaimFileTests.cs#L9-L42' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOneRoundTrip' title='Start of snippet'>anchor</a></sup>
@@ -980,23 +1050,24 @@ The page itself, rendered in bUnit, as a supervisor, a customer and a repair fir
 <a id='snippet-brindlePageBudget'></a>
 ```cs
 [Test]
-[Arguments("marcus", 11)]
-[Arguments("harriet", 7)]
-[Arguments("tomas", 6)]
-public async Task ThePageIsOneRoundTripWhoeverOpensIt(string login, int queries)
+[Arguments("marcus", 11, 2)]
+[Arguments("harriet", 7, 2)]
+[Arguments("tomas", 6, 1)]
+public async Task ThePageIsOneRoundTripWhoeverOpensIt(string login, int queries, int requests)
 {
     var app = await SharedApp.Instance;
     await using var context = await PageHost.SignedIn(login);
 
     await Open(context, Stories.Roof(app));
 
-    // A page with less on it asks for less, and still asks once.
+    // A page with less on it asks for less, and still asks once. Beside the batch goes the one
+    // value no cache may keep, where the page has a place for it: a firm's has none.
     var sent = context.Services.GetRequiredService<Traffic>().Requests;
-    await Assert.That(sent).HasSingleItem();
-    await Assert.That(sent[0].Batch.Count).IsEqualTo(queries);
+    await Assert.That(sent.Count).IsEqualTo(requests);
+    await Assert.That(sent[^1].Batch.Count).IsEqualTo(queries);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/ClaimPageTests.cs#L34-L51' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePageBudget' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/ClaimPageTests.cs#L34-L52' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePageBudget' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 And the real app in a browser, counted by the browser:
@@ -1005,7 +1076,7 @@ And the real app in a browser, counted by the browser:
 <a id='snippet-brindleBrowserRoundTrip'></a>
 ```cs
 [Test]
-public async Task TheBrowserSendsOneRequestForTheWholePage()
+public async Task TheBrowserReadsTheWholePageInOneRoundTrip()
 {
     var page = await SignedIn("marcus");
     var asked = new ConcurrentQueue<string>();
@@ -1021,16 +1092,18 @@ public async Task TheBrowserSendsOneRequestForTheWholePage()
     await OpenClaim(page, kitchen);
     await Assertions.Expect(page.Locator("[data-testid='notes'] .note")).ToHaveCountAsync(3);
 
-    // A supervisor's page is ten queries: the claim, its policy, its customer, four parts of its
-    // file and three kinds of other people. The network saw one request.
-    string[] expected = [$"POST {Routes.Query}/batch"];
+    // A supervisor's page is eleven queries: the claim, what may be done to it, its policy, its
+    // customer, four parts of its file and three kinds of other people. The network saw one
+    // request for them. The other, sent at the same moment, is for the one value no cache may
+    // keep, which would otherwise have kept all of this out of the browser's.
+    string[] expected = [$"GET {Routes.Query}", $"GET {Routes.Query}/batch"];
     await Assert.That(asked).IsEquivalentTo(expected);
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/ClaimPageTests.cs#L31-L54' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBrowserRoundTrip' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/ClaimPageTests.cs#L31-L56' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBrowserRoundTrip' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A query added to the page moves the counts in the second, and a query made outside the batch fails all three.
+A query added to the page moves the counts in the second, and another made outside the batch fails all three.
 
 
 ## Documents
@@ -1139,7 +1212,7 @@ async Task Open(DocumentRow document)
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L452-L491' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOpenDocument' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L453-L492' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOpenDocument' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A photo is drawn in the page and anything else is handed to the browser to save:
@@ -1156,21 +1229,21 @@ public async Task APhotoIsFetchedWhenItIsLookedAtAndNotBefore()
 
     var page = await Open(context, Stories.Kitchen(app));
 
-    // The list drew the photo's preview from what came with the page's one request.
+    // The list drew the photo's preview from what came with the page's batch.
     await Assert.That(page.FindAll("img.file-thumb").Count).IsEqualTo(1);
-    await Assert.That(traffic.Requests).HasSingleItem();
+    await Assert.That(traffic.Requests.Any(_ => _.Path.EndsWith("/attachment", StringComparison.Ordinal))).IsFalse();
 
     await page.Find("[data-testid='documents'] .file:has(img) [data-testid='file-open']").ClickAsync(new());
     await page.WaitForStateAsync(() => page.FindAll("[data-testid='photo']").Count == 1, TimeSpan.FromSeconds(20));
 
-    // Looking at it was the second request, for that one file.
+    // Looking at it was one request more, for that one file.
     await Assert.That(traffic.Requests.Select(_ => _.Path)).IsEquivalentTo(
-        [$"{ApiHost.QueryRoute}/batch", $"{ApiHost.QueryRoute}/attachment"],
+        [ApiHost.QueryRoute, $"{ApiHost.QueryRoute}/batch", $"{ApiHost.QueryRoute}/attachment"],
         CollectionOrdering.Matching);
     await Assert.That(page.Find("[data-testid='photo'] img").GetAttribute("src")).StartsWith("data:image/png;base64,");
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/ClaimPageTests.cs#L115-L138' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDocumentPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/ClaimPageTests.cs#L116-L139' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDocumentPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 In a browser the saved file is the file:
@@ -1205,7 +1278,7 @@ public async Task AReportIsFetchedWhenAskedForAndSavedAsWhatItIs()
     await Assert.That(Encoding.ASCII.GetString(saved, 0, 5)).IsEqualTo("%PDF-");
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/ClaimPageTests.cs#L80-L107' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBrowserDownload' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/ClaimPageTests.cs#L82-L109' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBrowserDownload' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 One column holds pictures and pages alike, so the model declares no type for it and each fetch is served as the type its own row records:
@@ -1585,6 +1658,11 @@ public static async Task<Dashboard> ReadDashboard(
     DateTimeOffset now,
     Cancel cancel = default)
 {
+    // To the minute. The moment is part of what is asked, and so of the address it is asked by:
+    // to the second, no two visits would ask the same thing, and nothing kept of one would serve
+    // the next. A promise is made in days.
+    now = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMinute));
+
     // One batch. Each query says which part of the page it is for, which the Lens reads and
     // the server never sees.
     var asking = new Asking(client);
@@ -1616,7 +1694,7 @@ public static async Task<Dashboard> ReadDashboard(
         Feed(await latest));
 }
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L139-L176' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDashboard' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L139-L181' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDashboard' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Held, like every page, at three distances. The call, counted at the API:
@@ -1691,7 +1769,7 @@ public async Task TheDashboardIsOneRequestAndItsFiguresAreTheBoards()
 
     // Four figures, three breakdowns, a feed that is not a table and a list made of two
     // sources. The network saw one request.
-    string[] expected = [$"POST {Routes.Query}/batch"];
+    string[] expected = [$"GET {Routes.Query}/batch"];
     await Assert.That(asked).IsEquivalentTo(expected);
 
     // And the headline is the workboard's own count, reached another way.
@@ -1808,10 +1886,10 @@ public static IQueryable<PromiseRow> Promises(this ScryQuery query) =>
         .OrderBy(_ => _.Days)
         .Select(_ => new PromiseRow(_.Stage, _.Days));
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Reference.cs#L23-L42' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleReferenceQueries' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Reference.cs#L24-L43' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleReferenceQueries' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Neither has a row policy, so the answer is the same for everyone who has signed in. Each is one query, and one query leaves a client as a URL: `GET /api/query?q=...`. That makes it something HTTP already knows how to keep.
+Neither has a row policy, so the answer is the same for everyone who has signed in. Each is one query, and leaves a client as a URL: `GET /api/query?q=...`. That makes it something HTTP already knows how to keep.
 
 
 ### Once in a session
@@ -1865,13 +1943,15 @@ public sealed class ReferenceData(ScryQuery query)
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Reference.cs#L55-L99' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleReferenceData' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Reference.cs#L56-L100' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleReferenceData' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The workboard's region filter and the dashboard's region names both read from it. A supervisor's sign-in fetches the regions with the session, so neither page asks.
 
 
 ### Once changed
+
+What is read here is true of everything a page reads, and not of reference data alone. A page's batch is a URL too: `GET /api/query/batch?q=...`.
 
 The server gives every answer to a URL a tag, and a client that sends the tag back is told `304 Not Modified` and sent no rows:
 
@@ -1939,6 +2019,35 @@ public async Task AWriteAnywhereMeansTheNextAskIsAnsweredInFull()
 
 That is coarse on purpose. A note added to a claim costs every client its next `304` on the regions, which nothing about the note changed. What is bought with that is that no answer is ever confirmed stale, with nothing to register and nothing to forget.
 
+A page's batch is one address with one tag, so the whole page is confirmed by one answer. The dashboard is ten queries, and coming back to it runs none of them:
+
+<!-- snippet: brindleBatchNotModified -->
+<a id='snippet-brindleBatchNotModified'></a>
+```cs
+[Test]
+public async Task APagesWholeBatchIsConfirmedAsOne()
+{
+    await using var app = await BrindleApp.Start("CachingBatch");
+    var desk = await app.As("marcus", new());
+
+    // The dashboard's ten queries, asked twice. They go as one address, so they have one tag,
+    // and the second asking is answered with a status and nothing else. A few seconds on, it is
+    // still the same question.
+    var first = await desk.Scry.ReadDashboard(desk.Query, Seed.ReferenceTime);
+    var second = await desk.Scry.ReadDashboard(desk.Query, Seed.ReferenceTime.AddSeconds(20));
+
+    int[] statuses = [200, 304];
+    await Assert.That(desk.Traffic.Requests.Select(_ => _.Method)).IsEquivalentTo(["GET", "GET"]);
+    await Assert.That(desk.Traffic.Statuses).IsEquivalentTo(statuses, CollectionOrdering.Matching);
+    await Assert.That(second.Totals).IsEqualTo(first.Totals);
+    await Assert.That(second.Losses).IsEquivalentTo(first.Losses, CollectionOrdering.Matching);
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Api/CachingTests.cs#L81-L100' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBatchNotModified' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Two things make that so, and a page that lacked either would look no different. Every query has to be the same query the next time, so the moment the dashboard counts late claims by is cut to the minute. And a page further down a list is asked for by the cursor the one before it came with, which Scry makes the same each time ([Paging](/docs/paging.md)).
+
 In a browser nothing in the app does any of this. The response says `Cache-Control: private, no-cache`, the browser keeps it, and on the next visit sends the tag itself:
 
 <!-- snippet: brindleBrowserNotModified -->
@@ -1981,10 +2090,94 @@ public async Task ComingBackTheBrowserIsToldItsReferenceDataIsStillCurrent()
     await Assertions.Expect(page.Locator("[data-testid='board-region'] option")).ToHaveCountAsync(5);
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/WorkboardTests.cs#L182-L219' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBrowserNotModified' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/WorkboardTests.cs#L181-L218' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBrowserNotModified' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A browser reports a revalidated response to the page, and to Playwright, as a `200` with the rows it kept. So the test reads the tag off the browser's own request and puts it to the server directly.
+
+Going round the desk is where it counts. The dashboard, the workboard and the same claim, a second time:
+
+<!-- snippet: brindleBrowserComesBack -->
+<a id='snippet-brindleBrowserComesBack'></a>
+```cs
+[Test]
+public async Task GoingBackToAPageAsksOnlyWhetherItHasChanged()
+{
+    // The databases these tests share are read and never written, so nothing moves the marker.
+    var page = await SignedIn("marcus");
+    var claim = page.Locator("[data-testid='workboard'] .row a").First;
+    await page.Locator("[data-testid='nav-dashboard']").ClickAsync();
+    await DashboardLoaded(page);
+    await page.Locator(".rail-link", hasText: "Workboard").ClickAsync();
+    await claim.ClickAsync();
+    await ClaimLoaded(page);
+
+    var asked = new ConcurrentQueue<IRequest>();
+    page.Request += (_, request) =>
+    {
+        if (new Uri(request.Url).AbsolutePath.StartsWith(Routes.Query, StringComparison.Ordinal))
+        {
+            asked.Enqueue(request);
+        }
+    };
+
+    // Round again: the dashboard, the workboard and the same claim.
+    await page.Locator("[data-testid='nav-dashboard']").ClickAsync();
+    await DashboardLoaded(page);
+    await page.Locator(".rail-link", hasText: "Workboard").ClickAsync();
+    await claim.ClickAsync();
+    await ClaimLoaded(page);
+
+    // Each page is one address the browser has asked before, so it sent the tag of the answer it
+    // holds. The one it holds nothing of is the customer's national identifier, which the server
+    // lets nobody keep.
+    var held = new List<string>();
+    foreach (var request in asked)
+    {
+        var headers = await request.AllHeadersAsync();
+        var path = new Uri(request.Url).AbsolutePath;
+        if (!headers.TryGetValue("if-none-match", out var tag))
+        {
+            held.Add($"{path} in full");
+            continue;
+        }
+
+        // What the server says to that tag, asked directly: the browser reports it as a 200.
+        held.Add($"{path} {await Confirmed(page, request.Url, tag)}");
+    }
+
+    string[] expected =
+    [
+        $"{Routes.Query}/batch 304",
+        $"{Routes.Query}/batch 304",
+        $"{Routes.Query}/batch 304",
+        $"{Routes.Query} in full"
+    ];
+    await Assert.That(held).IsEquivalentTo(expected).Because($"the browser asked {string.Join(", ", held)}");
+}
+
+// A node records a 304 from what it recorded the answer as, so it gives one only for an answer it
+// has given itself. The gateway takes the two in turn, and the one that has not been asked this
+// before answers it in full, once, under the same tag.
+static async Task<int> Confirmed(IPage page, string url, string tag)
+{
+    for (var asked = 1;; asked++)
+    {
+        var answer = await page.Context.APIRequest.GetAsync(
+            url,
+            headers: new Dictionary<string, string> {["If-None-Match"] = tag});
+        if (answer.Status != 200 ||
+            asked == 10)
+        {
+            return answer.Status;
+        }
+
+        await Assert.That(answer.Headers["etag"]).IsEqualTo(tag);
+    }
+}
+```
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/WorkboardTests.cs#L220-L296' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBrowserComesBack' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 A client with no browser under it has to keep the answers itself. The tests use a handler that does what a browser does, and any .NET client can:
 
@@ -1996,8 +2189,9 @@ public sealed class AnswerCacheHandler(AnswerCache cache) :
 {
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, Cancel cancel)
     {
-        // Only a query sent as a URL has an answer that can be known again by its address. A batch,
-        // a page too long for a URL and a sign-in are passed straight through.
+        // Only what was asked by address has an answer that can be known again: a query, or a page's
+        // whole batch of them. One too long for an address, a command and a sign-in are passed
+        // straight through.
         if (request.Method != HttpMethod.Get ||
             request.RequestUri is not { } address ||
             !address.Query.StartsWith($"?{QueryUrl.Parameter}=", StringComparison.Ordinal))
@@ -2018,25 +2212,25 @@ public sealed class AnswerCacheHandler(AnswerCache cache) :
             held is not null)
         {
             cache.Count(notModified: true);
-            return Rebuilt(request, response, held.Body, held.Stamp);
+            return Rebuilt(request, response, held, held.Stamp);
         }
 
         cache.Count(notModified: false);
         if (!response.IsSuccessStatusCode ||
             response.Headers.ETag?.ToString() is not { } tag ||
-            response.Content.Headers.ContentType?.MediaType != "application/json")
+            response.Content.Headers.ContentType?.ToString() is not { } type)
         {
-            // Nothing to keep: a refusal, an answer the server would not have kept, or one that is
-            // more than its JSON.
+            // Nothing to keep: a refusal, or an answer the server would not have kept.
             return response;
         }
 
         var body = await response.Content.ReadAsByteArrayAsync(cancel);
-        cache.Keep(key, new(tag, body, Stamp(response)));
-        return Rebuilt(request, response, body, null);
+        var answer = new KeptAnswer(tag, body, type, Stamp(response));
+        cache.Keep(key, answer);
+        return Rebuilt(request, response, answer, null);
     }
 ```
-<sup><a href='/showcase/Brindle.Client/AnswerCache.cs#L91-L136' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAnswerCacheHandler' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/AnswerCache.cs#L94-L140' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAnswerCacheHandler' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -2071,11 +2265,15 @@ public async Task OneCallersTagConfirmsNothingForAnother()
 
 Scry refuses to start with freshness on and no `CacheScope` where any source has a row policy or a mask, which is every Brindle host.
 
+The caller is not all of it. A claim's row says what its caller may do, and during the month-end [freeze](commands.md) that is nothing. A node reads whether the desk is frozen at most once a second, so for up to a second after the freeze starts it answers as if it had not. The database's marker has moved by then, so that answer is tagged as current, and nothing would move the marker again. So what the node believes of the freeze is part of the scope too, and its next answer is a different one. `CachingTests.AFreezeIsNeverHiddenByAnAnswerMadeBeforeTheNodeHeardOfIt` holds it.
+
 
 ### What is never confirmed
 
-- **A batch.** It is a `POST`, and a body is part of no cache's key. A claim's page and the dashboard are read in full on every visit, which is the price of asking once. `CachingTests.ABatchIsNeverConfirmed` holds it.
+- **An answer with the national identifier in it.** The model marks it `[Sensitive]`, and the server tells every cache to keep nothing. That is why it is [asked for apart](#one-value-asked-for-apart).
+- **A query that is held open.** It is sent again when its answer moves, and not when somebody asks.
 - **Anything, straight after a write.** By design.
+- **An answer another node gave.** What is sent is [recorded](audit.md), a `304` included, and a node records one from what it recorded the answer as. So each node answers a page in full once before it confirms it. With two nodes, a page may be sent twice before it is confirmed, and is confirmed by either from then on.
 - **The first few answers on a new database.** SQL Server makes statistics for a column the first time a query filters on it, and making them is a write. For its first minutes a new database moves its own log, and a tag issued then may not be confirmed. It stops once each column in use has been seen. The test template makes every column's statistics up front, since a test's database is always new: see [the database](scenario-tests.md#the-database).
 - **Anything, on a database that writes about itself.** Query Store, and a database that records every read, each move the log with no change to a row. [Database](database.md#from-localdb-to-sql-server) says what to check.
 
@@ -2083,7 +2281,12 @@ Scry refuses to start with freshness on and no `CacheScope` where any source has
 | --- | --- |
 | `CachingTests.ReferenceDataAskedAgainIsConfirmedAndNotSent` | A repeat is a `304` |
 | `CachingTests.AWriteAnywhereMeansTheNextAskIsAnsweredInFull` | A write is seen by the next request |
+| `CachingTests.APagesWholeBatchIsConfirmedAsOne` | The dashboard come back to is one `304` |
+| `CachingTests.ABoardComeBackToIsConfirmedPageByPage` | So is each page of a board, however far down it was read |
+| `CachingTests.AClaimOpenedAgainIsConfirmedButForTheValueNoCacheKeeps` | So is a claim's file, and the national identifier is not kept |
 | `CachingTests.OneCallersTagConfirmsNothingForAnother` | A tag is its caller's alone |
+| `CachingTests.AFreezeIsNeverHiddenByAnAnswerMadeBeforeTheNodeHeardOfIt` | Nor does one outlive what a node did not know yet |
 | `CachingTests.EveryAnswerToAUrlSaysWhoMayKeepIt` | `private, no-cache`, and a tag |
 | `CachingTests.ReferenceDataIsAskedForOnceHoweverManyPagesWantIt` | One request a session, and a `304` after it is forgotten |
 | `WorkboardTests.ComingBackTheBrowserIsToldItsReferenceDataIsStillCurrent` | The same through the gateway, two nodes and a real browser |
+| `WorkboardTests.GoingBackToAPageAsksOnlyWhetherItHasChanged` | The same for the dashboard, the workboard and a claim |

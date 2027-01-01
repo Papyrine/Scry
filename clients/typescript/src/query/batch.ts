@@ -11,6 +11,7 @@ import { rebind, type Answer, type RequestContext, type Scry, type Transport } f
 
 interface Entry {
   readonly request: QueryRequest;
+  readonly context: RequestContext;
   resolve(answer: Answer): void;
   reject(error: unknown): void;
 }
@@ -99,7 +100,13 @@ export class Batch<S> {
 
     let answer: Answer;
     try {
-      answer = await transport.batch(serializeBatch({ version: WireFormat.Version, queries: entries.map(_ => _.request) }), signal);
+      // One query reading anything sensitive keeps all of them out of a URL, since they travel in one.
+      answer = await transport.batch({
+        json: serializeBatch({ version: WireFormat.Version, queries: entries.map(_ => _.request) }),
+        sensitive: entries.some(_ => _.context.sensitive),
+        urlLimit: entries[0]!.context.urlLimit,
+        ...(signal === undefined ? {} : { signal })
+      });
     } catch (error) {
       entries.forEach(_ => _.reject(error));
       throw error;
@@ -132,7 +139,7 @@ export class Batch<S> {
       return Promise.reject(this.#refusal);
     }
 
-    return new Promise((resolve, reject) => this.#entries.push({ request, resolve, reject }));
+    return new Promise((resolve, reject) => this.#entries.push({ request, context, resolve, reject }));
   }
 }
 

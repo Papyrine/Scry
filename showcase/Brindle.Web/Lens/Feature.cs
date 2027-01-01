@@ -49,7 +49,7 @@ public static class Features
     public static Feature Batching { get; } = new(
         "batching",
         "One round trip",
-        "Every part of this page was asked in one request. Each query in it is checked, narrowed and answered " +
+        "The parts of this page were asked in one request. Each query in it is checked, narrowed and answered " +
         "exactly as it would be sent alone.",
         "batching.md");
 
@@ -125,7 +125,7 @@ public static class Features
     public static Feature Caching { get; } = new(
         "caching",
         "304 Not Modified",
-        "A query sent alone travels as a URL, so the browser keeps the answer and sends its tag the next time. " +
+        "What this part asks travels as a URL, so the browser keeps the answer and sends its tag the next time. " +
         "While nothing has been written the server answers with a status and no rows.",
         "caching.md");
 

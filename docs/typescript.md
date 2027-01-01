@@ -265,6 +265,8 @@ const scry = createScry<Sources>(schema, {
 
 A request is sent as a URL when it fits within the server's URL budget and reads nothing sensitive, so that a cache between the client and the server can keep the answer. Otherwise it is sent as a body.
 
+- A URL holds the request [compressed](wire-format.md#the-url-form), which takes `CompressionStream` with the `deflate-raw` format: every current browser has it, and so has Node. Where it is missing, every request is sent as a body, and nothing else changes.
+- A batch is one request, so it is a URL or a body as a whole. One query in it that reads something sensitive makes all of it a body.
 - The URL budget is the longest encoded query the server wants sent as a URL: `ScryOptions.QueryUrlLimit`, 4,096 characters by default. The server advertises it on every response in the `Scry-Url-Limit` header, rather than enforcing it.
 - A URL rejected before it reaches the server (a `400`, `404`, `414` or `431` without that header) is resent as a body, and the client never again sends one that long as a URL.
 - A `405` turns URLs off altogether.
@@ -441,7 +443,7 @@ const deleted = await scry.notice
   .select(_ => ({ title: _.title }))
   .toList();
 ```
-<sup><a href='/clients/typescript/test/query.test.ts#L99-L105' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptIgnoreQueryFilters' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/clients/typescript/test/query.test.ts#L100-L106' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptIgnoreQueryFilters' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It applies to the whole query, so the request carries it first wherever in the chain it is written, and it is refused on a query used as a join's inner side, a set operation's operand or a membership test's source. See [Query filters](query-filters.md).
@@ -527,7 +529,7 @@ show(`${await count} employees, the first ${(await names)[0]?.name}`);
 <sup><a href='/samples/Sample.TypeScriptClient/src/examples.ts#L84-L95' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptBatch' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A batch sends all its queries in one request ([Batching](batching.md)). Each entry is answered as it would have been on its own, so if one entry is rejected, its promise rejects and the others still resolve. A batch can be sent only once, and each entry is a single query ending in a terminal.
+A batch sends all its queries in one request ([Batching](batching.md)), as a URL where it fits, so that a browser can keep the answer and be told `304` the next time. Each entry is answered as it would have been on its own, so if one entry is rejected, its promise rejects and the others still resolve. A batch can be sent only once, and each entry is a single query ending in a terminal.
 
 
 ## Cancelling

@@ -112,14 +112,14 @@ public partial class TypeScriptFixtureTests
     }
 
     // Recorded with the request as the body it encodes and the parameter as what it is made from,
-    // rather than as the encoded text: the URL form is base64url of exactly those bytes, so a client
+    // rather than as the encoded text: the URL form is made from exactly those bytes, so a client
     // that writes the body writes the URL, and the encoded text alone would say neither.
     static async Task<Exchange> SendAsUrl(HttpClient http, string name, QueryRequest query)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/query?{QueryUrl.Parameter}={QueryUrl.Encode(query)}");
         using var response = await http.SendAsync(request);
         var bytes = await response.Content.ReadAsByteArrayAsync();
-        return Exchange.From(name, HttpMethod.Get, $"/api/query?{QueryUrl.Parameter}={{base64url(requestBody)}}", ScryJson.Serialize(query), response, bytes);
+        return Exchange.From(name, HttpMethod.Get, $"/api/query?{QueryUrl.Parameter}={{base64url(deflate(requestBody))}}", ScryJson.Serialize(query), response, bytes);
     }
 
     // A live query never ends on its own, so only its first event is read, and the connection is then

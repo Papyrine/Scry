@@ -1,5 +1,7 @@
+global using System.Buffers;
 global using System.Buffers.Text;
 global using System.Diagnostics.CodeAnalysis;
+global using System.IO.Compression;
 global using System.Net;
 global using System.Text.Json;
 global using System.Text.Json.Serialization;

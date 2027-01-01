@@ -15,7 +15,7 @@
   {
     "name": "The same list, as a URL",
     "method": "GET",
-    "path": "/api/query?q={base64url(requestBody)}",
+    "path": "/api/query?q={base64url(deflate(requestBody))}",
     "requestBody": "{\"version\":1,\"root\":\"Employee\",\"pipeline\":[{\"$type\":\"where\",\"predicate\":{\"$type\":\"member\",\"path\":\"Active\"}},{\"$type\":\"orderBy\",\"key\":{\"$type\":\"member\",\"path\":\"Name\"},\"descending\":false},{\"$type\":\"select\",\"projection\":{\"members\":[\"Name\"]}}]}",
     "status": 200,
     "headers": {
@@ -110,7 +110,7 @@
   {
     "name": "A sensitive comparison, as a URL",
     "method": "GET",
-    "path": "/api/query?q={base64url(requestBody)}",
+    "path": "/api/query?q={base64url(deflate(requestBody))}",
     "requestBody": "{\"version\":1,\"root\":\"Employee\",\"pipeline\":[{\"$type\":\"where\",\"predicate\":{\"$type\":\"binary\",\"op\":\"Equal\",\"left\":{\"$type\":\"member\",\"path\":\"Avatar\"},\"right\":{\"$type\":\"const\",\"value\":\"AQID\",\"tag\":\"Bytes\"}}},{\"$type\":\"select\",\"projection\":{\"members\":[\"Name\"]}}]}",
     "status": 400,
     "headers": {

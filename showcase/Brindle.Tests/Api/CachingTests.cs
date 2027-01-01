@@ -78,22 +78,128 @@ public class CachingTests
     }
     // end-snippet
 
+    // begin-snippet: brindleBatchNotModified
     [Test]
-    public async Task ABatchIsNeverConfirmed()
+    public async Task APagesWholeBatchIsConfirmedAsOne()
     {
-        // A batch is a body, and a body is part of no cache's key. The claim's page and the
-        // dashboard are asked in full every time, which is the price of asking once.
         await using var app = await BrindleApp.Start("CachingBatch");
-        var cache = new AnswerCache();
-        var desk = await app.As("marcus", cache);
+        var desk = await app.As("marcus", new());
 
-        await desk.Scry.ReadDashboard(desk.Query, Seed.ReferenceTime);
-        await desk.Scry.ReadDashboard(desk.Query, Seed.ReferenceTime);
+        // The dashboard's ten queries, asked twice. They go as one address, so they have one tag,
+        // and the second asking is answered with a status and nothing else. A few seconds on, it is
+        // still the same question.
+        var first = await desk.Scry.ReadDashboard(desk.Query, Seed.ReferenceTime);
+        var second = await desk.Scry.ReadDashboard(desk.Query, Seed.ReferenceTime.AddSeconds(20));
 
-        int[] statuses = [200, 200];
-        await Assert.That(desk.Traffic.Requests.Select(_ => _.Method)).IsEquivalentTo(["POST", "POST"]);
+        int[] statuses = [200, 304];
+        await Assert.That(desk.Traffic.Requests.Select(_ => _.Method)).IsEquivalentTo(["GET", "GET"]);
         await Assert.That(desk.Traffic.Statuses).IsEquivalentTo(statuses, CollectionOrdering.Matching);
-        await Assert.That(cache.Confirmed).IsEqualTo(0);
+        await Assert.That(second.Totals).IsEqualTo(first.Totals);
+        await Assert.That(second.Losses).IsEquivalentTo(first.Losses, CollectionOrdering.Matching);
+    }
+    // end-snippet
+
+    [Test]
+    public async Task ABoardComeBackToIsConfirmedPageByPage()
+    {
+        // Each page's address holds the cursor the one before it was answered with, and a cursor is
+        // the same each time its page is. So coming back to a board costs no rows, however far down it
+        // was read.
+        await using var app = await BrindleApp.Start("CachingBoard");
+        var desk = await app.As("marcus", new());
+
+        var before = await ReadBoard();
+        desk.Traffic.Clear();
+        var after = await ReadBoard();
+
+        await Assert.That(desk.Traffic.Requests.Count).IsGreaterThan(1);
+        await Assert.That(desk.Traffic.Statuses.All(_ => _ == 304)).IsTrue();
+        await Assert.That(after).IsEquivalentTo(before, CollectionOrdering.Matching);
+
+        async Task<List<int>> ReadBoard()
+        {
+            var every = new BoardFilter(Stage: Stage.All);
+            var start = await desk.Scry.StartBoard(desk.Query, every);
+            var page = start.Page;
+            var read = page.Items.Select(_ => _.Id).ToList();
+            while (page.Cursor is { } cursor)
+            {
+                page = await desk.Query.MoreOfBoard(every, cursor);
+                read.AddRange(page.Items.Select(_ => _.Id));
+            }
+
+            return read;
+        }
+    }
+
+    // begin-snippet: brindleSensitiveApart
+    [Test]
+    public async Task AClaimOpenedAgainIsConfirmedButForTheValueNoCacheKeeps()
+    {
+        await using var app = await BrindleApp.Start("CachingClaim");
+        Stories.Remember(app);
+        var desk = await app.As("dana", new());
+        var claim = Stories.Kitchen(app);
+
+        var first = await desk.Scry.ReadClaimFile(desk.Query, claim, ClaimParts.All);
+        desk.Traffic.Clear();
+        var second = await desk.Scry.ReadClaimFile(desk.Query, claim, ClaimParts.All);
+
+        // Dana is shown the national identifier. It is in an answer of its own, sent in full each
+        // time and kept nowhere, and the eleven queries of the rest of the file are one 304: the
+        // photos' previews among them, which come as bytes beside the JSON and are kept with it.
+        var statuses = desk.Traffic.Statuses.Order();
+        await Assert.That(statuses).IsEquivalentTo([200, 304], CollectionOrdering.Matching);
+        await Assert.That(second!.Identity!.NationalId).IsNotNull();
+        await Assert.That(second.Identity).IsEqualTo(first!.Identity);
+        await Assert.That(second.Documents.Count(_ => _.Thumbnail is {Length: > 0})).IsGreaterThan(0);
+
+        // Asked as the page asks it, to read what a cache is told of each.
+        using var identity = await desk.Http.GetAsync(
+            $"{ApiHost.QueryRoute}?{QueryUrl.Parameter}={QueryUrl.Encode(desk.Query.IdentityOf(claim).ToScryRequest())}");
+        await Assert.That(identity.Headers.CacheControl!.NoStore).IsTrue();
+        await Assert.That(identity.Headers.ETag).IsNull();
+    }
+    // end-snippet
+
+    [Test]
+    public async Task AFreezeIsNeverHiddenByAnAnswerMadeBeforeTheNodeHeardOfIt()
+    {
+        // This node reads the freeze so seldom that it will not notice one by itself. Whoever starts
+        // it does so on another node: the row is written, and nothing here is told.
+        await using var app = await BrindleApp.Start("CachingFreeze", _ => _["Brindle:FreezeKeptFor"] = "01:00:00");
+        Stories.Remember(app);
+        var desk = await app.As("priya", new());
+        var claim = Stories.Roof(app);
+        await desk.Scry.ReadClaimFile(desk.Query, claim, ClaimParts.None);
+
+        await using (var context = app.NewContext())
+        {
+            context.Freezes.Add(
+                new()
+                {
+                    Id = 1,
+                    Reason = "May's books are closing.",
+                    StartedBy = "Felix Marsh",
+                    StartedAt = Seed.ReferenceTime
+                });
+            await context.SaveChangesAsync();
+        }
+
+        // Asked after the write and before this node has read the freeze: the answer is the old one,
+        // and it is tagged under the marker the write moved.
+        var unaware = await desk.Scry.ReadClaimFile(desk.Query, claim, ClaimParts.None);
+        await Assert.That(unaware!.Actions!.CanReserve).IsTrue();
+
+        // The node hears of it. Nothing more is written, so the marker stands where it did, and the
+        // answer just given is refused confirmation all the same.
+        app.Services.GetRequiredService<FreezeState>().Set("May's books are closing.", Seed.ReferenceTime);
+        var aware = await desk.Scry.ReadClaimFile(desk.Query, claim, ClaimParts.None);
+
+        int[] statuses = [200, 200, 200];
+        await Assert.That(desk.Traffic.Statuses).IsEquivalentTo(statuses, CollectionOrdering.Matching);
+        await Assert.That(aware!.Actions!.CanReserve).IsFalse();
+        await Assert.That(aware.Actions.WhyNotReserve).Contains("frozen for month end");
     }
 
     [Test]
@@ -116,12 +222,12 @@ public class CachingTests
     public async Task TheStoreHoldsSoManyAnswersAndForgetsTheOneLeastUsed()
     {
         var cache = new AnswerCache(capacity: 2);
-        cache.Keep("a", new("1", [], null));
-        cache.Keep("b", new("2", [], null));
+        cache.Keep("a", new("1", [], "application/json", null));
+        cache.Keep("b", new("2", [], "application/json", null));
 
         // Used, so it is the other that goes when a third arrives.
         cache.Get("a");
-        cache.Keep("c", new("3", [], null));
+        cache.Keep("c", new("3", [], "application/json", null));
 
         await Assert.That(cache.Get("a")).IsNotNull();
         await Assert.That(cache.Get("b")).IsNull();

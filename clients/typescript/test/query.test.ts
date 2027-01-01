@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createScry, encodeQuery, eq, formFor, gt, isIn, not, serializeRequest } from "../src/index.ts";
-import type { QueryRequest } from "../src/wire.ts";
+import { inflateRawSync } from "node:zlib";
+import { createScry, decodeQuery, encodeQuery, eq, formFor, gt, isIn, not, serializeRequest } from "../src/index.ts";
+import { QueryUrl, type QueryRequest } from "../src/wire.ts";
 import { schema, type Sources } from "./generated/test-model.ts";
 import corpus from "../../../src/Scry.Tests/TypeScript/requests.verified.json" with { type: "json" };
 
@@ -132,20 +133,58 @@ test("not() negates rather than JavaScript's !", async () => {
   assert.deepEqual(request.pipeline[0], { $type: "where", predicate: { $type: "unary", op: "Not", operand: { $type: "member", path: ["Active"] } } });
 });
 
-test("the URL form is base64url of the request's UTF-8, unpadded", () => {
+// What a server reads out of the parameter: unpadded base64url, and raw deflate inside it.
+function decoded(query: string): string {
+  assert.match(query, /^[A-Za-z0-9_-]+$/);
+  return inflateRawSync(Buffer.from(query, "base64url")).toString("utf8");
+}
+
+test("the URL form is the request's UTF-8, deflated and written as unpadded base64url", async () => {
   for (const shape of corpus) {
-    assert.equal(encodeQuery(shape.request), Buffer.from(shape.request, "utf8").toString("base64url"));
+    assert.equal(decoded(await encodeQuery(shape.request)), shape.request);
   }
 
   const text = `é 漢 👪 ${String.fromCharCode(0x2028)}`;
-  assert.equal(encodeQuery(text), Buffer.from(text, "utf8").toString("base64url"));
+  assert.equal(decoded(await encodeQuery(text)), text);
 });
 
-test("a request travels as a URL where it fits, and as a body where it does not or reads anything sensitive", () => {
+test("an address is read back as the request it was made from, and one nothing wrote is refused", async () => {
+  for (const shape of corpus) {
+    assert.equal(await decodeQuery(await encodeQuery(shape.request)), shape.request);
+  }
+
+  await assert.rejects(decodeQuery("bm90IGRlZmxhdGVk"));
+  await assert.rejects(decodeQuery("not base64url"));
+});
+
+// A cache knows an answer by its address, so a request has one.
+test("one request is one URL", async () => {
+  const json = corpus[0]!.request;
+  assert.equal(await encodeQuery(json), await encodeQuery(json));
+});
+
+test("a request travels as a URL where it fits, and as a body where it does not or reads anything sensitive", async () => {
   const json = corpus[0]!.request;
 
-  assert.deepEqual(formFor(json, false), { kind: "url", query: encodeQuery(json) });
-  assert.deepEqual(formFor(json, true), { kind: "body", body: json });
-  assert.deepEqual(formFor(json, false, 10), { kind: "body", body: json });
-  assert.deepEqual(formFor(json, false, 0), { kind: "body", body: json });
+  assert.deepEqual(await formFor(json, false), { kind: "url", query: await encodeQuery(json) });
+  assert.deepEqual(await formFor(json, true), { kind: "body", body: json });
+  assert.deepEqual(await formFor(json, false, 10), { kind: "body", body: json });
+  assert.deepEqual(await formFor(json, false, 0), { kind: "body", body: json });
+});
+
+// However short it deflates, a server inflates only so much of a URL.
+test("a request longer than a server inflates travels as a body", async () => {
+  const longest = "x".repeat(QueryUrl.MaxRequestLength);
+
+  assert.equal((await formFor(longest, false)).kind, "url");
+  assert.deepEqual(await formFor(`${longest}x`, false), { kind: "body", body: `${longest}x` });
+});
+
+test("a platform that cannot deflate sends every request as a body", async context => {
+  const json = corpus[0]!.request;
+  context.mock.method(globalThis, "CompressionStream", function () {
+    throw new TypeError("Unsupported compression format: 'deflate-raw'");
+  });
+
+  assert.deepEqual(await formFor(json, false), { kind: "body", body: json });
 });

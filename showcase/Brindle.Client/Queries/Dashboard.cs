@@ -143,6 +143,11 @@ public static class DashboardQueries
         DateTimeOffset now,
         Cancel cancel = default)
     {
+        // To the minute. The moment is part of what is asked, and so of the address it is asked by:
+        // to the second, no two visits would ask the same thing, and nothing kept of one would serve
+        // the next. A promise is made in days.
+        now = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMinute));
+
         // One batch. Each query says which part of the page it is for, which the Lens reads and
         // the server never sees.
         var asking = new Asking(client);

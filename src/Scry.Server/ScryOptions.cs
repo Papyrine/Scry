@@ -93,8 +93,8 @@ public sealed class ScryOptions(Type contextType)
     public int? MaxStreamRows { get; set; }
 
     /// <summary>
-    /// The longest encoded query this deployment wants asked as a URL. Default 4096; zero maps no GET
-    /// route at all, so every query travels as a body.
+    /// The longest encoded query, or batch of them, this deployment wants asked as a URL. Default 4096;
+    /// zero maps no GET route at all, so every query travels as a body.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -102,7 +102,8 @@ public sealed class ScryOptions(Type contextType)
     /// because the ceiling it describes is not this server's. What actually truncates or refuses a long
     /// URL is whichever hop is strictest: 8 KB on a whole request line is the common default for a
     /// server or a proxy, and the number here is the budget a client is asked to stay inside of so it
-    /// never finds out where the real edge is. A request that arrives is answered whatever its length.
+    /// never finds out where the real edge is. A request that arrives is answered whatever its length,
+    /// up to what one may inflate to, which is <see cref="QueryUrl.MaxRequestLength"/> and not set here.
     /// </para>
     /// <para>
     /// It is a deployment setting rather than something the model declares, since the ingress in front
@@ -112,7 +113,7 @@ public sealed class ScryOptions(Type contextType)
     /// <para>
     /// Zero is the exception, and is enforced: it says a query may never appear in a URL here, which is
     /// a statement about this deployment rather than a guess about a length. <c>MapScry</c> honours it
-    /// by not mapping the GET route, so routing answers such a request with a 405 naming POST and Scry
+    /// by not mapping the GET routes, so routing answers such a request with a 405 naming POST and Scry
     /// never sees it. Setting it means giving up conditional requests — see /docs/caching.md.
     /// </para>
     /// </remarks>

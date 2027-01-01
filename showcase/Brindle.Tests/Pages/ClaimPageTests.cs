@@ -33,20 +33,21 @@ public class ClaimPageTests
 
     // begin-snippet: brindlePageBudget
     [Test]
-    [Arguments("marcus", 11)]
-    [Arguments("harriet", 7)]
-    [Arguments("tomas", 6)]
-    public async Task ThePageIsOneRoundTripWhoeverOpensIt(string login, int queries)
+    [Arguments("marcus", 11, 2)]
+    [Arguments("harriet", 7, 2)]
+    [Arguments("tomas", 6, 1)]
+    public async Task ThePageIsOneRoundTripWhoeverOpensIt(string login, int queries, int requests)
     {
         var app = await SharedApp.Instance;
         await using var context = await PageHost.SignedIn(login);
 
         await Open(context, Stories.Roof(app));
 
-        // A page with less on it asks for less, and still asks once.
+        // A page with less on it asks for less, and still asks once. Beside the batch goes the one
+        // value no cache may keep, where the page has a place for it: a firm's has none.
         var sent = context.Services.GetRequiredService<Traffic>().Requests;
-        await Assert.That(sent).HasSingleItem();
-        await Assert.That(sent[0].Batch.Count).IsEqualTo(queries);
+        await Assert.That(sent.Count).IsEqualTo(requests);
+        await Assert.That(sent[^1].Batch.Count).IsEqualTo(queries);
     }
     // end-snippet
 
@@ -78,8 +79,8 @@ public class ClaimPageTests
 
         await Assert.That(page.Find("[data-testid='archived']").TextContent).IsEqualTo("Archived");
 
-        // Still the one request, and asked past the filter because this caller may.
-        await Assert.That(context.Services.GetRequiredService<Traffic>().Requests).HasSingleItem();
+        // Still the one batch, and asked past the filter because this caller may.
+        await Assert.That(context.Services.GetRequiredService<Traffic>().Requests.Count(_ => _.Batch.Count > 0)).IsEqualTo(1);
     }
 
     [Test]
@@ -122,16 +123,16 @@ public class ClaimPageTests
 
         var page = await Open(context, Stories.Kitchen(app));
 
-        // The list drew the photo's preview from what came with the page's one request.
+        // The list drew the photo's preview from what came with the page's batch.
         await Assert.That(page.FindAll("img.file-thumb").Count).IsEqualTo(1);
-        await Assert.That(traffic.Requests).HasSingleItem();
+        await Assert.That(traffic.Requests.Any(_ => _.Path.EndsWith("/attachment", StringComparison.Ordinal))).IsFalse();
 
         await page.Find("[data-testid='documents'] .file:has(img) [data-testid='file-open']").ClickAsync(new());
         await page.WaitForStateAsync(() => page.FindAll("[data-testid='photo']").Count == 1, TimeSpan.FromSeconds(20));
 
-        // Looking at it was the second request, for that one file.
+        // Looking at it was one request more, for that one file.
         await Assert.That(traffic.Requests.Select(_ => _.Path)).IsEquivalentTo(
-            [$"{ApiHost.QueryRoute}/batch", $"{ApiHost.QueryRoute}/attachment"],
+            [ApiHost.QueryRoute, $"{ApiHost.QueryRoute}/batch", $"{ApiHost.QueryRoute}/attachment"],
             CollectionOrdering.Matching);
         await Assert.That(page.Find("[data-testid='photo'] img").GetAttribute("src")).StartsWith("data:image/png;base64,");
     }

@@ -3,7 +3,10 @@ using Scry.Linq;
 /// <summary>One request a released client sends: who sends it, where to, and what it carries.</summary>
 /// <param name="Name">What the client is doing when it sends this, which is how a failure is reported.</param>
 /// <param name="As">The persona signed in.</param>
-/// <param name="Kind"><c>query</c>, <c>url</c>, <c>batch</c>, <c>stream</c>, <c>live</c>, <c>command</c> or <c>capabilities</c>.</param>
+/// <param name="Kind">
+/// <c>query</c>, <c>url</c>, <c>batch</c>, <c>batchUrl</c>, <c>stream</c>, <c>live</c>, <c>command</c> or
+/// <c>capabilities</c>.
+/// </param>
 /// <param name="Request">The request as the client wrote it, stamp and all. Null where the request has no body.</param>
 public sealed record Asked(string Name, string As, string Kind, JsonNode? Request);
 
@@ -14,8 +17,8 @@ public sealed record Asked(string Name, string As, string Kind, JsonNode? Reques
 /// </summary>
 /// <remarks>
 /// Recorded and not built by hand, so that it is what a client sends and not what somebody thinks
-/// one does: batches as batches, reference data as the URL it is asked by, a held query as the
-/// request it is held with.
+/// one does: a page's batch and its reference data as what the URL each is asked by says, a held
+/// query as the request it is held with.
 /// </remarks>
 static class Corpus
 {
@@ -173,7 +176,8 @@ static class Corpus
             "capabilities" => new(HttpMethod.Get, $"{ApiHost.QueryRoute}/capabilities"),
 
             // Asked as a URL, the request is the same JSON, encoded into the address.
-            "url" => new(HttpMethod.Get, $"{ApiHost.QueryRoute}?q={Base64Url.EncodeToString(Encoding.UTF8.GetBytes(body!))}"),
+            "url" => new(HttpMethod.Get, $"{ApiHost.QueryRoute}?{Address()}"),
+            "batchUrl" => new(HttpMethod.Get, $"{ApiHost.QueryRoute}/batch?{Address()}"),
 
             // A held query is the query it would be asked once with. Asked once here: whether the
             // server still answers it is the question, and holding it open adds nothing to that.
@@ -191,13 +195,16 @@ static class Corpus
         return asked.Kind switch
         {
             // A batch is answered as a whole even where a query in it was refused.
-            "batch" => Batch(answer)
+            "batch" or "batchUrl" => Batch(answer)
                 .Results
                 .Select(_ => _.Error)
                 .FirstOrDefault(_ => _ is not null),
             "command" => Outcome(answer),
             _ => null
         };
+
+        string Address() =>
+            $"{QueryUrl.Parameter}={QueryUrl.Encode(Encoding.UTF8.GetBytes(body!))}";
 
         HttpRequestMessage Post(string path) =>
             new(HttpMethod.Post, path)
@@ -264,10 +271,9 @@ static class Corpus
                     await content.LoadIntoBufferAsync(cancel);
                     body = JsonNode.Parse(await content.ReadAsStringAsync(cancel));
                 }
-                else if (kind == "url")
+                else if (kind is "url" or "batchUrl")
                 {
-                    var encoded = request.RequestUri!.Query["?q=".Length..];
-                    body = JsonNode.Parse(Base64Url.DecodeFromChars(encoded));
+                    body = Carried(kind, request.RequestUri!.Query[$"?{QueryUrl.Parameter}=".Length..]);
                 }
 
                 lock (requests)
@@ -290,6 +296,12 @@ static class Corpus
             return await base.SendAsync(request, cancel);
         }
 
+        // What an address carries, written out again as the JSON it was made from.
+        static JsonNode? Carried(string kind, string encoded) =>
+            kind == "url"
+                ? JsonSerializer.SerializeToNode(QueryUrl.Decode(encoded), ScryJson.Options)
+                : JsonSerializer.SerializeToNode(QueryUrl.DecodeBatch(encoded), ScryJson.Options);
+
         // The mailbox is left out: when it is read, and what is acknowledged, is a matter of
         // timing, and it asks nothing of the model.
         static string? Read(HttpRequestMessage request)
@@ -298,6 +310,12 @@ static class Corpus
             if (path == ApiHost.QueryRoute)
             {
                 return request.Method == HttpMethod.Get ? "url" : "query";
+            }
+
+            if (request.Method == HttpMethod.Get &&
+                path == $"{ApiHost.QueryRoute}/batch")
+            {
+                return "batchUrl";
             }
 
             return kinds.FirstOrDefault(_ => path == $"{ApiHost.QueryRoute}/{_}");

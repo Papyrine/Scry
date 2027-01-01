@@ -24,6 +24,7 @@ export const CommandRequest = {
 export const QueryUrl = {
   Parameter: "q",
   MaxLength: 4096,
+  MaxRequestLength: 65536,
 } as const;
 
 export const ScryBinary = {

@@ -86,7 +86,7 @@ public class LensInspectorTests
         panel.WaitForState(() => panel.FindAll("[data-testid='lens-exchanges']").Count == 1);
 
         var newest = panel.FindAll(".lens-exchange")[0];
-        await Assert.That(newest.QuerySelector("code")!.TextContent).IsEqualTo($"POST {ApiHost.QueryRoute}/batch");
+        await Assert.That(newest.QuerySelector("code")!.TextContent).IsEqualTo($"GET {ApiHost.QueryRoute}/batch");
         await Assert.That(newest.QuerySelectorAll(".lens-chip-part").Select(_ => _.TextContent)).IsEquivalentTo(
             ["The claim", "Actions", "Customer and policy", "Notes", "Documents", "Payments", "Repair work", "Other people"],
             CollectionOrdering.Matching);
@@ -106,23 +106,24 @@ public class LensInspectorTests
     [Test]
     public async Task WhatAPartIsForIsNotSent()
     {
-        // The names are for the Lens and stay in the browser. A request is the bytes it would be
+        // The names are for the Lens and stay in the browser. A request is the address it would be
         // with the Lens off: no header carries them, and a batch is its queries and nothing else.
         await using var context = await PageHost.SignedIn("marcus", lens: true);
         var traffic = context.Services.GetRequiredService<Traffic>();
         var headers = new List<string>();
-        var bodies = new List<string>();
+        var carried = new List<string>();
         traffic.Before = request =>
         {
             headers.AddRange(request.Headers.Select(_ => _.Key));
-            bodies.Add(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+            var batch = QueryUrl.DecodeBatch(request.RequestUri!.Query[$"?{QueryUrl.Parameter}=".Length..]);
+            carried.Add(JsonSerializer.Serialize(batch, ScryJson.Options));
         };
 
         await Dashboard(context);
 
-        await Assert.That(bodies).HasSingleItem();
-        await Assert.That(bodies[0]).DoesNotContain("Headline");
-        await Assert.That(bodies[0]).DoesNotContain("Kinds of loss");
+        await Assert.That(carried).HasSingleItem();
+        await Assert.That(carried[0]).DoesNotContain("Headline");
+        await Assert.That(carried[0]).DoesNotContain("Kinds of loss");
         await Assert.That(headers.Where(_ => !_.Equals("Accept", StringComparison.OrdinalIgnoreCase))).IsEmpty();
     }
 

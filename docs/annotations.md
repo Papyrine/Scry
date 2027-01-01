@@ -523,6 +523,8 @@ Marks a member that stays queryable, but whose values must not be written to a l
 
 Using the member in other ways, such as ordering by it or comparing it with another column, changes nothing: no value is sent in the URL and none comes back.
 
+A [batch](batching.md) is one request with one response, so either rule applied to one of its queries applies to all of them. Send a query that returns a marked member on its own where the rest of the batch is worth [caching](caching.md).
+
 The member appears in the result when the result contains one of its values. A `Min`, a `Max` or a `string.Join` of the member returns values from the rows, so the response is `no-store`. A `Count`, a `Sum` or an `Average` reduces them to a figure that no row contained, so the response is not `no-store`. A query with no `Select` returns every member of the row type it ends on (the derived type after an `OfType`, the collection's element after a `SelectMany`), so a marked member of that type is in the result whether or not the query named it.
 
 The [audit trail](observability.md#the-audit-hook) is the one place where the constant is written on purpose. An `IScryAuditor` receives the request as sent, flagged `Sensitive`, because the auditor belongs to the host and its purpose is to read the query. An auditor that forwards entries somewhere such a value must not go can use the flag to redact or drop them.

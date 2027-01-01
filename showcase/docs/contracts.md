@@ -160,7 +160,7 @@ public static async Task<IReadOnlyList<Asked>> Record(BrindleApp app)
         await step("Held: the latest", () => First(desk.Query.LatestNow()));
     });
 ```
-<sup><a href='/showcase/Brindle.Tests/Contracts/Corpus.cs#L25-L54' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCorpus' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Contracts/Corpus.cs#L28-L57' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCorpus' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 ### What has been released
@@ -240,7 +240,8 @@ public static async Task<string?> Replay(Desk desk, Asked asked)
         "capabilities" => new(HttpMethod.Get, $"{ApiHost.QueryRoute}/capabilities"),
 
         // Asked as a URL, the request is the same JSON, encoded into the address.
-        "url" => new(HttpMethod.Get, $"{ApiHost.QueryRoute}?q={Base64Url.EncodeToString(Encoding.UTF8.GetBytes(body!))}"),
+        "url" => new(HttpMethod.Get, $"{ApiHost.QueryRoute}?{Address()}"),
+        "batchUrl" => new(HttpMethod.Get, $"{ApiHost.QueryRoute}/batch?{Address()}"),
 
         // A held query is the query it would be asked once with. Asked once here: whether the
         // server still answers it is the question, and holding it open adds nothing to that.
@@ -258,13 +259,16 @@ public static async Task<string?> Replay(Desk desk, Asked asked)
     return asked.Kind switch
     {
         // A batch is answered as a whole even where a query in it was refused.
-        "batch" => Batch(answer)
+        "batch" or "batchUrl" => Batch(answer)
             .Results
             .Select(_ => _.Error)
             .FirstOrDefault(_ => _ is not null),
         "command" => Outcome(answer),
         _ => null
     };
+
+    string Address() =>
+        $"{QueryUrl.Parameter}={QueryUrl.Encode(Encoding.UTF8.GetBytes(body!))}";
 
     HttpRequestMessage Post(string path) =>
         new(HttpMethod.Post, path)
@@ -273,7 +277,7 @@ public static async Task<string?> Replay(Desk desk, Asked asked)
         };
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Contracts/Corpus.cs#L160-L208' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleReplay' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Contracts/Corpus.cs#L163-L215' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleReplay' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A break is then one of two things. It is on that release's `refused.json`, with a reason a reviewer read:
@@ -946,6 +950,8 @@ A new version of the library is a change to the contract's machinery, not to the
 `ContractScenarioTests.ARequestInAWireFormatNewerThanTheServersIsRefusedWhole` sends one.
 
 **What the server makes of an old request.** This is what the gate is for. The corpora in `contracts/` are requests as bytes, written by the library version of their day, and replaying them against a server built on the new version is the test that deployed clients are still answered. The showcase's workflow runs on a change under `src/` for that reason.
+
+One thing about an old request the gate does not ask is how its address was written. A corpus holds the request and not the URL it was carried in, and a replay writes the URL as the library of today does. A version that reads addresses differently refuses an older client's with a `400`, and its release notes are where to look for that.
 
 **The description and the stamp.** `description.json` is approved, so a library version that describes the same model differently shows as a diff to the release being built: a new field is a line added, and a change to how the stamp is made is a new `schemaStamp` with nothing else moved. The second means every deployed client reports itself stale once, after the upgrade, and is otherwise unaffected. It is better known beforehand than found from a banner.
 

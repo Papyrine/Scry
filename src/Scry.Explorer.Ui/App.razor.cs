@@ -1108,10 +1108,12 @@ public partial class App
     async Task<(HttpResponseMessage Response, string Method)> SendQuery(string json, bool requiresBody)
     {
         var utf8 = Encoding.UTF8.GetBytes(json);
-        var encoded = QueryUrl.Encode(utf8);
         // language=uri
         var endpoint = introspection!.QueryEndpoint;
-        if (requiresBody ||
+        var encoded = !requiresBody && QueryUrl.CouldFit(utf8.Length, introspection.QueryUrlLimit)
+            ? QueryUrl.Encode(utf8)
+            : null;
+        if (encoded is null ||
             !QueryUrl.WithinLimit(encoded, introspection.QueryUrlLimit))
         {
             return (await Http.PostAsync(endpoint, new StringContent(json, Encoding.UTF8, "application/json")), "POST");

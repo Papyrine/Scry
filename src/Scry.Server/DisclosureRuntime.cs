@@ -8,33 +8,50 @@ sealed class DisclosureRuntime(ScryDisclosureOptions settings, ScryOptions optio
     Lock gate = new();
     IScryDisclosureSink? sink;
 
-    // What each query asked by URL was recorded as, by the fingerprint of the URL: what a 304 for it
-    // is recorded from, since a 304 runs nothing to learn it by.
-    ConcurrentDictionary<string, DisclosureMemo> memos = new(StringComparer.Ordinal);
+    // What each answer asked for by URL was recorded as, by the fingerprint of the URL: what a 304 for
+    // it is recorded from, since a 304 runs nothing to learn it by. One query's answer is one record,
+    // and a batch's is one for each of its entries.
+    ConcurrentDictionary<string, IReadOnlyList<DisclosureMemo>> memos = new(StringComparer.Ordinal);
+    Lock remembering = new();
+    int remembered;
 
-    /// <summary>Remembers what an answer to a query asked by URL was recorded as.</summary>
-    public void Remember(string query, DisclosureMemo memo)
+    /// <summary>Remembers what the answer to a query, or to each query of a batch, asked by URL was recorded as.</summary>
+    public void Remember(string url, IReadOnlyList<DisclosureMemo> answers)
     {
-        var remembered = settings.RememberedQueries;
-        if (remembered == 0)
+        // Which queries are asked is the caller's to choose, so what is kept about them has a
+        // ceiling: at it all of them are forgotten, and a forgotten query costs one full answer to
+        // learn again. Counted in queries, so that a batch is not a way to have twenty kept for one,
+        // and never as nothing, or a batch of none would be a URL that costs the ceiling nothing.
+        var weight = Weight(answers);
+        if (weight > settings.RememberedQueries)
         {
             return;
         }
 
-        // Which queries are asked is the caller's to choose, so what is kept about them has a
-        // ceiling: at it all of them are forgotten, and a forgotten query costs one full answer to
-        // learn again.
-        if (memos.Count >= remembered)
+        lock (remembering)
         {
-            memos.Clear();
-        }
+            if (memos.TryGetValue(url, out var held))
+            {
+                remembered -= Weight(held);
+            }
 
-        memos[query] = memo;
+            if (remembered + weight > settings.RememberedQueries)
+            {
+                memos.Clear();
+                remembered = 0;
+            }
+
+            memos[url] = answers;
+            remembered += weight;
+        }
     }
 
-    /// <summary>What an earlier answer to the same query was recorded as, where one is remembered.</summary>
-    public bool Recall(string query, [MaybeNullWhen(false)] out DisclosureMemo memo) =>
-        memos.TryGetValue(query, out memo);
+    static int Weight(IReadOnlyList<DisclosureMemo> answers) =>
+        Math.Max(1, answers.Count);
+
+    /// <summary>What an earlier answer to the same URL was recorded as, where one is remembered.</summary>
+    public bool Recall(string url, [MaybeNullWhen(false)] out IReadOnlyList<DisclosureMemo> answers) =>
+        memos.TryGetValue(url, out answers);
 
     public ScryDisclosureOptions Settings => settings;
 

@@ -21,7 +21,7 @@ None of these can be configured; [Why the options aren't configurable](#why-the-
 
 ## Endpoints
 
-`MapScry(pattern)` maps these routes, all under one pattern so that one authorization convention covers every one of them (see [Mapping the endpoint](server.md#mapping-the-endpoint)). A route that is off is not mapped at all, so a request to it gets the host's `404`, or `405` for the `GET` query form.
+`MapScry(pattern)` maps these routes, all under one pattern so that one authorization convention covers every one of them (see [Mapping the endpoint](server.md#mapping-the-endpoint)). A route that is off is not mapped at all, so a request to it gets the host's `404`, or `405` for the `GET` forms.
 
 | Method | Route | Mapped | Request | Response |
 | --- | --- | --- | --- | --- |
@@ -29,6 +29,7 @@ None of these can be configured; [Why the options aren't configurable](#why-the-
 | `GET` | `{pattern}?q=…` | When `QueryUrlLimit` is above 0 (the default) | A query, in [the URL form](#the-url-form) | A response, or a `304` |
 | `POST`, `QUERY` | `{pattern}/stream` | Always | A query | [Streamed rows](#streamed-results) |
 | `POST`, `QUERY` | `{pattern}/batch` | Always | Several queries | [A batch of results](#batched-queries) |
+| `GET` | `{pattern}/batch?q=…` | When `QueryUrlLimit` is above 0 (the default) | Several queries, in [the URL form](#the-url-form) | A batch of results, or a `304` |
 | `POST`, `QUERY` | `{pattern}/attachment` | Always | [An attachment request](#attachment-retrieval) | The raw bytes |
 | `POST`, `QUERY` | `{pattern}/subscribe` | When `MaxSubscriptions` is above 0 | A query | [Events](#live-queries) |
 | `POST` | `{pattern}/command` | When `MaxPendingCommands` is above 0 | [A command](#commands) | A receipt, or events |
@@ -81,7 +82,7 @@ Some differences are still read as the same request. Property names are matched 
 
 ### The URL form
 
-A request can be sent in one of two ways, and the JSON above is identical in both. As a body:
+A request can be sent in one of two ways, and the JSON above is identical in both. So is the JSON of a [batch](#batched-queries), which has the same two forms at `{pattern}/batch`. As a body:
 
 ```
 POST {pattern}
@@ -90,26 +91,29 @@ Content-Type: application/json
 {"version":1,"root":"Employee","pipeline":[...]}
 ```
 
-Or, when it is short enough, as a URL, with the serialized request base64url-encoded into a single `q` parameter:
+Or, when it is short enough, as a URL, with the serialized request compressed, and then base64url-encoded into a single `q` parameter:
 
 ```
-GET {pattern}?q=eyJ2ZXJzaW9uIjoxLCJyb290IjoiRW1wbG95ZWUi...
+GET {pattern}?q=q1YqSy0qzszPU7Iy1FEqys8vUbJScs0tyMmvTE1V0lEq...
 ```
 
 | | |
 | --- | --- |
 | Parameter | `q` (`QueryUrl.Parameter`) |
-| Encoding | base64url of the UTF-8 JSON, unpadded (`QueryUrl.Encode`) |
+| Encoding | The UTF-8 JSON, compressed with [raw DEFLATE](https://www.rfc-editor.org/rfc/rfc1951) (no zlib or gzip header), then base64url, unpadded (`QueryUrl.Encode`) |
 | Limit | `ScryOptions.QueryUrlLimit`, by default `QueryUrl.MaxLength` (4096 encoded characters). Every response carries it in the `Scry-Url-Limit` header. The header is advisory: a longer URL is still answered, since the limit describes the hops in between rather than the server. |
 | Over the limit | sent as a body instead |
+| Most a URL may hold | 64 KB of JSON once decompressed (`QueryUrl.MaxRequestLength`). Decompression stops there, and the request is refused. |
 
 `MapScry` maps `GET` and `POST` on the same pattern to the same handler, so the two forms get the same validation, the same allow-list and the same policies. The answers differ only where the transport does: a `GET` answer carries `Cache-Control: private, no-cache` and can be a [`304`](caching.md) when the host has set `QueryFreshness`, only a `GET` can be refused with [`requiresBody`](#the-error-body), and only a body must be declared `application/json`. The form is not a property of the query. A client can send either, and the server accepts both. A `QueryUrlLimit` of `0` is the exception: `MapScry` then maps no `GET` route, a `GET` gets the host's `405`, the `Scry-Url-Limit` header says `0`, and the client sends every query as a body. [Which transport a query gets](caching.md#which-transport-a-query-gets) shows how the client chooses between the two forms.
 
 A URL is logged by every hop it passes through, and appears in the `Referer` of the page's next request, constants included. Mark a member [`[Sensitive]`](annotations.md#sensitive), and the client sends any query that compares it with a constant as a body, whatever its length. A server that marks a member the client was generated before refuses the URL with [`requiresBody`](#the-error-body), and the client sends the same request again as a body.
 
-Decoding fails closed, like the rest of the wire: a `q` that is missing, is not base64url, or does not parse as a request is a 400, never a partial query.
+Decoding fails closed, like the rest of the wire: a `q` that is missing, is not base64url, does not decompress, holds more than a URL may, or does not parse as a request is a 400, never a partial query.
 
-[Why a query can travel in a URL](#why-a-query-can-travel-in-a-url) explains the choice of `GET` and of base64url.
+Two libraries may compress one request into different bytes, so a request has one JSON spelling but not one URL. Nothing depends on that: the server reads both, and a cache belongs to one client, which compresses the same request the same way each time. Nothing but the length is gained by compressing, and a URL is as readable to whoever holds it as before.
+
+[Why a query can travel in a URL](#why-a-query-can-travel-in-a-url) explains the choice of `GET`, of compression and of base64url.
 
 
 ## Operators
@@ -684,7 +688,7 @@ The response has one result per entry, in the same order as the entries, and is 
 | `response` | The entry's result, when it succeeded: exactly what the entry would have returned if sent alone. |
 | `error` | Why the entry was rejected or failed: the specific message for a rejection, and the same fixed text as a `500` for anything else. |
 | `status` | The status the entry would have returned on its own, written as the name of the .NET `HttpStatusCode` member: `BadRequest` (400) if rejected, `Forbidden` (403) if a policy refused it, `InternalServerError` (500) if it failed. Entries are returned inside a successful envelope, so they have no status of their own to inherit; this field supplies one. |
-| `code` | As on a [single error](#the-error-body): the category of this entry's response. There is no `requiresBody` here, because that flag refuses a query for arriving in a URL, and a batch entry always arrives in a body. |
+| `code` | As on a [single error](#the-error-body): the category of this entry's response. There is no `requiresBody` here, because that flag refuses a request for arriving in a URL, and a batch arrives as one: it is refused whole, before any entry runs. |
 
 **Entries are independent.** Each is validated, filtered by policies, and executed separately, so a rejected entry does not stop the others from being answered. The envelope fails only for a fault of its own: an unreadable body, an unsupported version, or more entries than [`MaxBatchSize`](server.md#limits). A batch is not a transaction, and the entries run one after another. Each entry's `response` carries the schema stamp, as it would alone, and the envelope carries it once more, last, which covers a batch whose entries all failed.
 
@@ -1004,7 +1008,7 @@ The same `code` travels where there is no status of its own: in a batch entry's 
 | --- | --- | --- | --- |
 | `200` | — | All | Success. A stream, a live query and a pending command commit to it before they finish, and report a later failure in the body. |
 | `204` | — | `…/attachment` | The row is readable and the attachment is null. Empty body. |
-| `304` | — | `GET {pattern}` | The caller's copy is still current, where the host has set `QueryFreshness` (see [Caching](caching.md)). No body. |
+| `304` | — | `GET {pattern}`, `GET {pattern}/batch` | The caller's copy is still current, where the host has set `QueryFreshness` (see [Caching](caching.md)). No body. |
 | `400` | `WireFormat` | Every endpoint that reads a request | The request cannot be read: malformed JSON, a `q` that does not decode, an unknown `$type`, a `$type` that is not first, an enum name the enum does not declare, a member the vocabulary does not name, a property named twice, or a required member that is missing. Never attributed to a stale client. |
 | `400` | `Validation` | Query, stream, batch, live query, attachment, command | The request was read and refused: a member or source outside the allow-list, a limit, an unsupported version, a rule on this page, an unknown or unavailable command, a duplicate command `id`, or a command payload that does not bind. Can carry `requiresBody`. |
 | `400` | `InvalidCursor` | Query, batch | A [paging cursor](paging.md#handling-a-rejected-cursor) the server will not resume from: altered, sealed with a key this node does not hold, issued for another ordering, or sent with a query that cannot be resumed by cursor. The remedy is the first page again, which is why it is not `Validation`. |
@@ -1043,9 +1047,9 @@ Some statuses come from the host rather than from Scry, and carry no `ScryError`
 | `Scry-Schema-Stamp` | Response | Every response from these endpoints, refusals included | The server's [schema stamp](#schema-stamp). |
 | `Scry-Url-Limit` | Response | Every response from these endpoints | `QueryUrlLimit`: the longest `q` the client should put in [a URL](#the-url-form). Advisory. |
 | `Cache-Control: private, no-cache` | Response | An answer to a `GET` or a `QUERY`, unless it is `no-store` | Only the caller's own cache may keep it, and must revalidate it. An answer to a `QUERY` carries no `ETag`, so revalidating it means asking again. |
-| `ETag`, `If-None-Match` | Both | A `GET` query, where the host has set `QueryFreshness` | Revalidation, answered with a `304` (see [Caching](caching.md)). |
-| `Cache-Control: no-cache` | Request | A `GET` query, where the host has set `QueryFreshness` | Skips the `304` comparison, so the query is answered in full. |
-| `Cache-Control: no-store` | Response | Every `ScryError`; every event stream; receipts and capabilities; an answer that projects a [`[Sensitive]`](annotations.md#sensitive) member; an answer the [disclosure audit](disclosure-audit.md) records, unless it can be asked about again (a `GET` on a server with `QueryFreshness`) | Nothing may keep it. |
+| `ETag`, `If-None-Match` | Both | A `GET`, of a query or a batch, where the host has set `QueryFreshness` | Revalidation, answered with a `304` (see [Caching](caching.md)). |
+| `Cache-Control: no-cache` | Request | A `GET`, of a query or a batch, where the host has set `QueryFreshness` | Skips the `304` comparison, so the request is answered in full. |
+| `Cache-Control: no-store` | Response | Every `ScryError`; every event stream; receipts and capabilities; an answer that projects a [`[Sensitive]`](annotations.md#sensitive) member; a batch sent in a URL with an entry that was refused or failed, or one too large to hold whole; an answer the [disclosure audit](disclosure-audit.md) records, unless it can be asked about again (a `GET` on a server with `QueryFreshness`) | Nothing may keep it. |
 | `X-Accel-Buffering: no`, `Content-Encoding: identity` | Response | Every event stream (a live query, a pending command) | Asks a reverse proxy and compression middleware not to hold events back. |
 | `Last-Event-ID` | Request | `…/subscribe` | The `id` of the last `result` received, so an unchanged first answer is sent as `unchanged`. |
 | `Retry-After` | Response | A `429` or `503` | Seconds to wait: `5` for a live query, `1` for a command. |
@@ -1282,4 +1286,6 @@ The URL form exists because a cache decides what it can store from the method an
 
 A `GET` carries the request in its URL rather than in a body, for two reasons. First, a browser does not send a body on a `GET`: the Fetch standard forbids it, which rules a body out for a WASM client and for the explorer. Second, any intermediary may drop the body of a `GET`. The server then receives a well-formed request (same method, same URL) with nothing to execute and returns 400, which the client cannot tell apart from a rejection it caused itself. The second reason applies to desktop and console clients too, so every client uses the URL form. A URL survives every hop.
 
-The JSON is base64url-encoded rather than percent-encoded because length is the binding constraint: percent-encoding inflates JSON by about 1.84×, while base64url costs 1.33×. base64url also has no reserved characters, so the server reads exactly what the client wrote.
+The JSON is compressed because length is the binding constraint. A request repeats itself (`$type`, `member`, `path`), and a batch repeats itself more, so DEFLATE halves a typical query and takes a page's batch of ten to about a seventh. That is what lets a whole page's batch be a URL. DEFLATE was chosen over Brotli, which is a little smaller, because every browser can do it with no library (`CompressionStream`), and without the zlib header because the header says nothing the server does not know.
+
+The result is base64url-encoded, which costs 1.33× and has no reserved characters, so the server reads exactly what the client wrote.

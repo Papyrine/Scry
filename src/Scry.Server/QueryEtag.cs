@@ -1,7 +1,7 @@
 /// <summary>
-/// Answers a repeated query with <c>304 Not Modified</c> while neither the query, the model, nor the
-/// data behind it has changed — for a query asked as a URL, which is the only kind a cache can
-/// identify.
+/// Answers a repeated query, or a repeated batch of them, with <c>304 Not Modified</c> while neither
+/// what was asked, the model, nor the data behind it has changed — for one asked as a URL, which is the
+/// only kind a cache can identify.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -22,7 +22,7 @@
 static class QueryEtag
 {
     /// <summary>
-    /// Writes the <c>ETag</c> for a URL-borne query and reports whether the request was answered
+    /// Writes the <c>ETag</c> for a URL-borne query or batch and reports whether the request was answered
     /// <c>304</c> — in which case the caller is done and must write nothing more.
     /// </summary>
     public static async ValueTask<bool> NotModified(HttpContext context, ScryProcessor processor, ScryOptions options)
@@ -112,7 +112,7 @@ static class QueryEtag
         context.Request.GetTypedHeaders();
 
     /// <summary>
-    /// Identifies the query a URL carries. The encoded request is the query verbatim, so hashing it is
+    /// Identifies what a URL asks, one query or a batch. The encoded request is the whole of it, so hashing it is
     /// only about size: it runs to thousands of characters where an ETag wants a handful. Twelve bytes
     /// of SHA-256 is sixteen base64url characters, and for a cache one client keeps the odds of two of
     /// its own queries colliding are about n²/2^97.

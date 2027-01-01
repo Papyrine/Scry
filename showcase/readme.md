@@ -50,7 +50,7 @@ Brindle is built against the library by project reference, and shares its build 
 
 ## A claim
 
-Opening a claim from the workboard asks for everything on its page at once: the claim, its policy, its customer and seven lists, as ten queries in one request.
+Opening a claim from the workboard asks for everything on its page at once: the claim, what may be done to it, its policy, its customer and seven lists, as eleven queries in one request. Opened again with nothing changed, it is a `304`.
 
 <img src="Brindle.IntegrationTests/Browser/ScreenshotTests.Claim.verified.png" border="1" alt="A claim as a supervisor reads it: its figures across the top, then notes, documents, payments and repair work, with the customer, the policy and the other people involved down the side">
 
@@ -59,7 +59,7 @@ A supervisor is sent the fraud score and the note carrying legal advice. The adj
 
 ## The dashboard
 
-What the desk has open, counted by the database and never by the browser: four aggregates, a database view, three grouped queries, a feed the server holds in memory, and two sources put together as one list. Ten queries, one request.
+What the desk has open, counted by the database and never by the browser: four aggregates, a database view, three grouped queries, a feed the server holds in memory, and two sources put together as one list. Ten queries, one request, and a `304` when it is come back to with nothing changed.
 
 <img src="Brindle.IntegrationTests/Browser/ScreenshotTests.Dashboard.verified.png" border="1" alt="The dashboard as a supervisor: four figures across the top, open claims by region and by type of loss drawn as bars, payments by stage, four declared catastrophes, and the latest notes and payments">
 

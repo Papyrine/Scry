@@ -187,12 +187,12 @@ public static partial class ScryServiceExtensions
             MapRead(endpoints, $"{pattern.TrimEnd('/')}/attachment", HandleAttachment)
         ];
 
-        // The same query, asked as a URL. One handler serves both: a GET carries the request in its
-        // query string instead of its body, and nothing downstream of that difference changes — same
-        // validation, same allow-list, same policies. It exists because a POST is uncacheable by
-        // everything between the client and here, where a GET is answered by the caller's own cache and
-        // revalidated with an ETag. See QueryUrl for why the request travels in the URL rather than in
-        // content on the GET.
+        // The same query, or the same batch of them, asked as a URL. One handler serves both forms: a
+        // GET carries the request in its query string instead of its body, and nothing downstream of
+        // that difference changes — same validation, same allow-list, same policies. It exists because
+        // a POST is uncacheable by everything between the client and here, where a GET is answered by
+        // the caller's own cache and revalidated with an ETag. See QueryUrl for why the request travels
+        // in the URL rather than in content on the GET.
         //
         // A limit of zero says this deployment will not have queries in URLs at all, and the route is
         // simply not mapped: routing then answers a GET with a 405 naming the others, which is both the
@@ -200,7 +200,8 @@ public static partial class ScryServiceExtensions
         // a stale client to reach, and no URL for this server to read or log.
         if (options.QueryUrlLimit > 0)
         {
-            builders.Insert(1, endpoints.MapGet(pattern, Handle));
+            builders.Add(endpoints.MapGet(pattern, Handle));
+            builders.Add(endpoints.MapGet($"{pattern.TrimEnd('/')}/batch", HandleBatch));
         }
 
         // A live query: the same query surface again, answered more than once. Mapped only where the
@@ -456,8 +457,9 @@ public static partial class ScryServiceExtensions
     }
 
     /// <summary>
-    /// Executes a batch of queries as one request. Only an envelope failure — an unreadable body, an
-    /// unsupported wire version, or more entries than <c>MaxBatchSize</c> — is a non-success status;
+    /// Executes a batch of queries as one request, asked as a URL or as a body as one query is. Only an
+    /// envelope failure — an unreadable request, an unsupported wire version, more entries than
+    /// <c>MaxBatchSize</c>, or a URL carrying what must stay out of one — is a non-success status;
     /// a rejected or failed entry is reported in its own result alongside the entries that succeeded.
     /// </summary>
     static async Task HandleBatch(HttpContext context)
@@ -467,19 +469,27 @@ public static partial class ScryServiceExtensions
         var processor = services.GetRequiredService<ScryProcessor>();
 
         Advertise(context, processor, options);
-        if (!await RequireJson(context))
+
+        var started = Stopwatch.GetTimestamp();
+        var url = HttpMethods.IsGet(context.Request.Method);
+        if (url)
+        {
+            if (await Settled(context, processor, options))
+            {
+                return;
+            }
+        }
+        else if (!await RequireJson(context))
         {
             return;
         }
 
-        var started = Stopwatch.GetTimestamp();
-        // language=json
-        var body = await ReadBody(context);
-
         QueryBatchRequest request;
         try
         {
-            request = ScryJson.DeserializeBatchRequest(body);
+            request = url
+                ? QueryUrl.DecodeBatch(context.Request.Query[QueryUrl.Parameter])
+                : ScryJson.DeserializeBatchRequest(await ReadBody(context));
         }
         catch (ScryWireException exception)
         {
@@ -510,7 +520,9 @@ public static partial class ScryServiceExtensions
                 spill,
                 budget,
                 context.RequestAborted,
-                options.DisclosureCaller(context));
+                options.DisclosureCaller(context),
+                url,
+                Revalidates(context, options, url));
 
             // Something is already on the wire, which nothing on a model carrying a binary member is
             // ever allowed to put there — so the collector is empty by construction.
@@ -543,7 +555,7 @@ public static partial class ScryServiceExtensions
             when (!context.Response.HasStarted)
         {
             // Envelope-level only: a per-entry rejection never reaches here.
-            await WriteError(context, StatusCodes.Status400BadRequest, exception.Message, ErrorCodes.Classify(exception));
+            await WriteError(context, StatusCodes.Status400BadRequest, exception.Message, ErrorCodes.Classify(exception), exception.RequiresBody);
         }
         catch (ScryPermissionException exception)
             when (!context.Response.HasStarted)
@@ -635,6 +647,7 @@ public static partial class ScryServiceExtensions
 
     // What a query asked by URL is remembered under, where the disclosure audit will have a 304
     // for it to record. Null everywhere else, so nothing is hashed for nobody to read.
+    [ReturnSyntax(Syntax.Uri)]
     static string? Revalidates(HttpContext context, ScryOptions options, bool url)
     {
         if (!url ||
@@ -647,6 +660,42 @@ public static partial class ScryServiceExtensions
         return QueryEtag.Query(context.Request);
     }
 
+    /// <summary>
+    /// What a request asked as a URL gets before it is decoded: the directives its answer may be kept
+    /// under, and a <c>304</c> where the caller already holds that answer. Returns whether the request
+    /// has been answered, and there is nothing left to do.
+    /// </summary>
+    static async Task<bool> Settled(HttpContext context, ScryProcessor processor, ScryOptions options)
+    {
+        // A URL identifies a response, so a cache may keep this one — but only the cache belonging
+        // to the caller. Rows are shaped by policies that read the request, so the same URL answers
+        // differently for two principals and a shared cache would hand one of them the other's
+        // rows. `no-cache` keeps a stored copy revalidating rather than expiring on a guess: with
+        // no validator on the response, a browser is free to invent a freshness lifetime and serve
+        // stale rows without asking. An app that knows better can widen this above the endpoint.
+        context.Response.Headers.CacheControl = "private, no-cache";
+
+        // Answered from what the caller already holds, where the host has said how to tell that
+        // nothing has changed. Before the request is decoded, since proving a repeat is the whole
+        // point of not doing the work — and after Cache-Control above, so a 304 carries both
+        // directives: a client merges a 304's headers into the response it kept, and `no-cache`
+        // alone would strip `private` from its stored copy.
+        try
+        {
+            return await QueryEtag.NotModified(context, processor, options);
+        }
+        // What can fail here is the server's: the host's freshness source, or the disclosure audit
+        // not taking the record of telling the caller its copy is still current. Either is
+        // answered as any other failure is, without saying what it was.
+        catch (Exception)
+            when (!context.Response.HasStarted &&
+                  !context.RequestAborted.IsCancellationRequested)
+        {
+            await WriteError(context, StatusCodes.Status500InternalServerError, "Query execution failed.", ScryErrorCode.ExecutionFailed);
+            return true;
+        }
+    }
+
     static async Task Handle(HttpContext context)
     {
         var services = context.RequestServices;
@@ -657,37 +706,10 @@ public static partial class ScryServiceExtensions
 
         var started = Stopwatch.GetTimestamp();
         var url = HttpMethods.IsGet(context.Request.Method);
-
         if (url)
         {
-            // A URL identifies a response, so a cache may keep this one — but only the cache belonging
-            // to the caller. Rows are shaped by policies that read the request, so the same URL answers
-            // differently for two principals and a shared cache would hand one of them the other's
-            // rows. `no-cache` keeps a stored copy revalidating rather than expiring on a guess: with
-            // no validator on the response, a browser is free to invent a freshness lifetime and serve
-            // stale rows without asking. An app that knows better can widen this above the endpoint.
-            context.Response.Headers.CacheControl = "private, no-cache";
-
-            // Answered from what the caller already holds, where the host has said how to tell that
-            // nothing has changed. Before the request is decoded, since proving a repeat is the whole
-            // point of not doing the work — and after Cache-Control above, so a 304 carries both
-            // directives: a client merges a 304's headers into the response it kept, and `no-cache`
-            // alone would strip `private` from its stored copy.
-            try
+            if (await Settled(context, processor, options))
             {
-                if (await QueryEtag.NotModified(context, processor, options))
-                {
-                    return;
-                }
-            }
-            // What can fail here is the server's: the host's freshness source, or the disclosure audit
-            // not taking the record of telling the caller its copy is still current. Either is
-            // answered as any other failure is, without saying what it was.
-            catch (Exception)
-                when (!context.Response.HasStarted &&
-                      !context.RequestAborted.IsCancellationRequested)
-            {
-                await WriteError(context, StatusCodes.Status500InternalServerError, "Query execution failed.", ScryErrorCode.ExecutionFailed);
                 return;
             }
         }

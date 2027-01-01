@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createScry, encodeQuery, serializeRequest, type QueryRequest } from "scry-client";
-import { describe } from "../src/lens.ts";
+import { carried, describe } from "../src/lens.ts";
 import { myPolicies } from "../src/queries.ts";
 import { schema, type Sources } from "../src/scry.generated.ts";
 
@@ -17,19 +17,32 @@ test("a query sent as a body is named for the source it reads", () => {
   assert.equal(exchange.title, "A query on Policy");
 });
 
-test("a query sent as a URL is read out of its address", () => {
-  const exchange = describe(endpoint, "GET", `${endpoint}?q=${encodeQuery(policies)}`, "");
+test("a query sent as a URL is read out of its address", async () => {
+  const url = `${endpoint}?q=${await encodeQuery(policies)}`;
+  const exchange = describe(endpoint, "GET", url, await carried(url));
   assert.equal(exchange.kind, "query");
   assert.equal(exchange.title, "A query on Policy");
   assert.match(exchange.detail, /304/);
 });
 
-test("a batch lists every source it reads, in order", () => {
+test("a batch lists every source it reads, in order, and says whether its answer is kept", async () => {
   const body = `{"version":1,"queries":[${policies},${policies.replace("\"Policy\"", "\"Region\"")}]}`;
-  const exchange = describe(endpoint, "POST", `${endpoint}/batch`, body);
+  const url = `${endpoint}/batch?q=${await encodeQuery(body)}`;
+  const exchange = describe(endpoint, "GET", url, await carried(url));
   assert.equal(exchange.kind, "batch");
   assert.equal(exchange.title, "2 queries in one round trip");
   assert.match(exchange.detail, /Policy, Region/);
+  assert.match(exchange.detail, /304/);
+
+  // Too long for an address, it is the same batch, and no cache keeps the answer.
+  const long = describe(endpoint, "POST", `${endpoint}/batch`, body);
+  assert.equal(long.title, exchange.title);
+  assert.doesNotMatch(long.detail, /304/);
+});
+
+test("an address that carries nothing, or nothing readable, says so by saying nothing", async () => {
+  assert.equal(await carried(`${endpoint}/capabilities`), "");
+  assert.equal(await carried(`${endpoint}?q=not-a-request`), "");
 });
 
 test("each door is told apart", () => {

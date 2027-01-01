@@ -24,7 +24,7 @@ public sealed record ClaimDetail(
 /// <summary>The policy a claim is made against. The two sums are masked from a repair firm.</summary>
 public sealed record PolicyDetail(string Number, string Cover, decimal? SumInsured, decimal? Excess);
 
-/// <summary>Whose claim it is. The last three are masked, each from a different set of callers.</summary>
+/// <summary>Whose claim it is. The last two are masked, each from a different set of callers.</summary>
 public sealed record CustomerDetail(
     string Name,
     string Email,
@@ -33,8 +33,10 @@ public sealed record CustomerDetail(
     string Town,
     string Postcode,
     DateOnly? DateOfBirth,
-    string? BankAccount,
-    string? NationalId);
+    string? BankAccount);
+
+/// <summary>A customer's government identifier, where the caller is shown it.</summary>
+public sealed record CustomerIdentity(string? NationalId);
 
 /// <summary>A line of the desk's working file.</summary>
 public sealed record NoteRow(int Id, DateTimeOffset WrittenAt, string? Author, string Text, bool Privileged);
@@ -110,15 +112,18 @@ public enum ClaimParts
     Payments = 4,
     Jobs = 8,
     People = 16,
-    All = Notes | Documents | Payments | Jobs | People
+    Identity = 32,
+    All = Notes | Documents | Payments | Jobs | People | Identity
 }
 
-/// <summary>Everything a claim's page shows, as one answer.</summary>
+/// <summary>Everything a claim's page shows.</summary>
+/// <param name="Identity">Apart from the rest of the customer because it is asked for apart from them.</param>
 public sealed record ClaimFile(
     ClaimDetail Claim,
     ClaimActions? Actions,
     PolicyDetail? Policy,
     CustomerDetail? Customer,
+    CustomerIdentity? Identity,
     IReadOnlyList<NoteRow> Notes,
     IReadOnlyList<DocumentRow> Documents,
     IReadOnlyList<PaymentRow> Payments,
@@ -127,7 +132,7 @@ public sealed record ClaimFile(
     IReadOnlyList<WitnessRow> Witnesses,
     IReadOnlyList<ClaimantRow> Claimants);
 
-/// <summary>The queries a claim's page makes, and the one request that carries them.</summary>
+/// <summary>The queries a claim's page makes, and the requests that carry them.</summary>
 public static class ClaimFileQueries
 {
     // More than any claim in the seed has of anything, and within the server's page limit.
@@ -202,8 +207,19 @@ public static class ClaimFileQueries
                     holder.Address!.Town,
                     holder.Address!.Postcode,
                     holder.DateOfBirth,
-                    holder.BankAccount,
-                    holder.NationalId));
+                    holder.BankAccount));
+    // end-snippet
+
+    /// <summary>
+    /// The government identifier of whoever made the claim. The model marks it <c>[Sensitive]</c>,
+    /// so an answer with it in is one no cache may keep, and a batch is kept or not as a whole.
+    /// </summary>
+    // begin-snippet: brindleIdentityOf
+    public static IQueryable<CustomerIdentity> IdentityOf(this ScryQuery query, int claim) =>
+        query
+            .Policy
+            .Where(_ => _.Claims.Any(made => made.Id == claim))
+            .Select(_ => new CustomerIdentity(_.Policyholder!.NationalId));
     // end-snippet
 
     /// <summary>The newest first, as a file is read.</summary>
@@ -282,6 +298,11 @@ public static class ClaimFileQueries
     /// A claim and the parts of its file asked for, in one round trip. Null where there is no such
     /// claim, or none this caller may read: the two are one answer, and are meant to be.
     /// </summary>
+    /// <remarks>
+    /// One request carries all of it but the national identifier, which goes in one of its own at the
+    /// same time. In the batch it would keep the whole file out of the browser's cache, and a claim
+    /// opened again would be sent again in full to everyone, shown that one value or not.
+    /// </remarks>
     /// <param name="archive">
     /// Whether to read past the filter that hides archived claims. For a caller with
     /// <c>ReadArchive</c>: the server refuses the whole request from anyone else.
@@ -295,6 +316,9 @@ public static class ClaimFileQueries
         bool archive = false,
         Cancel cancel = default)
     {
+        // The one value no cache may keep, asked for by itself so that the rest of the file can be.
+        var identity = Identity();
+
         // One batch, in which each query says which part of the page it is for.
         var asking = new Asking(client);
 
@@ -312,7 +336,7 @@ public static class ClaimFileQueries
         var witnesses = Asked(ClaimParts.People, "Other people", query.WitnessesOn(id));
         var claimants = Asked(ClaimParts.People, "Other people", query.ClaimantsOn(id));
 
-        await asking.SendAsync(cancel);
+        await Task.WhenAll(identity, asking.SendAsync(cancel));
 
         if (await claim is not { } detail)
         {
@@ -324,6 +348,7 @@ public static class ClaimFileQueries
             await actions,
             await policy,
             await customer,
+            await identity,
             await notes,
             await documents,
             await payments,
@@ -341,6 +366,19 @@ public static class ClaimFileQueries
             }
 
             return await asking.For(name, Past(rows).Take(most)).ToListAsync(cancel);
+        }
+
+        async Task<CustomerIdentity?> Identity()
+        {
+            if (!parts.HasFlag(ClaimParts.Identity))
+            {
+                return null;
+            }
+
+            using (Purpose.Of("Customer and policy"))
+            {
+                return await Past(query.IdentityOf(id)).SingleOrDefaultAsync(cancel);
+            }
         }
 
         // An archived claim's notes, payments and the rest are hidden by the same filter as the

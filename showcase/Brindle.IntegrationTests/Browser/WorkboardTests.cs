@@ -26,18 +26,17 @@ public class WorkboardTests :
 
         // The top of the board was one request, and the page holds the rows in view and a few
         // either side: not the board, and not even the page it was sent.
-        string[] top = [$"POST {Routes.Query}/batch"];
+        string[] top = [$"GET {Routes.Query}/batch"];
         await Assert.That(asked).IsEquivalentTo(top);
         await Assert.That(await rows.CountAsync()).IsLessThan(WorkboardQueries.PageSize);
 
         // Scrolled to the end, where the rows of the next page would be. That asks for them, once,
-        // by cursor: a single query, small enough to be sent as an address, and not the batch that
-        // opened the board.
+        // by cursor: a single query, and not the batch that opened the board.
         await page.Locator("[data-testid='board']").EvaluateAsync("_ => _.scrollTop = _.scrollHeight");
         var last = (await (await Topology.As("marcus")).Query.Board(new(Stage: Stage.All)).Take(200).ToListAsync())[^1];
         await Assertions.Expect(rows.Last).ToContainTextAsync(last.Number);
 
-        string[] both = [$"POST {Routes.Query}/batch", $"GET {Routes.Query}"];
+        string[] both = [$"GET {Routes.Query}/batch", $"GET {Routes.Query}"];
         await Assert.That(asked).IsEquivalentTo(both, CollectionOrdering.Matching);
     }
     // end-snippet
@@ -76,7 +75,7 @@ public class WorkboardTests :
         await Assertions.Expect(page.Locator("[data-testid='workboard'] .row-wait")).ToHaveCountAsync(0);
 
         // The page of rows is wanted either way, so it is asked for once and seen through.
-        string[] both = [$"POST {Routes.Query}/batch", $"GET {Routes.Query}"];
+        string[] both = [$"GET {Routes.Query}/batch", $"GET {Routes.Query}"];
         await Assert.That(asked).IsEquivalentTo(both, CollectionOrdering.Matching);
         await Assert.That(abandoned).IsEmpty();
     }
@@ -215,6 +214,84 @@ public class WorkboardTests :
         await Assert.That(asked.Status).IsEqualTo(304);
         await Assert.That((await asked.BodyAsync()).Length).IsEqualTo(0);
         await Assertions.Expect(page.Locator("[data-testid='board-region'] option")).ToHaveCountAsync(5);
+    }
+    // end-snippet
+
+    // begin-snippet: brindleBrowserComesBack
+    [Test]
+    public async Task GoingBackToAPageAsksOnlyWhetherItHasChanged()
+    {
+        // The databases these tests share are read and never written, so nothing moves the marker.
+        var page = await SignedIn("marcus");
+        var claim = page.Locator("[data-testid='workboard'] .row a").First;
+        await page.Locator("[data-testid='nav-dashboard']").ClickAsync();
+        await DashboardLoaded(page);
+        await page.Locator(".rail-link", hasText: "Workboard").ClickAsync();
+        await claim.ClickAsync();
+        await ClaimLoaded(page);
+
+        var asked = new ConcurrentQueue<IRequest>();
+        page.Request += (_, request) =>
+        {
+            if (new Uri(request.Url).AbsolutePath.StartsWith(Routes.Query, StringComparison.Ordinal))
+            {
+                asked.Enqueue(request);
+            }
+        };
+
+        // Round again: the dashboard, the workboard and the same claim.
+        await page.Locator("[data-testid='nav-dashboard']").ClickAsync();
+        await DashboardLoaded(page);
+        await page.Locator(".rail-link", hasText: "Workboard").ClickAsync();
+        await claim.ClickAsync();
+        await ClaimLoaded(page);
+
+        // Each page is one address the browser has asked before, so it sent the tag of the answer it
+        // holds. The one it holds nothing of is the customer's national identifier, which the server
+        // lets nobody keep.
+        var held = new List<string>();
+        foreach (var request in asked)
+        {
+            var headers = await request.AllHeadersAsync();
+            var path = new Uri(request.Url).AbsolutePath;
+            if (!headers.TryGetValue("if-none-match", out var tag))
+            {
+                held.Add($"{path} in full");
+                continue;
+            }
+
+            // What the server says to that tag, asked directly: the browser reports it as a 200.
+            held.Add($"{path} {await Confirmed(page, request.Url, tag)}");
+        }
+
+        string[] expected =
+        [
+            $"{Routes.Query}/batch 304",
+            $"{Routes.Query}/batch 304",
+            $"{Routes.Query}/batch 304",
+            $"{Routes.Query} in full"
+        ];
+        await Assert.That(held).IsEquivalentTo(expected).Because($"the browser asked {string.Join(", ", held)}");
+    }
+
+    // A node records a 304 from what it recorded the answer as, so it gives one only for an answer it
+    // has given itself. The gateway takes the two in turn, and the one that has not been asked this
+    // before answers it in full, once, under the same tag.
+    static async Task<int> Confirmed(IPage page, string url, string tag)
+    {
+        for (var asked = 1;; asked++)
+        {
+            var answer = await page.Context.APIRequest.GetAsync(
+                url,
+                headers: new Dictionary<string, string> {["If-None-Match"] = tag});
+            if (answer.Status != 200 ||
+                asked == 10)
+            {
+                return answer.Status;
+            }
+
+            await Assert.That(answer.Headers["etag"]).IsEqualTo(tag);
+        }
     }
     // end-snippet
 

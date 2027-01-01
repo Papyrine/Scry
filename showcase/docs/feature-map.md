@@ -25,7 +25,7 @@ Turn the Lens on and each of these is a chip on the part of the page it is at wo
 | Set operations | The dashboard | [querying.md](/docs/querying.md) |
 | Database views | The dashboard | [annotations.md](/docs/annotations.md) |
 | Sources with no table | The dashboard | [annotations.md](/docs/annotations.md) |
-| 304 Not Modified | The workboard, The dashboard, Lodge a claim | [caching.md](/docs/caching.md) |
+| 304 Not Modified | The workboard, A claim, The dashboard, Lodge a claim | [caching.md](/docs/caching.md) |
 | Attachments | A claim | [attachments.md](/docs/attachments.md) |
 | Binary parts | A claim | [annotations.md](/docs/annotations.md) |
 | Commands | A claim, Lodge a claim, Running the desk | [commands.md](/docs/commands.md) |

@@ -67,38 +67,68 @@ public sealed partial class ScryProcessor
     }
 
     /// <summary>
-    /// Records that a caller was told the answer it holds to a query is still current, before it is
-    /// told. False where that cannot be recorded because nothing is remembered of the query — after
-    /// a restart, or on a node that never answered it — and the query is to be answered in full
-    /// instead, which is recorded the ordinary way and remembered from then on.
+    /// Records that a caller was told the answer it holds to a query, or to each query of a batch, is
+    /// still current, before it is told. False where that cannot be recorded because nothing is
+    /// remembered of the URL — after a restart, or on a node that never answered it — and it is to be
+    /// answered in full instead, which is recorded the ordinary way and remembered from then on.
     /// </summary>
-    /// <param name="query">The fingerprint of the URL the query was asked by.</param>
+    /// <remarks>
+    /// A batch was recorded as one event for each entry, so its confirmation is too, tied together as
+    /// the answers were. None is released until every one has been accepted: the caller is told of all
+    /// of them by one status, so a sink that takes some and refuses the next has the ones it took
+    /// withdrawn.
+    /// </remarks>
+    /// <param name="url">The fingerprint of the URL it was asked by.</param>
     /// <param name="caller">Who is asking.</param>
     /// <param name="services">The request's services.</param>
     /// <param name="cancel">Ends the wait on the sink.</param>
-    internal async ValueTask<bool> ConfirmAsync(string query, string? caller, IServiceProvider services, Cancel cancel)
+    internal async ValueTask<bool> ConfirmAsync(string url, string? caller, IServiceProvider services, Cancel cancel)
     {
         if (disclosure is null)
         {
             return true;
         }
 
-        if (!disclosure.Recall(query, out var memo))
+        if (!disclosure.Recall(url, out var answers))
         {
             return false;
         }
 
-        if (ReferenceEquals(memo, DisclosureMemo.Unrecorded))
+        // Only what several answers need: one query's record stands alone, as its answer's did.
+        var correlation = answers.Count > 1 ? Correlate() : null;
+        var captures = new List<DisclosureCapture>(answers.Count);
+        try
         {
-            return true;
+            for (var index = 0; index < answers.Count; index++)
+            {
+                var memo = answers[index];
+                if (ReferenceEquals(memo, DisclosureMemo.Unrecorded))
+                {
+                    continue;
+                }
+
+                var capture = disclosure.Begin(request: null, memo.Source, caller, services);
+                captures.Add(capture);
+                capture.Correlation = Correlated(correlation, index);
+                capture.Confirms = memo;
+                capture.Delivery = ScryDisclosureDelivery.Confirmed;
+                capture.Begin(memo.Kind);
+                await capture.CommitAsync(cancel);
+            }
+
+            foreach (var capture in captures)
+            {
+                capture.Released();
+            }
+        }
+        finally
+        {
+            foreach (var capture in captures)
+            {
+                await capture.DisposeAsync();
+            }
         }
 
-        await using var capture = disclosure.Begin(request: null, memo.Source, caller, services);
-        capture.Confirms = memo;
-        capture.Delivery = ScryDisclosureDelivery.Confirmed;
-        capture.Begin(memo.Kind);
-        await capture.CommitAsync(cancel);
-        capture.Released();
         return true;
     }
 

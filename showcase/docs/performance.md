@@ -7,7 +7,7 @@ Three kinds of statement are made here, and they are kept apart. A **count** is 
 
 ## What a page costs
 
-Every page of the staff app is one request, or one request and a held query. That is the largest single thing done for speed here, and it was done by writing each page's queries as one batch ([Queries](queries.md)). What stops it drifting is a test that counts:
+Every page of the staff app is one round trip, and some hold a query open after it. That is the largest single thing done for speed here, and it was done by writing each page's queries as one batch ([Queries](queries.md)). Come back to, a page that nothing has changed is one `304`. What stops it drifting is a test that counts:
 
 <!-- snippet: brindleBudgets -->
 <a id='snippet-brindleBudgets'></a>
@@ -23,87 +23,86 @@ public async Task WhatEachPageCosts()
     var lines = new List<string>();
     foreach (var login in new[] {"priya", "marcus"})
     {
+        // The same person at two browsers. The first asks everything before it is counted: the
+        // first time a server is asked anything it also reads what it then keeps.
+        var before = await app.As(login, new());
         var desk = await app.As(login, new());
         var claim = Stories.Kitchen(app);
-        var reference = new ReferenceData(desk.Query);
-        var start = await desk.Scry.StartBoard(desk.Query, new());
-
-        // A query on its own is the first thing asked whether anything has changed, and the
-        // first time a server is asked that it also finds out how it may read the answer.
-        await desk.Query.CoverTypes().ToListAsync();
+        var start = await before.Scry.StartBoard(before.Query, new());
 
         lines.Add($"As {login}");
-        await Cost("The workboard's top", () => desk.Scry.StartBoard(desk.Query, new()));
-        await Cost("The workboard's next page", () => desk.Query.MoreOfBoard(new(), start.Page.Cursor!), again: false);
-        await Cost("That page, asked again with nothing changed", () => desk.Query.MoreOfBoard(new(), start.Page.Cursor!), again: false);
-        await Cost("A claim's file, every part", () => desk.Scry.ReadClaimFile(desk.Query, claim, ClaimParts.All));
-        await Cost("The dashboard", () => desk.Scry.ReadDashboard(desk.Query, Seed.ReferenceTime));
-        await Cost("The regions, first asked", reference.Regions, again: false);
-        reference.Forget();
-        await Cost("The regions, asked again with nothing changed", reference.Regions, again: false);
-        await Cost(
-            "A note added",
-            () => desk.Query.Commands.AddNote(new() {ClaimId = claim, Text = "Called the customer back."}),
-            again: false);
+        await Page("The workboard's top", _ => _.Scry.StartBoard(_.Query, new()));
+        await Page("The workboard's next page", _ => _.Query.MoreOfBoard(new(), start.Page.Cursor!));
+        await Page("A claim's file, every part", _ => _.Scry.ReadClaimFile(_.Query, claim, ClaimParts.All));
+        await Page("The dashboard", _ => _.Scry.ReadDashboard(_.Query, Seed.ReferenceTime));
+        await Page("The regions", _ => new ReferenceData(_.Query).Regions());
+        await Cost("A note added", _ => _.Query.Commands.AddNote(new() {ClaimId = claim, Text = "Called the customer back."}));
 
-        async Task Cost(string what, Func<Task> ask, bool again = true)
+        async Task Page(string what, Func<Desk, Task> ask)
         {
-            // Once before the one that is counted, where asking twice is the same question
-            // twice: the first time a server is asked anything it also reads what it then keeps.
-            if (again)
-            {
-                await ask();
-            }
+            await ask(before);
+            await Cost(what, ask);
+            await Cost("  come back to, with nothing changed", ask);
+        }
 
+        async Task Cost(string what, Func<Desk, Task> ask)
+        {
             desk.Traffic.Clear();
-            var before = app.Statements().Count;
-            await ask();
+            var sent = app.Statements().Count;
+            await ask(desk);
             var requests = desk.Traffic.Requests;
             var queries = requests.Sum(_ => _.Batch.Count == 0 ? 1 : _.Batch.Count);
-            var statuses = string.Join(", ", desk.Traffic.Statuses);
-            lines.Add($"  {what}: {requests.Count} request ({statuses}), {queries} in it, {app.Statements().Count - before} to the database");
+            var statuses = string.Join(" and ", desk.Traffic.Statuses.Order());
+            lines.Add($"  {what}: {statuses} for {queries} asked, {app.Statements().Count - sent} to the database");
         }
     }
 
     await Verify(string.Join('\n', lines));
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Api/BudgetTests.cs#L10-L66' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBudgets' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Api/BudgetTests.cs#L10-L58' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBudgets' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Its snapshot is the budget. For each page: the requests sent and the status each was answered with, the queries in them, and the commands the database was sent.
+Its snapshot is the budget. For each page: the status each request was answered with, the queries in them, and the commands the database was sent, the first time it is opened and the next.
 
 <!-- snippet: BudgetTests.WhatEachPageCosts.verified.txt -->
 <a id='snippet-BudgetTests.WhatEachPageCosts.verified.txt'></a>
 ```txt
 As priya
-  The workboard's top: 1 request (200), 2 in it, 2 to the database
-  The workboard's next page: 1 request (200), 1 in it, 2 to the database
-  That page, asked again with nothing changed: 1 request (304), 1 in it, 1 to the database
-  A claim's file, every part: 1 request (200), 11 in it, 11 to the database
-  The dashboard: 1 request (200), 10 in it, 9 to the database
-  The regions, first asked: 1 request (200), 1 in it, 2 to the database
-  The regions, asked again with nothing changed: 1 request (304), 1 in it, 1 to the database
-  A note added: 1 request (200), 1 in it, 3 to the database
+  The workboard's top: 200 for 2 asked, 3 to the database
+    come back to, with nothing changed: 304 for 2 asked, 1 to the database
+  The workboard's next page: 200 for 1 asked, 2 to the database
+    come back to, with nothing changed: 304 for 1 asked, 1 to the database
+  A claim's file, every part: 200 and 200 for 12 asked, 14 to the database
+    come back to, with nothing changed: 200 and 304 for 12 asked, 3 to the database
+  The dashboard: 200 for 10 asked, 10 to the database
+    come back to, with nothing changed: 304 for 10 asked, 1 to the database
+  The regions: 200 for 1 asked, 2 to the database
+    come back to, with nothing changed: 304 for 1 asked, 1 to the database
+  A note added: 200 for 1 asked, 3 to the database
 As marcus
-  The workboard's top: 1 request (200), 2 in it, 2 to the database
-  The workboard's next page: 1 request (200), 1 in it, 2 to the database
-  That page, asked again with nothing changed: 1 request (304), 1 in it, 1 to the database
-  A claim's file, every part: 1 request (200), 11 in it, 11 to the database
-  The dashboard: 1 request (200), 10 in it, 9 to the database
-  The regions, first asked: 1 request (200), 1 in it, 2 to the database
-  The regions, asked again with nothing changed: 1 request (304), 1 in it, 1 to the database
-  A note added: 1 request (200), 1 in it, 3 to the database
+  The workboard's top: 200 for 2 asked, 3 to the database
+    come back to, with nothing changed: 304 for 2 asked, 1 to the database
+  The workboard's next page: 200 for 1 asked, 2 to the database
+    come back to, with nothing changed: 304 for 1 asked, 1 to the database
+  A claim's file, every part: 200 and 200 for 12 asked, 14 to the database
+    come back to, with nothing changed: 200 and 304 for 12 asked, 3 to the database
+  The dashboard: 200 for 10 asked, 10 to the database
+    come back to, with nothing changed: 304 for 10 asked, 1 to the database
+  The regions: 200 for 1 asked, 2 to the database
+    come back to, with nothing changed: 304 for 1 asked, 1 to the database
+  A note added: 200 for 1 asked, 3 to the database
 ```
-<sup><a href='/showcase/Brindle.Tests/Api/BudgetTests.WhatEachPageCosts.verified.txt#L1-L18' title='Snippet source file'>snippet source</a> | <a href='#snippet-BudgetTests.WhatEachPageCosts.verified.txt' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Api/BudgetTests.WhatEachPageCosts.verified.txt#L1-L24' title='Snippet source file'>snippet source</a> | <a href='#snippet-BudgetTests.WhatEachPageCosts.verified.txt' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Read down it:
 
-- **A batch costs the database one command for each query in it**, and the browser one request. The claim's page is eleven queries and eleven commands; without the batch it would be eleven requests as well.
-- **The dashboard is ten queries and nine commands.** The tenth reads the catastrophe feed, which is in no table.
-- **A query asked on its own costs one command more than its rows**: the read of where the database's log ends, which is what lets the next asking be answered `304`.
-- **Asked again with nothing changed, that read is the whole cost.** One command, no rows, and a response with no body.
+- **A batch costs the database one command for each query in it**, and the browser one request. Without the batch the workboard's top would be two requests, and the dashboard ten.
+- **What is asked costs one command more than its rows**: the read of where the database's log ends, which is what lets the next asking be answered `304`.
+- **Asked again with nothing changed, that read is the whole cost.** One command, no rows, and a response with no body, whether what was asked was one query or ten.
+- **The dashboard is ten queries and nine commands**, and the one more. The tenth query reads the catastrophe feed, which is in no table.
+- **A claim is two requests.** Eleven queries go as one and can be kept. The twelfth reads the value [no cache may keep](queries.md#one-value-asked-for-apart), so it is two commands each time, for everyone who opens a claim.
 - **A command is three**: one asking whether the row it is aimed at is a row its caller may read, a savepoint, and the write. The transaction around them begins and commits without a command of its own.
 - **One read is left out**: whether the desk is [frozen](commands.md), which a node reads at most once a second whoever is asking. The test has its server keep that answer for an hour (`Brindle:FreezeKeptFor`), since otherwise a page would be charged for it or not by how busy the machine was.
 
@@ -266,7 +265,7 @@ public async Task AnAnswerIsSentCompressedToAClientThatCanReadItSo()
 <sup><a href='/showcase/Brindle.IntegrationTests/Topology/GatewayTests.cs#L50-L70' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCompressedAnswer' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-**A query asked again is answered `304`.** `UseDeltaFreshness` gives every answer to a single query a tag made from where the database's log ends. Reference data is asked for once for each visit to the app and confirmed after that ([Queries](queries.md)). The cost of being wrong is nil: any write at all moves the tag.
+**What is asked again is answered `304`.** `UseDeltaFreshness` gives every answer to a query, or to a page's batch of them, a tag made from where the database's log ends. A page come back to is confirmed and not sent, and reference data is asked for once for each visit to the app and confirmed after that ([Queries](queries.md#once-changed)). The cost of being wrong is nil: any write at all moves the tag.
 
 **The staff app's files are sent once.** The build gives each file a name with a hash of its contents in it, and a compressed copy. The gateway serves them as the build described them:
 
@@ -319,22 +318,22 @@ The staff app is WebAssembly, so the first visit downloads the .NET runtime and 
 pwsh showcase/download-size.ps1
 ```
 
-A first visit is 87 files and 2,931 KiB, of 8,616 KiB before compression. The limit is 3,150. The largest of them:
+A first visit is 88 files and 2,954 KiB, of 8,681 KiB before compression. The limit is 3,150. The largest of them:
 
 | File | KiB sent | KiB whole |
 |---|---:|---:|
 | `System.Private.CoreLib.wasm` | 620 | 2,073 |
-| `dotnet.native.wasm`, the runtime | 417 | 1,239 |
-| `Scry.Wire.wasm` | 285 | 615 |
-| `Scry.Client.wasm` | 206 | 460 |
+| `dotnet.native.wasm`, the runtime | 425 | 1,264 |
+| `Scry.Wire.wasm` | 286 | 617 |
+| `Scry.Client.wasm` | 207 | 462 |
 | `System.Text.Json.wasm` | 152 | 473 |
 | `System.Linq.Expressions.wasm` | 112 | 355 |
 | `Microsoft.AspNetCore.Components.wasm` | 104 | 295 |
 | `Brindle.Web.wasm`, the app | 82 | 281 |
 | `System.Net.Http.wasm` | 67 | 179 |
-| `Brindle.Client.wasm`, the generated types and the queries | 52 | 184 |
+| `Brindle.Client.wasm`, the generated types and the queries | 53 | 188 |
 
-The app and its queries are 134 KiB of it. Scry's two assemblies are 491 KiB. Both are marked trimmable, so the publish leaves out what Brindle never calls: that took 34 KiB off them, more than half of it from the client. The wire assembly gives up little, because its serialization is generated code that names every operator and node, and a trimmer keeps what is named.
+The app and its queries are 135 KiB of it. Scry's two assemblies are 493 KiB. Both are marked trimmable, so the publish leaves out what Brindle never calls: that took 34 KiB off them, more than half of it from the client. The wire assembly gives up little, because its serialization is generated code that names every operator and node, and a trimmer keeps what is named. Another 20 KiB is what compresses a page's batch into an address, `System.IO.Compression` and the part of zlib that deflates: paid once, for a page that is [a `304`](queries.md#once-changed) when it is come back to.
 
 The app says as much itself, at the foot of its rail: its version, the memory it holds and the size of its download. The browser adds up the last from what it fetched, so it is the size of the app being looked at, and a gateway run from a build says five times as much, since nothing there is trimmed. The memory is read again every two seconds. Its first figure is what .NET holds now, and its second is the most WebAssembly has taken from the browser, which is never handed back: about 5 MB and 70 MB once the workboard is open.
 
@@ -529,7 +528,7 @@ A test server has no socket. A figure here is the client writing a request, the 
 | Class | What it compares |
 |---|---|
 | `WorkboardBenchmarks` | The board's top; then a page 1, 40 and 400 pages down, reached by cursor and by skipping rows |
-| `ClaimFileBenchmarks` | A claim's eleven queries as one request, and as eleven |
+| `ClaimFileBenchmarks` | A claim's twelve queries as its page sends them, and one at a time |
 | `DashboardBenchmarks` | The dashboard's batch for a supervisor, who reads every claim, and an adjuster, who reads a region's |
 | `MaskBenchmarks` | One query of a masked member, by someone shown it and someone not |
 | `FreshnessBenchmarks` | A query answered in full, and answered `304` |
@@ -621,6 +620,8 @@ Taken on 26 December 2026 with nothing else running, on Windows 11 with an AMD R
 | A hundred fraud scores, to someone shown them | 4.17 ms | 147 KB |
 | A hundred fraud scores, to someone they are masked from | 4.14 ms | 146 KB |
 | A note added to a claim | 0.59 ms | 77 KB |
+
+The two for a claim's file were taken when the customer's national identifier was still one of the batch's eleven queries. It is now [asked for apart](queries.md#one-value-asked-for-apart), one short query more in each of the two.
 
 What they say:
 

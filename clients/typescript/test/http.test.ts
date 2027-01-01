@@ -73,7 +73,7 @@ test("a request that fits a URL travels as one, and its rows are read", async ()
   assert.deepEqual(rows, [{ name: "Aaron" }, { name: "Alice" }, { name: "Carol" }]);
   assert.equal(calls.length, 1);
   assert.equal(calls[0]!.method, "GET");
-  assert.equal(calls[0]!.url, `${endpoint}?q=${encodeQuery(exchange.requestBody!)}`);
+  assert.equal(calls[0]!.url, `${endpoint}?q=${await encodeQuery(exchange.requestBody!)}`);
   assert.equal(calls[0]!.headers.get("Authorization"), "Bearer test");
 });
 

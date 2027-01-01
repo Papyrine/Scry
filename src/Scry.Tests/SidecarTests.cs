@@ -71,6 +71,25 @@ public class SidecarTests
         await Assert.That(entry.ResponseJson).Contains("\"results\"");
     }
 
+    // A batch asked as a URL is shown as the one in a body is: the URL says nothing a person can read.
+    [Test]
+    public async Task GetBatchIsDecodedAndRecorded()
+    {
+        var (store, client) = Stubbed(_ => Json("""{"version":1,"results":[]}"""));
+        var batch = QueryBatchRequest.Create([QueryRequest.Create("Person", [new CountOp()])]);
+
+        await client.GetAsync($"/api/query/batch?{QueryUrl.Parameter}={QueryUrl.Encode(batch)}");
+
+        var entry = store.Entries.Single();
+        using (Assert.Multiple())
+        {
+            await Assert.That(entry.Kind).IsEqualTo(ScrySidecarKind.Batch);
+            await Assert.That(entry.Method).IsEqualTo("GET");
+            await Assert.That(entry.RequestJson).Contains("\"queries\"").And.Contains("\"root\": \"Person\"");
+            await Assert.That(entry.ResponseJson).Contains("\"results\"");
+        }
+    }
+
     // A stream is read a row at a time above the handler; buffering it here would stall the read
     // and defeat the endpoint. The content instance the caller gets must be the stub's own.
     [Test]

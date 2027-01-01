@@ -696,8 +696,33 @@ public sealed partial class ScryClient
         ScryCall? call,
         Cancel cancel)
     {
-        var utf8 = ScryJson.SerializeToUtf8(request);
+        using var response = await AskAsync(http, endpoint, ScryJson.SerializeToUtf8(request), RequiresBody(request), call, cancel);
+        return await Read(response, call, cancel);
+    }
 
+    /// <summary>
+    /// Asks a query or a whole batch of them, as a URL where it can be one and as a body where it
+    /// cannot, and re-asks as a body where the URL was refused for being one.
+    /// </summary>
+    /// <param name="http">The client to send with.</param>
+    /// <param name="endpoint">The endpoint that answers it, in either form.</param>
+    /// <param name="utf8">The serialized request.</param>
+    /// <param name="requiresBody">
+    /// Whether it compares a <c>[Sensitive]</c> member against a constant, which a URL would write into
+    /// the access log of every hop it passes, so that it travels as a body however short it is. Read off
+    /// the finished request rather than the expression tree, which has four ways to build one that
+    /// never pass through a single point — see SensitiveWalk.
+    /// </param>
+    /// <param name="call">What the query was given of its own, or null for a batch, which takes none.</param>
+    /// <param name="cancel">Ends the asking.</param>
+    async Task<HttpResponseMessage> AskAsync(
+        HttpClient http,
+        [Uri] string endpoint,
+        byte[] utf8,
+        bool requiresBody,
+        ScryCall? call,
+        Cancel cancel)
+    {
         // The headers the first attempt was configured with, for a re-send to carry as they are.
         List<KeyValuePair<string, IEnumerable<string>>>? configured = null;
 
@@ -707,15 +732,10 @@ public sealed partial class ScryClient
         // that already exists and needs no client code. What does not fit stays a POST — see QueryUrl
         // for the length that bounds this, and for what a URL exposes that a body does not.
         //
-        // A query comparing a [Sensitive] member against a constant writes that constant into the
-        // access log of every hop a URL passes, so it travels as a body however short it is. Read off
-        // the finished request rather than the expression tree, which has four ways to build one that
-        // never pass through a single point — see SensitiveWalk.
-        //
-        // Decided before anything is encoded: a query bound to a body, a budget of zero, or bytes
-        // already past it need no base64, which a large membership set would otherwise spend a
-        // browser's heap on for nothing.
-        var encoded = !RequiresBody(request) &&
+        // Decided before anything is encoded: a query bound to a body, a budget of zero, or more bytes
+        // than a server would inflate need no encoding, which a large membership set would otherwise
+        // spend a browser's time and heap on for nothing.
+        var encoded = !requiresBody &&
                       QueryUrl.CouldFit(utf8.Length, QueryUrlLimit)
             ? QueryUrl.Encode(utf8)
             : null;
@@ -755,10 +775,7 @@ public sealed partial class ScryClient
             response = await Send(url: false);
         }
 
-        using (response)
-        {
-            return await Read(response, call, cancel);
-        }
+        return response;
 
         static async Task<bool> IsRequiresBody(HttpResponseMessage response, Cancel cancel)
         {
@@ -768,7 +785,7 @@ public sealed partial class ScryClient
             }
             catch
             {
-                // The one read of a response before the using below owns it: a cancellation or a cut
+                // The one read of a response before the caller owns it: a cancellation or a cut
                 // connection here would otherwise leave the response open.
                 response.Dispose();
                 throw;
@@ -915,9 +932,10 @@ public sealed partial class ScryClient
     }
 
     /// <summary>
-    /// Posts a batch. A non-success status here is a failure of the batch itself — an unreadable body,
-    /// or a rejection of the whole envelope; a rejected entry is returned inside a successful response and is
-    /// raised on that entry's own task instead.
+    /// Sends a batch, as a URL or as a body by the rules one query is. One entry bound to a body binds
+    /// the whole batch to one, since they travel together. A non-success status here is a failure of
+    /// the batch itself — an unreadable request, or a rejection of the whole envelope; a rejected entry
+    /// is returned inside a successful response and is raised on that entry's own task instead.
     /// </summary>
     async Task<QueryBatchResponse> PostBatchAsync(
         HttpClient http,
@@ -925,17 +943,7 @@ public sealed partial class ScryClient
         QueryBatchRequest request,
         Cancel cancel)
     {
-        using var content = JsonBody(ScryJson.SerializeToUtf8(request));
-        using var message = new HttpRequestMessage(HttpMethod.Post, endpoint)
-        {
-            Content = content
-        };
-
-        // Headers first, for the reason the single path reads them first: the body goes straight into
-        // the array the response keeps.
-        using var response = await http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancel);
-
-        RecordServerHeaders(response);
+        using var response = await AskAsync(http, endpoint, ScryJson.SerializeToUtf8(request), request.Queries.Any(RequiresBody), call: null, cancel);
 
         // A batch's parts are numbered globally across entries, so the one list serves every result.
         if (response.IsSuccessStatusCode &&

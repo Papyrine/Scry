@@ -136,14 +136,27 @@ test("a stream's rows are the rows the same query lists", { skip }, async () => 
 test("a batch answers each of its queries as it would have been answered alone", { skip }, async () => {
   const scry = await client();
   const batch = createBatch(scry);
-  const count = batch.add(_ => _.employee.count());
+  const count = batch.add(_ => _.order.count());
   const names = batch.add(_ => _.employee.orderBy(_ => _.id).select(_ => ({ name: _.name })).toList());
   methods.length = 0;
   await batch.send();
 
-  assert.deepEqual(methods, ["POST"]);
-  assert.equal(await count, await scry.employee.count());
+  assert.deepEqual(methods, ["GET"]);
+  assert.equal(await count, await scry.order.count());
   assert.deepEqual(await names, await scry.employee.orderBy(_ => _.id).select(_ => ({ name: _.name })).toList());
+});
+
+test("a batch with a query of a sensitive row in it travels as a body", { skip }, async () => {
+  const scry = await client();
+  const batch = createBatch(scry);
+  const orders = batch.add(_ => _.order.count());
+  const employees = batch.add(_ => _.employee.count());
+  methods.length = 0;
+  await batch.send();
+
+  assert.deepEqual(methods, ["POST"]);
+  assert.ok(await orders > 0);
+  assert.equal(await employees, await scry.employee.count());
 });
 
 test("a live query answers again when what it read is written", { skip, timeout: 60_000 }, async () => {

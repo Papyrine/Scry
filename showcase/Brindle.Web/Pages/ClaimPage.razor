@@ -589,13 +589,13 @@ else
                                 <div class="fact">
                                     <dt>National identifier</dt>
                                     <dd data-testid="national-id">
-                                        @if (customer?.NationalId is null)
+                                        @if (file.Identity?.NationalId is null)
                                         {
                                             <NotShown Why="Read by the fraud team and the privacy officer" />
                                         }
                                         else
                                         {
-                                            <span class="mono">@customer.NationalId</span>
+                                            <span class="mono">@file.Identity.NationalId</span>
                                         }
                                     </dd>
                                 </div>

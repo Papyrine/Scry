@@ -27,16 +27,20 @@ import { AttachmentReference, Collection, Expression, Grouping, Scope, groupKey,
 import { AttachmentHandle } from "./attachment.ts";
 import { projectionOf, wireName } from "./projection.ts";
 
-/** What a transport is handed beside the request. */
-export interface RequestContext {
+/** What a transport is handed to send a batch with. */
+export interface BatchContext {
   /** The request serialized: the bytes it travels as. */
   readonly json: string;
-  /** It reads a member the model marks sensitive, so it travels as a body. */
+  /** It reads a member the model marks sensitive, or a query of the batch does, so it travels as a body. */
   readonly sensitive: boolean;
   /** The longest URL the description says the server wants, until a response says otherwise. */
   readonly urlLimit: number;
   /** Ends the request, and any stream it opened. */
   readonly signal?: AbortSignal;
+}
+
+/** What a transport is handed beside the request. */
+export interface RequestContext extends BatchContext {
   /**
    * Headers this query's request carries beside the transport's own, as `withHeader` and
    * `withHeaders` wrote them: the same ones on a request sent again as a body.
@@ -97,8 +101,8 @@ export interface StreamLine {
  */
 export interface Transport {
   query(request: QueryRequest, context: RequestContext): Promise<Answer>;
-  /** A serialized QueryBatchRequest, answered with the batch's response. */
-  batch?(json: string, signal?: AbortSignal): Promise<Answer>;
+  /** Sends a serialized QueryBatchRequest, and answers with the batch's response. */
+  batch?(context: BatchContext): Promise<Answer>;
   /**
    * A streamed answer, a line of JSON at a time: its opening marker, its rows, and its closing one,
    * each with the binary parts its row references where it has any.

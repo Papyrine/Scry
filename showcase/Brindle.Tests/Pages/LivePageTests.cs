@@ -21,7 +21,7 @@ public class LivePageTests
         var page = context.Render<ClaimPage>(_ => _.Add(_ => _.Id, claim));
         await page.WaitForStateAsync(() => page.FindAll("[data-testid='claim']").Count == 1, patience);
 
-        // One request for the page and one query held open, which has been answered once.
+        // The page has been read, and one query is held open, which has been answered once.
         await Wait(() => traffic.Held.Count == 1);
 
         var supervisor = await app.As("marcus");
@@ -35,7 +35,9 @@ public class LivePageTests
         await Assert.That(traffic.Held).IsEquivalentTo(["Claim"]);
         await Assert.That(traffic.Requests.Select(_ => _.Path)).IsEquivalentTo(
             [
+                ApiHost.QueryRoute,
                 $"{ApiHost.QueryRoute}/batch",
+                ApiHost.QueryRoute,
                 $"{ApiHost.QueryRoute}/batch"
             ]);
     }

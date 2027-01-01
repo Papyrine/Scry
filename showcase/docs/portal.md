@@ -147,7 +147,7 @@ export const myClaims = (scry: Client) =>
 
 Nothing in it says "mine". The source is every claim there is; the server narrows it to its caller's before the filter here is applied. A portal that asked for another customer's claim by its id would be told there is no such claim, which is what a hostile client is told.
 
-A claim's page needs five things, and asks for them in one request.
+A claim's page needs five things, and asks for them in one request. It is sent as an address, so a claim come back to while nothing has been written is a `304`.
 
 <!-- snippet: brindlePortalClaimFile -->
 <a id='snippet-brindlePortalClaimFile'></a>
@@ -192,7 +192,7 @@ public async Task AClaimsPageIsOneRoundTripAndOneHeldQuery()
     await held;
     await Assertions.Expect(page).ToHaveURLAsync(new Regex($"#/claims/{roof}$"));
 
-    string[] expected = [$"POST {Routes.Query}/batch", $"POST {Routes.Query}/subscribe"];
+    string[] expected = [$"GET {Routes.Query}/batch", $"POST {Routes.Query}/subscribe"];
     await Assert.That(asked.Order()).IsEquivalentTo(expected);
 }
 ```
@@ -583,7 +583,7 @@ public async Task APageBuiltAgainstAnOlderModelOffersToLoadTheNewOne()
 
     // Every answer to a query sent as a URL, saying it came from a server on another model.
     await page.RouteAsync(
-        new Regex($@"{Regex.Escape(Routes.Query)}\?q="),
+        new Regex($@"{Regex.Escape(Routes.Query)}(/batch)?\?q="),
         async route =>
         {
             var response = await route.FetchAsync();
@@ -622,9 +622,22 @@ export function noting(endpoint: string, send: typeof fetch): typeof fetch {
       body = init.body;
     }
 
-    const exchange = describe(endpoint, init?.method ?? "GET", String(input instanceof Request ? input.url : input), body);
+    const method = init?.method ?? "GET";
+    const url = String(input instanceof Request ? input.url : input);
+    const exchange = describe(endpoint, method, url, body);
     exchanges.push(exchange);
     changed();
+
+    // What an address carries takes a moment to read. The request is not held up for it: it has its
+    // place in the list, and says what it asked once that is known.
+    if (method === "GET") {
+      void carried(url).then(json => {
+        const { title, detail } = describe(endpoint, method, url, json);
+        Object.assign(exchange, { title, detail });
+        changed();
+      });
+    }
+
     try {
       const response = await send(input, init);
       exchange.status = String(response.status);
@@ -638,7 +651,7 @@ export function noting(endpoint: string, send: typeof fetch): typeof fetch {
   };
 }
 ```
-<sup><a href='/showcase/brindle-portal/src/lens.ts#L140-L163' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalLensFetch' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/brindle-portal/src/lens.ts#L143-L179' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalLensFetch' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 

@@ -523,6 +523,8 @@ A confirmation is recorded against the caller and the request, not against the r
 
 A query that reads only [sources left out](#leaving-a-source-out) is remembered as such, and its `304` is sent without recording anything.
 
+A [batch](batching.md) sent as a URL is confirmed whole, and recorded as the answers it stands for: one `Confirmed` event for each query in it that was recorded, sharing a correlation id as the batch's own events did. The `304` is sent once every one of them is accepted. `RememberedQueries` counts each query of a batch.
+
 **A freshness source must ignore the record.** A source that watches the database the record is kept in also sees the record's own writes. [Delta](caching.md) reads the database's log position, which every recorded answer advances, including the answer being sent. So the `ETag` an answer is sent with is already out of date once the answer has been recorded, and no recorded answer is ever found unchanged. With such a source, keep the record in a separate database, or use a source that watches only the application's tables.
 
 A `304` does not run the row policies, with or without the audit. A caller whose grant was revoked is still told its copy is current, unless whatever the grant depends on is in `CacheScope`. [Caching](caching.md) covers this. It is on the [review checklist](security.md#review-checklist), along with what is left to the host here: a host that widens `Cache-Control` above the endpoint, or puts its own output cache in front of Scry.

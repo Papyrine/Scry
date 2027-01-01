@@ -320,12 +320,14 @@ public partial class DisclosureTests
                 Date = new DateOnly(2030, 1, 1).AddDays(index)
             });
 
-    // A record that takes so many batches and then no more.
-    sealed class Failing(int after)
+    // A record that takes so many batches and then no more, or none of the next few.
+    sealed class Failing(int after, int count = int.MaxValue)
     {
         int taken;
 
-        int After => after;
+        bool Takes(int batch) =>
+            batch <= after ||
+            batch - after > count;
 
         public IScryDisclosureSink Over(ScryMemoryDisclosureStore store) =>
             new Sink(this, store);
@@ -335,7 +337,7 @@ public partial class DisclosureTests
         {
             public void Append(ScryDisclosureBatch batch)
             {
-                if (Interlocked.Increment(ref owner.taken) > owner.After)
+                if (!owner.Takes(Interlocked.Increment(ref owner.taken)))
                 {
                     throw new IOException("The record is not there.");
                 }
@@ -451,11 +453,17 @@ public partial class DisclosureTests
 
         // Asks by URL, as a client that may be answered from what it holds does: with the tag of the
         // copy it kept, where it has one.
-        public async Task<HttpResponseMessage> Get(string request, string? tag = null, string? user = "tester")
+        public Task<HttpResponseMessage> Get(string request, string? tag = null, string? user = "tester") =>
+            Get("/api/query", QueryUrl.Encode(ScryJson.DeserializeRequest(request)), tag, user);
+
+        // The same for several queries in one URL.
+        public Task<HttpResponseMessage> GetBatch(string[] requests, string? tag = null, string? user = "tester") =>
+            Get("/api/query/batch", QueryUrl.Encode(QueryBatchRequest.Create([.. requests.Select(ScryJson.DeserializeRequest)])), tag, user);
+
+        async Task<HttpResponseMessage> Get(string path, string encoded, string? tag, string? user)
         {
             var client = app.GetTestClient();
-            var encoded = QueryUrl.Encode(ScryJson.DeserializeRequest(Encoding.UTF8.GetBytes(request)));
-            using var message = new HttpRequestMessage(HttpMethod.Get, $"/api/query?{QueryUrl.Parameter}={encoded}");
+            using var message = new HttpRequestMessage(HttpMethod.Get, $"{path}?{QueryUrl.Parameter}={encoded}");
             if (tag is not null)
             {
                 message.Headers.TryAddWithoutValidation("If-None-Match", tag);
