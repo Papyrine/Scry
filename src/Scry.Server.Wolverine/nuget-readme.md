@@ -1,6 +1,6 @@
 # Scry.Server.Wolverine
 
-Dispatches [Scry](https://github.com/Papyrine/Scry) [commands](https://github.com/Papyrine/Scry/blob/main/docs/commands.md) through [Wolverine](https://wolverinefx.net/). A command from a client is sent to its handler, and the outcome comes back to the client when the handler finishes.
+Dispatches [Scry](https://github.com/WebScry/Scry) [commands](https://github.com/WebScry/Scry/blob/main/docs/commands.md) through [Wolverine](https://wolverinefx.net/). A command from a client is sent to its handler, and the outcome comes back to the client when the handler finishes.
 
 On the Scry server:
 
@@ -39,4 +39,4 @@ It claims no command until told to, since a Wolverine message can be any class. 
 
 This package has no change backplane. A handler's writes reach live queries in one of three ways: the notification the server raises when a targeted command completes, a change probe, or the poll.
 
-Docs: [Commands over Wolverine](https://github.com/Papyrine/Scry/blob/main/docs/commands-wolverine.md) · [Commands](https://github.com/Papyrine/Scry/blob/main/docs/commands.md)
+Docs: [Commands over Wolverine](https://github.com/WebScry/Scry/blob/main/docs/commands-wolverine.md) · [Commands](https://github.com/WebScry/Scry/blob/main/docs/commands.md)

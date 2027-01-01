@@ -1,6 +1,6 @@
 # Scry.Server.FluentValidation
 
-[FluentValidation](https://docs.fluentvalidation.net) for the commands of a [Scry](https://github.com/Papyrine/Scry) server.
+[FluentValidation](https://docs.fluentvalidation.net) for the commands of a [Scry](https://github.com/WebScry/Scry) server.
 
 A command's payload is validated by an ordinary FluentValidation validator, and each failure reaches the sender as a command error naming the payload member, and the element of a list, it is about. A form puts it beside that field, as it does an error from DataAnnotations or from an `ICommandValidator<TCommand>`.
 
@@ -35,4 +35,4 @@ builder.Services.AddScry<SampleContext>(
 - A rule that reads the database asks for the request it is validating for with `context.Scry()`, inside `MustAsync` or `CustomAsync`.
 - The validator is resolved from the request's services where it is registered there, and constructed with them otherwise.
 
-[Saying what was wrong](https://github.com/Papyrine/Scry/blob/main/docs/command-policies.md#saying-what-was-wrong) covers the rest, and what [ExtendedFluentValidation](https://github.com/SimonCropp/ExtendedFluentValidation) adds as a base class.
+[Saying what was wrong](https://github.com/WebScry/Scry/blob/main/docs/command-policies.md#saying-what-was-wrong) covers the rest, and what [ExtendedFluentValidation](https://github.com/SimonCropp/ExtendedFluentValidation) adds as a base class.

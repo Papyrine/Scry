@@ -1,6 +1,6 @@
 # Scry.Server.MassTransit
 
-Dispatches [Scry](https://github.com/Papyrine/Scry) [commands](https://github.com/Papyrine/Scry/blob/main/docs/commands.md) through [MassTransit](https://masstransit.io/). A command from a client is published to the consumer that handles it, and the outcome comes back to the client when the consumer finishes.
+Dispatches [Scry](https://github.com/WebScry/Scry) [commands](https://github.com/WebScry/Scry/blob/main/docs/commands.md) through [MassTransit](https://masstransit.io/). A command from a client is published to the consumer that handles it, and the outcome comes back to the client when the consumer finishes.
 
 On the Scry server:
 
@@ -42,4 +42,4 @@ It claims no command until told to, since a MassTransit message can be any class
 
 This package has no change backplane. A consumer's writes reach live queries in one of three ways: the notification the server raises when a targeted command completes, a change probe, or the poll.
 
-Docs: [Commands over MassTransit](https://github.com/Papyrine/Scry/blob/main/docs/commands-masstransit.md) · [Commands](https://github.com/Papyrine/Scry/blob/main/docs/commands.md)
+Docs: [Commands over MassTransit](https://github.com/WebScry/Scry/blob/main/docs/commands-masstransit.md) · [Commands](https://github.com/WebScry/Scry/blob/main/docs/commands.md)

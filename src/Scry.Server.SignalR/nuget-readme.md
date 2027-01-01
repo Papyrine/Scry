@@ -1,8 +1,8 @@
 # Scry.Server.SignalR
 
-Serves [Scry](https://github.com/Papyrine/Scry) queries over a SignalR hub, alongside the HTTP endpoints or instead of them.
+Serves [Scry](https://github.com/WebScry/Scry) queries over a SignalR hub, alongside the HTTP endpoints or instead of them.
 
-The reason to use it is [live queries](https://github.com/Papyrine/Scry/blob/main/docs/live-queries.md). Over HTTP, each one is a request held open. HTTP/2 multiplexes those requests, but HTTP/1.1 limits them to six per origin. Over a hub, every live query a page has open shares one connection. A host that already routes everything through SignalR, or scales out through Azure SignalR Service, can serve Scry the same way.
+The reason to use it is [live queries](https://github.com/WebScry/Scry/blob/main/docs/live-queries.md). Over HTTP, each one is a request held open. HTTP/2 multiplexes those requests, but HTTP/1.1 limits them to six per origin. Over a hub, every live query a page has open shares one connection. A host that already routes everything through SignalR, or scales out through Azure SignalR Service, can serve Scry the same way.
 
 ```cs
 builder.Services.AddSignalR();
@@ -19,4 +19,4 @@ Every rule a query is subject to still applies, because the same `ScryProcessor`
 
 Requests and answers cross the hub as strings holding the same JSON the HTTP endpoints use, so Scry's own reader parses them, never the hub's serializer. The client side is `Scry.Client.SignalR`.
 
-Docs: [Live queries](https://github.com/Papyrine/Scry/blob/main/docs/live-queries.md)
+Docs: [Live queries](https://github.com/WebScry/Scry/blob/main/docs/live-queries.md)

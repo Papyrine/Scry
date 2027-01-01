@@ -1,6 +1,6 @@
 # Scry.Server.Rebus
 
-Dispatches [Scry](https://github.com/Papyrine/Scry) [commands](https://github.com/Papyrine/Scry/blob/main/docs/commands.md) through [Rebus](https://github.com/rebus-org/Rebus). A command from a client is sent to its handler, and the outcome comes back to the client when the handler replies.
+Dispatches [Scry](https://github.com/WebScry/Scry) [commands](https://github.com/WebScry/Scry/blob/main/docs/commands.md) through [Rebus](https://github.com/rebus-org/Rebus). A command from a client is sent to its handler, and the outcome comes back to the client when the handler replies.
 
 On the Scry server:
 
@@ -34,4 +34,4 @@ It claims no command until told to, since a Rebus message can be any class. Ever
 
 This package has no change backplane. A handler's writes reach live queries in one of three ways: the notification the server raises when a targeted command completes, a change probe, or the poll.
 
-Docs: [Commands over Rebus](https://github.com/Papyrine/Scry/blob/main/docs/commands-rebus.md) · [Commands](https://github.com/Papyrine/Scry/blob/main/docs/commands.md)
+Docs: [Commands over Rebus](https://github.com/WebScry/Scry/blob/main/docs/commands-rebus.md) · [Commands](https://github.com/WebScry/Scry/blob/main/docs/commands.md)

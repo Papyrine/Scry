@@ -1,8 +1,8 @@
 # Scry.Client.SignalR
 
-A [Scry](https://github.com/Papyrine/Scry) client that sends queries over a SignalR hub connection rather than HTTP.
+A [Scry](https://github.com/WebScry/Scry) client that sends queries over a SignalR hub connection rather than HTTP.
 
-The reason to use it is [live queries](https://github.com/Papyrine/Scry/blob/main/docs/live-queries.md). Over a hub, every live query a page has open shares one connection. Over HTTP, each one is a separate request held open.
+The reason to use it is [live queries](https://github.com/WebScry/Scry/blob/main/docs/live-queries.md). Over a hub, every live query a page has open shares one connection. Over HTTP, each one is a separate request held open.
 
 ```cs
 var connection = new HubConnectionBuilder()
@@ -20,4 +20,4 @@ The caller builds, starts and disposes the connection. Per-query headers are an 
 
 The server side is `MapScryHub`, from `Scry.Server.SignalR`.
 
-Docs: [Live queries](https://github.com/Papyrine/Scry/blob/main/docs/live-queries.md)
+Docs: [Live queries](https://github.com/WebScry/Scry/blob/main/docs/live-queries.md)

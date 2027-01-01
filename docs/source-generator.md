@@ -70,7 +70,7 @@ Everything else is supplied by the `buildTransitive/Scry.Client.targets` file th
 A model project: reference it with ReferenceOutputAssembly=&quot;false&quot; so it builds first.
 A model package: reference it with GeneratePathProperty=&quot;true&quot;, and build the path from the
 Pkg property that generates (see obj/*.nuget.g.props).
-See https://github.com/Papyrine/Scry/blob/main/docs/model-package.md" />
+See https://github.com/WebScry/Scry/blob/main/docs/model-package.md" />
 </Target>
 ```
 <sup><a href='/src/Scry.Client/buildTransitive/Scry.Client.targets#L13-L46' title='Snippet source file'>snippet source</a> | <a href='#snippet-buildTransitiveProps' title='Start of snippet'>anchor</a></sup>
@@ -354,7 +354,7 @@ Scry: the model assembly '...' was not found.
 A model project: reference it with ReferenceOutputAssembly="false" so it builds first.
 A model package: reference it with GeneratePathProperty="true", and build the path from the
 Pkg property that generates (see obj/*.nuget.g.props).
-See https://github.com/Papyrine/Scry/blob/main/docs/model-package.md
+See https://github.com/WebScry/Scry/blob/main/docs/model-package.md
 ```
 
 An empty `ScryModelDll` is not an error. A project can reference `Scry.Client` without generating anything, as an F# client does through its query models project ([F#](fsharp.md)).
