@@ -2,38 +2,46 @@
 
 @if (Session.Current is { } session)
 {
-    <div class="persona">
+    @* A list that opens and closes, and not a menu in a screen reader's sense, which would be worked with
+       the arrow keys: these are links and a button, and Tab goes through them. *@
+    <div class="persona" @onkeydown="OnKey">
         <button type="button"
                 class="persona-button"
-                aria-haspopup="menu"
+                aria-label="@session.Name, @session.Title: switch to somebody else"
                 aria-expanded="@(open ? "true" : "false")"
+                aria-controls="@(open ? "persona-menu" : null)"
+                @ref="button"
                 @onclick="() => open = !open">
             <Avatar Name="@session.Name" Kind="@session.Kind" />
             <span class="persona-text">
                 <strong>@session.Name</strong>
                 <span>@session.Title</span>
             </span>
-            @Lucide.ChevronDown.ToMarkup(16, 16)
+            @Lucide.ChevronDown.Draw(16)
         </button>
 
         @if (open)
         {
             <div class="persona-backdrop" @onclick="() => open = false"></div>
-            <div class="persona-menu" role="menu">
-                <p class="persona-menu-head">Switch to</p>
-                @foreach (var persona in Session.Personas.Where(_ => _.Login != session.Login))
-                {
-                    @* A link, so that a browser asked to can open them in a tab of their own. *@
-                    <a role="menuitem" class="persona-item" href="@Session.As(persona.Login)">
-                        <Avatar Name="@persona.Name" Kind="@persona.Kind" />
-                        <span class="persona-text">
-                            <strong>@persona.Name</strong>
-                            <span>@persona.Title</span>
-                        </span>
-                    </a>
-                }
-                <button type="button" role="menuitem" class="persona-item persona-signout" @onclick="Session.SignOut">
-                    @Lucide.LogOut.ToMarkup(16, 16)
+            <div class="persona-menu" id="persona-menu">
+                <p class="persona-menu-head" id="persona-menu-head">Switch to</p>
+                <ul class="persona-list" aria-labelledby="persona-menu-head">
+                    @foreach (var persona in Session.Personas.Where(_ => _.Login != session.Login))
+                    {
+                        @* A link, so that a browser asked to can open them in a tab of their own. *@
+                        <li>
+                            <a class="persona-item" href="@Session.As(persona.Login)">
+                                <Avatar Name="@persona.Name" Kind="@persona.Kind" />
+                                <span class="persona-text">
+                                    <strong>@persona.Name</strong>
+                                    <span>@persona.Title</span>
+                                </span>
+                            </a>
+                        </li>
+                    }
+                </ul>
+                <button type="button" class="persona-item persona-signout" @onclick="Session.SignOut">
+                    @Lucide.LogOut.Draw(16)
                     <span>Sign out</span>
                 </button>
             </div>
@@ -43,4 +51,15 @@
 
 @code {
     bool open;
+    ElementReference button;
+
+    async Task OnKey(KeyboardEventArgs key)
+    {
+        if (open &&
+            key.Key == "Escape")
+        {
+            open = false;
+            await button.FocusAsync();
+        }
+    }
 }

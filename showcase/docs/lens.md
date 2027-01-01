@@ -352,7 +352,7 @@ public async Task APartOfThePageSaysWhatItAskedAndWhatTheServerRan()
     await Assertions.Expect(sql).ToContainTextAsync("N'North'");
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/StaffAppTests.cs#L187-L209' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleInspectorJourney' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/StaffAppTests.cs#L302-L324' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleInspectorJourney' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -408,18 +408,20 @@ The component is short enough to read whole:
     <section class="lens-region" data-lens-region="@Name">
         <header class="lens-region-head">
             <span class="lens-region-name">
-                @Lucide.ScanEye.ToMarkup(14, 14)
+                @Lucide.ScanEye.Draw(14)
                 @Name
             </span>
             <span class="lens-chips">
                 @foreach (var feature in Features)
                 {
+                    var about = $"lens-{Slug}-{feature.Key}";
+
                     @* Drawn by the stylesheet when the chip is pointed at or reached by the keyboard, and
                        not a title: a browser's own tooltip cannot hold a link. *@
                     <span class="lens-feature">
-                        <span class="lens-chip" data-lens-feature="@feature.Key" tabindex="0">@feature.Name</span>
+                        <button type="button" class="lens-chip" data-lens-feature="@feature.Key" aria-describedby="@about">@feature.Name</button>
                         <span class="lens-about" data-testid="lens-about">
-                            <span class="lens-about-text"><FeatureText Feature="feature" /></span>
+                            <span class="lens-about-text" id="@about"><FeatureText Feature="feature" /></span>
                         </span>
                     </span>
                 }
@@ -427,6 +429,7 @@ The component is short enough to read whole:
             <button type="button"
                     class="lens-inspect"
                     data-testid="lens-inspect"
+                    aria-label="Inspect @Name"
                     aria-pressed="@(Lens.Inspecting?.Part == Name ? "true" : "false")"
                     title="What this part of the page asked the server, and what the server did"
                     @onclick="() => Lens.Inspect(Name, Features)">
@@ -454,6 +457,9 @@ else
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
 
+    // The part's name as an id may be written. Two parts of a page can use the same feature.
+    string Slug => Name.ToLowerInvariant().Replace(' ', '-');
+
     protected override void OnInitialized()
     {
         Lens.Changed += StateHasChanged;
@@ -465,7 +471,7 @@ else
 
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Lens/LensRegion.razor#L1-L66' title='Snippet source file'>snippet source</a> | <a href='#snippet-Lens/LensRegion.razor' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Lens/LensRegion.razor#L1-L72' title='Snippet source file'>snippet source</a> | <a href='#snippet-Lens/LensRegion.razor' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 What a chip says is drawn by the stylesheet and not left to a `title`, since a browser's own tooltip cannot hold a link. The browser tests point at one and follow it:
@@ -576,7 +582,7 @@ services
 // tell where it would be a 404.
 services.AddScrySidecar(_ => _.ExplorerRoute = null);
 ```
-<sup><a href='/showcase/Brindle.Web/Program.cs#L16-L31' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSidecar' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Program.cs#L20-L35' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSidecar' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Two things about it are Brindle's:
@@ -782,3 +788,4 @@ public async Task TheFeatureMapInTheDocsIsTheCatalog()
 | `ExplainTests.AServerNotToldToExplainHasNoSuchAddress` | Off, the endpoint is a 404 |
 | `StaffAppTests.APartOfThePageSaysWhatItAskedAndWhatTheServerRan` | In a browser, through the gateway |
 | `StaffAppTests.EverythingTheAppAskedIsListedWithThePartsItWasFor` | In a browser: the list, and closing the panel |
+| `StaffAppTests.TheLensPanelTakesTheFocusAndHandsItBack` | In a browser: opened from the keyboard the panel has the focus, and Escape gives it back to the button |

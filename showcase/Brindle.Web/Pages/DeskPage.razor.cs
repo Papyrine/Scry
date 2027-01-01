@@ -24,6 +24,9 @@ public partial class DeskPage :
     [Inject]
     public required ScryQuery Query { get; set; }
 
+    [Inject]
+    public required IJSRuntime Script { get; set; }
+
     readonly Sending freezing = new();
     readonly Sending moving = new();
     IReadOnlyList<AdjusterRow> adjusters = [];
@@ -31,6 +34,10 @@ public partial class DeskPage :
     int from;
     int to;
     string? moved;
+
+    // Whether something has been sent and answered since the page was last drawn: a field may be
+    // wrong, and freezing the desk swaps the button that was pressed for the one that ends it.
+    bool sent;
 
     bool Busy => freezing.Busy is not null || moving.Busy is not null;
 
@@ -55,6 +62,8 @@ public partial class DeskPage :
             // bound to it, here and in the layout, is drawn again when the answer arrives.
             await Client.RefreshCapabilitiesAsync();
         }
+
+        sent = true;
     }
 
     async Task EndFreeze()
@@ -64,6 +73,8 @@ public partial class DeskPage :
             reason = "";
             await Client.RefreshCapabilitiesAsync();
         }
+
+        sent = true;
     }
     // end-snippet
 
@@ -71,21 +82,22 @@ public partial class DeskPage :
     async Task Reassign()
     {
         moved = null;
-        ScryCommandOutcome<ClaimsReassigned>? sent = null;
+        ScryCommandOutcome<ClaimsReassigned>? answer = null;
         var command = new ReassignClaims
         {
             FromAdjusterId = from,
             ToAdjusterId = to
         };
-        if (await moving.Send("move", async () => sent = await Query.Commands.ReassignClaims(command)) is null ||
-            sent is null)
+        if (await moving.Send("move", async () => answer = await Query.Commands.ReassignClaims(command)) is null ||
+            answer is null)
         {
+            sent = true;
             return;
         }
 
         // Done by the worker. Quick, it is done before the client stops waiting; slow, the page is
         // told it is under way and this carries on when it ends. The result is the same either way.
-        var ended = await sent.Completion;
+        var ended = await answer.Completion;
         moving.Clear();
         moved = ended.Status == ScryCommandStatus.Completed
             ? Counted(ended.Value.Count)
@@ -100,6 +112,18 @@ public partial class DeskPage :
             1 => "1 claim moved.",
             _ => $"{count} claims moved."
         };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!sent)
+        {
+            return;
+        }
+
+        sent = false;
+        await Script.Correct();
+        await Script.Recover("[data-testid='end-freeze']", "[data-testid='start-freeze']");
+    }
 
     void Changed() =>
         _ = InvokeAsync(StateHasChanged);

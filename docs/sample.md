@@ -774,7 +774,7 @@ _.UseCommandMailbox();
 
 | Try | What it shows |
 | --- | --- |
-| Sign in, open the page in a second tab, and press a button in the first | The second tab's pending-work panel lists the change at once, marked "elsewhere", and marks it done when payroll finishes. Both tabs call it by the client's label, such as "Set 'Employee 3' status to part-time". |
+| Sign in, open the page in a second tab, and press a button in the first | The second tab's pending-work panel lists the change at once, marked "sent elsewhere", and marks it done when payroll finishes. Both tabs call it by the client's label, such as "Set 'Employee 3' status to part-time". |
 | Sign in, press a button, and reload the page while payroll is busy | The reloaded page lists the change as sent elsewhere, and shows how it ended. |
 | Sign in under the same name in another browser | The same as a second tab. The mailbox belongs to the name, not to the browser. |
 | Press a button without signing in | The change still goes to payroll, and the page that sent it follows it to the end. No other tab lists it. |

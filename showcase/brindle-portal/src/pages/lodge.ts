@@ -4,7 +4,7 @@
 
 import type { OutcomeError } from "scry-client";
 import { commands, scry } from "../client.ts";
-import { h, messageOf } from "../dom.ts";
+import { h, markWrong, messageOf, recover, title, unmark } from "../dom.ts";
 import { loss } from "../format.ts";
 import { readLodgeForm } from "../queries.ts";
 import { LossType } from "../scry.generated.ts";
@@ -27,16 +27,17 @@ export const lodgePage: Page = (root, signal) => {
     field("lossType", "What kind of loss", lossType),
     field("lossDate", "When it happened", lossDate),
     field("summary", "Summary", summary),
-    h("div", { class: "field", data: { member: "items" } },
-      h("span", { class: "label" }, "What was lost or damaged"),
+    h("div", { class: "field", role: "group", "aria-labelledby": "items-label", data: { member: "items" } },
+      h("span", { class: "label", id: "items-label" }, "What was lost or damaged"),
       lines,
-      h("p", { class: "field-error", role: "alert" }),
+      h("p", { class: "field-error", id: "items-error", role: "alert" }),
       h("button", { class: "link", type: "button", test: "add-line", click: () => addLine() }, "Add another line")),
     problem,
     h("div", { class: "actions" },
       send,
       h("a", { class: "button", href: "#/" }, "Cancel")));
 
+  title("Make a claim");
   root.append(
     h("a", { class: "back", href: "#/" }, "← Your claims"),
     h("h1", {}, "Make a claim"),
@@ -48,7 +49,7 @@ export const lodgePage: Page = (root, signal) => {
       h("div", { class: "line", test: "line" },
         h("input", { type: "text", name: "item", label: `Item ${index + 1}`, placeholder: "What it is" }),
         h("input", { type: "text", name: "amount", label: `Amount for item ${index + 1}`, placeholder: "0.00" }),
-        h("p", { class: "field-error", role: "alert" })));
+        h("p", { class: "field-error", id: `line-${index + 1}-error`, role: "alert" })));
   }
 
   addLine();
@@ -118,11 +119,13 @@ export const lodgePage: Page = (root, signal) => {
     }
 
     send.disabled = false;
+    recover(send);
   }
   // end-snippet
 
   // Each error beside what it is about: a line where it names one, a field where it names that,
-  // and above the button where it is about the form as a whole.
+  // and above the button where it is about the form as a whole. The first of them to have a box is
+  // where whoever sent the form is put, to start on.
   // begin-snippet: brindlePortalErrors
   function show(errors: readonly OutcomeError[], whole: string): void {
     const general: string[] = [];
@@ -133,6 +136,10 @@ export const lodgePage: Page = (root, signal) => {
       } else {
         // A line can be wrong twice: what it is, and what it cost.
         slot.textContent = [slot.textContent, error.message].filter(_ => _ !== "").join(" ");
+        const box = slot.parentElement!.querySelector(error.member === "amounts" ? "[name=amount]" : "input, select");
+        if (box !== null) {
+          markWrong(box, slot);
+        }
       }
     }
 
@@ -141,6 +148,7 @@ export const lodgePage: Page = (root, signal) => {
     }
 
     problem.textContent = general.join(" ");
+    form.querySelector<HTMLElement>("[aria-invalid]")?.focus();
   }
 
   function place(error: OutcomeError): Element | null {
@@ -163,6 +171,10 @@ export const lodgePage: Page = (root, signal) => {
     for (const slot of form.querySelectorAll(".field-error")) {
       slot.textContent = "";
     }
+
+    for (const box of form.querySelectorAll("[aria-invalid]")) {
+      unmark(box);
+    }
   }
 };
 
@@ -180,5 +192,5 @@ function field(member: string, label: string, control: HTMLElement): HTMLElement
   return h("div", { class: "field", data: { member } },
     h("label", { for: member }, label),
     control,
-    h("p", { class: "field-error", role: "alert" }));
+    h("p", { class: "field-error", id: `${member}-error`, role: "alert" }));
 }

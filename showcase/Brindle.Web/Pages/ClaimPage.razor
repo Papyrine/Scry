@@ -3,12 +3,13 @@
 <PageTitle>@Title · Brindle Claims</PageTitle>
 
 <a class="back" href="@Session.Link()">
-    @Lucide.ArrowLeft.ToMarkup(14, 14)
+    @Lucide.ArrowLeft.Draw(14)
     @Back
 </a>
 
 @if (error is not null)
 {
+    <h1 class="visually-hidden">Claim</h1>
     <div class="card">
         <p class="notice notice-error" role="alert">@error</p>
     </div>
@@ -37,7 +38,7 @@ else
         <LensRegion Name="The claim" Features="claimFeatures">
             <section class="card claim-head" data-testid="claim">
                 <div class="claim-title">
-                    <LossIcon Loss="claim.LossType" />
+                    <LossIcon Loss="claim.LossType" Beside="true" />
                     <div class="claim-title-text">
                         <span class="mono">@claim.Number</span>
                         <h1>@claim.Summary</h1>
@@ -130,7 +131,7 @@ else
                                 }
                                 else
                                 {
-                                    <NotShown Why="Read by a supervisor and the fraud team" />
+                                    <NotShown Id="who-reads-score" Why="Read by a supervisor and the fraud team" />
                                 }
                             </dd>
                         </div>
@@ -148,43 +149,43 @@ else
                     <div class="action-bar">
                         @if (Offered(nameof(AssignClaim)))
                         {
-                            <CommandButton TestId="do-assign" Can="may.CanAssign" Why="@may.WhyNotAssign" Busy="Busy" OnClick="@(() => Show("assign"))">
-                                @Lucide.UserPlus.ToMarkup(15, 15)
+                            <CommandButton TestId="do-assign" Can="may.CanAssign" Why="@may.WhyNotAssign" Busy="Busy" Expanded="@(form == "assign")" OnClick="@(() => Show("assign"))">
+                                @Lucide.UserPlus.Draw(15)
                                 Assign
                             </CommandButton>
                         }
                         @if (Offered(nameof(SetReserve)))
                         {
-                            <CommandButton TestId="do-reserve" Can="may.CanReserve" Why="@may.WhyNotReserve" Busy="Busy" OnClick="@(() => Show("reserve"))">
-                                @Lucide.Landmark.ToMarkup(15, 15)
+                            <CommandButton TestId="do-reserve" Can="may.CanReserve" Why="@may.WhyNotReserve" Busy="Busy" Expanded="@(form == "reserve")" OnClick="@(() => Show("reserve"))">
+                                @Lucide.Landmark.Draw(15)
                                 Set reserve
                             </CommandButton>
                         }
                         @if (Offered(nameof(ProposePayment)))
                         {
-                            <CommandButton TestId="do-propose" Can="may.CanPropose" Why="@may.WhyNotPropose" Busy="Busy" OnClick="@(() => Show("propose"))">
-                                @Lucide.Banknote.ToMarkup(15, 15)
+                            <CommandButton TestId="do-propose" Can="may.CanPropose" Why="@may.WhyNotPropose" Busy="Busy" Expanded="@(form == "propose")" OnClick="@(() => Show("propose"))">
+                                @Lucide.Banknote.Draw(15)
                                 Propose payment
                             </CommandButton>
                         }
                         @if (Offered(nameof(ScreenClaim)))
                         {
                             <CommandButton TestId="do-screen" Can="may.CanScreen" Why="@may.WhyNotScreen" Busy="Busy" OnClick="Screen">
-                                @Lucide.ScanSearch.ToMarkup(15, 15)
+                                @Lucide.ScanSearch.Draw(15)
                                 Screen for fraud
                             </CommandButton>
                         }
                         @if (Offered(nameof(WithdrawClaim)))
                         {
-                            <CommandButton TestId="do-withdraw" Can="may.CanWithdraw" Why="@may.WhyNotWithdraw" Busy="Busy" OnClick="@(() => Show("withdraw"))">
-                                @Lucide.Undo2.ToMarkup(15, 15)
+                            <CommandButton TestId="do-withdraw" Can="may.CanWithdraw" Why="@may.WhyNotWithdraw" Busy="Busy" Expanded="@(form == "withdraw")" OnClick="@(() => Show("withdraw"))">
+                                @Lucide.Undo2.Draw(15)
                                 Withdraw
                             </CommandButton>
                         }
                         @if (Offered(nameof(ReopenClaim)))
                         {
                             <CommandButton TestId="do-reopen" Can="may.CanReopen" Why="@may.WhyNotReopen" Busy="Busy" OnClick="Reopen">
-                                @Lucide.RotateCcw.ToMarkup(15, 15)
+                                @Lucide.RotateCcw.Draw(15)
                                 Reopen
                             </CommandButton>
                         }
@@ -193,55 +194,45 @@ else
                     @if (form == "assign")
                     {
                         <form class="action-form" data-testid="form-assign" @onsubmit="Assign">
-                            <label class="field">
-                                <span>Give it to</span>
-                                <select @bind="adjuster" data-testid="assign-to">
+                            <Field Id="assign-to" Label="Give it to" Error="@sending.For(nameof(AssignClaim.AdjusterId))" ErrorTestId="error-adjuster">
+                                <select @bind="adjuster" data-testid="assign-to" @attributes="context">
                                     @foreach (var person in adjusters)
                                     {
                                         <option value="@person.Id">@person.Name, @person.Region</option>
                                     }
                                 </select>
-                                <FieldError Message="@sending.For(nameof(AssignClaim.AdjusterId))" TestId="error-adjuster" />
-                            </label>
-                            <button type="submit" class="action action-primary" disabled="@Busy" data-testid="submit-assign">Assign</button>
+                            </Field>
+                            <button type="submit" class="action action-primary" aria-disabled="@Waits" data-testid="submit-assign">Assign</button>
                         </form>
                     }
                     else if (form == "reserve")
                     {
                         <form class="action-form" data-testid="form-reserve" @onsubmit="Reserve">
-                            <label class="field">
-                                <span>Reserve, in pounds</span>
-                                <input type="number" min="0" step="1" @bind="amount" data-testid="reserve-amount" />
-                                <FieldError Message="@sending.For(nameof(SetReserve.Amount))" TestId="error-amount" />
-                            </label>
-                            <button type="submit" class="action action-primary" disabled="@Busy" data-testid="submit-reserve">Set reserve</button>
+                            <Field Id="reserve-amount" Label="Reserve, in pounds" Error="@sending.For(nameof(SetReserve.Amount))" ErrorTestId="error-amount">
+                                <input type="number" min="0" step="1" @bind="amount" data-testid="reserve-amount" @attributes="context" />
+                            </Field>
+                            <button type="submit" class="action action-primary" aria-disabled="@Waits" data-testid="submit-reserve">Set reserve</button>
                         </form>
                     }
                     else if (form == "propose")
                     {
                         <form class="action-form" data-testid="form-propose" @onsubmit="Propose">
-                            <label class="field">
-                                <span>Amount, in pounds</span>
-                                <input type="number" min="0" step="1" @bind="amount" data-testid="propose-amount" />
-                                <FieldError Message="@sending.For(nameof(ProposePayment.Amount))" TestId="error-amount" />
-                            </label>
-                            <label class="field field-wide">
-                                <span>Pay to</span>
-                                <input type="text" @bind="payee" data-testid="propose-payee" />
-                                <FieldError Message="@sending.For(nameof(ProposePayment.Payee))" TestId="error-payee" />
-                            </label>
-                            <button type="submit" class="action action-primary" disabled="@Busy" data-testid="submit-propose">Propose</button>
+                            <Field Id="propose-amount" Label="Amount, in pounds" Error="@sending.For(nameof(ProposePayment.Amount))" ErrorTestId="error-amount">
+                                <input type="number" min="0" step="1" @bind="amount" data-testid="propose-amount" @attributes="context" />
+                            </Field>
+                            <Field Id="propose-payee" Label="Pay to" Class="field-wide" Error="@sending.For(nameof(ProposePayment.Payee))" ErrorTestId="error-payee">
+                                <input type="text" @bind="payee" data-testid="propose-payee" @attributes="context" />
+                            </Field>
+                            <button type="submit" class="action action-primary" aria-disabled="@Waits" data-testid="submit-propose">Propose</button>
                         </form>
                     }
                     else if (form == "withdraw")
                     {
                         <form class="action-form" data-testid="form-withdraw" @onsubmit="Withdraw">
-                            <label class="field field-wide">
-                                <span>Why it is being withdrawn</span>
-                                <input type="text" @bind="reason" data-testid="withdraw-reason" />
-                                <FieldError Message="@sending.For(nameof(WithdrawClaim.Reason))" TestId="error-reason" />
-                            </label>
-                            <button type="submit" class="action action-primary" disabled="@Busy" data-testid="submit-withdraw">Withdraw the claim</button>
+                            <Field Id="withdraw-reason" Label="Why it is being withdrawn" Class="field-wide" Error="@sending.For(nameof(WithdrawClaim.Reason))" ErrorTestId="error-reason">
+                                <input type="text" @bind="reason" data-testid="withdraw-reason" @attributes="context" />
+                            </Field>
+                            <button type="submit" class="action action-primary" aria-disabled="@Waits" data-testid="submit-withdraw">Withdraw the claim</button>
                         </form>
                     }
                 </section>
@@ -253,10 +244,12 @@ else
         {
             <p class="card action-said action-refused" role="alert" data-testid="action-error">@sending.Error</p>
         }
-        @if (sending.Note is not null)
-        {
-            <p class="card action-said" role="status" data-testid="action-note">@sending.Note</p>
-        }
+        <div class="action-status" role="status">
+            @if (sending.Note is not null)
+            {
+                <p class="card action-said" data-testid="action-note">@sending.Note</p>
+            }
+        </div>
 
         <div class="claim-columns">
             <div class="claim-main">
@@ -280,7 +273,7 @@ else
                                                 @if (note.Privileged)
                                                 {
                                                     <span class="tag tag-privileged">
-                                                        @Lucide.Scale.ToMarkup(12, 12)
+                                                        @Lucide.Scale.Draw(12)
                                                         Legal advice
                                                     </span>
                                                 }
@@ -293,14 +286,14 @@ else
                             @if (file.Actions is {CanNote: true})
                             {
                                 <form class="note-form" data-testid="form-note" @onsubmit="Note">
-                                    <textarea rows="2" placeholder="Add to the file" aria-label="Note" @bind="noteText" data-testid="note-text"></textarea>
-                                    <FieldError Message="@sending.For(nameof(AddNote.Text))" TestId="error-text" />
+                                    <textarea rows="2" placeholder="Add to the file" aria-label="Note" @bind="noteText" data-testid="note-text" @attributes="@Wrong.Of("note-text", NoteError)"></textarea>
+                                    <FieldError Id="@Wrong.ErrorId("note-text")" Message="@NoteError" TestId="error-text" />
                                     <div class="note-form-foot">
                                         <label class="check">
                                             <input type="checkbox" @bind="privileged" data-testid="note-privileged" />
                                             Legal advice
                                         </label>
-                                        <button type="submit" class="action action-primary" disabled="@Busy" data-testid="submit-note">Add note</button>
+                                        <button type="submit" class="action action-primary" aria-disabled="@Waits" data-testid="submit-note">Add note</button>
                                     </div>
                                 </form>
                             }
@@ -329,7 +322,7 @@ else
                                             else
                                             {
                                                 <span class="file-icon">
-                                                    @Lucide.FileText.ToMarkup(16, 16)
+                                                    @Lucide.FileText.Draw(16)
                                                 </span>
                                             }
                                             <span class="file-name">@document.FileName</span>
@@ -338,17 +331,20 @@ else
                                             <span class="muted">@Format.Day(document.UploadedAt)</span>
                                             <button type="button"
                                                     class="file-open"
+                                                    id="@FileId(document)"
                                                     data-testid="file-open"
-                                                    disabled="@(opening == document.Id)"
+                                                    aria-disabled="@(opening == document.Id ? "true" : null)"
+                                                    aria-label="@(document.Kind == DocumentKind.Photo ? "Look at" : "Save") @document.FileName"
+                                                    aria-expanded="@(document.Kind != DocumentKind.Photo ? null : shown?.Document.Id == document.Id ? "true" : "false")"
                                                     title="@(document.Kind == DocumentKind.Photo ? "Look at this photo" : "Save this file")"
                                                     @onclick="() => Open(document)">
                                                 @if (document.Kind == DocumentKind.Photo)
                                                 {
-                                                    @Lucide.Eye.ToMarkup(15, 15)
+                                                    @Lucide.Eye.Draw(15)
                                                 }
                                                 else
                                                 {
-                                                    @Lucide.Download.ToMarkup(15, 15)
+                                                    @Lucide.Download.Draw(15)
                                                 }
                                             </button>
                                         </li>
@@ -356,7 +352,7 @@ else
                                 </ul>
                                 @if (fileError is not null)
                                 {
-                                    <p class="notice notice-error" data-testid="file-error">@fileError</p>
+                                    <p class="notice notice-error" role="alert" data-testid="file-error">@fileError</p>
                                 }
                                 @if (shown is not null)
                                 {
@@ -384,7 +380,7 @@ else
                             }
                             else
                             {
-                                <table class="grid grid-fit">
+                                <table class="grid grid-fit" aria-label="Payments">
                                     <thead>
                                         <tr>
                                             <th scope="col" class="num">Amount</th>
@@ -437,20 +433,23 @@ else
                                                     <td class="row-actions" data-testid="payment-actions">
                                                         @if (payment.Status == PaymentStatus.Proposed && Offered(nameof(ApprovePayment)))
                                                         {
-                                                            <CommandButton TestId="do-approve" Class="action-small" Can="payment.CanApprove" Why="@payment.WhyNotApprove" Busy="Busy" OnClick="@(() => Approve(payment))">
-                                                                @Lucide.Check.ToMarkup(14, 14)
-                                                                Approve
+                                                            @* The reason is written out under it, unless it is the freeze, which the banner says. *@
+                                                            var written = !payment.CanApprove && Client.ReadOnly is null;
+                                                            var why = $"why-not-approve-{payment.Id}";
+                                                            <CommandButton TestId="do-approve" Row="payment.Id" Class="action-small" Can="payment.CanApprove" Why="@payment.WhyNotApprove" DescribedBy="@(written ? why : null)" Busy="Busy" OnClick="@(() => Approve(payment))">
+                                                                @Lucide.Check.Draw(14)
+                                                                Approve<span class="visually-hidden"> @Format.Money(payment.Amount) to @payment.Payee</span>
                                                             </CommandButton>
-                                                            @if (!payment.CanApprove && Client.ReadOnly is null)
+                                                            @if (written)
                                                             {
-                                                                <span class="why" data-testid="why-not-approve">@payment.WhyNotApprove</span>
+                                                                <span class="why" id="@why" data-testid="why-not-approve">@payment.WhyNotApprove</span>
                                                             }
                                                         }
                                                         @if (payment.Status == PaymentStatus.Approved && Offered(nameof(IssuePayment)))
                                                         {
-                                                            <CommandButton TestId="do-issue" Class="action-small" Can="payment.CanIssue" Why="@payment.WhyNotIssue" Busy="Busy" OnClick="@(() => Issue(payment))">
-                                                                @Lucide.Send.ToMarkup(14, 14)
-                                                                Issue
+                                                            <CommandButton TestId="do-issue" Row="payment.Id" Class="action-small" Can="payment.CanIssue" Why="@payment.WhyNotIssue" Busy="Busy" OnClick="@(() => Issue(payment))">
+                                                                @Lucide.Send.Draw(14)
+                                                                Issue<span class="visually-hidden"> @Format.Money(payment.Amount) to @payment.Payee</span>
                                                             </CommandButton>
                                                         }
                                                     </td>
@@ -474,7 +473,7 @@ else
                             }
                             else
                             {
-                                <table class="grid grid-fit">
+                                <table class="grid grid-fit" aria-label="Repair work">
                                     <thead>
                                         <tr>
                                             <th scope="col">Firm</th>
@@ -518,7 +517,7 @@ else
                 }
             </div>
 
-            <aside class="claim-side">
+            <aside class="claim-side" aria-label="Who and what the claim is about">
                 <LensRegion Name="Customer and policy" Features="customerFeatures">
                     <Panel Title="@(Kind == "Policyholder" ? "Your details" : "Customer")" TestId="customer">
                         <dl class="facts">
@@ -578,7 +577,7 @@ else
                                     <dd data-testid="bank-account">
                                         @if (customer?.BankAccount is null)
                                         {
-                                            <NotShown Why="Read by finance, who pay into it" />
+                                            <NotShown Id="who-reads-account" Why="Read by finance, who pay into it" />
                                         }
                                         else
                                         {
@@ -591,7 +590,7 @@ else
                                     <dd data-testid="national-id">
                                         @if (file.Identity?.NationalId is null)
                                         {
-                                            <NotShown Why="Read by the fraud team and the privacy officer" />
+                                            <NotShown Id="who-reads-identifier" Why="Read by the fraud team and the privacy officer" />
                                         }
                                         else
                                         {

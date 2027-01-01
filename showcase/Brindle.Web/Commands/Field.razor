@@ -1,0 +1,35 @@
+@* One field of a form: what it is called, the box itself, and under it what the server said was wrong
+   with what was typed. The box is given its name, its state and the error by what is handed to it. *@
+<div class="field @Class">
+    <label for="@Id" class="@(Quiet ? "visually-hidden" : null)">@Label</label>
+    @ChildContent(Wrong.Of(Id, Error))
+    <FieldError Id="@Wrong.ErrorId(Id)" Message="@Error" TestId="@ErrorTestId" />
+</div>
+
+@code {
+
+    /// <summary>The box's id. One to a page.</summary>
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = "";
+
+    /// <summary>Whether the label is said and not drawn, where the boxes stand in rows under one heading.</summary>
+    [Parameter]
+    public bool Quiet { get; set; }
+
+    [Parameter]
+    public string? Error { get; set; }
+
+    [Parameter]
+    public string? ErrorTestId { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>The box, which is handed the attributes that tie it to the rest.</summary>
+    [Parameter, EditorRequired]
+    public RenderFragment<IReadOnlyDictionary<string, object>> ChildContent { get; set; } = null!;
+
+}

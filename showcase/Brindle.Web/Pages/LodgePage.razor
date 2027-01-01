@@ -3,7 +3,7 @@
 <PageTitle>Lodge a claim · Brindle Claims</PageTitle>
 
 <a class="back" href="@Session.Link()">
-    @Lucide.ArrowLeft.ToMarkup(14, 14)
+    @Lucide.ArrowLeft.Draw(14)
     Workboard
 </a>
 
@@ -23,40 +23,31 @@ else
     <LensRegion Name="Lodge a claim" Features="formFeatures">
         <form class="card lodge" data-testid="lodge" @onsubmit="Lodge">
             <div class="lodge-fields">
-                <label class="field">
-                    <span>Policy number</span>
-                    <input type="text" class="mono" placeholder="POL-000000" @bind="policy" data-testid="lodge-policy" />
-                    <FieldError Message="@sending.For(nameof(LodgeClaim.PolicyNumber))" TestId="error-policy" />
-                </label>
-                <label class="field">
-                    <span>Region</span>
-                    <select @bind="region" data-testid="lodge-region">
+                <Field Id="lodge-policy" Label="Policy number" Error="@sending.For(nameof(LodgeClaim.PolicyNumber))" ErrorTestId="error-policy">
+                    <input type="text" class="mono" placeholder="POL-000000" @bind="policy" data-testid="lodge-policy" @attributes="context" />
+                </Field>
+                <Field Id="lodge-region" Label="Region" Error="@sending.For(nameof(LodgeClaim.RegionId))" ErrorTestId="error-region">
+                    <select @bind="region" data-testid="lodge-region" @attributes="context">
                         @foreach (var place in regions)
                         {
                             <option value="@place.Id">@place.Name</option>
                         }
                     </select>
-                    <FieldError Message="@sending.For(nameof(LodgeClaim.RegionId))" TestId="error-region" />
-                </label>
-                <label class="field">
-                    <span>What happened</span>
-                    <select @bind="loss" data-testid="lodge-loss">
+                </Field>
+                <Field Id="lodge-loss" Label="What happened">
+                    <select @bind="loss" data-testid="lodge-loss" @attributes="context">
                         @foreach (var kind in Enum.GetValues<LossType>())
                         {
                             <option value="@kind">@Format.Loss(kind)</option>
                         }
                     </select>
-                </label>
-                <label class="field">
-                    <span>When</span>
-                    <input type="date" @bind="lossDate" data-testid="lodge-date" />
-                    <FieldError Message="@sending.For(nameof(LodgeClaim.LossDate))" TestId="error-date" />
-                </label>
-                <label class="field field-full">
-                    <span>In a sentence</span>
-                    <input type="text" @bind="summary" data-testid="lodge-summary" />
-                    <FieldError Message="@sending.For(nameof(LodgeClaim.Summary))" TestId="error-summary" />
-                </label>
+                </Field>
+                <Field Id="lodge-date" Label="When" Error="@sending.For(nameof(LodgeClaim.LossDate))" ErrorTestId="error-date">
+                    <input type="date" @bind="lossDate" data-testid="lodge-date" @attributes="context" />
+                </Field>
+                <Field Id="lodge-summary" Label="In a sentence" Class="field-full" Error="@sending.For(nameof(LodgeClaim.Summary))" ErrorTestId="error-summary">
+                    <input type="text" @bind="summary" data-testid="lodge-summary" @attributes="context" />
+                </Field>
             </div>
 
             <fieldset class="lines">
@@ -67,19 +58,15 @@ else
                     var index = i;
                     var line = lines[index];
                     <div class="line" data-testid="lodge-line">
-                        <label class="field field-wide">
-                            <span class="visually-hidden">Item @(index + 1)</span>
-                            <input type="text" placeholder="Item" @bind="line.Item" data-testid="line-item" />
-                            @* An error in a list names the line it is about. *@
-                            <FieldError Message="@sending.For(nameof(LodgeClaim.Items), index)" TestId="error-line-item" />
-                        </label>
-                        <label class="field">
-                            <span class="visually-hidden">Amount for item @(index + 1)</span>
-                            <input type="number" min="0" step="1" placeholder="£" @bind="line.Amount" data-testid="line-amount" />
-                            <FieldError Message="@sending.For(nameof(LodgeClaim.Amounts), index)" TestId="error-line-amount" />
-                        </label>
-                        <button type="button" class="icon-button" title="Remove this line" aria-label="Remove line @(index + 1)" disabled="@(lines.Count == 1)" @onclick="() => lines.RemoveAt(index)">
-                            @Lucide.X.ToMarkup(15, 15)
+                        @* An error in a list names the line it is about. *@
+                        <Field Id="@($"line-{index}-item")" Label="@($"Item {index + 1}")" Quiet="true" Class="field-wide" Error="@sending.For(nameof(LodgeClaim.Items), index)" ErrorTestId="error-line-item">
+                            <input type="text" placeholder="Item" @bind="line.Item" data-testid="line-item" @attributes="context" />
+                        </Field>
+                        <Field Id="@($"line-{index}-amount")" Label="@($"Amount for item {index + 1}, in pounds")" Quiet="true" Error="@sending.For(nameof(LodgeClaim.Amounts), index)" ErrorTestId="error-line-amount">
+                            <input type="number" min="0" step="1" placeholder="£" @bind="line.Amount" data-testid="line-amount" @attributes="context" />
+                        </Field>
+                        <button type="button" class="icon-button" title="Remove this line" aria-label="Remove line @(index + 1)" disabled="@(lines.Count == 1)" @onclick="() => Remove(index)">
+                            @Lucide.X.Draw(15)
                         </button>
                     </div>
                 }
@@ -95,8 +82,8 @@ else
 
             <div class="lodge-foot">
                 <span class="muted" data-testid="lodge-total">Claimed: @Format.Money(lines.Sum(_ => _.Amount ?? 0))</span>
-                <button type="submit" class="action action-primary" disabled="@lodging" data-testid="lodge-submit">
-                    @Lucide.FilePlus2.ToMarkup(15, 15)
+                <button type="submit" class="action action-primary" aria-disabled="@(lodging ? "true" : null)" data-testid="lodge-submit">
+                    @Lucide.FilePlus2.Draw(15)
                     Lodge the claim
                 </button>
             </div>

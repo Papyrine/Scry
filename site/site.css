@@ -81,6 +81,31 @@ h3 {
   font-weight: 620;
 }
 
+main:focus {
+  outline: none;
+}
+
+.skip {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 1;
+  padding: 0.6rem 1rem;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.skip:not(:focus) {
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .top, main > section, footer {
   width: min(var(--width), 100% - 3rem);
   margin-inline: auto;
@@ -227,6 +252,13 @@ a:focus-visible {
   tab-size: 4;
 }
 
+/* Inside the frame, which hides whatever is drawn past it. */
+.code pre:focus-visible {
+  outline: 2px solid var(--code-keyword);
+  outline-offset: -4px;
+  border-radius: 12px;
+}
+
 .code .k {
   color: var(--code-keyword);
 }
@@ -286,12 +318,11 @@ main > section + section {
 }
 
 .card {
-  display: block;
+  position: relative;
   padding: 1.4rem 1.5rem 1.5rem;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 14px;
-  text-decoration: none;
   transition: border-color 120ms ease, transform 120ms ease;
 }
 
@@ -302,6 +333,27 @@ main > section + section {
 
 .card p {
   font-size: 0.97rem;
+}
+
+/* The link is the heading, which is what it is called, and the whole card is where it is pressed. */
+.card a {
+  text-decoration: none;
+}
+
+.card a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+}
+
+.card a:focus-visible {
+  outline: none;
+}
+
+.card a:focus-visible::after {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 
 .showcase > div {
@@ -405,5 +457,9 @@ footer {
 @media (prefers-reduced-motion: reduce) {
   .button, .card {
     transition: none;
+  }
+
+  .button:hover, .card:hover {
+    transform: none;
   }
 }

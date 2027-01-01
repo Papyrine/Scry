@@ -7,31 +7,40 @@
 
 @if (!Session.Loaded)
 {
-    <div class="splash" role="status">
+    <main class="splash">
         <BrandMark />
-        <span>Opening the claims desk…</span>
-    </div>
+        <span role="status">Opening the claims desk…</span>
+    </main>
 }
 else if (Session.Current is null)
 {
-    <SignIn />
+    <main>
+        <SignIn />
+    </main>
 }
 else
 {
     <div class="shell @(Lens.On ? "lens-on" : null)">
+        @* A button and not a link: what a link to a part of this page would change is its address, and
+           that is the page's own. *@
+        <button type="button" class="skip" data-testid="skip" @onclick="Skip">Skip to the page</button>
         <NavRail />
         <div class="shell-main">
             <TopBar />
             <StaleBanner />
-            @if (Client.ReadOnly is { } frozen)
-            {
-                @* The server's one reason for refusing every write, read with what this caller may do. *@
-                <p class="freeze-banner" role="status" data-testid="freeze-banner">
-                    @Lucide.Snowflake.ToMarkup(16, 16)
-                    @frozen
-                </p>
-            }
-            <main class="content">
+            @* Here whether or not the desk is frozen: a screen reader speaks what comes to be in a
+               status it already knows of, and may pass over one that arrives with its words in it. *@
+            <div role="status">
+                @if (Client.ReadOnly is { } frozen)
+                {
+                    @* The server's one reason for refusing every write, read with what this caller may do. *@
+                    <p class="freeze-banner" data-testid="freeze-banner">
+                        @Lucide.Snowflake.Draw(16)
+                        @frozen
+                    </p>
+                }
+            </div>
+            <main class="content" tabindex="-1" @ref="content">
                 @Body
             </main>
         </div>
@@ -85,6 +94,10 @@ else
     void Redraw() =>
         _ = InvokeAsync(StateHasChanged);
 
+    Task Skip() =>
+        content.FocusAsync().AsTask();
+
+    ElementReference content;
     IDisposable? freeze;
     bool disposed;
 

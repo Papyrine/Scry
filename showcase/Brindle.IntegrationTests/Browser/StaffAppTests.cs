@@ -174,6 +174,108 @@ public class StaffAppTests :
     }
 
     [Test]
+    public async Task WhatIsDrawnBesideAControlIsPutAwayByEscape()
+    {
+        var page = await SignedIn("priya");
+        var live = page.Locator("[data-testid='live']");
+        var about = page.Locator("#live-about");
+        await Assertions.Expect(about).ToBeHiddenAsync();
+
+        // Reached with the keyboard, it says what it is without being pressed.
+        await page.Locator("[data-testid='nav-desk']").FocusAsync();
+        for (var i = 0; i < 10 && !await live.EvaluateAsync<bool>("_ => _ === document.activeElement"); i++)
+        {
+            await page.Keyboard.PressAsync("Tab");
+        }
+
+        await Assertions.Expect(about).ToBeVisibleAsync();
+
+        // Put away without moving, and there again once the focus has been somewhere else.
+        await page.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(about).ToBeHiddenAsync();
+        await Assertions.Expect(live).ToBeFocusedAsync();
+
+        await page.Keyboard.PressAsync("Tab");
+        await page.Keyboard.PressAsync("Shift+Tab");
+        await Assertions.Expect(about).ToBeVisibleAsync();
+    }
+
+    [Test]
+    public async Task TheFirstThingTheKeyboardReachesSkipsToThePage()
+    {
+        var page = await SignedIn("priya");
+        var skip = page.Locator("[data-testid='skip']");
+        await Assertions.Expect(skip).Not.ToBeInViewportAsync();
+
+        // From the top, where a page that has just been opened puts nobody, its heading having the focus.
+        await page.EvaluateAsync("() => { document.activeElement.blur(); document.body.tabIndex = -1; document.body.focus(); }");
+        await page.Keyboard.PressAsync("Tab");
+        await Assertions.Expect(skip).ToBeFocusedAsync();
+        await Assertions.Expect(skip).ToBeInViewportAsync();
+
+        await page.Keyboard.PressAsync("Enter");
+        await Assertions.Expect(page.Locator("main.content")).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Tab");
+        await Assertions.Expect(page.Locator("[data-testid='board-search']")).ToBeFocusedAsync();
+    }
+
+    [Test]
+    public async Task ThePersonMenuOpensAndClosesFromTheKeyboardAndHasANameOnAPhone()
+    {
+        var page = await SignedIn("priya");
+        var button = page.Locator(".persona-button");
+
+        await button.FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await Assertions.Expect(button).ToHaveAttributeAsync("aria-expanded", "true");
+        await page.Keyboard.PressAsync("Tab");
+        await Assertions.Expect(page.Locator(".persona-item").First).ToBeFocusedAsync();
+
+        await page.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(page.Locator(".persona-menu")).ToHaveCountAsync(0);
+        await Assertions.Expect(button).ToBeFocusedAsync();
+
+        // Its words are not drawn on a phone, and it still says whose it is.
+        await page.SetViewportSizeAsync(PhoneWidth, Desktop.Height);
+        await Assertions.Expect(button).ToHaveAccessibleNameAsync(new Regex("^Priya Nair, "));
+    }
+
+    [Test]
+    public async Task OpeningAClaimPutsTheFocusOnItsHeading()
+    {
+        var page = await SignedIn("priya");
+
+        var claim = page.Locator("[data-testid='workboard'] .row a").First;
+        await claim.FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await ClaimLoaded(page);
+
+        await Assertions.Expect(page.Locator("h1")).ToBeFocusedAsync();
+    }
+
+    [Test]
+    public async Task TheLensPanelTakesTheFocusAndHandsItBack()
+    {
+        var page = await SignedIn("priya", "dashboard?lens=1");
+        await DashboardLoaded(page);
+        var inspect = page.Locator("[data-lens-region='Regions'] [data-testid='lens-inspect']");
+        var panel = page.Locator("[data-testid='lens-panel']");
+
+        await inspect.FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await Assertions.Expect(panel).ToBeFocusedAsync();
+
+        // The button that asked is gone once it is answered, and the answer has the focus in its place.
+        await page.Locator("[data-testid='lens-explain']").FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await Assertions.Expect(page.Locator("#lens-answer-0")).ToBeFocusedAsync(timeout: slow);
+
+        await page.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(panel).ToHaveCountAsync(0);
+        await Assertions.Expect(inspect).ToBeFocusedAsync();
+    }
+
+    [Test]
     public async Task WhatAChipSaysIsInsideTheWindowWhereverTheChipIs()
     {
         var page = await SignedIn("priya", "?lens=1");

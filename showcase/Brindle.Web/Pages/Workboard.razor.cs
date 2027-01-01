@@ -123,6 +123,15 @@ public partial class Workboard :
             _ => listing.Total == 1 ? "1 claim" : $"{listing.Total} claims"
         };
 
+    string Said =>
+        listing switch
+        {
+            null => "",
+            _ when moved => "The board has changed since it was read.",
+            {Rows.Count: 0} => Nothing,
+            _ => $"Claims: {Count}."
+        };
+
     string Nothing =>
         listing!.Filter == new BoardFilter()
             ? "Nothing open. Every claim you can see is closed."

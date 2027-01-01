@@ -11,12 +11,14 @@
     {
         <span class="count" data-testid="board-count">@Count</span>
     }
+    @* What a search or a filter came to, for somebody who cannot see the rows change. *@
+    <span class="visually-hidden" role="status" data-testid="board-said">@Said</span>
 </div>
 
 <LensRegion Name="Claims" Features="features">
     <div class="toolbar" role="search">
         <label class="search">
-            @Lucide.Search.ToMarkup(16, 16)
+            @Lucide.Search.Draw(16)
             <input type="search"
                    placeholder="@Hint"
                    aria-label="Search claims"
@@ -65,7 +67,7 @@
     @if (moved)
     {
         @* Read too far down to be swapped for a new board under the person reading it. *@
-        <p class="notice notice-moved" role="status" data-testid="board-moved">
+        <p class="notice notice-moved" data-testid="board-moved">
             The board has changed since it was read.
             <button type="button" class="link" @onclick="() => Show(Board.Filter)">Show it as it is now</button>
         </p>
@@ -88,7 +90,7 @@
         }
         else
         {
-            <table class="grid grid-board" data-testid="workboard">
+            <table class="grid grid-board" data-testid="workboard" aria-label="Claims">
                 <thead>
                     <tr>
                         <th scope="col">Claim</th>

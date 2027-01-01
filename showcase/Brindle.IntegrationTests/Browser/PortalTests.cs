@@ -59,6 +59,30 @@ public class PortalTests :
         await Verify(await Capture(page, whole: true), "png");
     }
 
+    [Test]
+    public async Task EveryPageHasItsOwnTitleAndStartsAtItsHeading()
+    {
+        var page = await Customer("harriet");
+        await ListLoaded(page);
+        await Assertions.Expect(page).ToHaveTitleAsync("Your claims · Brindle Mutual");
+
+        await page.Locator("[data-testid='claim']").First.FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await FileLoaded(page);
+        await Assertions.Expect(page).ToHaveTitleAsync(new Regex("^BR-.+ · Brindle Mutual$"));
+        await Assertions.Expect(page.Locator("h1")).ToBeFocusedAsync();
+
+        // From the bar above the page, which is there on every one of them.
+        await page.Locator(".brand").FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await ListLoaded(page);
+        await Assertions.Expect(page.Locator("h1")).ToBeFocusedAsync();
+
+        await page.Locator("[data-testid='lodge']").ClickAsync();
+        await Assertions.Expect(page).ToHaveTitleAsync("Make a claim · Brindle Mutual");
+        await Assertions.Expect(page.Locator("h1")).ToBeFocusedAsync();
+    }
+
     // begin-snippet: brindlePortalRoundTrips
     [Test]
     public async Task AClaimsPageIsOneRoundTripAndOneHeldQuery()

@@ -71,8 +71,39 @@ public class CommandUiTests :
 
         var item = page.Locator("[data-testid=pending-work] li[data-command=RenameEmployee]");
         await Assertions.Expect(item).ToHaveAttributeAsync("data-status", "pending", timeout: 15_000);
+
+        // The panel opened by itself: it says so, and leaves the focus where it was.
+        var said = page.Locator("[data-testid=pending-work-status]");
+        await Assertions.Expect(said).ToContainTextAsync("pending.");
+        await Assertions.Expect(Row(page, name).Locator(".rename")).ToBeFocusedAsync();
+
         await Assertions.Expect(item).ToHaveAttributeAsync("data-status", "done", timeout: 15_000);
+        await Assertions.Expect(said).ToContainTextAsync("done.");
         await Assertions.Expect(Row(page, renamed)).ToHaveCountAsync(1);
+    }
+
+    // Closing the panel takes the button that was pressed with it, and so does opening it.
+    [Test]
+    [DependsOn(nameof(SampleCommands), ProceedOnFailure = true)]
+    public async Task ThePanelKeepsTheFocusAsItOpensAndCloses()
+    {
+        var page = await NewPageAsync();
+        await Open(page);
+        var name = await Hire(page, "Focused");
+        await page.FillAsync("#rename-to", $"{name} slowly");
+        await Row(page, name).Locator(".rename").ClickAsync();
+        var close = page.Locator("[data-testid=pending-work-close]");
+        await Assertions.Expect(close).ToBeVisibleAsync(timeout: 15_000);
+
+        await close.FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        var launcher = page.Locator("[data-testid=pending-work-toggle]");
+        await Assertions.Expect(launcher).ToBeFocusedAsync();
+
+        await page.Keyboard.PressAsync("Enter");
+        await Assertions.Expect(page.Locator("[data-testid=pending-work]")).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(launcher).ToBeFocusedAsync();
     }
 
     // Two browser contexts are two clients, neither told about the other: the page watching hears of

@@ -2,20 +2,21 @@
 @inject LensState Lens
 @inject LensLog Log
 @inject LensClient Server
+@inject IJSRuntime Script
 
 @* The Lens's panel: one part of the page looked into, or everything the app has asked. Rendered
    only while the Lens is on and something was asked for, so a page with the Lens off carries none
    of it. *@
 @if (Lens.PanelOpen)
 {
-    <aside class="lens-panel" data-testid="lens-panel" aria-label="Lens">
+    <aside class="lens-panel" data-testid="lens-panel" aria-label="Lens" tabindex="-1" @ref="panel" @onkeydown="OnKey">
         <header class="lens-panel-head">
-            <span class="lens-region-name">
-                @Lucide.ScanEye.ToMarkup(14, 14)
+            <h2 class="lens-region-name">
+                @Lucide.ScanEye.Draw(14)
                 @(Lens.Inspecting?.Part ?? "Everything asked")
-            </span>
-            <button type="button" class="lens-close" data-testid="lens-close" title="Close" @onclick="Lens.ClosePanel">
-                @Lucide.X.ToMarkup(16, 16)
+            </h2>
+            <button type="button" class="lens-close" data-testid="lens-close" title="Close" aria-label="Close the Lens's panel" @onclick="Lens.ClosePanel">
+                @Lucide.X.Draw(16)
             </button>
         </header>
 
@@ -45,12 +46,13 @@
                         @Facts(exchange)
                         <span class="lens-took">@Varies(exchange)</span>
                     </p>
-                    @foreach (var asked in mine)
+                    @foreach (var (index, asked) in mine.Index())
                     {
+                        @* Code scrolls in its box, so each box can be reached and scrolled by the keyboard. *@
                         <article class="lens-query" data-testid="lens-query">
                             @if (ScryQueryRenderer.TryRender(asked.Request, out var linq))
                             {
-                                <pre class="lens-code" data-testid="lens-linq">@linq</pre>
+                                <pre class="lens-code" data-testid="lens-linq" tabindex="0" role="group" aria-label="LINQ">@linq</pre>
                             }
                             else
                             {
@@ -58,18 +60,18 @@
                             }
                             <details>
                                 <summary>On the wire</summary>
-                                <pre class="lens-code" data-testid="lens-wire">@Wire(asked.Request)</pre>
+                                <pre class="lens-code" data-testid="lens-wire" tabindex="0" role="group" aria-label="Request">@Wire(asked.Request)</pre>
                             </details>
                             @if (explained.TryGetValue(asked.Request, out var answer))
                             {
                                 @if (answer.Sql is { } sql)
                                 {
-                                    <p class="lens-note">What the database was sent for @Who. Every condition the query did not write is a row policy or a mask.</p>
-                                    <pre class="lens-code lens-sql" data-testid="lens-sql">@sql</pre>
+                                    <p class="lens-note" id="@Answer(index)">What the database was sent for @Who. Every condition the query did not write is a row policy or a mask.</p>
+                                    <pre class="lens-code lens-sql" data-testid="lens-sql" tabindex="0" role="group" aria-label="SQL">@sql</pre>
                                 }
                                 else
                                 {
-                                    <p class="lens-note" data-testid="lens-refused">@answer.Refused</p>
+                                    <p class="lens-note" id="@Answer(index)" data-testid="lens-refused">@answer.Refused</p>
                                 }
                             }
                             else
@@ -77,8 +79,8 @@
                                 <button type="button"
                                         class="lens-explain"
                                         data-testid="lens-explain"
-                                        disabled="@(explaining == asked.Request)"
-                                        @onclick="() => Explain(asked.Request)">
+                                        aria-disabled="@(explaining == asked.Request ? "true" : null)"
+                                        @onclick="() => Explain(asked.Request, index)">
                                     What the server ran
                                 </button>
                             }
@@ -135,6 +137,13 @@
     QueryRequest? explaining;
     string? part;
 
+    // What the panel was last drawn for, null while it is closed, and the answer to move to once it
+    // is on the page in place of the button that asked for it.
+    ElementReference panel;
+    Inspected? drawn;
+    bool open;
+    int? answered;
+
     string Who => Session.Current?.Name ?? "this caller";
 
     protected override void OnInitialized()
@@ -161,8 +170,43 @@
         _ = InvokeAsync(StateHasChanged);
     }
 
-    async Task Explain(QueryRequest request)
+    // Opened, or turned to another part, the panel has the focus: it is a long way from the button
+    // that opened it. Closed, that button has it again.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (open != Lens.PanelOpen ||
+            drawn != Lens.Inspecting)
+        {
+            open = Lens.PanelOpen;
+            drawn = Lens.Inspecting;
+            await (open ? Script.Enter(panel) : Script.Leave());
+        }
+
+        if (answered is { } index)
+        {
+            answered = null;
+            await Script.Recover($"#{Answer(index)}");
+        }
+    }
+
+    void OnKey(KeyboardEventArgs key)
+    {
+        if (key.Key == "Escape")
+        {
+            Lens.ClosePanel();
+        }
+    }
+
+    static string Answer(int index) =>
+        $"lens-answer-{index.ToString(CultureInfo.InvariantCulture)}";
+
+    async Task Explain(QueryRequest request, int index)
+    {
+        if (explaining == request)
+        {
+            return;
+        }
+
         explaining = request;
         try
         {
@@ -175,6 +219,7 @@
         finally
         {
             explaining = null;
+            answered = index;
         }
     }
 
