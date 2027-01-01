@@ -139,6 +139,25 @@ public class ClaimPageTests
     // end-snippet
 
     [Test]
+    public async Task TurningTheLensOnKeepsThePhotoBeingLookedAtAndWhatIsTyped()
+    {
+        // With the Lens on, each part of the page is drawn inside a region of its own. So turning it
+        // on makes every panel afresh, and what a person was in the middle of has to outlast one.
+        var app = await SharedApp.Instance;
+        await using var context = await PageHost.SignedIn("marcus");
+        var page = await Open(context, Stories.Kitchen(app));
+        await page.Find("[data-testid='documents'] .file:has(img) [data-testid='file-open']").ClickAsync(new());
+        await page.WaitForStateAsync(() => page.FindAll("[data-testid='photo']").Count == 1, TimeSpan.FromSeconds(20));
+        await page.Find("[data-testid='note-text']").ChangeAsync(new() {Value = "Half a note"});
+
+        await page.InvokeAsync(() => context.Services.GetRequiredService<LensState>().Toggle());
+
+        await Assert.That(page.FindAll("[data-lens-region]")).IsNotEmpty();
+        await Assert.That(page.FindAll("[data-testid='photo']").Count).IsEqualTo(1);
+        await Assert.That(page.Find("[data-testid='note-text']").GetAttribute("value")).IsEqualTo("Half a note");
+    }
+
+    [Test]
     public async Task AFileThatIsNotAPhotoIsHandedToTheBrowserToSave()
     {
         var app = await SharedApp.Instance;

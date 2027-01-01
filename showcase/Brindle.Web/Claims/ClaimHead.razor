@@ -1,0 +1,128 @@
+@inject SessionState Session
+
+@* The top of a claim's page: what it is, where it has got to, and its figures. *@
+<section class="card claim-head" data-testid="claim">
+    <div class="claim-title">
+        <LossIcon Loss="Claim.LossType" Beside="true" />
+        <div class="claim-title-text">
+            <span class="mono">@Claim.Number</span>
+            <h1>@Claim.Summary</h1>
+        </div>
+        @if (Claim.Archived)
+        {
+            <span class="pill pill-archived" data-testid="archived">Archived</span>
+        }
+        <span class="pill pill-@Claim.Status.ToString().ToLowerInvariant()">@Format.Status(Claim.Status)</span>
+    </div>
+    <dl class="facts facts-strip">
+        <div class="fact">
+            <dt>Loss</dt>
+            <dd>@Format.Loss(Claim.LossType), @Format.Date(Claim.LossDate)</dd>
+        </div>
+        <div class="fact">
+            <dt>Lodged</dt>
+            <dd>@Format.Moment(Claim.LodgedAt)</dd>
+        </div>
+        <div class="fact">
+            <dt>Promise</dt>
+            <dd>
+                @if (Format.Open(Claim.Status))
+                {
+                    <span class="@(Format.Overdue(Claim.DueAt, Now) ? "due due-late" : "due")">@Format.Due(Claim.DueAt, Now)</span>
+                }
+                else
+                {
+                    <span class="muted">Closed</span>
+                }
+            </dd>
+        </div>
+        <div class="fact">
+            <dt>Region</dt>
+            <dd>@Claim.Region</dd>
+        </div>
+        <div class="fact">
+            <dt>@(Staff ? "Adjuster" : "Handled by")</dt>
+            <dd>
+                @if (Claim.Adjuster is null)
+                {
+                    <span class="muted">Unassigned</span>
+                }
+                else
+                {
+                    @Claim.Adjuster
+                }
+            </dd>
+        </div>
+        @if (Kind != "Supplier")
+        {
+            <div class="fact">
+                <dt>Claimed</dt>
+                <dd data-testid="claimed">
+                    @if (Claim.ClaimedAmount is { } claimed)
+                    {
+                        @Format.Money(claimed)
+                    }
+                    else
+                    {
+                        <NotShown />
+                    }
+                </dd>
+            </div>
+        }
+        @if (Staff)
+        {
+            @* The desk's own figures. Asked for whoever is signed in, and shown where the
+               server sent them: an adjuster reads the reserve and not the score. *@
+            <div class="fact">
+                <dt>Reserve</dt>
+                <dd data-testid="reserve">
+                    @if (Claim.Reserve is { } reserve)
+                    {
+                        @Format.Money(reserve)
+                    }
+                    else
+                    {
+                        <NotShown />
+                    }
+                </dd>
+            </div>
+            <div class="fact">
+                <dt>Fraud score</dt>
+                <dd data-testid="fraud-score">
+                    @if (Claim.FraudScore is { } score)
+                    {
+                        <span class="score score-@Band(score)">@score</span>
+                        <span class="muted">of 100</span>
+                    }
+                    else
+                    {
+                        <NotShown Id="who-reads-score" Why="Read by a supervisor and the fraud team" />
+                    }
+                </dd>
+            </div>
+        }
+    </dl>
+</section>
+
+@code {
+
+    [Parameter, EditorRequired]
+    public required ClaimDetail Claim { get; set; }
+
+    /// <summary>When the page was read, which a promise is late by.</summary>
+    [Parameter, EditorRequired]
+    public DateTimeOffset Now { get; set; }
+
+    string Kind => Session.Current?.Kind ?? "";
+
+    bool Staff => Session.Current?.IsStaff == true;
+
+    static string Band(int score) =>
+        score switch
+        {
+            >= 70 => "high",
+            >= 30 => "middling",
+            _ => "low"
+        };
+
+}

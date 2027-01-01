@@ -828,8 +828,7 @@ protected override async Task OnParametersSetAsync()
     loaded = false;
     file = null;
     shown = null;
-    fileError = null;
-    form = null;
+    draft.Form = null;
     waiting = null;
     sending.Clear();
     await Read();
@@ -857,7 +856,7 @@ async Task Read()
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L164-L198' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L152-L185' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The claim comes back null where there is no such claim, and where there is one the caller may not read. The server gives one answer for both, and so does the page.
@@ -994,7 +993,7 @@ ClaimParts Parts =>
         _ => ClaimParts.All
     };
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L148-L158' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimParts' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L138-L148' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimParts' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 That is economy, and it protects nothing. A firm that asked for the notes would be sent none: `HostileClientTests` asks for them as the firm, directly and through a claim it may read. Each query in a batch answers for itself, through its own source's policy, so nothing is reached by being asked for beside a claim.
@@ -1202,7 +1201,7 @@ async Task Open(DocumentRow document)
         var bytes = buffer.ToArray();
         if (document.Kind == DocumentKind.Photo)
         {
-            shown = new(document, bytes);
+            await ShownChanged.InvokeAsync(new(document, bytes));
         }
         else
         {
@@ -1220,7 +1219,7 @@ async Task Open(DocumentRow document)
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L496-L540' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOpenDocument' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Claims/DocumentsPanel.razor.cs#L28-L72' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOpenDocument' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A photo is drawn in the page and anything else is handed to the browser to save:

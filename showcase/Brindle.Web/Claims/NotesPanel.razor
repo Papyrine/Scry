@@ -1,0 +1,75 @@
+@inject ScryQuery Query
+
+@* The desk's notes on a claim, and the form that adds one. *@
+<Panel Title="Notes" Count="Notes.Count" TestId="notes">
+    @if (Notes.Count == 0)
+    {
+        <p class="notice">Nothing written on this claim yet.</p>
+    }
+    else
+    {
+        <ol class="notes">
+            @foreach (var note in Notes)
+            {
+                <li class="note @(note.Privileged ? "note-privileged" : null)">
+                    <div class="note-head">
+                        <strong>@(note.Author ?? "Someone")</strong>
+                        <span class="muted">@Format.Moment(note.WrittenAt)</span>
+                        @if (note.Privileged)
+                        {
+                            <span class="tag tag-privileged">
+                                @Lucide.Scale.Draw(12)
+                                Legal advice
+                            </span>
+                        }
+                    </div>
+                    <p>@note.Text</p>
+                </li>
+            }
+        </ol>
+    }
+    @if (CanNote)
+    {
+        <form class="note-form" data-testid="form-note" @onsubmit="Add">
+            <textarea rows="2" placeholder="Add to the file" aria-label="Note" @bind="Draft.Note" data-testid="note-text" @attributes="@Wrong.Of("note-text", NoteError)"></textarea>
+            <FieldError Id="@Wrong.ErrorId("note-text")" Message="@NoteError" TestId="error-text" />
+            <div class="note-form-foot">
+                <label class="check">
+                    <input type="checkbox" @bind="Draft.Privileged" data-testid="note-privileged" />
+                    Legal advice
+                </label>
+                <button type="submit" class="action action-primary" aria-disabled="@Sending.Waits" data-testid="submit-note">Add note</button>
+            </div>
+        </form>
+    }
+</Panel>
+
+@code {
+
+    [Parameter, EditorRequired]
+    public int ClaimId { get; set; }
+
+    [Parameter, EditorRequired]
+    public required IReadOnlyList<NoteRow> Notes { get; set; }
+
+    /// <summary>Whether this caller may add one, which is the claim's row to say.</summary>
+    [Parameter]
+    public bool CanNote { get; set; }
+
+    /// <summary>What is typed into the page's forms, this one's among them.</summary>
+    [Parameter, EditorRequired]
+    public required Draft Draft { get; set; }
+
+    [Parameter, EditorRequired]
+    public required Sending Sending { get; set; }
+
+    [Parameter, EditorRequired]
+    public EventCallback<ClaimCommand> OnSend { get; set; }
+
+    string? NoteError => Sending.For(nameof(AddNote.Text));
+
+    Task Add() =>
+        OnSend.InvokeAsync(
+            new("note", () => Query.Commands.AddNote(new() {ClaimId = ClaimId, Text = Draft.Note, Privileged = Draft.Privileged})));
+
+}

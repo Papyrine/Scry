@@ -1087,7 +1087,7 @@ void Refused(ScryCommandOutcome outcome)
     Error = Errors.Any(_ => _.Member is not null) ? null : outcome.Error ?? "It could not be done.";
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Commands/Sending.cs#L37-L103' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSending' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Commands/Sending.cs#L54-L120' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSending' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A page sends a command and reads its part of the page again when the command has finished:
@@ -1095,30 +1095,31 @@ A page sends a command and reads its part of the page again when the command has
 <!-- snippet: brindleSendFromPage -->
 <a id='snippet-brindleSendFromPage'></a>
 ```cs
-// Every button and form on the page ends here. Done: the form closes and the page reads
-// itself again, so everything on it is what the server now says. Accepted and under way:
-// the same, once the work ends. Refused: the reason is shown where the person is looking.
-async Task Do(string name, Func<Task<ScryCommandOutcome>> send, string? pending = null)
+// Every button and form on the page ends here, whichever panel it is in. Done: the form closes
+// and the page reads itself again, so everything on it is what the server now says. Accepted
+// and under way: the same, once the work ends. Refused: the reason is shown where the person
+// is looking.
+async Task Do(ClaimCommand command)
 {
-    if (Busy)
+    if (sending.Busy is not null)
     {
         return;
     }
 
     var claim = Id;
-    var typed = new Typed(form, adjuster, amount, payee, reason, noteText, privileged);
+    var typed = draft with {};
     waiting = null;
     writing = true;
     try
     {
-        if (await sending.Send(name, send, pending) is not { } outcome)
+        if (await sending.Send(command.Name, command.Send, command.Pending) is not { } outcome)
         {
             return;
         }
 
-        form = null;
-        noteText = "";
-        privileged = false;
+        draft.Form = null;
+        draft.Note = "";
+        draft.Privileged = false;
         if (outcome.Status == ScryCommandStatus.Pending)
         {
             waiting = typed;
@@ -1135,11 +1136,11 @@ async Task Do(string name, Func<Task<ScryCommandOutcome>> send, string? pending 
         answered = true;
 
         // The button that opened the form, or what is left of the payment's row.
-        next = [$"[data-testid='do-{name}']", "[data-testid='payment-actions'] button", "[data-testid='payments'] h2"];
+        next = [$"[data-testid='do-{command.Name}']", "[data-testid='payment-actions'] button", "[data-testid='payments'] h2"];
     }
 }
 
-async Task Follow(ScryCommandOutcome outcome, Typed typed, int claim)
+async Task Follow(ScryCommandOutcome outcome, Draft typed, int claim)
 {
     var ended = await outcome.Completion;
     if (disposed ||
@@ -1167,23 +1168,18 @@ async Task Follow(ScryCommandOutcome outcome, Typed typed, int claim)
 
 // A server slower than the client waits says no after the form has closed. It opens again as it
 // was sent, for what was wrong to be shown in it. A note begun since is kept.
-void PutBack(Typed typed)
+void PutBack(Draft typed)
 {
-    form = typed.Form;
-    adjuster = typed.Adjuster;
-    amount = typed.Amount;
-    payee = typed.Payee;
-    reason = typed.Reason;
-    if (noteText.Length == 0)
+    if (draft.Note.Length > 0)
     {
-        noteText = typed.Note;
-        privileged = typed.Privileged;
+        typed.Note = draft.Note;
+        typed.Privileged = draft.Privileged;
     }
-}
 
-sealed record Typed(string? Form, int Adjuster, decimal? Amount, string Payee, string Reason, string Note, bool Privileged);
+    draft = typed;
+}
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L373-L461' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSendFromPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L339-L423' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSendFromPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A refusal lands under the field it is about:

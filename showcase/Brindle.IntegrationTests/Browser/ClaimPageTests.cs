@@ -119,13 +119,17 @@ public class ClaimPageTests :
         var preview = page.Locator("[data-testid='documents'] img.file-thumb");
         await Assertions.Expect(preview).ToHaveJSPropertyAsync("naturalWidth", 96);
 
-        await page.Locator("[data-testid='documents'] .file:has(img) [data-testid='file-open']").ClickAsync();
+        var open = page.Locator("[data-testid='documents'] .file:has(img) [data-testid='file-open']");
+        await open.ClickAsync();
 
         var photo = page.Locator("[data-testid='photo'] img");
         await Assertions.Expect(photo).ToHaveJSPropertyAsync("naturalWidth", 480);
 
         await page.Locator("[data-testid='photo-close']").ClickAsync();
         await Assertions.Expect(page.Locator("[data-testid='photo']")).ToHaveCountAsync(0);
+
+        // The button that closed it went with it, so the focus goes back to the one that opened it.
+        await Assertions.Expect(open).ToBeFocusedAsync();
     }
 
     [Test]

@@ -1,0 +1,55 @@
+@* The repair work sent out on a claim, and the firm each job went to. *@
+<Panel Title="Repair work" Count="Jobs.Count" TestId="jobs">
+    @if (Jobs.Count == 0)
+    {
+        <p class="notice">No repair work has been sent out.</p>
+    }
+    else
+    {
+        <table class="grid grid-fit" aria-label="Repair work">
+            <thead>
+                <tr>
+                    <th scope="col">Firm</th>
+                    <th scope="col">Work</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" class="num">Quote</th>
+                    <th scope="col">Booked</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var job in Jobs)
+                {
+                    <tr>
+                        <td>
+                            @if (job.Firm is null)
+                            {
+                                <NotShown />
+                            }
+                            else
+                            {
+                                <span>@job.Firm</span>
+                                <span class="muted sub">@job.Trade</span>
+                            }
+                        </td>
+                        <td>@job.Scope</td>
+                        <td><span class="pill pill-job-@job.Status.ToString().ToLowerInvariant()">@Format.Words(job.Status)</span></td>
+                        <td class="num">@Format.Money(job.Quote)</td>
+                        <td>
+                            @if (job.VisitOn is { } booked)
+                            {
+                                @Format.Date(booked)
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</Panel>
+
+@code {
+
+    [Parameter, EditorRequired]
+    public required IReadOnlyList<JobRow> Jobs { get; set; }
+
+}

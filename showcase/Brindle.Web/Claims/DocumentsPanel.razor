@@ -1,0 +1,64 @@
+@* The files on a claim. A photo is looked at here, and anything else is saved. *@
+<Panel Title="Documents" Count="Documents.Count" TestId="documents">
+    @if (Documents.Count == 0)
+    {
+        <p class="notice">No files on this claim.</p>
+    }
+    else
+    {
+        <ul class="files">
+            @foreach (var document in Documents)
+            {
+                <li class="file" @key="document.Id">
+                    @if (document.Thumbnail is { } thumbnail)
+                    {
+                        <img class="file-thumb" alt="" src="@Picture(document.ContentType, thumbnail)" />
+                    }
+                    else
+                    {
+                        <span class="file-icon">
+                            @Lucide.FileText.Draw(16)
+                        </span>
+                    }
+                    <span class="file-name">@document.FileName</span>
+                    <span class="muted file-kind">@Format.Words(document.Kind)</span>
+                    <span class="muted num">@Format.Size(document.Size)</span>
+                    <span class="muted">@Format.Day(document.UploadedAt)</span>
+                    <button type="button"
+                            class="file-open"
+                            id="@FileId(document)"
+                            data-testid="file-open"
+                            aria-disabled="@(opening == document.Id ? "true" : null)"
+                            aria-label="@(document.Kind == DocumentKind.Photo ? "Look at" : "Save") @document.FileName"
+                            aria-expanded="@(document.Kind != DocumentKind.Photo ? null : Shown?.Document.Id == document.Id ? "true" : "false")"
+                            title="@(document.Kind == DocumentKind.Photo ? "Look at this photo" : "Save this file")"
+                            @onclick="() => Open(document)">
+                        @if (document.Kind == DocumentKind.Photo)
+                        {
+                            @Lucide.Eye.Draw(15)
+                        }
+                        else
+                        {
+                            @Lucide.Download.Draw(15)
+                        }
+                    </button>
+                </li>
+            }
+        </ul>
+        @if (fileError is not null)
+        {
+            <p class="notice notice-error" role="alert" data-testid="file-error">@fileError</p>
+        }
+        @if (Shown is not null)
+        {
+            <figure class="photo" data-testid="photo">
+                <img alt="@Shown.Document.FileName" src="@Picture(Shown.Document.ContentType, Shown.Bytes)" />
+                <figcaption>
+                    <span class="file-name">@Shown.Document.FileName</span>
+                    <button type="button" class="link" data-testid="photo-save" @onclick="() => Save(Shown.Document, Shown.Bytes)">Save</button>
+                    <button type="button" class="link" data-testid="photo-close" @onclick="Close">Close</button>
+                </figcaption>
+            </figure>
+        }
+    }
+</Panel>
