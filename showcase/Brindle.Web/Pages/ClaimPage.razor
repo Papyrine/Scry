@@ -3,12 +3,13 @@
 <PageTitle>@Title · Brindle Claims</PageTitle>
 
 <a class="back" href="@Session.Link()">
-    @Lucide.ArrowLeft.ToMarkup(14, 14)
+    @Lucide.ArrowLeft.Draw(14)
     @Back
 </a>
 
 @if (error is not null)
 {
+    <h1 class="visually-hidden">Claim</h1>
     <div class="card">
         <p class="notice notice-error" role="alert">@error</p>
     </div>
@@ -52,10 +53,12 @@ else
         {
             <p class="card action-said action-refused" role="alert" data-testid="action-error">@sending.Error</p>
         }
-        @if (sending.Note is not null)
-        {
-            <p class="card action-said" role="status" data-testid="action-note">@sending.Note</p>
-        }
+        <div class="action-status" role="status">
+            @if (sending.Note is not null)
+            {
+                <p class="card action-said" data-testid="action-note">@sending.Note</p>
+            }
+        </div>
 
         <div class="claim-columns">
             <div class="claim-main">
@@ -93,7 +96,7 @@ else
                 }
             </div>
 
-            <aside class="claim-side">
+            <aside class="claim-side" aria-label="Who and what the claim is about">
                 <LensRegion Name="Customer and policy" Features="customerFeatures">
                     <CustomerPanel Customer="file.Customer" Identity="file.Identity" />
                     <PolicyPanel Policy="file.Policy" />

@@ -20,6 +20,9 @@ public partial class ScrySidecar :
     DotNetObjectReference<ScrySidecar>? reference;
     HttpClient? fallbackDownloadClient;
 
+    // Set as the panel opens or closes, and cleared once the focus has followed it.
+    bool moveFocus;
+
     ScrySidecarEntry? Selected =>
         Store.Entries.FirstOrDefault(_ => _.Id == selectedId);
 
@@ -112,6 +115,7 @@ public partial class ScrySidecar :
         // the app would show without the sidecar.
         if (!firstRender || !Options.Enabled)
         {
+            await MoveFocus();
             return;
         }
 
@@ -131,11 +135,43 @@ public partial class ScrySidecar :
         }
     }
 
+    // Into the panel as it opens, since what was pressed to open it may be off the page, and back to
+    // where it was as the panel closes.
+    async Task MoveFocus()
+    {
+        if (!moveFocus ||
+            module is null)
+        {
+            return;
+        }
+
+        moveFocus = false;
+        try
+        {
+            await module.InvokeVoidAsync(open ? "enter" : "leave");
+        }
+        catch (JSDisconnectedException)
+        {
+            // The page is gone.
+        }
+    }
+
+    Task OnKey(KeyboardEventArgs pressed)
+    {
+        if (pressed.Key == "Escape")
+        {
+            return Toggle();
+        }
+
+        return Task.CompletedTask;
+    }
+
     [JSInvokable]
     public Task Toggle() =>
         InvokeAsync(() =>
         {
             open = !open;
+            moveFocus = true;
             note = null;
             StateHasChanged();
             if (open)
@@ -208,12 +244,38 @@ public partial class ScrySidecar :
 
     string? Chosen(int id, int? attempt)
     {
-        if (selectedId == id && selectedAttempt == attempt)
+        if (IsChosen(id, attempt))
         {
             return "scry-sidecar-selected";
         }
 
         return null;
+    }
+
+    // Null leaves the attribute off, which is what every row but the chosen one gets.
+    string? Current(int id, int? attempt)
+    {
+        if (IsChosen(id, attempt))
+        {
+            return "true";
+        }
+
+        return null;
+    }
+
+    bool IsChosen(int id, int? attempt) =>
+        selectedId == id && selectedAttempt == attempt;
+
+    // A state is written as a word. A bool would be rendered as an attribute with no value where it is
+    // true and no attribute where it is not, neither of which says anything to a screen reader.
+    static string Said(bool state)
+    {
+        if (state)
+        {
+            return "true";
+        }
+
+        return "false";
     }
 
     void Clear()
@@ -477,10 +539,20 @@ public partial class ScrySidecar :
 
     async Task Copy(string text)
     {
-        if (module is not null)
+        if (module is null)
         {
-            await module.InvokeVoidAsync("copy", text);
+            return;
         }
+
+        // Cleared first, so that a second copy is seen and heard to have happened too.
+        note = null;
+        if (await module.InvokeAsync<bool>("copy", text))
+        {
+            note = "Copied.";
+            return;
+        }
+
+        note = "The browser did not allow the copy.";
     }
 
     /// <summary>

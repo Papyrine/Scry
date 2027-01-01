@@ -1,13 +1,13 @@
 ﻿<a class="back" href="?as=priya">
-  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24">
+  <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24">
     <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m12 19l-7-7l7-7m7 7H5"></path>
   </svg>
   Workboard</a>
 <div class="claim">
   <section class="card claim-head" data-testid="claim">
     <div class="claim-title">
-      <span class="loss-icon loss-icon-fire" title="Fire">
-        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+      <span class="loss-icon loss-icon-fire" title="Fire" aria-hidden="true">
+        <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
           <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0a5 5 0 0 1 1-3a1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4"></path>
         </svg>
       </span>
@@ -51,14 +51,17 @@
       <div class="fact">
         <dt>Fraud score</dt>
         <dd data-testid="fraud-score">
-          <span class="not-shown" title="Read by a supervisor and the fraud team">
-            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24">
-              <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
-                <path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575a1 1 0 0 1 0 .696a10.8 10.8 0 0 1-1.444 2.49m-6.41-.679a3 3 0 0 1-4.242-4.242"></path>
-                <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151a1 1 0 0 1 0-.696a10.75 10.75 0 0 1 4.446-5.143M2 2l20 20"></path>
-              </g>
-            </svg>
-            Not shown
+          <span class="tipped">
+            <button type="button" class="not-shown" aria-describedby="who-reads-score">
+              <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+                  <path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575a1 1 0 0 1 0 .696a10.8 10.8 0 0 1-1.444 2.49m-6.41-.679a3 3 0 0 1-4.242-4.242"></path>
+                  <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151a1 1 0 0 1 0-.696a10.75 10.75 0 0 1 4.446-5.143M2 2l20 20"></path>
+                </g>
+              </svg>
+              Not shown
+            </button>
+            <span class="tip" id="who-reads-score" role="tooltip">Read by a supervisor and the fraud team</span>
           </span>
         </dd>
       </div>
@@ -66,33 +69,40 @@
   </section>
   <section class="card actions" data-testid="actions">
     <div class="action-bar">
-      <button type="button" class="action " data-testid="do-reserve" blazor:onclick="1">
-        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24">
-          <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 18v-7m1.119-8.795a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949zM14 18v-7m4 7v-7M3 22h18M6 18v-7"></path>
-        </svg>
-        Set reserve
-      </button>
-      <button type="button" class="action " data-testid="do-propose" blazor:onclick="2">
-        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24">
-          <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
-            <rect width="20" height="12" x="2" y="6" rx="2"></rect>
-            <circle cx="12" cy="12" r="2"></circle>
-            <path d="M6 12h.01M18 12h.01"></path>
-          </g>
-        </svg>
-        Propose payment
-      </button>
-      <button type="button" class="action " data-testid="do-withdraw" blazor:onclick="3">
-        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24">
-          <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
-            <path d="M9 14L4 9l5-5"></path>
-            <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"></path>
-          </g>
-        </svg>
-        Withdraw
-      </button>
+      <span class="tipped">
+        <button type="button" class="action " aria-expanded="false" data-testid="do-reserve" blazor:onclick="1">
+          <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24">
+            <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 18v-7m1.119-8.795a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949zM14 18v-7m4 7v-7M3 22h18M6 18v-7"></path>
+          </svg>
+          Set reserve
+        </button>
+      </span>
+      <span class="tipped">
+        <button type="button" class="action " aria-expanded="false" data-testid="do-propose" blazor:onclick="2">
+          <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24">
+            <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+              <rect width="20" height="12" x="2" y="6" rx="2"></rect>
+              <circle cx="12" cy="12" r="2"></circle>
+              <path d="M6 12h.01M18 12h.01"></path>
+            </g>
+          </svg>
+          Propose payment
+        </button>
+      </span>
+      <span class="tipped">
+        <button type="button" class="action " aria-expanded="false" data-testid="do-withdraw" blazor:onclick="3">
+          <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24">
+            <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+              <path d="M9 14L4 9l5-5"></path>
+              <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"></path>
+            </g>
+          </svg>
+          Withdraw
+        </button>
+      </span>
     </div>
   </section>
+  <div class="action-status" role="status"></div>
   <div class="claim-columns">
     <div class="claim-main">
       <section class="panel card" data-testid="notes">
@@ -117,7 +127,7 @@
           </li>
         </ol>
         <form class="note-form" data-testid="form-note" blazor:onsubmit="4">
-          <textarea rows="2" placeholder="Add to the file" aria-label="Note" data-testid="note-text" value="" blazor:onchange="5"></textarea>
+          <textarea rows="2" placeholder="Add to the file" aria-label="Note" data-testid="note-text" id="note-text" value="" blazor:onchange="5"></textarea>
           <div class="note-form-foot">
             <label class="check">
               <input type="checkbox" data-testid="note-privileged" blazor:onchange="6">
@@ -139,8 +149,8 @@
             <span class="muted file-kind">Photo</span>
             <span class="muted num">3 KB</span>
             <span class="muted">22 May</span>
-            <button type="button" class="file-open" data-testid="file-open" title="Look at this photo" blazor:onclick="7">
-              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24">
+            <button type="button" class="file-open" id="file-57" data-testid="file-open" aria-label="Look at damage-1.png" aria-expanded="false" title="Look at this photo" blazor:onclick="7">
+              <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24">
                 <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
                   <path d="M2.062 12.348a1 1 0 0 1 0-.696a10.75 10.75 0 0 1 19.876 0a1 1 0 0 1 0 .696a10.75 10.75 0 0 1-19.876 0"></path>
                   <circle cx="12" cy="12" r="3"></circle>
@@ -150,7 +160,7 @@
           </li>
           <li class="file">
             <span class="file-icon">
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+              <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
                 <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
                   <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"></path>
                   <path d="M14 2v5a1 1 0 0 0 1 1h5M10 9H8m8 4H8m8 4H8"></path>
@@ -161,8 +171,8 @@
             <span class="muted file-kind">Assessor report</span>
             <span class="muted num">1 KB</span>
             <span class="muted">26 May</span>
-            <button type="button" class="file-open" data-testid="file-open" title="Save this file" blazor:onclick="8">
-              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24">
+            <button type="button" class="file-open" id="file-58" data-testid="file-open" aria-label="Save assessor-report-2.pdf" title="Save this file" blazor:onclick="8">
+              <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24">
                 <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
                   <path d="M12 15V3m9 12v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                   <path d="m7 10l5 5l5-5"></path>
@@ -177,7 +187,7 @@
           <h2>Payments</h2>
           <span class="panel-count">1</span>
         </header>
-        <table class="grid grid-fit">
+        <table class="grid grid-fit" aria-label="Payments">
           <thead>
             <tr>
               <th scope="col" class="num">Amount</th>
@@ -204,13 +214,15 @@
               <td>29 May</td>
               <td></td>
               <td class="row-actions" data-testid="payment-actions">
-                <button type="button" class="action action-small" disabled="" title="It is over your authority of £5,000." data-testid="do-approve" data-why="It is over your authority of £5,000." blazor:onclick="9">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24">
-                    <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 6L9 17l-5-5"></path>
-                  </svg>
-                  Approve
-                </button>
-                <span class="why" data-testid="why-not-approve">It is over your authority of £5,000.</span>
+                <span class="tipped">
+                  <button type="button" class="action action-small" aria-disabled="true" aria-describedby="why-not-approve-27" data-testid="do-approve" data-why="It is over your authority of £5,000." blazor:onclick="9">
+                    <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24">
+                      <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 6L9 17l-5-5"></path>
+                    </svg>
+                    Approve<span class="visually-hidden">£15,650 to Edwin Marlow</span>
+                  </button>
+                </span>
+                <span class="why" id="why-not-approve-27" data-testid="why-not-approve">It is over your authority of £5,000.</span>
               </td>
             </tr>
           </tbody>
@@ -224,7 +236,7 @@
         <p class="notice">No repair work has been sent out.</p>
       </section>
     </div>
-    <aside class="claim-side">
+    <aside class="claim-side" aria-label="Who and what the claim is about">
       <section class="panel card" data-testid="customer">
         <header class="panel-head">
           <h2>Customer</h2>
@@ -253,28 +265,34 @@
           <div class="fact">
             <dt>Bank account</dt>
             <dd data-testid="bank-account">
-              <span class="not-shown" title="Read by finance, who pay into it">
-                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24">
-                  <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
-                    <path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575a1 1 0 0 1 0 .696a10.8 10.8 0 0 1-1.444 2.49m-6.41-.679a3 3 0 0 1-4.242-4.242"></path>
-                    <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151a1 1 0 0 1 0-.696a10.75 10.75 0 0 1 4.446-5.143M2 2l20 20"></path>
-                  </g>
-                </svg>
-                Not shown
+              <span class="tipped">
+                <button type="button" class="not-shown" aria-describedby="who-reads-account">
+                  <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24">
+                    <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+                      <path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575a1 1 0 0 1 0 .696a10.8 10.8 0 0 1-1.444 2.49m-6.41-.679a3 3 0 0 1-4.242-4.242"></path>
+                      <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151a1 1 0 0 1 0-.696a10.75 10.75 0 0 1 4.446-5.143M2 2l20 20"></path>
+                    </g>
+                  </svg>
+                  Not shown
+                </button>
+                <span class="tip" id="who-reads-account" role="tooltip">Read by finance, who pay into it</span>
               </span>
             </dd>
           </div>
           <div class="fact">
             <dt>National identifier</dt>
             <dd data-testid="national-id">
-              <span class="not-shown" title="Read by the fraud team and the privacy officer">
-                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24">
-                  <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
-                    <path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575a1 1 0 0 1 0 .696a10.8 10.8 0 0 1-1.444 2.49m-6.41-.679a3 3 0 0 1-4.242-4.242"></path>
-                    <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151a1 1 0 0 1 0-.696a10.75 10.75 0 0 1 4.446-5.143M2 2l20 20"></path>
-                  </g>
-                </svg>
-                Not shown
+              <span class="tipped">
+                <button type="button" class="not-shown" aria-describedby="who-reads-identifier">
+                  <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24">
+                    <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+                      <path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575a1 1 0 0 1 0 .696a10.8 10.8 0 0 1-1.444 2.49m-6.41-.679a3 3 0 0 1-4.242-4.242"></path>
+                      <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151a1 1 0 0 1 0-.696a10.75 10.75 0 0 1 4.446-5.143M2 2l20 20"></path>
+                    </g>
+                  </svg>
+                  Not shown
+                </button>
+                <span class="tip" id="who-reads-identifier" role="tooltip">Read by the fraud team and the privacy officer</span>
               </span>
             </dd>
           </div>

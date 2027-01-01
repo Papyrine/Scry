@@ -17,7 +17,7 @@
                     else
                     {
                         <span class="file-icon">
-                            @Lucide.FileText.ToMarkup(16, 16)
+                            @Lucide.FileText.Draw(16)
                         </span>
                     }
                     <span class="file-name">@document.FileName</span>
@@ -26,17 +26,20 @@
                     <span class="muted">@Format.Day(document.UploadedAt)</span>
                     <button type="button"
                             class="file-open"
+                            id="@FileId(document)"
                             data-testid="file-open"
-                            disabled="@(opening == document.Id)"
+                            aria-disabled="@(opening == document.Id ? "true" : null)"
+                            aria-label="@(document.Kind == DocumentKind.Photo ? "Look at" : "Save") @document.FileName"
+                            aria-expanded="@(document.Kind != DocumentKind.Photo ? null : Shown?.Document.Id == document.Id ? "true" : "false")"
                             title="@(document.Kind == DocumentKind.Photo ? "Look at this photo" : "Save this file")"
                             @onclick="() => Open(document)">
                         @if (document.Kind == DocumentKind.Photo)
                         {
-                            @Lucide.Eye.ToMarkup(15, 15)
+                            @Lucide.Eye.Draw(15)
                         }
                         else
                         {
-                            @Lucide.Download.ToMarkup(15, 15)
+                            @Lucide.Download.Draw(15)
                         }
                     </button>
                 </li>
@@ -44,7 +47,7 @@
         </ul>
         @if (fileError is not null)
         {
-            <p class="notice notice-error" data-testid="file-error">@fileError</p>
+            <p class="notice notice-error" role="alert" data-testid="file-error">@fileError</p>
         }
         @if (Shown is not null)
         {

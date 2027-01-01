@@ -1,6 +1,6 @@
 namespace Brindle.Web.Commands;
 
-public static class Offering
+static class Offering
 {
     /// <summary>
     /// Whether a command is worth a button. It is where this caller may ever send it. Whether they

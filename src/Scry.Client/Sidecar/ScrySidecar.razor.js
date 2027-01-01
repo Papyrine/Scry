@@ -4,6 +4,7 @@
 
 let listener = null;
 let styled = false;
+let before = null;
 
 // Parse a "+"-separated shortcut like "Alt+Q" into { alt, ctrl, shift, meta, key }.
 // Unparseable input falls back to the default so a typo disables nothing.
@@ -90,12 +91,33 @@ export function init(component, shortcutText, eagerStyles) {
     document.addEventListener('keydown', listener);
 }
 
-// Copy text to the clipboard (best-effort; the UI shows its own confirmation).
-export function copy(text) {
+// Move the focus into the panel, which has just opened, and remember where it was. Opened from its
+// button there is nothing to remember: the button has gone, and its successor is looked for on leaving.
+export function enter() {
+    before = document.activeElement === document.body ? null : document.activeElement;
+    document.querySelector('.scry-sidecar')?.focus({ preventScroll: true });
+}
+
+// Put the focus back, now that the panel has closed. Left alone where it is on the page already: only
+// a focus that was in the panel has been lost with it.
+export function leave() {
+    const active = document.activeElement;
+    if (active === null || active === document.body) {
+        const target = before?.isConnected ? before : document.querySelector('.scry-sidecar-launcher');
+        target?.focus({ preventScroll: true });
+    }
+
+    before = null;
+}
+
+// Copy text to the clipboard, and say whether the browser allowed it.
+export async function copy(text) {
     try {
-        navigator.clipboard.writeText(text);
+        await navigator.clipboard.writeText(text);
+        return true;
     } catch (e) {
         console.warn('scry-sidecar: copy failed', e);
+        return false;
     }
 }
 

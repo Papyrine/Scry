@@ -18,7 +18,7 @@
                         @if (note.Privileged)
                         {
                             <span class="tag tag-privileged">
-                                @Lucide.Scale.ToMarkup(12, 12)
+                                @Lucide.Scale.Draw(12)
                                 Legal advice
                             </span>
                         }
@@ -31,14 +31,14 @@
     @if (CanNote)
     {
         <form class="note-form" data-testid="form-note" @onsubmit="Add">
-            <textarea rows="2" placeholder="Add to the file" aria-label="Note" @bind="Draft.Note" data-testid="note-text"></textarea>
-            <FieldError Message="@Sending.For(nameof(AddNote.Text))" TestId="error-text" />
+            <textarea rows="2" placeholder="Add to the file" aria-label="Note" @bind="Draft.Note" data-testid="note-text" @attributes="@Wrong.Of("note-text", NoteError)"></textarea>
+            <FieldError Id="@Wrong.ErrorId("note-text")" Message="@NoteError" TestId="error-text" />
             <div class="note-form-foot">
                 <label class="check">
                     <input type="checkbox" @bind="Draft.Privileged" data-testid="note-privileged" />
                     Legal advice
                 </label>
-                <button type="submit" class="action action-primary" disabled="@Busy" data-testid="submit-note">Add note</button>
+                <button type="submit" class="action action-primary" aria-disabled="@Sending.Waits" data-testid="submit-note">Add note</button>
             </div>
         </form>
     }
@@ -66,7 +66,7 @@
     [Parameter, EditorRequired]
     public EventCallback<ClaimCommand> OnSend { get; set; }
 
-    bool Busy => Sending.Busy is not null;
+    string? NoteError => Sending.For(nameof(AddNote.Text));
 
     Task Add() =>
         OnSend.InvokeAsync(

@@ -1,14 +1,23 @@
 @* A button for a command. It is on where the server said this caller may send it against this row,
-   and off with the server's reason where it said not. *@
-<button type="button"
-        class="action @Class"
-        disabled="@(!Can || Busy)"
-        title="@(Can ? null : Why)"
-        data-testid="@TestId"
-        data-why="@(Can ? null : Why)"
-        @onclick="OnClick">
-    @ChildContent
-</button>
+   and off with the server's reason where it said not. Off, it can still be reached by the keyboard,
+   since the reason is what somebody who came to press it needs to read: so it is marked as disabled
+   and ignores a press, and is not given the attribute that would take it out of reach. *@
+<span class="tipped">
+    <button type="button"
+            class="action @Class"
+            aria-disabled="@(Off ? "true" : null)"
+            aria-describedby="@(Can || Why is null ? null : DescribedBy ?? Tip)"
+            aria-expanded="@(Expanded is { } expanded ? expanded ? "true" : "false" : null)"
+            data-testid="@TestId"
+            data-why="@(Can ? null : Why)"
+            @onclick="Press">
+        @ChildContent
+    </button>
+    @if (!Can && Why is not null && DescribedBy is null)
+    {
+        <span class="tip" id="@Tip" role="tooltip">@Why</span>
+    }
+</span>
 
 @code {
 
@@ -20,19 +29,38 @@
     [Parameter]
     public string? Why { get; set; }
 
+    /// <summary>The id of what already says why on the page. Without one the reason is drawn beside the button.</summary>
+    [Parameter]
+    public string? DescribedBy { get; set; }
+
     [Parameter]
     public bool Busy { get; set; }
+
+    /// <summary>Whether the form this opens is open, for a button that opens one.</summary>
+    [Parameter]
+    public bool? Expanded { get; set; }
 
     [Parameter]
     public string? Class { get; set; }
 
+    [Parameter, EditorRequired]
+    public string TestId { get; set; } = "";
+
+    /// <summary>Which row of a table it is on, where there is one like it on each.</summary>
     [Parameter]
-    public string? TestId { get; set; }
+    public int? Row { get; set; }
 
     [Parameter]
     public EventCallback OnClick { get; set; }
 
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
+
+    bool Off => !Can || Busy;
+
+    string Tip => $"why-{TestId}{Row}";
+
+    Task Press() =>
+        Off ? Task.CompletedTask : OnClick.InvokeAsync();
 
 }

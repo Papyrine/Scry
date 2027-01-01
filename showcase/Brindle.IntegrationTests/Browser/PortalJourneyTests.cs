@@ -32,6 +32,11 @@ public class PortalJourneyTests :
         await Assertions.Expect(page.Locator("[data-testid='line'] .field-error")).ToContainTextAsync("Say what this is.");
         await Assertions.Expect(page.Locator("[data-testid='line'] .field-error")).ToContainTextAsync("An amount is more than nothing.");
 
+        // And each box is tied to what was said of it, with whoever sent the form put in the first.
+        await Assertions.Expect(page.Locator("#lossDate")).ToBeFocusedAsync();
+        await Assertions.Expect(page.Locator("#lossDate")).ToHaveAccessibleDescriptionAsync("The loss cannot be in the future.");
+        await Assertions.Expect(page.Locator("[data-testid='line'] [name='amount']")).ToHaveAttributeAsync("aria-invalid", "true");
+
         await Verify(await Capture(page, whole: true), "png");
     }
     // end-snippet
@@ -68,6 +73,7 @@ public class PortalJourneyTests :
         await page.Locator("#reason").FillAsync("no");
         await withdraw.ClickAsync();
         await Assertions.Expect(page.Locator("[data-testid='withdraw-error']")).Not.ToBeEmptyAsync();
+        await Assertions.Expect(page.Locator("#reason")).ToBeFocusedAsync();
         await Assertions.Expect(page.Locator("[data-testid='status']")).ToHaveTextAsync("Received");
 
         await page.Locator("#reason").FillAsync("The lawnmower turned up next door.");
@@ -80,9 +86,44 @@ public class PortalJourneyTests :
         await Assertions.Expect(page.Locator("[data-testid='withdraw-note']")).ToHaveTextAsync("It is already closed.");
     }
 
-    // begin-snippet: brindlePortalLiveTest
     [Test]
     [DependsOn(nameof(AClaimIsMadeAndThenWithdrawn))]
+    public async Task WhatSomebodyIsTypingOutlastsTheDeskMovingTheirClaimOn()
+    {
+        var roof = await Claim("Roof tiles lifted in overnight gale", 4800);
+        var page = await Customer("harriet", $"#/claims/{roof}");
+        await FileLoaded(page);
+        var reason = page.Locator("#reason");
+        await reason.FocusAsync();
+        await page.Keyboard.TypeAsync("The landlord");
+
+        // Her claim is given to somebody else at the desk, and her page is drawn again to say so.
+        var supervisor = await Writing.As("marcus");
+        var adjusters = await supervisor.Query.ReadAdjusters();
+        var priya = adjusters.Single(_ => _.Name == "Priya Nair");
+        var colleague = adjusters.First(_ => _.Region == priya.Region && _.Id != priya.Id);
+        foreach (var adjuster in new[] {colleague, priya})
+        {
+            var sent = await supervisor.Query.Commands.AssignClaim(
+                new()
+                {
+                    Id = roof,
+                    AdjusterId = adjuster.Id
+                });
+            await Assert.That(sent.Status).IsEqualTo(ScryCommandStatus.Completed);
+            await Assertions.Expect(page.Locator("[data-testid='handler']")).ToHaveTextAsync(adjuster.Name, timeout: slow);
+
+            // She is where she was, with what she had typed, and goes on from the end of it.
+            await Assertions.Expect(reason).ToBeFocusedAsync();
+            await page.Keyboard.TypeAsync(" is");
+        }
+
+        await Assertions.Expect(reason).ToHaveValueAsync("The landlord is is");
+    }
+
+    // begin-snippet: brindlePortalLiveTest
+    [Test]
+    [DependsOn(nameof(WhatSomebodyIsTypingOutlastsTheDeskMovingTheirClaimOn))]
     public async Task WhatTheDeskDoesReachesTheCustomersOpenPages()
     {
         var roof = await Claim("Roof tiles lifted in overnight gale", 4800);

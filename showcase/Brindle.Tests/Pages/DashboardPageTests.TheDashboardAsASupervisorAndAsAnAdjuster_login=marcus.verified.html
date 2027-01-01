@@ -9,27 +9,27 @@
     <div class="stat card">
       <dt>Open claims</dt>
       <dd data-testid="total-open">15</dd>
-      <span class="stat-note">Lodged, assessing or approved</span>
+      <dd class="stat-note">Lodged, assessing or approved</dd>
     </div>
     <div class="stat card">
       <dt>Overdue</dt>
       <dd data-testid="total-overdue">1<span class="stat-flag" title="Past their promise">
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+          <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
             <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m21.73 18l-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4m0 4h.01"></path>
           </svg>
         </span>
       </dd>
-      <span class="stat-note">Past the date promised</span>
+      <dd class="stat-note">Past the date promised</dd>
     </div>
     <div class="stat card">
       <dt>Unassigned</dt>
       <dd data-testid="total-unassigned">3</dd>
-      <span class="stat-note">Open, with no adjuster yet</span>
+      <dd class="stat-note">Open, with no adjuster yet</dd>
     </div>
     <div class="stat card">
       <dt>Reserve held</dt>
       <dd data-testid="total-reserve">£91,560</dd>
-      <span class="stat-note">Set aside against open claims</span>
+      <dd class="stat-note">Set aside against open claims</dd>
     </div>
   </dl>
   <div class="dash-columns">
@@ -38,7 +38,7 @@
         <header class="panel-head">
           <h2>Open claims by region</h2>
         </header>
-        <table class="grid grid-fit">
+        <table class="grid grid-fit" aria-label="Open claims by region">
           <thead>
             <tr>
               <th scope="col">Region</th>
@@ -111,7 +111,7 @@
         <header class="panel-head">
           <h2>Open claims by kind of loss</h2>
         </header>
-        <table class="grid grid-fit">
+        <table class="grid grid-fit" aria-label="Open claims by kind of loss">
           <thead>
             <tr>
               <th scope="col">Loss</th>
@@ -124,8 +124,8 @@
             <tr>
               <td>
                 <span class="loss">
-                  <span class="loss-icon loss-icon-theft" title="Theft">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+                  <span class="loss-icon loss-icon-theft" title="Theft" aria-hidden="true">
+                    <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
                       <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
                         <circle cx="12" cy="16" r="1"></circle>
                         <rect width="18" height="12" x="3" y="10" rx="2"></rect>
@@ -152,8 +152,8 @@
             <tr>
               <td>
                 <span class="loss">
-                  <span class="loss-icon loss-icon-storm" title="Storm">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+                  <span class="loss-icon loss-icon-storm" title="Storm" aria-hidden="true">
+                    <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
                       <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
                         <path d="M6 16.326A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 .5 8.973"></path>
                         <path d="m13 12l-3 5h4l-3 5"></path>
@@ -179,8 +179,8 @@
             <tr>
               <td>
                 <span class="loss">
-                  <span class="loss-icon loss-icon-collision" title="Collision">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+                  <span class="loss-icon loss-icon-collision" title="Collision" aria-hidden="true">
+                    <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
                       <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
                         <path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"></path>
                         <circle cx="7" cy="17" r="2"></circle>
@@ -208,8 +208,8 @@
             <tr>
               <td>
                 <span class="loss">
-                  <span class="loss-icon loss-icon-liability" title="Liability">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+                  <span class="loss-icon loss-icon-liability" title="Liability" aria-hidden="true">
+                    <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
                       <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
                         <path d="M12 3v18m7-13l3 8a5 5 0 0 1-6 0zV7"></path>
                         <path d="M3 7h1a17 17 0 0 0 8-2a17 17 0 0 0 8 2h1M5 8l3 8a5 5 0 0 1-6 0zV7m2 14h10"></path>
@@ -235,8 +235,8 @@
             <tr>
               <td>
                 <span class="loss">
-                  <span class="loss-icon loss-icon-fire" title="Fire">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+                  <span class="loss-icon loss-icon-fire" title="Fire" aria-hidden="true">
+                    <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
                       <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0a5 5 0 0 1 1-3a1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4"></path>
                     </svg>
                   </span>
@@ -259,8 +259,8 @@
             <tr>
               <td>
                 <span class="loss">
-                  <span class="loss-icon loss-icon-water" title="Water">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+                  <span class="loss-icon loss-icon-water" title="Water" aria-hidden="true">
+                    <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
                       <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
                         <path d="M7 16.3c2.2 0 4-1.83 4-4.05c0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05"></path>
                         <path d="M12.56 6.6A11 11 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97"></path>
@@ -290,7 +290,7 @@
         <header class="panel-head">
           <h2>Payments</h2>
         </header>
-        <table class="grid grid-fit">
+        <table class="grid grid-fit" aria-label="Payments">
           <thead>
             <tr>
               <th scope="col">Stage</th>
@@ -341,8 +341,8 @@
         </header>
         <ul class="feed">
           <li class="feed-item">
-            <span class="loss-icon loss-icon-storm" title="Storm">
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+            <span class="loss-icon loss-icon-storm" title="Storm" role="img" aria-label="Storm">
+              <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
                 <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
                   <path d="M6 16.326A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 .5 8.973"></path>
                   <path d="m13 12l-3 5h4l-3 5"></path>
@@ -358,8 +358,8 @@
             <span class="tag" title="Open storm claims in North">1 open claim</span>
           </li>
           <li class="feed-item">
-            <span class="loss-icon loss-icon-water" title="Water">
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+            <span class="loss-icon loss-icon-water" title="Water" role="img" aria-label="Water">
+              <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
                 <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
                   <path d="M7 16.3c2.2 0 4-1.83 4-4.05c0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05"></path>
                   <path d="M12.56 6.6A11 11 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97"></path>
@@ -375,8 +375,8 @@
             <span class="muted">None open</span>
           </li>
           <li class="feed-item">
-            <span class="loss-icon loss-icon-storm" title="Storm">
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+            <span class="loss-icon loss-icon-storm" title="Storm" role="img" aria-label="Storm">
+              <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
                 <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
                   <path d="M6 16.326A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 .5 8.973"></path>
                   <path d="m13 12l-3 5h4l-3 5"></path>
@@ -392,8 +392,8 @@
             <span class="muted">None open</span>
           </li>
           <li class="feed-item">
-            <span class="loss-icon loss-icon-storm" title="Storm">
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+            <span class="loss-icon loss-icon-storm" title="Storm" role="img" aria-label="Storm">
+              <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
                 <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
                   <path d="M6 16.326A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 .5 8.973"></path>
                   <path d="m13 12l-3 5h4l-3 5"></path>

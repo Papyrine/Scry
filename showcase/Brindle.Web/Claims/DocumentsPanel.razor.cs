@@ -6,6 +6,9 @@ public partial class DocumentsPanel
     int? opening;
     string? fileError;
 
+    // The photo just closed. The focus goes back to the button that opened it, once it is drawn closed.
+    DocumentRow? closed;
+
     [Inject]
     public required IJSRuntime Script { get; set; }
 
@@ -28,6 +31,11 @@ public partial class DocumentsPanel
     // them: the handle is no permission, and the answer may have changed since the list was read.
     async Task Open(DocumentRow document)
     {
+        if (opening is not null)
+        {
+            return;
+        }
+
         opening = document.Id;
         fileError = null;
         try
@@ -76,7 +84,27 @@ public partial class DocumentsPanel
         }
     }
 
-    Task Close() => ShownChanged.InvokeAsync(null);
+    Task Close()
+    {
+        closed = Shown?.Document;
+        return ShownChanged.InvokeAsync(null);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (closed is null ||
+            Shown is not null)
+        {
+            return;
+        }
+
+        var document = closed;
+        closed = null;
+        await Script.Recover($"#{FileId(document)}");
+    }
+
+    static string FileId(DocumentRow document) =>
+        $"file-{document.Id.ToString(CultureInfo.InvariantCulture)}";
 
     // A picture small enough to be written into the page. The content policy allows an image from
     // a data address and nothing else from one.

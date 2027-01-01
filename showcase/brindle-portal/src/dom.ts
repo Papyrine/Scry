@@ -24,6 +24,8 @@ interface Properties {
   readonly role?: string;
   readonly label?: string;
   readonly current?: string;
+  readonly "aria-describedby"?: string;
+  readonly "aria-labelledby"?: string;
   readonly data?: Readonly<Record<string, string>>;
   readonly click?: (event: MouseEvent) => void;
 }
@@ -98,6 +100,64 @@ export function fact(term: string, value: Child, test?: string): readonly [HTMLE
   }
 
   return [h("dt", {}, term), h("dd", properties, value)];
+}
+
+/** What the browser's tab, and a screen reader opening the page, calls it. */
+export function title(page: string): void {
+  document.title = `${page} · Brindle Mutual`;
+}
+
+// Nothing has the focus once what had it is taken off the page, or turned off: a link that was
+// followed, a button while its answer is waited for. The browser then starts again from the top.
+function lost(): boolean {
+  return document.activeElement === null || document.activeElement === document.body;
+}
+
+/** Gives this the focus, where nothing has it. */
+export function recover(element: HTMLElement | null): void {
+  if (element !== null &&
+      lost()) {
+    element.focus();
+  }
+}
+
+/** Starts somebody who has just arrived at a page at its heading, where nothing else has the focus. */
+export function arrive(root: ParentNode): void {
+  const heading = root.querySelector("h1");
+  heading?.setAttribute("tabindex", "-1");
+  recover(heading);
+}
+
+/**
+ * Draws something again in place of what is there. What had the focus is found again by its id, and
+ * where somebody was typing they still are.
+ */
+export function redraw(root: Element, ...children: readonly Node[]): void {
+  const held = root.contains(document.activeElement) ? document.activeElement : null;
+  const place = held instanceof HTMLInputElement ? [held.selectionStart, held.selectionEnd] as const : null;
+  root.replaceChildren(...children);
+  if (held === null ||
+      held.id === "") {
+    return;
+  }
+
+  const again = document.getElementById(held.id);
+  again?.focus({ preventScroll: true });
+  if (again instanceof HTMLInputElement &&
+      place !== null) {
+    again.setSelectionRange(...place);
+  }
+}
+
+/** Ties a box to what is said to be wrong with it, so that whoever is in the box is told. */
+export function markWrong(box: Element, error: Element): void {
+  box.setAttribute("aria-invalid", "true");
+  box.setAttribute("aria-describedby", error.id);
+}
+
+export function unmark(box: Element): void {
+  box.removeAttribute("aria-invalid");
+  box.removeAttribute("aria-describedby");
 }
 
 export function messageOf(error: unknown): string {

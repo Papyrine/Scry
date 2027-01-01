@@ -19,7 +19,7 @@ public class CommandPageTests
         // says why: all of it read from the payment's row, with the page.
         await using var adjuster = await PageHost.SignedIn("priya", app: app);
         var hers = await Open(adjuster, kitchen);
-        await Assert.That(hers.Find("[data-testid='do-approve']").HasAttribute("disabled")).IsTrue();
+        await Assert.That(PageHost.Off(hers.Find("[data-testid='do-approve']"))).IsTrue();
         await Assert.That(hers.Find("[data-testid='why-not-approve']").TextContent).IsEqualTo("It is over your authority of £5,000.");
 
         // To a supervisor it is on. Pressed, it is one command, and the page reads itself again.
@@ -37,7 +37,7 @@ public class CommandPageTests
         }
 
         var approve = his.Find("[data-testid='do-approve']");
-        await Assert.That(approve.HasAttribute("disabled")).IsFalse();
+        await Assert.That(PageHost.Off(approve)).IsFalse();
 
         await approve.ClickAsync(new());
         await his.WaitForStateAsync(() => his.FindAll("[data-testid='do-approve']").Count == 0, patience);
@@ -57,6 +57,55 @@ public class CommandPageTests
             ]);
     }
     // end-snippet
+
+    [Test]
+    public async Task AButtonThatIsOffIsReachedByTheKeyboardSaysWhyAndSendsNothing()
+    {
+        var app = await writing.Value;
+        await using var context = await PageHost.SignedIn("priya", app: app);
+        var traffic = context.Services.GetRequiredService<Traffic>();
+        var page = await Open(context, Stories.Kitchen(app));
+
+        // Not disabled, which would take it out of the keyboard's reach and its reason with it. What
+        // it points at for a description is on the page, and is the reason.
+        var approve = page.Find("[data-testid='do-approve']");
+        await Assert.That(approve.HasAttribute("disabled")).IsFalse();
+        await Assert.That(page.Find($"#{approve.GetAttribute("aria-describedby")}").TextContent).IsEqualTo("It is over your authority of £5,000.");
+
+        var before = traffic.Requests.Count;
+        await approve.ClickAsync(new());
+        await Assert.That(traffic.Requests.Skip(before).Where(_ => _.Path.EndsWith("/command", StringComparison.Ordinal))).IsEmpty();
+    }
+
+    [Test]
+    public async Task AFieldIsNamedByItsLabelAndDescribedByWhatIsWrongWithIt()
+    {
+        var app = await writing.Value;
+        await using var context = await PageHost.SignedIn("marcus", app: app);
+        var page = await Open(context, Stories.Kitchen(app));
+
+        var opens = page.Find("[data-testid='do-propose']");
+        await Assert.That(opens.GetAttribute("aria-expanded")).IsEqualTo("false");
+        await opens.ClickAsync(new());
+        await Assert.That(page.Find("[data-testid='do-propose']").GetAttribute("aria-expanded")).IsEqualTo("true");
+
+        var amount = page.Find("[data-testid='propose-amount']");
+        await Assert.That(page.Find($"label[for='{amount.Id}']").TextContent).IsEqualTo("Amount, in pounds");
+        await Assert.That(amount.HasAttribute("aria-invalid")).IsFalse();
+
+        amount.Change("9000");
+        page.Find("[data-testid='propose-payee']").Change("Marlow & Sons");
+        await page.Find("[data-testid='form-propose']").SubmitAsync();
+        await page.WaitForStateAsync(() => page.FindAll("[data-testid='error-amount']").Count == 1, patience);
+
+        // The error is the field's description and no part of its name, and the page then asks the
+        // browser to put whoever sent it there.
+        amount = page.Find("[data-testid='propose-amount']");
+        await Assert.That(amount.GetAttribute("aria-invalid")).IsEqualTo("true");
+        await Assert.That(page.Find($"#{amount.GetAttribute("aria-describedby")}").TextContent).Contains("past the reserve");
+        await Assert.That(page.Find("[data-testid='propose-payee']").HasAttribute("aria-invalid")).IsFalse();
+        await Assert.That(context.JSInterop.Invocations["brindle.correct"]).Count().IsEqualTo(1);
+    }
 
     [Test]
     public async Task ARefusalIsShownOnThePageInTheServersWords()
@@ -229,7 +278,7 @@ public class CommandPageTests
         await page.WaitForStateAsync(() => page.FindAll("[data-testid='error-policy']").Count == 1, patience);
 
         await Assert.That(page.Find("[data-testid='error-policy']").TextContent).IsEqualTo("No policy is numbered 'POL-NOPE'.");
-        await Assert.That(page.Find("[data-testid='lodge-submit']").HasAttribute("disabled")).IsFalse();
+        await Assert.That(PageHost.Off(page.Find("[data-testid='lodge-submit']"))).IsFalse();
 
         // Put right, the page goes to the claim once it hears which one was opened.
         page.Find("[data-testid='lodge-policy']").Change(Seeded.PolicyOf(app, Stories.Roof(app)));
@@ -279,7 +328,7 @@ public class DeskPageTests
             await Assert.That(desk.Find("[data-testid='reassign-done']").TextContent).Matches(@"^\d+ claims? moved\.$");
 
             // Not his to freeze, and the page says whose it is.
-            await Assert.That(desk.Find("[data-testid='start-freeze']").HasAttribute("disabled")).IsTrue();
+            await Assert.That(PageHost.Off(desk.Find("[data-testid='start-freeze']"))).IsTrue();
             await Assert.That(desk.Find("[data-testid='why-not-start']").TextContent).IsEqualTo("The month-end freeze is finance's to start and end.");
         }
 
@@ -301,7 +350,7 @@ public class DeskPageTests
             await claim.WaitForStateAsync(() => claim.FindAll("[data-testid='claim']").Count == 1, patience);
             var buttons = claim.FindAll("[data-testid='actions'] button");
             await Assert.That(buttons).IsNotEmpty();
-            await Assert.That(buttons.All(_ => _.HasAttribute("disabled") && _.GetAttribute("data-why") == frozen)).IsTrue();
+            await Assert.That(buttons.All(_ => PageHost.Off(_) && _.GetAttribute("data-why") == frozen)).IsTrue();
             await Assert.That(claim.FindAll("[data-testid='form-note']").Count).IsEqualTo(1);
         }
 

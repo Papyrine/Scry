@@ -10,6 +10,23 @@ public sealed class Sending
     /// <summary>The name of what is being sent, while it is.</summary>
     public string? Busy { get; private set; }
 
+    /// <summary>
+    /// What a form's button is marked with while something is being sent. It keeps the focus, which
+    /// one that was disabled would lose, and what it sends is not sent twice.
+    /// </summary>
+    public string? Waits
+    {
+        get
+        {
+            if (Busy is null)
+            {
+                return null;
+            }
+
+            return "true";
+        }
+    }
+
     /// <summary>Why the last one was not done, in the server's words, where it was about the whole command.</summary>
     public string? Error { get; private set; }
 

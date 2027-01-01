@@ -59,7 +59,7 @@
                 <dd data-testid="bank-account">
                     @if (Customer?.BankAccount is null)
                     {
-                        <NotShown Why="Read by finance, who pay into it" />
+                        <NotShown Id="who-reads-account" Why="Read by finance, who pay into it" />
                     }
                     else
                     {
@@ -72,7 +72,7 @@
                 <dd data-testid="national-id">
                     @if (Identity?.NationalId is null)
                     {
-                        <NotShown Why="Read by the fraud team and the privacy officer" />
+                        <NotShown Id="who-reads-identifier" Why="Read by the fraud team and the privacy officer" />
                     }
                     else
                     {

@@ -3,7 +3,7 @@
 @* The top of a claim's page: what it is, where it has got to, and its figures. *@
 <section class="card claim-head" data-testid="claim">
     <div class="claim-title">
-        <LossIcon Loss="Claim.LossType" />
+        <LossIcon Loss="Claim.LossType" Beside="true" />
         <div class="claim-title-text">
             <span class="mono">@Claim.Number</span>
             <h1>@Claim.Summary</h1>
@@ -96,7 +96,7 @@
                     }
                     else
                     {
-                        <NotShown Why="Read by a supervisor and the fraud team" />
+                        <NotShown Id="who-reads-score" Why="Read by a supervisor and the fraud team" />
                     }
                 </dd>
             </div>

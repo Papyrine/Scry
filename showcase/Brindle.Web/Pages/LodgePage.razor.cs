@@ -27,6 +27,9 @@ public partial class LodgePage :
     [Inject]
     public required NavigationManager Navigation { get; set; }
 
+    [Inject]
+    public required IJSRuntime Script { get; set; }
+
     readonly Sending sending = new();
     readonly List<Line> lines = [new()];
     IReadOnlyList<RegionRow> regions = [];
@@ -41,6 +44,11 @@ public partial class LodgePage :
     bool lodging;
     bool disposed;
 
+    // What has happened since the form was last drawn that the focus may have to follow: an answer,
+    // which may have a field to put right, and a line taken away with the button that did it.
+    bool answered;
+    bool removed;
+
     protected override async Task OnInitializedAsync()
     {
         lossDate = DateOnly.FromDateTime(Clock.GetUtcNow().UtcDateTime);
@@ -53,6 +61,11 @@ public partial class LodgePage :
     // begin-snippet: brindleLodgePage
     async Task Lodge()
     {
+        if (lodging)
+        {
+            return;
+        }
+
         // Sent as typed. Nothing is checked here first: the server is the one place the rules are,
         // and it answers with every problem at once, each against its field.
         var command = new LodgeClaim
@@ -92,9 +105,31 @@ public partial class LodgePage :
         finally
         {
             lodging = false;
+            answered = true;
         }
     }
     // end-snippet
+
+    void Remove(int index)
+    {
+        lines.RemoveAt(index);
+        removed = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (answered)
+        {
+            answered = false;
+            await Script.Correct();
+        }
+
+        if (removed)
+        {
+            removed = false;
+            await Script.Recover("[data-testid='lodge-add-line']");
+        }
+    }
 
     public void Dispose() =>
         disposed = true;

@@ -318,7 +318,7 @@ async ValueTask<ItemsProviderResult<WorkboardRow>> More(ItemsProviderRequest req
     return new(board.Rows.Skip(request.StartIndex).Take(request.Count), board.Reach);
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/Workboard.razor.cs#L146-L259' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWorkboardPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/Workboard.razor.cs#L155-L268' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWorkboardPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Four things about it were learned from the running app, and each is now held by a test or a comment where it is decided.
@@ -833,6 +833,9 @@ protected override async Task OnParametersSetAsync()
     sending.Clear();
     await Read();
     loaded = true;
+
+    // The link that led here went with the page it was on. What was opened is read out first.
+    next = ["h1"];
     Watch();
 }
 
@@ -853,7 +856,7 @@ async Task Read()
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L144-L174' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L152-L185' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The claim comes back null where there is no such claim, and where there is one the caller may not read. The server gives one answer for both, and so does the page.
@@ -990,7 +993,7 @@ ClaimParts Parts =>
         _ => ClaimParts.All
     };
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L130-L140' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimParts' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L138-L148' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimParts' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 That is economy, and it protects nothing. A firm that asked for the notes would be sent none: `HostileClientTests` asks for them as the firm, directly and through a claim it may read. Each query in a batch answers for itself, through its own source's policy, so nothing is reached by being asked for beside a claim.
@@ -1177,6 +1180,11 @@ The file is not read at all. Its member is generated as a `ScryAttachment`, a ha
 // them: the handle is no permission, and the answer may have changed since the list was read.
 async Task Open(DocumentRow document)
 {
+    if (opening is not null)
+    {
+        return;
+    }
+
     opening = document.Id;
     fileError = null;
     try
@@ -1211,7 +1219,7 @@ async Task Open(DocumentRow document)
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Claims/DocumentsPanel.razor.cs#L25-L64' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOpenDocument' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Claims/DocumentsPanel.razor.cs#L28-L72' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOpenDocument' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A photo is drawn in the page and anything else is handed to the browser to save:

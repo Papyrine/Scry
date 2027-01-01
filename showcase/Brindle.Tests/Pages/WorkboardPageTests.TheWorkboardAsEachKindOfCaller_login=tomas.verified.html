@@ -4,10 +4,11 @@
     <p class="page-sub">The claims Brindle has sent you work on.</p>
   </div>
   <span class="count" data-testid="board-count">1 open</span>
+  <span class="visually-hidden" role="status" data-testid="board-said">Claims: 1 open.</span>
 </div>
 <div class="toolbar" role="search">
   <label class="search">
-    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+    <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
       <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
         <path d="m21 21l-4.34-4.34"></path>
         <circle cx="11" cy="11" r="8"></circle>
@@ -31,7 +32,7 @@
   </select>
 </div>
 <div class="card board" data-testid="board">
-  <table class="grid grid-board" data-testid="workboard">
+  <table class="grid grid-board" data-testid="workboard" aria-label="Claims">
     <thead>
       <tr>
         <th scope="col">Claim</th>
@@ -51,8 +52,8 @@
         </td>
         <td class="what">
           <span class="loss">
-            <span class="loss-icon loss-icon-storm" title="Storm">
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+            <span class="loss-icon loss-icon-storm" title="Storm" role="img" aria-label="Storm">
+              <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
                 <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
                   <path d="M6 16.326A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 .5 8.973"></path>
                   <path d="m13 12l-3 5h4l-3 5"></path>

@@ -3,7 +3,8 @@ namespace Scry;
 /// <summary>
 /// The commands the client stopped waiting for while the server was still handling them, in a panel
 /// that opens as one goes pending and shows each to its end: how long it has taken, and how it came out.
-/// Render it once, beside the router. Renders nothing but its stylesheet while there is nothing to show.
+/// Render it once, beside the router. Shows nothing while there is nothing to show: it renders its
+/// stylesheet, and an empty status region for a screen reader to speak what becomes of a command from.
 /// </summary>
 /// <remarks>
 /// A command the server decides within <see cref="ScryClient.CommandWait"/> never appears here — its
@@ -18,6 +19,21 @@ public partial class ScryPendingWork :
     CancelSource? ticking;
     ScryPendingWorkStore? work;
     bool following;
+    ElementReference panel;
+    ElementReference launcher;
+
+    // Set where the person opened or closed the panel, which takes the button they used off the page,
+    // and cleared once the focus has been moved to what replaced it. Not set where the panel opens by
+    // itself, since that would take the focus from whatever they were doing.
+    bool moveFocus;
+
+    // What the status region says, and how many times it has been told. The second keys the text, so
+    // that the same words twice are spoken twice.
+    string? announcement;
+    int announced;
+
+    // The status each listed command was last announced with.
+    Dictionary<Guid, ScryCommandStatus> told = [];
 
     // What the store listed at its last change. Taken once per change rather than read from the store
     // as the markup draws, which would copy it for every read and could draw a count and rows that
@@ -27,6 +43,8 @@ public partial class ScryPendingWork :
     bool Showing => items.Count > 0;
 
     int PendingCount => items.Count(_ => _.Status == ScryCommandStatus.Pending);
+
+    string LauncherName => $"Work {PendingCount}, show pending work";
 
     [Inject]
     IServiceProvider Services { get; set; } = null!;
@@ -44,7 +62,8 @@ public partial class ScryPendingWork :
 
     /// <summary>
     /// The stylesheet the panel is drawn with, as <see cref="ScryCommandStyles.Href"/>: the package's
-    /// own unless set, and null to link none.
+    /// own unless set, and null to link none. An app with styles of its own hides
+    /// <c>.scry-commands-status</c> from sight, which is there for a screen reader to speak.
     /// </summary>
     [Parameter]
     public string? StylesHref { get; set; } = ScryCommandStyles.DefaultHref;
@@ -63,19 +82,46 @@ public partial class ScryPendingWork :
     public bool Mailbox { get; set; }
 
     // After the first render, so a page rendered ahead of time on a server opens no connection there.
-    protected override void OnAfterRender(bool firstRender)
+    protected override Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!Mailbox ||
-            following)
+        if (Mailbox &&
+            !following)
         {
-            return;
+            following = true;
+            var client = Services.GetService<ScryClient>() ??
+                         throw new InvalidOperationException(
+                             "ScryPendingWork needs a ScryClient to follow the mailbox of: register the client with AddScryClient, or leave Mailbox off and call FollowMailboxAsync on the client yourself.");
+            _ = Follow(client);
         }
 
-        following = true;
-        var client = Services.GetService<ScryClient>() ??
-                     throw new InvalidOperationException(
-                         "ScryPendingWork needs a ScryClient to follow the mailbox of: register the client with AddScryClient, or leave Mailbox off and call FollowMailboxAsync on the client yourself.");
-        _ = Follow(client);
+        if (!moveFocus)
+        {
+            return Task.CompletedTask;
+        }
+
+        moveFocus = false;
+        if (!Showing)
+        {
+            return Task.CompletedTask;
+        }
+
+        return Focus(open ? panel : launcher);
+    }
+
+    static async Task Focus(ElementReference element)
+    {
+        try
+        {
+            await element.FocusAsync(preventScroll: true);
+        }
+        catch (JSException)
+        {
+            // Drawn over before the focus could reach it.
+        }
+        catch (JSDisconnectedException)
+        {
+            // The page is gone.
+        }
     }
 
     // A server with no mailbox, or one that will not keep this caller one, leaves the panel as it is
@@ -108,6 +154,7 @@ public partial class ScryPendingWork :
         work.Changed += OnChanged;
         items = work.Items;
         pendingSeen = PendingCount;
+        told = items.ToDictionary(_ => _.Id, _ => _.Status);
         Tick();
     }
 
@@ -125,9 +172,43 @@ public partial class ScryPendingWork :
             }
 
             pendingSeen = pending;
+            Announce();
             Tick();
             StateHasChanged();
         });
+
+    // Says what has changed since the last change: a command gone pending, and how one came out. The
+    // elapsed times are left out of it, or they would be spoken every second.
+    void Announce()
+    {
+        var changes = items
+            .Where(_ => !told.TryGetValue(_.Id, out var status) || status != _.Status)
+            .Select(Outcome)
+            .ToList();
+        told = items.ToDictionary(_ => _.Id, _ => _.Status);
+
+        if (changes.Count > 0)
+        {
+            announcement = string.Join(" ", changes);
+            announced++;
+            return;
+        }
+
+        if (!Showing)
+        {
+            announcement = null;
+        }
+    }
+
+    static string Outcome(ScryPendingCommand item)
+    {
+        if (item.Error is null)
+        {
+            return $"{item.Label}: {Status(item)}.";
+        }
+
+        return $"{item.Label}: {Status(item)}. {item.Error}";
+    }
 
     // The elapsed times count up while anything is pending, and the clock stops once nothing is.
     void Tick()
@@ -175,11 +256,25 @@ public partial class ScryPendingWork :
         }
     }
 
-    void Open() =>
+    void Open()
+    {
         open = true;
+        moveFocus = true;
+    }
 
-    void Close() =>
+    void Close()
+    {
         open = false;
+        moveFocus = true;
+    }
+
+    void OnKey(KeyboardEventArgs pressed)
+    {
+        if (pressed.Key == "Escape")
+        {
+            Close();
+        }
+    }
 
     void ClearFinished() =>
         work?.ClearFinished();

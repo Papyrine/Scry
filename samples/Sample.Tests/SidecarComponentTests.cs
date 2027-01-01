@@ -188,6 +188,73 @@ public class SidecarComponentTests
         await Assert.That(component.FindAll("[data-testid=sidecar-event-data]")).IsEmpty();
     }
 
+    // Everything a click does to a row is a button too, which a keyboard reaches and a screen reader
+    // names, and each says what state it is in.
+    [Test]
+    public async Task EverythingAClickOpensIsAButton()
+    {
+        var (options, store) = await Live();
+        await using var context = new BunitContext();
+        var component = await Panel(context, options, store);
+
+        var expand = component.Find("[data-testid=sidecar-expand]");
+        await Assert.That(expand.GetAttribute("aria-label")).IsEqualTo("Connections of Order");
+        await Assert.That(expand.GetAttribute("aria-expanded")).IsEqualTo("false");
+        await expand.ClickAsync(new());
+        await Assert.That(component.Find("[data-testid=sidecar-expand]").GetAttribute("aria-expanded")).IsEqualTo("true");
+
+        await Assert.That(Picked(component)).IsNull();
+        await component.Find("[data-testid=sidecar-session] .scry-sidecar-pick").ClickAsync(new());
+        await Assert.That(Picked(component)).Contains("Order");
+        await component.Find("[data-testid=sidecar-connection] button").ClickAsync(new());
+        await Assert.That(Picked(component)).Contains("connection 1");
+
+        // The answer that was kept and the end that says why, and not the heartbeat between them, which
+        // has nothing to open.
+        var opens = component.FindAll("[data-testid=sidecar-events] button");
+        await Assert.That(opens).Count().IsEqualTo(2);
+        await Assert.That(opens[0].GetAttribute("aria-expanded")).IsEqualTo("false");
+        await opens[0].ClickAsync(new());
+        await Assert.That(component.Find("[data-testid=sidecar-events] button").GetAttribute("aria-expanded")).IsEqualTo("true");
+        await Assert.That(component.FindAll("[data-testid=sidecar-event-data]")).Count().IsEqualTo(1);
+    }
+
+    // A copy changes nothing that can be seen, so the panel says whether there was one.
+    [Test]
+    [Arguments(true, "Copied.")]
+    [Arguments(false, "The browser did not allow the copy.")]
+    public async Task ACopySaysWhetherItWasMade(bool allowed, string said)
+    {
+        var (options, store) = await Live();
+        await using var context = new BunitContext();
+        context
+            .JSInterop
+            .SetupModule("./_content/Scry.Client/Sidecar/ScrySidecar.razor.js")
+            .Setup<bool>("copy", _ => true)
+            .SetResult(allowed);
+        var component = await Panel(context, options, store);
+        await component.Find("[data-testid=sidecar-session]").ClickAsync(new());
+
+        var note = component.Find("[data-testid=sidecar-note]");
+        await Assert.That(note.GetAttribute("role")).IsEqualTo("status");
+        await Assert.That(note.TextContent).IsEmpty();
+
+        await component.Find("[data-testid=sidecar-copy-url]").ClickAsync(new());
+        await Assert.That(component.Find("[data-testid=sidecar-note]").TextContent).IsEqualTo(said);
+    }
+
+    // The row or connection marked as the one on show, by what it says.
+    static string? Picked(IRenderedComponent<ScrySidecar> component)
+    {
+        var picked = component.FindAll("[aria-current=true]");
+        if (picked.Count == 0)
+        {
+            return null;
+        }
+
+        return picked.Single().TextContent;
+    }
+
     // A command is named by what it is rather than by the path it was posted to, and its row says
     // where it got to in place of a status that stopped being the point once the outcome arrived.
     [Test]

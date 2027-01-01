@@ -11,11 +11,16 @@
             data-testid="sidecar-toggle"
             title="Open the Scry sidecar (@Options.ToggleShortcut)"
             aria-label="Open the Scry debug sidecar"
+            aria-expanded="false"
             @onclick="Toggle">Scry</button>
 }
 @if (open)
 {
-    <aside class="scry-sidecar" data-testid="sidecar" role="complementary" aria-label="Scry debug sidecar">
+    <aside class="scry-sidecar"
+           data-testid="sidecar"
+           aria-label="Scry debug sidecar"
+           tabindex="-1"
+           @onkeydown="OnKey">
         <header class="scry-sidecar-header">
             <h2>Scry <span class="scry-sidecar-count" data-testid="sidecar-count">@Store.Entries.Count</span></h2>
             <button type="button" data-testid="sidecar-clear" title="Forget every captured exchange" @onclick="Clear">Clear</button>
@@ -32,6 +37,8 @@
                     @foreach (var entry in Store.Entries)
                     {
                         <li @key="entry.Id">
+                            @* A click anywhere on a row picks it. The button in it is the same thing for a
+                               keyboard, whose press comes up to the row as a click. *@
                             @if (entry.Session is { } session)
                             {
                                 <div class="scry-sidecar-row @Chosen(entry.Id, attempt: null)"
@@ -41,13 +48,16 @@
                                             class="scry-sidecar-caret"
                                             data-testid="sidecar-expand"
                                             title="@CaretTitle(entry.Id)"
-                                            aria-expanded="@Expanded(entry.Id)"
+                                            aria-label="Connections of @Name(entry)"
+                                            aria-expanded="@Said(Expanded(entry.Id))"
                                             @onclick="() => Expand(entry.Id)"
-                                            @onclick:stopPropagation="true">@Caret(entry.Id)</button>
-                                    <span class="@KindClass(session)">@entry.Kind</span>
-                                    <span>@entry.Method</span>
-                                    <span class="scry-sidecar-name">@Name(entry)</span>
-                                    <span class="@StateClass(session)" data-testid="sidecar-session-state">@Progress(session)</span>
+                                            @onclick:stopPropagation="true"><span aria-hidden="true">@Caret(entry.Id)</span></button>
+                                    <button type="button" class="scry-sidecar-pick" aria-current="@Current(entry.Id, attempt: null)">
+                                        <span class="@KindClass(session)">@entry.Kind</span>
+                                        <span>@entry.Method</span>
+                                        <span class="scry-sidecar-name">@Name(entry)</span>
+                                        <span class="@StateClass(session)" data-testid="sidecar-session-state">@Progress(session)</span>
+                                    </button>
                                     <span class="scry-sidecar-duration"
                                           data-testid="sidecar-session-counts"
                                           title="@Tally(session)">@Counts(session)</span>
@@ -61,9 +71,11 @@
                                                 class="scry-sidecar-row @Chosen(entry.Id, connection.Attempt)"
                                                 data-testid="sidecar-connection"
                                                 @onclick="() => Select(entry.Id, connection.Attempt)">
-                                                <span class="scry-sidecar-name">@ConnectionName(connection)</span>
-                                                <span>@StatusText(connection)</span>
-                                                <span class="scry-sidecar-duration">@Finish(connection)</span>
+                                                <button type="button" class="scry-sidecar-pick" aria-current="@Current(entry.Id, connection.Attempt)">
+                                                    <span class="scry-sidecar-name">@ConnectionName(connection)</span>
+                                                    <span>@StatusText(connection)</span>
+                                                    <span class="scry-sidecar-duration">@Finish(connection)</span>
+                                                </button>
                                             </li>
                                         }
                                     </ol>
@@ -72,18 +84,20 @@
                             else
                             {
                                 <div class="scry-sidecar-row @Chosen(entry.Id, attempt: null)" @onclick="() => Select(entry.Id)">
-                                    <span class="scry-sidecar-kind">@entry.Kind</span>
-                                    <span>@entry.Method</span>
-                                    <span class="scry-sidecar-name">@Name(entry)</span>
-                                    @if (entry.Command is { } command)
-                                    {
-                                        <span class="@CommandClass(command)" data-testid="sidecar-command-state">@CommandState(command)</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="@ErrorClass(entry)">@StatusText(entry)</span>
-                                    }
-                                    <span class="scry-sidecar-duration">@Milliseconds(entry) ms</span>
+                                    <button type="button" class="scry-sidecar-pick" aria-current="@Current(entry.Id, attempt: null)">
+                                        <span class="scry-sidecar-kind">@entry.Kind</span>
+                                        <span>@entry.Method</span>
+                                        <span class="scry-sidecar-name">@Name(entry)</span>
+                                        @if (entry.Command is { } command)
+                                        {
+                                            <span class="@CommandClass(command)" data-testid="sidecar-command-state">@CommandState(command)</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="@ErrorClass(entry)">@StatusText(entry)</span>
+                                        }
+                                        <span class="scry-sidecar-duration">@Milliseconds(entry) ms</span>
+                                    </button>
                                 </div>
                             }
                         </li>
@@ -91,7 +105,7 @@
                 </ol>
                 @if (Selected is { } selected)
                 {
-                    <div class="scry-sidecar-detail" data-testid="sidecar-detail">
+                    <section class="scry-sidecar-detail" data-testid="sidecar-detail" aria-label="Selected exchange">
                         @if (HasUrl(selected))
                         {
                             <h3>URL</h3>
@@ -115,10 +129,8 @@
                                 <button type="button" data-testid="sidecar-download" title="Re-send the attachment request and save the bytes" @onclick="() => Download(selected)">Download</button>
                             }
                         </div>
-                        @if (note is not null)
-                        {
-                            <p class="scry-sidecar-note" data-testid="sidecar-note">@note</p>
-                        }
+                        @* Here whether or not it says anything, so that what it comes to say is spoken. *@
+                        <p class="scry-sidecar-note" role="status" data-testid="sidecar-note">@note</p>
                         @if (Failure(selected) is { } error)
                         {
                             <p class="scry-sidecar-error" data-testid="sidecar-error">@error</p>
@@ -128,13 +140,24 @@
                             <h3>Connection @connection.Attempt</h3>
                             <p class="scry-sidecar-note" data-testid="sidecar-connection-summary">@Summary(connection)</p>
                             <h3>Events</h3>
-                            <table data-testid="sidecar-events">
+                            <table class="scry-sidecar-events" data-testid="sidecar-events" aria-label="Events">
                                 <tbody>
                                 @foreach (var captured in Listed(connection))
                                 {
                                     <tr class="@EventClass(captured)"
                                         @onclick="() => Show(captured)">
-                                        <th>@captured.Name</th>
+                                        <th scope="row">
+                                            @if (captured.Json is null)
+                                            {
+                                                @captured.Name
+                                            }
+                                            else
+                                            {
+                                                <button type="button"
+                                                        class="scry-sidecar-event"
+                                                        aria-expanded="@Said(captured == selectedEvent)">@captured.Name</button>
+                                            }
+                                        </th>
                                         <td class="scry-sidecar-event-id">@captured.EventId</td>
                                         <td class="scry-sidecar-duration">@Size(captured.Bytes)</td>
                                         <td class="scry-sidecar-duration">@Time(captured)</td>
@@ -149,14 +172,14 @@
                             @if (ShownEvent is { } shown)
                             {
                                 <h3>@shown.Name</h3>
-                                <pre data-testid="sidecar-event-data">@shown.Json</pre>
+                                <pre data-testid="sidecar-event-data" role="group" aria-label="Event data" tabindex="0">@shown.Json</pre>
                             }
                             <h3>Response headers</h3>
-                            <table data-testid="sidecar-response-headers">
+                            <table data-testid="sidecar-response-headers" aria-label="Response headers">
                                 <tbody>
                                 @foreach (var header in connection.ResponseHeaders)
                                 {
-                                    <tr><th>@header.Key</th><td>@header.Value</td></tr>
+                                    <tr><th scope="row">@header.Key</th><td>@header.Value</td></tr>
                                 }
                                 </tbody>
                             </table>
@@ -170,7 +193,7 @@
                                 @if (sent.ResultJson is { } result)
                                 {
                                     <h3>Result</h3>
-                                    <pre data-testid="sidecar-command-result">@result</pre>
+                                    <pre data-testid="sidecar-command-result" role="group" aria-label="Result" tabindex="0">@result</pre>
                                 }
                             }
                             @if (selected.Session is { } live)
@@ -180,17 +203,17 @@
                                 @if (live.LatestAnswer is { } latest)
                                 {
                                     <h3>Latest answer</h3>
-                                    <pre data-testid="sidecar-latest-answer">@latest</pre>
+                                    <pre data-testid="sidecar-latest-answer" role="group" aria-label="Latest answer" tabindex="0">@latest</pre>
                                 }
                             }
                             @if (HasRequestHeaders(selected))
                             {
                                 <h3>Request headers</h3>
-                                <table data-testid="sidecar-request-headers">
+                                <table data-testid="sidecar-request-headers" aria-label="Request headers">
                                     <tbody>
                                     @foreach (var header in selected.RequestHeaders)
                                     {
-                                        <tr><th>@header.Key</th><td>@header.Value</td></tr>
+                                        <tr><th scope="row">@header.Key</th><td>@header.Value</td></tr>
                                     }
                                     </tbody>
                                 </table>
@@ -198,23 +221,23 @@
                             @if (selected.RequestJson is { } request)
                             {
                                 <h3>Request</h3>
-                                <pre data-testid="sidecar-request">@request</pre>
+                                <pre data-testid="sidecar-request" role="group" aria-label="Request" tabindex="0">@request</pre>
                             }
                             @if (selected.Session is null)
                             {
                                 <h3>Response headers</h3>
-                                <table data-testid="sidecar-response-headers">
+                                <table data-testid="sidecar-response-headers" aria-label="Response headers">
                                     <tbody>
                                     @foreach (var header in selected.ResponseHeaders)
                                     {
-                                        <tr><th>@header.Key</th><td>@header.Value</td></tr>
+                                        <tr><th scope="row">@header.Key</th><td>@header.Value</td></tr>
                                     }
                                     </tbody>
                                 </table>
                                 @if (selected.ResponseJson is { } response)
                                 {
                                     <h3>Response</h3>
-                                    <pre data-testid="sidecar-response">@response</pre>
+                                    <pre data-testid="sidecar-response" role="group" aria-label="Response" tabindex="0">@response</pre>
                                 }
                                 else if (BodyNotCaptured(selected))
                                 {
@@ -223,18 +246,18 @@
                                 @if (HasBinaryParts(selected))
                                 {
                                     <h3>Binary parts</h3>
-                                    <table data-testid="sidecar-binary-parts">
+                                    <table data-testid="sidecar-binary-parts" aria-label="Binary parts">
                                         <tbody>
                                         @foreach (var part in BinaryParts(selected))
                                         {
-                                            <tr><th>$bin @part.Index</th><td>@part.Bytes bytes</td></tr>
+                                            <tr><th scope="row">$bin @part.Index</th><td>@part.Bytes bytes</td></tr>
                                         }
                                         </tbody>
                                     </table>
                                 }
                             }
                         }
-                    </div>
+                    </section>
                 }
             }
         </div>

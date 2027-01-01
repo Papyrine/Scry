@@ -151,12 +151,12 @@ public class GatewayTests
         // The file that names the rest is first, which is the order they are imported in.
         var links = page.Headers.GetValues("Link").Single().Split(", ");
         await Assert.That(links).Count().IsEqualTo(Builds.StartScripts.Count);
-        await Assert.That(links[0]).IsEqualTo("</_framework/dotnet.js>; rel=preload; as=script; crossorigin=anonymous");
+        await Assert.That(links[0]).IsEqualTo("</_framework/dotnet.js>; rel=modulepreload");
 
         foreach (var script in Builds.StartScripts)
         {
             var link = links.Single(_ => script.IsMatch(Address(_)));
-            await Assert.That(link).EndsWith("; rel=preload; as=script; crossorigin=anonymous");
+            await Assert.That(link).EndsWith("; rel=modulepreload");
 
             // The name this build gave it. One that was not served would be the page's own answer, since
             // the app is what every other address is answered with.

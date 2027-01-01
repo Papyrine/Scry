@@ -11,9 +11,12 @@
     --card: #ffffff;
     --line: #e4dfd6;
     --line-soft: #efebe4;
+
+    /* The edge of a box that is typed in or chosen from, which has to be seen for the box to be. */
+    --edge: #8a8273;
     --text: #1f2530;
     --text-soft: #5d6675;
-    --text-faint: #8a92a0;
+    --text-faint: #636c7b;
     --brindle: #c8792b;
     --brindle-soft: #fbf1e4;
     --brindle-deep: #9a5a1b;
@@ -65,7 +68,8 @@ h1 {
     margin: 0;
 }
 
-h1:focus {
+/* A heading, a panel or the page itself, given the focus to start reading from and not to be worked. */
+[tabindex="-1"]:focus {
     outline: none;
 }
 
@@ -133,6 +137,27 @@ svg {
 .shell {
     display: flex;
     min-height: 100vh;
+}
+
+/* Past the rail and the bar, for somebody who would otherwise go through them on every page. Off the
+   top of the screen until the keyboard reaches it, which is the first thing it does. */
+.skip {
+    background: var(--card);
+    border: 0;
+    border-radius: 8px;
+    box-shadow: 0 6px 20px rgb(27 36 51 / 30%);
+    color: var(--brindle-deep);
+    cursor: pointer;
+    font-weight: 600;
+    left: 12px;
+    padding: 10px 16px;
+    position: fixed;
+    top: -80px;
+    z-index: 50;
+}
+
+.skip:focus {
+    top: 12px;
 }
 
 .shell-main {
@@ -217,7 +242,7 @@ svg {
 }
 
 .rail-foot {
-    color: #6f7b90;
+    color: #8f9bb0;
     font-size: 11.5px;
     margin: auto 8px 0;
 }
@@ -233,7 +258,7 @@ svg {
 
 /* One to a line, and the memory's digits all one width, so that it does not shift as it is counted. */
 .rail-figures {
-    color: #6f7b90;
+    color: #8f9bb0;
     display: flex;
     flex-direction: column;
     font-size: 11.5px;
@@ -324,6 +349,13 @@ svg {
 .empty {
     padding: 64px 24px;
     text-align: center;
+}
+
+.empty h2 {
+    font-size: 22px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    margin: 0;
 }
 
 /* ---- Tables ---- */
@@ -476,7 +508,7 @@ svg {
 }
 
 .avatar-supplier {
-    background: var(--brindle);
+    background: var(--brindle-deep);
 }
 
 .avatar-policyholder {
@@ -547,6 +579,15 @@ svg {
     letter-spacing: 0.06em;
     margin: 4px 8px 6px;
     text-transform: uppercase;
+}
+
+.persona-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
 }
 
 .persona-item {
@@ -742,7 +783,7 @@ svg {
 }
 
 .lens-toggle.is-on .lens-toggle-state {
-    background: rgb(255 255 255 / 22%);
+    background: rgb(0 0 0 / 22%);
 }
 
 .lens-region {
@@ -790,27 +831,52 @@ svg {
     padding: 1px 9px;
 }
 
-/* A chip and what it says of itself. The text starts where the chip ends, its gap being padding, so
-   that the pointer can go from one to the link in the other without leaving both. */
-.lens-feature {
-    display: flex;
+/* A control and what is said of it: a chip and its feature, a button that is off and why. The text
+   starts where the control ends, its gap being padding, so that the pointer can go from one to a link
+   in the other without leaving both. */
+.lens-feature,
+.tipped {
+    display: inline-flex;
     position: relative;
 }
 
-.lens-about {
+.lens-about,
+.tip {
     display: none;
     left: 0;
     max-width: min(340px, calc(100vw - 24px));
     padding: 6px 0;
     position: absolute;
     top: 100%;
+    white-space: normal;
     width: max-content;
     z-index: 40;
 }
 
 .lens-feature:hover .lens-about,
-.lens-feature:has(:focus-visible) .lens-about {
+.lens-feature:has(:focus-visible) .lens-about,
+.tipped:hover .tip,
+.tipped:has(:focus-visible) .tip {
     display: block;
+}
+
+/* A screen that is touched has nothing to point with, and a touch is not the keyboard. */
+@media (hover: none) {
+    .lens-feature:focus-within .lens-about,
+    .tipped:focus-within .tip {
+        display: block;
+    }
+}
+
+.lens-about-text,
+.tip {
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 400;
+    letter-spacing: normal;
+    line-height: 1.45;
+    text-align: left;
+    text-transform: none;
 }
 
 .lens-about-text {
@@ -818,9 +884,17 @@ svg {
     border: 1px solid #d9cdfb;
     border-radius: 8px;
     box-shadow: 0 6px 20px rgb(27 36 51 / 16%);
-    color: var(--text);
     display: block;
-    font-size: 12.5px;
+    padding: 8px 11px;
+}
+
+/* Words and nothing else, so the box is the tip's own and its gap a margin. */
+.tip {
+    background: var(--card);
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    box-shadow: 0 6px 20px rgb(27 36 51 / 16%);
+    margin: 6px 0;
     padding: 8px 11px;
 }
 
@@ -834,34 +908,54 @@ svg {
    and at the foot it goes above. It waits a moment, as a tooltip does, so that crossing a row of chips
    does not flash each one's text. */
 @supports (position-area: bottom span-right) {
-    .lens-feature {
-        anchor-scope: --lens-chip;
+    .lens-feature,
+    .tipped {
+        anchor-scope: --tip;
     }
 
-    .lens-feature .lens-chip {
-        anchor-name: --lens-chip;
+    .lens-feature > :first-child,
+    .tipped > :first-child {
+        anchor-name: --tip;
     }
 
-    .lens-about {
+    .lens-about,
+    .tip {
         display: block;
         inset: auto;
         position: fixed;
-        position-anchor: --lens-chip;
+        position-anchor: --tip;
         position-area: bottom span-right;
         position-try-fallbacks: flip-inline, flip-block, flip-inline flip-block;
         transition: visibility 0s 0.15s;
         visibility: hidden;
     }
 
-    .lens-feature:hover .lens-about {
+    .lens-feature:hover .lens-about,
+    .tipped:hover .tip {
         transition-delay: 0.3s;
         visibility: visible;
     }
 
-    .lens-feature:has(:focus-visible) .lens-about {
+    .lens-feature:has(:focus-visible) .lens-about,
+    .tipped:has(:focus-visible) .tip {
         transition-delay: 0s;
         visibility: visible;
     }
+
+    @media (hover: none) {
+        .lens-feature:focus-within .lens-about,
+        .tipped:focus-within .tip {
+            transition-delay: 0s;
+            visibility: visible;
+        }
+    }
+}
+
+/* Put away by Escape, which wwwroot/js/brindle.js listens for, until something else is pointed at or
+   given the focus. */
+.tips-away .lens-about.lens-about,
+.tips-away .tip.tip {
+    display: none;
 }
 
 .lens-inspect,
@@ -913,16 +1007,6 @@ a.lens-timeline {
 
 /* ---- The tour ---- */
 
-/* Said to a screen reader and not drawn. */
-.sr-only {
-    clip-path: inset(50%);
-    height: 1px;
-    overflow: hidden;
-    position: absolute;
-    white-space: nowrap;
-    width: 1px;
-}
-
 .tour {
     border-collapse: collapse;
     width: 100%;
@@ -947,7 +1031,7 @@ a.lens-timeline {
 }
 
 .tour-tick {
-    color: var(--line);
+    color: var(--edge);
     width: 18px;
 }
 
@@ -1000,6 +1084,17 @@ a.lens-timeline {
 
 .shell:has(.lens-panel) .shell-main {
     padding-right: 440px;
+}
+
+/* With that much less room the bar may need a second row, since what ran past its end would be under
+   the panel and out of sight. */
+.shell:has(.lens-panel) .topbar-tools {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.lens-panel-head h2 {
+    margin: 0;
 }
 
 .lens-panel-head {
@@ -1161,6 +1256,7 @@ a.lens-timeline {
 .not-shown {
     align-items: center;
     background: var(--quiet-soft);
+    border: 0;
     border-radius: 6px;
     color: var(--text-soft);
     cursor: help;
@@ -1477,7 +1573,7 @@ a.lens-timeline {
     color: var(--text);
 }
 
-.file-open:disabled {
+.file-open[aria-disabled="true"] {
     cursor: progress;
     opacity: 0.5;
 }
@@ -1593,7 +1689,7 @@ a.lens-timeline {
 .search {
     align-items: center;
     background: var(--card);
-    border: 1px solid var(--line);
+    border: 1px solid var(--edge);
     border-radius: 8px;
     color: var(--text-faint);
     display: flex;
@@ -1604,8 +1700,8 @@ a.lens-timeline {
 }
 
 .search:focus-within {
-    border-color: var(--brindle);
-    box-shadow: 0 0 0 3px var(--brindle-soft);
+    outline: 2px solid var(--brindle-deep);
+    outline-offset: -1px;
 }
 
 .search input {
@@ -1655,7 +1751,7 @@ a.lens-timeline {
 
 .select {
     background: var(--card);
-    border: 1px solid var(--line);
+    border: 1px solid var(--edge);
     border-radius: 8px;
     color: var(--text);
     font: inherit;
@@ -1747,7 +1843,7 @@ a.lens-timeline {
     text-transform: uppercase;
 }
 
-.stat dd {
+.stat dd:not(.stat-note) {
     align-items: center;
     display: flex;
     font-size: 30px;
@@ -1767,6 +1863,7 @@ a.lens-timeline {
 .stat-note {
     color: var(--text-faint);
     font-size: 12.5px;
+    margin: 0;
 }
 
 .dash-columns {
@@ -1880,15 +1977,9 @@ a.lens-timeline {
     white-space: nowrap;
 }
 
-.action:hover:not(:disabled) {
+.action:hover:not([aria-disabled="true"]) {
     border-color: var(--brindle);
     color: var(--brindle-deep);
-}
-
-.action:disabled {
-    background: var(--quiet-soft);
-    color: var(--text-faint);
-    cursor: not-allowed;
 }
 
 .action-primary {
@@ -1897,10 +1988,18 @@ a.lens-timeline {
     color: #ffffff;
 }
 
-.action-primary:hover:not(:disabled) {
+.action-primary:hover:not([aria-disabled="true"]) {
     background: var(--ink-soft);
     border-color: var(--ink-soft);
     color: #ffffff;
+}
+
+/* Off, and still reached by the keyboard, for what it says of why. */
+.action[aria-disabled="true"] {
+    background: var(--quiet-soft);
+    border-color: var(--line);
+    color: var(--text-faint);
+    cursor: not-allowed;
 }
 
 .action-small {
@@ -1928,7 +2027,8 @@ a.lens-timeline {
 
 /* A form's button sits beside its fields, level with the boxes and not with their labels,
    and stays there when an error appears under one of them. */
-.action-form > button {
+.action-form > button,
+.action-form > .tipped {
     margin-top: 21px;
 }
 
@@ -1939,7 +2039,7 @@ a.lens-timeline {
     gap: 4px;
 }
 
-.field > span:first-child {
+.field > label {
     color: var(--text-soft);
     font-size: 12px;
     font-weight: 600;
@@ -1957,7 +2057,7 @@ a.lens-timeline {
 .field select,
 .note-form textarea {
     background: var(--card);
-    border: 1px solid var(--line);
+    border: 1px solid var(--edge);
     border-radius: 8px;
     color: var(--text);
     font: inherit;
@@ -1968,9 +2068,18 @@ a.lens-timeline {
 .field input:focus,
 .field select:focus,
 .note-form textarea:focus {
-    border-color: var(--brindle);
-    box-shadow: 0 0 0 3px var(--brindle-soft);
-    outline: none;
+    outline: 2px solid var(--brindle-deep);
+    outline-offset: -1px;
+}
+
+.field input::placeholder,
+.note-form textarea::placeholder {
+    color: var(--text-faint);
+}
+
+.field [aria-invalid="true"],
+.note-form [aria-invalid="true"] {
+    border-color: var(--bad);
 }
 
 .field-error {
@@ -1990,6 +2099,11 @@ a.lens-timeline {
     border-color: transparent;
     box-shadow: none;
     margin: 0;
+}
+
+/* On the page before there is anything in it, and then takes no room in the column it is in. */
+.action-status:not(:has(*)) {
+    position: absolute;
 }
 
 .action-refused {
@@ -2401,6 +2515,11 @@ a.lens-timeline {
 
     .shell:has(.lens-panel) .shell-main {
         padding-right: 0;
+    }
+
+    .shell:has(.lens-panel) .rail,
+    .shell:has(.lens-panel) .shell-main {
+        visibility: hidden;
     }
 
     .shell .scry-commands,

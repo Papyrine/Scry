@@ -502,6 +502,11 @@ An error in a list carries the index of its line. The page puts each where it be
 ```cs
 async Task Lodge()
 {
+    if (lodging)
+    {
+        return;
+    }
+
     // Sent as typed. Nothing is checked here first: the server is the one place the rules are,
     // and it answers with every problem at once, each against its field.
     var command = new LodgeClaim
@@ -541,10 +546,11 @@ async Task Lodge()
     finally
     {
         lodging = false;
+        answered = true;
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/LodgePage.razor.cs#L53-L97' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLodgePage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/LodgePage.razor.cs#L61-L111' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLodgePage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 DataAnnotations are checked before any validator runs, so a summary that is too short is reported alone; the validators' errors arrive together once the attributes pass.
@@ -961,6 +967,8 @@ async Task StartFreeze()
         // bound to it, here and in the layout, is drawn again when the answer arrives.
         await Client.RefreshCapabilitiesAsync();
     }
+
+    sent = true;
 }
 
 async Task EndFreeze()
@@ -970,9 +978,11 @@ async Task EndFreeze()
         reason = "";
         await Client.RefreshCapabilitiesAsync();
     }
+
+    sent = true;
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/DeskPage.razor.cs#L49-L68' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleFreezePage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/DeskPage.razor.cs#L56-L79' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleFreezePage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -1077,7 +1087,7 @@ void Refused(ScryCommandOutcome outcome)
     Error = Errors.Any(_ => _.Member is not null) ? null : outcome.Error ?? "It could not be done.";
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Commands/Sending.cs#L37-L103' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSending' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Commands/Sending.cs#L54-L120' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSending' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A page sends a command and reads its part of the page again when the command has finished:
@@ -1091,6 +1101,11 @@ A page sends a command and reads its part of the page again when the command has
 // is looking.
 async Task Do(ClaimCommand command)
 {
+    if (sending.Busy is not null)
+    {
+        return;
+    }
+
     var claim = Id;
     var typed = draft with {};
     waiting = null;
@@ -1117,6 +1132,11 @@ async Task Do(ClaimCommand command)
     finally
     {
         writing = false;
+
+        answered = true;
+
+        // The button that opened the form, or what is left of the payment's row.
+        next = [$"[data-testid='do-{command.Name}']", "[data-testid='payment-actions'] button", "[data-testid='payments'] h2"];
     }
 }
 
@@ -1159,7 +1179,7 @@ void PutBack(Draft typed)
     draft = typed;
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L309-L383' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSendFromPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L339-L423' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSendFromPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A refusal lands under the field it is about:
@@ -1197,7 +1217,7 @@ public async Task ARefusalThatComesLateOpensTheFormAgainAsItWasSent()
     await Assert.That(page.Find("[data-testid='note-text']").GetAttribute("value")).IsEqualTo("Rang Mr Marlow about the kitchen.");
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/CommandPageTests.cs#L153-L179' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLateAnswerTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/CommandPageTests.cs#L202-L228' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLateAnswerTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The lodge form stays as it was sent until its answer comes, with its button off, since a second press would open a second claim.
@@ -1217,7 +1237,7 @@ public async Task AButtonIsOffWithTheServersReasonAndOnForSomeoneWithTheAuthorit
     // says why: all of it read from the payment's row, with the page.
     await using var adjuster = await PageHost.SignedIn("priya", app: app);
     var hers = await Open(adjuster, kitchen);
-    await Assert.That(hers.Find("[data-testid='do-approve']").HasAttribute("disabled")).IsTrue();
+    await Assert.That(PageHost.Off(hers.Find("[data-testid='do-approve']"))).IsTrue();
     await Assert.That(hers.Find("[data-testid='why-not-approve']").TextContent).IsEqualTo("It is over your authority of £5,000.");
 
     // To a supervisor it is on. Pressed, it is one command, and the page reads itself again.
@@ -1235,7 +1255,7 @@ public async Task AButtonIsOffWithTheServersReasonAndOnForSomeoneWithTheAuthorit
     }
 
     var approve = his.Find("[data-testid='do-approve']");
-    await Assert.That(approve.HasAttribute("disabled")).IsFalse();
+    await Assert.That(PageHost.Off(approve)).IsFalse();
 
     await approve.ClickAsync(new());
     await his.WaitForStateAsync(() => his.FindAll("[data-testid='do-approve']").Count == 0, patience);
@@ -1293,7 +1313,7 @@ public async Task TheLodgeFormIsToldWhatIsWrongAtEachFieldAndEachLine()
     await page.WaitForStateAsync(() => navigation.Uri.Contains("/claims/", StringComparison.Ordinal), patience);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/CommandPageTests.cs#L119-L151' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLodgePageTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/CommandPageTests.cs#L168-L200' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLodgePageTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: brindleRefusedInTheBrowser -->

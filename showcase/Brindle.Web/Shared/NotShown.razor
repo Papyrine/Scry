@@ -1,14 +1,32 @@
 @* A value the server kept back. The page asked for it, as it does for every caller, and was answered
-   with a null: by a mask on the member, or because it is read through a row this caller may not read. *@
-<span class="not-shown" title="@Why">
-    @Lucide.EyeOff.ToMarkup(13, 13)
-    Not shown
-</span>
+   with a null: by a mask on the member, or because it is read through a row this caller may not read.
+   Where there is more to say than that, it is a button, so that a keyboard reaches what it says. *@
+@if (Why is null)
+{
+    <span class="not-shown" title="The server did not send this to you">
+        @Lucide.EyeOff.Draw(13)
+        Not shown
+    </span>
+}
+else
+{
+    <span class="tipped">
+        <button type="button" class="not-shown" aria-describedby="@Id">
+            @Lucide.EyeOff.Draw(13)
+            Not shown
+        </button>
+        <span class="tip" id="@Id" role="tooltip">@Why</span>
+    </span>
+}
 
 @code {
 
-    /// <summary>Why, in the words of whoever is reading: the tooltip.</summary>
+    /// <summary>Who does read it, in the words of whoever is reading.</summary>
     [Parameter]
-    public string Why { get; set; } = "The server did not send this to you";
+    public string? Why { get; set; }
+
+    /// <summary>The id of what it says, where it says why. One to a page.</summary>
+    [Parameter]
+    public string? Id { get; set; }
 
 }

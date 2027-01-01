@@ -191,7 +191,7 @@ Task Frozen(FreezeNotice? notice)
         });
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Layout/MainLayout.razor#L66-L83' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveBanner' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Layout/MainLayout.razor#L75-L92' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveBanner' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A claim's page holds its pulse. The first answer is the file as it was read a moment before, and a pulse that agrees with what is on screen is the page's own write coming back to it. Anything else is somebody else, and the page reads its batch again:
@@ -257,7 +257,7 @@ void Watch()
             }));
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L176-L234' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveClaimPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L187-L245' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveClaimPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The workboard has a harder case, since a list somebody is part way down cannot be swapped for another under them. A board still on its first page is read again where it stands. One that has been scrolled further says it has changed and waits to be asked:
@@ -296,7 +296,7 @@ void Watch(BoardFilter filter)
             }));
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/Workboard.razor.cs#L261-L292' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveBoardPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/Workboard.razor.cs#L270-L301' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveBoardPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The dashboard compares each answer with what it shows and asks its one batch again when they differ, since every figure on the page is the same claims counted another way:

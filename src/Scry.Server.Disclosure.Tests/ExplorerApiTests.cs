@@ -465,7 +465,8 @@ public class ExplorerApiTests
     }
 
     // The embedded page through the same builder: both its tokens written in, the build on its loading
-    // screen, and its two inline scripts (the theme, and the one that starts Blazor) named by the policy.
+    // screen, the runtime's four scripts preloaded as the modules they are imported as, and its two inline
+    // scripts (the theme, and the one that starts Blazor) named by the policy.
     [Test]
     public async Task BuildsTheEmbeddedPage()
     {
@@ -477,6 +478,8 @@ public class ExplorerApiTests
             await Assert.That(page.Html).Contains("""<base href="/audit/" />""");
             await Assert.That(page.Html).Contains($"""<p class="blazor-boot-version">{ExplorerAssets.Version}</p>""");
             await Assert.That(page.Html).DoesNotContain("__SCRY_");
+            await Assert.That(Regex.Count(page.Html, "<link [^>]*rel=\"modulepreload\"")).IsEqualTo(4);
+            await Assert.That(page.Html).DoesNotContain("rel=\"preload\"");
             await Assert.That(hashes).Count().IsEqualTo(2);
             await Assert.That(page.Policy).Contains($"script-src 'self' 'wasm-unsafe-eval' {string.Join(' ', hashes)};");
         }

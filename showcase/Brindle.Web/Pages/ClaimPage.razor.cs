@@ -73,6 +73,9 @@ public partial class ClaimPage :
     public required TimeProvider Clock { get; set; }
 
     [Inject]
+    public required IJSRuntime Script { get; set; }
+
+    [Inject]
     public required LiveDesk Live { get; set; }
 
     // The claim held open: what its file came to when last heard of.
@@ -115,6 +118,11 @@ public partial class ClaimPage :
     // has been started since.
     Draft? waiting;
 
+    // Where the focus may go once the page is next drawn, if what had it is then gone, and whether
+    // what is drawn is an answer, which may have a field to put right.
+    string[] next = [];
+    bool answered;
+
     string Kind => Session.Current?.Kind ?? "";
 
     string Title => file?.Claim.Number ?? "Claim";
@@ -152,6 +160,9 @@ public partial class ClaimPage :
         sending.Clear();
         await Read();
         loaded = true;
+
+        // The link that led here went with the page it was on. What was opened is read out first.
+        next = ["h1"];
         Watch();
     }
 
@@ -275,6 +286,25 @@ public partial class ClaimPage :
     string? frozen;
     bool disposed;
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!loaded ||
+            next.Length == 0)
+        {
+            return;
+        }
+
+        var places = next;
+        next = [];
+        if (answered)
+        {
+            answered = false;
+            await Script.Correct();
+        }
+
+        await Script.Recover(places);
+    }
+
     public void Dispose()
     {
         disposed = true;
@@ -313,6 +343,11 @@ public partial class ClaimPage :
     // is looking.
     async Task Do(ClaimCommand command)
     {
+        if (sending.Busy is not null)
+        {
+            return;
+        }
+
         var claim = Id;
         var typed = draft with {};
         waiting = null;
@@ -339,6 +374,11 @@ public partial class ClaimPage :
         finally
         {
             writing = false;
+
+            answered = true;
+
+            // The button that opened the form, or what is left of the payment's row.
+            next = [$"[data-testid='do-{command.Name}']", "[data-testid='payment-actions'] button", "[data-testid='payments'] h2"];
         }
     }
 

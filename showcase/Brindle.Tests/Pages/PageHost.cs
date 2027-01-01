@@ -4,6 +4,13 @@
 /// </summary>
 static class PageHost
 {
+    /// <summary>
+    /// Whether a button is off. It is said and not enforced by the browser, so that the keyboard can
+    /// still reach the button and what it says of why.
+    /// </summary>
+    public static bool Off(AngleSharp.Dom.IElement button) =>
+        button.GetAttribute("aria-disabled") == "true";
+
     /// <param name="lens">Whether the browser remembers the Lens as on.</param>
     /// <param name="app">The server to sign in to, for a test that has one of its own. The shared one otherwise.</param>
     public static async Task<BunitContext> SignedIn(string login, bool lens = false, BrindleApp? app = null)

@@ -1,11 +1,23 @@
 @namespace Scry
 
 <ScryCommandStyles Href="@StylesHref" />
+@* Always here, since what a screen reader speaks is a change to a region it already knows of. *@
+<p class="scry-commands-status" role="status" data-testid="pending-work-status">
+    @if (announcement is not null)
+    {
+        <span @key="announced">@announcement</span>
+    }
+</p>
 @if (Showing)
 {
     if (open)
     {
-        <aside class="scry-commands" data-testid="pending-work" aria-label="Pending work">
+        <aside @ref="panel"
+               class="scry-commands"
+               data-testid="pending-work"
+               aria-label="Pending work"
+               tabindex="-1"
+               @onkeydown="OnKey">
             <header class="scry-commands-header">
                 <h2>Pending work <span class="scry-commands-count" data-testid="pending-work-count">@PendingCount</span></h2>
                 <button type="button" data-testid="pending-work-clear" title="Drop everything that has finished" @onclick="ClearFinished">Clear finished</button>
@@ -19,7 +31,7 @@
                             @item.Label
                             @if (item.SentElsewhere)
                             {
-                                <span class="scry-commands-elsewhere" title="Sent from another tab or device">elsewhere</span>
+                                <span class="scry-commands-elsewhere" title="Sent from another tab or device">sent elsewhere</span>
                             }
                         </span>
                         <span class="scry-commands-state">@Status(item)</span>
@@ -35,11 +47,13 @@
     }
     else
     {
-        <button type="button"
+        <button @ref="launcher"
+                type="button"
                 class="scry-commands-launcher"
                 data-testid="pending-work-toggle"
                 title="Show pending work"
-                aria-label="Show pending work"
+                aria-label="@LauncherName"
+                aria-expanded="false"
                 @onclick="Open">Work <span class="scry-commands-count" data-testid="pending-work-count">@PendingCount</span></button>
     }
 }

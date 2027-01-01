@@ -665,6 +665,8 @@ A Blazor app renders the pending-work panel once, next to the router. The sample
 
 The panel opens when a command goes pending and shows each command until it ends. It removes a completed command after the store's `CompletedLinger` (eight seconds by default). A failed or unknown command stays until it is cleared (`ClearFinished()` on the store), because it reports something somebody should read. The store raises `Changed` on the synchronization context the command was sent from, so a WPF or Windows Forms list bound to it redraws without marshalling.
 
+The panel opens without taking the focus, so somebody typing goes on typing. A screen reader is told instead: the component keeps an invisible status region on the page, which says when a command goes pending and how it ended. Opening or closing the panel by hand moves the focus with it, and <kbd>Esc</kbd> closes it.
+
 `ScryPendingWork` takes four parameters:
 
 | Parameter | Default | Means |
@@ -672,7 +674,7 @@ The panel opens when a command goes pending and shows each command until it ends
 | `Store` | the client's `PendingWork`, registered by `AddScryClient` | The store to list. |
 | `Mailbox` | `false` | Whether the panel also follows [the command mailbox](command-mailbox.md), and lists what the caller sent from somewhere else. |
 | `AutoOpen` | `true` | Whether the panel opens by itself when a command goes pending. |
-| `StylesHref` | the package's stylesheet | The stylesheet the panel is drawn with; `null` links none. |
+| `StylesHref` | the package's stylesheet | The stylesheet the panel is drawn with; `null` links none. An app that styles the panel itself also has to keep `.scry-commands-status`, the status region, out of sight: clip it, since `display: none` would silence it. |
 
 Each pending command holds one response open, as a live query does, so it counts against the browser's connections per origin over HTTP/1.1 ([Over SignalR instead of HTTP](live-queries.md#over-signalr-instead-of-http)).
 

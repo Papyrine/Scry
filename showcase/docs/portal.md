@@ -117,7 +117,7 @@ public async Task ACustomerAndTheirAdjusterShareABrowser()
     await Assertions.Expect(adjuster.Locator(".persona-button")).ToContainTextAsync("Priya Nair");
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/PortalTests.cs#L162-L183' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalTabTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/PortalTests.cs#L186-L207' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalTabTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -196,7 +196,7 @@ public async Task AClaimsPageIsOneRoundTripAndOneHeldQuery()
     await Assert.That(asked.Order()).IsEquivalentTo(expected);
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/PortalTests.cs#L62-L81' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalRoundTrips' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/PortalTests.cs#L86-L105' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalRoundTrips' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A request written in TypeScript is the request the C# client writes for the same query, byte for byte. The portal's own tests hold every query it makes to a snapshot of those bytes (`test/requests.json`), so a change to one is reviewed as a change to what is asked of the server.
@@ -213,7 +213,11 @@ myClaims(scry)
   .live({ signal })
   .subscribe(
     answer => {
-      claims.replaceChildren(...answer.map(claimLine));
+      redraw(claims, ...answer.map(claimLine));
+      if (claims.dataset["ready"] === "true") {
+        said.textContent = "Your claims have changed.";
+      }
+
       claims.dataset["ready"] = "true";
       if (answer.length === 0) {
         claims.append(h("p", { class: "empty" }, "No claims yet."));
@@ -223,7 +227,7 @@ myClaims(scry)
       problem.textContent = `Your claims have stopped updating: ${messageOf(error)}`;
     });
 ```
-<sup><a href='/showcase/brindle-portal/src/pages/claims.ts#L23-L37' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalLiveList' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/brindle-portal/src/pages/claims.ts#L28-L46' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalLiveList' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A claim's page holds a smaller one, a row of counts, and reads its batch again when that row is not what is on screen.
@@ -265,7 +269,7 @@ const watch = () => pulse(scry, id)
       problem.textContent = `This page has stopped updating: ${messageOf(error)}`;
     });
 ```
-<sup><a href='/showcase/brindle-portal/src/pages/claim.ts#L181-L195' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalLiveClaim' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/brindle-portal/src/pages/claim.ts#L216-L230' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalLiveClaim' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The page reads first and holds the query second, and compares the held query's first answer with what it read. Taking the first answer as read would lose anything written between the two.
@@ -278,7 +282,7 @@ In TypeScript a live query is server-sent events over `fetch`; the hub the staff
 <a id='snippet-brindlePortalLiveTest'></a>
 ```cs
 [Test]
-[DependsOn(nameof(AClaimIsMadeAndThenWithdrawn))]
+[DependsOn(nameof(WhatSomebodyIsTypingOutlastsTheDeskMovingTheirClaimOn))]
 public async Task WhatTheDeskDoesReachesTheCustomersOpenPages()
 {
     var roof = await Claim("Roof tiles lifted in overnight gale", 4800);
@@ -307,7 +311,7 @@ public async Task WhatTheDeskDoesReachesTheCustomersOpenPages()
     await Assertions.Expect(file.Locator("[data-testid='tracker'] li")).ToHaveCountAsync(2);
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/PortalJourneyTests.cs#L83-L113' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalLiveTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/PortalJourneyTests.cs#L124-L154' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalLiveTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -363,10 +367,11 @@ async function download(file: Document, button: HTMLButtonElement): Promise<void
     problem.textContent = `${file.fileName} could not be fetched: ${messageOf(error)}`;
   } finally {
     button.disabled = false;
+    recover(button);
   }
 }
 ```
-<sup><a href='/showcase/brindle-portal/src/pages/claim.ts#L98-L125' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalDownload' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/brindle-portal/src/pages/claim.ts#L122-L150' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalDownload' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Opening it is a request of its own, and the server asks its attachment policy again when it arrives. An assessor's report on a claim is a document the customer's rows do not include, so there is no handle to open.
@@ -396,7 +401,7 @@ public async Task AFileIsFetchedWhenItIsAskedFor()
     await Assert.That(new FileInfo(await download.PathAsync()).Length).IsEqualTo(long.Parse(fetched!, CultureInfo.InvariantCulture));
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/PortalTests.cs#L96-L118' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalDownloadTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/PortalTests.cs#L120-L142' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalDownloadTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -439,9 +444,10 @@ async function lodge(): Promise<void> {
   }
 
   send.disabled = false;
+  recover(send);
 }
 ```
-<sup><a href='/showcase/brindle-portal/src/pages/lodge.ts#L88-L122' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalLodge' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/brindle-portal/src/pages/lodge.ts#L89-L124' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalLodge' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A refusal names the member each error belongs to, and for a list the item, so the form can put each under the field it is about.
@@ -458,6 +464,10 @@ function show(errors: readonly OutcomeError[], whole: string): void {
     } else {
       // A line can be wrong twice: what it is, and what it cost.
       slot.textContent = [slot.textContent, error.message].filter(_ => _ !== "").join(" ");
+      const box = slot.parentElement!.querySelector(error.member === "amounts" ? "[name=amount]" : "input, select");
+      if (box !== null) {
+        markWrong(box, slot);
+      }
     }
   }
 
@@ -466,6 +476,7 @@ function show(errors: readonly OutcomeError[], whole: string): void {
   }
 
   problem.textContent = general.join(" ");
+  form.querySelector<HTMLElement>("[aria-invalid]")?.focus();
 }
 
 function place(error: OutcomeError): Element | null {
@@ -482,7 +493,7 @@ function place(error: OutcomeError): Element | null {
   return form.querySelector(`[data-member="${member}"] > .field-error`);
 }
 ```
-<sup><a href='/showcase/brindle-portal/src/pages/lodge.ts#L126-L159' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalErrors' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/brindle-portal/src/pages/lodge.ts#L129-L167' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalErrors' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <img src="/showcase/Brindle.IntegrationTests/Browser/PortalJourneyTests.PortalClaimRefused.verified.png" border="1" alt="The form for a new claim, refused: a message under the date, which is in the future, and one under the second item claimed for, which has no amount">
@@ -510,10 +521,15 @@ public async Task PortalClaimRefused()
     await Assertions.Expect(page.Locator("[data-testid='line'] .field-error")).ToContainTextAsync("Say what this is.");
     await Assertions.Expect(page.Locator("[data-testid='line'] .field-error")).ToContainTextAsync("An amount is more than nothing.");
 
+    // And each box is tied to what was said of it, with whoever sent the form put in the first.
+    await Assertions.Expect(page.Locator("#lossDate")).ToBeFocusedAsync();
+    await Assertions.Expect(page.Locator("#lossDate")).ToHaveAccessibleDescriptionAsync("The loss cannot be in the future.");
+    await Assertions.Expect(page.Locator("[data-testid='line'] [name='amount']")).ToHaveAttributeAsync("aria-invalid", "true");
+
     await Verify(await Capture(page, whole: true), "png");
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/PortalJourneyTests.cs#L16-L37' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalLodgeTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/PortalJourneyTests.cs#L16-L42' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalLodgeTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -526,6 +542,7 @@ Whether a claim can be withdrawn is a member of the claim, `canWithdrawClaim`, a
 ```ts
 async function withdraw(): Promise<void> {
   wrong.textContent = "";
+  unmark(reason);
   send.disabled = true;
   writing = true;
   try {
@@ -533,8 +550,13 @@ async function withdraw(): Promise<void> {
     if (outcome.status === "Failed") {
       // A reason too short is an error about one member; a claim closed a moment ago is the
       // policy's refusal. Either way the words are the server's.
-      wrong.textContent = outcome.errors.find(_ => _.member === "reason")?.message ?? outcome.error;
+      const about = outcome.errors.find(_ => _.member === "reason");
+      wrong.textContent = about?.message ?? outcome.error;
       send.disabled = false;
+      if (about !== undefined) {
+        markWrong(reason, wrong);
+        reason.focus();
+      }
     }
   } catch (error) {
     wrong.textContent = messageOf(error);
@@ -547,10 +569,13 @@ async function withdraw(): Promise<void> {
   // into it, and the server's words beside it.
   if (send.disabled) {
     await read();
+    arrive(body);
+  } else {
+    recover(send);
   }
 }
 ```
-<sup><a href='/showcase/brindle-portal/src/pages/claim.ts#L148-L174' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalWithdraw' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/brindle-portal/src/pages/claim.ts#L174-L209' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalWithdraw' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 During [the month-end freeze](commands.md) the portal says so across the top and takes no claims: `commands.readOnly` carries the desk's reason, and the page reads it again when capabilities change.
@@ -570,7 +595,7 @@ onStale(() => {
       h("button", { class: "link", type: "button", click: () => location.reload() }, "Load the new one")));
 });
 ```
-<sup><a href='/showcase/brindle-portal/src/main.ts#L135-L142' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalStale' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/brindle-portal/src/main.ts#L147-L154' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalStale' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: brindlePortalStaleTest -->
@@ -600,7 +625,7 @@ public async Task APageBuiltAgainstAnOlderModelOffersToLoadTheNewOne()
     await Assertions.Expect(page.Locator("[data-testid='policy']")).ToHaveCountAsync(2);
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/PortalTests.cs#L185-L209' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalStaleTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/PortalTests.cs#L209-L233' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalStaleTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 

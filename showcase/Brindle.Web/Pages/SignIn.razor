@@ -33,7 +33,7 @@
                         <span class="signin-card-title">@persona.Title</span>
                         <span class="signin-card-blurb">@persona.Blurb</span>
                     </span>
-                    @Lucide.ArrowRight.ToMarkup(18, 18)
+                    @Lucide.ArrowRight.Draw(18)
                 </a>
             </li>
         }
@@ -50,14 +50,14 @@
     }
 
     <p class="signin-foot">
-        @Lucide.Info.ToMarkup(14, 14)
+        @Lucide.Info.Draw(14)
         A demonstration sign-in: there are no passwords, and none of these people exist.
     </p>
 
     @if (Session.Shared)
     {
         <p class="signin-foot signin-shared" data-testid="shared-notice">
-            @Lucide.Users.ToMarkup(14, 14)
+            @Lucide.Users.Draw(14)
             Every visitor shares this desk, so whatever is written here is read by whoever comes next. The data is made up, and is put back as it started every night.
         </p>
     }

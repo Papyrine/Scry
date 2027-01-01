@@ -10,7 +10,7 @@
     }
     else
     {
-        <table class="grid grid-fit">
+        <table class="grid grid-fit" aria-label="Payments">
             <thead>
                 <tr>
                     <th scope="col" class="num">Amount</th>
@@ -63,20 +63,23 @@
                             <td class="row-actions" data-testid="payment-actions">
                                 @if (payment.Status == PaymentStatus.Proposed && Client.Offered(nameof(ApprovePayment)))
                                 {
-                                    <CommandButton TestId="do-approve" Class="action-small" Can="payment.CanApprove" Why="@payment.WhyNotApprove" Busy="Busy" OnClick="@(() => Approve(payment))">
-                                        @Lucide.Check.ToMarkup(14, 14)
-                                        Approve
+                                    @* The reason is written out under it, unless it is the freeze, which the banner says. *@
+                                    var written = !payment.CanApprove && Client.ReadOnly is null;
+                                    var why = $"why-not-approve-{payment.Id}";
+                                    <CommandButton TestId="do-approve" Row="payment.Id" Class="action-small" Can="payment.CanApprove" Why="@payment.WhyNotApprove" DescribedBy="@(written ? why : null)" Busy="Busy" OnClick="@(() => Approve(payment))">
+                                        @Lucide.Check.Draw(14)
+                                        Approve<span class="visually-hidden"> @Format.Money(payment.Amount) to @payment.Payee</span>
                                     </CommandButton>
-                                    @if (!payment.CanApprove && Client.ReadOnly is null)
+                                    @if (written)
                                     {
-                                        <span class="why" data-testid="why-not-approve">@payment.WhyNotApprove</span>
+                                        <span class="why" id="@why" data-testid="why-not-approve">@payment.WhyNotApprove</span>
                                     }
                                 }
                                 @if (payment.Status == PaymentStatus.Approved && Client.Offered(nameof(IssuePayment)))
                                 {
-                                    <CommandButton TestId="do-issue" Class="action-small" Can="payment.CanIssue" Why="@payment.WhyNotIssue" Busy="Busy" OnClick="@(() => Issue(payment))">
-                                        @Lucide.Send.ToMarkup(14, 14)
-                                        Issue
+                                    <CommandButton TestId="do-issue" Row="payment.Id" Class="action-small" Can="payment.CanIssue" Why="@payment.WhyNotIssue" Busy="Busy" OnClick="@(() => Issue(payment))">
+                                        @Lucide.Send.Draw(14)
+                                        Issue<span class="visually-hidden"> @Format.Money(payment.Amount) to @payment.Payee</span>
                                     </CommandButton>
                                 }
                             </td>
