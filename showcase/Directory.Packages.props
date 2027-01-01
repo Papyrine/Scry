@@ -51,7 +51,7 @@
 
     <!-- Tests -->
     <PackageVersion Include="TUnit" Version="1.96.0" />
-    <PackageVersion Include="Verify.TUnit" Version="33.9.4" />
+    <PackageVersion Include="Verify.TUnit" Version="33.10.0" />
     <PackageVersion Include="bunit" Version="2.16.3" />
     <PackageVersion Include="Verify.Bunit" Version="14.1.0" />
     <PackageVersion Include="Verify.AngleSharp" Version="6.0.0" />
@@ -65,7 +65,7 @@
     <!-- An agent's side of MCP, for the tests that connect as one. The version src serves with. -->
     <PackageVersion Include="ModelContextProtocol.Core" Version="2.5.0" />
     <PackageVersion Include="ProjectFiles" Version="1.8.2" />
-    <PackageVersion Include="DiffEngine" Version="21.2.4" />
+    <PackageVersion Include="DiffEngine" Version="21.3.0" />
 
     <!-- Benchmarks: the preview is the first line that knows .NET 11. -->
     <PackageVersion Include="BenchmarkDotNet" Version="0.16.0-preview.2" />
