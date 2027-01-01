@@ -51,11 +51,11 @@ public static class StaffApp
             .Select(_ => (_.Route, Properties: _.Properties.ToDictionary(property => property.Name, property => property.Value)))
             .Where(_ => _.Properties.GetValueOrDefault("PreloadGroup") == "webassembly")
             .OrderBy(_ => int.Parse(_.Properties["PreloadOrder"]))
-            .Select(_ => Link(_.Route, _.Properties));
+            // As modules, which every one of them is imported as. The build writes them down as plain
+            // scripts, and Firefox keeps the two apart: it fetches one of those, does not give it to
+            // the import, and asks for the file again.
+            .Select(_ => $"</{_.Route}>; rel=modulepreload");
         return string.Join(", ", links);
     }
-
-    static string Link(string route, Dictionary<string, string> file) =>
-        $"</{route}>; rel={file["PreloadRel"]}; as={file["PreloadAs"]}; crossorigin={file["PreloadCrossorigin"]}";
     // end-snippet
 }

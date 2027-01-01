@@ -358,7 +358,7 @@ The app's assemblies are not loaded lazily. Every page uses the same generated q
 
 ## Before the downloads start
 
-Before any of those files is asked for, a browser has scripts to fetch, and each is asked for by the one before: `dotnet.js`, which names the files, and then BlazorBoot's module, which the runtime waits for. The two halves of the runtime itself are asked for only then, beside the files. So the page comes with a `Link` header that names all four, and a browser fetches them while it fetches the page's own scripts. In Chromium the first `.wasm` file is then asked for in the third round trip: one for the page, one for every script, and then the app.
+Before any of those files is asked for, a browser has scripts to fetch, and each is asked for by the one before: `dotnet.js`, which names the files, and then BlazorBoot's module, which the runtime waits for. The two halves of the runtime itself are asked for only then, beside the files. So the page comes with a `Link` header that names all four, and a browser fetches them while it fetches the page's own scripts. They are named as modules (`modulepreload`), since each is imported: Firefox does not give an import what it preloaded as a plain script, and asks for the file a second time. In Chromium the first `.wasm` file is then asked for in the third round trip: one for the page, one for every script, and then the app.
 
 <!-- snippet: brindlePreloads -->
 <a id='snippet-brindlePreloads'></a>
@@ -405,12 +405,12 @@ static string Preloads(IEndpointRouteBuilder app)
         .Select(_ => (_.Route, Properties: _.Properties.ToDictionary(property => property.Name, property => property.Value)))
         .Where(_ => _.Properties.GetValueOrDefault("PreloadGroup") == "webassembly")
         .OrderBy(_ => int.Parse(_.Properties["PreloadOrder"]))
-        .Select(_ => Link(_.Route, _.Properties));
+        // As modules, which every one of them is imported as. The build writes them down as plain
+        // scripts, and Firefox keeps the two apart: it fetches one of those, does not give it to
+        // the import, and asks for the file again.
+        .Select(_ => $"</{_.Route}>; rel=modulepreload");
     return string.Join(", ", links);
 }
-
-static string Link(string route, Dictionary<string, string> file) =>
-    $"</{route}>; rel={file["PreloadRel"]}; as={file["PreloadAs"]}; crossorigin={file["PreloadCrossorigin"]}";
 ```
 <sup><a href='/showcase/Brindle.Gateway/StaffApp.cs#L11-L60' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePreloads' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->

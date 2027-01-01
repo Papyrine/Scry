@@ -2,6 +2,10 @@ var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 
+// A browser's console is where somebody looks for what went wrong, and a factory's client writes four
+// lines there for every request that did not. The browser lists its requests itself, and so does the Lens.
+builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);
+
 var services = builder.Services;
 var origin = new Uri(builder.HostEnvironment.BaseAddress);
 

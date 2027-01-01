@@ -161,6 +161,19 @@ public class StaffAppTests :
     }
 
     [Test]
+    public async Task WhatTheAppAsksForIsNotWrittenToTheConsole()
+    {
+        var page = await Watched(await Browsers.Browser.NewContextAsync());
+        var written = new ConcurrentQueue<string>();
+        page.Console += (_, message) => written.Enqueue(message.Text);
+
+        await page.GotoAsync($"{Running.Url}/?as=priya");
+        await Assertions.Expect(page.Locator("[data-testid='workboard'] .row").First).ToBeVisibleAsync(timeout: slow);
+
+        await Assert.That(written.Where(_ => _.Contains("HttpClient"))).IsEmpty();
+    }
+
+    [Test]
     public async Task WhatAChipSaysIsInsideTheWindowWhereverTheChipIs()
     {
         var page = await SignedIn("priya", "?lens=1");
