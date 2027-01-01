@@ -124,7 +124,8 @@ static class CommandMessage
 /// </para>
 /// <para>
 /// Nor is anything said of an attempt that put the command off (<see cref="CommandAttempt{TMessage}"/>):
-/// the later one does.
+/// the later one does. Nor where something sent for the command could not be, since MassTransit fails
+/// the message for that after this is done, and its fault says how the command ended.
 /// </para>
 /// </remarks>
 sealed class ScryCommandFilter<TMessage> :
@@ -142,7 +143,8 @@ sealed class ScryCommandFilter<TMessage> :
         var attempt = new CommandAttempt<TMessage>(context);
         var result = attempt.GetOrAddPayload(() => new CommandResult());
         await next.Send(attempt);
-        if (await attempt.IsPutOff())
+        if (await attempt.IsPutOff() ||
+            await IsFailing(context))
         {
             return;
         }
@@ -155,6 +157,28 @@ sealed class ScryCommandFilter<TMessage> :
                 Result = result.Json,
                 Rows = result.Rows
             });
+    }
+
+    // Whether MassTransit is to fail the message once every filter is through, which it does where
+    // anything sent for it could not be: with the exception caught by the consumer, or made up for by a
+    // retry, all the same.
+    static async Task<bool> IsFailing(ConsumeContext<TMessage> context)
+    {
+        try
+        {
+            await context.ConsumeCompleted;
+            return false;
+        }
+        catch (Exception exception)
+        {
+            // Asking takes it off the message, so it is put back for MassTransit to find.
+            context.AddConsumeTask(Task.FromException(exception));
+
+            // And the message where MassTransit looks for the one a fault is about, which is otherwise
+            // published with nothing to say that it is a command's.
+            context.ReceiveContext.GetOrAddPayload<ConsumeContext>(() => context);
+            return true;
+        }
     }
 
     public void Probe(ProbeContext context) =>

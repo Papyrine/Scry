@@ -383,12 +383,14 @@ public class MassTransitCommandTests
         }
     }
 
-    // Asking can fail, and a consumer that lets that go and returns has finished: nothing is to come.
+    // Asking can fail, and then nothing is to come. MassTransit fails a message whose consumer could not
+    // send something, whether or not the consumer let that go, so that is how the command ended.
     [Test]
     [Arguments("mt-in-vain-scheduler")]
     [Arguments("mt-in-vain-bus")]
-    public async Task ACommandThatCouldNotBePutOffIsCompleted(string label)
+    public async Task ACommandThatCouldNotBePutOffIsReportedAsFailed(string label)
     {
+        var id = Guid.NewGuid();
         using var failing = await Start(
             consumers: _ => _.AddDelayedMessageScheduler(),
             before: (_, bus) =>
@@ -399,10 +401,70 @@ public class MassTransitCommandTests
                     bus.UseDelayedRedelivery(_ => _.Interval(1, ShipParcelConsumer.Later));
                 }
             });
+        var completions = Completions.On(failing);
 
-        var receipts = await ScryServer.Send(failing.Services, "ShipParcel", new {label});
+        var receipts = await ScryServer.Send(failing.Services, "ShipParcel", new {label}, id);
 
-        await Assert.That(receipts.Last().Status).IsEqualTo(CommandStatus.Completed);
+        using (Assert.Multiple())
+        {
+            await Assert.That(receipts.Last().Status).IsEqualTo(CommandStatus.Failed);
+
+            // Or which of the two the server heard of first would be the answer.
+            await Assert.That(completions.Of(id)).IsEqualTo(0);
+        }
+    }
+
+    // The same of anything else it could not send: where a retry then did without it, and where the
+    // message was given another id on the way.
+    [Test]
+    [Arguments("mt-unsent")]
+    [Arguments("mt-unsent-retried")]
+    [Arguments("mt-unsent-redelivered")]
+    public async Task ACommandWhoseConsumerCouldNotSendIsReportedAsFailed(string label)
+    {
+        var id = Guid.NewGuid();
+        using var failing = await Start(
+            retry: label == "mt-unsent-retried",
+            consumers: _ => _.AddDelayedMessageScheduler(),
+            redelivery: _ =>
+            {
+                _.ReplaceMessageId = true;
+                _.Interval(1, TimeSpan.FromMilliseconds(20));
+            });
+        var completions = Completions.On(failing);
+
+        var receipts = await ScryServer.Send(failing.Services, "ShipParcel", new {label}, id);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(ShipParcelConsumer.Attempts(label)).IsEqualTo(label == "mt-unsent" ? 1 : 2);
+            await Assert.That(receipts.Last().Status).IsEqualTo(CommandStatus.Failed);
+            await Assert.That(completions.Of(id)).IsEqualTo(0);
+        }
+    }
+
+    // An outbox within takes what could not be sent as the attempt failing, and a retry can recover.
+    [Test]
+    public async Task ACommandWhoseConsumerCouldSendInTheEndIsCompleted()
+    {
+        const string label = "mt-unsent-recovered";
+        var id = Guid.NewGuid();
+        using var recovering = await Start(
+            consumer: (context, configurator) =>
+            {
+                configurator.UseMessageRetry(_ => _.Immediate(1));
+                configurator.UseInMemoryOutbox(context);
+            });
+        var completions = Completions.On(recovering);
+
+        var receipts = await ScryServer.Send(recovering.Services, "ShipParcel", new {label}, id);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(ShipParcelConsumer.Attempts(label)).IsEqualTo(2);
+            await Assert.That(receipts.Last().Status).IsEqualTo(CommandStatus.Completed);
+            await Assert.That(completions.Of(id)).IsEqualTo(1);
+        }
     }
 
     // The same message sent again, or scheduled, is one of its own: it has an id of its own, and nothing
@@ -629,6 +691,8 @@ public sealed class ShipParcelConsumer :
                     }
 
                     return;
+                case "mt-unsent-redelivered":
+                    throw new InvalidOperationException("The van is out.");
             }
 
             if (label.StartsWith("mt-put-off", StringComparison.Ordinal))
@@ -636,6 +700,20 @@ public sealed class ShipParcelConsumer :
                 await context.Redeliver(Later, (_, _) => asked.AddOrUpdate(label, 1, (_, count) => count + 1));
                 return;
             }
+        }
+
+        if (attempt == (label == "mt-unsent-redelivered" ? 2 : 1) &&
+            label.StartsWith("mt-unsent", StringComparison.Ordinal))
+        {
+            try
+            {
+                await context.Publish(new ParcelPacked {Label = label}, _ => throw new NotSupportedException());
+            }
+            catch (NotSupportedException) when (label != "mt-unsent-retried")
+            {
+            }
+
+            return;
         }
 
         // At work still when what it published has been consumed.

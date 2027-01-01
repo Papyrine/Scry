@@ -39,7 +39,7 @@ sealed class CommandAttempt<TMessage> :
     {
         foreach (var task in asked)
         {
-            // One that failed was the consumer's to hear of, and it went on to finish.
+            // One that failed puts nothing off, and the filter asks what MassTransit makes of it.
             await task.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             if (task.IsCompletedSuccessfully)
             {
