@@ -1,0 +1,44 @@
+@* A figure, and a bar of it against the largest it is listed with. *@
+<span class="measure" title="@Title">
+    <svg class="bar" width="@longest" height="8" aria-hidden="true">
+        <rect class="bar-track" width="@longest" height="8" rx="4" />
+        <rect class="bar-fill" width="@Width" height="8" rx="4" />
+    </svg>
+    <span class="measure-value">@ChildContent</span>
+</span>
+
+@code {
+
+    // How wide a bar is drawn at its longest, in pixels. A bar's length is an attribute of the
+    // drawing and not a style, which is what lets it through the page's content policy.
+    const int longest = 140;
+
+    [Parameter, EditorRequired]
+    public decimal Value { get; set; }
+
+    /// <summary>The largest value it is drawn beside, which has the longest bar.</summary>
+    [Parameter, EditorRequired]
+    public decimal Most { get; set; }
+
+    /// <summary>The figure in words: the tooltip.</summary>
+    [Parameter]
+    public string? Title { get; set; }
+
+    /// <summary>The figure, as it is written beside the bar.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    string Width
+    {
+        get
+        {
+            if (Most <= 0)
+            {
+                return "0";
+            }
+
+            return Math.Round(Value / Most * longest, 1).ToString(CultureInfo.InvariantCulture);
+        }
+    }
+
+}

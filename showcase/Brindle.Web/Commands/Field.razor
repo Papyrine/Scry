@@ -1,0 +1,32 @@
+@* One field of a form: its label, the input it is given, and under that what the server said of it. *@
+<label class="field @Class">
+    <span class="@(LabelHidden ? "visually-hidden" : null)">@Label</span>
+    @ChildContent
+    <FieldError Message="@Error" TestId="@ErrorTestId" />
+</label>
+
+@code {
+
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = "";
+
+    /// <summary>Whether the label is only read out, where what is drawn around the field already says it.</summary>
+    [Parameter]
+    public bool LabelHidden { get; set; }
+
+    /// <summary>How much of its row it takes, where that is not the usual: <c>field-wide</c> or <c>field-full</c>.</summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>What was wrong with what was typed: <see cref="Sending.For" /> the member it fills.</summary>
+    [Parameter]
+    public string? Error { get; set; }
+
+    [Parameter]
+    public string? ErrorTestId { get; set; }
+
+    /// <summary>The input. The page's own, since what it is bound to is the page's.</summary>
+    [Parameter, EditorRequired]
+    public RenderFragment? ChildContent { get; set; }
+
+}

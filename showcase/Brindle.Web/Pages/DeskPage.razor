@@ -35,11 +35,9 @@
                     and every button that sends one says so.
                 </p>
                 <form class="action-form" @onsubmit="StartFreeze">
-                    <label class="field field-wide">
-                        <span>Reason, as the desk will read it</span>
+                    <Field Label="Reason, as the desk will read it" Class="field-wide" Error="@freezing.For(nameof(Scry.Generated.StartFreeze.Reason))" ErrorTestId="error-reason">
                         <input type="text" @bind="reason" disabled="@(!Query.Commands.CanStartFreeze)" data-testid="freeze-reason" />
-                        <FieldError Message="@freezing.For(nameof(Scry.Generated.StartFreeze.Reason))" TestId="error-reason" />
-                    </label>
+                    </Field>
                     <CommandButton TestId="start-freeze" Class="action-primary" Can="Query.Commands.CanStartFreeze" Why="@Query.Commands.WhyNotStartFreeze" Busy="Busy" OnClick="StartFreeze">
                         @Lucide.Snowflake.ToMarkup(15, 15)
                         Freeze the desk
@@ -64,26 +62,22 @@
                 It is done by the worker, and the answer is how many moved.
             </p>
             <form class="action-form" @onsubmit="Reassign">
-                <label class="field">
-                    <span>From</span>
+                <Field Label="From" Error="@moving.For(nameof(ReassignClaims.FromAdjusterId))" ErrorTestId="error-from">
                     <select @bind="from" disabled="@(!Query.Commands.CanReassignClaims)" data-testid="reassign-from">
                         @foreach (var person in adjusters)
                         {
                             <option value="@person.Id">@person.Name, @person.Region</option>
                         }
                     </select>
-                    <FieldError Message="@moving.For(nameof(ReassignClaims.FromAdjusterId))" TestId="error-from" />
-                </label>
-                <label class="field">
-                    <span>To</span>
+                </Field>
+                <Field Label="To" Error="@moving.For(nameof(ReassignClaims.ToAdjusterId))" ErrorTestId="error-to">
                     <select @bind="to" disabled="@(!Query.Commands.CanReassignClaims)" data-testid="reassign-to">
                         @foreach (var person in adjusters)
                         {
                             <option value="@person.Id">@person.Name, @person.Region</option>
                         }
                     </select>
-                    <FieldError Message="@moving.For(nameof(ReassignClaims.ToAdjusterId))" TestId="error-to" />
-                </label>
+                </Field>
                 <CommandButton TestId="reassign-submit" Class="action-primary" Can="Query.Commands.CanReassignClaims" Why="@Query.Commands.WhyNotReassignClaims" Busy="Busy" OnClick="Reassign">
                     Move them
                 </CommandButton>
