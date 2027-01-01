@@ -178,7 +178,7 @@ var answer = await client.CallToolAsync(
         ["pipeline"] = JsonDocument.Parse("""[{"$type":"count"}]""").RootElement
     });
 ```
-<sup><a href='/IntegrationTests/McpTests.cs#L78-L97' title='Snippet source file'>snippet source</a> | <a href='#snippet-mcpClientConnect' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/IntegrationTests/McpTests.cs#L84-L103' title='Snippet source file'>snippet source</a> | <a href='#snippet-mcpClientConnect' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 ### Checking it works

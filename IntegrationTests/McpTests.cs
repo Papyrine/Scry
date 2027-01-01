@@ -73,6 +73,12 @@ public class McpTests
     public async Task AnAgentConnectsAndAsks()
     {
         await using var server = await Server.Start(database, ScryMcpAccess.Read);
+        // The client below is the docs' own, held to the limit Connect lifts, so the server has
+        // answered once before it asks.
+        await using (await server.Connect())
+        {
+        }
+
         var httpClient = server.Http();
 
         // begin-snippet: mcpClientConnect
@@ -470,7 +476,9 @@ public class McpTests
             return client;
         }
 
-        // An agent connected as the named user.
+        // An agent connected as the named user, with no limit on its first request, which is five
+        // seconds otherwise. A busy machine can take longer, and the client may then read the end of an
+        // answer with nothing in it, where over a real connection it would try again another way.
         public Task<McpClient> Connect(string? user = null)
         {
             var transport = new HttpClientTransport(
@@ -481,7 +489,7 @@ public class McpTests
                 },
                 Http(user),
                 ownsHttpClient: true);
-            return McpClient.CreateAsync(transport);
+            return McpClient.CreateAsync(transport, new() {DiscoverProbeTimeout = Timeout.InfiniteTimeSpan});
         }
 
         // Has every rename carried by the worker, and held there until the test completes what this returns.

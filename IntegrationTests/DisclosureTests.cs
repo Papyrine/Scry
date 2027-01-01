@@ -520,7 +520,7 @@ public partial class DisclosureTests
             return connection;
         }
 
-        // An agent connected as the named user.
+        // An agent connected as the named user, with no limit on its first request, as in McpTests.
         public Task<McpClient> Agent(string user)
         {
             var client = app.GetTestClient();
@@ -533,7 +533,7 @@ public partial class DisclosureTests
                 },
                 client,
                 ownsHttpClient: true);
-            return McpClient.CreateAsync(transport);
+            return McpClient.CreateAsync(transport, new() {DiscoverProbeTimeout = Timeout.InfiniteTimeSpan});
         }
 
         public async ValueTask DisposeAsync()

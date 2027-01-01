@@ -133,6 +133,10 @@ public class AgentTests
         await Assert.That(Routes.Audit).IsEqualTo(Brindle.Server.BrindleRecord.ExplorerRoute);
     }
 
+    // With no limit on the client's first request, which is five seconds otherwise. A machine starting
+    // many apps at once can take longer, and the error page of an app in Development answers a request
+    // given up on with a 499. Over a real connection nobody is there to read that, and the client tries
+    // again another way. Here it is read, and is a refusal.
     static Task<McpClient> Connect(BrindleApp app) =>
         McpClient.CreateAsync(
             new HttpClientTransport(
@@ -142,5 +146,6 @@ public class AgentTests
                     TransportMode = HttpTransportMode.StreamableHttp
                 },
                 app.Agent(),
-                ownsHttpClient: true));
+                ownsHttpClient: true),
+            new() {DiscoverProbeTimeout = Timeout.InfiniteTimeSpan});
 }
