@@ -857,7 +857,7 @@ public class UiSnapshotTests :
             """);
         await page.Locator("[data-testid='run']").ClickAsync();
 
-        await page.WaitForSelectorAsync("[data-testid='result-table']", 60);
+        await page.WaitForSelectorAsync("[data-testid='result-table'] tbody tr:not([aria-hidden])", 60);
 
         // The wire request is beside the query rather than behind a tab, so it reads without one.
         var wire = await page.Locator("[data-testid='wire']").InnerTextAsync();
@@ -1072,7 +1072,7 @@ public class UiSnapshotTests :
         await page.SetEditorValueAsync("Query.Employee.ToList()");
         await page.Locator("[data-testid='run']").ClickAsync();
 
-        await page.WaitForSelectorAsync("[data-testid='result-table']", 60);
+        await page.WaitForSelectorAsync("[data-testid='result-table'] tbody tr:not([aria-hidden])", 60);
         var table = await page.Locator("[data-testid='result-table']").InnerTextAsync();
         // No Where → all four employees, including the inactive Bob.
         await Assert.That(table).Contains("Aaron");
@@ -1120,7 +1120,7 @@ public class UiSnapshotTests :
             """);
         await page.Locator("[data-testid='run']").ClickAsync();
 
-        await page.WaitForSelectorAsync("[data-testid='result-table']", 60);
+        await page.WaitForSelectorAsync("[data-testid='result-table'] tbody tr:not([aria-hidden])", 60);
         var wire = await page.Locator("[data-testid='wire']").InnerTextAsync();
         var table = await page.Locator("[data-testid='result-table']").InnerTextAsync();
 
@@ -1147,7 +1147,7 @@ public class UiSnapshotTests :
             """);
         await page.Locator("[data-testid='run']").ClickAsync();
 
-        await page.WaitForSelectorAsync("[data-testid='result-table']", 60);
+        await page.WaitForSelectorAsync("[data-testid='result-table'] tbody tr:not([aria-hidden])", 60);
         var wire = await page.Locator("[data-testid='wire']").InnerTextAsync();
         var table = await page.Locator("[data-testid='result-table']").InnerTextAsync();
 
@@ -1308,7 +1308,7 @@ public class UiSnapshotTests :
             """);
         await page.Keyboard.PressAsync("Control+Enter");
 
-        await page.WaitForSelectorAsync("[data-testid='result-table']", 60);
+        await page.WaitForSelectorAsync("[data-testid='result-table'] tbody tr:not([aria-hidden])", 60);
         var table = await page.Locator("[data-testid='result-table']").InnerTextAsync();
         await Assert.That(table).Contains("Aaron");
     }
