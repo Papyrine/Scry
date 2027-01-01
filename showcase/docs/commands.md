@@ -1204,8 +1204,9 @@ public async Task ARefusalThatComesLateOpensTheFormAgainAsItWasSent()
     page.Find("[data-testid='propose-payee']").Change("Marlow & Sons");
     await page.Find("[data-testid='form-propose']").SubmitAsync();
 
-    // The person writes a note while they wait.
-    page.Find("[data-testid='note-text']").Change("Rang Mr Marlow about the kitchen.");
+    // The person writes a note while they wait. On the page's dispatcher, since the answer may
+    // draw the page again while bUnit is finding the field.
+    await page.InvokeAsync(() => page.Find("[data-testid='note-text']").Change("Rang Mr Marlow about the kitchen."));
     await page.WaitForStateAsync(() => page.FindAll("[data-testid='error-amount']").Count == 1, patience);
 
     await Assert.That(page.Find("[data-testid='form-propose'] [data-testid='error-amount']").TextContent).Contains("past the reserve");
@@ -1217,7 +1218,7 @@ public async Task ARefusalThatComesLateOpensTheFormAgainAsItWasSent()
     await Assert.That(page.Find("[data-testid='note-text']").GetAttribute("value")).IsEqualTo("Rang Mr Marlow about the kitchen.");
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/CommandPageTests.cs#L202-L228' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLateAnswerTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/CommandPageTests.cs#L204-L231' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLateAnswerTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The lodge form stays as it was sent until its answer comes, with its button off, since a second press would open a second claim.
@@ -1227,7 +1228,9 @@ Three levels of test cover a button, and each asserts what only it can see:
 <!-- snippet: brindleButtonTest -->
 <a id='snippet-brindleButtonTest'></a>
 ```cs
+// After the test that finds the same payment waiting: this one approves it.
 [Test]
+[DependsOn(nameof(AButtonThatIsOffIsReachedByTheKeyboardSaysWhyAndSendsNothing))]
 public async Task AButtonIsOffWithTheServersReasonAndOnForSomeoneWithTheAuthority()
 {
     var app = await writing.Value;
@@ -1275,7 +1278,7 @@ public async Task AButtonIsOffWithTheServersReasonAndOnForSomeoneWithTheAuthorit
         ]);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/CommandPageTests.cs#L11-L59' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleButtonTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/CommandPageTests.cs#L11-L61' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleButtonTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: brindleLodgePageTest -->
@@ -1313,7 +1316,7 @@ public async Task TheLodgeFormIsToldWhatIsWrongAtEachFieldAndEachLine()
     await page.WaitForStateAsync(() => navigation.Uri.Contains("/claims/", StringComparison.Ordinal), patience);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/CommandPageTests.cs#L168-L200' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLodgePageTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/CommandPageTests.cs#L170-L202' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLodgePageTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: brindleRefusedInTheBrowser -->

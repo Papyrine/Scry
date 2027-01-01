@@ -9,7 +9,9 @@ public class CommandPageTests
     static readonly TimeSpan patience = TimeSpan.FromSeconds(20);
 
     // begin-snippet: brindleButtonTest
+    // After the test that finds the same payment waiting: this one approves it.
     [Test]
+    [DependsOn(nameof(AButtonThatIsOffIsReachedByTheKeyboardSaysWhyAndSendsNothing))]
     public async Task AButtonIsOffWithTheServersReasonAndOnForSomeoneWithTheAuthority()
     {
         var app = await writing.Value;
@@ -213,8 +215,9 @@ public class CommandPageTests
         page.Find("[data-testid='propose-payee']").Change("Marlow & Sons");
         await page.Find("[data-testid='form-propose']").SubmitAsync();
 
-        // The person writes a note while they wait.
-        page.Find("[data-testid='note-text']").Change("Rang Mr Marlow about the kitchen.");
+        // The person writes a note while they wait. On the page's dispatcher, since the answer may
+        // draw the page again while bUnit is finding the field.
+        await page.InvokeAsync(() => page.Find("[data-testid='note-text']").Change("Rang Mr Marlow about the kitchen."));
         await page.WaitForStateAsync(() => page.FindAll("[data-testid='error-amount']").Count == 1, patience);
 
         await Assert.That(page.Find("[data-testid='form-propose'] [data-testid='error-amount']").TextContent).Contains("past the reserve");
@@ -240,9 +243,12 @@ public class CommandPageTests
         page.Find("[data-testid='propose-payee']").Change("Marlow & Sons");
         await page.Find("[data-testid='form-propose']").SubmitAsync();
 
-        // On to the reserve before the answer to the payment is in.
+        // On to the reserve before the answer to the payment is in. The page draws itself again when
+        // it is, and bUnit does not notice that while it is finding a field, whose handler is then
+        // gone. So a field is found and changed on the page's dispatcher, where nothing is drawn
+        // between the two.
         await page.Find("[data-testid='do-reserve']").ClickAsync(new());
-        page.Find("[data-testid='reserve-amount']").Change("25000");
+        await page.InvokeAsync(() => page.Find("[data-testid='reserve-amount']").Change("25000"));
 
         // The payment was refused, and the page is reading itself again, which is the last it does
         // about it. Ticking a box draws whatever it has come to.
@@ -254,7 +260,7 @@ public class CommandPageTests
                       .SkipWhile(_ => _.Path != $"{ApiHost.QueryRoute}/command")
                       .Any(_ => _.Path == $"{ApiHost.QueryRoute}/batch"),
             patience);
-        page.Find("[data-testid='note-privileged']").Change(true);
+        await page.InvokeAsync(() => page.Find("[data-testid='note-privileged']").Change(true));
 
         await Assert.That(page.Find("[data-testid='reserve-amount']").GetAttribute("value")).IsEqualTo("25000");
         await Assert.That(page.FindAll("[data-testid='error-amount']")).IsEmpty();
