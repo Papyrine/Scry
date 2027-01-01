@@ -51,10 +51,6 @@ public partial class DashboardPage :
         Features.LiveQueries
     ];
 
-    // How wide a bar is drawn at its longest, in pixels. A bar's length is an attribute of the
-    // drawing and not a style, which is what lets it through the page's content policy.
-    const int barWidth = 140;
-
     [Inject]
     public required ScryClient Client { get; set; }
 
@@ -153,12 +149,6 @@ public partial class DashboardPage :
         workload?.Dispose();
         latest?.Dispose();
     }
-
-    /// <summary>How long a bar is, for a value against the largest it is drawn beside.</summary>
-    static string Bar(decimal value, decimal most) =>
-        most <= 0
-            ? "0"
-            : Math.Round(value / most * barWidth, 1).ToString(CultureInfo.InvariantCulture);
 
     /// <summary>How many open claims of a catastrophe's kind its region has.</summary>
     int Exposed(Catastrophe catastrophe) =>

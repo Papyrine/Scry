@@ -1,34 +1,39 @@
-@* One field of a form: what it is called, the box itself, and under it what the server said was wrong
-   with what was typed. The box is given its name, its state and the error by what is handed to it. *@
+@* One field of a form: its label, the input it is given, and under that what the server said of it. The
+   input is given its id, its state and the error by what is handed to it. *@
 <div class="field @Class">
-    <label for="@Id" class="@(Quiet ? "visually-hidden" : null)">@Label</label>
+    <label for="@Id" class="@(LabelHidden ? "visually-hidden" : null)">@Label</label>
     @ChildContent(Wrong.Of(Id, Error))
     <FieldError Id="@Wrong.ErrorId(Id)" Message="@Error" TestId="@ErrorTestId" />
 </div>
 
 @code {
 
-    /// <summary>The box's id. One to a page.</summary>
+    /// <summary>The input's id, which no other on the page has.</summary>
     [Parameter, EditorRequired]
     public string Id { get; set; } = "";
 
     [Parameter, EditorRequired]
     public string Label { get; set; } = "";
 
-    /// <summary>Whether the label is said and not drawn, where the boxes stand in rows under one heading.</summary>
+    /// <summary>Whether the label is only read out, where what is drawn around the field already says it.</summary>
     [Parameter]
-    public bool Quiet { get; set; }
+    public bool LabelHidden { get; set; }
 
+    /// <summary>How much of its row it takes, where that is not the usual: <c>field-wide</c> or <c>field-full</c>.</summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>What was wrong with what was typed: <see cref="Sending.For" /> the member it fills.</summary>
     [Parameter]
     public string? Error { get; set; }
 
     [Parameter]
     public string? ErrorTestId { get; set; }
 
-    [Parameter]
-    public string? Class { get; set; }
-
-    /// <summary>The box, which is handed the attributes that tie it to the rest.</summary>
+    /// <summary>
+    /// The input. The page's own, since what it is bound to is the page's, and handed the attributes
+    /// that tie it to its label and its error: <c>@attributes="context"</c>.
+    /// </summary>
     [Parameter, EditorRequired]
     public RenderFragment<IReadOnlyDictionary<string, object>> ChildContent { get; set; } = null!;
 
