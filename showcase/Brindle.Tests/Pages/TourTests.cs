@@ -95,9 +95,10 @@ public class TourTests
 
         var tour = context.Render<TourPage>();
 
+        const string repository = "https://github.com/WebScry/Scry/blob/main/";
         var links = tour
             .FindAll("a[target='_blank']")
-            .Select(_ => (Page: _.TextContent, Address: _.GetAttribute("href")))
+            .Select(_ => (Text: _.TextContent, Page: _.GetAttribute("href")!.Replace(repository, "")))
             .ToList();
         await Assert.That(links.Select(_ => _.Page)).IsEquivalentTo(
             [
@@ -105,9 +106,10 @@ public class TourTests
                 .. Tour.Elsewhere.Select(_ => $"docs/{_.Doc}"),
                 .. Tour.Elsewhere.Select(_ => $"showcase/docs/{_.Page}")
             ]);
-        foreach (var (page, address) in links)
+        foreach (var (text, page) in links)
         {
-            await Assert.That(address).IsEqualTo($"https://github.com/WebScry/Scry/blob/main/{page}");
+            // The heading of the column says whose docs they are, so a link is the file's name alone.
+            await Assert.That(text).IsEqualTo(Path.GetFileName(page));
             await Assert.That(File.Exists(Path.Combine(Showcase(), "..", page))).IsTrue();
         }
 

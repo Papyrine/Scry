@@ -746,7 +746,7 @@ public async Task TheFeatureMapInTheDocsIsTheCatalog()
     await Assert.That(kept).IsEqualTo(written);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/TourTests.cs#L128-L144' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleFeatureMapTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/TourTests.cs#L130-L146' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleFeatureMapTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
