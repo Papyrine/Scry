@@ -201,7 +201,7 @@ function refusedBy(data: string): Error {
     return new ScryStaleClientError(refusal.error);
   }
 
-  return refused(statusFor(refusal.code), refusal, undefined);
+  return refused(statusFor(refusal.code), refusal, {});
 }
 
 // What a later attempt could get past: the server busy or failing for the moment, something in the way

@@ -8,6 +8,7 @@ public partial class TypeScriptFixtureTests
         "ETag",
         "Vary",
         WireFormat.SchemaStampHeader,
+        WireFormat.VersionHeader,
         WireFormat.UrlLimitHeader
     ];
 

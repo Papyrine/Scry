@@ -35,6 +35,7 @@ public partial class CommandHttpTests
             await Assert.That(response.Content.Headers.ContentType!.MediaType).IsEqualTo("application/json");
             await Assert.That(response.Headers.CacheControl!.NoStore).IsTrue();
             await Assert.That(response.Headers.GetValues(WireFormat.SchemaStampHeader).Single()).IsNotEmpty();
+            await Assert.That(response.Headers.GetValues(WireFormat.VersionHeader).Single()).IsEqualTo("1");
             await Assert.That(receipt.Status).IsEqualTo(CommandStatus.Completed);
             await Assert.That(receipt.Result!.Value.GetProperty("id").GetInt32()).IsGreaterThan(3);
         }
@@ -158,6 +159,7 @@ public partial class CommandHttpTests
             await Assert.That(error.Code).IsEqualTo(code);
             await Assert.That(error.Error).Contains(message);
             await Assert.That(response.Headers.GetValues(WireFormat.SchemaStampHeader).Single()).IsNotEmpty();
+            await Assert.That(response.Headers.GetValues(WireFormat.VersionHeader).Single()).IsEqualTo("1");
         }
     }
 

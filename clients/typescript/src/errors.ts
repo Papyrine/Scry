@@ -11,6 +11,8 @@ export class ScryRequestError extends Error {
   readonly requiresBody: boolean;
   /** The server's schema stamp, from the refusal's header. */
   readonly serverStamp: string | undefined;
+  /** The server's wire format version, from the refusal's header. */
+  readonly serverWireVersion: number | undefined;
   /**
    * What was wrong with a command's payload, on an `InvalidPayload` refusal, as the server sent it:
    * each naming the member it is about by the server's name. A command sent through `ScryCommands`
@@ -24,21 +26,23 @@ export class ScryRequestError extends Error {
     message: string,
     requiresBody: boolean,
     serverStamp: string | undefined,
-    errors?: readonly CommandError[]) {
+    errors?: readonly CommandError[],
+    serverWireVersion?: number) {
     super(message);
     this.name = "ScryRequestError";
     this.status = status;
     this.code = code;
     this.requiresBody = requiresBody;
     this.serverStamp = serverStamp;
+    this.serverWireVersion = serverWireVersion;
     this.errors = errors;
   }
 }
 
 /** The server's policy denied the request. */
 export class ScryPermissionError extends ScryRequestError {
-  constructor(status: number, message: string, serverStamp: string | undefined) {
-    super(status, "Forbidden", message, false, serverStamp);
+  constructor(status: number, message: string, serverStamp: string | undefined, serverWireVersion?: number) {
+    super(status, "Forbidden", message, false, serverStamp, undefined, serverWireVersion);
     this.name = "ScryPermissionError";
   }
 }
@@ -52,6 +56,14 @@ export class ScryStaleClientError extends Error {
     super(message);
     this.name = "ScryStaleClientError";
   }
+}
+
+/** What a response's headers say of the server that wrote it, whatever it was asked. */
+export interface ServerSaid {
+  /** Its schema stamp. */
+  readonly stamp?: string;
+  /** The version of the wire format it writes. A server that names none is taken to be on version 1. */
+  readonly wireVersion?: number;
 }
 
 /** What the server refused with: its message, its code, and whether a body would be answered. */
@@ -94,12 +106,12 @@ export function statusFor(code: ScryErrorCode | undefined): number {
 }
 
 /** The error a refusal surfaces as, however it arrived. */
-export function refused(status: number, refusal: Refusal, stamp: string | undefined): Error {
+export function refused(status: number, refusal: Refusal, server: ServerSaid): Error {
   if (refusal.code === "Forbidden") {
-    return new ScryPermissionError(status, refusal.error, stamp);
+    return new ScryPermissionError(status, refusal.error, server.stamp, server.wireVersion);
   }
 
-  return new ScryRequestError(status, refusal.code ?? "Unknown", refusal.error, refusal.requiresBody === true, stamp, refusal.errors);
+  return new ScryRequestError(status, refusal.code ?? "Unknown", refusal.error, refusal.requiresBody === true, server.stamp, refusal.errors, server.wireVersion);
 }
 
 /**

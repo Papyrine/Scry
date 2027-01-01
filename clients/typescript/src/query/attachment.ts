@@ -41,13 +41,13 @@ export class AttachmentHandle implements scry.Attachment {
     } catch (error) {
       // A fetch that stopped working is where a client most wants to hear its model drifted.
       if (error instanceof ScryRequestError) {
-        client.observe(error.serverStamp);
+        client.observe(error.serverStamp, error.serverWireVersion);
       }
 
       throw error;
     }
 
-    client.observe(answer.stamp);
+    client.observe(answer.stamp, answer.wireVersion);
     if (answer.content === undefined) {
       return null;
     }

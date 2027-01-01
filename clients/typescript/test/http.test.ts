@@ -39,7 +39,7 @@ function answer(exchange: Exchange): Response {
   return new Response(exchange.body ?? "", { status: exchange.status, headers: exchange.headers });
 }
 
-function client(respond: (call: Call) => Response, options: { onSchemaStale?: (stamps: { client: string; server: string }) => void } = {}) {
+function client(respond: (call: Call) => Response, options: { onSchemaStale?: (stamps: { client: string; server: string; serverWireVersion: number }) => void } = {}) {
   const calls: Call[] = [];
   const fetch = async (input: string | URL | Request, init?: RequestInit) => {
     const call: Call = {
@@ -167,14 +167,14 @@ test("an answer of another kind than the terminal asked for is refused", async (
 
 test("a server on another model is told once, and its stamp is known", async () => {
   const list = recorded("A list, as a body");
-  const told: { client: string; server: string }[] = [];
+  const told: { client: string; server: string; serverWireVersion: number }[] = [];
   const { scry } = client(() => answer(list), { onSchemaStale: _ => told.push(_) });
 
   await listed(scry);
   await listed(scry);
 
-  assert.deepEqual(told, [{ client: schema.stamp, server: "{stamp}" }]);
-  assert.deepEqual(schemaStatus(scry), { client: schema.stamp, server: "{stamp}", stale: true });
+  assert.deepEqual(told, [{ client: schema.stamp, server: "{stamp}", serverWireVersion: 1 }]);
+  assert.deepEqual(schemaStatus(scry), { client: schema.stamp, server: "{stamp}", serverWireVersion: 1, stale: true });
 });
 
 test("a refusal's stamp is read too, since drift is when a refusal matters most", async () => {

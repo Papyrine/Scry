@@ -355,6 +355,7 @@ public class SubscriptionHttpTests
             await Assert.That(response.Headers.GetValues("X-Accel-Buffering")).IsEquivalentTo(["no"], CollectionOrdering.Matching);
             await Assert.That(response.Content.Headers.ContentEncoding).IsEquivalentTo(["identity"], CollectionOrdering.Matching);
             await Assert.That(response.Headers.Contains(WireFormat.SchemaStampHeader)).IsTrue();
+            await Assert.That(response.Headers.GetValues(WireFormat.VersionHeader).Single()).IsEqualTo("1");
         }
     }
 

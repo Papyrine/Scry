@@ -9,10 +9,10 @@ This page covers [what moves the stamp](#the-two-version-axes), [detecting a sta
 
 A Scry deployment has two independent version axes, both documented in [Wire format](wire-format.md):
 
-- The **[wire version](wire-format.md#versioning)** covers the *format* — the shape of the request and response. The server rejects a request whose version is newer than its own.
+- The **[wire version](wire-format.md#versioning)** covers the *format* — the shape of the request and response. The server rejects a request whose version is newer than its own, and a client refuses an answer whose version is newer than its own.
 - The **[schema stamp](wire-format.md#schema-stamp)** covers the *model* — the allow-listed surface a client was generated against. It is sent on every request and every response.
 
-The wire version is a hard compatibility gate. The schema stamp is softer: a mismatch is not an error, but a deployed client can use it as a signal that it has drifted from the server. This page covers the client-side API for that.
+The wire version is a hard compatibility gate. The schema stamp is softer: a mismatch is not an error, but a deployed client can use it as a signal that it has drifted from the server. This page covers the client-side API for that, which also reports a server whose wire version is newer than the client's.
 
 The stamp changes when the surface a client was built against changes, or when what a client is allowed to do with it changes. It is a hash of the same names and types the generated client is written from, so these change it:
 
@@ -42,17 +42,20 @@ These do not change it:
 
 A generated client is bound to the model surface it was generated against. That is fine while the two change together, but a **deployed** client can outlive a server redeploy. A Blazor WASM app can stay cached and open in a browser tab, and an installed desktop app even more so, since it can sit unpatched on a machine for months. If the model has since changed incompatibly, the first symptom would otherwise be a query that starts returning `400`.
 
-Every response includes the server's [schema stamp](wire-format.md#schema-stamp), so the client can notice the drift *before* anything breaks. `ScryClient` exposes it in three ways:
+Every response includes the server's [schema stamp](wire-format.md#schema-stamp), so the client can notice the drift *before* anything breaks. `ScryClient` exposes it in these members:
 
 | Member | Use |
 | --- | --- |
 | `ServerSchemaStamp` | The stamp from the most recent response, or null before the first. |
-| `SchemaStale` | True once that stamp differs from the client's own. Poll it wherever convenient. |
+| `ServerWireVersion` | The wire version from the most recent HTTP response, and 1 until one carries it. |
+| `SchemaStale` | True once that stamp differs from the client's own, or that version is newer than the client's. Poll it wherever convenient. |
 | `SchemaStaleDetected` | Raised the first time drift is detected. Handle this one to show a prompt. |
 
 The stamp is part of the [response body](wire-format.md#response), so this works over **any** transport (SignalR, or an in-process `ScryProcessor`), not only HTTP. The HTTP transport also reads it from the `Scry-Schema-Stamp` header, which covers error responses too, since an error body carries no stamp.
 
-The event passes a `SchemaDrift` with both stamps (`ClientStamp`, `ServerStamp`). It is raised at most once per `ScryClient`, so an app that sends many queries does not prompt again on every one.
+A server can also move to a newer [wire format](wire-format.md#versioning) on the same model, which changes no stamp. Over HTTP it says so in the `Scry-Wire-Version` header of every response, and the client reports that as drift too: a reload fetches a client that reads the newer format. The header is read before the body, so an app is prompted even by an answer it then cannot read. Over any other transport such an answer fails with a `ScryWireException` whose message says that the server is newer, and the event is not raised. A server on an *older* version than the client is not drift, since a reload would fetch the same client.
+
+The event passes a `SchemaDrift` with both stamps (`ClientStamp`, `ServerStamp`) and the server's wire version (`ServerWireVersion`). Where only the wire version has moved, the two stamps are the same. It is raised at most once per `ScryClient`, so an app that sends many queries does not prompt again on every one.
 
 Here is the exchange in which a client first sees drift. What it sees when a later query breaks is drawn under [When the break arrives](#when-the-break-arrives):
 
@@ -125,7 +128,7 @@ Eventually a drifted client's query does fail: a member it still references has 
 | The server rejects the query (`400`) | `"code": "StaleClient"` on the [error body](wire-format.md#the-error-body), instead of the `Validation` code it would otherwise have |
 | The query fails during execution (`500`) | the same code, instead of `ExecutionFailed`. A drifted client's query can still fail in ways that neither validation nor rebinding can identify |
 | A result contains an enum value name the generated model does not have | the client's reader, after the [alias table](annotations.md#the-response-side) fails to resolve it |
-| A result cannot be read at all, such as a widened numeric that now overflows, or a member that became nullable | the client, when the stamp already shows that it has drifted |
+| A result cannot be read at all, such as a widened numeric that now overflows, or a member that became nullable | the client, when the stamp or the wire version already shows that it has drifted |
 
 Here is what a stale client sees in each of those cases, and in the one refusal it recovers from by itself: a query that compares a member the server now marks [`[Sensitive]`](annotations.md#sensitive) with a constant, which the client sent as a URL because its model does not know the mark:
 
@@ -157,7 +160,7 @@ sequenceDiagram
     Note over App,Server: over HTTP every answer carries the Scry-Schema-Stamp header, read before the body,<br/>so SchemaStaleDetected has been raised before any exception is thrown
 ```
 
-For a client that is wrong for any other reason, the server keeps the ordinary 400/500 shape. When the stamps match, the client keeps the raw parse failure: a current client that fails to read a current payload has a bug, not drift, and that failure must stay loud. The leniency applies only where the stamp *proves* the client is behind.
+For a client that is wrong for any other reason, the server keeps the ordinary 400/500 shape. When the stamps match and the server is on no newer wire version, the client keeps the raw parse failure: a current client that fails to read a current payload has a bug, not drift, and that failure must stay loud. The leniency applies only where the stamp or the version *proves* the client is behind.
 
 So one `catch` covers every failure that a newer client would fix. Where there was an original exception, it is kept as `InnerException`.
 

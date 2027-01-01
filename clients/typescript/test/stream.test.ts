@@ -64,7 +64,7 @@ test("lines split across chunks, and across a CR LF, read the same", async () =>
 
 test("a failure after the first row arrives as the failure its status would have been", async () => {
   const lines = [
-    "{\"$scry\":\"begin\",\"version\":2}",
+    "{\"$scry\":\"begin\",\"version\":1}",
     "{\"name\":\"Aaron\"}",
     "{\"$scry\":\"error\",\"error\":\"The query returned more than the maximum of 1 streamed rows.\",\"code\":\"Validation\"}",
     ""

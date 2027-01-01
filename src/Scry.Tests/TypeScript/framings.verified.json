@@ -8,6 +8,7 @@
     "headers": {
       "Content-Type": "application/json",
       "Scry-Schema-Stamp": "{stamp}",
+      "Scry-Wire-Version": "1",
       "Scry-Url-Limit": "4096"
     },
     "body": "{\"version\":1,\"kind\":\"List\",\"payload\":[{\"name\":\"Aaron\"},{\"name\":\"Alice\"},{\"name\":\"Carol\"}],\"stamp\":\"{stamp}\"}"
@@ -22,6 +23,7 @@
       "Content-Type": "application/json",
       "Cache-Control": "no-cache, private",
       "Scry-Schema-Stamp": "{stamp}",
+      "Scry-Wire-Version": "1",
       "Scry-Url-Limit": "4096"
     },
     "body": "{\"version\":1,\"kind\":\"List\",\"payload\":[{\"name\":\"Aaron\"},{\"name\":\"Alice\"},{\"name\":\"Carol\"}],\"stamp\":\"{stamp}\"}"
@@ -35,6 +37,7 @@
     "headers": {
       "Content-Type": "application/x-ndjson",
       "Scry-Schema-Stamp": "{stamp}",
+      "Scry-Wire-Version": "1",
       "Scry-Url-Limit": "4096"
     },
     "body": "{\"$scry\":\"begin\",\"version\":1,\"stamp\":\"{stamp}\"}\n{\"name\":\"Aaron\"}\n{\"name\":\"Alice\"}\n{\"name\":\"Carol\"}\n{\"$scry\":\"end\"}\n"
@@ -48,6 +51,7 @@
     "headers": {
       "Content-Type": "application/json",
       "Scry-Schema-Stamp": "{stamp}",
+      "Scry-Wire-Version": "1",
       "Scry-Url-Limit": "4096"
     },
     "body": "{\"version\":1,\"results\":[{\"response\":{\"version\":1,\"kind\":\"List\",\"payload\":[{\"name\":\"Aaron\"},{\"name\":\"Alice\"},{\"name\":\"Carol\"}],\"stamp\":\"{stamp}\"}},{\"error\":\"Property \\u0027Revision\\u0027 is not allow-listed on \\u0027Order\\u0027.\",\"status\":\"BadRequest\",\"code\":\"Validation\"}],\"stamp\":\"{stamp}\"}"
@@ -62,6 +66,7 @@
       "Content-Type": "multipart/mixed; boundary=scry00000000000000000000000000000000",
       "Cache-Control": "no-store",
       "Scry-Schema-Stamp": "{stamp}",
+      "Scry-Wire-Version": "1",
       "Scry-Url-Limit": "4096"
     },
     "bodyBase64": "LS1zY3J5MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDANCkNvbnRlbnQtVHlwZTogYXBwbGljYXRpb24vb2N0ZXQtc3RyZWFtDQpDb250ZW50LUxlbmd0aDogMw0KDQoBAgMNCi0tc2NyeTAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwDQpDb250ZW50LVR5cGU6IGFwcGxpY2F0aW9uL29jdGV0LXN0cmVhbQ0KQ29udGVudC1MZW5ndGg6IDANCg0KDQotLXNjcnkwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMA0KQ29udGVudC1UeXBlOiBhcHBsaWNhdGlvbi9qc29uDQoNCnsidmVyc2lvbiI6MSwia2luZCI6Ikxpc3QiLCJwYXlsb2FkIjpbeyJuYW1lIjoiQWxpY2UiLCJhdmF0YXIiOnsiJGJpbiI6MH19LHsibmFtZSI6IkNhcm9sIiwiYXZhdGFyIjp7IiRiaW4iOjF9fV0sInN0YW1wIjoie3N0YW1wfSJ9DQotLXNjcnkwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMC0tDQo="
@@ -75,6 +80,7 @@
     "headers": {
       "Content-Type": "multipart/mixed; boundary=scry00000000000000000000000000000000",
       "Scry-Schema-Stamp": "{stamp}",
+      "Scry-Wire-Version": "1",
       "Scry-Url-Limit": "4096"
     },
     "bodyBase64": "LS1zY3J5MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDANCkNvbnRlbnQtVHlwZTogYXBwbGljYXRpb24veC1uZGpzb24NCg0KeyIkc2NyeSI6ImJlZ2luIiwidmVyc2lvbiI6MSwic3RhbXAiOiJ7c3RhbXB9In0KDQotLXNjcnkwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMA0KQ29udGVudC1UeXBlOiBhcHBsaWNhdGlvbi9vY3RldC1zdHJlYW0NCkNvbnRlbnQtTGVuZ3RoOiAzDQoNCgECAw0KLS1zY3J5MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDANCkNvbnRlbnQtVHlwZTogYXBwbGljYXRpb24veC1uZGpzb24NCg0KeyJuYW1lIjoiQWxpY2UiLCJhdmF0YXIiOnsiJGJpbiI6MH19Cg0KLS1zY3J5MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDANCkNvbnRlbnQtVHlwZTogYXBwbGljYXRpb24vb2N0ZXQtc3RyZWFtDQpDb250ZW50LUxlbmd0aDogMA0KDQoNCi0tc2NyeTAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwDQpDb250ZW50LVR5cGU6IGFwcGxpY2F0aW9uL3gtbmRqc29uDQoNCnsibmFtZSI6IkNhcm9sIiwiYXZhdGFyIjp7IiRiaW4iOjB9fQp7IiRzY3J5IjoiZW5kIn0KDQotLXNjcnkwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMC0tDQo="
@@ -89,6 +95,7 @@
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
       "Scry-Schema-Stamp": "{stamp}",
+      "Scry-Wire-Version": "1",
       "Scry-Url-Limit": "4096"
     },
     "body": "{\"error\":\"Property \\u0027Revision\\u0027 is not allow-listed on \\u0027Order\\u0027.\",\"code\":\"Validation\"}"
@@ -103,6 +110,7 @@
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
       "Scry-Schema-Stamp": "{stamp}",
+      "Scry-Wire-Version": "1",
       "Scry-Url-Limit": "4096"
     },
     "body": "{\"error\":\"Invalid query request: Read unrecognized type discriminator id \\u0027nope\\u0027. Path: $ | LineNumber: 0 | BytePositionInLine: 59.\",\"code\":\"WireFormat\"}"
@@ -117,6 +125,7 @@
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
       "Scry-Schema-Stamp": "{stamp}",
+      "Scry-Wire-Version": "1",
       "Scry-Url-Limit": "4096"
     },
     "body": "{\"error\":\"This query compares a value against a member the model marks sensitive, so it must be sent as a request body rather than in a URL.\",\"code\":\"Validation\",\"requiresBody\":true}"
@@ -131,6 +140,7 @@
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-store",
       "Scry-Schema-Stamp": "{stamp}",
+      "Scry-Wire-Version": "1",
       "Scry-Url-Limit": "4096"
     },
     "body": "event: result\nid: {fingerprint}\ndata: {\"version\":1,\"kind\":\"List\",\"payload\":[{\"name\":\"Aaron\"},{\"name\":\"Alice\"},{\"name\":\"Carol\"}],\"stamp\":\"{stamp}\"}\n\n"

@@ -605,6 +605,7 @@ public class HttpRoundTripTests
 
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
         await Assert.That(response.Headers.GetValues("Scry-Schema-Stamp").Single()).IsEqualTo(ScryQuery.SchemaStamp);
+        await Assert.That(response.Headers.GetValues("Scry-Wire-Version").Single()).IsEqualTo("1");
     }
 
     // Every way a URL can fail to be a request is one 400: not base64url, base64url of bytes that were
@@ -929,6 +930,7 @@ public class HttpRoundTripTests
         using var response = await http.PostAsync("/api/query", content);
 
         await Assert.That(response.Headers.GetValues("Scry-Schema-Stamp").Single()).IsEqualTo(ScryQuery.SchemaStamp);
+        await Assert.That(response.Headers.GetValues("Scry-Wire-Version").Single()).IsEqualTo("1");
     }
 
     // A client generated against the live model must never report itself stale — this is the

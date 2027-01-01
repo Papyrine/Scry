@@ -395,6 +395,7 @@ public class AttachmentTests
             using var response = await http.PostAsync("/api/query/attachment", content);
 
             await Assert.That(response.Headers.GetValues(WireFormat.SchemaStampHeader).Single()).IsEqualTo(stamp).Because($"key {keys}, member {member} → {(int) response.StatusCode}");
+            await Assert.That(response.Headers.GetValues(WireFormat.VersionHeader).Single()).IsEqualTo("1").Because($"key {keys}, member {member} → {(int) response.StatusCode}");
         }
     }
 

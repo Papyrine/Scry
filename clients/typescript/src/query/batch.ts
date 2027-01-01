@@ -3,7 +3,7 @@
 // once, as ScryBatch is.
 
 import { WireFormat, type QueryRequest } from "../wire.ts";
-import { refused, ScryStaleClientError, ScryWireError, statusFor } from "../errors.ts";
+import { refused, ScryStaleClientError, ScryWireError, statusFor, type ServerSaid } from "../errors.ts";
 import { serializeBatch } from "../request/json.ts";
 import { parseJson, type Json } from "../response/json.ts";
 import { isObject, refusalIn } from "../response/refusal.ts";
@@ -127,7 +127,12 @@ export class Batch<S> {
       throw error;
     }
 
-    results.forEach((result, index) => settle(entries[index]!, result, answer.stamp, answer.parts));
+    // Said once for the whole batch, of the one server that answered every entry.
+    const server = {
+      ...(answer.stamp === undefined ? {} : { stamp: answer.stamp }),
+      ...(answer.wireVersion === undefined ? {} : { wireVersion: answer.wireVersion })
+    };
+    results.forEach((result, index) => settle(entries[index]!, result, server, answer.parts));
   }
 
   // A batch is one request, so a query's own headers have no request of their own to go on: refused
@@ -144,10 +149,10 @@ export class Batch<S> {
 }
 
 // A batch's parts are numbered across every entry, so each entry's placeholders index the same list.
-function settle(entry: Entry, result: Json, stamp: string | undefined, parts: readonly Uint8Array[] | undefined): void {
+function settle(entry: Entry, result: Json, server: ServerSaid, parts: readonly Uint8Array[] | undefined): void {
   if (isObject(result) &&
       isObject(result["response"])) {
-    entry.resolve({ json: result["response"], ...(stamp === undefined ? {} : { stamp }), ...(parts === undefined ? {} : { parts }) });
+    entry.resolve({ json: result["response"], ...server, ...(parts === undefined ? {} : { parts }) });
     return;
   }
 
@@ -169,7 +174,7 @@ function settle(entry: Entry, result: Json, stamp: string | undefined, parts: re
     status = statuses[result["status"]]!;
   }
 
-  entry.reject(refused(status, refusal, stamp));
+  entry.reject(refused(status, refusal, server));
 }
 
 /** A batch over the sources of `scry`: add queries to it, then send them as one request. */

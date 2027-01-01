@@ -56,7 +56,7 @@ test("events are read as the specification reads them", async () => {
 
 // A response with these rows, as the server writes one.
 function answer(...names: string[]): string {
-  return JSON.stringify({ version: 2, kind: "List", payload: names.map(_ => ({ name: _ })) });
+  return JSON.stringify({ version: 1, kind: "List", payload: names.map(_ => ({ name: _ })) });
 }
 
 const result = (id: string | undefined, ...names: string[]): LiveEvent => ({ event: "result", ...(id === undefined ? {} : { id }), data: answer(...names) });

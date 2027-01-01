@@ -267,13 +267,13 @@ function holdingLive(connections: readonly (readonly LiveEvent[])[], retry = () 
 const answered = (id: string, ...names: string[]): LiveEvent => ({
   event: "result",
   id,
-  data: JSON.stringify({ version: 2, kind: "List", payload: names.map(_ => ({ name: _ })) })
+  data: JSON.stringify({ version: 1, kind: "List", payload: names.map(_ => ({ name: _ })) })
 });
 
 const counted = (id: string, count: number): LiveEvent => ({
   event: "result",
   id,
-  data: JSON.stringify({ version: 2, kind: "Scalar", payload: count })
+  data: JSON.stringify({ version: 1, kind: "Scalar", payload: count })
 });
 
 type LiveTerminal = (scry: Scry<Sources>, options?: QueryOptions) => AsyncIterable<unknown>;

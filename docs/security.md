@@ -347,7 +347,7 @@ Some protections are the host's to provide, and some inputs Scry never trusts ho
 ```cs
 app.MapScry("/api/query").RequireAuthorization("Reader");
 ```
-<sup><a href='/IntegrationTests/SubscriptionHttpTests.cs#L821-L823' title='Snippet source file'>snippet source</a> | <a href='#snippet-requireAuthorization' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/IntegrationTests/SubscriptionHttpTests.cs#L822-L824' title='Snippet source file'>snippet source</a> | <a href='#snippet-requireAuthorization' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 **Rate limiting and cost control.** The limits bound the *shape* of a query, not its cost. An allow-listed query over a large unindexed table is still expensive, and `MaxPageSize` refuses a `Take` or a page size above it, but does not page a query that asks for neither. Apply ASP.NET Core rate limiting, a command timeout, and the usual database-side controls. Rate limiting counts a [live query](live-queries.md) as the one request it is, however many runs follow. The most load it can put on the database is bounded by `MaxSubscriptions` and `SubscriptionThrottle`, not by a rate limiter, and is driven by other callers' writes.

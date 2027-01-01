@@ -147,7 +147,7 @@ test("a live query writes them afresh for every connection", async () => {
   const result = (id: string, ...names: string[]): LiveEvent => ({
     event: "result",
     id,
-    data: JSON.stringify({ version: 2, kind: "List", payload: names.map(_ => ({ name: _ })) })
+    data: JSON.stringify({ version: 1, kind: "List", payload: names.map(_ => ({ name: _ })) })
   });
   const connections = [[result("a", "Alice"), { event: "end", data: JSON.stringify({ reconnect: true }) }], [result("b", "Bob")]];
   const transport: Transport = {

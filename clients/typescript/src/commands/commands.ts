@@ -535,7 +535,7 @@ export class ScryCommands<C> {
 
   // One document: what changed, or, where it is whole, everything there is.
   async #deliver(answer: Answer): Promise<void> {
-    this.#client.observe(answer.stamp);
+    this.#client.observe(answer.stamp, answer.wireVersion);
     const json = answer.json ?? parseJson(answer.text ?? "");
     if (!isObject(json) ||
         !Array.isArray(json["entries"])) {
@@ -1104,7 +1104,7 @@ export class ScryCommands<C> {
   }
 
   #receipt(answer: Answer): Receipt {
-    this.#client.observe(answer.stamp);
+    this.#client.observe(answer.stamp, answer.wireVersion);
     const json = answer.json ?? parseJson(answer.text ?? "");
     if (!isObject(json) ||
         typeof json["status"] !== "string" ||
@@ -1230,7 +1230,7 @@ export class ScryCommands<C> {
       return;
     }
 
-    this.#client.observe(answer.stamp);
+    this.#client.observe(answer.stamp, answer.wireVersion);
     let json: Json;
     try {
       json = answer.json ?? parseJson(answer.text ?? "");

@@ -914,20 +914,26 @@ public static partial class ScryServiceExtensions
         }
     }
 
+    // Made once: it is the same for every response this build of the server writes
+    static readonly string wireVersion = WireFormat.Version.ToString(CultureInfo.InvariantCulture);
+
     /// <summary>
     /// What every response says about this server regardless of what it was asked, written before any
     /// body since headers are fixed once a response has started.
     /// </summary>
     /// <remarks>
     /// The stamp lets a client notice a drifted model while its queries are still succeeding, rather
-    /// than only once one breaks — which is why it is on rejections too. The URL limit rides the same
-    /// path for the same reason: a client that has heard from this server once never has to be told its
-    /// budget out of band, and one that has not yet heard uses QueryUrl.MaxLength until it does.
+    /// than only once one breaks — which is why it is on rejections too. The wire version is here for
+    /// that reason and one more: a change to the format alone moves no stamp, and a client that cannot
+    /// read the body still reads this. The URL limit rides the same path: a client that has heard from
+    /// this server once never has to be told its budget out of band, and one that has not yet heard
+    /// uses QueryUrl.MaxLength until it does.
     /// </remarks>
     static void Advertise(HttpContext context, ScryProcessor processor, ScryOptions options)
     {
         var headers = context.Response.Headers;
         headers[WireFormat.SchemaStampHeader] = processor.SchemaStamp;
+        headers[WireFormat.VersionHeader] = wireVersion;
         headers[WireFormat.UrlLimitHeader] = options.QueryUrlLimit.ToString(CultureInfo.InvariantCulture);
 
         // The answer to a QUERY may be stored where a POST's may not, so it has to say whose it is, for

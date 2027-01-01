@@ -126,7 +126,7 @@ test("a part carrying more than it declared, or a body with no JSON part, is not
 });
 
 // A list of contracts as the server answers one projected by default, keys and all.
-const contracts = JSON.stringify({ version: 2, kind: "List", payload: [{ id: 1, name: "Lease", canSealContract: true, whyNotSealContract: null }, { id: 2, name: "Draft", canSealContract: true, whyNotSealContract: null }] });
+const contracts = JSON.stringify({ version: 1, kind: "List", payload: [{ id: 1, name: "Lease", canSealContract: true, whyNotSealContract: null }, { id: 2, name: "Draft", canSealContract: true, whyNotSealContract: null }] });
 
 test("a row returned whole carries a handle for each attachment, which fetches the bytes by the row's key", async () => {
   for (const projected of ["model", "server"] as const) {
@@ -212,7 +212,7 @@ test("an attachment holding nothing opens as null, and one the server will not h
 test("a projection returning an attachment beside its key carries the handle where it was returned", async () => {
   const { scry, seen } = client((_, index) => {
     if (index === 0) {
-      return new Response(JSON.stringify({ version: 2, kind: "List", payload: [{ key: 1 }] }), { headers: { "Content-Type": "application/json" } });
+      return new Response(JSON.stringify({ version: 1, kind: "List", payload: [{ key: 1 }] }), { headers: { "Content-Type": "application/json" } });
     }
 
     return answer("An attachment");
@@ -228,7 +228,7 @@ test("a projection returning an attachment beside its key carries the handle whe
 test("a row read in a batch carries a handle that opens in a request of its own", async () => {
   const { scry, seen } = client((_, index) => {
     if (index === 0) {
-      const response = { version: 2, kind: "List", payload: [{ key: 1 }] };
+      const response = { version: 1, kind: "List", payload: [{ key: 1 }] };
       return new Response(JSON.stringify({ version: 1, results: [{ response }] }), { headers: { "Content-Type": "application/json" } });
     }
 
@@ -249,7 +249,7 @@ test("a row read in a batch carries a handle that opens in a request of its own"
 
 test("an attachment one navigation away is fetched by that row's key, and a row it did not reach carries none", async () => {
   const { scry, seen } = client<sample.Sources>(() => new Response(
-    JSON.stringify({ version: 2, kind: "List", payload: [{ name: "Ann", department: { id: 4 } }, { name: "Bo", department: null }] }),
+    JSON.stringify({ version: 1, kind: "List", payload: [{ name: "Ann", department: { id: 4 } }, { name: "Bo", department: null }] }),
     { headers: { "Content-Type": "application/json" } }), sample.schema);
 
   const query = scry.employee.select(_ => ({ name: _.name, department: { id: _.department.id, handbook: _.department.handbook } }));

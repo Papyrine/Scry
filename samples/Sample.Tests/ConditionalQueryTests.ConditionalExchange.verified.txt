@@ -12,7 +12,8 @@
       Cache-Control: no-cache, private,
       ETag: {Scrubbed},
       Scry-Schema-Stamp: {Scrubbed},
-      Scry-Url-Limit: 4096
+      Scry-Url-Limit: 4096,
+      Scry-Wire-Version: 1
     },
     ResponseContent: {"version":1,"kind":"List","payload":[{"name":"Aaron"},{"name":"Alice"}],"stamp":"{scrubbed stamp}"}
   },
@@ -32,7 +33,8 @@
       Cache-Control: no-cache, private,
       ETag: {Scrubbed},
       Scry-Schema-Stamp: {Scrubbed},
-      Scry-Url-Limit: 4096
+      Scry-Url-Limit: 4096,
+      Scry-Wire-Version: 1
     }
   }
 ]

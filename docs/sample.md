@@ -810,13 +810,14 @@ The Blazor client gives the change its label in `Program.cs`. Without one, the p
     ResponseHeaders: {
       Cache-Control: no-cache, private,
       Scry-Schema-Stamp: {Scrubbed},
-      Scry-Url-Limit: 4096
+      Scry-Url-Limit: 4096,
+      Scry-Wire-Version: 1
     },
     ResponseContent: {"version":1,"kind":"List","payload":[{"name":"Aaron","status":"FullTime","manager":"Alice","department":"Engineering"},{"name":"Alice","status":"FullTime","manager":null,"department":"Engineering"},{"name":"Carol","status":"Contractor","manager":null,"department":"Sales"}],"stamp":"{scrubbed stamp}"}
   }
 ]
 ```
-<sup><a href='/samples/Sample.Tests/WireFormatTests.EmployeeQueryWireFormat.verified.txt#L1-L18' title='Snippet source file'>snippet source</a> | <a href='#snippet-WireFormatTests.EmployeeQueryWireFormat.verified.txt' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.Tests/WireFormatTests.EmployeeQueryWireFormat.verified.txt#L1-L19' title='Snippet source file'>snippet source</a> | <a href='#snippet-WireFormatTests.EmployeeQueryWireFormat.verified.txt' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Four projected columns are requested, and four are returned. `Salary` is neither requested nor returnable.

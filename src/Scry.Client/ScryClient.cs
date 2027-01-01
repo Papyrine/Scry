@@ -344,6 +344,19 @@ public sealed partial class ScryClient
     public string? ServerSchemaStamp { get; private set; }
 
     /// <summary>
+    /// The wire format version the server advertised with its most recent HTTP response, in the
+    /// <see cref="WireFormat.VersionHeader"/> header. Starts at 1, which is also what a server that sends
+    /// no such header is taken to be on. One greater than <see cref="WireFormat.Version"/> is a server
+    /// newer than this client, and makes <see cref="SchemaStale"/> true.
+    /// </summary>
+    /// <remarks>
+    /// A transport with no headers leaves this as it is. An answer such a server writes in a newer
+    /// format is refused all the same, with a <see cref="ScryWireException"/>, since the body carries
+    /// the version too.
+    /// </remarks>
+    public int ServerWireVersion { get; private set; } = 1;
+
+    /// <summary>
     /// The longest encoded query this client will ask as a URL. Starts at
     /// <see cref="QueryUrl.MaxLength"/> and is replaced by the server's own budget as soon as any
     /// response carries one, so a deployment behind a strict proxy is honoured without the client
@@ -366,18 +379,22 @@ public sealed partial class ScryClient
 
     /// <summary>
     /// True once the server has advertised a schema stamp that differs from this client's, meaning the
-    /// client was generated against a different model surface. Queries may still succeed — an additive
-    /// model change breaks nothing — so treat this as a signal to regenerate or reload, not an error.
+    /// client was generated against a different model surface, or a wire format version newer than this
+    /// client's (<see cref="ServerWireVersion"/>). Queries may still succeed — an additive model change
+    /// breaks nothing — so treat this as a signal to regenerate or reload, not an error. A server on an
+    /// older wire format is not one: a reload would fetch the same client.
     /// </summary>
     public bool SchemaStale =>
-        SchemaStamp is { } client &&
-        ServerSchemaStamp is { } server &&
-        client != server;
+        ServerWireVersion > WireFormat.Version ||
+        (SchemaStamp is { } client &&
+         ServerSchemaStamp is { } server &&
+         client != server);
 
     /// <summary>
     /// Raised the first time a response reveals that the server's queryable surface differs from the
-    /// one this client was generated against — typically because the server was redeployed while a
-    /// cached client (a WASM app left open in a tab) kept running. Handle it to prompt a reload.
+    /// one this client was generated against, or that the server is on a newer wire format — typically
+    /// because the server was redeployed while a cached client (a WASM app left open in a tab) kept
+    /// running. Handle it to prompt a reload.
     /// </summary>
     /// <remarks>
     /// Raised at most once per client, on the thread that awaited the query, and after the response
@@ -431,15 +448,24 @@ public sealed partial class ScryClient
 
     /// <summary>
     /// Reads what the server says about itself off any response, success or failure. The stamp matters
-    /// most on a rejection — one caused by drift is exactly when a client wants to know — and the URL
+    /// most on a rejection — one caused by drift is exactly when a client wants to know — and so does
+    /// the wire version, which is read here before a body in a format this client may not know. The URL
     /// budget is worth taking from wherever it first appears, including a response to a query this
     /// client sent as a body.
     /// </summary>
     void RecordServerHeaders(HttpResponseMessage response)
     {
+        // One this client cannot read says nothing of how new the server is, so what was known stands.
+        if (response.Headers.TryGetValues(WireFormat.VersionHeader, out var versions) &&
+            int.TryParse(versions.FirstOrDefault(), CultureInfo.InvariantCulture, out var version) &&
+            version > 0)
+        {
+            ServerWireVersion = version;
+        }
+
         if (response.Headers.TryGetValues(WireFormat.SchemaStampHeader, out var stamps))
         {
-            RecordServerStamp(stamps.FirstOrDefault());
+            ServerSchemaStamp = stamps.FirstOrDefault();
         }
 
         // A value this client cannot read is left alone rather than treated as zero: falling back to
@@ -453,20 +479,31 @@ public sealed partial class ScryClient
             // in front of it, and a refusal is those hops saying otherwise
             QueryUrlLimit = Math.Min(limit, ingressLimit);
         }
+
+        ReportDrift();
+    }
+
+    void RecordServerStamp(string? server)
+    {
+        ServerSchemaStamp = server;
+        ReportDrift();
     }
 
     // Raised once, not per response: a chatty app would otherwise re-prompt on every query for as
     // long as the drift lasts.
-    void RecordServerStamp(string? server)
+    void ReportDrift()
     {
-        ServerSchemaStamp = server;
         if (!SchemaStale ||
             Interlocked.CompareExchange(ref staleRaised, 1, 0) != 0)
         {
             return;
         }
 
-        SchemaStaleDetected?.Invoke(new(SchemaStamp!, ServerSchemaStamp!));
+        SchemaStaleDetected?.Invoke(
+            new(SchemaStamp ?? "", ServerSchemaStamp ?? "")
+            {
+                ServerWireVersion = ServerWireVersion
+            });
     }
 
     internal IAsyncEnumerable<StreamedRow> StreamAsync(QueryRequest request, ScryCall? call, Cancel cancel)

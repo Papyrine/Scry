@@ -68,7 +68,7 @@ The ETag has to change whenever the bytes it stands for would change. Four thing
 | Query fingerprint | a different question is asked | a hash of the `q` parameter |
 | Cache scope | a different caller asks | `ScryOptions.CacheScope` |
 
-The fingerprint is a hash of the encoded request in the URL. That request *is* the query, so nothing needs parsing or normalizing first. The hash only makes it short, since `q` can run to thousands of characters and an ETag should not. Because the hash is of the encoded **bytes**, two spellings of the same query get different fingerprints, and so does one query compressed by two different libraries. That is the safe way for a cache key to be wrong: a miss costs a round trip, but a collision would cost correctness. In practice neither happens, since a cache belongs to one client, which spells and compresses a query the same way each time.
+The fingerprint is a hash of the encoded request in the URL. That request *is* the query, so nothing needs parsing or normalizing first. The hash only makes it short, since `q` can run to thousands of characters and an ETag should not. Because the hash is of the encoded **bytes**, two spellings of the same query get different fingerprints, and so does one query compressed by two different libraries. That is the safe way for a cache key to be wrong: a miss costs a round trip, but a collision would cost correctness. In practice neither happens, since a cache belongs to one client, which spells and compresses a query the same way each time. The request includes its [wire version](wire-format.md#versioning), so a client on one version is never given an answer cached for another.
 
 The tag is the schema stamp followed by an HMAC of the other three parts, keyed with the server's [`CursorKey`](paging.md), or with a random per-process key if none is set. A tag stands for a response the server sent, so a caller must not be able to make one up. Yet a caller knows or can work out every part but the key: the stamp is a response header, the query is the caller's own URL, and a tag written in plain text would show the rest. Without the HMAC, a caller holding one tag could forge the tag of any other query and get a `304` for a query that was never decoded, validated or checked against a policy. Nodes that share a `CursorKey` accept each other's tags. A node with a different key answers another node's tag with a full response.
 
@@ -269,7 +269,8 @@ Recorded at the socket with the audit off, the two requests look like this. Both
       Cache-Control: no-cache, private,
       ETag: {Scrubbed},
       Scry-Schema-Stamp: {Scrubbed},
-      Scry-Url-Limit: 4096
+      Scry-Url-Limit: 4096,
+      Scry-Wire-Version: 1
     },
     ResponseContent: {"version":1,"kind":"List","payload":[{"name":"Aaron"},{"name":"Alice"}],"stamp":"{scrubbed stamp}"}
   },
@@ -289,12 +290,13 @@ Recorded at the socket with the audit off, the two requests look like this. Both
       Cache-Control: no-cache, private,
       ETag: {Scrubbed},
       Scry-Schema-Stamp: {Scrubbed},
-      Scry-Url-Limit: 4096
+      Scry-Url-Limit: 4096,
+      Scry-Wire-Version: 1
     }
   }
 ]
 ```
-<sup><a href='/samples/Sample.Tests/ConditionalQueryTests.ConditionalExchange.verified.txt#L1-L38' title='Snippet source file'>snippet source</a> | <a href='#snippet-ConditionalQueryTests.ConditionalExchange.verified.txt' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.Tests/ConditionalQueryTests.ConditionalExchange.verified.txt#L1-L40' title='Snippet source file'>snippet source</a> | <a href='#snippet-ConditionalQueryTests.ConditionalExchange.verified.txt' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The ETag values are scrubbed from the snapshot because they depend on the database's log position. The 304 shows that the second request's tag matched the first response's.

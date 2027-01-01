@@ -112,8 +112,8 @@ public static partial class ScryQueryableExtensions
         }
     }
 
-    // Mirrors Materialize: a row that will not read into the client's model is drift when the stamps
-    // already disagree, and a real bug when they do not.
+    // Mirrors Materialize: a row that will not read into the client's model is drift when the server is
+    // already known to have moved on, and a real bug when it is not.
     static T MaterializeRow<T>(IQueryable source, StreamedRow row)
     {
         try
@@ -124,7 +124,7 @@ public static partial class ScryQueryableExtensions
             when (source.Provider is QueryProvider {Client.SchemaStale: true})
         {
             throw new ScryStaleClientException(
-                $"A streamed row could not be read into this client's generated model: {exception.Message} The server's queryable surface has changed — regenerate the client, or reload the deployed app.",
+                $"A streamed row could not be read into this client's generated model: {exception.Message} The server has changed since this client was generated — regenerate the client, or reload the deployed app.",
                 exception);
         }
     }
@@ -436,17 +436,17 @@ public static partial class ScryQueryableExtensions
     }
 
     /// <summary>
-    /// Reads a result payload into the client's generated model, classifying a failure the schema
-    /// stamp already attributes to drift.
+    /// Reads a result payload into the client's generated model, classifying a failure already known to
+    /// be drift.
     /// </summary>
     /// <remarks>
     /// The alias machinery bridges renames, but not every model change: a widened numeric whose value
     /// now overflows the old property, a member that became nullable, a scalar whose representation
-    /// changed. Those surface here as a parse failure. When the stamp already shows the client behind
-    /// the server — recorded from the response header before this payload is touched — the cause is
-    /// drift rather than a wire fault, so it joins every other stale-client failure under one
-    /// exception. When the stamps agree, the original propagates untouched: a current client failing
-    /// to read a current payload is a real bug and must stay loud.
+    /// changed. Those surface here as a parse failure. When the stamp or the wire version already shows
+    /// the client behind the server — recorded from the response headers before this payload is touched
+    /// — the cause is drift rather than a wire fault, so it joins every other stale-client failure under
+    /// one exception. When both agree, the original propagates untouched: a current client failing to
+    /// read a current payload is a real bug and must stay loud.
     /// </remarks>
     static T? Materialize<T>(IQueryable source, QueryResponse response)
     {
@@ -458,7 +458,7 @@ public static partial class ScryQueryableExtensions
             when (source.Provider is QueryProvider {Client.SchemaStale: true})
         {
             throw new ScryStaleClientException(
-                $"The query result could not be read into this client's generated model: {exception.Message} The server's queryable surface has changed — regenerate the client, or reload the deployed app.",
+                $"The query result could not be read into this client's generated model: {exception.Message} The server has changed since this client was generated — regenerate the client, or reload the deployed app.",
                 exception);
         }
     }

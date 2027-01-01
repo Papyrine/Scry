@@ -1045,6 +1045,7 @@ Some statuses come from the host rather than from Scry, and carry no `ScryError`
 | `Content-Type` | Response | Every response with a body | `application/json` for an answer, a receipt, the capabilities document or an error; `application/x-ndjson` for a [stream](#streamed-results); `text/event-stream` for a live query or a pending command; `multipart/mixed; boundary=…` for an answer or a stream with [binary parts](#binary-transfer); the attachment's own media type for an attachment. |
 | `Content-Length` | Response | A query or batch answer that fits under `ResponseSpillThreshold`, and an attachment's `200` | Left out where the answer is sent as it is written ([Response](#response)). |
 | `Scry-Schema-Stamp` | Response | Every response from these endpoints, refusals included | The server's [schema stamp](#schema-stamp). |
+| `Scry-Wire-Version` | Response | Every response from these endpoints, refusals included | The wire format version the server writes, `WireFormat.Version` ([Versioning](#versioning)). |
 | `Scry-Url-Limit` | Response | Every response from these endpoints | `QueryUrlLimit`: the longest `q` the client should put in [a URL](#the-url-form). Advisory. |
 | `Cache-Control: private, no-cache` | Response | An answer to a `GET` or a `QUERY`, unless it is `no-store` | Only the caller's own cache may keep it, and must revalidate it. An answer to a `QUERY` carries no `ETag`, so revalidating it means asking again. |
 | `ETag`, `If-None-Match` | Both | A `GET`, of a query or a batch, where the host has set `QueryFreshness` | Revalidation, answered with a `304` (see [Caching](caching.md)). |
@@ -1070,6 +1071,14 @@ What a change to the vocabulary does to the version depends on whether an older 
 
 - **A new operator, node type, function or member** does not bump the version. A request that uses only the older vocabulary stays byte-identical, so it keeps working against an older server, and bumping the version would break those requests for no reason. A request that does use the new name reaches an older server as an unknown `$type`, enum name or member, and deserialization fails closed instead of partly understanding it, because the server refuses a member it does not name rather than skipping it. That is the same guarantee the version check gives, reached from the other direction.
 - **Changing what an existing name means, removing it or renaming it** is a break, and bumps the version.
+
+The version is in the body of every query, batch and stream, in both directions. Over HTTP every response also carries the server's version, currently `1`, in the `Scry-Wire-Version` header. A client that reads a higher number than its own knows that a newer client exists, and reports itself stale as it does for a changed model ([Detecting a stale client](schema-versioning.md#detecting-a-stale-client)). A change to the format alone leaves the [schema stamp](#schema-stamp) as it was, so the stamp could not say so. The header is there on a refusal, whose body carries no version, and it is read before the body, which a client behind by a version may not be able to read. A server that sends no such header is taken to be on version 1.
+
+The version stays in the body for everything with no header to read: the SignalR hub, a host that calls `ScryProcessor` directly, and each event of a live query. Both clients refuse an answer whose body is in a newer version than their own.
+
+A request carries its version in the body alone, and not in a header, because a cache goes by the URL. A query or a batch sent as [a URL](#the-url-form) has its version inside that URL, so a client on one version is never given an answer cached for another. In a request header the version would be outside the cache key, and every response would need a `Vary` on it.
+
+[Commands](#commands), [attachments](#attachment-retrieval) and [introspection](introspection.md) have versions of their own, in their bodies. The `Scry-Wire-Version` on a response to a command or an attachment is still the query format's.
 
 
 ## Schema stamp
@@ -1234,13 +1243,14 @@ Over HTTP, request and response look like this:
     ResponseHeaders: {
       Cache-Control: no-cache, private,
       Scry-Schema-Stamp: {Scrubbed},
-      Scry-Url-Limit: 4096
+      Scry-Url-Limit: 4096,
+      Scry-Wire-Version: 1
     },
     ResponseContent: {"version":1,"kind":"List","payload":[{"name":"Aaron","status":"FullTime","manager":"Alice","department":"Engineering"},{"name":"Alice","status":"FullTime","manager":null,"department":"Engineering"},{"name":"Carol","status":"Contractor","manager":null,"department":"Sales"}],"stamp":"{scrubbed stamp}"}
   }
 ]
 ```
-<sup><a href='/samples/Sample.Tests/WireFormatTests.EmployeeQueryWireFormat.verified.txt#L1-L18' title='Snippet source file'>snippet source</a> | <a href='#snippet-WireFormatTests.EmployeeQueryWireFormat.verified.txt' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.Tests/WireFormatTests.EmployeeQueryWireFormat.verified.txt#L1-L19' title='Snippet source file'>snippet source</a> | <a href='#snippet-WireFormatTests.EmployeeQueryWireFormat.verified.txt' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 

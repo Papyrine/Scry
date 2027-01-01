@@ -18,7 +18,7 @@ import type { Scalar, ScrySchema, ValueInfo } from "../runtime/schema.ts";
 import { serializeRequest } from "../request/json.ts";
 import { parseJson, RawNumber, type Json } from "../response/json.ts";
 import { Decoder, valuePlan, type Attach, type AttachmentBinding, type Plan, type PlanMember } from "../response/decode.ts";
-import { refused, ScryRequestError, ScryStaleClientError, ScryWireError, statusFor } from "../errors.ts";
+import { refused, ScryRequestError, ScryStaleClientError, ScryWireError, statusFor, type ServerSaid } from "../errors.ts";
 import { isObject, refusalIn } from "../response/refusal.ts";
 import { backoff, LiveQuery, type RetryPolicy } from "./live.ts";
 import type * as scry from "../runtime/types.ts";
@@ -66,22 +66,20 @@ export interface LiveEvent {
 
 /**
  * A response's JSON as the server wrote it, or already read (as a batch's entry is), and the schema
- * stamp a header carried with it.
+ * stamp and the wire version its headers carried with it.
  */
-export interface Answer {
+export interface Answer extends ServerSaid {
   readonly text?: string;
   readonly json?: Json;
-  readonly stamp?: string;
   /** The binary parts a multipart response carried before its JSON, which its placeholders index. */
   readonly parts?: readonly Uint8Array[];
 }
 
 /**
  * What an attachment's fetch was answered with: its bytes, or nothing where the stored value is null,
- * and the schema stamp the response carried.
+ * and the schema stamp and the wire version the response carried.
  */
-export interface AttachmentAnswer {
-  readonly stamp?: string;
+export interface AttachmentAnswer extends ServerSaid {
   readonly content?: {
     readonly contentType: string;
     readonly length: number | undefined;
@@ -143,9 +141,11 @@ export interface ScryOptions {
   readonly stamp?: boolean;
   /**
    * Told once, the first time a response shows the server's model is not the one this client was
-   * generated from: time to generate again, or to reload a deployed app.
+   * generated from, or that the server writes a newer wire format than this client reads: time to
+   * generate again, or to reload a deployed app. The two stamps are the same where only the format has
+   * moved, and the server's is empty where no response has carried one.
    */
-  readonly onSchemaStale?: (stamps: { readonly client: string; readonly server: string }) => void;
+  readonly onSchemaStale?: (stamps: { readonly client: string; readonly server: string; readonly serverWireVersion: number }) => void;
   /** When a live query asks again after its connection ends. By default at once, then backing off to thirty seconds. */
   readonly retry?: RetryPolicy;
 }
@@ -313,6 +313,8 @@ class Client {
   readonly options: ScryOptions;
   readonly scope: Scope;
   serverStamp: string | undefined;
+  // What a server that names no version is taken to be on.
+  serverWireVersion = 1;
   #told = false;
   readonly #parent: Client | undefined;
 
@@ -323,26 +325,45 @@ class Client {
     this.#parent = parent;
   }
 
+  // A newer format is a newer client waiting to be fetched, as another model is. An older one is a
+  // server still to be deployed, and nothing a reload would change.
+  get stale(): boolean {
+    return this.serverWireVersion > WireFormat.Version ||
+           (this.serverStamp !== undefined && this.serverStamp !== this.schema.stamp);
+  }
+
   // Told once rather than per response: a chatty app would otherwise be told on every query for as
   // long as the drift lasts.
-  observe(stamp: string | undefined): void {
-    if (stamp === undefined) {
-      return;
-    }
-
+  observe(stamp: string | undefined, wireVersion?: number): void {
     if (this.#parent !== undefined) {
-      this.#parent.observe(stamp);
+      this.#parent.observe(stamp, wireVersion);
       return;
     }
 
-    this.serverStamp = stamp;
+    this.serverStamp = stamp ?? this.serverStamp;
+    this.serverWireVersion = wireVersion ?? this.serverWireVersion;
     if (this.#told ||
-        stamp === this.schema.stamp) {
+        !this.stale) {
       return;
     }
 
     this.#told = true;
-    this.options.onSchemaStale?.({ client: this.schema.stamp, server: stamp });
+    this.options.onSchemaStale?.({ client: this.schema.stamp, server: this.serverStamp ?? "", serverWireVersion: this.serverWireVersion });
+  }
+
+  // What an answer's body says of the server: an envelope's, or a stream's opening marker's. One in a
+  // newer format than this client reads is refused, as the C# client refuses it, rather than read as
+  // the format this client does know. An older version says nothing that the headers did not.
+  heard(json: { [key: string]: Json }): void {
+    const stamp = typeof json["stamp"] === "string" ? json["stamp"] : undefined;
+    const written = json["version"];
+    const version = Number(written instanceof RawNumber ? written.text : written);
+    if (version > WireFormat.Version) {
+      this.observe(stamp, version);
+      throw new ScryWireError(`Unsupported response wire version ${version}; this client supports up to ${WireFormat.Version}. The server is newer than the client.`);
+    }
+
+    this.observe(stamp);
   }
 }
 
@@ -353,7 +374,7 @@ export interface ClientState {
   readonly schema: ScrySchema;
   readonly options: ScryOptions;
   readonly scope: Scope;
-  observe(stamp: string | undefined): void;
+  observe(stamp: string | undefined, wireVersion?: number): void;
 }
 
 /** @internal The handles a client's rows carry for their attachments. */
@@ -371,14 +392,17 @@ export function clientOf(scry: object): ClientState {
   return client;
 }
 
-/** The schema stamps of a client and of the server it last heard from, and whether they differ. */
-export function schemaStatus(scry: object): { readonly client: string; readonly server: string | undefined; readonly stale: boolean } {
+/**
+ * The schema stamps of a client and of the server it last heard from, the wire format version that
+ * server writes, and whether the client is behind it on either.
+ */
+export function schemaStatus(scry: object): { readonly client: string; readonly server: string | undefined; readonly serverWireVersion: number; readonly stale: boolean } {
   const client = clients.get(scry);
   if (client === undefined) {
     throw new Error("Not a client createScry made.");
   }
 
-  return { client: client.schema.stamp, server: client.serverStamp, stale: client.serverStamp !== undefined && client.serverStamp !== client.schema.stamp };
+  return { client: client.schema.stamp, server: client.serverStamp, serverWireVersion: client.serverWireVersion, stale: client.stale };
 }
 
 type Stage = "rows" | "ordered" | "grouped" | "projected" | "final";
@@ -1073,7 +1097,7 @@ class Query {
       });
     } catch (error) {
       if (error instanceof ScryRequestError) {
-        client.observe(error.serverStamp);
+        client.observe(error.serverStamp, error.serverWireVersion);
         if (error.code === "StaleClient") {
           throw new ScryStaleClientError(error.message);
         }
@@ -1082,7 +1106,7 @@ class Query {
       throw error;
     }
 
-    client.observe(answer.stamp);
+    client.observe(answer.stamp, answer.wireVersion);
     let json = answer.json;
     if (json === undefined) {
       if (answer.text === undefined) {
@@ -1098,6 +1122,10 @@ class Query {
   // A response envelope's payload, read as the query's terminal answers it.
   #read(envelope: Json, kind: ResultKind, plan: Plan, parts?: readonly Uint8Array[]): unknown {
     const { client } = this.#state;
+    if (isObject(envelope)) {
+      client.heard(envelope);
+    }
+
     if (!isObject(envelope) ||
         !Object.hasOwn(envelope, "payload")) {
       throw new ScryWireError("The response is not a query's answer.");
@@ -1110,11 +1138,6 @@ class Query {
     // A single that matched more than one row, in either form: the server sends neither row.
     if (envelope["multiple"] === true) {
       throw new Error("The sequence contains more than one element.");
-    }
-
-    const stamp = envelope["stamp"];
-    if (typeof stamp === "string") {
-      client.observe(stamp);
     }
 
     return new Decoder(client.scope, aliases(envelope["enumAliases"]), parts, attachments(client)).decode(envelope["payload"]!, plan);
@@ -1167,10 +1190,7 @@ class Query {
                 Object.keys(json)[0] === ScryStream.MarkerProperty) {
               const marker = json[ScryStream.MarkerProperty];
               if (marker === ScryStream.Begin) {
-                if (typeof json["stamp"] === "string") {
-                  client.observe(json["stamp"]);
-                }
-
+                client.heard(json);
                 decoder = new Decoder(scope, aliases(json["enumAliases"]), undefined, attachments(client));
                 continue;
               }
@@ -1303,7 +1323,7 @@ function streamFailure(marker: { [key: string]: Json }): Error {
     return new ScryStaleClientError(refusal.error);
   }
 
-  return refused(statusFor(refusal.code), refusal, undefined);
+  return refused(statusFor(refusal.code), refusal, {});
 }
 
 // What an element terminal answers: its row, or none, which only an OrDefault one may answer with.

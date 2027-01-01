@@ -88,6 +88,7 @@ export const ScryWireException = {
 export const WireFormat = {
   Version: 1,
   SchemaStampHeader: "Scry-Schema-Stamp",
+  VersionHeader: "Scry-Wire-Version",
   UrlLimitHeader: "Scry-Url-Limit",
 } as const;
 

@@ -8,7 +8,7 @@
 
 import { QueryUrl, ScryBinary, ScryCommandProtocol, ScryLive, ScryStream, WireFormat } from "./wire.ts";
 import type { QueryRequest } from "./wire.ts";
-import { refused, ScryNotServedError, ScryRequestError, ScryWireError, statusFor } from "./errors.ts";
+import { refused, ScryNotServedError, ScryRequestError, ScryWireError, statusFor, type ServerSaid } from "./errors.ts";
 import { formFor, type Form } from "./request/url.ts";
 import { parseJson } from "./response/json.ts";
 import { boundaryOf, isBinary, readMultipart, sections } from "./response/multipart.ts";
@@ -65,7 +65,7 @@ export function httpTransport(options: HttpOptions): Transport {
   async function exchange(url: string, context: RequestContext): Promise<Answer> {
     let form = await formFor(context.json, context.sensitive, limit(context));
     let response = await ask(url, form, context);
-    let stamp = learn(response);
+    let server = learn(response);
 
     // A URL refused before it reached the server carries no budget to learn from, so the query is
     // asked again as a body, and nothing as long is asked as a URL again: nothing at all after a 405,
@@ -76,7 +76,7 @@ export function httpTransport(options: HttpOptions): Transport {
         ingress = Math.min(ingress, ceiling);
         form = { kind: "body", body: context.json };
         response = await ask(url, form, context);
-        stamp = learn(response) ?? stamp;
+        server = { ...server, ...learn(response) };
       }
     }
 
@@ -87,16 +87,16 @@ export function httpTransport(options: HttpOptions): Transport {
       const text = await response.text();
       if (refusalIn(tryParse(text))?.requiresBody !== true) {
         context.onResponseHeaders?.(response.headers);
-        throw failure(response.status, text, stamp);
+        throw failure(response.status, text, server);
       }
 
       form = { kind: "body", body: context.json };
       response = await ask(url, form, context);
-      stamp = learn(response) ?? stamp;
+      server = { ...server, ...learn(response) };
     }
 
     context.onResponseHeaders?.(response.headers);
-    return read(response, stamp);
+    return read(response, server);
   }
 
   async function post(url: string, body: string, extra: Record<string, string>, signal: AbortSignal | undefined, query?: Headers): Promise<Response> {
@@ -109,36 +109,42 @@ export function httpTransport(options: HttpOptions): Transport {
   }
 
   // What the server says about itself, from any response: its refusals carry it too.
-  function learn(response: Response): string | undefined {
+  function learn(response: Response): ServerSaid {
     const limit = response.headers.get(WireFormat.UrlLimitHeader);
     if (limit !== null &&
         /^\d+$/.test(limit)) {
       advertised = Number(limit);
     }
 
-    return response.headers.get(WireFormat.SchemaStampHeader) ?? undefined;
+    const stamp = response.headers.get(WireFormat.SchemaStampHeader);
+    const version = response.headers.get(WireFormat.VersionHeader);
+    return {
+      ...(stamp === null ? {} : { stamp }),
+      // One this client cannot read says nothing of how new the server is.
+      ...(version !== null && /^[1-9]\d*$/.test(version) ? { wireVersion: Number(version) } : {})
+    };
   }
 
   function limit(context: RequestContext): number {
     return Math.min(advertised ?? context.urlLimit, ingress);
   }
 
-  async function refuse(response: Response, stamp: string | undefined): Promise<never> {
-    throw failure(response.status, await response.text(), stamp);
+  async function refuse(response: Response, server: ServerSaid): Promise<never> {
+    throw failure(response.status, await response.text(), server);
   }
 
   // A response's JSON, or where it carries binary parts, its parts and then the envelope after them.
-  async function read(response: Response, stamp: string | undefined): Promise<Answer> {
+  async function read(response: Response, server: ServerSaid): Promise<Answer> {
     if (!response.ok) {
-      return refuse(response, stamp);
+      return refuse(response, server);
     }
 
     if (mediaType(response) !== ScryBinary.ContentType) {
-      return answered(await response.text(), stamp);
+      return answered(await response.text(), server);
     }
 
     const { envelope, parts } = await readMultipart(bodyOf(response), boundaryOf(response.headers.get("Content-Type")!));
-    return { ...answered(envelope, stamp), parts };
+    return { ...answered(envelope, server), parts };
   }
 
   async function get(url: string, accept: string, signal: AbortSignal | undefined): Promise<Response> {
@@ -149,7 +155,7 @@ export function httpTransport(options: HttpOptions): Transport {
   // framed as a live query's answers are and ended by the outcome, by an end the server sent to bound
   // the stream's life, or cut.
   async function* receipts(response: Response, bareRefusalIsNotServing: boolean, signal: AbortSignal): AsyncIterable<Answer> {
-    const stamp = learn(response);
+    const server = learn(response);
     if (!response.ok) {
       const text = await response.text();
 
@@ -161,12 +167,12 @@ export function httpTransport(options: HttpOptions): Transport {
         throw notServingCommands();
       }
 
-      throw failure(response.status, text, stamp);
+      throw failure(response.status, text, server);
     }
 
     const type = mediaType(response);
     if (type === "application/json") {
-      yield answered(await response.text(), stamp);
+      yield answered(await response.text(), server);
       return;
     }
 
@@ -178,12 +184,12 @@ export function httpTransport(options: HttpOptions): Transport {
 
     for await (const event of events(lines(response, signal))) {
       if (event.event === ScryLive.Result) {
-        yield answered(event.data, stamp);
+        yield answered(event.data, server);
         continue;
       }
 
       if (event.event === ScryLive.Error) {
-        throw failure(statusFor(refusalIn(tryParse(event.data))?.code), event.data, stamp);
+        throw failure(statusFor(refusalIn(tryParse(event.data))?.code), event.data, server);
       }
 
       if (event.event === ScryLive.End) {
@@ -208,9 +214,9 @@ export function httpTransport(options: HttpOptions): Transport {
       try {
         const response = await post(beside("stream"), context.json, {}, connection.signal, context.headers);
         context.onResponseHeaders?.(response.headers);
-        const stamp = learn(response);
+        const server = learn(response);
         if (!response.ok) {
-          await refuse(response, stamp);
+          await refuse(response, server);
         }
 
         const type = mediaType(response);
@@ -239,14 +245,14 @@ export function httpTransport(options: HttpOptions): Transport {
 
         const response = await post(beside(ScryLive.Route), context.json, extra, connection.signal, context.headers);
         context.onResponseHeaders?.(response.headers);
-        const stamp = learn(response);
+        const server = learn(response);
         if (response.status === 404 ||
             response.status === 405) {
           throw new ScryNotServedError("This server is not serving live queries: ScryOptions.MaxSubscriptions maps the route, at how many it may hold open at once.");
         }
 
         if (!response.ok) {
-          await refuse(response, stamp);
+          await refuse(response, server);
         }
 
         if (mediaType(response) !== ScryLive.ContentType) {
@@ -283,7 +289,7 @@ export function httpTransport(options: HttpOptions): Transport {
       const connection = linked(signal);
       try {
         const response = await get(beside(ScryCommandProtocol.MailboxRoute), ScryLive.ContentType, connection.signal);
-        const stamp = learn(response);
+        const server = learn(response);
         if (!response.ok) {
           const text = await response.text();
 
@@ -293,7 +299,7 @@ export function httpTransport(options: HttpOptions): Transport {
             throw notKeepingMailbox();
           }
 
-          throw failure(response.status, text, stamp);
+          throw failure(response.status, text, server);
         }
 
         // A success that is not a stream is somebody else's answer, as a command's is.
@@ -303,12 +309,12 @@ export function httpTransport(options: HttpOptions): Transport {
 
         for await (const event of events(lines(response, connection.signal))) {
           if (event.event === ScryLive.Result) {
-            yield answered(event.data, stamp);
+            yield answered(event.data, server);
             continue;
           }
 
           if (event.event === ScryLive.Error) {
-            throw failure(statusFor(refusalIn(tryParse(event.data))?.code), event.data, stamp);
+            throw failure(statusFor(refusalIn(tryParse(event.data))?.code), event.data, server);
           }
 
           if (event.event === ScryLive.End) {
@@ -324,7 +330,7 @@ export function httpTransport(options: HttpOptions): Transport {
 
     async acknowledge(body: string, signal?: AbortSignal): Promise<void> {
       const response = await post(beside(ScryCommandProtocol.AcknowledgeRoute), body, {}, signal);
-      const stamp = learn(response);
+      const server = learn(response);
       if (response.ok) {
         await response.body?.cancel();
         return;
@@ -336,33 +342,32 @@ export function httpTransport(options: HttpOptions): Transport {
         throw notKeepingMailbox();
       }
 
-      throw failure(response.status, text, stamp);
+      throw failure(response.status, text, server);
     },
 
     async attachment(body: string, signal?: AbortSignal): Promise<AttachmentAnswer> {
       const response = await post(beside("attachment"), body, {}, signal);
-      const stamp = learn(response);
-      const stamped: { stamp?: string } = stamp === undefined ? {} : { stamp };
+      const server = learn(response);
 
       // The row was readable and the value is null.
       if (response.status === 204) {
         await response.body?.cancel();
-        return stamped;
+        return server;
       }
 
       // Refused, absent or hidden by a row policy, which the server answers alike and with nothing.
       if (response.status === 404 &&
           (await response.clone().text()).length === 0) {
-        throw new ScryRequestError(404, "Unknown", "The server would not hand the attachment over: its row is absent, hidden by a policy, or refused by the attachment's check, which it answers alike.", false, stamp);
+        throw new ScryRequestError(404, "Unknown", "The server would not hand the attachment over: its row is absent, hidden by a policy, or refused by the attachment's check, which it answers alike.", false, server.stamp, undefined, server.wireVersion);
       }
 
       if (!response.ok) {
-        return refuse(response, stamp);
+        return refuse(response, server);
       }
 
       const length = response.headers.get("Content-Length");
       return {
-        ...stamped,
+        ...server,
         content: {
           contentType: response.headers.get("Content-Type") ?? ScryBinary.PartContentType,
           length: length === null ? undefined : Number(length),
@@ -377,7 +382,7 @@ export function httpTransport(options: HttpOptions): Transport {
 
     async capabilities(signal?: AbortSignal): Promise<Answer | undefined> {
       const response = await get(beside(ScryCommandProtocol.CapabilitiesRoute), "application/json", signal);
-      const stamp = learn(response);
+      const server = learn(response);
 
       // No route: commands are off, and there is nothing this caller may send.
       if (response.status === 404 ||
@@ -387,14 +392,14 @@ export function httpTransport(options: HttpOptions): Transport {
 
       const text = await response.text();
       if (!response.ok) {
-        throw failure(response.status, text, stamp);
+        throw failure(response.status, text, server);
       }
 
       if (mediaType(response) !== "application/json") {
         return undefined;
       }
 
-      return answered(text, stamp);
+      return answered(text, server);
     }
   };
 }
@@ -504,12 +509,8 @@ function mediaType(response: Response): string {
   return (response.headers.get("Content-Type") ?? "").split(";")[0]!.trim().toLowerCase();
 }
 
-function answered(text: string, stamp: string | undefined): Answer {
-  if (stamp === undefined) {
-    return { text };
-  }
-
-  return { text, stamp };
+function answered(text: string, server: ServerSaid): Answer {
+  return { text, ...server };
 }
 
 function tryParse(text: string) {
@@ -539,7 +540,7 @@ function urlCeiling(response: Response, length: number): number | undefined {
   return undefined;
 }
 
-function failure(status: number, text: string, stamp: string | undefined): Error {
+function failure(status: number, text: string, server: ServerSaid): Error {
   const refusal = refusalIn(tryParse(text));
   if (refusal === undefined) {
     let message = text;
@@ -547,10 +548,10 @@ function failure(status: number, text: string, stamp: string | undefined): Error
       message = `The server answered ${status}.`;
     }
 
-    return new ScryRequestError(status, "Unknown", message, false, stamp);
+    return new ScryRequestError(status, "Unknown", message, false, server.stamp, undefined, server.wireVersion);
   }
 
-  return refused(status, refusal, stamp);
+  return refused(status, refusal, server);
 }
 
 /** A body's lines as they arrive, each without its line break; one still open when it ends is the last. */

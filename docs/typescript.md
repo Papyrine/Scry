@@ -243,7 +243,7 @@ Introspection does not say whether any other `string` or `byte[]` member can be 
 | Option | Meaning |
 | --- | --- |
 | `transport` | How requests are sent. `httpTransport` is the one the package provides. A client without one can still write a query's request with `toRequest()`, and every terminal throws. |
-| `onSchemaStale` | Called once, with the client's and the server's stamp, the first time a response shows the server is on another model ([Schema stamps](#schema-stamps)). |
+| `onSchemaStale` | Called once, with the client's and the server's stamp and the server's wire version, the first time a response shows the server is on another model or a newer wire format ([Schema stamps](#schema-stamps)). |
 | `defaultProjection` | `"server"` leaves the projection of a query with no `select` to the server, as a C# source written by hand does. By default (`"model"`) the client lists the model's members, as a generated C# client does. |
 | `stamp` | `false` leaves the schema stamp off every request. |
 | `retry` | When a live query or a pending command reconnects ([Live queries](#live-queries)). |
@@ -277,6 +277,8 @@ The C# client behaves the same way, and [Which transport a query gets](caching.m
 ### Schema stamps
 
 The generated file records the schema stamp of the description it was generated from: a hash of the server's queryable surface. Every request sends it (unless `stamp: false`), and every response, a refusal included, carries the server's. When the two differ, the client calls `onSchemaStale` once. Queries keep working after the model changes, so a deployed app should offer a reload rather than force one, as the [browser sample](#in-a-browser)'s banner does. `schemaStatus(scry)` reports which stamps the client and the server are on. See [Schema versioning](schema-versioning.md).
+
+A server on a newer [wire format](wire-format.md#versioning) than the client reads is reported the same way, from the `Scry-Wire-Version` header every response carries, even where the two stamps are the same. An answer written in a newer format is refused with a `ScryWireError`.
 
 
 ## Writing queries
@@ -951,20 +953,20 @@ app.MapFallbackToFile("index.html");
 
 **Behind a reverse proxy.** A proxy that serves the files and forwards `/api` to the server also keeps one origin. Live queries and pending commands are event streams written as they happen, so the proxy must pass them through without buffering them. The server marks its event streams `X-Accel-Buffering: no` and `Cache-Control: no-store` and sends them uncompressed, which nginx honours; for other proxies, turn off response buffering for the API routes, and `stream()` needs the same for its rows to arrive as they are written. An idle live query is sent a ping every `SubscriptionHeartbeat` (15 seconds by default), so the proxy's idle timeout must be longer than that. A live query's connection ends after `SubscriptionLifetime` (30 minutes by default), and the client then reconnects, as it does after any break ([Live queries](#live-queries)).
 
-**On another origin.** When the page and the API are on different origins, the endpoint is an absolute URL, and the server needs a CORS policy on the Scry endpoints. Besides the page's origin, the policy has to allow `GET` and `POST`, the `Content-Type` header (requests are `application/json`), `Last-Event-ID` (sent when a live query reconnects), and any header the app adds, such as an `Authorization` or one from `withHeader`. It also has to expose the two response headers the client reads:
+**On another origin.** When the page and the API are on different origins, the endpoint is an absolute URL, and the server needs a CORS policy on the Scry endpoints. Besides the page's origin, the policy has to allow `GET` and `POST`, the `Content-Type` header (requests are `application/json`), `Last-Event-ID` (sent when a live query reconnects), and any header the app adds, such as an `Authorization` or one from `withHeader`. It also has to expose the three response headers the client reads:
 
 ```cs
 builder.Services.AddCors(_ => _.AddPolicy("client", policy => policy
     .WithOrigins("https://app.example.test")
     .WithMethods("GET", "POST")
     .WithHeaders("Content-Type", "Authorization", "Last-Event-ID")
-    .WithExposedHeaders("Scry-Url-Limit", "Scry-Schema-Stamp")));
+    .WithExposedHeaders("Scry-Url-Limit", "Scry-Schema-Stamp", "Scry-Wire-Version")));
 
 app.UseCors();
 app.MapScry("/api/query").RequireCors("client");
 ```
 
-A browser hides every response header a policy does not expose. Without `Scry-Url-Limit` the client cannot learn the URL budget, and it takes every `400` a URL query gets for a refusal by something in front of the server: it sends the query again as a body, and never sends one that long as a URL again. Without `Scry-Schema-Stamp` it cannot tell from a refusal which model the server is on, because an error response carries the stamp in that header alone. `onResponseHeaders` sees only the exposed headers too.
+A browser hides every response header a policy does not expose. Without `Scry-Url-Limit` the client cannot learn the URL budget, and it takes every `400` a URL query gets for a refusal by something in front of the server: it sends the query again as a body, and never sends one that long as a URL again. Without `Scry-Schema-Stamp` it cannot tell from a refusal which model the server is on, because an error response carries the stamp in that header alone. Without `Scry-Wire-Version` it learns that the server has moved to a newer wire format only from an answer it has to refuse. `onResponseHeaders` sees only the exposed headers too.
 
 A cookie crosses origins only when the request asks for it and the policy allows it. Add `AllowCredentials()` to the policy, which then has to name its origins rather than allow any, and give `httpTransport` a `fetch` that sends credentials:
 
