@@ -236,6 +236,18 @@ The reverse does not hold, and the difference matters. A policy on a **derived**
 
 This is deliberate. Each source is its own authorization surface, and a policy filters the source it is attached to. If the rows of a hierarchy must be restricted however they are reached, put the policy on the **base**, so that every source below inherits it. A policy attached only to a subclass restricts that subclass's source and nothing above it.
 
+A filter over the base's members still runs against the rows the subclass's policy hides, so `Source<Asset>` can answer questions about a vehicle that no query of `Source<Vehicle>` could return. For that reason startup refuses a policy on a type where a source above it lacks that policy. It names every such policy at once, each with the topmost source lacking it, since a policy there covers every source between. A type that is not opted in is checked too. Nothing applies a policy on one, because it is not a source, but its rows are still read through the base.
+
+The check is made in `EnsureReady`, against the live model. An entity's bases are the ones EF maps it under, since their sets hold its rows. A POCO's are the POCO sources reading the same registration, so one registered on its own has nothing above it.
+
+To satisfy it, move the policy to the base, written to hide the same rows there, and remove it from the subclass. Startup compares which policies the two carry and not which rows they hide, so it still refuses a subclass that keeps its own policy under a base with a different one. Where the base does hide those rows, or reading them through it is intended, say so for the type that declares the policy:
+
+```cs
+options.AllowUnpolicedBaseSourcesOf<Vehicle>();
+```
+
+`AllowUnpolicedBaseSources = true` says it for every type, including those added later.
+
 
 ## Ordering guarantee
 

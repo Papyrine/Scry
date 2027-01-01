@@ -238,6 +238,9 @@ public class CapabilityTests
         {
             options.AddPocoSource<Holiday>(_ => Holiday.Seed());
             options.AllowUnmappedSources = true;
+            // The test model's Announcement carries a policy Post does not, to pin that a policy
+            // inherits downwards only.
+            options.AllowUnpolicedBaseSources = true;
         });
         await using var app = builder.Build();
         app.MapScry("/api/query");

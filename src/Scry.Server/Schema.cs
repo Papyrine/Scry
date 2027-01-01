@@ -1589,6 +1589,27 @@ sealed partial class Schema
             });
     }
 
+    /// <summary>
+    /// Every row policy that covers a type, its own and each base's, with the type declaring it. What
+    /// <see cref="ResolvePolicies"/> gives a source, asked of any type and as the host wrote it: a type
+    /// that is not a source has no chain to read, and a cached policy's holds an adapter in its place.
+    /// </summary>
+    internal static IEnumerable<(Type DeclaredOn, Type Policy)> DeclaredPolicies(Type type, ScryOptions options)
+    {
+        for (var candidate = type; candidate is not null; candidate = candidate.BaseType)
+        {
+            if (DeclaredPolicy(candidate, options) is { } use)
+            {
+                yield return (candidate, use.Policy);
+            }
+
+            if (options.CachedPolicies.TryGetValue(candidate, out var cached))
+            {
+                yield return (candidate, cached.Policy);
+            }
+        }
+    }
+
     /// <summary>The attachment members a type exposes, its inherited ones included.</summary>
     static IEnumerable<Member> Attachments(TypeMeta meta) =>
         meta.Members.Values.Where(_ => _.Kind == MemberKind.Attachment);
@@ -2219,7 +2240,7 @@ sealed partial class Schema
     /// hierarchy is one collection of rows, so a derived type opted in without rows of its own reads
     /// the base's narrowed by type — registering it twice would be registering the same rows twice.
     /// </summary>
-    static Type? RegisteredPocoType(Type type, ScryOptions options)
+    internal static Type? RegisteredPocoType(Type type, ScryOptions options)
     {
         for (var candidate = type; candidate is not null; candidate = candidate.BaseType)
         {

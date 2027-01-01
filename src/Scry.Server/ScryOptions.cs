@@ -642,6 +642,30 @@ public sealed class ScryOptions(Type contextType)
     public bool AllowUnmappedSources { get; set; }
 
     /// <summary>
+    /// Whether <c>MapScry</c> may start with a type carrying a row policy that a source it derives from
+    /// does not. Off by default: a policy inherits downwards only, so the base source returns and
+    /// counts the rows that policy hides, and a filter over the base's members asks about them. Such
+    /// a type is refused at startup naming both. This allows every one, those added later included;
+    /// <see cref="AllowUnpolicedBaseSourcesOf{T}"/> allows one type and keeps the check for the rest.
+    /// </summary>
+    public bool AllowUnpolicedBaseSources { get; set; }
+
+    internal HashSet<Type> UnpolicedBaseSourcesOf { get; } = [];
+
+    /// <summary>
+    /// Lets <c>MapScry</c> start although the row policy <typeparamref name="T"/> declares is on no
+    /// source it derives from. For where reading those rows through the base is intended, and for
+    /// where the base hides them by a policy of its own, which startup cannot tell.
+    /// </summary>
+    /// <remarks>
+    /// Named for the type that declares the policy, which startup names when it refuses, and covers the
+    /// types that inherit it. A policy one of those declares for itself is still checked.
+    /// </remarks>
+    public void AllowUnpolicedBaseSourcesOf<T>()
+        where T : class =>
+        UnpolicedBaseSourcesOf.Add(typeof(T));
+
+    /// <summary>
     /// The assembly read for opted-in types and commands — the one a client's <c>ScryModelDll</c>
     /// names. Defaults to the context's own assembly. Set it where the annotated types ship apart
     /// from the context: a model package whose context the host declares, or derives from one the

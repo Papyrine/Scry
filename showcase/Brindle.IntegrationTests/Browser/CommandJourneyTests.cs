@@ -174,6 +174,7 @@ public class CommandJourneyTests :
             await page.Locator("[data-testid='form-note'] button[type='submit']").ClickAsync();
             await Assertions.Expect(page.Locator("[data-testid='notes'] .panel-count")).ToHaveTextAsync("3");
 
+            await ClearWork(page);
             await Verify(await Capture(page, whole: true), "png");
         }
         finally
@@ -185,8 +186,9 @@ public class CommandJourneyTests :
     // end-snippet
 
     // The first command sent to servers just started can be answered later than a page waits, and is
-    // then listed under Work as well, where a refusal stays until it is cleared. That is this run's
-    // speed and not what the picture is of.
+    // then listed under Work as well, where it stays until it is cleared. That is this run's speed
+    // and not what the picture is of. Only what has finished is cleared, and a page can show what a
+    // command did before it is answered, so the answer is waited for first.
     static async Task ClearWork(IPage page)
     {
         var clear = page.Locator("[data-testid='pending-work-clear']");
@@ -195,6 +197,7 @@ public class CommandJourneyTests :
             return;
         }
 
+        await Assertions.Expect(page.Locator("[data-testid='pending-work-count']")).ToHaveTextAsync("0", timeout: slow);
         await clear.ClickAsync();
         await Assertions.Expect(clear).ToHaveCountAsync(0);
     }
