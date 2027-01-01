@@ -11,7 +11,7 @@
 /// status, and then for it to be done.
 /// </remarks>
 [Category("Browser")]
-[ParallelGroup(BrowserFixture.Writing)]
+[ParallelGroup(Writing)]
 [NotInParallel(nameof(MailboxUiTests))]
 public class MailboxUiTests :
     BrowserFixture
