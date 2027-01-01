@@ -55,15 +55,12 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('global.json', '**/Directory.Packages.props', '**/Directory.Build.props', '**/*.csproj', '**/*.fsproj') }}
           restore-keys: nuget-${{ runner.os }}-
 
-      # Fails here, naming the reason, rather than fifty tests later as a connection timeout.
-      - name: Check LocalDB
+      # What the suites' databases are written to is on the slow one of the runner's two drives unless
+      # it is moved, and logins and statements then time out. The script says more, and fails where
+      # LocalDB is missing.
+      - name: Put LocalDB on the work drive
         shell: pwsh
-        run: |
-          $info = sqllocaldb info
-          if ($LASTEXITCODE -ne 0) {
-            throw "SQL Server LocalDB is not on this image. Scry.Tests and IntegrationTests need it (EfLocalDb)."
-          }
-          $info
+        run: ./.github/localdb.ps1
 
       # The PostgreSQL command store's tests, and the HTTP mailbox tests' PostgreSQL runs, use the
       # runner's own PostgreSQL, which the image installs stopped and disabled, as user postgres with
@@ -253,14 +250,10 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('global.json', '**/Directory.Packages.props', '**/Directory.Build.props', '**/*.csproj', '**/*.fsproj') }}
           restore-keys: nuget-${{ runner.os }}-
 
-      - name: Check LocalDB
+      # As the build job has it.
+      - name: Put LocalDB on the work drive
         shell: pwsh
-        run: |
-          $info = sqllocaldb info
-          if ($LASTEXITCODE -ne 0) {
-            throw "SQL Server LocalDB is not on this image. Sample.Tests and Sample.FSharp.Tests need it (EfLocalDb)."
-          }
-          $info
+        run: ./.github/localdb.ps1
 
       - name: Cache Playwright browsers
         uses: actions/cache@v6

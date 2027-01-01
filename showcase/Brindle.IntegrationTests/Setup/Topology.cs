@@ -66,13 +66,11 @@ public class Topology :
         database = await TestDatabase.Build($"Launch{launch}");
 
         // The queues and the mailbox, in a database of their own, made as the migrator makes them.
-        messages = await TestDatabase.Empty($"Launch{launch}Messages");
-        await Brindle.Server.MessageStore.EnsureCreated(messages);
+        messages = await TestDatabase.Messages($"Launch{launch}Messages");
 
         // The record of what is sent, in a third: beside the claims, every answer recorded would
         // be a write there, and no client would be told its copy still stands.
-        record = await TestDatabase.Empty($"Launch{launch}Record");
-        await Brindle.Server.BrindleRecord.EnsureCreated(record);
+        record = await TestDatabase.Record($"Launch{launch}Record");
 
         Worker = await HostProcess.Start("Brindle.Worker", "/health/ready", Settings("worker"));
         Nodes = await Task.WhenAll(StartNode("node-a"), StartNode("node-b"));

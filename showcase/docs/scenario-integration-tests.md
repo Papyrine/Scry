@@ -18,7 +18,7 @@ dotnet test --project showcase/Brindle.IntegrationTests --treenode-filter "/*/*/
 
 ## What is started
 
-`Topology` is the running application: a database cloned from the same template scenario 1 uses, a second database for the queues and the mailbox, a third for the record of what is sent, a worker, two API nodes started together, the audit host, and a gateway told where they are.
+`Topology` is the running application: a database cloned from the same template scenario 1 uses, a second database for the queues and the mailbox, a third for the record of what is sent, a worker, two API nodes started together, the audit host, and a gateway told where they are. The second and the third are each made once, as the migrator makes them, and copied for every `Topology` after that, as the first is.
 
 <!-- snippet: brindleTopology -->
 <a id='snippet-brindleTopology'></a>
@@ -29,13 +29,11 @@ public async Task InitializeAsync()
     database = await TestDatabase.Build($"Launch{launch}");
 
     // The queues and the mailbox, in a database of their own, made as the migrator makes them.
-    messages = await TestDatabase.Empty($"Launch{launch}Messages");
-    await Brindle.Server.MessageStore.EnsureCreated(messages);
+    messages = await TestDatabase.Messages($"Launch{launch}Messages");
 
     // The record of what is sent, in a third: beside the claims, every answer recorded would
     // be a write there, and no client would be told its copy still stands.
-    record = await TestDatabase.Empty($"Launch{launch}Record");
-    await Brindle.Server.BrindleRecord.EnsureCreated(record);
+    record = await TestDatabase.Record($"Launch{launch}Record");
 
     Worker = await HostProcess.Start("Brindle.Worker", "/health/ready", Settings("worker"));
     Nodes = await Task.WhenAll(StartNode("node-a"), StartNode("node-b"));
@@ -93,7 +91,7 @@ public virtual Dictionary<string, string?> Settings(string name) =>
         ["Logging:LogLevel:Default"] = "Warning"
     };
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Setup/Topology.cs#L62-L132' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTopology' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Setup/Topology.cs#L62-L130' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTopology' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Each host is `dotnet <its DLL>`, run from its own output folder, on a port the operating system had free, and configured through its environment and nothing else. That is how a deployment starts it. The hosts are built with this project and never referenced by it: a test that could call into a host's code would no longer be a test of the process.
@@ -258,4 +256,4 @@ Images are compared by how they look and not byte for byte, and text is drawn in
 
 ## In CI
 
-[`showcase.yml`](../../.github/workflows/showcase.yml) runs this project after scenario 1, over the same Release build, with at most four tests at once: what a running browser test costs is a started WebAssembly runtime, and a four-core agent given more of them than that times out. Playwright's browsers are cached between runs.
+[`showcase.yml`](../../.github/workflows/showcase.yml) runs this project after scenario 1, over the same Release build, with at most four tests at once: what a running browser test costs is a started WebAssembly runtime, and a four-core agent given more of them than that times out. Playwright's browsers are cached between runs. [`localdb.ps1`](../../.github/localdb.ps1) puts the databases on the faster of the agent's two drives first: on the other, several topologies starting at once waited for the disk until logins timed out.

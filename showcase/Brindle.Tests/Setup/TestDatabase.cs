@@ -74,6 +74,56 @@ static class TestDatabase
         await command.ExecuteNonQueryAsync();
     }
 
+    // The two databases a server has beside the claims. Each is made once, as the migrator makes it, when
+    // the first server asks for one, and its files are copied for every server, as the template's are:
+    // made afresh each time, they took a build machine several times as long as the claims did. Templates
+    // of their own because EfLocalDb keeps one to an instance, and apart from the claims because a write
+    // beside them would cost every client its next 304.
+    static readonly Lazy<Task<string>> queues = new(() => Make("QueuesMade", _ => Brindle.Server.MessageStore.EnsureCreated(_)));
+    static readonly Lazy<Task<string>> record = new(() => Make("RecordMade", Brindle.Server.BrindleRecord.EnsureCreated));
+
+    /// <summary>A database of that name with the queues and the mailbox in it, and its connection string.</summary>
+    public static async Task<string> Messages(string name) =>
+        await Copy(await queues.Value, name);
+
+    /// <summary>A database of that name for the record of what is sent, and its connection string.</summary>
+    public static async Task<string> Record(string name) =>
+        await Copy(await record.Value, name);
+
+    // Detached once it is made, so that its files are whole and nothing holds them. Made over connections
+    // that are closed when they are done with: one left in a pool has to be thrown off the database
+    // before it can be detached, and SQL Server takes three seconds over that.
+    static async Task<string> Make(string name, Func<string, Task> make)
+    {
+        await make(
+            new SqlConnectionStringBuilder(await Empty(name))
+            {
+                Pooling = false
+            }.ConnectionString);
+        await Execute(
+            $"""
+             alter database [{name}] set single_user with rollback immediate;
+             exec sp_detach_db '{name}', 'true';
+             """);
+        return Files(name);
+    }
+
+    static async Task<string> Copy(string source, string name)
+    {
+        await Drop(name);
+        var file = Files(name);
+        File.Copy($"{source}.mdf", $"{file}.mdf");
+        File.Copy($"{source}_log.ldf", $"{file}_log.ldf");
+        await Execute(
+            $"""
+             create database [{name}]
+                 on (filename = '{file}.mdf'), (filename = '{file}_log.ldf')
+                 for attach;
+             alter database [{name}] set auto_close off;
+             """);
+        return Connection(name);
+    }
+
     /// <summary>
     /// An empty database of that name on the same instance, replacing one an earlier run left, and
     /// its connection string. What the migrator is handed by a platform that creates the database
@@ -81,35 +131,62 @@ static class TestDatabase
     /// </summary>
     public static async Task<string> Empty(string name)
     {
-        // The files are placed beside the instance's others. Left to itself LocalDB puts a new
-        // database in the user's profile folder, and nothing would ever take it away again.
-        var file = Path.Combine(instance.StorageDirectory, name);
-
         // Not while the template is being built. Making a database holds a lock on the instance's
         // model database, and so does making the template: asked for at the same moment, one of
         // the two is refused, and where that one is the template every test in the run fails with
         // it. That is what a first run after a build used to do.
         await templateBuilt.Value;
-        await using var connection = new SqlConnection(instance.MasterConnectionString);
-        await connection.OpenAsync();
-        await using var command = connection.CreateCommand();
-        command.CommandText =
+        await Drop(name);
+
+        // Growing a little at a time. Left to itself SQL Server grows a file by 64 MB, which the first
+        // table made here would have it write, and every copy of the file carry. And left open while
+        // nobody is connected: LocalDB closes a database it makes, and the next connection waits for
+        // the disk to open it again.
+        var file = Files(name);
+        await Execute(
+            $"""
+             create database [{name}]
+                 on (name = [{name}], filename = '{file}.mdf', filegrowth = 1MB)
+                 log on (name = [{name}_log], filename = '{file}_log.ldf', size = 1MB, filegrowth = 1MB);
+             alter database [{name}] set auto_close off;
+             """);
+        return Connection(name);
+    }
+
+    // One an earlier run left, and its files, which stay behind where it was detached from them.
+    static async Task Drop(string name)
+    {
+        await Execute(
             $"""
              if db_id('{name}') is not null
              begin
                  alter database [{name}] set single_user with rollback immediate;
                  drop database [{name}];
              end;
-             create database [{name}]
-                 on (name = [{name}], filename = '{file}.mdf')
-                 log on (name = [{name}_log], filename = '{file}_log.ldf');
-             """;
-        await command.ExecuteNonQueryAsync();
+             """);
+        var file = Files(name);
+        File.Delete($"{file}.mdf");
+        File.Delete($"{file}_log.ldf");
+    }
 
-        return new SqlConnectionStringBuilder(instance.MasterConnectionString)
+    // Beside the instance's others. Left to itself LocalDB puts a new database in the user's profile
+    // folder, and nothing would ever take it away again.
+    static string Files(string name) =>
+        Path.Combine(instance.StorageDirectory, name);
+
+    static string Connection(string name) =>
+        new SqlConnectionStringBuilder(instance.MasterConnectionString)
         {
             InitialCatalog = name
         }.ConnectionString;
+
+    static async Task Execute(string text)
+    {
+        await using var connection = new SqlConnection(instance.MasterConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = text;
+        await command.ExecuteNonQueryAsync();
     }
 
     // The template is rebuilt when this moves: the newest of the assemblies that have a hand in it.
