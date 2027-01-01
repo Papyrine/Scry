@@ -12,7 +12,7 @@
 @if (!Staff)
 {
     <div class="card empty" data-testid="staff-only">
-        <h1>For Brindle's staff</h1>
+        <h2>For Brindle's staff</h2>
         <p class="page-sub">The dashboard is the claims desk's own. <a href="@Session.Link()">Back to your claims.</a></p>
     </div>
 }
@@ -41,7 +41,7 @@ else
                 <div class="stat card">
                     <dt>Open claims</dt>
                     <dd data-testid="total-open">@totals.Open</dd>
-                    <span class="stat-note">Lodged, assessing or approved</span>
+                    <dd class="stat-note">Lodged, assessing or approved</dd>
                 </div>
                 <div class="stat card">
                     <dt>Overdue</dt>
@@ -50,21 +50,21 @@ else
                         @if (totals.Overdue > 0)
                         {
                             <span class="stat-flag" title="Past their promise">
-                                @Lucide.TriangleExclamationPoint.ToMarkup(16, 16)
+                                @Lucide.TriangleExclamationPoint.Draw(16)
                             </span>
                         }
                     </dd>
-                    <span class="stat-note">Past the date promised</span>
+                    <dd class="stat-note">Past the date promised</dd>
                 </div>
                 <div class="stat card">
                     <dt>Unassigned</dt>
                     <dd data-testid="total-unassigned">@totals.Unassigned</dd>
-                    <span class="stat-note">Open, with no adjuster yet</span>
+                    <dd class="stat-note">Open, with no adjuster yet</dd>
                 </div>
                 <div class="stat card">
                     <dt>Reserve held</dt>
                     <dd data-testid="total-reserve">@Format.Money(totals.Reserve ?? 0)</dd>
-                    <span class="stat-note">Set aside against open claims</span>
+                    <dd class="stat-note">Set aside against open claims</dd>
                 </div>
             </dl>
         </LensRegion>
@@ -73,7 +73,7 @@ else
             <div class="dash-column">
                 <LensRegion Name="Regions" Features="regionFeatures">
                     <Panel Title="Open claims by region" TestId="regions">
-                        <table class="grid grid-fit">
+                        <table class="grid grid-fit" aria-label="Open claims by region">
                             <thead>
                                 <tr>
                                     <th scope="col">Region</th>
@@ -107,7 +107,7 @@ else
                         }
                         else
                         {
-                            <table class="grid grid-fit">
+                            <table class="grid grid-fit" aria-label="Open claims by kind of loss">
                                 <thead>
                                     <tr>
                                         <th scope="col">Loss</th>
@@ -122,7 +122,7 @@ else
                                         <tr @key="loss.Loss">
                                             <td>
                                                 <span class="loss">
-                                                    <LossIcon Loss="loss.Loss" />
+                                                    <LossIcon Loss="loss.Loss" Beside="true" />
                                                     @Format.Loss(loss.Loss)
                                                 </span>
                                             </td>
@@ -156,7 +156,7 @@ else
                         }
                         else
                         {
-                            <table class="grid grid-fit">
+                            <table class="grid grid-fit" aria-label="Payments">
                                 <thead>
                                     <tr>
                                         <th scope="col">Stage</th>

@@ -18,6 +18,8 @@ A selected exchange has buttons that copy its URL and its wire request, and the 
 
 Open and close it with <kbd>Alt</kbd>+<kbd>Q</kbd> (configurable), or with the small floating **Scry** button in the page's corner. While closed, it renders only that button, or nothing at all if the button is turned off.
 
+The panel works without a mouse. Opening it moves the focus into it, every row is a button, and <kbd>Esc</kbd> closes it and puts the focus back where it was.
+
 
 ## Enabling it
 

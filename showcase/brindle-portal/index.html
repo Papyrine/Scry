@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Brindle Mutual · Your claims</title>
+  <title>Brindle Mutual</title>
   <link rel="icon" type="image/svg+xml" href="/portal/favicon.svg">
 </head>
 <body>
@@ -13,14 +13,16 @@
       <span>Brindle Mutual</span>
     </a>
     <div class="top-side">
-      <button id="lens-toggle" class="lens-toggle" type="button" aria-pressed="false" data-testid="lens-toggle">How this page works</button>
+      <button id="lens-toggle" class="lens-toggle" type="button" aria-expanded="false" aria-controls="lens" data-testid="lens-toggle">How this page works</button>
       <div id="who" class="who"></div>
     </div>
   </header>
-  <div id="banners"></div>
+  <div id="banners">
+    <div id="freeze" role="status"></div>
+  </div>
   <div class="shell">
     <main></main>
-    <aside id="lens" class="lens" data-testid="lens" hidden></aside>
+    <aside id="lens" class="lens" data-testid="lens" aria-label="How this page works" hidden></aside>
   </div>
   <script type="module" src="/src/main.ts"></script>
 </body>

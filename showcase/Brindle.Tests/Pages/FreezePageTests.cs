@@ -63,7 +63,7 @@ public class FreezePageTests
 
     static Button? Reserve(IRenderedComponent<MainLayout> page) =>
         page.FindAll("[data-testid='do-reserve']") is [var button]
-            ? new(button.HasAttribute("disabled"))
+            ? new(PageHost.Off(button))
             : null;
 
     sealed record Button(bool Disabled);

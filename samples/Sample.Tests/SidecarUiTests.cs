@@ -38,6 +38,52 @@ public class SidecarUiTests :
         await Assertions.Expect(page.Locator("[data-testid='sidecar-toggle']")).ToHaveCountAsync(1);
     }
 
+    // From opening it to reading an answer and leaving, with no mouse: the focus goes in with the
+    // panel, and back to where it was on the page as the panel closes.
+    [Test]
+    public async Task IsWorkedFromTheKeyboard()
+    {
+        var page = await NewPageAsync();
+        await page.GotoAsync($"{BaseUrl}/live");
+        await page.WaitForSelectorAsync("#orders tbody tr", 30);
+        var field = page.Locator("#transport-sse");
+        await field.FocusAsync();
+
+        await page.Keyboard.PressAsync("Alt+KeyQ");
+        await Assertions.Expect(page.Locator("[data-testid='sidecar']")).ToBeFocusedAsync();
+        await page.WaitForSelectorAsync("[data-testid='sidecar-session']", 10);
+
+        // Past Clear and Close, to the first live query's connections.
+        await Press(page, "Tab", "Tab", "Tab");
+        await Assertions.Expect(page.Locator("[data-testid='sidecar-expand']").First).ToBeFocusedAsync();
+        await Press(page, "Enter", "Tab", "Tab", "Enter");
+        await Assertions.Expect(page.Locator("[data-testid='sidecar-connection'] button").First).ToHaveAttributeAsync("aria-current", "true");
+
+        var answer = page.Locator("[data-testid='sidecar-events'] button").First;
+        await answer.FocusAsync();
+        await Press(page, "Enter");
+        await Assertions.Expect(page.Locator("[data-testid='sidecar-event-data']")).ToContainTextAsync("\"kind\"");
+
+        await Press(page, "Escape");
+        await Assertions.Expect(page.Locator("[data-testid='sidecar']")).ToHaveCountAsync(0);
+        await Assertions.Expect(field).ToBeFocusedAsync();
+
+        // Opened from its button, which goes as the panel comes, it goes back to the button.
+        await page.Locator("[data-testid='sidecar-toggle']").FocusAsync();
+        await Press(page, "Enter");
+        await Assertions.Expect(page.Locator("[data-testid='sidecar']")).ToBeFocusedAsync();
+        await Press(page, "Escape");
+        await Assertions.Expect(page.Locator("[data-testid='sidecar-toggle']")).ToBeFocusedAsync();
+    }
+
+    static async Task Press(IPage page, params string[] keys)
+    {
+        foreach (var key in keys)
+        {
+            await page.Keyboard.PressAsync(key);
+        }
+    }
+
     [Test]
     public async Task CapturesThePagesQueries()
     {

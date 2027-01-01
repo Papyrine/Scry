@@ -12,7 +12,7 @@ public class PendingWorkComponentTests
     };
 
     [Test]
-    public async Task IdleRendersOnlyTheStylesheet()
+    public async Task IdleShowsNothing()
     {
         await using var context = new BunitContext();
         var client = new CommandStub().Client();
@@ -23,6 +23,10 @@ public class PendingWorkComponentTests
         {
             await Assert.That(component.Find("link").GetAttribute("href")).IsEqualTo(ScryCommandStyles.DefaultHref);
             await Assert.That(component.FindAll("button, aside")).IsEmpty();
+
+            // There before it has anything to say: a region that arrives with its words in it is not
+            // spoken.
+            await Assert.That(Said(component)).IsEmpty();
         }
     }
 
@@ -37,8 +41,60 @@ public class PendingWorkComponentTests
                 .Add(panel => panel.Store, client.PendingWork)
                 .Add(panel => panel.StylesHref, null));
 
-        await Assert.That(component.Markup.Trim()).IsEmpty();
+        await Assert.That(component.FindAll("link")).IsEmpty();
     }
+
+    // The panel opens by itself, so nothing the person did says to a screen reader that it has. The
+    // status region does: once as the command goes pending and once as it ends, and not for each second
+    // in between.
+    [Test]
+    public async Task SaysWhatBecomesOfACommand()
+    {
+        await using var held = new HeldReceipts();
+        await using var context = new BunitContext();
+        var (component, client, stub) = Panel(context, held.Step());
+
+        var sending = client.SendCommandAsync(Rename);
+        await Until(() => stub.Requests.Count == 1);
+        await held.Send(CommandStub.Result(CommandStatus.Pending));
+        await sending;
+        await Rendered(component, () => Said(component) == "RenameThing · Thing 5: pending.");
+
+        await held.Send(CommandStub.Result(CommandStatus.Failed, error: "The manager still has reports."));
+        await Rendered(component, () => Said(component) == "RenameThing · Thing 5: failed. The manager still has reports.");
+
+        await component.Find("[data-testid=pending-work-clear]").ClickAsync(new());
+        await Rendered(component, () => Said(component).Length == 0);
+    }
+
+    // Opening by itself takes the focus from nobody. Opened and closed by hand, it takes away the
+    // button that was pressed, so the focus goes to what replaced it.
+    [Test]
+    public async Task MovesTheFocusOnlyWhenOpenedOrClosedByHand()
+    {
+        await using var held = new HeldReceipts();
+        await using var context = new BunitContext();
+        var (component, client, stub) = Panel(context, held.Step());
+
+        var sending = client.SendCommandAsync(Rename);
+        await Until(() => stub.Requests.Count == 1);
+        await held.Send(CommandStub.Result(CommandStatus.Pending));
+        await sending;
+        await Rendered(component, () => Status(component) == "pending");
+        context.JSInterop.VerifyNotInvoke(focus);
+
+        await component.Find("[data-testid=pending-work]").KeyDownAsync(Key.Escape);
+        var launcher = component.Find("[data-testid=pending-work-toggle]");
+        await Assert.That(launcher.GetAttribute("aria-label")).IsEqualTo("Work 1, show pending work");
+        context.JSInterop.VerifyInvoke(focus, 1);
+
+        await launcher.ClickAsync(new());
+        await Assert.That(component.FindAll("[data-testid=pending-work]")).Count().IsEqualTo(1);
+        context.JSInterop.VerifyInvoke(focus, 2);
+    }
+
+    // What ElementReference.FocusAsync calls.
+    const string focus = "Blazor._internal.domWrapper.focus";
 
     [Test]
     public async Task OpensWhenACommandGoesPending()
@@ -258,6 +314,9 @@ public class PendingWorkComponentTests
         await Rendered(component, () => component.FindAll("[data-testid=pending-work] li").Count == 1);
         await Assert.That(component.FindAll(".scry-commands-elsewhere")).IsEmpty();
     }
+
+    static string Said(IRenderedComponent<ScryPendingWork> component) =>
+        component.Find("[data-testid=pending-work-status]").TextContent.Trim();
 
     static TimeSpan patience = TimeSpan.FromSeconds(20);
 

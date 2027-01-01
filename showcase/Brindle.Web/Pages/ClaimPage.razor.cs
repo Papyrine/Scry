@@ -126,6 +126,11 @@ public partial class ClaimPage :
     // has been started since.
     Typed? waiting;
 
+    // Where the focus may go once the page is next drawn, if what had it is then gone, and whether
+    // what is drawn is an answer, which may have a field to put right.
+    string[] next = [];
+    bool answered;
+
     string Kind => Session.Current?.Kind ?? "";
 
     bool Staff => Session.Current?.IsStaff == true;
@@ -168,6 +173,9 @@ public partial class ClaimPage :
         sending.Clear();
         await Read();
         loaded = true;
+
+        // The link that led here went with the page it was on. What was opened is read out first.
+        next = ["h1"];
         Watch();
     }
 
@@ -291,6 +299,25 @@ public partial class ClaimPage :
     string? frozen;
     bool disposed;
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!loaded ||
+            next.Length == 0)
+        {
+            return;
+        }
+
+        var places = next;
+        next = [];
+        if (answered)
+        {
+            answered = false;
+            await Script.Correct();
+        }
+
+        await Script.Recover(places);
+    }
+
     public void Dispose()
     {
         disposed = true;
@@ -321,6 +348,12 @@ public partial class ClaimPage :
 
     bool Busy => sending.Busy is not null;
 
+    // What a form's button is marked with while something is being sent. It keeps the focus, which
+    // one that was disabled would lose, and what it sends is not sent twice.
+    string? Waits => Busy ? "true" : null;
+
+    string? NoteError => sending.For(nameof(AddNote.Text));
+
     async Task Show(string which)
     {
         waiting = null;
@@ -343,6 +376,11 @@ public partial class ClaimPage :
     // the same, once the work ends. Refused: the reason is shown where the person is looking.
     async Task Do(string name, Func<Task<ScryCommandOutcome>> send, string? pending = null)
     {
+        if (Busy)
+        {
+            return;
+        }
+
         var claim = Id;
         var typed = new Typed(form, adjuster, amount, payee, reason, noteText, privileged);
         waiting = null;
@@ -369,6 +407,11 @@ public partial class ClaimPage :
         finally
         {
             writing = false;
+
+            answered = true;
+
+            // The button that opened the form, or what is left of the payment's row.
+            next = [$"[data-testid='do-{name}']", "[data-testid='payment-actions'] button", "[data-testid='payments'] h2"];
         }
     }
 
@@ -456,6 +499,11 @@ public partial class ClaimPage :
     // them: the handle is no permission, and the answer may have changed since the list was read.
     async Task Open(DocumentRow document)
     {
+        if (opening is not null)
+        {
+            return;
+        }
+
         opening = document.Id;
         fileError = null;
         try
@@ -504,7 +552,14 @@ public partial class ClaimPage :
         }
     }
 
-    void Close() => shown = null;
+    void Close()
+    {
+        next = [$"#{FileId(shown!.Document)}"];
+        shown = null;
+    }
+
+    static string FileId(DocumentRow document) =>
+        $"file-{document.Id.ToString(CultureInfo.InvariantCulture)}";
 
     // A picture small enough to be written into the page. The content policy allows an image from
     // a data address and nothing else from one.

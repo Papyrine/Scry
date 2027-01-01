@@ -193,18 +193,19 @@ public class ExplorerAssetsTests
     }
 
     /// <summary>
-    /// The publish writes a link into the page for each script the runtime starts with. The browser
-    /// drops a preload whose bytes are not the ones its link gives the hash of and fetches the script
-    /// again, so a wrong link would be a slower start and nothing else.
+    /// The publish writes a link into the page for each script the runtime starts with, which is served
+    /// naming a module. The browser drops a preload whose bytes are not the ones its link gives the hash
+    /// of and fetches the script again, so a wrong link would be a slower start and nothing else. So
+    /// would one naming a plain script, in Firefox, which no browser test here opens.
     /// </summary>
     [Test]
     public async Task ThePagePreloadsTheScriptsTheRuntimeStartsWith()
     {
         await using var app = await Run();
         var links = Regex.Matches(
-            ExplorerAssets.Instance.ReadText("index.html"),
+            ExplorerAssets.Rewrite(ExplorerAssets.Instance.ReadText("index.html"), "/scry"),
             """
-            <link href="([^"]+)" rel="preload" as="script"[^>]* crossorigin="anonymous" integrity="sha256-([^"]+)" />
+            <link href="([^"]+)" rel="modulepreload"[^>]* crossorigin="anonymous" integrity="sha256-([^"]+)" />
             """);
         var preloaded = new List<string>();
         var wrong = new List<string>();

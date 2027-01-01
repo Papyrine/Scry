@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="site.css">
 </head>
 <body>
+  <a class="skip" href="#main">Skip to the page</a>
   <header class="top">
     <a class="brand" href="/">
       <img src="icon.png" alt="" width="28" height="28">
@@ -25,7 +26,7 @@
     </nav>
   </header>
 
-  <main>
+  <main id="main" tabindex="-1">
     <section class="hero">
       <div class="hero-text">
         <p class="eyebrow">For .NET and TypeScript clients</p>
@@ -42,9 +43,9 @@
         </div>
       </div>
 
-      <figure class="code" aria-label="A query written in the client">
-        <figcaption>Client-side C# code</figcaption>
-<pre><code><span class="k">var</span> waiting = <span class="k">await</span> query.Payment
+      <figure class="code">
+        <figcaption id="query">Client-side C# code</figcaption>
+<pre tabindex="0" role="region" aria-labelledby="query"><code><span class="k">var</span> waiting = <span class="k">await</span> query.Payment
     .<span class="m">Where</span>(_ =&gt; _.Status == PaymentStatus.Proposed)
     .<span class="m">OrderBy</span>(_ =&gt; _.Id)
     .<span class="m">Select</span>(_ =&gt; <span class="k">new</span> { _.Id, _.CanApprovePayment })
@@ -77,30 +78,30 @@
     <section class="grid" aria-labelledby="more">
       <h2 id="more">More than a query</h2>
       <div class="cards">
-        <a class="card" href="https://github.com/WebScry/Scry/blob/main/docs/security.md">
-          <h3>Hostile by assumption</h3>
+        <div class="card">
+          <h3><a href="https://github.com/WebScry/Scry/blob/main/docs/security.md">Hostile by assumption</a></h3>
           <p>The generated code, the LINQ and the wire request are all treated as attacker-controlled. Every guarantee is enforced on the server at run time.</p>
-        </a>
-        <a class="card" href="https://github.com/WebScry/Scry/blob/main/docs/live-queries.md">
-          <h3>Live queries</h3>
+        </div>
+        <div class="card">
+          <h3><a href="https://github.com/WebScry/Scry/blob/main/docs/live-queries.md">Live queries</a></h3>
           <p>The same query, answered again whenever what it read has changed, over server-sent events or SignalR.</p>
-        </a>
-        <a class="card" href="https://github.com/WebScry/Scry/blob/main/docs/commands.md">
-          <h3>Commands</h3>
+        </div>
+        <div class="card">
+          <h3><a href="https://github.com/WebScry/Scry/blob/main/docs/commands.md">Commands</a></h3>
           <p>Writes as messages, with policies, validation and per-row capabilities a page can ask for like any other member.</p>
-        </a>
-        <a class="card" href="https://github.com/WebScry/Scry/blob/main/docs/masking.md">
-          <h3>Policies and masks</h3>
+        </div>
+        <div class="card">
+          <h3><a href="https://github.com/WebScry/Scry/blob/main/docs/masking.md">Policies and masks</a></h3>
           <p>Which rows a caller may read, and which members of them, decided per caller and applied before any client operator.</p>
-        </a>
-        <a class="card" href="https://github.com/WebScry/Scry/blob/main/docs/typescript.md">
-          <h3>A TypeScript client</h3>
+        </div>
+        <div class="card">
+          <h3><a href="https://github.com/WebScry/Scry/blob/main/docs/typescript.md">A TypeScript client</a></h3>
           <p>Generated from the server's description of itself, writing the same request the C# client writes, byte for byte.</p>
-        </a>
-        <a class="card" href="https://github.com/WebScry/Scry/blob/main/docs/disclosure-audit.md">
-          <h3>A record of what was sent</h3>
+        </div>
+        <div class="card">
+          <h3><a href="https://github.com/WebScry/Scry/blob/main/docs/disclosure-audit.md">A record of what was sent</a></h3>
           <p>An optional audit of every row that left the server and who received it, with an explorer for reading it back.</p>
-        </a>
+        </div>
       </div>
     </section>
 

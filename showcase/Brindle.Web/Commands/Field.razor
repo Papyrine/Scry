@@ -1,11 +1,16 @@
-@* One field of a form: its label, the input it is given, and under that what the server said of it. *@
-<label class="field @Class">
-    <span class="@(LabelHidden ? "visually-hidden" : null)">@Label</span>
-    @ChildContent
-    <FieldError Message="@Error" TestId="@ErrorTestId" />
-</label>
+@* One field of a form: its label, the input it is given, and under that what the server said of it. The
+   input is given its id, its state and the error by what is handed to it. *@
+<div class="field @Class">
+    <label for="@Id" class="@(LabelHidden ? "visually-hidden" : null)">@Label</label>
+    @ChildContent(Wrong.Of(Id, Error))
+    <FieldError Id="@Wrong.ErrorId(Id)" Message="@Error" TestId="@ErrorTestId" />
+</div>
 
 @code {
+
+    /// <summary>The input's id, which no other on the page has.</summary>
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = "";
 
     [Parameter, EditorRequired]
     public string Label { get; set; } = "";
@@ -25,8 +30,11 @@
     [Parameter]
     public string? ErrorTestId { get; set; }
 
-    /// <summary>The input. The page's own, since what it is bound to is the page's.</summary>
+    /// <summary>
+    /// The input. The page's own, since what it is bound to is the page's, and handed the attributes
+    /// that tie it to its label and its error: <c>@attributes="context"</c>.
+    /// </summary>
     [Parameter, EditorRequired]
-    public RenderFragment? ChildContent { get; set; }
+    public RenderFragment<IReadOnlyDictionary<string, object>> ChildContent { get; set; } = null!;
 
 }

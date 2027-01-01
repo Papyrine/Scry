@@ -1,10 +1,14 @@
 @* What the server said of one field, under it. *@
 @if (Message is not null)
 {
-    <span class="field-error" role="alert" data-testid="@TestId">@Message</span>
+    <span class="field-error" id="@Id" role="alert" data-testid="@TestId">@Message</span>
 }
 
 @code {
+
+    /// <summary>What the field points at this by.</summary>
+    [Parameter]
+    public string? Id { get; set; }
 
     [Parameter]
     public string? Message { get; set; }

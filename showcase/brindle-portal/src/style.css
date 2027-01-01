@@ -9,6 +9,9 @@
     --card: #ffffff;
     --line: #e4dfd6;
     --line-soft: #efebe4;
+
+    /* The edge of a box that is typed in or chosen from, which has to be seen for the box to be. */
+    --edge: #8a8273;
     --text: #1f2530;
     --text-soft: #5d6675;
     --brindle: #c8792b;
@@ -36,6 +39,21 @@
 
 [hidden] {
     display: none !important;
+}
+
+/* A heading given the focus to start reading from, and not to be worked. */
+[tabindex="-1"]:focus {
+    outline: none;
+}
+
+.visually-hidden {
+    clip-path: inset(50%);
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
 }
 
 body {
@@ -114,7 +132,7 @@ h2 {
     padding: 4px 12px;
 }
 
-.lens-toggle[aria-pressed="true"] {
+.lens-toggle[aria-expanded="true"] {
     background: var(--lens);
     border-color: var(--lens);
     color: #fff;
@@ -331,8 +349,8 @@ form.card {
 }
 
 .button.primary {
-    background: var(--brindle);
-    border-color: var(--brindle);
+    background: var(--brindle-deep);
+    border-color: var(--brindle-deep);
     color: #fff;
 }
 
@@ -487,12 +505,22 @@ label,
 input,
 select {
     background: #fff;
-    border: 1px solid #cfc8bb;
+    border: 1px solid var(--edge);
     border-radius: 8px;
     color: var(--text);
     font: inherit;
     min-width: 0;
     padding: 8px 10px;
+}
+
+input:focus,
+select:focus {
+    outline: 2px solid var(--brindle-deep);
+    outline-offset: -1px;
+}
+
+[aria-invalid="true"] {
+    border-color: var(--bad);
 }
 
 .lines {
@@ -617,6 +645,10 @@ select {
     .top-side,
     .who {
         gap: 12px;
+    }
+
+    .top-side {
+        flex-wrap: wrap;
     }
 
     .line {

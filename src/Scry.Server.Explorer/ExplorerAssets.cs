@@ -120,11 +120,17 @@ sealed partial class ExplorerAssets
     /// mounted at, and the build it is. What both explorers serve, and what they hash and tag — so this
     /// runs first, and a token that ever moves inside a script takes its hash with it.
     /// </summary>
+    /// <remarks>
+    /// The preload links are written over as well. The publish names each script as a plain one, and
+    /// every one of them is imported, as a module. Chromium and WebKit give an import either; Firefox
+    /// keeps the two apart, so it fetched the four, used none of them, and asked for each again.
+    /// </remarks>
     [return: Html]
     public static string Rewrite(string html, string basePath) =>
         html
             .Replace("__SCRY_BASE__", basePath.TrimEnd('/') + "/")
-            .Replace("__SCRY_VERSION__", Version);
+            .Replace("__SCRY_VERSION__", Version)
+            .Replace("rel=\"preload\" as=\"script\"", "rel=\"modulepreload\"");
 
     /// <summary>
     /// The <c>'sha256-…'</c> source expressions for <paramref name="html"/>'s inline scripts, in

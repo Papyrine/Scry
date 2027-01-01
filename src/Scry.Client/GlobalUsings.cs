@@ -15,6 +15,7 @@ global using System.Reflection;
 global using System.Runtime.ExceptionServices;
 global using System.Text.Json;
 global using Microsoft.AspNetCore.Components;
+global using Microsoft.AspNetCore.Components.Web;
 global using Microsoft.Extensions.DependencyInjection;
 global using Scry;
 global using Scry.Linq;

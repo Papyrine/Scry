@@ -3,6 +3,19 @@
    scry-commands-prefixed to stay out of the host app's way. Bottom left, since the sidecar's launcher
    is bottom right. */
 
+/* What a screen reader speaks when a command goes pending or finishes. Off the screen rather than
+   hidden, which would keep it from being spoken. */
+.scry-commands-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
 .scry-commands-launcher {
     position: fixed;
     left: 0.75rem;
@@ -112,10 +125,10 @@
     border-bottom: none;
 }
 
+/* Wrapped where it is long and never cut, since nothing else on the page says the rest of it. */
 .scry-commands-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .scry-commands-elsewhere {

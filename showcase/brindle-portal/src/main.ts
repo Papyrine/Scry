@@ -4,7 +4,7 @@
 
 import "./style.css";
 import { asThisTab, commands, currentSession, customers, onStale, shared, signIn, signOut, type Session } from "./client.ts";
-import { h, messageOf } from "./dom.ts";
+import { arrive, h, messageOf, title } from "./dom.ts";
 import { lens } from "./lens.ts";
 import { claimPage } from "./pages/claim.ts";
 import { claimsPage } from "./pages/claims.ts";
@@ -20,6 +20,7 @@ const routes: readonly (readonly [RegExp, Page])[] = [
 
 const who = document.getElementById("who")!;
 const banners = document.getElementById("banners")!;
+const freeze = document.getElementById("freeze")!;
 const main = document.querySelector("main")!;
 const panel = document.getElementById("lens")!;
 const toggle = document.getElementById("lens-toggle") as HTMLButtonElement;
@@ -33,13 +34,20 @@ function show(): void {
   lens.clear();
   main.replaceChildren();
   delete main.dataset["page"];
+  draw();
 
+  // A page that has to be asked for first has no heading yet, and does this itself once it has.
+  arrive(main);
+}
+
+function draw(): void {
   if (session === null) {
     void signInPage();
     return;
   }
 
   if (session.kind !== "Policyholder") {
+    title("The customer portal");
     main.append(
       h("div", { class: "card", test: "not-a-customer" },
         h("h1", {}, "This is the customer portal"),
@@ -55,11 +63,15 @@ function show(): void {
     }
   }
 
-  main.append(h("p", { class: "empty" }, "There is no such page. ", h("a", { href: "#/" }, "Your claims")));
+  title("No such page");
+  main.append(
+    h("h1", {}, "No such page"),
+    h("p", { class: "empty" }, "There is nothing at this address. ", h("a", { href: "#/" }, "Your claims")));
 }
 
 async function signInPage(): Promise<void> {
   const list = h("div", { class: "cards", test: "customers" });
+  title("Sign in");
   main.append(
     h("h1", {}, "Sign in"),
     h("p", { class: "lede" }, "A demonstration has no passwords. Choose a customer to be."),
@@ -125,10 +137,10 @@ function drawWho(): void {
 // The month-end freeze: the server's reason, for as long as it takes no commands.
 // Asked only for somebody signed in: nobody has no capabilities to read, and asking is refused.
 function drawFreeze(): void {
-  document.getElementById("frozen")?.remove();
+  freeze.replaceChildren();
   if (session !== null &&
       commands.readOnly !== undefined) {
-    banners.append(h("div", { class: "banner warn", id: "frozen", test: "frozen", role: "status" }, commands.readOnly));
+    freeze.append(h("div", { class: "banner warn", test: "frozen" }, commands.readOnly));
   }
 }
 
@@ -142,7 +154,7 @@ onStale(() => {
 // end-snippet
 
 function drawLens(): void {
-  toggle.setAttribute("aria-pressed", String(lens.on));
+  toggle.setAttribute("aria-expanded", String(lens.on));
   document.body.classList.toggle("lens-on", lens.on);
   panel.hidden = !lens.on;
   if (!lens.on) {
@@ -167,7 +179,11 @@ toggle.addEventListener("click", () => {
 });
 lens.onChanged(drawLens);
 commands.onCapabilitiesChanged(drawFreeze);
-window.addEventListener("hashchange", show);
+window.addEventListener("hashchange", () => {
+  // Whichever link was followed, one in the bar above the page included, the page is where it led.
+  (document.activeElement as HTMLElement | null)?.blur();
+  show();
+});
 
 if (new URLSearchParams(location.search).get("lens") === "1") {
   lens.on = true;

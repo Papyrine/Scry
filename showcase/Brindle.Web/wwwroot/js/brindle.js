@@ -43,5 +43,69 @@ window.brindle = {
 
     // The memory the runtime has taken from the browser. It grows to fit whatever the app needed at
     // its busiest and is never handed back. Nought where the runtime does not say.
-    memory: () => globalThis.getDotnetRuntime?.(0)?.localHeapViewU8().buffer.byteLength ?? 0
+    memory: () => globalThis.getDotnetRuntime?.(0)?.localHeapViewU8().buffer.byteLength ?? 0,
+
+    // Puts the focus on the first of these places that is on the page, where what had it has gone.
+    // Nothing is done where something has it. A heading takes the focus only when it is told it may.
+    recover: places => {
+        if (document.activeElement !== null && document.activeElement !== document.body) {
+            return;
+        }
+
+        for (const place of places) {
+            const found = document.querySelector(place);
+            if (found !== null) {
+                if (found.tabIndex < 0 && !found.hasAttribute('tabindex')) {
+                    found.setAttribute('tabindex', '-1');
+                }
+
+                found.focus();
+                return;
+            }
+        }
+    },
+
+    // Puts the focus on the first field that is wrong, for whoever is still in its form or has lost
+    // their place. Somebody writing in another form is left to it.
+    correct: () => {
+        const held = document.activeElement;
+        for (const field of document.querySelectorAll('[aria-invalid="true"]')) {
+            if (held === null || held === document.body || field.form?.contains(held)) {
+                field.focus();
+                return;
+            }
+        }
+    },
+
+    // A panel opened over the page is given the focus, and what had it is given it back.
+    opener: null,
+    enter: panel => {
+        const held = document.activeElement;
+        if (!panel.contains(held)) {
+            window.brindle.opener = held;
+        }
+
+        panel.focus({preventScroll: true});
+    },
+    leave: () => {
+        const opener = window.brindle.opener;
+        window.brindle.opener = null;
+        if ((document.activeElement === null || document.activeElement === document.body) && opener?.isConnected) {
+            opener.focus({preventScroll: true});
+        }
+    }
 };
+
+// What the stylesheet draws beside a control that is pointed at or has the focus is put away by
+// Escape, and stays away until the pointer or the focus moves to something else.
+(() => {
+    const put = document.documentElement.classList;
+    document.addEventListener('keydown', press => {
+        if (press.key === 'Escape') {
+            put.add('tips-away');
+        }
+    });
+    for (const moved of ['focusin', 'pointerover']) {
+        document.addEventListener(moved, () => put.remove('tips-away'));
+    }
+})();
