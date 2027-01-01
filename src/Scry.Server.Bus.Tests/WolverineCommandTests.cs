@@ -116,6 +116,99 @@ public class WolverineCommandTests
         }
     }
 
+    // Middleware that stops a message ends it without its handler having run, and with nothing thrown
+    // for an error policy to act on. Unanswered, the command was pending until the server gave up on it.
+    [Test]
+    public async Task ACommandMiddlewareStopsIsReportedAsFailed()
+    {
+        var receipts = await ScryServer.Send(host.Services, "ShipParcel", new {label = "wolverine-stopped"});
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(ShipParcelWolverineHandler.Attempts("wolverine-stopped")).IsEqualTo(0);
+            await Assert.That(receipts.Select(_ => _.Status)).IsEquivalentTo([CommandStatus.Failed], CollectionOrdering.Matching);
+            await Assert.That(receipts.Last().Error).IsEqualTo("Command execution failed.");
+        }
+    }
+
+    // The same from the handler's own class, where Wolverine stops for the messages it returns.
+    [Test]
+    public async Task ACommandTheHandlersValidationStopsIsReportedAsFailed()
+    {
+        var receipts = await ScryServer.Send(host.Services, "ShipParcel", new {label = "wolverine-invalid"});
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(ShipParcelWolverineHandler.Attempts("wolverine-invalid")).IsEqualTo(0);
+            await Assert.That(receipts.Select(_ => _.Status)).IsEquivalentTo([CommandStatus.Failed], CollectionOrdering.Matching);
+            await Assert.That(receipts.Last().Error).IsEqualTo("Command execution failed.");
+        }
+    }
+
+    [Test]
+    public async Task WithoutAReplyAddressAStopIsPublished()
+    {
+        var receipts = await ScryServer.Send(noReplyHost.Services, "ShipParcel", new {label = "wolverine-stopped-no-reply"});
+
+        await Assert.That(receipts.Select(_ => _.Status)).IsEquivalentTo([CommandStatus.Failed], CollectionOrdering.Matching);
+    }
+
+    // An exception the handler's class takes for its own never reaches an error policy, so there too
+    // nothing but the end of the chain says the handler did not finish.
+    [Test]
+    public async Task ACommandWhoseExceptionIsSwallowedIsReportedAsFailed()
+    {
+        var receipts = await ScryServer.Send(host.Services, "ShipParcel", new {label = "wolverine-lost"});
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(ShipParcelWolverineHandler.Attempts("wolverine-lost")).IsEqualTo(1);
+            await Assert.That(receipts.Select(_ => _.Status)).IsEquivalentTo([CommandStatus.Failed], CollectionOrdering.Matching);
+        }
+    }
+
+    // A throw is the error policy's to decide, so an attempt that fails and a retry that succeeds is a
+    // completed command.
+    [Test]
+    public async Task AFailureARetryRecoversFromIsNotReported()
+    {
+        var receipts = await ScryServer.Send(host.Services, "ShipParcel", new {label = "wolverine-flaky"});
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(ShipParcelWolverineHandler.Attempts("wolverine-flaky")).IsEqualTo(2);
+            await Assert.That(receipts.Select(_ => _.Status)).IsEquivalentTo([CommandStatus.Completed], CollectionOrdering.Matching);
+        }
+    }
+
+    // Nor is every stop an end: middleware that puts a message off until later stops this attempt at it,
+    // and how the command ends is for the later one to say.
+    [Test]
+    public async Task ACommandMiddlewarePutsOffIsReportedOnceItIsDone()
+    {
+        var receipts = await ScryServer.Send(host.Services, "ShipParcel", new {label = "wolverine-put-off"});
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(ShipParcelWolverineHandler.Attempts("wolverine-put-off")).IsEqualTo(1);
+            await Assert.That(receipts.Select(_ => _.Status)).IsEquivalentTo([CommandStatus.Completed], CollectionOrdering.Matching);
+        }
+    }
+
+    // Asked for twice, as by a shared configuration and a host's own, it is added once: a second would
+    // take a command the first had answered for one that was stopped.
+    [Test]
+    public async Task UsingCommandsTwiceIsUsingThemOnce()
+    {
+        var options = new WolverineOptions();
+        options.UseScryCommands();
+        var policies = options.Policies.Count();
+
+        options.UseScryCommands();
+
+        await Assert.That(options.Policies.Count()).IsEqualTo(policies);
+    }
+
     [Test]
     public async Task TheAdapterClaimsOnlyWhatItWasTold()
     {
@@ -151,14 +244,18 @@ public class WolverineCommandTests
                 _.Discovery.IncludeType(typeof(ShipParcelWolverineHandler));
                 _.Discovery.IncludeType(typeof(WeighParcelWolverineHandler));
                 _.AddScryCommandCompletions();
-                _.UseScryCommands();
-                _.Policies.OnAnyException().MoveToErrorQueue().AndScryFailure();
                 if (noReply)
                 {
                     // Wolverine fills in the reply address after any outgoing rule, so it is taken off
                     // on arrival instead: a transport that carries none, as the handler sees it.
                     _.Policies.AddMiddleware(typeof(DropReplyAddress), chain => chain.MessageType == typeof(ShipParcel));
                 }
+
+                // Before UseScryCommands, which has to hear of a stop whichever was added first.
+                _.Policies.AddMiddleware(typeof(StopParcel), chain => chain.MessageType == typeof(ShipParcel));
+                _.UseScryCommands();
+                _.Policies.OnException<TimeoutException>().RetryTimes(2);
+                _.Policies.OnAnyException().MoveToErrorQueue().AndScryFailure();
             });
         var host = builder.Build();
         await host.StartAsync();
@@ -172,22 +269,72 @@ public static class DropReplyAddress
         envelope.ReplyUri = null;
 }
 
+public static class StopParcel
+{
+    static ConcurrentDictionary<string, bool> putOff = new();
+
+    public static async Task<HandlerContinuation> BeforeAsync(ShipParcel message, IMessageContext context)
+    {
+        if (message.Label.StartsWith("wolverine-stopped", StringComparison.Ordinal))
+        {
+            return HandlerContinuation.Stop;
+        }
+
+        if (message.Label == "wolverine-put-off" &&
+            putOff.TryAdd(message.Label, true))
+        {
+            // Long enough that this attempt has ended before the next one begins.
+            await context.ReScheduleCurrentAsync(TimeProvider.System.GetUtcNow().AddSeconds(2));
+            return HandlerContinuation.Stop;
+        }
+
+        return HandlerContinuation.Continue;
+    }
+}
+
 public static class ShipParcelWolverineHandler
 {
     static ConcurrentDictionary<string, Uri?> replies = new();
+    static ConcurrentDictionary<string, int> attempts = new();
 
     // Where each message said its response was to go, by its label.
     public static Uri? ReplyUriOf(string label) =>
         replies[label];
 
+    // How many times the handler itself ran for each.
+    public static int Attempts(string label) =>
+        attempts.GetValueOrDefault(label);
+
+    public static IEnumerable<string> Validate(ShipParcel message)
+    {
+        if (message.Label == "wolverine-invalid")
+        {
+            yield return "The parcel has no address.";
+        }
+    }
+
     public static void Handle(ShipParcel message, Envelope envelope)
     {
         Seen.Add(message.Label, envelope.Headers.GetValueOrDefault(ScryCommandHeaders.CommandId), envelope.Headers.GetValueOrDefault(ScryCommandHeaders.Caller));
         replies[message.Label] = envelope.ReplyUri;
+        var attempt = attempts.AddOrUpdate(message.Label, 1, (_, count) => count + 1);
         if (message.Fail)
         {
             throw new InvalidOperationException("The parcel could not be shipped.");
         }
+
+        switch (message.Label)
+        {
+            case "wolverine-lost":
+                throw new KeyNotFoundException("The parcel was lost.");
+            case "wolverine-flaky" when attempt == 1:
+                throw new TimeoutException("The parcel was not ready.");
+        }
+    }
+
+    // Returning is what tells Wolverine the exception has been dealt with.
+    public static void OnException(KeyNotFoundException exception)
+    {
     }
 }
 

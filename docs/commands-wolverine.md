@@ -50,7 +50,7 @@ The examples on this page use local queues to keep them short. A worker in anoth
 
 ## On the worker
 
-`UseScryCommands` adds middleware that responds to each command a Scry server sent, once its handler has returned. `AndScryFailure` goes on the error policy that moves a message to the error queue, and reports the message's command as failed:
+`UseScryCommands` adds middleware that responds to each command a Scry server sent, once its handler has returned or something has [stopped it first](#a-message-that-stops-before-its-handler). `AndScryFailure` goes on the error policy that moves a message to the error queue, and reports the message's command as failed:
 
 <!-- snippet: wolverineWorker -->
 <a id='snippet-wolverineWorker'></a>
@@ -71,6 +71,19 @@ builder.UseWolverine(
 Without `AndScryFailure`, a command whose message moves to the error queue stays pending until twelve times `CommandRetention` has passed (an hour by default), and then fails with `No completion was received.`
 
 
+### A message that stops before its handler
+
+Wolverine can end a message without an exception and without its handler having finished:
+
+- a `Before` method returns `HandlerContinuation.Stop`
+- a `Validate` method returns messages
+- an `OnException` method swallows what the handler threw
+
+No error policy sees any of these, so `UseScryCommands` reports them itself: the command fails with the fixed message `Command execution failed.` It makes no difference whether the middleware that stops the message is added before or after `UseScryCommands`. Where there is nothing left to do and the command should complete, such as one a worker has already handled, return `HandlerContinuation.Continue` and let the handler return without doing anything.
+
+Two stops are not reported as failures. Middleware that puts a message off with `ReScheduleCurrentAsync` and then stops it leaves the later attempt to report how the command ended. A message that Wolverine discards as a duplicate (`[Deduplicated]`) reports nothing, because the first delivery of it does.
+
+
 ## The handler
 
 The handler is an ordinary Wolverine handler. A handler of a command with a result returns the result through the message context:
@@ -89,7 +102,7 @@ public static class WeighParcelWolverineHandler
             new ScryDisclosureRow("Parcel", [message.Grams]));
 }
 ```
-<sup><a href='/src/Scry.Server.Bus.Tests/WolverineCommandTests.cs#L194-L205' title='Snippet source file'>snippet source</a> | <a href='#snippet-wolverineResult' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server.Bus.Tests/WolverineCommandTests.cs#L341-L352' title='Snippet source file'>snippet source</a> | <a href='#snippet-wolverineResult' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Wolverine sends a handler's return value on as cascading messages, so the handler sets the result with `SetScryResult` instead of returning it.

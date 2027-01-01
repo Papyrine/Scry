@@ -73,6 +73,8 @@ builder.Services.AddMassTransit(
 <sup><a href='/src/Scry.Server.Bus.Tests/MassTransitExamples.cs#L30-L46' title='Snippet source file'>snippet source</a> | <a href='#snippet-massTransitWorker' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
+MassTransit copies the headers of a message onto everything its consumer publishes, so a follow-up event, or the `Fault<T>` of a command that failed, also carries `ScryCommandHeaders.CommandId`. The filter does not take one of those for the command. It reports only the message the server published, which has the command's id as its message id, and a redelivery of it, including one set to replace the message id (`ReplaceMessageId`).
+
 
 ## The consumer
 
@@ -96,7 +98,7 @@ public sealed class WeighParcelConsumer :
     }
 }
 ```
-<sup><a href='/src/Scry.Server.Bus.Tests/MassTransitCommandTests.cs#L219-L234' title='Snippet source file'>snippet source</a> | <a href='#snippet-massTransitResult' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server.Bus.Tests/MassTransitCommandTests.cs#L390-L405' title='Snippet source file'>snippet source</a> | <a href='#snippet-massTransitResult' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-On success, the worker publishes the outcome through the consume context, so with an outbox it is sent only if the consumer's work was kept. A failure is reported by the fault MassTransit publishes once it gives up on the message: after `UseMessageRetry` and any redelivery, or at once if neither is configured. So a retry that recovers from a failed attempt still completes the command, in whichever order `UseScryCommands` and `UseMessageRetry` are configured. The server's completion consumers receive the faults. If a worker turns off fault publishing, a failed command stays pending until twelve times `CommandRetention` has passed (an hour by default), and then fails with `No completion was received.`
+On success, the worker publishes the outcome through the consume context, so with an outbox it is sent only if the consumer's work was kept. A failure is reported by the fault MassTransit publishes once it gives up on the message: after `UseMessageRetry` and any redelivery, or at once if neither is configured. So a retry that recovers from a failed attempt still completes the command, in whichever order `UseScryCommands` and `UseMessageRetry` are configured. The server's completion consumers receive the faults. If a worker turns off fault publishing, a failed command stays pending until twelve times `CommandRetention` has passed (an hour by default), and then fails with `No completion was received.` The same happens to a command that fails for good after a redelivery set to replace the message id (`ReplaceMessageId`), because its fault names the new id and not the command.

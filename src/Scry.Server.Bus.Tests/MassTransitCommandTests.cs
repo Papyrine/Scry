@@ -127,6 +127,91 @@ public class MassTransitCommandTests
         }
     }
 
+    // MassTransit copies a message's headers onto whatever its consumer publishes, the command's id
+    // among them. The completion is the first thing that reaches: on a bus that both serves and works,
+    // it came back as a command of its own, whose completion did too, without end.
+    [Test]
+    public async Task ACommandIsCompletedOnce()
+    {
+        var id = Guid.NewGuid();
+        using var counting = await Start();
+        var completions = Completions.On(counting);
+
+        var receipts = await ScryServer.Send(counting.Services, "ShipParcel", new {label = "mt-once"}, id);
+        await counting.StopAsync();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(receipts.Last().Status).IsEqualTo(CommandStatus.Completed);
+            await Assert.That(completions.Of(id)).IsEqualTo(1);
+        }
+    }
+
+    // What a consumer publishes is not the command, for all that it carries its header: its being
+    // consumed says nothing about a command whose own consumer is still at work, and here goes on to fail.
+    [Test]
+    public async Task AFollowUpIsNotTheCommand()
+    {
+        var id = Guid.NewGuid();
+        using var following = await Start(consumers: _ => _.AddConsumer<ParcelShippedConsumer>());
+        var completions = Completions.On(following);
+
+        var receipts = await ScryServer.Send(following.Services, "ShipParcel", new {label = "mt-follow-up", fail = true}, id);
+        await following.StopAsync();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(ParcelShippedConsumer.CommandId).IsEqualTo(id.ToString("D"));
+            await Assert.That(receipts.Last().Status).IsEqualTo(CommandStatus.Failed);
+            await Assert.That(completions.Of(id)).IsEqualTo(0);
+        }
+    }
+
+    // Nor is the fault published for a command that failed, which a worker may consume for reasons of
+    // its own: it would be a completion of the very command that failed.
+    [Test]
+    public async Task AFaultConsumedByTheWorkerIsNotTheCommand()
+    {
+        var id = Guid.NewGuid();
+        using var faulting = await Start(consumers: _ => _.AddConsumer<ShipParcelFaultConsumer>());
+        var completions = Completions.On(faulting);
+
+        var receipts = await ScryServer.Send(faulting.Services, "ShipParcel", new {label = "mt-fault-consumed", fail = true}, id);
+        await ShipParcelFaultConsumer.Consumed;
+        await faulting.StopAsync();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(receipts.Last().Status).IsEqualTo(CommandStatus.Failed);
+            await Assert.That(completions.Of(id)).IsEqualTo(0);
+        }
+    }
+
+    // A redelivery is the command still, and where it is set to replace the message's id, which a broker
+    // that drops duplicates needs, the one it had goes with it.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ARedeliveredCommandIsStillTheCommand(bool replaceMessageId)
+    {
+        var label = $"mt-flaky-redelivered-{replaceMessageId}";
+        using var redelivering = await Start(
+            consumers: _ => _.AddDelayedMessageScheduler(),
+            redelivery: _ =>
+            {
+                _.ReplaceMessageId = replaceMessageId;
+                _.Interval(1, TimeSpan.FromMilliseconds(20));
+            });
+
+        var receipts = await ScryServer.Send(redelivering.Services, "ShipParcel", new {label});
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(ShipParcelConsumer.Attempts(label)).IsEqualTo(2);
+            await Assert.That(receipts.Last().Status).IsEqualTo(CommandStatus.Completed);
+        }
+    }
+
     [Test]
     public async Task TheAdapterClaimsOnlyWhatItWasTold()
     {
@@ -151,7 +236,13 @@ public class MassTransitCommandTests
         await Assert.That(exception.Message).Contains("claimed by");
     }
 
-    static async Task<IHost> Start(TimeSpan? window = null, bool second = false, bool retry = false, bool retryFirst = false)
+    static async Task<IHost> Start(
+        TimeSpan? window = null,
+        bool second = false,
+        bool retry = false,
+        bool retryFirst = false,
+        Action<IBusRegistrationConfigurator>? consumers = null,
+        Action<IRedeliveryConfigurator>? redelivery = null)
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Logging.ClearProviders();
@@ -162,9 +253,16 @@ public class MassTransitCommandTests
                 _.AddScryCommandCompletions();
                 _.AddConsumer<ShipParcelConsumer>();
                 _.AddConsumer<WeighParcelConsumer>();
+                consumers?.Invoke(_);
                 _.UsingInMemory(
                     (context, bus) =>
                     {
+                        if (redelivery is not null)
+                        {
+                            bus.UseDelayedMessageScheduler();
+                            bus.UseDelayedRedelivery(redelivery);
+                        }
+
                         if (retryFirst)
                         {
                             bus.UseMessageRetry(_ => _.Immediate(2));
@@ -193,13 +291,21 @@ public sealed class ShipParcelConsumer :
     public static int Attempts(string label) =>
         attempts.GetValueOrDefault(label);
 
-    public Task Consume(ConsumeContext<ShipParcel> context)
+    public async Task Consume(ConsumeContext<ShipParcel> context)
     {
         Seen.Add(
             context.Message.Label,
             context.Headers.Get<string>(ScryCommandHeaders.CommandId),
             context.Headers.Get<string>(ScryCommandHeaders.Caller));
         var attempt = attempts.AddOrUpdate(context.Message.Label, 1, (_, count) => count + 1);
+
+        // At work still when what it published has been consumed.
+        if (context.Message.Label == "mt-follow-up")
+        {
+            await context.Publish(new ParcelShipped());
+            await ParcelShippedConsumer.Consumed;
+        }
+
         if (context.Message.Fail)
         {
             throw new InvalidOperationException("The parcel could not be shipped.");
@@ -211,9 +317,74 @@ public sealed class ShipParcelConsumer :
         {
             throw new InvalidOperationException("The parcel was not ready.");
         }
+    }
+}
+
+public sealed class ParcelShippedConsumer :
+    IConsumer<ParcelShipped>
+{
+    static TaskCompletionSource<string?> consumed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public static Task Consumed => consumed.Task.WaitAsync(TimeSpan.FromSeconds(60));
+
+    /// <summary>The command id on the message, which its publisher never set.</summary>
+    public static string? CommandId => consumed.Task.Result;
+
+    public Task Consume(ConsumeContext<ParcelShipped> context)
+    {
+        consumed.TrySetResult(context.Headers.Get<string>(ScryCommandHeaders.CommandId));
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class ShipParcelFaultConsumer :
+    IConsumer<Fault<ShipParcel>>
+{
+    static TaskCompletionSource consumed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public static Task Consumed => consumed.Task.WaitAsync(TimeSpan.FromSeconds(60));
+
+    public Task Consume(ConsumeContext<Fault<ShipParcel>> context)
+    {
+        consumed.TrySetResult();
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>How many times a bus published that each command succeeded.</summary>
+sealed class Completions :
+    IPublishObserver
+{
+    ConcurrentDictionary<Guid, int> counts = new();
+
+    public static Completions On(IHost host)
+    {
+        var completions = new Completions();
+        host.Services.GetRequiredService<IBus>().ConnectPublishObserver(completions);
+        return completions;
+    }
+
+    public int Of(Guid command) =>
+        counts.GetValueOrDefault(command);
+
+    public Task PrePublish<T>(PublishContext<T> context)
+        where T : class
+    {
+        if (context.Message is MassTransitCommandCompleted completion)
+        {
+            counts.AddOrUpdate(completion.Id, 1, (_, count) => count + 1);
+        }
 
         return Task.CompletedTask;
     }
+
+    public Task PostPublish<T>(PublishContext<T> context)
+        where T : class =>
+        Task.CompletedTask;
+
+    public Task PublishFault<T>(PublishContext<T> context, Exception exception)
+        where T : class =>
+        Task.CompletedTask;
 }
 
 // begin-snippet: massTransitResult

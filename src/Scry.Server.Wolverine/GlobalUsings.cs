@@ -1,4 +1,5 @@
 global using System.Runtime.CompilerServices;
+global using System.Runtime.ExceptionServices;
 global using System.Text.Json;
 global using Microsoft.Extensions.DependencyInjection;
 global using Scry;

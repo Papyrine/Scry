@@ -77,8 +77,12 @@ sealed class ScryCommandFilter<TMessage> :
 {
     public async Task Send(ConsumeContext<TMessage> context, IPipe<ConsumeContext<TMessage>> next)
     {
+        // The header alone does not make a message the command: MassTransit copies it onto everything
+        // the command's consumer publishes, its fault and the completion below included. None of those
+        // has the command's id as its own, and the command keeps it through every redelivery.
         if (!context.Headers.TryGetHeader(ScryCommandHeaders.CommandId, out var header) ||
-            !Guid.TryParse(header.ToString(), out var id))
+            !Guid.TryParse(header.ToString(), out var id) ||
+            context.GetOriginalMessageId() != id)
         {
             await next.Send(context);
             return;

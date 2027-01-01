@@ -119,6 +119,9 @@ namespace Parcels
         public bool Fail { get; set; }
     }
 
+    /// <summary>Not a command: what a handler of one goes on to publish.</summary>
+    public sealed class ParcelShipped;
+
     /// <summary>A command handled over the bus, answering with a result.</summary>
     [Command(Result = typeof(Weighed))]
     public sealed class WeighParcel

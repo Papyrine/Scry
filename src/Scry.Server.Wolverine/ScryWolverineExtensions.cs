@@ -32,12 +32,21 @@ public static class ScryWolverineExtensions
 
         /// <summary>
         /// On a worker's Wolverine options: responds to each message a Scry server sent as a command with
-        /// how it ended, once its handler has returned. For a message that ends in the error queue, add
-        /// <see cref="AndScryFailure"/> to the error policy that sends it there.
+        /// how it ended: succeeded once its handler has returned, failed where middleware stopped it
+        /// first. For a message that ends in the error queue, add <see cref="AndScryFailure"/> to the
+        /// error policy that sends it there.
         /// </summary>
         public WolverineOptions UseScryCommands()
         {
+            // Once, however often it is asked for: a second would answer after the first, and take a
+            // command already answered for one that was stopped.
+            if (options.Policies.OfType<ScryCommandPolicy>().Any())
+            {
+                return options;
+            }
+
             options.Policies.AddMiddleware(typeof(ScryCommandMiddleware), _ => _.MessageType != typeof(WolverineCommandCompleted));
+            options.Policies.Add(new ScryCommandPolicy());
             return options;
         }
     }

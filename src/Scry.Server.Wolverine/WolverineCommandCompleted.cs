@@ -16,6 +16,7 @@ public sealed class WolverineCommandCompleted
     public bool Succeeded { get; init; }
 
     /// <summary>What the handler answered with, as JSON, for a command that has a result.</summary>
+    [Syntax(Syntax.Json)]
     public string? Result { get; init; }
 
     /// <summary>
