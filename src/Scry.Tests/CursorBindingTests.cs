@@ -163,7 +163,7 @@ public class CursorBindingTests
     {
         await using var context = TestContext.CreateSeeded();
         var processor = Keyed(sharedKey);
-        var cursor = CursorCodec.Encode([("Ann", ClrTypeTag.String), ("abc", ClrTypeTag.Int32)], EmployeeByNameOrder(), sharedKey);
+        var cursor = CursorCodec.Encode([("Ann", ClrTypeTag.String), ("abc", ClrTypeTag.Int32)], EmployeeByNameOrder(), sharedKey, repeatable: true);
 
         var exception = Assert.ThrowsExactly<ScryValidationException>(
             () => processor.Execute(QueryRequest.Create("Employee", [byName, new PageOp(Size: 1, cursor)]), context));
@@ -178,7 +178,7 @@ public class CursorBindingTests
     {
         await using var context = TestContext.CreateSeeded();
         var processor = Keyed(sharedKey);
-        var cursor = CursorCodec.Encode([(null, ClrTypeTag.Null), ("1", ClrTypeTag.Int32)], EmployeeByNameOrder(), sharedKey);
+        var cursor = CursorCodec.Encode([(null, ClrTypeTag.Null), ("1", ClrTypeTag.Int32)], EmployeeByNameOrder(), sharedKey, repeatable: true);
 
         try
         {
@@ -229,6 +229,63 @@ public class CursorBindingTests
         var cursor = first.Execute(QueryRequest.Create("Employee", [byName, new PageOp(Size: 1)]), context).Payload.GetProperty("cursor").GetString()!;
 
         await Assert.That(() => second.Execute(QueryRequest.Create("Employee", [byName, new PageOp(Size: 1, cursor)]), context)).ThrowsNothing();
+    }
+
+    // A page asked for twice carries the same cursor, from either of two servers sharing a key, so the
+    // page after it is one URL however often it is reached and whichever node answers.
+    [Test]
+    public async Task APageAskedForTwiceCarriesTheSameCursor()
+    {
+        await using var context = TestContext.CreateSeeded();
+        var request = QueryRequest.Create("Employee", [byName, new PageOp(Size: 1)]);
+
+        var first = Keyed(sharedKey).Execute(request, context).Payload.GetProperty("cursor").GetString();
+        var second = Keyed(sharedKey).Execute(request, context).Payload.GetProperty("cursor").GetString();
+
+        await Assert.That(first).IsNotNull();
+        await Assert.That(second).IsEqualTo(first);
+    }
+
+    // Not one over a member marked [Sensitive], wherever in the ordering it stands: that two such
+    // cursors are equal would say, to whoever reads the URLs, that the member's value is unchanged.
+    [Test]
+    public async Task APageOrderedByASensitiveMemberNeverCarriesTheSameCursorTwice()
+    {
+        await using var database = await TestContext.CreateIsolated("SensitiveOrderCursor");
+        await using (var writing = database.NewDbContext())
+        {
+            writing.Invoices.AddRange(
+                new()
+                {
+                    Notes = "First",
+                    Reviewer = "Ann"
+                },
+                new()
+                {
+                    Notes = "Second",
+                    Reviewer = "Bob"
+                });
+            await writing.SaveChangesAsync();
+        }
+
+        await using var context = database.NewDbContext();
+        var reviewer = new MemberNode(["Reviewer"]);
+        QueryOp[][] orderings =
+        [
+            [new OrderByOp(reviewer, Descending: false)],
+            [new OrderByOp(new MemberNode(["Notes"]), Descending: false), new ThenByOp(reviewer, Descending: true)]
+        ];
+
+        foreach (var ordering in orderings)
+        {
+            var first = await CursorFor(context, "Invoice", ordering);
+            var second = await CursorFor(context, "Invoice", ordering);
+
+            // Each still resumes the page it came from.
+            await Assert.That(second).IsNotEqualTo(first);
+            await Assert.That(Page(context, "Invoice", first, ordering).GetRawText())
+                .IsEqualTo(Page(context, "Invoice", second, ordering).GetRawText());
+        }
     }
 
     // A column can hold a value its enum does not declare — a status code nobody named. A cursor once

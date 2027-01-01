@@ -8,7 +8,7 @@
 /// </summary>
 [NotInParallel(nameof(FastWriterGoldenTests))]
 [DependsOn<HttpRoundTripTests.StaleClient>(nameof(HttpRoundTripTests.StaleClient.AClientThatDoesNotKnowRetriesInABody), ProceedOnFailure = true)]
-public partial class FastWriterGoldenTests
+public class FastWriterGoldenTests
 {
     static WebApplication app = null!;
     static HttpClient http = null!;
@@ -193,12 +193,12 @@ public partial class FastWriterGoldenTests
     [MethodDataSource(nameof(Corpus))]
     public async Task FastBytesMatchTheGeneralPath(string name, string request)
     {
-        var expected = Unsealed(Direct(request));
+        var expected = Direct(request);
 
         // Twice: the first send builds and caches the plan, the second replays it — the writer must
         // be byte-identical on both.
-        await Assert.That(Unsealed(await Post(request))).IsEqualTo(expected).Because($"{name} (miss)");
-        await Assert.That(Unsealed(await Post(request))).IsEqualTo(expected).Because($"{name} (hit)");
+        await Assert.That(await Post(request)).IsEqualTo(expected).Because($"{name} (miss)");
+        await Assert.That(await Post(request)).IsEqualTo(expected).Because($"{name} (hit)");
     }
 
     [Test]
@@ -238,19 +238,11 @@ public partial class FastWriterGoldenTests
         queries.Add("""{"version":1,"root":"Nonexistent","pipeline":[],"stamp":"not-this-server"}""");
 
         var batch = $$"""{"version":1,"queries":[{{string.Join(',', queries)}}]}""";
-        var expected = Unsealed(DirectBatch(batch));
+        var expected = DirectBatch(batch);
 
-        await Assert.That(Unsealed(await Post(batch, "/api/query/batch"))).IsEqualTo(expected).Because("miss");
-        await Assert.That(Unsealed(await Post(batch, "/api/query/batch"))).IsEqualTo(expected).Because("hit");
+        await Assert.That(await Post(batch, "/api/query/batch")).IsEqualTo(expected).Because("miss");
+        await Assert.That(await Post(batch, "/api/query/batch")).IsEqualTo(expected).Because("hit");
     }
-
-    // A page's cursor is sealed under a fresh nonce every time it is minted, so two renderings of one
-    // page agree on every byte but that value. What is compared is everything around it.
-    static string Unsealed(string body) =>
-        CursorValue().Replace(body, "$1\"{cursor}\"");
-
-    [GeneratedRegex("(\"cursor\":)\"[^\"]*\"")]
-    private static partial Regex CursorValue();
 
     static async Task<string> Post(string request, string path = "/api/query")
     {

@@ -53,10 +53,10 @@ public partial class DisclosureTests
     public async Task TheBytesSentAreTheSameWithTheAuditOn(string name, string request)
     {
         var before = (await audited.Store.Status()).Events;
-        var expected = Unsealed(await plain.Post(request));
+        var expected = await plain.Post(request);
         using var miss = await audited.Send(request);
-        var first = Unsealed(await miss.Content.ReadAsStringAsync());
-        var second = Unsealed(await audited.Post(request));
+        var first = await miss.Content.ReadAsStringAsync();
+        var second = await audited.Post(request);
 
         using (Assert.Multiple())
         {
@@ -81,12 +81,12 @@ public partial class DisclosureTests
         await using var audited = await Server.Start(database);
         var batch = $$"""{"version":1,"queries":[{{string.Join(',', FastWriterGoldenTests.Corpus().Select(_ => _.Item2))}}]}""";
 
-        var expected = Unsealed(await plain.Post(batch, "/api/query/batch"));
+        var expected = await plain.Post(batch, "/api/query/batch");
         var streamed = await plain.Post(holidays, "/api/query/stream");
 
         using (Assert.Multiple())
         {
-            await Assert.That(Unsealed(await audited.Post(batch, "/api/query/batch"))).IsEqualTo(expected);
+            await Assert.That(await audited.Post(batch, "/api/query/batch")).IsEqualTo(expected);
             await Assert.That(await audited.Post(holidays, "/api/query/stream")).IsEqualTo(streamed);
         }
 
@@ -305,14 +305,6 @@ public partial class DisclosureTests
             await Assert.That((await store.Status()).Pending).IsEqualTo(0);
         }
     }
-
-    // A page's cursor is sealed under a fresh nonce every time it is minted, so two renderings of one
-    // page agree on every byte but that value. What is compared is everything around it.
-    static string Unsealed(string body) =>
-        CursorValue().Replace(body, "$1\"{cursor}\"");
-
-    [GeneratedRegex("(\"cursor\":)\"[^\"]*\"")]
-    private static partial Regex CursorValue();
 
     [GeneratedRegex("\"name\":\"w{200}\"")]
     private static partial Regex WideRow();
