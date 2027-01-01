@@ -251,10 +251,11 @@ Images are compared by how they look and not byte for byte, and text is drawn in
 | --- | --- | --- |
 | `Brindle.Api has not been built for Debug` | The hosts are started from their build output, and there is none for this configuration | `dotnet build showcase/Showcase_Brindle.slnx -p:GeneratePackageOnBuild=false` |
 | Every browser test times out, after a change to the staff app's assemblies | Stale integrity hashes in the static web assets, which the library's own browser suite is also prone to | Delete `showcase/*/bin` and `showcase/*/obj`, and build again |
+| Browser tests fail together on `still waiting on run dependencies` | The staff app took more than ten seconds to start, which a Debug build's runtime logs as an error. Too much was starting at once: `EightAtOnce` keeps this project to eight tests, and another suite or a build beside it adds to that | Run the suite by itself, or with a lower `--maximum-parallel-tests` |
 | A host "exited before it was ready" | Its own output says why, and is in the failure's message | Read the last lines of that message |
 | Ports or processes left behind after a run that was killed | The run could not stop what it started | End the `dotnet` processes whose command line names a `Brindle.*.dll` |
 
 
 ## In CI
 
-[`showcase.yml`](../../.github/workflows/showcase.yml) runs this project after scenario 1, over the same Release build, with at most four tests at once: what a running browser test costs is a started WebAssembly runtime, and a four-core agent given more of them than that times out. Playwright's browsers are cached between runs. [`localdb.ps1`](../../.github/localdb.ps1) puts the databases on the faster of the agent's two drives first: on the other, several topologies starting at once waited for the disk until logins timed out.
+[`showcase.yml`](../../.github/workflows/showcase.yml) runs this project after scenario 1, over the same Release build, with at most four tests at once in place of the eight a developer's machine runs: what a running browser test costs is a started WebAssembly runtime, and a four-core agent given more of them than that times out. Playwright's browsers are cached between runs. [`localdb.ps1`](../../.github/localdb.ps1) puts the databases on the faster of the agent's two drives first: on the other, several topologies starting at once waited for the disk until logins timed out.
