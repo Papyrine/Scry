@@ -8,7 +8,7 @@ dotnet run --project showcase/Brindle.AppHost
 
 Then open http://localhost:5400 and choose who to be.
 
-It needs the .NET SDK named in `global.json` and SQL Server LocalDB. It starts no container, so it needs no Docker. The first run builds every host, which takes a minute. The customer portal is the one part that also needs Node, and only where it is wanted: see below.
+It needs the .NET SDK named in `global.json` with its WebAssembly build tools (`dotnet workload install wasm-tools`), and SQL Server LocalDB. It starts no container, so it needs no Docker. The first run builds every host, which takes a minute. The customer portal is the one part that also needs Node, and only where it is wanted: see below.
 
 | Address | What |
 | --- | --- |

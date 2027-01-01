@@ -55,6 +55,9 @@ public class StartTests :
         await Assertions.Expect(page.Locator(".blazor-boot-error")).ToContainTextAsync("Brindle.Web");
         await Assertions.Expect(page.Locator(".blazor-boot-spinner")).ToBeHiddenAsync();
 
+        // And which version could not, which only the page can say with no app to ask.
+        await Assertions.Expect(page.Locator(".blazor-boot-version")).ToHaveTextAsync(new Regex(@"^v\d+\.\d+\.\d+"));
+
         // An issue is public, so it names neither the server nor the claim that was being opened.
         var report = await page.Locator(".blazor-boot-report").GetAttributeAsync("href");
         await Assert.That(report!).StartsWith("https://github.com/WebScry/Scry/issues/new?title=Brindle+Claims+could+not+start");
@@ -65,4 +68,43 @@ public class StartTests :
         await Assert.That(refused).IsEmpty();
     }
     // end-snippet
+
+    /// <summary>
+    /// The page names the runtime's first file, so a browser has it on the way before anything has
+    /// started the app. Held back here is the script that starts it, which is all that would ask
+    /// otherwise.
+    /// </summary>
+    [Test]
+    public async Task TheRuntimeIsAskedForBeforeTheAppIsStarted()
+    {
+        await using var context = await Browsers.Browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        var asked = new ConcurrentQueue<string>();
+        page.Request += (_, request) =>
+        {
+            if (request.Url.EndsWith("/_framework/dotnet.js", StringComparison.Ordinal))
+            {
+                asked.Enqueue(request.Url);
+            }
+        };
+        var held = new TaskCompletionSource();
+        await page.RouteAsync(
+            "**/js/start.js",
+            async _ =>
+            {
+                await held.Task;
+                await _.ContinueAsync();
+            });
+
+        // The page does not finish loading while its script is held, so this waits only for its start.
+        await page.RunAndWaitForRequestAsync(
+            () => page.GotoAsync(Running.Url, waitUntil: WaitUntilState.Commit),
+            "**/_framework/dotnet.js",
+            timeout: 30_000);
+        held.SetResult();
+        await Assertions.Expect(page.Locator(".signin")).ToBeVisibleAsync(timeout: slow);
+
+        // Once: a preload the start could not use would be a second download and not a saving.
+        await Assert.That(asked).Count().IsEqualTo(1);
+    }
 }

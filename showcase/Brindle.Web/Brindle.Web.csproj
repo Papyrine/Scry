@@ -5,9 +5,16 @@
     choose to expose is downloaded to a browser.
   -->
   <PropertyGroup>
-    <!-- BlazorBoot 1.2.2 writes its version script to obj and lists it as a file of wwwroot, so a
-         gateway run from a build answers 404 for it. Only a publish, which copies it, would show a version. -->
-    <BlazorBootWriteVersion>false</BlazorBootWriteVersion>
+    <!-- Scry's own, since the showcase is built from the Scry beside it and has no releases of its own.
+         With the commit after it, it is on the loading screen and at the foot of the rail. -->
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../../src/Directory.Build.props')), '(?&lt;=&lt;Version&gt;)[^&lt;]+').Value)</Version>
+    <!-- Neither the language data nor the time zones are downloaded. The app writes every number and
+         date the one way (Shared/Format.cs) and every time in UTC, so it reads neither: 700 KiB of a
+         first visit, most of it code in the runtime itself. The runtime is linked again without
+         them, which needs the wasm-tools workload, for a build as well as a publish. The one clock this
+         moves is the debug sidecar's, which is then UTC like the rest. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <InvariantTimezone>true</InvariantTimezone>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" />
@@ -27,4 +34,16 @@
     <!-- Live queries over one web socket, where the person chooses that in place of server-sent events. -->
     <ProjectReference Include="..\..\src\Scry.Client.SignalR\Scry.Client.SignalR.csproj" />
   </ItemGroup>
+  <!--
+    BlazorBoot writes the loading screen's version to a script in obj, and the SDK takes every file
+    of the app's to be in wwwroot. A publish copies the script to where that says it is, but a
+    gateway run from a build looks for it there and answers 404. So a build is told where it is.
+  -->
+  <Target Name="FindTheVersionScript" AfterTargets="ResolveProjectStaticWebAssets">
+    <ItemGroup>
+      <StaticWebAsset Condition="'%(Filename)%(Extension)' == 'blazor-boot-version.js'">
+        <ContentRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)'))</ContentRoot>
+      </StaticWebAsset>
+    </ItemGroup>
+  </Target>
 </Project>

@@ -134,7 +134,13 @@ public abstract class BrowserTests
 
         // The page's clock is the moment the seed was written at: a promise that was nine days away
         // then reads as nine days away on every run. Timers still run.
+        //
+        // Pinning it puts a stand-in where the browser says what it has fetched, and the stand-in says
+        // that was nothing. The app reads that record to say how large it is, so the browser's own is
+        // kept from before and put back after.
+        await context.AddInitScriptAsync("window.unpinned = performance;");
         await context.Clock.SetFixedTimeAsync(Seed.ReferenceTime.UtcDateTime);
+        await context.AddInitScriptAsync("performance.getEntriesByType = type => unpinned.getEntriesByType(type);");
 
         var page = await context.NewPageAsync();
         Watch(page);
@@ -264,6 +270,23 @@ public abstract class BrowserTests
         if (await page.Locator(".shell.lens-on").CountAsync() > 0)
         {
             await Assertions.Expect(page.Locator("[data-testid='sidecar-toggle']")).ToHaveCSSAsync("position", "fixed", timeout: slow);
+        }
+
+        // What the app is and what it costs, at the foot of the rail, are true of one build and one run,
+        // so a picture is given the same words for them every time. Once they are all there: a line that
+        // came later would move the rest.
+        if (await page.Locator("[data-testid='app-figures']").CountAsync() > 0)
+        {
+            await Assertions.Expect(page.Locator("[data-testid='app-payload']")).ToBeVisibleAsync(timeout: slow);
+            await page.EvaluateAsync(
+                """
+                () => {
+                    const say = (name, text) => document.querySelector(`[data-testid='${name}']`).textContent = text;
+                    say('app-version', 'v1.0.0+1a2b3c4');
+                    say('app-memory', '4.8 MB RAM (69.7 MB peak)');
+                    say('app-payload', '3.0 MB zipped · 8.7 MB unzipped');
+                }
+                """);
         }
 
         // Nothing moving, and no caret: a capture taken mid-transition is a different picture each time.

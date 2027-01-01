@@ -52,6 +52,25 @@ public class StaffAppTests :
     // end-snippet
 
     [Test]
+    public async Task TheRailSaysWhichVersionItIsAndWhatItCostsTheBrowser()
+    {
+        var page = await SignedIn("priya");
+
+        // The version the app reads off itself is the one its loading screen gave.
+        var loading = await page.EvaluateAsync<string>("() => window.blazorBootVersion");
+        await Assert.That(loading).Matches(@"^v\d+\.\d+\.\d+");
+        await Assertions.Expect(page.Locator("[data-testid='app-version']")).ToHaveTextAsync(loading);
+
+        // How much is the browser's to say, and differs by the build and by the run.
+        await Assertions
+            .Expect(page.Locator("[data-testid='app-memory']"))
+            .ToHaveTextAsync(new Regex(@"^\d+\.\d MB RAM \(\d+\.\d MB peak\)$"), timeout: slow);
+        await Assertions
+            .Expect(page.Locator("[data-testid='app-payload']"))
+            .ToHaveTextAsync(new Regex(@"^\d+\.\d MB zipped · \d+\.\d MB unzipped$"));
+    }
+
+    [Test]
     public async Task ASignInOutlivesTheTab()
     {
         var page = await SignedIn("marcus");

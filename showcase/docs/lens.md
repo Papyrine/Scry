@@ -346,7 +346,7 @@ public async Task APartOfThePageSaysWhatItAskedAndWhatTheServerRan()
     await Assertions.Expect(sql).ToContainTextAsync("N'North'");
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/StaffAppTests.cs#L168-L190' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleInspectorJourney' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/StaffAppTests.cs#L187-L209' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleInspectorJourney' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -488,7 +488,7 @@ public async Task AChipSaysWhatItIsAndOpensItsDocsInANewTab()
     await Assertions.Expect(page.Locator("[data-testid='workboard']")).ToBeVisibleAsync();
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/StaffAppTests.cs#L105-L126' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLensDocs' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/StaffAppTests.cs#L124-L145' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLensDocs' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 

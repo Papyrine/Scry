@@ -221,6 +221,17 @@ public class UiSnapshotTests :
         await Assert.That(address).DoesNotContain(new Uri(BaseUrl).Host);
     }
 
+    // The page names the runtime's first file, so it is on the way before Blazor is started, which waits
+    // for Monaco. BlazorBoot is held back here, since nothing starts Blazor without it. Asked for once: a
+    // preload the start could not use would be a second download and not a saving.
+    [Test]
+    public async Task ExplorerAsksForTheRuntimeBeforeBlazorIsStarted()
+    {
+        var page = await NewPageAsync();
+        var asked = await page.RuntimeRequestsAsync($"{BaseUrl}/scry", "[data-testid='explorer-title']");
+        await Assert.That(asked).IsEqualTo(1);
+    }
+
     // Snapshots the explorer's own rendered markup (the App.razor chrome: heading, action bar, and
     // the conditional result panes) as a regression guard on the page structure. Monaco's editor DOM is
     // non-deterministic (dynamic ids, measure spans), so it is reduced to its host element before the

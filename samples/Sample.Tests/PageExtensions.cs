@@ -23,6 +23,40 @@ static class PageExtensions
     }
 
     /// <summary>
+    /// Opens an explorer's page with BlazorBoot held back, which nothing starts Blazor without, until the
+    /// runtime's first file has been asked for: only the page's own preload asks for it by then. Then lets
+    /// the page start, waits for <paramref name="started"/>, and returns how many times it was asked for.
+    /// </summary>
+    public static async Task<int> RuntimeRequestsAsync(this IPage page, string address, string started)
+    {
+        var asked = 0;
+        page.Request += (_, request) =>
+        {
+            if (request.Url.EndsWith("/_framework/dotnet.js", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref asked);
+            }
+        };
+        var held = new TaskCompletionSource();
+        await page.RouteAsync(
+            "**/_content/BlazorBoot/boot.js",
+            async _ =>
+            {
+                await held.Task;
+                await _.ContinueAsync();
+            });
+
+        // The page does not finish loading while a script of it is held, so this waits only for its start.
+        await page.RunAndWaitForRequestAsync(
+            () => page.GotoAsync(address, waitUntil: WaitUntilState.Commit),
+            "**/_framework/dotnet.js",
+            timeout: 30_000);
+        held.SetResult();
+        await page.WaitForSelectorAsync(started, 90);
+        return asked;
+    }
+
+    /// <summary>
     /// Opens Monaco's completion dropdown at the caret and returns the labels it is showing, in order.
     /// </summary>
     /// <remarks>

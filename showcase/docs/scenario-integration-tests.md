@@ -241,6 +241,8 @@ To change one, change the app, let the test fail, look at the received file, and
 
 A page longer than a screen is captured on a taller screen and not with Playwright's full-page capture: the rail is as tall as the screen, and would stop partway down the picture.
 
+What the foot of the rail says of the app, its version, its memory and its size, is true of one build and one run. A picture is given the same words for them every time, as it is for how long the Lens says an answer took. `StaffAppTests.TheRailSaysWhichVersionItIsAndWhatItCostsTheBrowser` is the test of what they really say.
+
 Images are compared by how they look and not byte for byte, and text is drawn in grayscale, because Chromium's subpixel colour fringing differs between one browser session and the next. The comparison is held at a similarity of 0.999, much closer than Verify's default. Against the default, a page that had gained a chip in its Lens bar scored 0.994 and passed as the picture of itself. The baselines were made on Windows, which is one of the two reasons CI runs there.
 
 

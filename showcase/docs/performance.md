@@ -319,22 +319,24 @@ The staff app is WebAssembly, so the first visit downloads the .NET runtime and 
 pwsh showcase/download-size.ps1
 ```
 
-A first visit by a browser set to English is 87 files and 3,630 KiB, of 11,056 KiB before compression. The limit is 3,900. The largest of them:
+A first visit is 87 files and 2,931 KiB, of 8,616 KiB before compression. The limit is 3,150. The largest of them:
 
 | File | KiB sent | KiB whole |
 |---|---:|---:|
-| `dotnet.native.wasm`, the runtime | 932 | 2,977 |
-| `System.Private.CoreLib.wasm` | 655 | 2,175 |
+| `System.Private.CoreLib.wasm` | 620 | 2,073 |
+| `dotnet.native.wasm`, the runtime | 417 | 1,239 |
 | `Scry.Wire.wasm` | 285 | 615 |
-| `Scry.Client.wasm` | 206 | 461 |
+| `Scry.Client.wasm` | 206 | 460 |
 | `System.Text.Json.wasm` | 152 | 473 |
-| `icudt_EFIGS.dat`, language data | 151 | 607 |
 | `System.Linq.Expressions.wasm` | 112 | 355 |
 | `Microsoft.AspNetCore.Components.wasm` | 104 | 295 |
-| `Brindle.Web.wasm`, the app | 80 | 274 |
+| `Brindle.Web.wasm`, the app | 82 | 281 |
+| `System.Net.Http.wasm` | 67 | 179 |
 | `Brindle.Client.wasm`, the generated types and the queries | 52 | 184 |
 
-The app and its queries are 132 KiB of it. Scry's two assemblies are 491 KiB. Both are marked trimmable, so the publish leaves out what Brindle never calls: that took 34 KiB off them, more than half of it from the client. The wire assembly gives up little, because its serialization is generated code that names every operator and node, and a trimmer keeps what is named.
+The app and its queries are 134 KiB of it. Scry's two assemblies are 491 KiB. Both are marked trimmable, so the publish leaves out what Brindle never calls: that took 34 KiB off them, more than half of it from the client. The wire assembly gives up little, because its serialization is generated code that names every operator and node, and a trimmer keeps what is named.
+
+The app says as much itself, at the foot of its rail: its version, the memory it holds and the size of its download. The browser adds up the last from what it fetched, so it is the size of the app being looked at, and a gateway run from a build says five times as much, since nothing there is trimmed. The memory is read again every two seconds. Its first figure is what .NET holds now, and its second is the most WebAssembly has taken from the browser, which is never handed back: about 5 MB and 70 MB once the workboard is open.
 
 What trimming removes, a build never shows: the tests of a build run the assemblies whole. So the integration suite can be pointed at the gateway this script published, and then drives the staff app as a deployment serves it:
 
@@ -345,20 +347,21 @@ dotnet test --project showcase/Brindle.IntegrationTests
 
 CI does both, one after the other, in a job of their own beside the one that runs the suites over the build.
 
-It fails past a limit written at its top. Raise the limit in the commit that needs the bytes, and say there what they bought. Three things keep the figure where it is:
+It fails past a limit written at its top. Raise the limit in the commit that needs the bytes, and say there what they bought. Four things keep the figure where it is:
 
 - **Trimming**, which the publish does by default: the framework code nothing reaches is left out.
+- **No language data and no time zones.** `InvariantGlobalization` and `InvariantTimezone` leave both out, and link the runtime again without the code that reads them, which is most of what they come to: 645 KiB for the first and 56 for the second. The app needs neither, since it writes every number and date one way whoever is reading, and every time in UTC. The cost is that the relink needs the `wasm-tools` workload, and that the debug sidecar's times are UTC too.
 - **Icons are inline SVG, written into the app at build time.** `IconifyBundle` is referenced for its build alone (`IncludeAssets="build;buildtransitive"`), so its generator writes the forty-odd icons the code names into `Brindle.Web` and no icon assembly is downloaded. Referenced the ordinary way, the pack's assembly came too, with every icon of the set in it: 136 KiB of a first visit. The cost is that the `<Iconify>` component is not there, and an icon is written `@Lucide.Flame.ToMarkup(16, 16)`.
-- **No JavaScript framework.** `wwwroot/js/brindle.js` is one small file that saves a download and nothing else. What [starts the app](#when-a-download-fails) is the one script of any size, and came to 21 KiB with all that goes with it.
+- **No JavaScript framework.** `wwwroot/js/brindle.js` is one small file, which saves a download and reads the figures at the foot of the rail. What [starts the app](#when-a-download-fails) is the one script of any size, and came to 21 KiB with all that goes with it.
 
 The app's assemblies are not loaded lazily. Every page uses the same generated query types and the same Scry client, which is most of what is not the runtime, so there is no large part of the download that only a rarely opened page needs.
 
 
 ## When a download fails
 
-Eighty files is eighty chances for a connection to drop, or for a deployment to be half done. The runtime tries a file three times in a tenth of a second and then stops, with the page still saying that it is opening. So the app is started by [BlazorBoot](https://github.com/SimonCropp/BlazorBoot), which tries again after a quarter of a second, a second and three seconds. Where an app still cannot start, the loading screen says why, with a link that opens an issue. Where the downloads take longer than a second, it says how far they have got.
+Eighty files is eighty chances for a connection to drop, or for a deployment to be half done. The runtime tries a file three times in a tenth of a second and then stops, with the page still saying that it is opening. So the app is started by [BlazorBoot](https://github.com/SimonCropp/BlazorBoot), which tries again after a quarter of a second, a second and three seconds. Where an app still cannot start, the loading screen says why, with a link that opens an issue. Where the downloads take longer than a second, it says how far they have got. It also says which version it is opening, from a file the build writes, before any .NET is there to ask: a browser that kept the page from an earlier deployment is then plain to see.
 
-BlazorBoot's own instructions start it from a script in the page, and have the build write an import map there, which saves two round trips. The gateway's [content policy](security.md) refuses both, since neither is a file. The start is a file here, `wwwroot/js/start.js`, and the two round trips are paid.
+BlazorBoot's own instructions start it from a script in the page, and have the build write a preload link and an import map there, which save a round trip each. The gateway's [content policy](security.md) refuses the script and the import map, since neither is a file. So the start is a file here, `wwwroot/js/start.js`, and the preload link is written by hand: `dotnet.js`, which names every other file of the runtime, is on its way while the page's scripts are. The import map's round trip is paid.
 
 <!-- snippet: brindleStartTests -->
 <a id='snippet-brindleStartTests'></a>
@@ -404,6 +407,9 @@ public async Task AnAppThatCannotStartSaysWhy()
     await Assertions.Expect(page.Locator(".blazor-boot-error")).ToContainTextAsync("Brindle.Web");
     await Assertions.Expect(page.Locator(".blazor-boot-spinner")).ToBeHiddenAsync();
 
+    // And which version could not, which only the page can say with no app to ask.
+    await Assertions.Expect(page.Locator(".blazor-boot-version")).ToHaveTextAsync(new Regex(@"^v\d+\.\d+\.\d+"));
+
     // An issue is public, so it names neither the server nor the claim that was being opened.
     var report = await page.Locator(".blazor-boot-report").GetAttributeAsync("href");
     await Assert.That(report!).StartsWith("https://github.com/WebScry/Scry/issues/new?title=Brindle+Claims+could+not+start");
@@ -414,7 +420,7 @@ public async Task AnAppThatCannotStartSaysWhy()
     await Assert.That(refused).IsEmpty();
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/StartTests.cs#L16-L67' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleStartTests' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/StartTests.cs#L16-L70' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleStartTests' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 

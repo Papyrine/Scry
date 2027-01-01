@@ -34,6 +34,16 @@ public class DisclosureUiTests :
         await Assert.That(address).DoesNotContain("ann.private");
     }
 
+    // The page names the runtime's first file, so it is on the way before anything has started Blazor,
+    // and is asked for once.
+    [Test]
+    public async Task TheRuntimeIsAskedForBeforeBlazorIsStarted()
+    {
+        var page = await SignedIn(Reviewer);
+        var asked = await page.RuntimeRequestsAsync($"{BaseUrl}/scry-disclosures/", "[data-testid='title']");
+        await Assert.That(asked).IsEqualTo(1);
+    }
+
     // A link to a question opens that question: the form shows what is being asked, and the answer
     // says who was sent the row, which members went with it, and flags the one the model marks sensitive.
     [Test]

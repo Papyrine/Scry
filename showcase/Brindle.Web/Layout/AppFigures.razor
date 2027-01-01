@@ -1,0 +1,11 @@
+<p class="rail-figures" data-testid="app-figures">
+    <span data-testid="app-version" title="The version of Scry this is built from, and the commit">@version</span>
+    @if (memory is not null)
+    {
+        <span data-testid="app-memory" title="Memory in use: what .NET holds now, and the most WebAssembly has taken, which it never hands back">@memory</span>
+    }
+    @if (payload is not null)
+    {
+        <span data-testid="app-payload" title="The whole app's download: as sent, and as unpacked">@payload</span>
+    }
+</p>

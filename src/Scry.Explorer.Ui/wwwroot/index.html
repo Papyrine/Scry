@@ -8,6 +8,10 @@
     <base href="__SCRY_BASE__" />
     <!-- Resolves against the base above, so the icon is served from the explorer's own route. -->
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <!-- The first file of the runtime, which names the rest. Nothing else asks for it until Blazor is
+         started, which waits for Monaco, so naming it here has it in by then. Its name is stable
+         (WasmFingerprintAssets is off), and it is after the base, which it resolves against. -->
+    <link rel="preload" href="_framework/dotnet.js" as="script" fetchpriority="high" crossorigin="anonymous" />
     <link href="css/app.css" rel="stylesheet" />
     <link href="css/shell.css" rel="stylesheet" />
     <link href="css/panes.css" rel="stylesheet" />

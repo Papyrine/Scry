@@ -10,7 +10,7 @@
 param(
     # The most a first visit may come to, in KiB of Brotli. Raise it on purpose, in the commit that
     # needs it, and say there what the bytes bought.
-    [int] $LimitKiB = 3900,
+    [int] $LimitKiB = 3150,
 
     # How many of the largest files to list.
     [int] $Top = 12
@@ -32,11 +32,6 @@ if ($LASTEXITCODE -ne 0) {
 $root = Join-Path $output 'wwwroot'
 $files = Get-ChildItem $root -Recurse -File |
     Where-Object { $_.Extension -notin '.br', '.gz' } |
-
-    # Of the three sets of language data, a browser is sent one, by the language it is set to. This
-    # counts the one a browser set to English, French, Italian, German or Spanish is sent; the set
-    # for Chinese, Japanese and Korean is about a hundred KiB more.
-    Where-Object { $_.Name -notmatch '^icudt_(CJK|no_CJK)\.' } |
     ForEach-Object {
         $compressed = "$($_.FullName).br"
         [pscustomobject]@{
