@@ -22,19 +22,40 @@ static class PageExtensions
         await page.WaitForSelectorAsync("main[data-ready]", 90);
     }
 
+    /// <summary>The scripts every start of Blazor imports, without the hash one has in its name.</summary>
+    public static IReadOnlyList<string> RuntimeScripts { get; } =
+    [
+        "dotnet.js",
+        "dotnet.runtime.js",
+        "dotnet.native.js",
+        "BlazorBoot.lib.module.js"
+    ];
+
     /// <summary>
-    /// Opens an explorer's page with BlazorBoot held back, which nothing starts Blazor without, until the
-    /// runtime's first file has been asked for: only the page's own preload asks for it by then. Then lets
-    /// the page start, waits for <paramref name="started"/>, and returns how many times it was asked for.
+    /// Opens an explorer's page with BlazorBoot held back, which nothing starts Blazor without, until
+    /// each of <see cref="RuntimeScripts"/> has been asked for: only the page's own preloads ask for them
+    /// by then. Then lets the page start, waits for <paramref name="started"/>, and returns every request
+    /// made for one of them.
     /// </summary>
-    public static async Task<int> RuntimeRequestsAsync(this IPage page, string address, string started)
+    public static async Task<IReadOnlyList<string>> RuntimeRequestsAsync(this IPage page, string address, string started)
     {
-        var asked = 0;
+        var asked = new ConcurrentQueue<string>();
+        var all = new TaskCompletionSource();
         page.Request += (_, request) =>
         {
-            if (request.Url.EndsWith("/_framework/dotnet.js", StringComparison.Ordinal))
+            var script = Regex.Replace(
+                new Uri(request.Url).Segments[^1],
+                @"^BlazorBoot\.\w{10}\.",
+                "BlazorBoot.");
+            if (!RuntimeScripts.Contains(script))
             {
-                Interlocked.Increment(ref asked);
+                return;
+            }
+
+            asked.Enqueue(script);
+            if (RuntimeScripts.All(asked.Contains))
+            {
+                all.TrySetResult();
             }
         };
         var held = new TaskCompletionSource();
@@ -47,13 +68,11 @@ static class PageExtensions
             });
 
         // The page does not finish loading while a script of it is held, so this waits only for its start.
-        await page.RunAndWaitForRequestAsync(
-            () => page.GotoAsync(address, waitUntil: WaitUntilState.Commit),
-            "**/_framework/dotnet.js",
-            timeout: 30_000);
+        await page.GotoAsync(address, waitUntil: WaitUntilState.Commit);
+        await all.Task.WaitAsync(TimeSpan.FromSeconds(30));
         held.SetResult();
         await page.WaitForSelectorAsync(started, 90);
-        return asked;
+        return [.. asked];
     }
 
     /// <summary>

@@ -221,15 +221,15 @@ public class UiSnapshotTests :
         await Assert.That(address).DoesNotContain(new Uri(BaseUrl).Host);
     }
 
-    // The page names the runtime's first file, so it is on the way before Blazor is started, which waits
-    // for Monaco. BlazorBoot is held back here, since nothing starts Blazor without it. Asked for once: a
-    // preload the start could not use would be a second download and not a saving.
+    // The page names the scripts the runtime starts with, so they are on the way before Blazor is started,
+    // which waits for Monaco. BlazorBoot is held back here, since nothing starts Blazor without it. Each is
+    // asked for once: a preload the start could not use would be a second download and not a saving.
     [Test]
     public async Task ExplorerAsksForTheRuntimeBeforeBlazorIsStarted()
     {
         var page = await NewPageAsync();
         var asked = await page.RuntimeRequestsAsync($"{BaseUrl}/scry", "[data-testid='explorer-title']");
-        await Assert.That(asked).IsEqualTo(1);
+        await Assert.That(asked).IsEquivalentTo(PageExtensions.RuntimeScripts);
     }
 
     // Snapshots the explorer's own rendered markup (the App.razor chrome: heading, action bar, and

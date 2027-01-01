@@ -19,6 +19,10 @@
          be told the hash of; and nothing is lost by going without, since every asset is revalidated
          against a tag made from its content. -->
     <WasmFingerprintAssets>false</WasmFingerprintAssets>
+    <!-- Writes a preload link into index.html for each script the runtime starts with, for the reasons
+         given in Scry.Explorer.Ui.csproj. -->
+    <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+    <WasmFingerprintDotnetJs>false</WasmFingerprintDotnetJs>
     <!-- Every time on the page is shown in UTC and every number as an invariant one (Show.cs), so it
          needs neither the globalization data nor the time zone database. Leaving out the time zone
          database relinks the runtime, which needs the wasm-tools workload, and the relink drops the

@@ -18,6 +18,13 @@
     <!-- Stable _framework filenames so the executor can fetch Scry.Client.dll / Scry.Wire.dll as
          Roslyn metadata references for compiling + running the user's query. -->
     <WasmFingerprintAssets>false</WasmFingerprintAssets>
+    <!-- Writes a preload link into index.html for each script the runtime starts with: dotnet.js, which
+         the SDK marks, and the three BlazorBoot marks. Without the links each is asked for only once the
+         one before it has run. The SDK would also give dotnet.js a fingerprinted name, which only an
+         import map leads to. The page has no placeholder for that map, since it would be one more
+         inline script for the page's Content-Security-Policy to allow. -->
+    <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+    <WasmFingerprintDotnetJs>false</WasmFingerprintDotnetJs>
     <!-- The explorer is English-only; don't ship localized BCL/Roslyn resource assemblies in the
          published WASM (smaller embed, and no spurious satellites for the packaging project). -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
