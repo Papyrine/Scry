@@ -16,7 +16,8 @@ public class CursorCodecTests
         var cursor = CursorCodec.Encode(
             [("Alice", ClrTypeTag.String), ("42", ClrTypeTag.Int32), (null, ClrTypeTag.Null)],
             order,
-            key);
+            key,
+            repeatable: true);
 
         var (values, decoded) = CursorCodec.Decode(cursor, key);
 
@@ -72,7 +73,7 @@ public class CursorCodecTests
     [Test]
     public async Task RoundTripsAnUndeclaredEnumValue()
     {
-        var cursor = CursorCodec.Encode([CursorCodec.TagValue((HttpStatusCode) 299)], order, key);
+        var cursor = CursorCodec.Encode([CursorCodec.TagValue((HttpStatusCode) 299)], order, key, repeatable: true);
 
         var (values, _) = CursorCodec.Decode(cursor, key);
 
@@ -92,7 +93,8 @@ public class CursorCodecTests
             var cursor = CursorCodec.Encode(
                 [($"value{i}~?{(char) ('a' + i % 26)}", ClrTypeTag.String)],
                 order,
-                key);
+                key,
+                repeatable: true);
 
             await Assert.That(cursor.All(_ => char.IsAsciiLetterOrDigit(_) || _ is '-' or '_' or '.')).IsTrue().Because($"'{cursor}' carries a character that is not base64url");
         }
@@ -104,7 +106,7 @@ public class CursorCodecTests
     public async Task RoundTripsValuesWhoseEncodingUsesTheSubstitutedCharacters()
     {
         var text = new string('~', 12) + new string('?', 12);
-        var cursor = CursorCodec.Encode([(text, ClrTypeTag.String)], order, key);
+        var cursor = CursorCodec.Encode([(text, ClrTypeTag.String)], order, key, repeatable: true);
 
         using (Assert.Multiple())
         {
@@ -118,7 +120,7 @@ public class CursorCodecTests
     [Test]
     public async Task DoesNotCarryTheKeyValuesInTheClear()
     {
-        var cursor = CursorCodec.Encode([("Alice", ClrTypeTag.String)], order, key);
+        var cursor = CursorCodec.Encode([("Alice", ClrTypeTag.String)], order, key, repeatable: true);
         var bytes = Base64Url.DecodeFromChars(cursor);
 
         using (Assert.Multiple())
@@ -128,21 +130,61 @@ public class CursorCodecTests
         }
     }
 
-    // A fresh nonce per cursor: two cursors for one row never share bytes, so a token cannot be
-    // matched against another to learn that two pages ended on the same row.
+    // The cursor is part of the next page's URL, so a page asked for twice is one URL asked for twice,
+    // which is what lets a cache be told that its copy of the page after it is still current.
     [Test]
-    public async Task SealsTheSameValuesDifferentlyEachTime()
+    public async Task SealsTheSameValuesAlike()
     {
-        var first = CursorCodec.Encode([("Alice", ClrTypeTag.String)], order, key);
-        var second = CursorCodec.Encode([("Alice", ClrTypeTag.String)], order, key);
+        var first = CursorCodec.Encode([("Alice", ClrTypeTag.String)], order, key, repeatable: true);
+        var second = CursorCodec.Encode([("Alice", ClrTypeTag.String)], order, key, repeatable: true);
 
-        await Assert.That(first).IsNotEqualTo(second);
+        await Assert.That(first).IsEqualTo(second);
     }
+
+    // Two cursors over a [Sensitive] ordering never share bytes, so one cannot be matched against
+    // another to learn that two pages ended on the same value.
+    [Test]
+    public async Task SealsSensitiveValuesDifferentlyEachTime()
+    {
+        var first = CursorCodec.Encode([("Alice", ClrTypeTag.String)], order, key, repeatable: false);
+        var second = CursorCodec.Encode([("Alice", ClrTypeTag.String)], order, key, repeatable: false);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(first).IsNotEqualTo(second);
+            await Assert.That(CursorCodec.Decode(first, key).Values.Single().Value).IsEqualTo("Alice");
+            await Assert.That(CursorCodec.Decode(second, key).Values.Single().Value).IsEqualTo("Alice");
+        }
+    }
+
+    // AES-GCM gives up its plaintext and its key when one nonce seals two messages, so a nonce made
+    // from the payload has to differ wherever anything in the payload does. It is made under the
+    // server's key as well: it travels in the clear, and one made from the payload alone would let
+    // anybody check a guess at the values against it.
+    [Test]
+    public async Task ARepeatableNonceIsThePayloadsAndTheKeysAlone()
+    {
+        var other = Enumerable.Repeat((byte) 9, 32).ToArray();
+        string[] nonces =
+        [
+            Nonce([("Alice", ClrTypeTag.String)], order, key),
+            Nonce([("Alicf", ClrTypeTag.String)], order, key),
+            Nonce([("Alice", ClrTypeTag.Guid)], order, key),
+            Nonce([("Alice", ClrTypeTag.String), (null, ClrTypeTag.Null)], order, key),
+            Nonce([("Alice", ClrTypeTag.String)], "lkjihgfedcba", key),
+            Nonce([("Alice", ClrTypeTag.String)], order, other)
+        ];
+
+        await Assert.That(nonces.Distinct().Count()).IsEqualTo(nonces.Length);
+    }
+
+    static string Nonce(IReadOnlyList<(string? Value, ClrTypeTag Tag)> values, string ordering, byte[] signingKey) =>
+        Convert.ToHexString(Base64Url.DecodeFromChars(CursorCodec.Encode(values, ordering, signingKey, repeatable: true))[..12]);
 
     [Test]
     public void RefusesACursorSignedWithAnotherKey()
     {
-        var cursor = CursorCodec.Encode([("Alice", ClrTypeTag.String)], order, key);
+        var cursor = CursorCodec.Encode([("Alice", ClrTypeTag.String)], order, key, repeatable: true);
         var other = Enumerable.Repeat((byte) 9, 32).ToArray();
 
         Assert.ThrowsExactly<ScryValidationException>(() => CursorCodec.Decode(cursor, other));
@@ -151,7 +193,7 @@ public class CursorCodecTests
     [Test]
     public void RefusesATamperedPayload()
     {
-        var cursor = CursorCodec.Encode([("Alice", ClrTypeTag.String)], order, key);
+        var cursor = CursorCodec.Encode([("Alice", ClrTypeTag.String)], order, key, repeatable: true);
         // A character past the nonce, inside the ciphertext, so the tag no longer stands for it.
         var index = 20;
         var flipped = cursor[index] == 'A' ? 'B' : 'A';

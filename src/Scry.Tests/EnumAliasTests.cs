@@ -77,18 +77,13 @@ public class EnumAliasTests
             new HeaderDictionary(),
             output);
 
-        // A page's cursor is sealed under a fresh nonce each time, so it is the one part the two
-        // answers cannot share.
-        var answer = Unsealed(Encoding.UTF8.GetString(output.WrittenSpan));
+        var answer = Encoding.UTF8.GetString(output.WrittenSpan);
         using (Assert.Multiple())
         {
             await Assert.That(answer).Contains("\"enumAliases\"");
-            await Assert.That(answer).IsEqualTo(Unsealed(Encoding.UTF8.GetString(expected.WrittenSpan)));
+            await Assert.That(answer).IsEqualTo(Encoding.UTF8.GetString(expected.WrittenSpan));
         }
     }
-
-    static string Unsealed(string answer) =>
-        Regex.Replace(answer, "\"cursor\":\"[^\"]*\"", "\"cursor\":\"\"");
 
     // Value names are hashed into the stamp, so a matching (or absent) stamp proves the client
     // already knows the current names — nothing is sent in the common case.

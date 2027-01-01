@@ -5,7 +5,8 @@
 /// which enforces the opaque-cursor contract two ways: a tampered or garbage token is refused early,
 /// and the key values — which can be a <c>[Sensitive]</c> member's — never travel in the clear through
 /// the URL of the next page. It is not an authorization control: a decoded cursor is re-validated and
-/// policy-filtered like any other predicate. Shape: <c>base64url(nonce || ciphertext || tag)</c>.
+/// policy-filtered like any other predicate. Shape: <c>base64url(nonce || ciphertext || tag)</c>, the
+/// nonce made from the payload unless an ordering key is <c>[Sensitive]</c>.
 /// </summary>
 static class CursorCodec
 {
@@ -18,7 +19,23 @@ static class CursorCodec
     const int nonceSize = 12;
     const int tagSize = 16;
 
-    public static string Encode(IReadOnlyList<(string? Value, ClrTypeTag Tag)> keys, string order, byte[] signingKey)
+    /// <summary>Seals the ordering-key values of a page's last row, and the ordering they were read in.</summary>
+    /// <param name="keys">The values, as <see cref="TagValue"/> spells them.</param>
+    /// <param name="order">The ordering's <see cref="OrderStamp"/>.</param>
+    /// <param name="signingKey">The server's key.</param>
+    /// <param name="repeatable">
+    /// Whether the same values in the same ordering are sealed into the same cursor every time. The
+    /// next page is asked for by a URL the cursor is part of, so one that came out different each time
+    /// would make every next page a URL nobody has asked for before, and no cache could ever be told
+    /// that the copy it holds is still current. What it gives away is that two cursors stop at the same
+    /// row, and nothing about the row — so an ordering over a <c>[Sensitive]</c> member is not sealed
+    /// this way: two equal cursors there would say that the member's value has not changed.
+    /// </param>
+    public static string Encode(
+        IReadOnlyList<(string? Value, ClrTypeTag Tag)> keys,
+        string order,
+        byte[] signingKey,
+        bool repeatable)
     {
         var payload = new Payload([.. keys.Select(_ => new CursorValue(_.Value, _.Tag))], order);
         var json = JsonSerializer.SerializeToUtf8Bytes(payload, ScryJson.Options);
@@ -27,7 +44,15 @@ static class CursorCodec
         var nonce = token.AsSpan(0, nonceSize);
         var ciphertext = token.AsSpan(nonceSize, json.Length);
         var tag = token.AsSpan(nonceSize + json.Length, tagSize);
-        RandomNumberGenerator.Fill(nonce);
+        if (repeatable)
+        {
+            Derive(json, signingKey, nonce);
+        }
+        else
+        {
+            RandomNumberGenerator.Fill(nonce);
+        }
+
         using var aes = new AesGcm(Key(signingKey), tagSize);
         aes.Encrypt(nonce, json, ciphertext, tag);
         return Base64Url.EncodeToString(token);
@@ -37,6 +62,20 @@ static class CursorCodec
     // there from anything without weakening a key that already was.
     static byte[] Key(byte[] signingKey) =>
         SHA256.HashData(signingKey);
+
+    // A nonce made from what it seals, as AES-SIV makes one: equal payloads share a nonce and are then
+    // the same ciphertext, which reveals that they are equal and nothing else, and different payloads
+    // share one no more often than two random nonces collide. Keyed, or anyone could check a guess at
+    // the payload against the nonce the token carries in the clear; and under a key of its own, since
+    // the server's key also signs ETags and encrypts the payload itself.
+    static void Derive(ReadOnlySpan<byte> json, byte[] signingKey, Span<byte> nonce)
+    {
+        Span<byte> nonceKey = stackalloc byte[HMACSHA256.HashSizeInBytes];
+        HMACSHA256.HashData(signingKey, "scry-cursor-nonce"u8, nonceKey);
+        Span<byte> hash = stackalloc byte[HMACSHA256.HashSizeInBytes];
+        HMACSHA256.HashData(nonceKey, json, hash);
+        hash[..nonceSize].CopyTo(nonce);
+    }
 
     /// <summary>
     /// Identifies the ordering a cursor belongs to: the source it read, the steps that changed what

@@ -192,7 +192,7 @@ On the wire, `ToPageAsync` is the [`page` terminal](wire-format.md#operators), w
 
 ### Cursor format
 
-The cursor's shape is internal to the server and **not** part of the wire contract, so a client must not depend on it. It is `base64url(nonce || ciphertext || tag)`: AES-GCM over a small JSON document, under a key derived from `CursorKey`. Each cursor gets a fresh nonce, so two cursors for the same row never share bytes. The document holds the last row's ordering-key values and a stamp of the ordering they were read in:
+The cursor's shape is internal to the server and **not** part of the wire contract, so a client must not depend on it. It is `base64url(nonce || ciphertext || tag)`: AES-GCM over a small JSON document, under a key derived from `CursorKey`. The nonce is [made from the document](#why-a-page-has-one-cursor), so a page asked for twice carries the same cursor. The document holds the last row's ordering-key values and a stamp of the ordering they were read in:
 
 ```
 { "keys": [ { "value": "Alice", "tag": "String" }, { "value": "42", "tag": "Int32" } ], "order": "k3nQ8yF2pXsA9vLm" }
@@ -223,6 +223,15 @@ Scry belongs to the **first** camp: authorization never rests on the cursor. It 
 - **Confidentiality.** An ordering key can be a [`[Sensitive]`](annotations.md#sensitive) member, and a cursor is sent in the URL of the next page. An HMAC would sign the values without hiding them: anyone could base64-decode the cursor and read `Name = "Alice"`, `Id = 1`. Encryption keeps them out of the clear, as [AWS recommends](https://github.com/amazon-archives/realworld-serverless-application/wiki/List-API-Pagination) for its own pagination tokens. Without this point, a plain `base64` payload would be a defensible, Relay-style choice.
 
 The key exists only on the server and never leaves it. A sealed token depends on it, so under the ephemeral default key a cursor stops working after a restart or on another instance (see [Limits](#limits) and [Handling a rejected cursor](#handling-a-rejected-cursor)).
+
+
+### Why a page has one cursor
+
+The next page is asked for by a URL the cursor is part of. A cursor sealed differently each time would make every later page a URL no cache has seen before, so only the first page of a list could ever be answered [`304`](caching.md). The nonce is therefore not random. It is an HMAC of the document, under a second key derived from `CursorKey`. The same row read in the same ordering gives the same cursor, on every node that shares the key.
+
+- **What it gives away.** Someone who can read two URLs, in an access log for example, can tell that both pages ended at the same row. They learn nothing about the row itself.
+- **Why AES-GCM allows it.** AES-GCM must never seal two different messages with one nonce. Different documents get different nonces here, and equal ones give the same ciphertext.
+- **Except over a `[Sensitive]` member.** Two equal cursors there would say that the member's value has not changed. If any ordering key is [`[Sensitive]`](annotations.md#sensitive), or a member of a type that is, the nonce is random and no two cursors are alike. The later pages of such a list are always answered in full.
 
 
 ### Handling a rejected cursor

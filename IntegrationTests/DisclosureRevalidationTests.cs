@@ -162,4 +162,44 @@ public partial class DisclosureTests
             await Assert.That((await server.Store.Status()).Events).IsEqualTo(0);
         }
     }
+
+    // A list walked again from its top asks for the same URLs as the first time, its first page having
+    // come back with the same cursor, so a later page is told that the copy held is still current as
+    // the first one is.
+    [Test]
+    public async Task ALaterPageReachedAgainIsConfirmed()
+    {
+        await using var server = await Server.Start(shared, extra: Conditional);
+
+        using var first = await server.Get(DepartmentPage(cursor: null));
+        var cursor = await Cursor(first);
+        using var second = await server.Get(DepartmentPage(cursor));
+
+        using var firstAgain = await server.Get(DepartmentPage(cursor: null), first.Headers.ETag!.ToString());
+        using var unheld = await server.Get(DepartmentPage(cursor: null));
+        using var secondAgain = await server.Get(DepartmentPage(await Cursor(unheld)), second.Headers.ETag!.ToString());
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(second.StatusCode).IsEqualTo(HttpStatusCode.OK);
+            await Assert.That(firstAgain.StatusCode).IsEqualTo(HttpStatusCode.NotModified);
+            await Assert.That(secondAgain.StatusCode).IsEqualTo(HttpStatusCode.NotModified);
+        }
+    }
+
+    static string DepartmentPage(string? cursor) =>
+        ScryJson.Serialize(
+            QueryRequest.Create(
+                "Department",
+                [
+                    new OrderByOp(new MemberNode(["Name"]), Descending: false),
+                    new SelectOp(new([new("Name", new NodeValue(new MemberNode(["Name"])))])),
+                    new PageOp(Size: 1, cursor)
+                ]));
+
+    static async Task<string> Cursor(HttpResponseMessage response)
+    {
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return body.RootElement.GetProperty("payload").GetProperty("cursor").GetString()!;
+    }
 }

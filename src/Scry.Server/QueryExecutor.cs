@@ -1918,7 +1918,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
                     keyValues[i] = CursorCodec.TagValue(last[shape.Count + i]);
                 }
 
-                cursor = CursorCodec.Encode(keyValues, order!, SigningKey());
+                cursor = CursorCodec.Encode(keyValues, order!, SigningKey(), repeatable: !OrdersBySensitive(keys, elementType));
             }
 
             return new(rows, plan, hasMore, cursor, binary);
@@ -1926,6 +1926,15 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
 
         return new(fetch, Finish);
     }
+
+    // Whether a cursor over these keys would hold the value of a member the model marks [Sensitive].
+    // Every seek key is a single-segment member of the row, so the row's own type answers.
+    bool OrdersBySensitive(IReadOnlyList<(Node Key, bool Descending)> keys, Type elementType) =>
+        schema.TryGetType(elementType, out var meta) &&
+        (meta.Sensitive ||
+         keys.Any(_ => _.Key is MemberNode {Path: [var name]} &&
+                       meta.TryGetMember(name, out var member) &&
+                       member.Sensitive));
 
     // Decides whether a page can be resumed by a keyset cursor and, if so, the total ordering to seek
     // over: the client's ordering keys plus the key appended as a tiebreaker. A cursor is only safe

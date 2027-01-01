@@ -245,14 +245,9 @@ public class DisclosureAuditTests
         {
             var off = await Disclosures.Buffered(SharedProcessor.Instance, request);
             var on = await Disclosures.Buffered(processor, request);
-            await Assert.That(Comparable(on)).IsEqualTo(Comparable(off)).Because(name);
+            await Assert.That(Encoding.UTF8.GetString(on)).IsEqualTo(Encoding.UTF8.GetString(off)).Because(name);
         }
     }
-
-    // A page's cursor is sealed under a fresh nonce every time it is issued, so no two are alike
-    // whether or not anything is recording. Everything around it is compared.
-    static string Comparable(byte[] answer) =>
-        Regex.Replace(Encoding.UTF8.GetString(answer), "\"cursor\":\"[^\"]*\"", "\"cursor\":\"\"");
 
     // The same, where the transport carries binary values as parts: the envelope holds an index where
     // the value was, and the parts hold the values. The audit writes such a row a second time for its

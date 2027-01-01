@@ -175,7 +175,7 @@ out of. Repro: a page ordered by `Name` produced a cursor decoding to `{"keys":[
 Fix: either encrypt the cursor (AES-GCM under the signing key, which also makes it opaque as the contract says), or have
 `SensitiveWalk` treat a `PageOp` following an ordering over a sensitive member as `InConstant` + `InProjection`.
 
-**Fixed:** cursors are sealed with AES-GCM under a key derived from `CursorKey` (`base64url(nonce || ciphertext || tag)`), so the key values never travel in the clear. Pinned by `CursorCodecTests.DoesNotCarryTheKeyValuesInTheClear`, `SealsTheSameValuesDifferentlyEachTime`, and the tamper/other-key tests over the new format; `docs/paging.md` updated.
+**Fixed:** cursors are sealed with AES-GCM under a key derived from `CursorKey` (`base64url(nonce || ciphertext || tag)`), so the key values never travel in the clear. Pinned by `CursorCodecTests.DoesNotCarryTheKeyValuesInTheClear`, `SealsSensitiveValuesDifferentlyEachTime`, and the tamper/other-key tests over the new format; `docs/paging.md` updated.
 
 - [x] decided and pinned: a page ordered by a sensitive member keeps the URL, since the sealed cursor carries nothing
   of the value — `SensitiveTransportTests.PagingByAMarkedMemberKeepsTheUrl` with `CursorCodecTests.DoesNotCarryTheKeyValuesInTheClear`
