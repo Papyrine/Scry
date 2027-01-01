@@ -37,11 +37,22 @@ public sealed class SessionClient(HttpClient http)
     /// </summary>
     public bool Shared { get; private set; }
 
+    /// <summary>
+    /// How long a freeze of the desk lasts, which a desk where one ends by itself says in the same
+    /// place. Null where a freeze lasts until somebody ends it, and until <see cref="Personas"/> has
+    /// been asked.
+    /// </summary>
+    public TimeSpan? FreezeLasts { get; private set; }
+
     public async Task<IReadOnlyList<Persona>> Personas(Cancel cancel = default)
     {
         using var response = await http.GetAsync("api/personas", cancel);
         response.EnsureSuccessStatusCode();
         Shared = response.Headers.Contains("Brindle-Shared");
+        FreezeLasts = response.Headers.TryGetValues("Brindle-Freeze-Lasts", out var lasts) &&
+                      int.TryParse(lasts.First(), out var seconds)
+            ? TimeSpan.FromSeconds(seconds)
+            : null;
         return await response.Content.ReadFromJsonAsync<List<Persona>>(cancel) ?? [];
     }
 

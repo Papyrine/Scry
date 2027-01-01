@@ -982,7 +982,7 @@ async Task EndFreeze()
     sent = true;
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/DeskPage.razor.cs#L56-L79' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleFreezePage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/DeskPage.razor.cs#L59-L82' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleFreezePage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 

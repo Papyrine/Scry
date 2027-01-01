@@ -619,9 +619,9 @@ public async Task WithTheLensOnTheShortcutListsWhatTheAppHasAsked()
 
 The Lens answers what is behind the page in front of somebody. The tour answers the other question: what is there to see, and where is it. With the Lens on, **Tour** in the top bar opens it, and it is always at `/tour`.
 
-<img src="../Brindle.IntegrationTests/Browser/ScreenshotTests.Tour.verified.png" border="1" alt="The tour: a table of every feature with a sentence on each, the pages it can be seen on as links, and the page of Scry's documentation that covers it. Those on the workboard and the dashboard are ticked, and the count at the top reads how many have been seen. A second table lists what is not on a page of the app, from streaming in the operations tool to the record's own explorer">
+<img src="../Brindle.IntegrationTests/Browser/ScreenshotTests.Tour.verified.png" border="1" alt="The tour: a table of every feature with a sentence on each, the pages it can be seen on as links, and the page of Scry's documentation that covers it, a link too. Those on the workboard and the dashboard are ticked, and the count at the top reads how many have been seen, with a Reset beside it. A second table lists what is not on a page of the app, from streaming in the operations tool to the record's own explorer">
 
-Each row is a feature from the catalog, the pages it is at work on, and the page of Scry's documentation that covers it. A tick marks a feature that has been on screen in this tab. It is given by the part of the page that uses it, as that part is drawn, with the Lens on or off:
+Each row is a feature from the catalog, the pages it is at work on, and a link to the page of Scry's documentation that covers it. A tick marks a feature that has been on screen in this tab. It is given by the part of the page that uses it, as that part is drawn, with the Lens on or off:
 
 <!-- snippet: brindleTourSeen -->
 <a id='snippet-brindleTourSeen'></a>
@@ -647,7 +647,7 @@ public void Saw(IReadOnlyList<Feature> features)
 <sup><a href='/showcase/Brindle.Web/Lens/LensState.cs#L39-L57' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTourSeen' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The ticks are kept for the tab, in the browser's session storage, since signing in as someone else starts the app again and a tour is mostly that: the same claim as an adjuster, a supplier and its customer. The tour itself asks the server nothing.
+The ticks are kept for the tab, in the browser's session storage, since signing in as someone else starts the app again and a tour is mostly that: the same claim as an adjuster, a supplier and its customer. **Reset**, beside the count, takes them all off and starts the tour again. The tour itself asks the server nothing.
 
 Which pages a feature is on is written once:
 
@@ -746,7 +746,7 @@ public async Task TheFeatureMapInTheDocsIsTheCatalog()
     await Assert.That(kept).IsEqualTo(written);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/TourTests.cs#L82-L98' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleFeatureMapTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/TourTests.cs#L128-L144' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleFeatureMapTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 

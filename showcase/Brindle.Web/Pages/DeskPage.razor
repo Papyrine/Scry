@@ -4,7 +4,7 @@
 
 <div class="page-head">
     <h1>Running the desk</h1>
-    <p class="page-sub">What is done to the desk as a whole, by the few who may.</p>
+    <p class="page-sub">Actions that affect the whole desk, for the few people allowed to use them.</p>
 </div>
 
 <div class="desk">
@@ -17,6 +17,10 @@
                     @frozen
                 </p>
                 <p class="desk-text">Nothing can be changed but a claim's notes. Ending the freeze is itself allowed while it is on.</p>
+                @if (Session.FreezeLasts is { } lasts)
+                {
+                    <p class="desk-text" data-testid="freeze-lasts">It ends by itself @Format.Minutes(lasts) after it started, or sooner if finance ends it.</p>
+                }
                 <div class="desk-foot">
                     <CommandButton TestId="end-freeze" Class="action-primary" Can="Query.Commands.CanEndFreeze" Why="@Query.Commands.WhyNotEndFreeze" DescribedBy="why-not-end" Busy="Busy" OnClick="EndFreeze">
                         End the freeze
@@ -34,6 +38,10 @@
                     While the books close, finance freezes the desk: every command is refused with the reason given here,
                     and every button that sends one says so.
                 </p>
+                @if (Session.FreezeLasts is { } lasts)
+                {
+                    <p class="desk-text" data-testid="freeze-lasts">A freeze ends by itself after @Format.Minutes(lasts), or sooner if finance ends it.</p>
+                }
                 <form class="action-form" @onsubmit="StartFreeze">
                     <Field Id="freeze-reason" Label="Reason, as the desk will read it" Class="field-wide" Error="@freezing.For(nameof(Scry.Generated.StartFreeze.Reason))" ErrorTestId="error-reason">
                         <input type="text" @bind="reason" disabled="@(!Query.Commands.CanStartFreeze)" data-testid="freeze-reason" @attributes="context" />

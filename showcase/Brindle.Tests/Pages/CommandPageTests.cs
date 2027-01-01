@@ -364,6 +364,25 @@ public class DeskPageTests
         await page.Find("[data-testid='end-freeze']").ClickAsync(new());
         await page.WaitForStateAsync(() => page.FindAll("[data-testid='start-freeze']").Count == 1, patience);
         await Assert.That(page.Find("[data-testid='freeze-state']").TextContent).IsEqualTo("The desk is open.");
+
+        // Which is the only way it ends here, so nothing on the page says otherwise.
+        await Assert.That(page.FindAll("[data-testid='freeze-lasts']")).IsEmpty();
     }
     // end-snippet
+
+    [Test]
+    public async Task WhereAFreezeEndsByItselfThePageSaysWhen()
+    {
+        await using var app = await BrindleApp.Start("PageFreezeLasts", _ => _["Brindle:FreezeLasts"] = "00:05:00");
+        await using var finance = await PageHost.SignedIn("felix", app: app);
+        var page = finance.Render<DeskPage>();
+        await page.WaitForStateAsync(() => page.FindAll("[data-testid='freeze-reason']").Count == 1, patience);
+        await Assert.That(page.Find("[data-testid='freeze-lasts']").TextContent).IsEqualTo("A freeze ends by itself after 5 minutes, or sooner if finance ends it.");
+
+        page.Find("[data-testid='freeze-reason']").Change("May's books are closing.");
+        await page.Find("[data-testid='start-freeze']").ClickAsync(new());
+        await page.WaitForStateAsync(() => page.FindAll("[data-testid='end-freeze']").Count == 1, patience);
+
+        await Assert.That(page.Find("[data-testid='freeze-lasts']").TextContent).IsEqualTo("It ends by itself 5 minutes after it started, or sooner if finance ends it.");
+    }
 }

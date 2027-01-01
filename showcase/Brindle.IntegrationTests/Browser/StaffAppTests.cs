@@ -361,6 +361,10 @@ public class StaffAppTests :
         await page.Locator("[data-testid='nav-lodge']").ClickAsync();
         await page.Locator("[data-testid='lodge']").WaitForAsync(timeout: slow);
         await Fits(page);
+
+        await page.GotoAsync($"{Running.Url}/tour");
+        await page.Locator("[data-testid='tour']").WaitForAsync(timeout: slow);
+        await Fits(page);
     }
 
     static async Task Fits(IPage page)

@@ -56,6 +56,13 @@ public sealed class LensState(IJSRuntime js, NavigationManager navigation)
     }
     // end-snippet
 
+    /// <summary>Starts the tour again, with nothing ticked off.</summary>
+    public Task ResetSeen()
+    {
+        seen.Clear();
+        return RememberSeen();
+    }
+
     async Task RememberSeen()
     {
         try

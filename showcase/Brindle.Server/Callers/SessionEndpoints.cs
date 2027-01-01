@@ -22,6 +22,9 @@ public static class SessionEndpoints
     /// <summary>On the answer that lists who can sign in, where every visitor shares one set of data.</summary>
     public const string SharedHeader = "Brindle-Shared";
 
+    /// <summary>The same, in seconds: how long a freeze lasts, where it ends by itself.</summary>
+    public const string FreezeLastsHeader = "Brindle-Freeze-Lasts";
+
     public static void MapBrindleSession(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGet(
@@ -33,6 +36,12 @@ public static class SessionEndpoints
                 if (configuration.GetValue(PublicText.Setting, false))
                 {
                     http.Response.Headers[SharedHeader] = "true";
+                }
+
+                // And where a freeze ends by itself, the page it is started on says how long it lasts.
+                if (configuration.GetValue<TimeSpan?>(FreezeState.LastsSetting) is { } lasts)
+                {
+                    http.Response.Headers[FreezeLastsHeader] = lasts.TotalSeconds.ToString("0", CultureInfo.InvariantCulture);
                 }
 
                 return Personas.All;

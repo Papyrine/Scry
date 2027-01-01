@@ -35,6 +35,13 @@ public static class Format
     public static string Moment(DateTimeOffset moment) =>
         moment.UtcDateTime.ToString("d MMM yyyy, HH:mm", CultureInfo.InvariantCulture);
 
+    /// <summary>A length of time to the minute: 5 minutes, and never less than 1.</summary>
+    public static string Minutes(TimeSpan time)
+    {
+        var minutes = Math.Max(1, (int)Math.Round(time.TotalMinutes));
+        return minutes == 1 ? "1 minute" : $"{minutes.ToString(CultureInfo.InvariantCulture)} minutes";
+    }
+
     /// <summary>A file's size as a person reads one: 840 KB, 1.4 MB.</summary>
     public static string Size(long bytes) =>
         bytes < 1_000_000

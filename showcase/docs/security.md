@@ -205,7 +205,7 @@ async Task<Session?> Open()
     return current;
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Shared/SessionState.cs#L68-L85' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTabLoads' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Shared/SessionState.cs#L71-L88' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTabLoads' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 | Address | Signed in | Not signed in |

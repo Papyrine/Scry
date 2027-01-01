@@ -9,10 +9,21 @@
         <h1>The tour</h1>
         <p class="page-sub">
             Everything Scry does for this app, and where to go to see it. A tick marks what has been on
-            screen since this tab was opened.
+            screen in this tab since the last reset.
         </p>
     </div>
-    <span class="count" data-testid="tour-count">@Lens.SeenCount of @Features.All.Count seen</span>
+    <div class="tour-seen">
+        @* Off and not gone where there is nothing to reset: pressed from the keyboard, it keeps the focus. *@
+        <button type="button"
+                class="link"
+                data-testid="tour-reset"
+                aria-label="Reset the tour"
+                aria-disabled="@(Lens.SeenCount == 0 ? "true" : null)"
+                @onclick="Lens.ResetSeen">
+            Reset
+        </button>
+        <span class="count" role="status" data-testid="tour-count">@Lens.SeenCount of @Features.All.Count seen</span>
+    </div>
 </div>
 
 @* Nothing here asks the server anything: the tour is the Lens's own catalog, laid out as a page. *@
@@ -60,7 +71,7 @@
                             }
                         </ul>
                     </td>
-                    <td><code>docs/@feature.Doc</code></td>
+                    <td><DocsLink Page="@($"docs/{feature.Doc}")" /></td>
                 </tr>
             }
         </tbody>
@@ -93,8 +104,8 @@
                         <p class="tour-text">@other.Summary</p>
                     </td>
                     <td>@other.Where</td>
-                    <td><code>showcase/docs/@other.Page</code></td>
-                    <td><code>docs/@other.Doc</code></td>
+                    <td><DocsLink Page="@($"showcase/docs/{other.Page}")" /></td>
+                    <td><DocsLink Page="@($"docs/{other.Doc}")" /></td>
                 </tr>
             }
         </tbody>

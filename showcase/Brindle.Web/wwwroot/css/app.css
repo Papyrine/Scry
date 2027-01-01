@@ -1057,6 +1057,19 @@ a.lens-timeline {
     white-space: nowrap;
 }
 
+.tour-seen {
+    align-items: center;
+    display: flex;
+    flex: none;
+    gap: 12px;
+}
+
+.tour-seen .link[aria-disabled="true"] {
+    color: var(--text-faint);
+    cursor: default;
+    text-decoration: none;
+}
+
 .tour-more {
     margin-top: 28px;
 }

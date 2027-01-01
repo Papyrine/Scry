@@ -25,6 +25,9 @@ public partial class DeskPage :
     public required ScryQuery Query { get; set; }
 
     [Inject]
+    public required SessionState Session { get; set; }
+
+    [Inject]
     public required IJSRuntime Script { get; set; }
 
     readonly Sending freezing = new();

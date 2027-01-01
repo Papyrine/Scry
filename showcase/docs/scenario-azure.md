@@ -713,6 +713,8 @@ sealed class FreezeState(IConfiguration configuration, DeskClock clock)
 <sup><a href='/showcase/Brindle.Server/Commands/Freeze.cs#L18-L84' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleFreezeLasts' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
+The page a freeze is started on says how long it will last. It is told by a `Brindle-Freeze-Lasts` header beside the one below, and says nothing where a freeze lasts until finance ends it.
+
 **The sign-in pages say so.** The answer that lists who can sign in carries a `Brindle-Shared` header on a public desk, and the staff app and the portal each add a line under their list: that the desk is shared, that the data is made up, and that it is put back every night.
 
 

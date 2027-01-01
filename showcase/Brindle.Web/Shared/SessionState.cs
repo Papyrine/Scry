@@ -33,6 +33,9 @@ public sealed class SessionState(
     /// <summary>Whether this is a desk anyone can reach, where every visitor reads what the last one wrote.</summary>
     public bool Shared => client.Shared;
 
+    /// <summary>How long a freeze of the desk lasts, or null where it lasts until somebody ends it.</summary>
+    public TimeSpan? FreezeLasts => client.FreezeLasts;
+
     public async Task Load()
     {
         if (Loaded)

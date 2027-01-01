@@ -70,6 +70,52 @@ public class TourTests
     }
 
     [Test]
+    public async Task ResettingTheTourTakesEveryTickOff()
+    {
+        await using var context = await PageHost.SignedIn("priya");
+        context.Services.GetRequiredService<LensState>().Saw(Tour.Uses[Tour.Workboard]);
+        var tour = context.Render<TourPage>();
+        await Assert.That(PageHost.Off(tour.Find("[data-testid='tour-reset']"))).IsFalse();
+
+        await tour.Find("[data-testid='tour-reset']").ClickAsync(new());
+
+        await Assert.That(tour.FindAll("tr[data-seen='true']")).IsEmpty();
+        await Assert.That(tour.Find("[data-testid='tour-count']").TextContent).IsEqualTo($"0 of {Features.All.Count} seen");
+        await Assert.That(PageHost.Off(tour.Find("[data-testid='tour-reset']"))).IsTrue();
+
+        // And from what the tab remembers, or a reload would bring them back.
+        var kept = context.JSInterop.Invocations["sessionStorage.setItem"];
+        await Assert.That(kept[^1].Arguments[1]).IsEqualTo("");
+    }
+
+    [Test]
+    public async Task EveryPageOfTheDocsIsALink()
+    {
+        await using var context = await PageHost.SignedIn("priya");
+
+        var tour = context.Render<TourPage>();
+
+        var links = tour
+            .FindAll("a[target='_blank']")
+            .Select(_ => (Page: _.TextContent, Address: _.GetAttribute("href")))
+            .ToList();
+        await Assert.That(links.Select(_ => _.Page)).IsEquivalentTo(
+            [
+                .. Features.All.Select(_ => $"docs/{_.Doc}"),
+                .. Tour.Elsewhere.Select(_ => $"docs/{_.Doc}"),
+                .. Tour.Elsewhere.Select(_ => $"showcase/docs/{_.Page}")
+            ]);
+        foreach (var (page, address) in links)
+        {
+            await Assert.That(address).IsEqualTo($"https://github.com/WebScry/Scry/blob/main/{page}");
+            await Assert.That(File.Exists(Path.Combine(Showcase(), "..", page))).IsTrue();
+        }
+
+        // None left as the name of a file and nothing more.
+        await Assert.That(tour.FindAll("td > code")).IsEmpty();
+    }
+
+    [Test]
     public async Task TheTourAsksTheServerNothing()
     {
         await using var context = await PageHost.SignedIn("priya");
