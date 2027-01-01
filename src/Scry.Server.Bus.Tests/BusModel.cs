@@ -122,6 +122,12 @@ namespace Parcels
     /// <summary>Not a command: what a handler of one goes on to publish.</summary>
     public sealed class ParcelShipped;
 
+    /// <summary>Not a command: what a saga waits for before it takes one.</summary>
+    public sealed class ParcelPacked
+    {
+        public string Label { get; set; } = "";
+    }
+
     /// <summary>A command handled over the bus, answering with a result.</summary>
     [Command(Result = typeof(Weighed))]
     public sealed class WeighParcel

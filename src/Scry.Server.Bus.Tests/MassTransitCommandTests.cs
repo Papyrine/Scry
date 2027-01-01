@@ -1,4 +1,5 @@
 using MassTransit;
+using MassTransit.Context;
 
 /// <summary>
 /// Commands over MassTransit's in-memory transport, the server and its consumers on one bus: the
@@ -238,6 +239,247 @@ public class MassTransitCommandTests
         }
     }
 
+    // A redelivery set on the consumer itself runs inside the filter, unlike one set on the bus or an
+    // endpoint: it takes the failure, asks for the message again, and returns as if all were well.
+    [Test]
+    [Arguments("mt-flaky-consumer")]
+    [Arguments("mt-flaky-consumer-scoped")]
+    [Arguments("mt-flaky-consumer-scheduled")]
+    public async Task AFailureTheConsumersOwnRedeliveryRecoversFromIsNotReported(string label)
+    {
+        var id = Guid.NewGuid();
+        using var redelivering = await Start(
+            consumers: _ => _.AddDelayedMessageScheduler(),
+            consumer: (context, configurator) =>
+            {
+                if (label == "mt-flaky-consumer-scheduled")
+                {
+                    configurator.UseScheduledRedelivery(_ => _.Interval(1, ShipParcelConsumer.Later));
+                }
+                else
+                {
+                    RedeliverLater(context, configurator);
+                }
+            },
+            before: (_, bus) => bus.UseDelayedMessageScheduler(),
+            after: (context, bus) =>
+            {
+                if (label == "mt-flaky-consumer-scoped")
+                {
+                    bus.UseConsumeFilter(typeof(InAScopeOfItsOwn<>), context);
+                }
+            });
+        var completions = Completions.On(redelivering);
+
+        var receipts = await ScryServer.Send(redelivering.Services, "ShipParcel", new {label}, id);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(ShipParcelConsumer.Attempts(label)).IsEqualTo(2);
+            await Assert.That(receipts.Last().Status).IsEqualTo(CommandStatus.Completed);
+            await Assert.That(completions.Of(id)).IsEqualTo(1);
+        }
+    }
+
+    // A consumer that asks for its own message again later returns as any other does, having done none
+    // of the work. How it is asked for differs with what is configured, and where: by the redelivery of
+    // the bus, an endpoint or the consumer, or by the scheduler alone; and an outbox holds it back, the
+    // transactional one being the same whether what keeps it is memory or a database.
+    [Test]
+    [Arguments("scheduler")]
+    [Arguments("bus")]
+    [Arguments("endpoint")]
+    [Arguments("consumer")]
+    [Arguments("consumer-scoped")]
+    [Arguments("consumer-outbox")]
+    [Arguments("outbox-around")]
+    [Arguments("outbox-around-consumer")]
+    [Arguments("outbox-within")]
+    [Arguments("transactional")]
+    [Arguments("transactional-consumer")]
+    public async Task ACommandItsConsumerPutsOffIsReportedOnceItIsDone(string where)
+    {
+        var id = Guid.NewGuid();
+        var label = $"mt-put-off-{where}";
+        using var host = await Start(
+            consumers: _ =>
+            {
+                _.AddDelayedMessageScheduler();
+                _.AddInMemoryInboxOutbox();
+                if (where == "endpoint")
+                {
+                    _.AddConfigureEndpointsCallback((_, endpoint) => endpoint.UseDelayedRedelivery(_ => _.Interval(1, ShipParcelConsumer.Later)));
+                }
+
+                if (where.StartsWith("transactional", StringComparison.Ordinal))
+                {
+                    _.AddConfigureEndpointsCallback((context, _, endpoint) => endpoint.UseInMemoryInboxOutbox(context));
+                }
+            },
+            consumer: (context, configurator) =>
+            {
+                if (where.Contains("consumer", StringComparison.Ordinal))
+                {
+                    // The transactional outbox drops a message with the id of one it has had already.
+                    RedeliverLater(context, configurator, replaceMessageId: where == "transactional-consumer");
+                }
+
+                if (where is "consumer-outbox" or "outbox-within")
+                {
+                    configurator.UseInMemoryOutbox(context);
+                }
+            },
+            before: (context, bus) =>
+            {
+                bus.UseDelayedMessageScheduler();
+                if (where == "bus")
+                {
+                    bus.UseDelayedRedelivery(_ => _.Interval(1, ShipParcelConsumer.Later));
+                }
+
+                if (where.StartsWith("outbox-around", StringComparison.Ordinal))
+                {
+                    bus.UseInMemoryOutbox(context);
+                }
+            },
+            after: (context, bus) =>
+            {
+                if (where == "consumer-scoped")
+                {
+                    bus.UseConsumeFilter(typeof(InAScopeOfItsOwn<>), context);
+                }
+            });
+        var completions = Completions.On(host);
+
+        var receipts = await ScryServer.Send(host.Services, "ShipParcel", new {label}, id);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(ShipParcelConsumer.Attempts(label)).IsEqualTo(2);
+            await Assert.That(receipts.Last().Status).IsEqualTo(CommandStatus.Completed);
+            await Assert.That(completions.Of(id)).IsEqualTo(1);
+
+            // What the consumer has done to the message it asks for is done to it once.
+            await Assert.That(ShipParcelConsumer.Asked(label)).IsEqualTo(1);
+        }
+    }
+
+    [Test]
+    public async Task ACommandThatFailsAfterBeingPutOffIsReportedAsFailed()
+    {
+        var id = Guid.NewGuid();
+        using var failing = await Start(
+            consumers: _ => _.AddDelayedMessageScheduler(),
+            before: (_, bus) => bus.UseDelayedMessageScheduler());
+        var completions = Completions.On(failing);
+
+        var receipts = await ScryServer.Send(failing.Services, "ShipParcel", new {label = "mt-put-off-failing", fail = true}, id);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(ShipParcelConsumer.Attempts("mt-put-off-failing")).IsEqualTo(2);
+            await Assert.That(receipts.Last().Status).IsEqualTo(CommandStatus.Failed);
+            await Assert.That(completions.Of(id)).IsEqualTo(0);
+        }
+    }
+
+    // Asking can fail, and a consumer that lets that go and returns has finished: nothing is to come.
+    [Test]
+    [Arguments("mt-in-vain-scheduler")]
+    [Arguments("mt-in-vain-bus")]
+    public async Task ACommandThatCouldNotBePutOffIsCompleted(string label)
+    {
+        using var failing = await Start(
+            consumers: _ => _.AddDelayedMessageScheduler(),
+            before: (_, bus) =>
+            {
+                bus.UseDelayedMessageScheduler();
+                if (label == "mt-in-vain-bus")
+                {
+                    bus.UseDelayedRedelivery(_ => _.Interval(1, ShipParcelConsumer.Later));
+                }
+            });
+
+        var receipts = await ScryServer.Send(failing.Services, "ShipParcel", new {label});
+
+        await Assert.That(receipts.Last().Status).IsEqualTo(CommandStatus.Completed);
+    }
+
+    // The same message sent again, or scheduled, is one of its own: it has an id of its own, and nothing
+    // that becomes of it will answer for the command.
+    [Test]
+    [Arguments("mt-sent-again")]
+    [Arguments("mt-scheduled-again")]
+    public async Task AMessageSentAgainIsNotTheCommandPutOff(string label)
+    {
+        using var again = await Start(
+            consumers: _ => _.AddDelayedMessageScheduler(),
+            before: (_, bus) => bus.UseDelayedMessageScheduler());
+
+        var receipts = await ScryServer.Send(again.Services, "ShipParcel", new {label});
+
+        await Assert.That(receipts.Last().Status).IsEqualTo(CommandStatus.Completed);
+    }
+
+    // A saga can ask for a message again until there is an instance to take it, which no consumer sees.
+    [Test]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
+    [Arguments(false, false)]
+    [Arguments(false, true)]
+    public async Task ACommandPutOffUntilItsSagaBeginsIsReportedOnceItIsDone(bool scheduler, bool outbox)
+    {
+        var id = Guid.NewGuid();
+        var label = $"mt-saga-{scheduler}-{outbox}";
+        using var host = await Start(
+            consumers: _ =>
+            {
+                _.AddDelayedMessageScheduler();
+                if (scheduler)
+                {
+                    _.AddSagaStateMachine<ScheduledParcelMachine, ParcelSaga>().InMemoryRepository();
+                }
+                else
+                {
+                    _.AddSagaStateMachine<DelayedParcelMachine, ParcelSaga>().InMemoryRepository();
+                }
+            },
+            before: (context, bus) =>
+            {
+                bus.UseDelayedMessageScheduler();
+                if (outbox)
+                {
+                    bus.UseInMemoryOutbox(context);
+                }
+            },
+            consumed: false);
+        var completions = Completions.On(host);
+        var bus = host.Services.GetRequiredService<IBus>();
+        var put = new FirstConsumed();
+        bus.ConnectConsumeObserver(put);
+
+        // Packed once the command has been put off, there being no such parcel until then.
+        var sending = ScryServer.Send(host.Services, "ShipParcel", new {label}, id);
+        await put.Done;
+        await bus.Publish(new ParcelPacked {Label = label});
+        var receipts = await sending;
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(ParcelMachine.Shipped.ContainsKey(label)).IsTrue();
+            await Assert.That(receipts.Last().Status).IsEqualTo(CommandStatus.Completed);
+            await Assert.That(completions.Of(id)).IsEqualTo(1);
+        }
+    }
+
+    static void RedeliverLater(IRegistrationContext context, IConsumerConfigurator<ShipParcelConsumer> configurator, bool replaceMessageId = false) =>
+        configurator.UseDelayedRedelivery(
+            _ =>
+            {
+                _.ReplaceMessageId = replaceMessageId;
+                _.Interval(1, ShipParcelConsumer.Later);
+            });
+
     // The fault of what a consumer published carries the command's id as well, copied with the rest,
     // and says nothing about the command: here its consumer hears of it, and goes on to succeed.
     [Test]
@@ -285,7 +527,12 @@ public class MassTransitCommandTests
         bool retry = false,
         bool retryFirst = false,
         Action<IBusRegistrationConfigurator>? consumers = null,
-        Action<IRedeliveryConfigurator>? redelivery = null)
+        Action<IRedeliveryConfigurator>? redelivery = null,
+        Action<IRegistrationContext, IConsumerConfigurator<ShipParcelConsumer>>? consumer = null,
+        // What is done to the bus before and after the filter is added.
+        Action<IBusRegistrationContext, IInMemoryBusFactoryConfigurator>? before = null,
+        Action<IBusRegistrationContext, IInMemoryBusFactoryConfigurator>? after = null,
+        bool consumed = true)
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Logging.ClearProviders();
@@ -294,12 +541,17 @@ public class MassTransitCommandTests
             _ =>
             {
                 _.AddScryCommandCompletions();
-                _.AddConsumer<ShipParcelConsumer>();
+                if (consumed)
+                {
+                    _.AddConsumer<ShipParcelConsumer>((context, configurator) => consumer?.Invoke(context, configurator));
+                }
+
                 _.AddConsumer<WeighParcelConsumer>();
                 consumers?.Invoke(_);
                 _.UsingInMemory(
                     (context, bus) =>
                     {
+                        before?.Invoke(context, bus);
                         if (redelivery is not null)
                         {
                             bus.UseDelayedMessageScheduler();
@@ -312,6 +564,7 @@ public class MassTransitCommandTests
                         }
 
                         bus.UseScryCommands(context);
+                        after?.Invoke(context, bus);
                         if (retry && !retryFirst)
                         {
                             bus.UseMessageRetry(_ => _.Immediate(2));
@@ -329,18 +582,61 @@ public class MassTransitCommandTests
 public sealed class ShipParcelConsumer :
     IConsumer<ShipParcel>
 {
+    /// <summary>
+    /// When a message put off is handled again: long enough that the attempt before has been answered
+    /// for, where it is going to be.
+    /// </summary>
+    public static readonly TimeSpan Later = TimeSpan.FromMilliseconds(500);
+
     static ConcurrentDictionary<string, int> attempts = new();
+    static ConcurrentDictionary<string, int> asked = new();
 
     public static int Attempts(string label) =>
         attempts.GetValueOrDefault(label);
 
+    /// <summary>How many messages were made for the one the consumer asked to have again.</summary>
+    public static int Asked(string label) =>
+        asked.GetValueOrDefault(label);
+
     public async Task Consume(ConsumeContext<ShipParcel> context)
     {
+        var label = context.Message.Label;
         Seen.Add(
-            context.Message.Label,
+            label,
             context.Headers.Get<string>(ScryCommandHeaders.CommandId),
             context.Headers.Get<string>(ScryCommandHeaders.Caller));
-        var attempt = attempts.AddOrUpdate(context.Message.Label, 1, (_, count) => count + 1);
+        var attempt = attempts.AddOrUpdate(label, 1, (_, count) => count + 1);
+
+        if (attempt == 1)
+        {
+            switch (label)
+            {
+                case "mt-sent-again":
+                    var endpoint = await context.GetSendEndpoint(context.ReceiveContext.InputAddress);
+                    await endpoint.Send(context.Message);
+                    return;
+                case "mt-scheduled-again":
+                    await context.ScheduleSend(Later, context.Message);
+                    return;
+                case "mt-in-vain-scheduler":
+                case "mt-in-vain-bus":
+                    try
+                    {
+                        await context.Redeliver(Later, (_, _) => throw new NotSupportedException());
+                    }
+                    catch (NotSupportedException)
+                    {
+                    }
+
+                    return;
+            }
+
+            if (label.StartsWith("mt-put-off", StringComparison.Ordinal))
+            {
+                await context.Redeliver(Later, (_, _) => asked.AddOrUpdate(label, 1, (_, count) => count + 1));
+                return;
+            }
+        }
 
         // At work still when what it published has been consumed.
         if (context.Message.Label == "mt-follow-up")
@@ -367,6 +663,81 @@ public sealed class ShipParcelConsumer :
         {
             throw new InvalidOperationException("The parcel was not ready.");
         }
+    }
+}
+
+/// <summary>A filter of the application's, which gives what is beneath it a scope of its own.</summary>
+public sealed class InAScopeOfItsOwn<TMessage> :
+    IFilter<ConsumeContext<TMessage>>
+    where TMessage : class
+{
+    public Task Send(ConsumeContext<TMessage> context, IPipe<ConsumeContext<TMessage>> next) =>
+        next.Send(new ConsumeContextScope<TMessage>(context));
+
+    public void Probe(ProbeContext context)
+    {
+    }
+}
+
+/// <summary>A parcel that has been packed, which has to be before it can be shipped.</summary>
+public sealed class ParcelSaga :
+    SagaStateMachineInstance
+{
+    public Guid CorrelationId { get; set; }
+    public string CurrentState { get; set; } = "";
+    public string Label { get; set; } = "";
+}
+
+public sealed class ScheduledParcelMachine() :
+    ParcelMachine(true);
+
+public sealed class DelayedParcelMachine() :
+    ParcelMachine(false);
+
+public abstract class ParcelMachine :
+    MassTransitStateMachine<ParcelSaga>
+{
+    public static ConcurrentDictionary<string, bool> Shipped { get; } = new();
+
+    public Event<ParcelPacked> Packed { get; private set; } = null!;
+    public Event<ShipParcel> Ship { get; private set; } = null!;
+    public State Ready { get; private set; } = null!;
+
+    // Whether a command for a parcel not packed yet is put off with the scheduler, which is the default,
+    // or by the transport.
+    protected ParcelMachine(bool scheduler)
+    {
+        InstanceState(_ => _.CurrentState);
+        State(() => Ready);
+        Event(
+            () => Packed,
+            _ =>
+            {
+                _.CorrelateBy((saga, context) => saga.Label == context.Message.Label);
+                _.SelectId(_ => Guid.NewGuid());
+            });
+        Event(
+            () => Ship,
+            _ =>
+            {
+                _.CorrelateBy((saga, context) => saga.Label == context.Message.Label);
+                _.OnMissingInstance(
+                    missing => missing.Redeliver(
+                        _ =>
+                        {
+                            _.UseMessageScheduler = scheduler;
+                            _.Interval(20, ShipParcelConsumer.Later);
+                        }));
+            });
+        Initially(
+            When(Packed)
+                .Then(_ => _.Saga.Label = _.Message.Label)
+                .TransitionTo(Ready));
+        During(
+            Ready,
+            When(Ship)
+                .Then(_ => Shipped[_.Message.Label] = true)
+                .Finalize());
     }
 }
 
@@ -428,6 +799,34 @@ sealed class FollowUpFaults :
             fault.FaultMessageTypes.Any(_ => _.EndsWith(nameof(ParcelShipped), StringComparison.Ordinal)))
         {
             heard.TrySetResult(context.Headers.Get<string>(ScryCommandHeaders.CommandId));
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task ConsumeFault<T>(ConsumeContext<T> context, Exception exception)
+        where T : class =>
+        Task.CompletedTask;
+}
+
+/// <summary>When a bus has first finished with a <see cref="ShipParcel"/>, whatever was done about it.</summary>
+sealed class FirstConsumed :
+    IConsumeObserver
+{
+    TaskCompletionSource done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public Task Done => done.Task.WaitAsync(TimeSpan.FromSeconds(60));
+
+    public Task PreConsume<T>(ConsumeContext<T> context)
+        where T : class =>
+        Task.CompletedTask;
+
+    public Task PostConsume<T>(ConsumeContext<T> context)
+        where T : class
+    {
+        if (context.Message is ShipParcel)
+        {
+            done.TrySetResult();
         }
 
         return Task.CompletedTask;

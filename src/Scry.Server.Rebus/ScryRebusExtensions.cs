@@ -24,11 +24,18 @@ public static class ScryRebusExtensions
     /// On a worker's bus: replies to each message a Scry server sent as a command with how it ended —
     /// once its handlers have returned, inside the message's own transaction, so the reply leaves only
     /// if their work is kept. A message that exhausts its delivery attempts is answered as failed as it
-    /// goes to the error queue.
+    /// goes to the error queue, as is one a handler sends there.
     /// </summary>
+    /// <remarks>
+    /// A handler that puts the message off, with <c>bus.Advanced.TransportMessage.Defer</c>, has not
+    /// ended the command: nothing is replied until the later attempt is done. A deferred message of the
+    /// handler's own is that only where it is given the headers of the one being handled, since without
+    /// them nothing says which command it is, or where to reply.
+    /// </remarks>
     public static OptionsConfigurer EnableScryCompletion(this OptionsConfigurer options)
     {
         options.Register(_ => new CompletionSender(_.Get<ISerializer>(), _.Get<ITransport>(), _.Get<IMessageTypeNameConvention>()));
+        options.Decorate<ITransport>(_ => new PutOffTransport(_.Get<ITransport>()));
         options.Decorate<IPipeline>(
             _ => new PipelineStepInjector(_.Get<IPipeline>())
                 .OnReceive(new CompletionStep(_.Get<CompletionSender>()), PipelineRelativePosition.After, typeof(DispatchIncomingMessageStep)));

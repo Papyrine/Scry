@@ -98,7 +98,24 @@ public sealed class WeighParcelConsumer :
     }
 }
 ```
-<sup><a href='/src/Scry.Server.Bus.Tests/MassTransitCommandTests.cs#L477-L492' title='Snippet source file'>snippet source</a> | <a href='#snippet-massTransitResult' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server.Bus.Tests/MassTransitCommandTests.cs#L876-L891' title='Snippet source file'>snippet source</a> | <a href='#snippet-massTransitResult' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 On success, the worker publishes the outcome through the consume context, so with an outbox it is sent only if the consumer's work was kept. A failure is reported by the fault MassTransit publishes once it gives up on the message: after `UseMessageRetry` and any redelivery, or at once if neither is configured. So a retry that recovers from a failed attempt still completes the command, in whichever order `UseScryCommands` and `UseMessageRetry` are configured. `UseScryCommands` writes the command's id on that fault, so it names the command even if a redelivery replaced the message id. The server's completion consumers receive the faults, and ignore the fault of anything else the consumer published. If a worker turns off fault publishing, a failed command stays pending until twelve times `CommandRetention` has passed (an hour by default), and then fails with `No completion was received.`
+
+
+## A message that is put off until later
+
+MassTransit can hand a message back to be consumed again later, without the attempt at it having failed:
+
+- a consumer calls `context.Redeliver`
+- `UseDelayedRedelivery` or `UseScheduledRedelivery` on the consumer itself catches what the consumer threw
+- a saga's `OnMissingInstance` asks for the message again until there is an instance to take it
+
+The attempt that does so reports nothing. The command stays pending until a later attempt finishes, and that attempt reports how it ended. It makes no difference whether the redelivery goes through the transport or the message scheduler, or whether an outbox is configured. A result set with `SetScryResult` belongs to the attempt that set it, so a result set before the message was put off is not sent.
+
+MassTransit's transactional outbox needs one setting for this: `ReplaceMessageId`, on the `UseDelayedRedelivery` that `context.Redeliver` goes through. Without it the message comes back with an id the outbox has already recorded as consumed, and MassTransit drops it without running the consumer.
+
+A consumer that sends or schedules the same message itself, with `context.ScheduleSend` for example, sends a new message with an id of its own. That message is not the command, so the command completes when the consumer returns.
+
+A command can be put off as often as its consumer likes, but the server that accepted it waits no longer than twelve times `CommandRetention` from when it was sent.

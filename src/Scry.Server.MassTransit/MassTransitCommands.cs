@@ -114,12 +114,18 @@ static class CommandMessage
 /// else straight through.
 /// </summary>
 /// <remarks>
+/// <para>
 /// The success goes through the consume context, so with an outbox it leaves only if the consumer's
 /// work is kept. A failure is not reported here: the filter runs inside a <c>UseMessageRetry</c>,
 /// whatever order the two were configured in, and is told which attempt it is in but not whether
 /// another will follow. A failed attempt is rethrown for the retry to decide, and the command is
 /// failed by the fault MassTransit publishes once nothing more will be tried
 /// (<see cref="MassTransitCommandFaultConsumer"/>).
+/// </para>
+/// <para>
+/// Nor is anything said of an attempt that put the command off (<see cref="CommandAttempt{TMessage}"/>):
+/// the later one does.
+/// </para>
 /// </remarks>
 sealed class ScryCommandFilter<TMessage> :
     IFilter<ConsumeContext<TMessage>>
@@ -133,8 +139,14 @@ sealed class ScryCommandFilter<TMessage> :
             return;
         }
 
-        var result = context.GetOrAddPayload(() => new CommandResult());
-        await next.Send(context);
+        var attempt = new CommandAttempt<TMessage>(context);
+        var result = attempt.GetOrAddPayload(() => new CommandResult());
+        await next.Send(attempt);
+        if (await attempt.IsPutOff())
+        {
+            return;
+        }
+
         await context.Publish(
             new MassTransitCommandCompleted
             {

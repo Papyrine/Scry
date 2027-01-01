@@ -48,6 +48,12 @@ public static class ScryMassTransitExtensions
     /// so a retry that recovers from a failed attempt completes the command. Each such fault is given
     /// the command's id as a header, since the message's own may have been replaced by then.
     /// </summary>
+    /// <remarks>
+    /// A consumer that puts its message off, with <c>context.Redeliver</c>, has not ended the command,
+    /// and nor has a redelivery set on a consumer or a saga: nothing is published until the later attempt
+    /// is done. A consumer that sends or schedules the message again itself has: that is a message of its
+    /// own, with an id of its own.
+    /// </remarks>
     public static void UseScryCommands(this IBusFactoryConfigurator configurator, IRegistrationContext context)
     {
         configurator.UseConsumeFilter(typeof(ScryCommandFilter<>), context);

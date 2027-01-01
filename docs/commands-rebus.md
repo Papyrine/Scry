@@ -90,7 +90,16 @@ public sealed class WeighParcelHandler :
     }
 }
 ```
-<sup><a href='/src/Scry.Server.Bus.Tests/RebusCommandTests.cs#L180-L195' title='Snippet source file'>snippet source</a> | <a href='#snippet-rebusResult' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server.Bus.Tests/RebusCommandTests.cs#L379-L394' title='Snippet source file'>snippet source</a> | <a href='#snippet-rebusResult' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The worker replies once the handlers have returned, inside the message's own transaction. So the reply is sent only if the handler's work was kept, and only once for a message that was retried. When a message exhausts its delivery attempts and moves to the error queue, the worker reports its command as failed.
+The worker replies once the handlers have returned, inside the message's own transaction. So the reply is sent only if the handler's work was kept, and only once for a message that was retried. When a message exhausts its delivery attempts and moves to the error queue, the worker reports its command as failed. It does the same when a handler sends the message there itself with `bus.Advanced.TransportMessage.Deadletter`.
+
+
+## A message that is put off until later
+
+A handler can put its message off with `bus.Advanced.TransportMessage.Defer`. The attempt that does so replies nothing. The command stays pending until a later attempt finishes, and that attempt reports how it ended. A result set with `SetScryResult` belongs to the attempt that set it, so a result set before the message was put off is not sent.
+
+`bus.Defer` and `bus.DeferLocal` send a new message, which carries nothing that says it is the command. So a handler that defers its message that way completes the command when it returns, before the deferred work is done. To keep it the same command, pass the headers of the message being handled: `bus.DeferLocal(delay, message, MessageContext.Current.Headers)`.
+
+A command can be put off as often as its handler likes, but the server that accepted it waits no longer than twelve times `CommandRetention` from when it was sent (an hour by default).
