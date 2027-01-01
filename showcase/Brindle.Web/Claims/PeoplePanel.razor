@@ -1,0 +1,54 @@
+@* Everybody on a claim who is neither the customer nor the desk. *@
+<Panel Title="Other people" Count="Count" TestId="people">
+    @if (Count == 0)
+    {
+        <p class="notice">Nobody else is involved.</p>
+    }
+    else
+    {
+        <ul class="people">
+            @foreach (var party in ThirdParties)
+            {
+                <li class="person">
+                    <span class="tag">Third party</span>
+                    <strong>@party.Name</strong>
+                    <span class="muted">@party.Phone</span>
+                    <span class="sub">@party.Insurer <span class="mono">@party.VehicleRegistration</span></span>
+                </li>
+            }
+            @foreach (var witness in Witnesses)
+            {
+                <li class="person">
+                    <span class="tag">Witness</span>
+                    <strong>@witness.Name</strong>
+                    <span class="muted">@witness.Phone</span>
+                    <span class="sub">@witness.Statement</span>
+                </li>
+            }
+            @foreach (var claimant in Claimants)
+            {
+                <li class="person">
+                    <span class="tag">Claimant</span>
+                    <strong>@claimant.Name</strong>
+                    <span class="muted">@claimant.Phone</span>
+                    <span class="sub">@claimant.Relationship</span>
+                </li>
+            }
+        </ul>
+    }
+</Panel>
+
+@code {
+
+    [Parameter, EditorRequired]
+    public required IReadOnlyList<ThirdPartyRow> ThirdParties { get; set; }
+
+    [Parameter, EditorRequired]
+    public required IReadOnlyList<WitnessRow> Witnesses { get; set; }
+
+    [Parameter, EditorRequired]
+    public required IReadOnlyList<ClaimantRow> Claimants { get; set; }
+
+    int Count => ThirdParties.Count + Witnesses.Count + Claimants.Count;
+
+}

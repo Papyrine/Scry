@@ -1,0 +1,94 @@
+@* What may be done to the claim itself, and the form each of these opens. Each button is a command.
+   Whether it is on is a member of the claim's row, read with the rest of the page: the server's own
+   answer for this caller and this claim. *@
+<section class="card actions" data-testid="actions">
+    <div class="action-bar">
+        @if (Client.Offered(nameof(AssignClaim)))
+        {
+            <CommandButton TestId="do-assign" Can="May.CanAssign" Why="@May.WhyNotAssign" Busy="Busy" OnClick="@(() => OnOpen.InvokeAsync("assign"))">
+                @Lucide.UserPlus.ToMarkup(15, 15)
+                Assign
+            </CommandButton>
+        }
+        @if (Client.Offered(nameof(SetReserve)))
+        {
+            <CommandButton TestId="do-reserve" Can="May.CanReserve" Why="@May.WhyNotReserve" Busy="Busy" OnClick="@(() => OnOpen.InvokeAsync("reserve"))">
+                @Lucide.Landmark.ToMarkup(15, 15)
+                Set reserve
+            </CommandButton>
+        }
+        @if (Client.Offered(nameof(ProposePayment)))
+        {
+            <CommandButton TestId="do-propose" Can="May.CanPropose" Why="@May.WhyNotPropose" Busy="Busy" OnClick="@(() => OnOpen.InvokeAsync("propose"))">
+                @Lucide.Banknote.ToMarkup(15, 15)
+                Propose payment
+            </CommandButton>
+        }
+        @if (Client.Offered(nameof(ScreenClaim)))
+        {
+            <CommandButton TestId="do-screen" Can="May.CanScreen" Why="@May.WhyNotScreen" Busy="Busy" OnClick="Screen">
+                @Lucide.ScanSearch.ToMarkup(15, 15)
+                Screen for fraud
+            </CommandButton>
+        }
+        @if (Client.Offered(nameof(WithdrawClaim)))
+        {
+            <CommandButton TestId="do-withdraw" Can="May.CanWithdraw" Why="@May.WhyNotWithdraw" Busy="Busy" OnClick="@(() => OnOpen.InvokeAsync("withdraw"))">
+                @Lucide.Undo2.ToMarkup(15, 15)
+                Withdraw
+            </CommandButton>
+        }
+        @if (Client.Offered(nameof(ReopenClaim)))
+        {
+            <CommandButton TestId="do-reopen" Can="May.CanReopen" Why="@May.WhyNotReopen" Busy="Busy" OnClick="Reopen">
+                @Lucide.RotateCcw.ToMarkup(15, 15)
+                Reopen
+            </CommandButton>
+        }
+    </div>
+
+    @if (Draft.Form == "assign")
+    {
+        <form class="action-form" data-testid="form-assign" @onsubmit="Assign">
+            <Field Label="Give it to" Error="@Sending.For(nameof(AssignClaim.AdjusterId))" ErrorTestId="error-adjuster">
+                <select @bind="Draft.Adjuster" data-testid="assign-to">
+                    @foreach (var person in Adjusters)
+                    {
+                        <option value="@person.Id">@person.Name, @person.Region</option>
+                    }
+                </select>
+            </Field>
+            <button type="submit" class="action action-primary" disabled="@Busy" data-testid="submit-assign">Assign</button>
+        </form>
+    }
+    else if (Draft.Form == "reserve")
+    {
+        <form class="action-form" data-testid="form-reserve" @onsubmit="Reserve">
+            <Field Label="Reserve, in pounds" Error="@Sending.For(nameof(SetReserve.Amount))" ErrorTestId="error-amount">
+                <input type="number" min="0" step="1" @bind="Draft.Amount" data-testid="reserve-amount" />
+            </Field>
+            <button type="submit" class="action action-primary" disabled="@Busy" data-testid="submit-reserve">Set reserve</button>
+        </form>
+    }
+    else if (Draft.Form == "propose")
+    {
+        <form class="action-form" data-testid="form-propose" @onsubmit="Propose">
+            <Field Label="Amount, in pounds" Error="@Sending.For(nameof(ProposePayment.Amount))" ErrorTestId="error-amount">
+                <input type="number" min="0" step="1" @bind="Draft.Amount" data-testid="propose-amount" />
+            </Field>
+            <Field Label="Pay to" Class="field-wide" Error="@Sending.For(nameof(ProposePayment.Payee))" ErrorTestId="error-payee">
+                <input type="text" @bind="Draft.Payee" data-testid="propose-payee" />
+            </Field>
+            <button type="submit" class="action action-primary" disabled="@Busy" data-testid="submit-propose">Propose</button>
+        </form>
+    }
+    else if (Draft.Form == "withdraw")
+    {
+        <form class="action-form" data-testid="form-withdraw" @onsubmit="Withdraw">
+            <Field Label="Why it is being withdrawn" Class="field-wide" Error="@Sending.For(nameof(WithdrawClaim.Reason))" ErrorTestId="error-reason">
+                <input type="text" @bind="Draft.Reason" data-testid="withdraw-reason" />
+            </Field>
+            <button type="submit" class="action action-primary" disabled="@Busy" data-testid="submit-withdraw">Withdraw the claim</button>
+        </form>
+    }
+</section>

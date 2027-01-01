@@ -25,7 +25,7 @@
                     <span>Dashboard</span>
                 </NavLink>
             </li>
-            @if (Client.Can(nameof(LodgeClaim)) || Client.ReadOnly is not null)
+            @if (Client.Offered(nameof(LodgeClaim)))
             {
                 <li>
                     <NavLink class="rail-link" href="@Session.Link("lodge")" Match="NavLinkMatch.All" data-testid="nav-lodge">

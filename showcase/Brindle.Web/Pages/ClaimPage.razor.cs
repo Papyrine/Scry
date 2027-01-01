@@ -73,9 +73,6 @@ public partial class ClaimPage :
     public required TimeProvider Clock { get; set; }
 
     [Inject]
-    public required IJSRuntime Script { get; set; }
-
-    [Inject]
     public required LiveDesk Live { get; set; }
 
     // The claim held open: what its file came to when last heard of.
@@ -106,29 +103,19 @@ public partial class ClaimPage :
     string? error;
     DateTimeOffset now;
 
-    // The photo being looked at, the file being fetched, and what went wrong with the last one.
-    Shown? shown;
-    int? opening;
-    string? fileError;
+    // The photo being looked at.
+    ShownFile? shown;
 
-    // What is being sent from this page, and the one form that is open in it.
+    // What is being sent from this page, and what is typed into its forms.
     readonly Sending sending = new();
-    string? form;
+    Draft draft = new();
     IReadOnlyList<AdjusterRow> adjusters = [];
-    int adjuster;
-    decimal? amount;
-    string payee = "";
-    string reason = "";
-    string noteText = "";
-    bool privileged;
 
     // What was typed into the last thing sent, while its answer is still to come and nothing else
     // has been started since.
-    Typed? waiting;
+    Draft? waiting;
 
     string Kind => Session.Current?.Kind ?? "";
-
-    bool Staff => Session.Current?.IsStaff == true;
 
     string Title => file?.Claim.Number ?? "Claim";
 
@@ -152,8 +139,6 @@ public partial class ClaimPage :
         };
     // end-snippet
 
-    int People => file is null ? 0 : file.ThirdParties.Count + file.Witnesses.Count + file.Claimants.Count;
-
     bool Asked(ClaimParts part) => Parts.HasFlag(part);
 
     // begin-snippet: brindleClaimPage
@@ -162,8 +147,7 @@ public partial class ClaimPage :
         loaded = false;
         file = null;
         shown = null;
-        fileError = null;
-        form = null;
+        draft.Form = null;
         waiting = null;
         sending.Clear();
         await Read();
@@ -298,65 +282,51 @@ public partial class ClaimPage :
         watching?.Dispose();
     }
 
-    // A command is offered where this caller may ever send it. Whether they may send it against
-    // this claim is the row's to say, and turns the button on or off. While the desk is frozen the
-    // server refuses everything for one reason, so nothing is hidden and everything says why.
-    bool Offered(string command) =>
-        Client.Can(command) || Client.ReadOnly is not null;
-
     bool AnyOffered =>
-        Offered(nameof(AssignClaim)) ||
-        Offered(nameof(SetReserve)) ||
-        Offered(nameof(ProposePayment)) ||
-        Offered(nameof(ScreenClaim)) ||
-        Offered(nameof(WithdrawClaim)) ||
-        Offered(nameof(ReopenClaim));
-
-    // The column is there only while a payment on the file is waiting for one of them: an empty
-    // column costs the table the width its paid date needs.
-    bool PaymentActions =>
-        file is not null &&
-        (Offered(nameof(ApprovePayment)) && file.Payments.Any(_ => _.Status == PaymentStatus.Proposed) ||
-         Offered(nameof(IssuePayment)) && file.Payments.Any(_ => _.Status == PaymentStatus.Approved));
-
-    bool Busy => sending.Busy is not null;
+        Client.Offered(nameof(AssignClaim)) ||
+        Client.Offered(nameof(SetReserve)) ||
+        Client.Offered(nameof(ProposePayment)) ||
+        Client.Offered(nameof(ScreenClaim)) ||
+        Client.Offered(nameof(WithdrawClaim)) ||
+        Client.Offered(nameof(ReopenClaim));
 
     async Task Show(string which)
     {
         waiting = null;
         sending.Clear();
-        amount = null;
-        payee = file?.Customer?.Name ?? "";
-        reason = "";
-        form = form == which ? null : which;
-        if (form == "assign" &&
+        draft.Amount = null;
+        draft.Payee = file?.Customer?.Name ?? "";
+        draft.Reason = "";
+        draft.Form = draft.Form == which ? null : which;
+        if (draft.Form == "assign" &&
             adjusters.Count == 0)
         {
             adjusters = await Query.ReadAdjusters();
-            adjuster = adjusters.FirstOrDefault(_ => _.Region == file?.Claim.Region)?.Id ?? 0;
+            draft.Adjuster = adjusters.FirstOrDefault(_ => _.Region == file?.Claim.Region)?.Id ?? 0;
         }
     }
 
     // begin-snippet: brindleSendFromPage
-    // Every button and form on the page ends here. Done: the form closes and the page reads
-    // itself again, so everything on it is what the server now says. Accepted and under way:
-    // the same, once the work ends. Refused: the reason is shown where the person is looking.
-    async Task Do(string name, Func<Task<ScryCommandOutcome>> send, string? pending = null)
+    // Every button and form on the page ends here, whichever panel it is in. Done: the form closes
+    // and the page reads itself again, so everything on it is what the server now says. Accepted
+    // and under way: the same, once the work ends. Refused: the reason is shown where the person
+    // is looking.
+    async Task Do(ClaimCommand command)
     {
         var claim = Id;
-        var typed = new Typed(form, adjuster, amount, payee, reason, noteText, privileged);
+        var typed = draft with {};
         waiting = null;
         writing = true;
         try
         {
-            if (await sending.Send(name, send, pending) is not { } outcome)
+            if (await sending.Send(command.Name, command.Send, command.Pending) is not { } outcome)
             {
                 return;
             }
 
-            form = null;
-            noteText = "";
-            privileged = false;
+            draft.Form = null;
+            draft.Note = "";
+            draft.Privileged = false;
             if (outcome.Status == ScryCommandStatus.Pending)
             {
                 waiting = typed;
@@ -372,7 +342,7 @@ public partial class ClaimPage :
         }
     }
 
-    async Task Follow(ScryCommandOutcome outcome, Typed typed, int claim)
+    async Task Follow(ScryCommandOutcome outcome, Draft typed, int claim)
     {
         var ended = await outcome.Completion;
         if (disposed ||
@@ -400,124 +370,15 @@ public partial class ClaimPage :
 
     // A server slower than the client waits says no after the form has closed. It opens again as it
     // was sent, for what was wrong to be shown in it. A note begun since is kept.
-    void PutBack(Typed typed)
+    void PutBack(Draft typed)
     {
-        form = typed.Form;
-        adjuster = typed.Adjuster;
-        amount = typed.Amount;
-        payee = typed.Payee;
-        reason = typed.Reason;
-        if (noteText.Length == 0)
+        if (draft.Note.Length > 0)
         {
-            noteText = typed.Note;
-            privileged = typed.Privileged;
+            typed.Note = draft.Note;
+            typed.Privileged = draft.Privileged;
         }
-    }
 
-    sealed record Typed(string? Form, int Adjuster, decimal? Amount, string Payee, string Reason, string Note, bool Privileged);
-    // end-snippet
-
-    Task Assign() =>
-        Do("assign", () => Query.Commands.AssignClaim(new() {Id = Id, AdjusterId = adjuster}));
-
-    Task Reserve() =>
-        Do("reserve", () => Query.Commands.SetReserve(new() {ClaimId = Id, Amount = amount ?? 0}));
-
-    Task Propose() =>
-        Do("propose", async () => await Query.Commands.ProposePayment(new() {ClaimId = Id, Amount = amount ?? 0, Payee = payee}));
-
-    Task Withdraw() =>
-        Do("withdraw", () => Query.Commands.WithdrawClaim(new() {Id = Id, Reason = reason}));
-
-    Task Reopen() =>
-        Do("reopen", () => Query.Commands.ReopenClaim(new() {Id = Id}));
-
-    Task Screen() =>
-        Do(
-            "screen",
-            () => Query.Commands.ScreenClaim(new() {Id = Id}),
-            "Screening is running. It is listed under Work until it is done, and the score will appear here.");
-
-    Task Note() =>
-        Do("note", () => Query.Commands.AddNote(new() {ClaimId = Id, Text = noteText, Privileged = privileged}));
-
-    Task Approve(PaymentRow payment) =>
-        Do($"approve-{payment.Id}", () => Query.Commands.ApprovePayment(new() {Id = payment.Id}));
-
-    Task Issue(PaymentRow payment) =>
-        Do(
-            $"issue-{payment.Id}",
-            () => Query.Commands.IssuePayment(new() {Id = payment.Id}),
-            $"{Format.Money(payment.Amount)} is on its way to the bank. It is listed under Work until it is paid.");
-
-    // begin-snippet: brindleOpenDocument
-    // The list said what the file is and carried a handle to it. This is the first time its bytes
-    // are asked for, by this row's key, and the server decides again whether this caller is handed
-    // them: the handle is no permission, and the answer may have changed since the list was read.
-    async Task Open(DocumentRow document)
-    {
-        opening = document.Id;
-        fileError = null;
-        try
-        {
-            await using var stream = await document.File.OpenAsync();
-            if (stream is null)
-            {
-                fileError = $"{document.FileName} has nothing in it.";
-                return;
-            }
-
-            var buffer = new MemoryStream();
-            await stream.CopyToAsync(buffer);
-            var bytes = buffer.ToArray();
-            if (document.Kind == DocumentKind.Photo)
-            {
-                shown = new(document, bytes);
-            }
-            else
-            {
-                await Save(document, bytes);
-            }
-        }
-        catch (ScryRequestException exception) when (exception.StatusCode == HttpStatusCode.NotFound)
-        {
-            // Refused, removed and never there are one answer, so the page cannot say which.
-            fileError = $"{document.FileName} is not available to you.";
-        }
-        finally
-        {
-            opening = null;
-        }
+        draft = typed;
     }
     // end-snippet
-
-    async Task Save(DocumentRow document, byte[] bytes)
-    {
-        using var reference = new DotNetStreamReference(new MemoryStream(bytes));
-        try
-        {
-            await Script.InvokeVoidAsync("brindle.save", document.FileName, document.ContentType, reference);
-        }
-        catch (JSException)
-        {
-            fileError = $"{document.FileName} could not be saved.";
-        }
-    }
-
-    void Close() => shown = null;
-
-    // A picture small enough to be written into the page. The content policy allows an image from
-    // a data address and nothing else from one.
-    static string Picture(string contentType, byte[] bytes) =>
-        $"data:{contentType};base64,{Convert.ToBase64String(bytes)}";
-
-    sealed record Shown(DocumentRow Document, byte[] Bytes);
-
-    static string Band(int score) =>
-        score switch
-        {
-            >= 70 => "high",
-            >= 30 => "middling",
-            _ => "low"
-        };
 }

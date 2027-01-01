@@ -1,0 +1,99 @@
+@inject SessionState Session
+
+@* Whose claim it is, with a word in place of each detail the server kept back. *@
+<Panel Title="@(Kind == "Policyholder" ? "Your details" : "Customer")" TestId="customer">
+    <dl class="facts">
+        <div class="fact">
+            <dt>Name</dt>
+            <dd>
+                @if (Customer is null)
+                {
+                    <NotShown />
+                }
+                else
+                {
+                    @Customer.Name
+                }
+            </dd>
+        </div>
+        @if (Customer is not null)
+        {
+            <div class="fact">
+                <dt>Phone</dt>
+                <dd>@Customer.Phone</dd>
+            </div>
+        }
+        @if (Customer is not null)
+        {
+            <div class="fact">
+                <dt>Email</dt>
+                <dd>@Customer.Email</dd>
+            </div>
+        }
+        @if (Customer is not null)
+        {
+            <div class="fact">
+                <dt>Address</dt>
+                <dd>@Customer.Street<br />@Customer.Town @Customer.Postcode</dd>
+            </div>
+        }
+        @if (Kind != "Supplier")
+        {
+            @* Three of a customer's details are masked. A firm is never shown them,
+               so its page has no row for them. Staff are, by role. *@
+            <div class="fact">
+                <dt>Date of birth</dt>
+                <dd data-testid="date-of-birth">
+                    @if (Customer?.DateOfBirth is { } born)
+                    {
+                        @Format.Date(born)
+                    }
+                    else
+                    {
+                        <NotShown />
+                    }
+                </dd>
+            </div>
+            <div class="fact">
+                <dt>Bank account</dt>
+                <dd data-testid="bank-account">
+                    @if (Customer?.BankAccount is null)
+                    {
+                        <NotShown Why="Read by finance, who pay into it" />
+                    }
+                    else
+                    {
+                        <span class="mono">@Customer.BankAccount</span>
+                    }
+                </dd>
+            </div>
+            <div class="fact">
+                <dt>National identifier</dt>
+                <dd data-testid="national-id">
+                    @if (Identity?.NationalId is null)
+                    {
+                        <NotShown Why="Read by the fraud team and the privacy officer" />
+                    }
+                    else
+                    {
+                        <span class="mono">@Identity.NationalId</span>
+                    }
+                </dd>
+            </div>
+        }
+    </dl>
+</Panel>
+
+@code {
+
+    /// <summary>Null where this caller may not read whose claim it is.</summary>
+    [Parameter, EditorRequired]
+    public CustomerDetail? Customer { get; set; }
+
+    /// <summary>Asked for apart from the rest of them, and so handed over apart.</summary>
+    [Parameter, EditorRequired]
+    public CustomerIdentity? Identity { get; set; }
+
+    string Kind => Session.Current?.Kind ?? "";
+
+}

@@ -4,6 +4,7 @@ global using System.Net;
 global using System.Text.Json;
 global using Brindle.Client;
 global using Brindle.Web;
+global using Brindle.Web.Claims;
 global using Brindle.Web.Commands;
 global using Brindle.Web.Lens;
 global using Brindle.Web.Live;

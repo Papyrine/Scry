@@ -1,0 +1,47 @@
+@* The policy a claim is made against. *@
+<Panel Title="Policy" TestId="policy">
+    <dl class="facts">
+        <div class="fact">
+            <dt>Number</dt>
+            <dd>
+                @if (Policy is null)
+                {
+                    <NotShown />
+                }
+                else
+                {
+                    <span class="mono">@Policy.Number</span>
+                }
+            </dd>
+        </div>
+        @if (Policy is not null)
+        {
+            <div class="fact">
+                <dt>Cover</dt>
+                <dd>@Policy.Cover</dd>
+            </div>
+        }
+        @if (Policy?.SumInsured is { } insured)
+        {
+            <div class="fact">
+                <dt>Sum insured</dt>
+                <dd>@Format.Money(insured)</dd>
+            </div>
+        }
+        @if (Policy?.Excess is { } excess)
+        {
+            <div class="fact">
+                <dt>Excess</dt>
+                <dd>@Format.Money(excess)</dd>
+            </div>
+        }
+    </dl>
+</Panel>
+
+@code {
+
+    /// <summary>Null where this caller may not read it.</summary>
+    [Parameter, EditorRequired]
+    public PolicyDetail? Policy { get; set; }
+
+}

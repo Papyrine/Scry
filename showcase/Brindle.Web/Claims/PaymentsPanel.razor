@@ -1,0 +1,123 @@
+@inject ScryClient Client
+@inject ScryQuery Query
+@inject SessionState Session
+
+@* What has been paid on a claim and what is waiting to be, with a button where this caller may move one on. *@
+<Panel Title="Payments" Count="Payments.Count" TestId="payments">
+    @if (Payments.Count == 0)
+    {
+        <p class="notice">Nothing has been paid or proposed.</p>
+    }
+    else
+    {
+        <table class="grid grid-fit">
+            <thead>
+                <tr>
+                    <th scope="col" class="num">Amount</th>
+                    <th scope="col">To</th>
+                    <th scope="col">Status</th>
+                    @if (Staff)
+                    {
+                        <th scope="col">Approved by</th>
+                    }
+                    <th scope="col">Proposed</th>
+                    <th scope="col">Paid</th>
+                    @if (Actions)
+                    {
+                        <th scope="col"><span class="visually-hidden">Actions</span></th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var payment in Payments)
+                {
+                    <tr>
+                        <td class="num">@Format.Money(payment.Amount)</td>
+                        <td>@payment.Payee</td>
+                        <td><span class="pill pill-payment-@payment.Status.ToString().ToLowerInvariant()">@Format.Words(payment.Status)</span></td>
+                        @if (Staff)
+                        {
+                            <td>
+                                @if (payment.ApprovedBy is null)
+                                {
+                                    <span class="muted">Nobody yet</span>
+                                }
+                                else
+                                {
+                                    @payment.ApprovedBy
+                                }
+                            </td>
+                        }
+                        <td>@Format.Day(payment.ProposedAt)</td>
+                        <td>
+                            @if (payment.IssuedAt is { } issued)
+                            {
+                                <span>@Format.Day(issued)</span>
+                                <span class="mono muted">@payment.Reference</span>
+                            }
+                        </td>
+                        @if (Actions)
+                        {
+                            @* The row's own answer: an amount over this caller's authority turns
+                               the button off, and the reason is the one the server would give. *@
+                            <td class="row-actions" data-testid="payment-actions">
+                                @if (payment.Status == PaymentStatus.Proposed && Client.Offered(nameof(ApprovePayment)))
+                                {
+                                    <CommandButton TestId="do-approve" Class="action-small" Can="payment.CanApprove" Why="@payment.WhyNotApprove" Busy="Busy" OnClick="@(() => Approve(payment))">
+                                        @Lucide.Check.ToMarkup(14, 14)
+                                        Approve
+                                    </CommandButton>
+                                    @if (!payment.CanApprove && Client.ReadOnly is null)
+                                    {
+                                        <span class="why" data-testid="why-not-approve">@payment.WhyNotApprove</span>
+                                    }
+                                }
+                                @if (payment.Status == PaymentStatus.Approved && Client.Offered(nameof(IssuePayment)))
+                                {
+                                    <CommandButton TestId="do-issue" Class="action-small" Can="payment.CanIssue" Why="@payment.WhyNotIssue" Busy="Busy" OnClick="@(() => Issue(payment))">
+                                        @Lucide.Send.ToMarkup(14, 14)
+                                        Issue
+                                    </CommandButton>
+                                }
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</Panel>
+
+@code {
+
+    [Parameter, EditorRequired]
+    public required IReadOnlyList<PaymentRow> Payments { get; set; }
+
+    [Parameter, EditorRequired]
+    public required Sending Sending { get; set; }
+
+    [Parameter, EditorRequired]
+    public EventCallback<ClaimCommand> OnSend { get; set; }
+
+    bool Staff => Session.Current?.IsStaff == true;
+
+    bool Busy => Sending.Busy is not null;
+
+    // The column is there only while a payment on the file is waiting for one of them: an empty
+    // column costs the table the width its paid date needs.
+    bool Actions =>
+        Client.Offered(nameof(ApprovePayment)) && Payments.Any(_ => _.Status == PaymentStatus.Proposed) ||
+        Client.Offered(nameof(IssuePayment)) && Payments.Any(_ => _.Status == PaymentStatus.Approved);
+
+    Task Approve(PaymentRow payment) =>
+        OnSend.InvokeAsync(
+            new($"approve-{payment.Id}", () => Query.Commands.ApprovePayment(new() {Id = payment.Id})));
+
+    Task Issue(PaymentRow payment) =>
+        OnSend.InvokeAsync(
+            new(
+                $"issue-{payment.Id}",
+                () => Query.Commands.IssuePayment(new() {Id = payment.Id}),
+                $"{Format.Money(payment.Amount)} is on its way to the bank. It is listed under Work until it is paid."));
+
+}

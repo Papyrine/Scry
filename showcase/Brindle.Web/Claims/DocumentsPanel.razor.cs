@@ -1,0 +1,85 @@
+namespace Brindle.Web.Claims;
+
+public partial class DocumentsPanel
+{
+    // The file being fetched, and what went wrong with the last one.
+    int? opening;
+    string? fileError;
+
+    [Inject]
+    public required IJSRuntime Script { get; set; }
+
+    [Parameter, EditorRequired]
+    public required IReadOnlyList<DocumentRow> Documents { get; set; }
+
+    /// <summary>
+    /// The photo being looked at. Kept by the page, since turning the Lens on or off draws this
+    /// panel afresh and the photo should still be there.
+    /// </summary>
+    [Parameter]
+    public ShownFile? Shown { get; set; }
+
+    [Parameter]
+    public EventCallback<ShownFile?> ShownChanged { get; set; }
+
+    // begin-snippet: brindleOpenDocument
+    // The list said what the file is and carried a handle to it. This is the first time its bytes
+    // are asked for, by this row's key, and the server decides again whether this caller is handed
+    // them: the handle is no permission, and the answer may have changed since the list was read.
+    async Task Open(DocumentRow document)
+    {
+        opening = document.Id;
+        fileError = null;
+        try
+        {
+            await using var stream = await document.File.OpenAsync();
+            if (stream is null)
+            {
+                fileError = $"{document.FileName} has nothing in it.";
+                return;
+            }
+
+            var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer);
+            var bytes = buffer.ToArray();
+            if (document.Kind == DocumentKind.Photo)
+            {
+                await ShownChanged.InvokeAsync(new(document, bytes));
+            }
+            else
+            {
+                await Save(document, bytes);
+            }
+        }
+        catch (ScryRequestException exception) when (exception.StatusCode == HttpStatusCode.NotFound)
+        {
+            // Refused, removed and never there are one answer, so the page cannot say which.
+            fileError = $"{document.FileName} is not available to you.";
+        }
+        finally
+        {
+            opening = null;
+        }
+    }
+    // end-snippet
+
+    async Task Save(DocumentRow document, byte[] bytes)
+    {
+        using var reference = new DotNetStreamReference(new MemoryStream(bytes));
+        try
+        {
+            await Script.InvokeVoidAsync("brindle.save", document.FileName, document.ContentType, reference);
+        }
+        catch (JSException)
+        {
+            fileError = $"{document.FileName} could not be saved.";
+        }
+    }
+
+    Task Close() => ShownChanged.InvokeAsync(null);
+
+    // A picture small enough to be written into the page. The content policy allows an image from
+    // a data address and nothing else from one.
+    static string Picture(string contentType, byte[] bytes) =>
+        $"data:{contentType};base64,{Convert.ToBase64String(bytes)}";
+}
