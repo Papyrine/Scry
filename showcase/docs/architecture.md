@@ -182,10 +182,20 @@ public static void Configure(ScryOptions options)
 
     // What a cached answer belongs to: the caller. Most of what this server answers depends on who
     // asked, and an answer cached for one person must never be handed to the next to sign in.
-    options.CacheScope = _ => _.User.Identity?.Name;
+    //
+    // And whether the desk is frozen, as this node has it. Every row that says what its caller
+    // may do says so from that, and a node goes on for up to a second with what it last read. An
+    // answer made in that second is the old one under a marker that has already moved, and
+    // without this the next to ask would be told it is still current.
+    options.CacheScope = _ =>
+    {
+        var services = _.RequestServices;
+        var frozen = services.GetRequiredService<FreezeState>().Reason(services.GetRequiredService<ClaimsContext>());
+        return $"{_.User.Identity?.Name}\n{frozen}";
+    };
 }
 ```
-<sup><a href='/showcase/Brindle.Server/BrindleScry.cs#L7-L87' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleScryOptions' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/BrindleScry.cs#L7-L97' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleScryOptions' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A host's own startup is then only what is its own. This is the whole of the API's:

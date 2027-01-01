@@ -40,7 +40,7 @@ public sealed record QueryBatchResult
     /// </summary>
     /// <remarks>
     /// <see cref="ScryError.RequiresBody"/> has no counterpart here: it refuses a query for arriving
-    /// in a URL, and a batch entry only ever arrives in a body.
+    /// in a URL, and the entries of a batch arrive in one, so it is the whole batch that is refused.
     /// </remarks>
     [JsonPropertyOrder(3)]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

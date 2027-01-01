@@ -226,7 +226,7 @@ protected async Task<IPage> Open(string path = "")
 - **A fixed clock.** The page's `Date.now()` is the moment the seed was written at, and Blazor's clock in the browser follows it. "Due in 9 days" reads the same next year.
 - **A console error fails the test**, whatever else the test saw: a refused script, a missing file, an exception out of the app. The one exception is a request a Debug build makes for hot-reload settings that only `dotnet watch` serves.
 
-`ClaimPageTests` opens a claim the way a person does, from its row on the workboard, and holds four things about it that only a browser can say. Its address opens it again after a reload, on whichever node answers. The whole page is one request, counted by the browser: see [Queries](queries.md#held-to-one-request). The same address is a different page for the customer and for the firm doing the repair. And a claim that is not the caller's is not there.
+`ClaimPageTests` opens a claim the way a person does, from its row on the workboard, and holds four things about it that only a browser can say. Its address opens it again after a reload, on whichever node answers. The whole page is one round trip, counted by the browser: see [Queries](queries.md#held-to-one-round-trip). The same address is a different page for the customer and for the firm doing the repair. And a claim that is not the caller's is not there.
 
 
 ## Screenshots

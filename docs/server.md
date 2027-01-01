@@ -67,14 +67,14 @@ The one call maps up to eight routes:
 | --- | --- | --- | --- |
 | the pattern given | `GET`, `POST` or `QUERY` | [`QueryRequest`](wire-format.md), [in the URL](wire-format.md#the-url-form) or in the body | one `QueryResponse` |
 | `…/stream` | `POST` or `QUERY` | the same `QueryRequest` | [newline-delimited rows](wire-format.md#streamed-results), for [`ToAsyncEnumerable`](querying.md#streaming-rows) |
-| `…/batch` | `POST` or `QUERY` | [`QueryBatchRequest`](wire-format.md#batched-queries) | one result per entry, for [batching](batching.md) |
+| `…/batch` | `POST`, `QUERY`, or `GET` with the batch [in the URL](wire-format.md#the-url-form) | [`QueryBatchRequest`](wire-format.md#batched-queries) | one result per entry, for [batching](batching.md) |
 | `…/attachment` | `POST` or `QUERY` | an [attachment request](wire-format.md#attachment-retrieval): source, member and row key | the value's bytes, for [attachments](attachments.md) |
 | `…/subscribe` | `POST` or `QUERY` | the same `QueryRequest` | [server-sent events](wire-format.md#live-queries), each a whole `QueryResponse`, for [live queries](live-queries.md) — mapped only where `MaxSubscriptions` is set |
 | `…/command` | `POST` | [`CommandRequest`](wire-format.md#commands) | the command's receipt, or a stream of receipts for a command that takes longer, for [commands](commands.md) — mapped only where `MaxPendingCommands` is set |
 | `…/command/{id}` | `GET` | the command's id | the same response again, for the caller that sent the command |
 | `…/capabilities` | `GET` | nothing | the commands this caller may send, and the [capabilities](capabilities.md) it has — mapped only where `MaxPendingCommands` is set or the model declares a capability |
 
-The query pattern handles every method with the same handler. A `GET` carries the request base64url-encoded in a `q` parameter instead of in a body, and everything after that (validation, the allow-list, policies, shaping) is identical. Clients use `GET` by default, because a response identified by a URL can be cached and revalidated by existing infrastructure, which a `POST` response never can; see [Caching](caching.md).
+The query pattern handles every method with the same handler, and so does `…/batch`. A `GET` carries the request [compressed in a `q` parameter](wire-format.md#the-url-form) instead of in a body, and everything after that (validation, the allow-list, policies, shaping) is identical. Clients use `GET` by default, because a response identified by a URL can be cached and revalidated by existing infrastructure, which a `POST` response never can; see [Caching](caching.md).
 
 [`QUERY`](https://www.rfc-editor.org/rfc/rfc10008.html) carries the same body as a `POST` and gets the same answer. It differs in what it tells everything between the client and the server: a `QUERY` changes nothing, so a proxy or a retry policy may safely send it again. Every route that only reads accepts it. A command writes, so `…/command` does not. Scry's own clients do not send `QUERY` yet; it is there for other clients. A cross-origin host has to allow the method in its CORS policy, and a proxy or firewall in front of the server has to let it through.
 
@@ -116,7 +116,7 @@ A limit bounds the work one request can ask for. The per-query limits are checke
 | `MaxBatchSize` | Queries in one [batch](batching.md). A batch over it is refused whole, before any entry runs. Every other per-query limit applies to each entry, so this is what stops one request from costing an arbitrary number of queries. | 20 | Not checked |
 | `MaxStreamRows` | Rows one [streamed](querying.md#streaming-rows) query may return. A stream that reaches it ends with an error marker rather than a short result. Like `MaxPageSize`, it does not bound a `ToListAsync`. | null (no limit) | Not checked |
 | `MaxResponseBytes` | The bytes one response may carry, its JSON and binary parts together; see [Response size](#response-size). | null (no limit) | null, or 1 or more |
-| `QueryUrlLimit` | The longest encoded query a client is asked to send [as a URL](caching.md#which-transport-a-query-gets), advertised on every response in `Scry-Url-Limit`. It refuses nothing: the request-line limit of the host and the proxies in front of it is what refuses a long URL. Zero maps no `GET` route. | 4096 | 0 or more |
+| `QueryUrlLimit` | The longest encoded query or batch a client is asked to send [as a URL](caching.md#which-transport-a-query-gets), advertised on every response in `Scry-Url-Limit`. It refuses nothing: the request-line limit of the host and the proxies in front of it is what refuses a long URL. Zero maps no `GET` route. | 4096 | 0 or more |
 | `LimitWatchFraction` | Not a limit. A query that used at least this fraction of a limit is [reported to the auditors](observability.md#watching-the-limits). Refuses nothing. | null (reports nothing) | null, or more than 0 and at most 1 |
 | **Live queries** | | | |
 | `MaxSubscriptions` | [Live queries](live-queries.md#what-it-costs-and-what-bounds-it) held open at once. One past it is refused with a `503`. Zero maps no subscribe route. | 0 | 0 or more |

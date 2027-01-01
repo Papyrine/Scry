@@ -3,6 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { inflateRawSync } from "node:zlib";
 import { createBatch, createScry, httpTransport, ScryRequestError, ScryWireError } from "../src/index.ts";
 import { schema, type Sources } from "./generated/test-model.ts";
 import * as sample from "./generated/sample-model.ts";
@@ -240,7 +241,7 @@ test("a row read in a batch carries a handle that opens in a request of its own"
   const [row] = await rows;
   const content = await row!.file.open();
 
-  assert.equal(seen[0]!.url, `${endpoint}/batch`);
+  assert.equal(seen[0]!.url.split("?")[0], `${endpoint}/batch`);
   assert.equal(seen[1]!.url, `${endpoint}/attachment`);
   assert.equal(seen[1]!.body, exchange("An attachment").requestBody);
   assert.deepEqual(await content?.bytes(), new Uint8Array([0x11, 0x22, 0x33]));
@@ -253,7 +254,7 @@ test("an attachment one navigation away is fetched by that row's key, and a row 
 
   const query = scry.employee.select(_ => ({ name: _.name, department: { id: _.department.id, handbook: _.department.handbook } }));
   const [ann, bo] = await query.toList();
-  const request = seen[0]!.body ?? Buffer.from(new URL(seen[0]!.url).searchParams.get("q")!, "base64url").toString();
+  const request = seen[0]!.body ?? inflateRawSync(Buffer.from(new URL(seen[0]!.url).searchParams.get("q")!, "base64url")).toString();
 
   assert.equal(ann!.department.handbook.source, "Department");
   assert.equal(ann!.department.handbook.member, "Handbook");

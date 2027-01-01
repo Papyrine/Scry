@@ -742,10 +742,7 @@ public sealed partial class ScryProcessor
         var use = SensitiveWalk.Inspect(request, schema.Sensitive.IsSensitive);
         if (fromUrl && use.InConstant)
         {
-            throw new ScryValidationException("This query compares a value against a member the model marks sensitive, so it must be sent as a request body rather than in a URL.")
-            {
-                RequiresBody = true
-            };
+            throw NotInAUrl("This query");
         }
 
         // Not `private, no-cache`, which still stores: the rows are on the caller's disk either way and
@@ -757,6 +754,12 @@ public sealed partial class ScryProcessor
             responseHeaders.CacheControl = "no-store";
         }
     }
+
+    static ScryValidationException NotInAUrl(string what) =>
+        new($"{what} compares a value against a member the model marks sensitive, so it must be sent as a request body rather than in a URL.")
+        {
+            RequiresBody = true
+        };
 
     // The HTTP endpoints pass a collector so [BinaryTransfer] values leave as multipart parts; the
     // public overloads leave it null, so every non-HTTP consumer keeps today's inline base64.
@@ -868,6 +871,9 @@ public sealed partial class ScryProcessor
     /// <paramref name="spill"/> is what may let a large result stop being resident; null keeps the
     /// whole envelope buffered, which is what the batch's per-entry buffer needs.
     /// <paramref name="caller"/> is who the disclosure audit's record is kept under.
+    /// <paramref name="revalidates"/> is the URL the answer's record is remembered under, for a later
+    /// <c>304</c> to be recorded from; an entry of a batch has none of its own, and adds its record to
+    /// <paramref name="memos"/> for the batch's.
     /// </remarks>
     internal async ValueTask TryExecuteBufferedAsync(
         QueryRequest request,
@@ -883,7 +889,8 @@ public sealed partial class ScryProcessor
         SubscriptionRun? subscription = null,
         string? caller = null,
         string? correlation = null,
-        string? revalidates = null)
+        [Uri] string? revalidates = null,
+        List<DisclosureMemo>? memos = null)
     {
         var drifted = request.Stamp is { } requestStamp &&
                       requestStamp != schema.Stamp;
@@ -939,10 +946,13 @@ public sealed partial class ScryProcessor
             capture?.Released();
 
             // What a 304 for this query will be recorded from, since it will run nothing to learn it.
-            if (revalidates is not null &&
-                capture is not null)
+            if (capture is not null)
             {
-                disclosure!.Remember(revalidates, capture.Memo());
+                memos?.Add(capture.Memo());
+                if (revalidates is not null)
+                {
+                    disclosure!.Remember(revalidates, [capture.Memo()]);
+                }
             }
         }
         catch (ScryValidationException exception)
@@ -1136,6 +1146,13 @@ public sealed partial class ScryProcessor
     /// budget to the entries after it. That refusal is not counted either: an entry the budget turned
     /// away has to be able to say so.
     /// </para>
+    /// <para>
+    /// Asked by URL, a batch is an answer its caller's cache may keep and ask about again, and one tag
+    /// stands for all of it. So it is kept only where every entry was answered: a failure is the one
+    /// thing that may come out differently with nothing changed, and a batch holding one is marked
+    /// <c>no-store</c>, which is also what keeps it from being given a tag. Once a batch has begun to
+    /// leave, with entries still to answer, nobody can say that yet, so it is marked the same way.
+    /// </para>
     /// </remarks>
     internal async Task ExecuteBatchBufferedAsync(
         QueryBatchRequest request,
@@ -1148,11 +1165,13 @@ public sealed partial class ScryProcessor
         ResponseSpill? spill = null,
         ResponseBudget? budget = null,
         Cancel cancel = default,
-        string? caller = null)
+        string? caller = null,
+        bool fromUrl = false,
+        [Uri] string? revalidates = null)
     {
         var started = Stopwatch.GetTimestamp();
         using var activity = QueryRecorder.StartBatch(request.Queries.Count);
-        RejectUnusableBatch(request, services, activity, started);
+        RejectUnusableBatch(request, services, activity, started, fromUrl);
 
         // Granted once, before the first entry runs — the only point at which a batch can decide. Its
         // parts are numbered globally and its envelope arrives last, so an entry that drained would be
@@ -1168,9 +1187,18 @@ public sealed partial class ScryProcessor
         var correlation = Correlate();
         var index = 0;
         var headers = responseHeaders;
+        var memos = revalidates is null ? null : new List<DisclosureMemo>(request.Queries.Count);
+        var whole = true;
         foreach (var query in request.Queries)
         {
-            await WriteEntryAsync(json, entry, query, data, services, requestHeaders, headers, binary, budget, caller, Correlated(correlation, index++), cancel);
+            if (!await WriteEntryAsync(json, entry, query, data, services, requestHeaders, headers, binary, budget, caller, Correlated(correlation, index++), fromUrl, memos, cancel))
+            {
+                whole = false;
+                if (fromUrl)
+                {
+                    headers.CacheControl = "no-store";
+                }
+            }
 
             // Between entries, never inside one: an entry is written to a buffer of its own and inserted
             // whole precisely so a failure part-way through its rows is still reported as that entry's
@@ -1182,13 +1210,22 @@ public sealed partial class ScryProcessor
                 // and they are handed a dictionary of their own, as a live query's later runs are.
                 if (!spill.Committed)
                 {
-                    MarkAhead(request.Queries, index, responseHeaders);
+                    MarkAhead(request.Queries, index, responseHeaders, fromUrl);
                     headers = new HeaderDictionary();
                 }
 
                 await json.FlushAsync(cancel);
                 await spill.DrainAsync(cancel);
             }
+        }
+
+        // Every entry's record, under the one URL they were asked by: a 304 for the batch tells its
+        // caller that each of them still stands. Of a batch with a failure nothing is remembered,
+        // since nobody was given a tag to ask about it with.
+        if (whole &&
+            memos is not null)
+        {
+            disclosure!.Remember(revalidates!, memos);
         }
 
         ResponseWriter.EndBatch(json, schema.Stamp);
@@ -1200,15 +1237,18 @@ public sealed partial class ScryProcessor
     // disclosure audit, which marks every recorded answer no-store and decides an excluded root's only
     // once it has been walked. Ahead of the answer rather than with it, so it is the cautious reading:
     // an entry that ends up unrecorded leaves the batch no-store, which costs a response no cache would
-    // have kept anyway. A policy's own write to the headers of a later entry is not made at all.
-    void MarkAhead(IReadOnlyList<QueryRequest> queries, int answered, IHeaderDictionary responseHeaders)
+    // have kept anyway. So is a batch asked by URL, which a cache would have kept: an entry still to
+    // come may fail, and the tag that would leave now stands for a batch that was answered whole. A
+    // policy's own write to the headers of a later entry is not made at all.
+    void MarkAhead(IReadOnlyList<QueryRequest> queries, int answered, IHeaderDictionary responseHeaders, bool fromUrl)
     {
         if (answered >= queries.Count)
         {
             return;
         }
 
-        if (disclosure is not null)
+        if (fromUrl ||
+            disclosure is not null)
         {
             responseHeaders.CacheControl = "no-store";
             return;
@@ -1227,29 +1267,36 @@ public sealed partial class ScryProcessor
     // The envelope-level rejections, which are the only way a batch fails as a whole: they are checked
     // before any entry runs, so a rejected batch has executed nothing.
     /// <summary>
-    /// Refuses a batch whole — a wire version this server does not speak, or more entries than
-    /// <see cref="ScryOptions.MaxBatchSize"/> — before any entry runs. Recorded as one rejection,
-    /// since no entry will be recorded: the refusal would otherwise leave no metric, span, or audit
-    /// entry at all.
+    /// Refuses a batch whole — a wire version this server does not speak, more entries than
+    /// <see cref="ScryOptions.MaxBatchSize"/>, or a URL carrying what must stay out of one — before any
+    /// entry runs. Recorded as one rejection, since no entry will be recorded: the refusal would
+    /// otherwise leave no metric, span, or audit entry at all.
     /// </summary>
-    void RejectUnusableBatch(QueryBatchRequest request, IServiceProvider services, Activity? activity, long started)
+    /// <remarks>
+    /// A sensitive constant refuses the batch and not the entry that carried it: the entries travelled
+    /// in one URL, so what the client has to do about it is send all of them again in a body.
+    /// </remarks>
+    void RejectUnusableBatch(QueryBatchRequest request, IServiceProvider services, Activity? activity, long started, bool fromUrl = false)
     {
-        string? reason = null;
+        ScryValidationException exception;
         if (request.Version is < 1 or > WireFormat.Version)
         {
-            reason = $"Unsupported wire version {request.Version}.";
+            exception = new($"Unsupported wire version {request.Version}.");
         }
         else if (request.Queries.Count > options.MaxBatchSize)
         {
-            reason = $"The batch carries {request.Queries.Count} queries, more than the maximum of {options.MaxBatchSize}.";
+            exception = new($"The batch carries {request.Queries.Count} queries, more than the maximum of {options.MaxBatchSize}.");
         }
-
-        if (reason is null)
+        else if (fromUrl &&
+                 request.Queries.Any(_ => SensitiveWalk.Inspect(_, schema.Sensitive.IsSensitive).InConstant))
+        {
+            exception = NotInAUrl("A query of this batch");
+        }
+        else
         {
             return;
         }
 
-        var exception = new ScryValidationException(reason);
         QueryRecorder.RejectedBatch(request, exception, services, activity, Stopwatch.GetElapsedTime(started));
         throw exception;
     }
@@ -1260,7 +1307,9 @@ public sealed partial class ScryProcessor
     // The entry is written into a buffer of its own first and only inserted once it is whole: an entry
     // can fail part-way through its rows (the database is read as they are written), and a writer
     // already mid-array cannot take back what it has written to report the failure in its place.
-    async Task WriteEntryAsync(
+    //
+    // Returns whether the entry was answered, and not that it was refused or failed.
+    async Task<bool> WriteEntryAsync(
         Utf8JsonWriter json,
         PooledBufferWriter entry,
         QueryRequest query,
@@ -1272,6 +1321,8 @@ public sealed partial class ScryProcessor
         ResponseBudget? budget,
         string? caller,
         string? correlation,
+        bool fromUrl,
+        List<DisclosureMemo>? memos,
         Cancel cancel)
     {
         entry.Reset();
@@ -1293,8 +1344,10 @@ public sealed partial class ScryProcessor
                 spill: null,
                 binary,
                 cancel,
+                fromUrl,
                 caller: caller,
-                correlation: correlation);
+                correlation: correlation,
+                memos: memos);
 
             budget?.Spend(entry.WrittenCount);
         }
@@ -1302,7 +1355,7 @@ public sealed partial class ScryProcessor
         {
             binary?.Rewind(parts);
             ResponseWriter.WriteEntry(json, exception.Message, HttpStatusCode.BadRequest, ErrorCodes.Classify(exception));
-            return;
+            return false;
         }
         catch (ScryPermissionException exception)
         {
@@ -1310,7 +1363,7 @@ public sealed partial class ScryProcessor
             // others', and a batch that failed whole would make a denial impossible to attribute.
             binary?.Rewind(parts);
             ResponseWriter.WriteEntry(json, exception.Message, HttpStatusCode.Forbidden, ScryErrorCode.Forbidden);
-            return;
+            return false;
         }
         catch (Exception exception) when (Left(exception, cancel))
         {
@@ -1329,10 +1382,11 @@ public sealed partial class ScryProcessor
                 "Query execution failed.",
                 HttpStatusCode.InternalServerError,
                 ErrorCodes.Failed(query.Stamp is { } stamp && stamp != schema.Stamp));
-            return;
+            return false;
         }
 
         ResponseWriter.WriteEntry(json, entry.WrittenMemory.Span);
+        return true;
     }
 
     // One entry, reported rather than thrown. The catches mirror the HTTP endpoint's: a validation

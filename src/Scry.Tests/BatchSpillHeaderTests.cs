@@ -132,6 +132,64 @@ public class BatchSpillHeaderTests
         }
     }
 
+    // The same batch asked as a URL is one a cache would have kept and been given a tag for. It is
+    // leaving with an entry still to be answered, which may yet fail, so it is kept by nobody.
+    [Test]
+    public async Task ABatchFromAUrlThatLeavesBeforeItIsAllAnsweredIsKeptByNobody()
+    {
+        var (committed, cacheControl) = await FromUrl("Body", "Id");
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(committed).IsTrue().Because("the batch must actually drain");
+            await Assert.That(cacheControl).IsEqualTo("no-store");
+        }
+    }
+
+    // The last entry is the one a batch can outgrow its buffer on with nothing left in doubt, so what
+    // the endpoint said of it before it was answered still stands.
+    [Test]
+    public async Task ABatchFromAUrlThatLeavesOnceItIsAllAnsweredIsLeftAsItWas()
+    {
+        var (committed, cacheControl) = await FromUrl("Id", "Body");
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(committed).IsTrue().Because("the batch must actually drain");
+            await Assert.That(cacheControl).IsEqualTo("private, no-cache");
+        }
+    }
+
+    static async Task<(bool Committed, string CacheControl)> FromUrl(params string[] members)
+    {
+        var (processor, data) = Start();
+        await using var _ = data;
+        var body = new StartingBody();
+        var context = new DefaultHttpContext
+        {
+            Response =
+            {
+                Body = body
+            }
+        };
+        body.Headers = (HeaderDictionary) context.Response.Headers;
+        context.Response.Headers.CacheControl = "private, no-cache";
+
+        using var spill = new ResponseSpill(context, threshold: 4096);
+        await processor.ExecuteBatchBufferedAsync(
+            QueryBatchRequest.Create([.. members.Select(Projecting)]),
+            data,
+            EmptyServiceProvider.Instance,
+            context.Request.Headers,
+            context.Response.Headers,
+            spill.Output,
+            binary: null,
+            spill,
+            fromUrl: true);
+        await spill.CompleteAsync();
+        return (spill.Committed, context.Response.Headers.CacheControl.ToString());
+    }
+
     // A response body that, like a server's, makes the headers read-only once anything is written.
     sealed class StartingBody :
         MemoryStream

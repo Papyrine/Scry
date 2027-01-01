@@ -278,6 +278,13 @@ public sealed class ScrySidecarHandler(ScrySidecarStore store, ScrySidecarOption
                 };
             }
 
+            if (kind == ScrySidecarKind.Batch &&
+                request.Method == HttpMethod.Get &&
+                Encoded(request.RequestUri) is { } batch)
+            {
+                return entry with {RequestJson = SidecarJson.Prettify(ScryJson.SerializeToUtf8(QueryUrl.DecodeBatch(batch)))};
+            }
+
             // Safe to read: ScryClient sends JSON bodies as ByteArrayContent, which re-reads.
             if (request.Content is not null &&
                 kind is ScrySidecarKind.Query or ScrySidecarKind.Batch or ScrySidecarKind.Attachment or ScrySidecarKind.Subscription or ScrySidecarKind.Command)

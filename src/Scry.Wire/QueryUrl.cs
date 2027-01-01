@@ -1,9 +1,10 @@
 namespace Scry;
 
 /// <summary>
-/// The URL form of a request: the serialized <see cref="QueryRequest"/> base64url-encoded into one
-/// query-string parameter, so a query can be asked with <c>GET</c> and answered by every cache between
-/// the client and the server. Part of the wire contract.
+/// The URL form of a request: the serialized <see cref="QueryRequest"/>, or a whole
+/// <see cref="QueryBatchRequest"/>, deflated and base64url-encoded into one query-string parameter, so
+/// it can be asked with <c>GET</c> and answered by every cache between the client and the server. Part
+/// of the wire contract.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -17,9 +18,12 @@ namespace Scry;
 /// A URL survives every hop by construction.
 /// </para>
 /// <para>
-/// <b>Why base64url rather than the JSON percent-encoded.</b> Length is the binding constraint here, and
-/// percent-encoding JSON inflates it by about 1.84× where base64url costs 1.33×. base64url also has no
-/// reserved characters to escape, so what the client writes is what the server reads.
+/// <b>Why deflated, then base64url.</b> Length is the binding constraint here, and a request is JSON that
+/// says the same few names over and over: a page's whole batch deflates to about a tenth of its length,
+/// where percent-encoding the JSON would add to it by about 1.84×. base64url has no reserved characters
+/// to escape, so what the client writes is what the server reads. The deflated bytes are the sender's
+/// own: two clients may spell one request as two URLs, and each has only to spell it the same way every
+/// time, since the cache a URL is looked up in is that client's.
 /// </para>
 /// <para>
 /// <b>Length is bounded, so this form is not always available.</b> 8 KB is the usual server and proxy
@@ -28,7 +32,8 @@ namespace Scry;
 /// query string alone is 2048. The budget a client stays inside of is the server's, carried on every
 /// response in <see cref="WireFormat.UrlLimitHeader"/>; <see cref="MaxLength"/> is what a sender uses
 /// until it has heard one. A query that does not fit is asked with <c>POST</c>, whose body has no such
-/// limit. A hop that refuses less than the server advertised answers without that header, which is how
+/// limit. Nor is one past <see cref="MaxRequestLength"/> before it is deflated, which is where a server
+/// stops inflating. A hop that refuses less than the server advertised answers without that header, which is how
 /// a sender tells its refusal from the server's: the query is then re-asked with <c>POST</c>, and
 /// nothing as long is asked as a URL again.
 /// </para>
@@ -53,6 +58,14 @@ public static class QueryUrl
     public const int MaxLength = 4096;
 
     /// <summary>
+    /// The most bytes a request may be, before it is deflated, and still be asked as a URL. A short URL
+    /// can inflate to a thousand times its length, so what a server will inflate has to have an end that
+    /// does not depend on the URL's: a sender asks anything longer with <c>POST</c>, and a server
+    /// refuses a URL that inflates past it.
+    /// </summary>
+    public const int MaxRequestLength = 64 * 1024;
+
+    /// <summary>
     /// Whether <paramref name="encoded"/> is short enough to be asked as a URL under
     /// <paramref name="limit"/>. A limit of zero admits nothing, so a deployment that wants no URL form
     /// needs no special case here.
@@ -61,16 +74,21 @@ public static class QueryUrl
         encoded.Length <= limit;
 
     /// <summary>
-    /// Whether a request of <paramref name="length"/> bytes could encode under <paramref name="limit"/>,
-    /// asked before anything is encoded. Base64url spends four characters on every three bytes, so a
-    /// request already past the budget is refused without the encoding — and the string it would
-    /// have allocated, which on a browser's heap a large membership set makes worth not allocating.
+    /// Whether a request of <paramref name="length"/> bytes could be asked as a URL under
+    /// <paramref name="limit"/>, asked before anything is encoded. How short a request deflates is known
+    /// only once it has been, so this answers for the two that need no trying: one past
+    /// <see cref="MaxRequestLength"/>, and any at all where the limit admits nothing.
     /// </summary>
     public static bool CouldFit(int length, int limit) =>
-        Base64Url.GetEncodedLength(length) <= limit;
+        limit > 0 &&
+        length <= MaxRequestLength;
 
     /// <summary>Encodes a request into its <see cref="Parameter"/> value.</summary>
     public static string Encode(QueryRequest request) =>
+        Encode(ScryJson.SerializeToUtf8(request));
+
+    /// <summary>Encodes a batch into its <see cref="Parameter"/> value.</summary>
+    public static string Encode(QueryBatchRequest request) =>
         Encode(ScryJson.SerializeToUtf8(request));
 
     /// <summary>
@@ -78,31 +96,64 @@ public static class QueryUrl
     /// that already has them encodes exactly those, with no second serialization in between that could
     /// differ from what it meant to send.
     /// </summary>
-    public static string Encode(ReadOnlySpan<byte> utf8) =>
-        Base64Url.EncodeToString(utf8);
+    public static string Encode(ReadOnlySpan<byte> utf8)
+    {
+        using var deflated = new MemoryStream();
+
+        // The smallest it can be made: a request is a few kilobytes at most, so the effort is nothing
+        // beside a round trip, and the length is what decides whether it can be a URL.
+        using (var deflate = new DeflateStream(deflated, CompressionLevel.SmallestSize, leaveOpen: true))
+        {
+            deflate.Write(utf8);
+        }
+
+        return Base64Url.EncodeToString(deflated.GetBuffer().AsSpan(0, (int) deflated.Length));
+    }
 
     /// <summary>
     /// Decodes a <see cref="Parameter"/> value a client sent. Fails closed, as the rest of the wire
-    /// does: anything that is not base64url of a request this server can parse throws
+    /// does: anything that is not the encoding of a request this server can parse throws
     /// <see cref="ScryWireException"/> rather than producing a partial query.
     /// </summary>
-    public static QueryRequest Decode(string? encoded)
+    public static QueryRequest Decode(string? encoded) =>
+        ScryJson.DeserializeRequest(Inflate(encoded));
+
+    /// <summary>Decodes a <see cref="Parameter"/> value carrying a batch, as <see cref="Decode"/> does one carrying a query.</summary>
+    public static QueryBatchRequest DecodeBatch(string? encoded) =>
+        ScryJson.DeserializeBatchRequest(Inflate(encoded));
+
+    [ReturnSyntax(Syntax.Json)]
+    static byte[] Inflate(string? encoded)
     {
         if (string.IsNullOrEmpty(encoded))
         {
             throw new ScryWireException($"The '{Parameter}' query parameter is required.");
         }
 
-        byte[] utf8Json;
+        // One byte past the most a request may be, so that reading the last of it says it is too long.
+        var buffer = ArrayPool<byte>.Shared.Rent(MaxRequestLength + 1);
         try
         {
-            utf8Json = Base64Url.DecodeFromChars(encoded);
+            using var inflate = new DeflateStream(new MemoryStream(Base64Url.DecodeFromChars(encoded)), CompressionMode.Decompress);
+            var length = inflate.ReadAtLeast(buffer.AsSpan(0, MaxRequestLength + 1), MaxRequestLength + 1, throwOnEndOfStream: false);
+            if (length > MaxRequestLength)
+            {
+                throw new ScryWireException($"The '{Parameter}' query parameter inflates past the {MaxRequestLength} bytes a request in a URL may be. Send it as a request body.");
+            }
+
+            return buffer.AsSpan(0, length).ToArray();
         }
         catch (FormatException exception)
         {
             throw new ScryWireException($"The '{Parameter}' query parameter is not valid base64url.", exception);
         }
-
-        return ScryJson.DeserializeRequest(utf8Json);
+        catch (InvalidDataException exception)
+        {
+            throw new ScryWireException($"The '{Parameter}' query parameter is not a deflated request.", exception);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 }

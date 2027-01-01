@@ -30,7 +30,7 @@ public class ClaimPageTests :
 
     // begin-snippet: brindleBrowserRoundTrip
     [Test]
-    public async Task TheBrowserSendsOneRequestForTheWholePage()
+    public async Task TheBrowserReadsTheWholePageInOneRoundTrip()
     {
         var page = await SignedIn("marcus");
         var asked = new ConcurrentQueue<string>();
@@ -46,9 +46,11 @@ public class ClaimPageTests :
         await OpenClaim(page, kitchen);
         await Assertions.Expect(page.Locator("[data-testid='notes'] .note")).ToHaveCountAsync(3);
 
-        // A supervisor's page is ten queries: the claim, its policy, its customer, four parts of its
-        // file and three kinds of other people. The network saw one request.
-        string[] expected = [$"POST {Routes.Query}/batch"];
+        // A supervisor's page is eleven queries: the claim, what may be done to it, its policy, its
+        // customer, four parts of its file and three kinds of other people. The network saw one
+        // request for them. The other, sent at the same moment, is for the one value no cache may
+        // keep, which would otherwise have kept all of this out of the browser's.
+        string[] expected = [$"GET {Routes.Query}", $"GET {Routes.Query}/batch"];
         await Assert.That(asked).IsEquivalentTo(expected);
     }
     // end-snippet

@@ -6,7 +6,7 @@ The sidecar keeps what it captures in a singleton. In WebAssembly that is one br
 
 The panel opens on the right of the running page and lists every Scry exchange the app has made. For each one it shows:
 
-- the wire request, decoded and pretty-printed, including a GET URL's `q=` parameter, which is otherwise an opaque base64url string
+- the wire request, decoded and pretty-printed, including a GET URL's `q=` parameter, which is otherwise an opaque compressed string
 - the response, pretty-printed
 - the request and response headers
 
@@ -132,7 +132,7 @@ flowchart TD
     Kind -->|"anything else, a refused<br/>live query or command included"| Buffered["Body read whole, pretty-printed and recorded,<br/>then handed back as the same bytes"]
 ```
 
-One logical query is not always one entry. A GET that the server refuses to take in a URL is retried as a POST, so it appears twice. A batch combines several queries into one entry. A live query is always one entry, however many times it had to reconnect.
+One logical query is not always one entry. A GET that the server refuses to take in a URL is retried as a POST, so it appears twice. A batch combines several queries into one entry, sent either way. A live query is always one entry, however many times it had to reconnect.
 
 
 ## Live queries

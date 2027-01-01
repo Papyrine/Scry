@@ -78,14 +78,16 @@ public class UrlLimitTests
         await app.StartAsync();
         using var http = app.GetTestClient();
 
-        var encoded = QueryUrl.Encode(
-            QueryRequest.Create("Employee", [new CountOp()]));
-        using var response = await http.GetAsync($"/api/query?{QueryUrl.Parameter}={encoded}");
+        var count = QueryRequest.Create("Employee", [new CountOp()]);
+        using var response = await http.GetAsync($"/api/query?{QueryUrl.Parameter}={QueryUrl.Encode(count)}");
+        using var batch = await http.GetAsync($"/api/query/batch?{QueryUrl.Parameter}={QueryUrl.Encode(QueryBatchRequest.Create([count]))}");
 
         using (Assert.Multiple())
         {
             await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.MethodNotAllowed);
             await Assert.That(response.Content.Headers.Allow).Contains("POST");
+            await Assert.That(batch.StatusCode).IsEqualTo(HttpStatusCode.MethodNotAllowed);
+            await Assert.That(batch.Content.Headers.Allow).Contains("POST");
         }
 
         await app.StopAsync();

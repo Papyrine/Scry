@@ -2,7 +2,7 @@
 
 Most pages run several queries when they load. A dashboard, for example, opens with a list, a count, and a lookup. Each query is a separate request. For a remote client on a real network, those round-trips take longer than running the queries. A batch sends all of them in one request.
 
-Batching is a **transport concern, not a query operator**. It leaves no trace in the wire request, and the server handles each entry exactly as if it had arrived alone: same validation, same [row policies](policies.md), same [audit trail](observability.md). The only difference is how many requests carry the queries.
+Batching is a **transport concern, not a query operator**. It leaves no trace in the wire request, and the server handles each entry exactly as if it had arrived alone: same validation, same [row policies](policies.md), same [audit trail](observability.md). The only difference is how many requests carry the queries. A batch short enough for a URL is sent as a `GET`, as a single query is, so its answer [can be cached](#caching) too.
 
 ```mermaid
 sequenceDiagram
@@ -14,7 +14,7 @@ sequenceDiagram
     App->>Client: a list, a count and a lookup, each InBatch
     Client-->>App: a task per query, not yet complete
     App->>Client: SendAsync
-    Client->>Server: POST {pattern}/batch with the three requests
+    Client->>Server: {pattern}/batch with the three requests
     loop each entry, in order, on one DbContext
         Note over Server: validation and row policies,<br/>as if the entry had arrived alone
         alt accepted
@@ -129,6 +129,18 @@ A rejected entry faults its own task with the same exception the query would hav
 - **Not for [per-query headers](querying.md#headers).** The whole batch goes in one request, so its queries have no request of their own to put a header on. `InBatch` throws a `NotSupportedException` for a query that already carries a header. A header added after `InBatch` is refused when the terminal runs: its task faults with the same exception, and the query is left out of the batch. Set the header on the `HttpClient` instead.
 
 
+## Caching
+
+A batch is sent as a URL where it fits the server's budget, which most pages' batches do: a request is compressed, and the queries of one page have much in common. So on a server with [caching](caching.md) on, a batch sent again while nothing has been written is answered `304`, with no rows and without running any of its queries.
+
+A batch is one response, so it is kept or confirmed whole. That has two consequences for what goes in it:
+
+- **One query can keep the whole batch out of the cache.** If an entry compares a [`[Sensitive]`](annotations.md#sensitive) member with a constant, the batch is sent as a body. If an entry returns a sensitive member, or is refused, the response is `no-store`. Send a query that returns a sensitive member on its own, so that the rest can be kept.
+- **The batch is the unit that is reused.** Two pages that each batch the same lookup have two URLs, and so two copies of it. Data that many pages share is better asked for on its own.
+
+[The sharp edges](caching.md#the-sharp-edges) covers both in detail.
+
+
 ## Limits
 
 | Option | Default | Meaning |
@@ -145,7 +157,7 @@ No extra setup is needed. Where the [disclosure audit](disclosure-audit.md) is o
 
 ## Transports
 
-Batching is available on any client built by `ScryClient.ForHttp`, which posts to the [`…/batch` endpoint](server.md#mapping-the-endpoint) that `MapScry` maps alongside the others. A client built by `ScrySignalRClient.Create` sends the batch over the [hub](clients.md#over-a-signalr-hub) instead.
+Batching is available on any client built by `ScryClient.ForHttp`, which sends to the [`…/batch` endpoint](server.md#mapping-the-endpoint) that `MapScry` maps alongside the others. A client built by `ScrySignalRClient.Create` sends the batch over the [hub](clients.md#over-a-signalr-hub) instead.
 
 A [custom transport](server.md#hosting-without-the-http-endpoint) supplies its own batch transport, or has none. With none, `Batch()` throws, rather than sending the queries one at a time and calling that a batch:
 

@@ -1003,7 +1003,7 @@ public static IQueryable<ClaimActions> ActionsOn(this ScryQuery query, int id) =
             _.CanScreenClaim,
             _.WhyNotScreenClaim));
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L156-L176' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimActions' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/ClaimFile.cs#L161-L181' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClaimActions' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Every send goes through one small class, which holds what a form needs to draw: whether something is in flight, the errors by member and line, and the sentence to show when the server said no.
@@ -1085,8 +1085,8 @@ A page sends a command and reads its part of the page again when the command has
 <!-- snippet: brindleSendFromPage -->
 <a id='snippet-brindleSendFromPage'></a>
 ```cs
-// Every button and form on the page ends here. Done: the form closes and the page reads its
-// one batch again, so everything on it is what the server now says. Accepted and under way:
+// Every button and form on the page ends here. Done: the form closes and the page reads
+// itself again, so everything on it is what the server now says. Accepted and under way:
 // the same, once the work ends. Refused: the reason is shown where the person is looking.
 async Task Do(string name, Func<Task<ScryCommandOutcome>> send, string? pending = null)
 {
@@ -1163,7 +1163,7 @@ void PutBack(Typed typed)
 
 sealed record Typed(string? Form, int Adjuster, decimal? Amount, string Payee, string Reason, string Note, bool Privileged);
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L339-L417' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSendFromPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L340-L418' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSendFromPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A refusal lands under the field it is about:
@@ -1201,7 +1201,7 @@ public async Task ARefusalThatComesLateOpensTheFormAgainAsItWasSent()
     await Assert.That(page.Find("[data-testid='note-text']").GetAttribute("value")).IsEqualTo("Rang Mr Marlow about the kitchen.");
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/CommandPageTests.cs#L151-L177' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLateAnswerTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/CommandPageTests.cs#L153-L179' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLateAnswerTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The lodge form stays as it was sent until its answer comes, with its button off, since a second press would open a second claim.
@@ -1250,14 +1250,16 @@ public async Task AButtonIsOffWithTheServersReasonAndOnForSomeoneWithTheAuthorit
     // mailbox need not offer it to this person's other windows), and the page again.
     await Assert.That(traffic.Requests.Select(_ => _.Path)).IsEquivalentTo(
         [
+            ApiHost.QueryRoute,
             $"{ApiHost.QueryRoute}/batch",
             $"{ApiHost.QueryRoute}/command",
             $"{ApiHost.QueryRoute}/command/mailbox/ack",
+            ApiHost.QueryRoute,
             $"{ApiHost.QueryRoute}/batch"
         ]);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/CommandPageTests.cs#L11-L57' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleButtonTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/CommandPageTests.cs#L11-L59' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleButtonTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: brindleLodgePageTest -->
@@ -1295,7 +1297,7 @@ public async Task TheLodgeFormIsToldWhatIsWrongAtEachFieldAndEachLine()
     await page.WaitForStateAsync(() => navigation.Uri.Contains("/claims/", StringComparison.Ordinal), patience);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/CommandPageTests.cs#L117-L149' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLodgePageTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/CommandPageTests.cs#L119-L151' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLodgePageTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: brindleRefusedInTheBrowser -->
@@ -1331,6 +1333,6 @@ A browser logs any response of 400 or above as an error, and the browser tests f
 
 ## What a command costs
 
-A command is one `POST` to `/api/query/command`, whichever command it is. A page then reads what changed: the claim's page sends its batch again. Where the server keeps a mailbox, the client also acknowledges each outcome it showed (`POST /api/query/command/mailbox/ack`), so that the server does not offer it to the caller's other windows. `CommandPageTests` asserts the four requests a note costs: the page, the command, the acknowledgement, the page again.
+A command is one `POST` to `/api/query/command`, whichever command it is. A page then reads what changed: the claim's page sends its batch again. Where the server keeps a mailbox, the client also acknowledges each outcome it showed (`POST /api/query/command/mailbox/ack`), so that the server does not offer it to the caller's other windows. `CommandPageTests` asserts what an approval costs: the page, the command, the acknowledgement, the page again.
 
 With the Lens on, the action bar is a part of the page like any other, and the list of everything asked names each command sent.

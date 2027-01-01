@@ -1,7 +1,10 @@
 namespace Brindle.Client;
 
 /// <summary>An answer kept whole, with the tag that says whether it is still the answer.</summary>
-public sealed record KeptAnswer(string ETag, byte[] Body, string? Stamp);
+/// <param name="ContentType">
+/// JSON, or the parts of an answer that carries pictures as bytes, whose boundary is named here.
+/// </param>
+public sealed record KeptAnswer(string ETag, byte[] Body, string ContentType, string? Stamp);
 
 /// <summary>
 /// The answers a client with no browser under it has been given, kept so that a <c>304</c> has
@@ -94,8 +97,9 @@ public sealed class AnswerCacheHandler(AnswerCache cache) :
 {
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, Cancel cancel)
     {
-        // Only a query sent as a URL has an answer that can be known again by its address. A batch,
-        // a page too long for a URL and a sign-in are passed straight through.
+        // Only what was asked by address has an answer that can be known again: a query, or a page's
+        // whole batch of them. One too long for an address, a command and a sign-in are passed
+        // straight through.
         if (request.Method != HttpMethod.Get ||
             request.RequestUri is not { } address ||
             !address.Query.StartsWith($"?{QueryUrl.Parameter}=", StringComparison.Ordinal))
@@ -116,32 +120,32 @@ public sealed class AnswerCacheHandler(AnswerCache cache) :
             held is not null)
         {
             cache.Count(notModified: true);
-            return Rebuilt(request, response, held.Body, held.Stamp);
+            return Rebuilt(request, response, held, held.Stamp);
         }
 
         cache.Count(notModified: false);
         if (!response.IsSuccessStatusCode ||
             response.Headers.ETag?.ToString() is not { } tag ||
-            response.Content.Headers.ContentType?.MediaType != "application/json")
+            response.Content.Headers.ContentType?.ToString() is not { } type)
         {
-            // Nothing to keep: a refusal, an answer the server would not have kept, or one that is
-            // more than its JSON.
+            // Nothing to keep: a refusal, or an answer the server would not have kept.
             return response;
         }
 
         var body = await response.Content.ReadAsByteArrayAsync(cancel);
-        cache.Keep(key, new(tag, body, Stamp(response)));
-        return Rebuilt(request, response, body, null);
+        var answer = new KeptAnswer(tag, body, type, Stamp(response));
+        cache.Keep(key, answer);
+        return Rebuilt(request, response, answer, null);
     }
     // end-snippet
 
     // The answer over the bytes held, under the headers this exchange came with: what the server
     // said just now is what the client above reads. A 304 may carry no schema stamp, and then the
     // one the answer came with stands.
-    static HttpResponseMessage Rebuilt(HttpRequestMessage request, HttpResponseMessage response, byte[] body, string? stamp)
+    static HttpResponseMessage Rebuilt(HttpRequestMessage request, HttpResponseMessage response, KeptAnswer answer, string? stamp)
     {
-        var content = new ByteArrayContent(body);
-        content.Headers.ContentType = new("application/json");
+        var content = new ByteArrayContent(answer.Body);
+        content.Headers.TryAddWithoutValidation("Content-Type", answer.ContentType);
         var rebuilt = new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = content,

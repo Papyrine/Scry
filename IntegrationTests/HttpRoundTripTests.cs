@@ -446,8 +446,11 @@ public class HttpRoundTripTests
     [Test]
     public async Task OversizedQueryFallsBackToABody()
     {
+        // Values with nothing in common, as keys have: a run of numbers would deflate to very little,
+        // and fit.
+        var random = new Random(1);
         var ids = Enumerable.Range(0, 400)
-            .Select(_ => $"tag-{_:D4}")
+            .Select(_ => $"tag-{random.NextInt64():x16}")
             .ToArray();
 
         var rows = await query.Order
@@ -604,15 +607,16 @@ public class HttpRoundTripTests
         await Assert.That(response.Headers.GetValues("Scry-Schema-Stamp").Single()).IsEqualTo(ScryQuery.SchemaStamp);
     }
 
-    // Every way a URL can fail to be a request is one 400: not base64url, base64url of something that
-    // is not JSON, and JSON that is not a request. None reaches a handler, and none is storable.
+    // Every way a URL can fail to be a request is one 400: not base64url, base64url of bytes that were
+    // never deflated, and a deflated text that is not JSON, or is JSON and not a request. None reaches
+    // a handler, and none is storable, whether a query was asked for or a batch.
     [Test]
-    [Arguments("not-base64url!!", DisplayName = "not base64url")]
-    [Arguments("bm90IGpzb24", DisplayName = "base64url of text that is not JSON")]
-    [Arguments("eyJhIjoxfQ", DisplayName = "base64url of JSON that is not a request")]
-    public async Task AUrlThatDoesNotDecodeToARequestIsRejected(string encoded)
+    [MatrixDataSource]
+    public async Task AUrlThatDoesNotDecodeToARequestIsRejected(
+        [Matrix("/api/query", "/api/query/batch")] string path,
+        [Matrix("not-base64url!!", "bm90IGpzb24", "y8svUcgqzs8DAA", "q1ZKVLIyrAUA")] string encoded)
     {
-        using var response = await http.GetAsync($"/api/query?{QueryUrl.Parameter}={encoded}");
+        using var response = await http.GetAsync($"{path}?{QueryUrl.Parameter}={encoded}");
 
         using (Assert.Multiple())
         {

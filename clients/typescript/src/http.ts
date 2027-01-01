@@ -1,6 +1,6 @@
-// Sends requests to the endpoint MapScry mapped, over fetch: as a URL where the request fits in one and
-// reads nothing sensitive, which is what lets a cache between here and the server keep the answer, and
-// as a body otherwise. What the server says about itself on every response, its schema stamp and its
+// Sends requests to the endpoint MapScry mapped, over fetch: a query, or a batch of them, as a URL where
+// it fits in one and reads nothing sensitive, which is what lets the caller's own cache keep the answer,
+// and as a body otherwise. What the server says about itself on every response, its schema stamp and its
 // URL budget, is read off whichever response says it. Beside the query endpoint MapScry maps
 // `…/batch`, `…/stream` (newline-delimited JSON) and `…/subscribe` (server-sent events), and, where
 // commands are on, `…/command`, `…/command/{id}` and `…/capabilities`, and, where the server keeps a
@@ -13,7 +13,7 @@ import { formFor, type Form } from "./request/url.ts";
 import { parseJson } from "./response/json.ts";
 import { boundaryOf, isBinary, readMultipart, sections } from "./response/multipart.ts";
 import { refusalIn } from "./response/refusal.ts";
-import type { Answer, AttachmentAnswer, LiveContext, LiveEvent, RequestContext, StreamLine, Transport } from "./query/query.ts";
+import type { Answer, AttachmentAnswer, BatchContext, LiveContext, LiveEvent, RequestContext, StreamLine, Transport } from "./query/query.ts";
 
 export interface HttpOptions {
   /** The endpoint MapScry was given: absolute, or relative to a page's own origin in a browser. */
@@ -47,17 +47,56 @@ export function httpTransport(options: HttpOptions): Transport {
     return { ...options.headers };
   }
 
-  async function ask(form: Form, context: RequestContext): Promise<Response> {
+  async function ask(url: string, form: Form, context: RequestContext): Promise<Response> {
     if (form.kind === "url") {
-      const separator = endpoint.includes("?") ? "&" : "?";
-      return send(`${endpoint}${separator}${QueryUrl.Parameter}=${form.query}`, {
+      const separator = url.includes("?") ? "&" : "?";
+      return send(`${url}${separator}${QueryUrl.Parameter}=${form.query}`, {
         method: "GET",
         headers: written(await headers(), context.headers),
         ...signalled(context.signal)
       });
     }
 
-    return post(endpoint, form.body, {}, context.signal, context.headers);
+    return post(url, form.body, {}, context.signal, context.headers);
+  }
+
+  // A query or a batch, asked in the form it can travel in, and asked again as a body where a URL was
+  // refused for being one.
+  async function exchange(url: string, context: RequestContext): Promise<Answer> {
+    let form = await formFor(context.json, context.sensitive, limit(context));
+    let response = await ask(url, form, context);
+    let stamp = learn(response);
+
+    // A URL refused before it reached the server carries no budget to learn from, so the query is
+    // asked again as a body, and nothing as long is asked as a URL again: nothing at all after a 405,
+    // which says no URL form is mapped here.
+    if (form.kind === "url") {
+      const ceiling = urlCeiling(response, form.query.length);
+      if (ceiling !== undefined) {
+        ingress = Math.min(ingress, ceiling);
+        form = { kind: "body", body: context.json };
+        response = await ask(url, form, context);
+        stamp = learn(response) ?? stamp;
+      }
+    }
+
+    // The server marks a member sensitive that this client was generated before, and refuses the
+    // URL for it: worth one more round trip, as the same request in a body.
+    if (form.kind === "url" &&
+        !response.ok) {
+      const text = await response.text();
+      if (refusalIn(tryParse(text))?.requiresBody !== true) {
+        context.onResponseHeaders?.(response.headers);
+        throw failure(response.status, text, stamp);
+      }
+
+      form = { kind: "body", body: context.json };
+      response = await ask(url, form, context);
+      stamp = learn(response) ?? stamp;
+    }
+
+    context.onResponseHeaders?.(response.headers);
+    return read(response, stamp);
   }
 
   async function post(url: string, body: string, extra: Record<string, string>, signal: AbortSignal | undefined, query?: Headers): Promise<Response> {
@@ -156,46 +195,12 @@ export function httpTransport(options: HttpOptions): Transport {
   }
 
   return {
-    async query(_request: QueryRequest, context: RequestContext): Promise<Answer> {
-      let form = formFor(context.json, context.sensitive, limit(context));
-      let response = await ask(form, context);
-      let stamp = learn(response);
-
-      // A URL refused before it reached the server carries no budget to learn from, so the query is
-      // asked again as a body, and nothing as long is asked as a URL again: nothing at all after a 405,
-      // which says no URL form is mapped here.
-      if (form.kind === "url") {
-        const ceiling = urlCeiling(response, form.query.length);
-        if (ceiling !== undefined) {
-          ingress = Math.min(ingress, ceiling);
-          form = { kind: "body", body: context.json };
-          response = await ask(form, context);
-          stamp = learn(response) ?? stamp;
-        }
-      }
-
-      // The server marks a member sensitive that this client was generated before, and refuses the
-      // URL for it: worth one more round trip, as the same request in a body.
-      if (form.kind === "url" &&
-          !response.ok) {
-        const text = await response.text();
-        if (refusalIn(tryParse(text))?.requiresBody !== true) {
-          context.onResponseHeaders?.(response.headers);
-          throw failure(response.status, text, stamp);
-        }
-
-        form = { kind: "body", body: context.json };
-        response = await ask(form, context);
-        stamp = learn(response) ?? stamp;
-      }
-
-      context.onResponseHeaders?.(response.headers);
-      return read(response, stamp);
+    query(_request: QueryRequest, context: RequestContext): Promise<Answer> {
+      return exchange(endpoint, context);
     },
 
-    async batch(body: string, signal?: AbortSignal): Promise<Answer> {
-      const response = await post(beside("batch"), body, {}, signal);
-      return read(response, learn(response));
+    batch(context: BatchContext): Promise<Answer> {
+      return exchange(beside("batch"), context);
     },
 
     async *stream(_request: QueryRequest, context: RequestContext): AsyncIterable<string | StreamLine> {

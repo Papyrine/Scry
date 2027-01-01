@@ -27,7 +27,7 @@ public class DashboardTests :
 
         // Four figures, three breakdowns, a feed that is not a table and a list made of two
         // sources. The network saw one request.
-        string[] expected = [$"POST {Routes.Query}/batch"];
+        string[] expected = [$"GET {Routes.Query}/batch"];
         await Assert.That(asked).IsEquivalentTo(expected);
 
         // And the headline is the workboard's own count, reached another way.

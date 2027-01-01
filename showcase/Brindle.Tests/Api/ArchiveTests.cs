@@ -108,8 +108,8 @@ public class ArchiveTests
         await Assert.That(file.Customer).IsNotNull();
         await Assert.That(file.Notes).IsNotEmpty();
 
-        // Still one request each.
-        await Assert.That(desk.Traffic.Requests.Count).IsEqualTo(2);
+        // Still one batch each.
+        await Assert.That(desk.Traffic.Requests.Count(_ => _.Batch.Count > 0)).IsEqualTo(2);
     }
     // end-snippet
 

@@ -1,5 +1,7 @@
 
 
+using System.IO.Compression;
+
 /// <summary>
 /// The scrubbers every snapshot in this repository shares. Compiled into both test projects rather
 /// than written once per project: they exist to keep unrelated churn out of verified files, and two
@@ -34,7 +36,7 @@ static partial class SnapshotScrubbers
 
         // Registered last so that it runs first: each scrubber goes to the front of the list, so the
         // order they execute in is the reverse of the order they are added. That order matters here and
-        // only here — a query asked as a URL carries the whole request base64url-encoded, and the stamp
+        // only here — a query asked as a URL carries the whole request compressed, and the stamp
         // inside it is unreachable while it stays encoded. Decoded before the scrubbers above run, the
         // stamp is scrubbed like any other and the request is legible again; decoded after, every model
         // change would rewrite the blob in every recorded exchange.
@@ -58,11 +60,11 @@ static partial class SnapshotScrubbers
     /// request arrives with no <c>q=</c> in front of it to anchor on.
     /// </para>
     /// <para>
-    /// The opening <c>eyJ</c> is base64url of <c>{"</c>, which is not enough on its own: a keyset
-    /// cursor opens the same way, and decoding one would corrupt the value the cursor scrubber is
-    /// about to replace. So what it decoded to has to look like a request before it is used, and
-    /// anything else — a cursor, a coincidence, something that does not decode at all — is left
-    /// exactly as it was rather than half-rewritten.
+    /// Compressed bytes have no opening of their own, so every long run of base64url is tried, and its
+    /// shape says nothing by itself: a keyset cursor is one too, and decoding that would corrupt the
+    /// value the cursor scrubber is about to replace. So what it decoded to has to look like a request
+    /// before it is used, and anything else — a cursor, a digest, something that does not decode at
+    /// all — is left exactly as it was rather than half-rewritten.
     /// </para>
     /// </remarks>
     static void DecodeUrlQueries(StringBuilder builder) =>
@@ -73,8 +75,9 @@ static partial class SnapshotScrubbers
             {
                 try
                 {
-                    var utf8 = Base64Url.DecodeFromChars(_.Value);
-                    var json = Encoding.UTF8.GetString(utf8);
+                    using var inflate = new DeflateStream(new MemoryStream(Base64Url.DecodeFromChars(_.Value)), CompressionMode.Decompress);
+                    using var reader = new StreamReader(inflate, Encoding.UTF8);
+                    var json = reader.ReadToEnd();
                     if (json.StartsWith("{\"version\":", StringComparison.Ordinal))
                     {
                         return json;
@@ -82,7 +85,8 @@ static partial class SnapshotScrubbers
 
                     return _.Value;
                 }
-                catch (FormatException)
+                catch (Exception exception)
+                    when (exception is FormatException or InvalidDataException)
                 {
                     return _.Value;
                 }
@@ -110,7 +114,7 @@ static partial class SnapshotScrubbers
         builder.Append(scrubbed);
     }
 
-    [GeneratedRegex("\\beyJ[A-Za-z0-9_-]{40,}")]
+    [GeneratedRegex("(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{40,}(?![A-Za-z0-9_-])")]
     private static partial Regex UrlQuery();
 
     [GeneratedRegex("(\"cursor\":\\s*)\"[^\"]*\"")]

@@ -4,7 +4,7 @@ By default, Scry caches nothing. Every query is executed, and every response is 
 
 [304 Not Modified](https://www.keycdn.com/support/304-not-modified) is the standard solution. The server sends an `ETag` with a response, and the client sends it back as `If-None-Match` the next time. If nothing has changed, the server replies with a status and no body. This only saves work if the server can find out cheaply that nothing has changed. [Delta](https://github.com/SimonCropp/Delta) does this: it derives the `ETag` from the database's own change tracking, so the check takes one cheap read instead of running the query again.
 
-In Scry, a query short enough to fit in a URL is sent with `GET`, so existing caches can identify the response, and `Scry.Server` writes the `ETag` and returns the `304`. The server cannot tell by itself whether anything has changed. A delegate set by the host answers that, and [`Scry.Server.Delta`](#the-freshness-source) supplies one in a single line. None of this is active until that delegate is set.
+In Scry, a query short enough to fit in a URL is sent with `GET`, and so is a [batch](batching.md) of them, so existing caches can identify the response, and `Scry.Server` writes the `ETag` and returns the `304`. The server cannot tell by itself whether anything has changed. A delegate set by the host answers that, and [`Scry.Server.Delta`](#the-freshness-source) supplies one in a single line. None of this is active until that delegate is set.
 
 Caching helps a client that sends the same query again. A client that wants to know when the data changes uses a [live query](live-queries.md) instead. Delta works for both: `UseDeltaFreshness` tells the server that a query does not need to run, and `UseDeltaChanges` tells it when to run one again. A host can use either or both.
 
@@ -13,15 +13,15 @@ Caching helps a client that sends the same query again. A client that wants to k
 
 A cache, whether a browser's, a proxy's or a CDN's, decides what it can store from the method and the URL. Caches do not store `POST` responses, and a request body is not part of any cache key, so a query sent as a `POST` is invisible to every cache between the client and the server, whatever headers it carries.
 
-So a query short enough is sent as `GET {endpoint}?q={encoded}`, where `q` is the serialized `QueryRequest` a `POST` would carry, base64url-encoded ([`QueryUrl`](wire-format.md#the-url-form)). The URL identifies the response, which is what a cache needs, and a browser or proxy then handles the `304` as it would for any other URL.
+So a query short enough is sent as `GET {endpoint}?q={encoded}`, where `q` is the serialized `QueryRequest` a `POST` would carry, compressed and then base64url-encoded ([`QueryUrl`](wire-format.md#the-url-form)). A batch is sent the same way, as `GET {endpoint}/batch?q={encoded}`. The URL identifies the response, which is what a cache needs, and a browser or proxy then handles the `304` as it would for any other URL.
 
 This has three consequences:
 
 **The query goes in the URL, not in a body on the `GET`.** A body would hold a query of any size, but a `GET` cannot carry one reliably. A browser refuses to send one, because the Fetch standard forbids content on a `GET`, which rules it out for a WASM client and for the explorer. Other clients can send one, but an intermediary is allowed to drop it. The server then receives a well-formed request with nothing to execute and returns 400, which the client cannot tell apart from a rejection it caused itself. That failure depends on infrastructure the client cannot see, and does not reproduce locally. A URL survives every hop.
 
-**A URL has a length limit, so `POST` stays mapped.** Servers and proxies usually limit a request line to 8 KB, and the strictest hop rejects a longer one: as a 414 or a 400 depending on the deployment, or as a 404 from IIS, whose request filtering refuses a query string over 2,048 characters by default. The budget the server advertises, [`QueryUrlLimit`](server.md#limits), is 4,096 characters by default, well below the usual limit, and a longer query is sent as a body, which no cache stores. An `IN` list reaches the limit soonest: a few hundred ids are enough. Behind IIS's default request filtering, a query between 2,048 and 4,096 characters is refused as a URL and sent again as a body, one round trip later; the client then keeps its budget below the refused length ([Which transport a query gets](#which-transport-a-query-gets)). Setting `QueryUrlLimit` to 2,048 there saves that round trip.
+**A URL has a length limit, so `POST` stays mapped.** Servers and proxies usually limit a request line to 8 KB, and the strictest hop rejects a longer one: as a 414 or a 400 depending on the deployment, or as a 404 from IIS, whose request filtering refuses a query string over 2,048 characters by default. The budget the server advertises, [`QueryUrlLimit`](server.md#limits), is 4,096 characters by default, well below the usual limit, and a longer query is sent as a body, which no cache stores. Compression keeps most requests far below it: the ten-query batch behind the [showcase](/showcase/docs/queries.md)'s dashboard is 7,233 characters of JSON, and 1,035 in its URL. An `IN` list reaches the limit soonest, since ids repeat little: about 600 seven-digit keys fit, or about 130 `Guid`s. Behind IIS's default request filtering, a query between 2,048 and 4,096 characters is refused as a URL and sent again as a body, one round trip later; the client then keeps its budget below the refused length ([Which transport a query gets](#which-transport-a-query-gets)). Setting `QueryUrlLimit` to 2,048 there saves that round trip.
 
-**A URL is logged.** Everything in the request, including the constants a filter compares against, ends up in the access log of every hop and in the `Referer` of the page's next request. To keep a constant that is sensitive on its own, such as an account number or a person's id, out of URLs, mark its member [`[Sensitive]`](annotations.md#sensitive). A query that compares it against a constant is then sent as a `POST`, whatever its length.
+**A URL is logged.** Everything in the request, including the constants a filter compares against, ends up in the access log of every hop and in the `Referer` of the page's next request. To keep a constant that is sensitive on its own, such as an account number or a person's id, out of URLs, mark its member [`[Sensitive]`](annotations.md#sensitive). A query that compares it against a constant is then sent as a `POST`, whatever its length, and so is a batch that holds such a query. Compression hides nothing: anyone who can read the URL can read the request.
 
 
 The server also accepts [`QUERY`](https://www.rfc-editor.org/rfc/rfc10008.html), which was designed for this: a body of any size, on a method whose responses a cache may store. Scry's clients do not send it, because browsers do not store its responses yet. Edge and Chrome 159, Chromium 161 and Firefox 162 ask for the whole answer again every time, whatever `ETag`, `Last-Modified` or `Cache-Control` the last one carried, so for now a `QUERY` would cache nothing that a `POST` does not. Safari has not been tested. The server gives a `QUERY` response no `ETag` either, so a cache that did store one would have nothing to revalidate it with.
@@ -29,17 +29,17 @@ The server also accepts [`QUERY`](https://www.rfc-editor.org/rfc/rfc10008.html),
 
 ## Which transport a query gets
 
-The client picks the transport for each query before sending it, and has no setting for this: the host sets the length budget on the server, through `QueryUrlLimit`. Streamed, live and batched queries and attachment fetches have no URL form, so they always use `POST`. Any other query uses `POST` only when it compares a `[Sensitive]` member against a constant, or when it is longer than the server's budget.
+The client picks the transport for each query or batch before sending it, and has no setting for this: the host sets the length budget on the server, through `QueryUrlLimit`. Streamed and live queries and attachment fetches have no URL form, so they always use `POST`. Anything else uses `POST` only when it compares a `[Sensitive]` member against a constant, or when it is longer than the server's budget. A batch is one request, so the choice is made once for all of it: one query in it that needs a body makes the whole batch a body.
 
 ```mermaid
 flowchart TD
-    Q[A query to send] --> T{"Streamed, live, batched,<br/>or an attachment fetch?"}
+    Q[A query or a batch to send] --> T{"Streamed, live,<br/>or an attachment fetch?"}
     T -- Yes --> P["POST<br/>no URL to identify it,<br/>so never cached, never conditional"]
     T -- No --> S{"Compares a Sensitive member<br/>against a constant?"}
     S -- Yes --> P
-    S -- No --> L{"Encoded query within<br/>the server budget?"}
+    S -- No --> L{"Encoded request within<br/>the server budget?"}
     L -- "No, or the budget is 0" --> P
-    L -- Yes --> G["GET endpoint?q=encoded"]
+    L -- Yes --> G["GET endpoint?q=encoded<br/>or endpoint/batch?q=encoded"]
     G --> R{What came back}
     R -- "405 Method Not Allowed" --> Z[Budget set to 0<br/>for the life of the client]
     R -- "400, 404, 414 or 431<br/>without Scry-Url-Limit" --> X["A hop in front refused the length:<br/>budget kept below it for the life of the client"]
@@ -54,7 +54,7 @@ A client gets the 405 when it has not yet learned that the budget is `0` (on its
 
 The `400, 404, 414 or 431` branch covers a server that advertises a longer budget than a proxy, a load balancer or IIS's request filtering in front of it allows. Every response Scry writes carries `Scry-Url-Limit`, its own rejections included, so a refusal without that header came from a hop and never reached the server. Those four statuses are what a hop returns for a URL that is too long, so the client resends the query as a body and from then on keeps its budget below the refused length, whatever budget the server advertises. Shorter queries keep the URL form and their caching. A 401 or 403 from a hop carries no header either, but the client does not retry it, since a body would be refused the same way. To save each client that first round trip, raise the hop's limit or lower [`QueryUrlLimit`](server.md#limits).
 
-In each of these three cases the client retries a query at most once, and only from a URL to a body.
+In each of these three cases the client retries a request at most once, and only from a URL to a body.
 
 
 ## What identifies a response
@@ -68,7 +68,7 @@ The ETag has to change whenever the bytes it stands for would change. Four thing
 | Query fingerprint | a different question is asked | a hash of the `q` parameter |
 | Cache scope | a different caller asks | `ScryOptions.CacheScope` |
 
-The fingerprint is a hash of the encoded request in the URL. That request *is* the query, so nothing needs parsing or normalizing first. The hash only makes it short, since `q` can run to thousands of characters and an ETag should not. Because the hash is of the encoded **bytes**, two spellings of the same query get different fingerprints. That is the safe way for a cache key to be wrong: a miss costs a round trip, but a collision would cost correctness.
+The fingerprint is a hash of the encoded request in the URL. That request *is* the query, so nothing needs parsing or normalizing first. The hash only makes it short, since `q` can run to thousands of characters and an ETag should not. Because the hash is of the encoded **bytes**, two spellings of the same query get different fingerprints, and so does one query compressed by two different libraries. That is the safe way for a cache key to be wrong: a miss costs a round trip, but a collision would cost correctness. In practice neither happens, since a cache belongs to one client, which spells and compresses a query the same way each time.
 
 The tag is the schema stamp followed by an HMAC of the other three parts, keyed with the server's [`CursorKey`](paging.md), or with a random per-process key if none is set. A tag stands for a response the server sent, so a caller must not be able to make one up. Yet a caller knows or can work out every part but the key: the stamp is a response header, the query is the caller's own URL, and a tag written in plain text would show the rest. Without the HMAC, a caller holding one tag could forge the tag of any other query and get a `304` for a query that was never decoded, validated or checked against a policy. Nodes that share a `CursorKey` accept each other's tags. A node with a different key answers another node's tag with a full response.
 
@@ -135,7 +135,7 @@ Any other freshness source has the same shape: a delegate that returns a string,
 
 ## The client half
 
-In a browser, the browser is the client half. A query sent as a URL is an ordinary cacheable `GET`, so the browser stores the response, adds `If-None-Match` itself the next time, and turns the `304` back into the rows it already has, without the app seeing any of it. This is the main reason the query is sent as a URL.
+In a browser, the browser is the client half. A query or a batch sent as a URL is an ordinary cacheable `GET`, so the browser stores the response, adds `If-None-Match` itself the next time, and turns the `304` back into the rows it already has, without the app seeing any of it. This is the main reason the query is sent as a URL.
 
 The handler below does the same where there is no browser cache: in a console app, a service, or a test host. Without it, `ScryClient` sees a bare 304 as a response with no rows and throws a `ScryRequestException` with status 304. The sample uses it because its own tests run outside a browser.
 
@@ -250,7 +250,7 @@ sequenceDiagram
     end
 ```
 
-Recorded at the socket with the audit off, the two requests look like this. Both are `GET`s with the query in `q`, shown decoded rather than as the base64url that is sent. The first gets a full response with an `ETag`. The second sends the `ETag` back and gets only a status:
+Recorded at the socket with the audit off, the two requests look like this. Both are `GET`s with the query in `q`, shown decoded rather than compressed as it is sent. The first gets a full response with an `ETag`. The second sends the `ETag` back and gets only a status:
 
 <!-- snippet: ConditionalQueryTests.ConditionalExchange.verified.txt -->
 <a id='snippet-ConditionalQueryTests.ConditionalExchange.verified.txt'></a>
@@ -321,13 +321,19 @@ For a query sent as a URL, the server reads the freshness token first, on a hit 
 
 **The freshness token tracks only the database.** A [cached row policy](policies.md#when-the-decision-is-too-expensive-for-sql) shows why that matters. Its decisions usually depend on authorization data stored somewhere else, so a changed grant does not change the token. Invalidating the policy is then not enough: a caller holding an `ETag` gets a `304`, the query never runs, and the caller keeps showing rows it no longer has access to. Put whatever the decisions depend on into `CacheScope`, as a version that changes when that data does. The sample does this with its grants version. Without it, revoking a region leaves the revoked rows on screen.
 
+The same goes for anything else a policy reads outside the database, or keeps for a while after reading it. A [read-only policy](command-policies.md#a-server-that-takes-no-commands) that holds its answer for a second is an example: a query that reads a `Can{X}` member within that second is answered from the old state, under a token that has already moved, and nothing moves it again. The showcase puts its month-end freeze in the scope for this reason.
+
+**A batch is confirmed or answered whole.** It has one URL and one `ETag`, so a `304` says that every answer in it still stands. It follows that whatever keeps one answer out of a cache keeps out all of them. A batch is sent `no-store` with no `ETag` where any query in it returns a `[Sensitive]` member, where any entry was refused or failed, and where its answer grew past `ResponseSpillThreshold` while entries were still to run. Send a query that returns a sensitive member on its own, beside the batch, and the rest of the page can be kept.
+
+**A moment in a query makes a new URL.** A query that compares a date with the current time is a different query each time it is asked, so nothing kept of one visit serves the next. Cut the moment to the minute, the hour or the day, whichever the page can stand.
+
 **A 304 skips the policies.** No policy runs on a hit, so a 304 lacks any response header a policy writes. A client that reads such a header has to treat its absence as "unchanged" rather than "gone".
 
 **A denied query is never cached.** Where a policy is set to [fail the request](policies.md#what-a-denied-row-produces) rather than hide the row, the 403 carries `Cache-Control: no-store` and no `ETag`, so it is neither stored nor revalidated. `CacheScope`, which every source with a policy already requires, keeps a *successful* response from reaching another caller.
 
 **A later page is confirmed like the first, unless its ordering is sensitive.** A page carries the same [cursor](paging.md#why-a-page-has-one-cursor) each time it is asked for, so the page after it is the same URL and its `ETag` can match. Where the query is ordered by a [`[Sensitive]`](annotations.md#sensitive) member, each cursor is sealed differently on purpose, and every page after the first is answered in full.
 
-**A query in a body is never answered conditionally.** A query too long for a URL, or one that `[Sensitive]` keeps out of one, gets no ETag and no 304, for the reason [Why a query is a URL](#why-a-query-is-a-url) gives. It is answered exactly as it would be with caching off.
+**A request in a body is never answered conditionally.** A query or a batch too long for a URL, or one that `[Sensitive]` keeps out of one, gets no ETag and no 304, for the reason [Why a query is a URL](#why-a-query-is-a-url) gives. It is answered exactly as it would be with caching off.
 
 **A result with a sensitive member stays off disk.** A query that compares a [`[Sensitive]`](annotations.md#sensitive) member against a constant stays out of URLs, as [above](#why-a-query-is-a-url); a result containing one is sent with `Cache-Control: no-store` and no `ETag`, so it ends up on no disk. That rule matters because `private, no-cache` **does store**: it means revalidate before reuse, not do not keep. The server sets `no-store` itself rather than relying on the client to skip storing the result. A query with no `Select` returns every member of the row type it ends on (the derived type after an `OfType`, the collection's element after a `SelectMany`), so it falls under that rule without naming a sensitive member.
 

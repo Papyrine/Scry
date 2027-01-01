@@ -4,6 +4,7 @@ namespace Brindle.Web.Lens;
 public sealed record AskedQuery(string? Part, QueryRequest Request);
 
 /// <summary>One request to the query endpoint and what came back, as the app saw it.</summary>
+/// <param name="Id">Its place in the order the app asked, which is not always the order it was answered in.</param>
 /// <param name="Queries">What it carried: one query, a batch of them, or none for a file.</param>
 /// <param name="Bytes">The length the response declared, where it declared one.</param>
 /// <param name="Node">Which API node answered, from the header every node sets.</param>
@@ -64,9 +65,13 @@ public sealed class LensLog
 
     public int NextId() => ++next;
 
+    /// <summary>
+    /// Puts a request in the list once it has been answered, where it stood when it was asked: two
+    /// sent at the same moment come back in either order, and the list is of what was asked.
+    /// </summary>
     public void Add(Exchange exchange)
     {
-        exchanges.Add(exchange);
+        exchanges.Insert(exchanges.FindLastIndex(_ => _.Id < exchange.Id) + 1, exchange);
         if (exchanges.Count > kept)
         {
             exchanges.RemoveAt(0);
@@ -106,6 +111,7 @@ public sealed class LensTap(LensLog log, TimeProvider clock) :
         // not in the request: the server is sent exactly what it would be sent with the Lens off.
         var command = await Sent(request, path, cancel);
         var queries = Commands(path) ? [] : await Read(request, path, Purpose.Parts, cancel);
+        var id = log.NextId();
         var at = clock.GetUtcNow();
         var started = Stopwatch.GetTimestamp();
         var tagged = request.Headers.IfNoneMatch.Count > 0;
@@ -114,7 +120,7 @@ public sealed class LensTap(LensLog log, TimeProvider clock) :
             var response = await base.SendAsync(request, cancel);
             log.Add(
                 new(
-                    log.NextId(),
+                    id,
                     at,
                     request.Method.Method,
                     path,
@@ -135,7 +141,7 @@ public sealed class LensTap(LensLog log, TimeProvider clock) :
         {
             var took = Stopwatch.GetElapsedTime(started);
             log.Add(
-                new(log.NextId(), at, request.Method.Method, path, queries, null, null, took, null, tagged, exception.Message)
+                new(id, at, request.Method.Method, path, queries, null, null, took, null, tagged, exception.Message)
                 {
                     Command = command
                 });
@@ -176,7 +182,7 @@ public sealed class LensTap(LensLog log, TimeProvider clock) :
             IReadOnlyList<QueryRequest> sent = [];
             if (request.Method == HttpMethod.Get)
             {
-                // A single query, in the address.
+                // A query or a batch of them, in the address.
                 var prefix = $"{QueryUrl.Parameter}=";
                 var encoded = request.RequestUri!.Query
                     .TrimStart('?')
@@ -184,7 +190,10 @@ public sealed class LensTap(LensLog log, TimeProvider clock) :
                     .FirstOrDefault(_ => _.StartsWith(prefix, StringComparison.Ordinal));
                 if (encoded is not null)
                 {
-                    sent = [QueryUrl.Decode(Uri.UnescapeDataString(encoded[prefix.Length..]))];
+                    var asked = Uri.UnescapeDataString(encoded[prefix.Length..]);
+                    sent = path.EndsWith("/batch", StringComparison.Ordinal)
+                        ? QueryUrl.DecodeBatch(asked).Queries
+                        : [QueryUrl.Decode(asked)];
                 }
             }
             else if (request.Content is { } content &&

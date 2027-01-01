@@ -13,10 +13,11 @@ public sealed record PromiseRow(ClaimStatus Stage, int Days);
 /// The queries for reference data: the lists every screen draws on and almost nothing changes.
 /// </summary>
 /// <remarks>
-/// Each is asked alone and never in a batch. A query sent alone goes as a URL, which is what a cache
-/// can know an answer by: the server sends an <c>ETag</c> with it, and asked again while nothing has
-/// been written it answers <c>304 Not Modified</c> with no rows. A batch is a body, and no cache
-/// keeps the answer to one.
+/// Each is asked alone and not in the batch of the page that wanted it. What is sent goes as a URL,
+/// which is what a cache can know an answer by: the server sends an <c>ETag</c> with it, and asked
+/// again while nothing has been written it answers <c>304 Not Modified</c> with no rows. A batch is
+/// kept in the same way, but as one answer, and these lists in each page's would be sent, and kept,
+/// once for every page.
 /// </remarks>
 public static class ReferenceQueries
 {

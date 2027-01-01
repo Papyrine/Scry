@@ -549,6 +549,8 @@ A marked member with no policy is refused at startup, so none is shown or hidden
 
 `Policyholder.Login` and `Supplier.Login` are not masked. No query has a use for them, so the model hides them from every caller, with `[QueryIgnore]`.
 
+`Policyholder.NationalId` is also marked `[Sensitive]`, which is about where a value may be left and not about who reads it. It is never written in an address, and an answer holding it is one no cache may keep, the browser's included. A claim's page asks for it [apart from the rest](queries.md#one-value-asked-for-apart), so that the rest can be kept.
+
 Hiding a value in the answer alone would leave it readable one question at a time, which is why the null is read everywhere:
 
 <!-- snippet: brindleMaskedFilter -->

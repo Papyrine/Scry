@@ -1,14 +1,14 @@
 using Scry.Linq;
 
 /// <summary>
-/// A claim's page is one request. These read it as the page does, through the same call, and hold
+/// A claim's page is one round trip. These read it as the page does, through the same call, and hold
 /// what it costs and what each kind of caller gets back.
 /// </summary>
 public class ClaimFileTests
 {
     // begin-snippet: brindleOneRoundTrip
     [Test]
-    public async Task TheWholeFileIsOneRequest()
+    public async Task TheWholeFileIsOneRoundTrip()
     {
         var app = await SharedApp.Instance;
         var desk = await app.As("marcus");
@@ -17,12 +17,12 @@ public class ClaimFileTests
 
         await Assert.That(file).IsNotNull();
 
-        // One round trip, and in it the eleven queries the page is made of: the claim, what may be
-        // done to it, its policy and its customer, four parts of its file, and the three kinds of
-        // other people.
+        // Two requests, sent together. One is the value no cache may keep, by itself. The other is
+        // the rest of the page, which is eleven queries: the claim, what may be done to it, its
+        // policy and its customer, four parts of its file, and the three kinds of other people.
         var sent = desk.Traffic.Requests;
-        await Assert.That(sent).HasSingleItem();
-        await Assert.That(sent[0].Path).IsEqualTo($"{ApiHost.QueryRoute}/batch");
+        string[] paths = [ApiHost.QueryRoute, $"{ApiHost.QueryRoute}/batch"];
+        await Assert.That(sent.Select(_ => _.Path)).IsEquivalentTo(paths);
         string[] expected =
         [
             "Claim",
@@ -37,7 +37,7 @@ public class ClaimFileTests
             "Party",
             "Party"
         ];
-        await Assert.That(sent[0].Batch).IsEquivalentTo(expected);
+        await Assert.That(sent.Single(_ => _.Path != ApiHost.QueryRoute).Batch).IsEquivalentTo(expected);
     }
     // end-snippet
 

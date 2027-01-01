@@ -38,7 +38,7 @@ Every region has an Inspect button. It opens a panel beside the page that says w
 From the top:
 
 - **At work here** is each of the region's features, in the sentence its chip shows, with the same link to its documentation.
-- **What it asked** is the most recent request that carried a query for this part: how it travelled (alone as an address, or with others in a batch, and how many of them were for this part), the status, the size, which API node answered and how long it took.
+- **What it asked** is the most recent request that carried a query for this part: how it travelled (alone, or with others in a batch, and how many of them were for this part), the status, the size, which API node answered and how long it took.
 - **The LINQ** is each of this part's queries, written back as C#.
 - **On the wire** is the request itself, as JSON.
 - **What the server ran** asks the server for the SQL that query becomes for the person signed in, on request.
@@ -92,6 +92,11 @@ public static async Task<Dashboard> ReadDashboard(
     DateTimeOffset now,
     Cancel cancel = default)
 {
+    // To the minute. The moment is part of what is asked, and so of the address it is asked by:
+    // to the second, no two visits would ask the same thing, and nothing kept of one would serve
+    // the next. A promise is made in days.
+    now = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMinute));
+
     // One batch. Each query says which part of the page it is for, which the Lens reads and
     // the server never sees.
     var asking = new Asking(client);
@@ -123,7 +128,7 @@ public static async Task<Dashboard> ReadDashboard(
         Feed(await latest));
 }
 ```
-<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L139-L176' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDashboard' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Client/Queries/Dashboard.cs#L139-L181' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDashboard' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The parts are held in an `AsyncLocal` while the request is sent, and a handler under Scry's client reads them there as the request goes past. The same handler reads the queries back out of what was sent, so what the panel shows is what left, and it notes what the response said of itself:
@@ -148,6 +153,7 @@ protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage 
     // not in the request: the server is sent exactly what it would be sent with the Lens off.
     var command = await Sent(request, path, cancel);
     var queries = Commands(path) ? [] : await Read(request, path, Purpose.Parts, cancel);
+    var id = log.NextId();
     var at = clock.GetUtcNow();
     var started = Stopwatch.GetTimestamp();
     var tagged = request.Headers.IfNoneMatch.Count > 0;
@@ -156,7 +162,7 @@ protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage 
         var response = await base.SendAsync(request, cancel);
         log.Add(
             new(
-                log.NextId(),
+                id,
                 at,
                 request.Method.Method,
                 path,
@@ -177,7 +183,7 @@ protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage 
     {
         var took = Stopwatch.GetElapsedTime(started);
         log.Add(
-            new(log.NextId(), at, request.Method.Method, path, queries, null, null, took, null, tagged, exception.Message)
+            new(id, at, request.Method.Method, path, queries, null, null, took, null, tagged, exception.Message)
             {
                 Command = command
             });
@@ -185,7 +191,7 @@ protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage 
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Lens/LensLog.cs#L91-L145' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLensTap' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Lens/LensLog.cs#L96-L151' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLensTap' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The handler is in the pipeline whether the Lens is on or off, and keeps the last sixty requests in memory. It adds no header and changes no byte: `LensInspectorTests.WhatAPartIsForIsNotSent` reads the dashboard's request as it leaves, and finds no header of the Lens's and none of the parts' names in its body.
@@ -315,9 +321,9 @@ public async Task AServerNotToldToExplainHasNoSuchAddress()
 
 Beside the toggle, while the Lens is on, is Asked. It lists every request to the query endpoint since the app opened, newest first, each with what it carried and the parts of a page it was for:
 
-<img src="../Brindle.IntegrationTests/Browser/ScreenshotTests.DashboardAsked.verified.png" border="1" alt="The dashboard with the Lens's list of everything asked: a batch of ten queries for the dashboard's six parts, a batch of two for the workboard's claims, a single query sent as an address for the reference data, and the request for what the caller may do">
+<img src="../Brindle.IntegrationTests/Browser/ScreenshotTests.DashboardAsked.verified.png" border="1" alt="The dashboard with the Lens's list of everything asked: a batch of ten queries for the dashboard's six parts, a batch of two for the workboard's claims, a single query for the reference data, and the request for what the caller may do">
 
-Opening the workboard and then the dashboard is four requests: what the caller may do, the reference data as an address the browser can keep, the board and its count as one batch, and the dashboard's ten queries as another. A `304` is listed as one, with nothing changed.
+Opening the workboard and then the dashboard is four requests: what the caller may do, the reference data, the board and its count as one batch, and the dashboard's ten queries as another. Each but the first is an address, which the browser can keep the answer to. Requests are listed in the order they were asked, whichever was answered first. A `304` is listed as one, with nothing changed.
 
 In a browser, through the gateway:
 
@@ -521,7 +527,7 @@ A region is tagged with entries from that list and nowhere else, so the chips on
 | `masks` | Masked values | Some values here are sent to some callers and not to others, and read as null for the rest wherever a query reads them |
 | `query-filters` | Query filters | Archived claims are hidden by the model's own filter, the same for every caller |
 | `capabilities` | Capabilities | The server said whether this caller may do something that is not a query, and the page offers it or leaves it out |
-| `batching` | One round trip | Everything on the page was asked for in one request, each query answered for itself |
+| `batching` | One round trip | The parts of the page were asked for in one request, each query answered for itself |
 | `derived-types` | Derived types | One table holds several kinds of row, and the query narrowed to one kind to read its own members |
 | `joins` | Joins | Two sources matched on the server, each narrowed by its own row policy first |
 | `aggregates` | Aggregates | Each figure is a query that ends in a count or a sum, worked out by the database and sent as one number |
@@ -529,7 +535,7 @@ A region is tagged with entries from that list and nowhere else, so the chips on
 | `set-operations` | Set operations | Two sources put together as one list, each narrowed by its own row policy and given the one shape first |
 | `views` | Database views | Read from a view written in SQL, which the model opts in like a table |
 | `poco-sources` | Sources with no table | The rows are held in memory by the server, and the same typed query is answered over them |
-| `caching` | 304 Not Modified | Reference data here was asked for as a URL, and asked again the server says only whether it has changed |
+| `caching` | 304 Not Modified | What is here was asked for as a URL, and asked again the server says only whether it has changed |
 | `attachments` | Attachments | No query read these files: each row came with a handle, and a file is fetched by its key when somebody opens it |
 | `binary-transfer` | Binary parts | The previews came with their rows as bytes, in a part of their own beside the JSON |
 | `commands` | Commands | Every change is a message the server checks before a handler runs. Nothing writes a row directly |
@@ -655,10 +661,11 @@ public static IReadOnlyDictionary<Place, IReadOnlyList<Feature>> Uses { get; } =
         [Claim] =
         [
             Features.TypedQueries, Features.Projections, Features.RowPolicies, Features.Masks,
-            Features.QueryFilters, Features.Batching, Features.DerivedTypes, Features.Joins,
-            Features.Attachments, Features.BinaryTransfer, Features.Commands, Features.CommandCapabilities,
-            Features.CommandReasons, Features.Validation, Features.CarriedCommands, Features.ReadOnly,
-            Features.LiveQueries, Features.ChangeSignals, Features.SignalR, Features.DisclosureAudit
+            Features.QueryFilters, Features.Batching, Features.Caching, Features.DerivedTypes,
+            Features.Joins, Features.Attachments, Features.BinaryTransfer, Features.Commands,
+            Features.CommandCapabilities, Features.CommandReasons, Features.Validation,
+            Features.CarriedCommands, Features.ReadOnly, Features.LiveQueries, Features.ChangeSignals,
+            Features.SignalR, Features.DisclosureAudit
         ],
         [Dashboard] =
         [
@@ -678,7 +685,7 @@ public static IReadOnlyDictionary<Place, IReadOnlyList<Feature>> Uses { get; } =
         ]
     };
 ```
-<sup><a href='/showcase/Brindle.Web/Lens/Tour.cs#L51-L87' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTourPlaces' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Lens/Tour.cs#L51-L88' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTourPlaces' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 That list could come apart from the pages, so a test reads each page's own file and holds the two together:

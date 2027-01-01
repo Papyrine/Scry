@@ -48,9 +48,11 @@ public class CommandPageTests
         // mailbox need not offer it to this person's other windows), and the page again.
         await Assert.That(traffic.Requests.Select(_ => _.Path)).IsEquivalentTo(
             [
+                ApiHost.QueryRoute,
                 $"{ApiHost.QueryRoute}/batch",
                 $"{ApiHost.QueryRoute}/command",
                 $"{ApiHost.QueryRoute}/command/mailbox/ack",
+                ApiHost.QueryRoute,
                 $"{ApiHost.QueryRoute}/batch"
             ]);
     }

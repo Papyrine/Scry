@@ -88,13 +88,9 @@ public sealed class Traffic(HttpMessageHandler inner) :
         }
 
         IReadOnlyList<string> batch = [];
-        if (path.EndsWith("/batch", StringComparison.Ordinal) &&
-            request.Content is { } content)
+        if (path.EndsWith("/batch", StringComparison.Ordinal))
         {
-            // Buffered first, so that reading it here leaves it there to send.
-            await content.LoadIntoBufferAsync(cancel);
-            var json = await content.ReadAsStringAsync(cancel);
-            var read = JsonSerializer.Deserialize<QueryBatchRequest>(json, ScryJson.Options)!;
+            var read = await Batch(request, cancel);
             batch = [.. read.Queries.Select(_ => _.Root)];
         }
 
@@ -116,6 +112,19 @@ public sealed class Traffic(HttpMessageHandler inner) :
         }
 
         return response;
+    }
+
+    // In the address where it fits there, and in the body where it does not.
+    static async Task<QueryBatchRequest> Batch(HttpRequestMessage request, Cancel cancel)
+    {
+        if (request.Content is not { } content)
+        {
+            return QueryUrl.DecodeBatch(request.RequestUri!.Query[$"?{QueryUrl.Parameter}=".Length..]);
+        }
+
+        // Buffered first, so that reading it here leaves it there to send.
+        await content.LoadIntoBufferAsync(cancel);
+        return JsonSerializer.Deserialize<QueryBatchRequest>(await content.ReadAsStringAsync(cancel), ScryJson.Options)!;
     }
 }
 

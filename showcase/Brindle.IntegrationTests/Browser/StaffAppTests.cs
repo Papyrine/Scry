@@ -218,7 +218,7 @@ public class StaffAppTests :
         await page.Locator("[data-testid='lens-timeline']").ClickAsync();
 
         var newest = page.Locator("[data-testid='lens-exchanges'] .lens-exchange").First;
-        await Assertions.Expect(newest.Locator("code")).ToHaveTextAsync($"POST {Routes.Query}/batch");
+        await Assertions.Expect(newest.Locator("code")).ToHaveTextAsync($"GET {Routes.Query}/batch");
         await Assertions.Expect(newest.Locator(".lens-chip-part")).ToHaveTextAsync(
             ["Headline", "Regions", "Kinds of loss", "Payments", "Catastrophes", "Latest"]);
 

@@ -69,7 +69,7 @@
   {
     "name": "The board",
     "as": "priya",
-    "kind": "batch",
+    "kind": "batchUrl",
     "request": {
       "version": 1,
       "queries": [
@@ -271,7 +271,7 @@
   {
     "name": "The board, searched",
     "as": "priya",
-    "kind": "batch",
+    "kind": "batchUrl",
     "request": {
       "version": 1,
       "queries": [
@@ -525,7 +525,7 @@
   {
     "name": "The board, late claims",
     "as": "priya",
-    "kind": "batch",
+    "kind": "batchUrl",
     "request": {
       "version": 1,
       "queries": [
@@ -892,7 +892,7 @@
   {
     "name": "The dashboard",
     "as": "priya",
-    "kind": "batch",
+    "kind": "batchUrl",
     "request": {
       "version": 1,
       "queries": [
@@ -1666,9 +1666,66 @@
     }
   },
   {
-    "name": "A claim's file",
+    "name": "A claim's file (1)",
     "as": "priya",
-    "kind": "batch",
+    "kind": "url",
+    "request": {
+      "version": 1,
+      "root": "Policy",
+      "pipeline": [
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "subquery",
+            "path": "Claims",
+            "function": "Any",
+            "predicate": {
+              "$type": "binary",
+              "op": "Equal",
+              "left": {
+                "$type": "member",
+                "path": "Id"
+              },
+              "right": {
+                "$type": "const",
+                "value": "41",
+                "tag": "Int32"
+              }
+            }
+          }
+        },
+        {
+          "$type": "select",
+          "projection": {
+            "members": [
+              {
+                "name": "NationalId",
+                "value": {
+                  "$type": "node",
+                  "node": {
+                    "$type": "member",
+                    "path": [
+                      "Policyholder",
+                      "NationalId"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "$type": "single",
+          "orDefault": true
+        }
+      ],
+      "stamp": "gxAxA3iGdntq_zDz"
+    }
+  },
+  {
+    "name": "A claim's file (2)",
+    "as": "priya",
+    "kind": "batchUrl",
     "request": {
       "version": 1,
       "queries": [
@@ -2038,11 +2095,6 @@
                   "name": "BankAccount",
                   "side": "Outer",
                   "path": "BankAccount"
-                },
-                {
-                  "name": "NationalId",
-                  "side": "Outer",
-                  "path": "NationalId"
                 }
               ],
               "innerOps": [
@@ -3090,9 +3142,69 @@
     }
   },
   {
-    "name": "An archived claim's file",
+    "name": "An archived claim's file (1)",
     "as": "marcus",
-    "kind": "batch",
+    "kind": "url",
+    "request": {
+      "version": 1,
+      "root": "Policy",
+      "pipeline": [
+        {
+          "$type": "ignoreQueryFilters"
+        },
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "subquery",
+            "path": "Claims",
+            "function": "Any",
+            "predicate": {
+              "$type": "binary",
+              "op": "Equal",
+              "left": {
+                "$type": "member",
+                "path": "Id"
+              },
+              "right": {
+                "$type": "const",
+                "value": "1",
+                "tag": "Int32"
+              }
+            }
+          }
+        },
+        {
+          "$type": "select",
+          "projection": {
+            "members": [
+              {
+                "name": "NationalId",
+                "value": {
+                  "$type": "node",
+                  "node": {
+                    "$type": "member",
+                    "path": [
+                      "Policyholder",
+                      "NationalId"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "$type": "single",
+          "orDefault": true
+        }
+      ],
+      "stamp": "gxAxA3iGdntq_zDz"
+    }
+  },
+  {
+    "name": "An archived claim's file (2)",
+    "as": "marcus",
+    "kind": "batchUrl",
     "request": {
       "version": 1,
       "queries": [
@@ -3474,11 +3586,6 @@
                   "name": "BankAccount",
                   "side": "Outer",
                   "path": "BankAccount"
-                },
-                {
-                  "name": "NationalId",
-                  "side": "Outer",
-                  "path": "NationalId"
                 }
               ],
               "innerOps": [
@@ -3995,9 +4102,66 @@
     }
   },
   {
-    "name": "A claim's file",
+    "name": "A claim's file (1)",
     "as": "dana",
-    "kind": "batch",
+    "kind": "url",
+    "request": {
+      "version": 1,
+      "root": "Policy",
+      "pipeline": [
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "subquery",
+            "path": "Claims",
+            "function": "Any",
+            "predicate": {
+              "$type": "binary",
+              "op": "Equal",
+              "left": {
+                "$type": "member",
+                "path": "Id"
+              },
+              "right": {
+                "$type": "const",
+                "value": "43",
+                "tag": "Int32"
+              }
+            }
+          }
+        },
+        {
+          "$type": "select",
+          "projection": {
+            "members": [
+              {
+                "name": "NationalId",
+                "value": {
+                  "$type": "node",
+                  "node": {
+                    "$type": "member",
+                    "path": [
+                      "Policyholder",
+                      "NationalId"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "$type": "single",
+          "orDefault": true
+        }
+      ],
+      "stamp": "gxAxA3iGdntq_zDz"
+    }
+  },
+  {
+    "name": "A claim's file (2)",
+    "as": "dana",
+    "kind": "batchUrl",
     "request": {
       "version": 1,
       "queries": [
@@ -4367,11 +4531,6 @@
                   "name": "BankAccount",
                   "side": "Outer",
                   "path": "BankAccount"
-                },
-                {
-                  "name": "NationalId",
-                  "side": "Outer",
-                  "path": "NationalId"
                 }
               ],
               "innerOps": [
@@ -4869,7 +5028,7 @@
   {
     "name": "A claim's file",
     "as": "tomas",
-    "kind": "batch",
+    "kind": "batchUrl",
     "request": {
       "version": 1,
       "queries": [
@@ -5239,11 +5398,6 @@
                   "name": "BankAccount",
                   "side": "Outer",
                   "path": "BankAccount"
-                },
-                {
-                  "name": "NationalId",
-                  "side": "Outer",
-                  "path": "NationalId"
                 }
               ],
               "innerOps": [

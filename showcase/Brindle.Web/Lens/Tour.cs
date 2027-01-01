@@ -62,10 +62,11 @@ public static class Tour
             [Claim] =
             [
                 Features.TypedQueries, Features.Projections, Features.RowPolicies, Features.Masks,
-                Features.QueryFilters, Features.Batching, Features.DerivedTypes, Features.Joins,
-                Features.Attachments, Features.BinaryTransfer, Features.Commands, Features.CommandCapabilities,
-                Features.CommandReasons, Features.Validation, Features.CarriedCommands, Features.ReadOnly,
-                Features.LiveQueries, Features.ChangeSignals, Features.SignalR, Features.DisclosureAudit
+                Features.QueryFilters, Features.Batching, Features.Caching, Features.DerivedTypes,
+                Features.Joins, Features.Attachments, Features.BinaryTransfer, Features.Commands,
+                Features.CommandCapabilities, Features.CommandReasons, Features.Validation,
+                Features.CarriedCommands, Features.ReadOnly, Features.LiveQueries, Features.ChangeSignals,
+                Features.SignalR, Features.DisclosureAudit
             ],
             [Dashboard] =
             [

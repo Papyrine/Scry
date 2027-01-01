@@ -5,6 +5,7 @@ export * from "./runtime/index.ts";
 export { createScry, schemaStatus } from "./query/query.ts";
 export type {
   Answer,
+  BatchContext,
   Final,
   Grouped,
   LiveContext,
@@ -71,5 +72,5 @@ export type { Operand, Plain } from "./query/operators.ts";
 export * from "./query/functions.ts";
 export { serializeRequest, serializeBatch } from "./request/json.ts";
 export type * from "./wire.ts";
-export { base64Url, encodeQuery, formFor } from "./request/url.ts";
+export { base64Url, decodeQuery, encodeQuery, formFor } from "./request/url.ts";
 export type { Form } from "./request/url.ts";

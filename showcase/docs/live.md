@@ -27,7 +27,7 @@ public static ScryLiveQuery<FreezeNotice?> FreezeNow(this ScryQuery query) =>
 
 `DeskFreeze` is a readable source for this. It has no row policy, like the reference data: that the books are closed is told to everyone, and the banner already said so.
 
-A claim's page does not hold its whole file open. The page is one batch of up to ten queries, and sending all of it again for one new note would be a large answer to a small change. What is held is a row of counts, a few bytes, which changes when anything on the file does:
+A claim's page does not hold its whole file open. The page is one batch of up to eleven queries, and sending all of it again for one new note would be a large answer to a small change. What is held is a row of counts, a few bytes, which changes when anything on the file does:
 
 <!-- snippet: brindleLiveClaim -->
 <a id='snippet-brindleLiveClaim'></a>
@@ -257,7 +257,7 @@ void Watch()
             }));
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L191-L249' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveClaimPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L192-L250' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveClaimPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The workboard has a harder case, since a list somebody is part way down cannot be swapped for another under them. A board still on its first page is read again where it stands. One that has been scrolled further says it has changed and waits to be asked:
@@ -485,7 +485,7 @@ static async Task Start(HubConnection connection)
 
 The socket is opened without negotiating first. Negotiation is a request of its own, and the gateway shares requests out between the nodes: one node would be asked for a connection and another handed the socket for it. A web socket opened directly needs no agreement between nodes, since the node that takes it keeps it.
 
-Only held queries go over the socket. Everything a page asks once is still an HTTP request, which is what lets a single query be answered `304` and lets the Lens show it.
+Only held queries go over the socket. Everything a page asks once is still an HTTP request, which is what lets it be answered `304` and lets the Lens show it.
 
 Pressing the chip swaps the transport, keeps the choice in the browser, and reloads the page. With held responses the same pages work the same way, one tab at a time.
 
@@ -578,7 +578,7 @@ public async Task AClaimOnScreenShowsANoteAddedAtAnotherDesk()
     var page = context.Render<ClaimPage>(_ => _.Add(_ => _.Id, claim));
     await page.WaitForStateAsync(() => page.FindAll("[data-testid='claim']").Count == 1, patience);
 
-    // One request for the page and one query held open, which has been answered once.
+    // The page has been read, and one query is held open, which has been answered once.
     await Wait(() => traffic.Held.Count == 1);
 
     var supervisor = await app.As("marcus");
@@ -592,12 +592,14 @@ public async Task AClaimOnScreenShowsANoteAddedAtAnotherDesk()
     await Assert.That(traffic.Held).IsEquivalentTo(["Claim"]);
     await Assert.That(traffic.Requests.Select(_ => _.Path)).IsEquivalentTo(
         [
+            ApiHost.QueryRoute,
             $"{ApiHost.QueryRoute}/batch",
+            ApiHost.QueryRoute,
             $"{ApiHost.QueryRoute}/batch"
         ]);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/LivePageTests.cs#L12-L42' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLivePageTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/LivePageTests.cs#L12-L44' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLivePageTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: brindleLiveBoardTest -->
@@ -623,7 +625,7 @@ public async Task ABoardOnItsFirstPageIsReadAgainWhenItsTopChanges()
     await Assert.That(page.FindAll("[data-testid='board-moved']")).IsEmpty();
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/LivePageTests.cs#L44-L64' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveBoardTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/LivePageTests.cs#L46-L66' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveBoardTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A page left before it was answered holds nothing open. The answer is kept back until the page has gone, and what the next page holds is then all there is:
@@ -673,7 +675,7 @@ static async Task Leave<TNext>(Action<BunitContext, BrindleApp> open, string[] h
     await Assert.That(traffic.Held).IsEquivalentTo(holds);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Pages/LivePageTests.cs#L125-L167' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveLeftEarly' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Pages/LivePageTests.cs#L127-L169' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveLeftEarly' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Over real processes, a query is held on one node by going to it directly, and the write is made on the other:

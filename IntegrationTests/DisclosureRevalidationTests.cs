@@ -187,6 +187,144 @@ public partial class DisclosureTests
         }
     }
 
+    // A batch was recorded as one answer for each of its queries, so being told that it still stands is
+    // recorded as one confirmation for each, tied together as the answers were.
+    [Test]
+    public async Task BeingToldABatchIsStillCurrentIsRecordedForEachQueryOfIt()
+    {
+        await using var server = await Server.Start(database: null, extra: Conditional);
+
+        using var first = await server.GetBatch([holidays, holidayNames]);
+        using var second = await server.GetBatch([holidays, holidayNames], first.Headers.ETag!.ToString());
+
+        var events = await server.Store
+            .ReceivedBy("tester", DateTimeOffset.MinValue, DateTimeOffset.MaxValue)
+            .Select(_ => _.Event)
+            .ToListAsync();
+        var sent = InOrder(ScryDisclosureDelivery.Sent);
+        var confirmed = InOrder(ScryDisclosureDelivery.Confirmed);
+        using (Assert.Multiple())
+        {
+            await Assert.That(first.Headers.CacheControl!.ToString()).IsEqualTo("no-cache, private");
+            await Assert.That(second.StatusCode).IsEqualTo(HttpStatusCode.NotModified);
+            await Assert.That(events).Count().IsEqualTo(4);
+            await Assert.That(confirmed.Select(_ => _.Request)).IsEquivalentTo(sent.Select(_ => _.Request), CollectionOrdering.Matching);
+            await Assert.That(Batches(sent)).Count().IsEqualTo(1);
+            await Assert.That(Batches(confirmed)).Count().IsEqualTo(1);
+            await Assert.That(Batches(confirmed)[0]).IsNotEqualTo(Batches(sent)[0]);
+        }
+
+        List<ScryDisclosureEvent> InOrder(ScryDisclosureDelivery delivery) =>
+            [.. events.Where(_ => _.Delivery == delivery).OrderBy(_ => _.Correlation)];
+
+        static List<string> Batches(List<ScryDisclosureEvent> entries) =>
+            [.. entries.Select(_ => _.Correlation!.Split('/')[0]).Distinct()];
+    }
+
+    // The caller is told of every query of a batch by one status, so a record that takes the first
+    // confirmation and not the second has nobody told, and the first is withdrawn.
+    [Test]
+    public async Task ABatchIsNotConfirmedWhereOnlySomeOfThatCanBeRecorded()
+    {
+        // Two answers and one confirmation.
+        var failing = new Failing(after: 3, count: 1);
+        await using var server = await Server.Start(database: null, sink: failing.Over, extra: Conditional);
+
+        using var first = await server.GetBatch([holidays, holidayNames]);
+        using var second = await server.GetBatch([holidays, holidayNames], first.Headers.ETag!.ToString());
+
+        var received = await server.Store
+            .ReceivedBy("tester", DateTimeOffset.MinValue, DateTimeOffset.MaxValue)
+            .ToListAsync();
+        using (Assert.Multiple())
+        {
+            await Assert.That(first.StatusCode).IsEqualTo(HttpStatusCode.OK);
+            await Assert.That(second.StatusCode).IsEqualTo(HttpStatusCode.InternalServerError);
+            await Assert.That(received.Select(_ => _.Event.Delivery)).IsEquivalentTo([ScryDisclosureDelivery.Sent, ScryDisclosureDelivery.Sent]);
+            await Assert.That((await server.Store.Status()).Events).IsEqualTo(3);
+        }
+    }
+
+    // A node that never answered the batch has nothing to confirm it from, however well it remembers the
+    // queries in it: those were asked by URLs of their own.
+    [Test]
+    public async Task AServerThatDoesNotRememberTheBatchAnswersItInFull()
+    {
+        await using var one = await Server.Start(database: null, extra: Conditional);
+        await using var other = await Server.Start(database: null, extra: Conditional);
+
+        using var first = await one.GetBatch([holidays, holidayNames]);
+        var tag = first.Headers.ETag!.ToString();
+        using var alone = await other.Get(holidays);
+        using var elsewhere = await other.GetBatch([holidays, holidayNames], tag);
+        using var again = await other.GetBatch([holidays, holidayNames], tag);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(elsewhere.StatusCode).IsEqualTo(HttpStatusCode.OK);
+            await Assert.That(again.StatusCode).IsEqualTo(HttpStatusCode.NotModified);
+        }
+    }
+
+    // The ceiling is counted in queries, so a batch is not a way to have many kept for the price of one:
+    // one that is past it alone is never remembered, and never confirmed.
+    [Test]
+    public async Task ABatchCountsForEachQueryInIt()
+    {
+        await using var server = await Server.Start(
+            database: null,
+            extra: _ =>
+            {
+                Conditional(_);
+                _.Disclosure!.RememberedQueries = 2;
+            });
+
+        using var two = await server.GetBatch([holidays, holidayNames]);
+        using var twoAgain = await server.GetBatch([holidays, holidayNames], two.Headers.ETag!.ToString());
+        using var three = await server.GetBatch([holidays, holidayNames, holidays]);
+        using var threeAgain = await server.GetBatch([holidays, holidayNames, holidays], three.Headers.ETag!.ToString());
+        using var twoStill = await server.GetBatch([holidays, holidayNames], two.Headers.ETag!.ToString());
+        using var single = await server.Get(holidays);
+        using var twoForgotten = await server.GetBatch([holidays, holidayNames], two.Headers.ETag!.ToString());
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(twoAgain.StatusCode).IsEqualTo(HttpStatusCode.NotModified);
+            await Assert.That(threeAgain.StatusCode).IsEqualTo(HttpStatusCode.OK);
+            await Assert.That(twoStill.StatusCode).IsEqualTo(HttpStatusCode.NotModified);
+            await Assert.That(single.StatusCode).IsEqualTo(HttpStatusCode.OK);
+            await Assert.That(twoForgotten.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        }
+    }
+
+    // A source left out of the record leaves the batch's other queries in it: what is confirmed is what
+    // was recorded as sent, entry for entry.
+    [Test]
+    public async Task AQueryLeftOutOfABatchIsConfirmedUnrecorded()
+    {
+        await using var server = await Server.Start(
+            shared,
+            extra: _ =>
+            {
+                Conditional(_);
+                _.Disclosure!.Exclude<Sample.Model.Holiday>();
+            });
+
+        using var first = await server.GetBatch([holidays, names]);
+        using var second = await server.GetBatch([holidays, names], first.Headers.ETag!.ToString());
+
+        var events = await server.Store
+            .ReceivedBy("tester", DateTimeOffset.MinValue, DateTimeOffset.MaxValue)
+            .Select(_ => _.Event)
+            .ToListAsync();
+        using (Assert.Multiple())
+        {
+            await Assert.That(second.StatusCode).IsEqualTo(HttpStatusCode.NotModified);
+            await Assert.That(events.Select(_ => _.Source)).IsEquivalentTo(["Employee", "Employee"]);
+            await Assert.That(events.Select(_ => _.Correlation!.Split('/')[1])).IsEquivalentTo(["1", "1"]);
+        }
+    }
+
     static string DepartmentPage(string? cursor) =>
         ScryJson.Serialize(
             QueryRequest.Create(

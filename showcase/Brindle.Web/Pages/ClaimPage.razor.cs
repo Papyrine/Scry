@@ -10,6 +10,7 @@ public partial class ClaimPage :
         Features.RowPolicies,
         Features.Masks,
         Features.Batching,
+        Features.Caching,
         Features.QueryFilters,
         Features.LiveQueries,
         Features.ChangeSignals,
@@ -146,7 +147,7 @@ public partial class ClaimPage :
         Kind switch
         {
             "Supplier" => ClaimParts.Documents | ClaimParts.Jobs,
-            "Policyholder" => ClaimParts.Documents | ClaimParts.Payments | ClaimParts.Jobs,
+            "Policyholder" => ClaimParts.Documents | ClaimParts.Payments | ClaimParts.Jobs | ClaimParts.Identity,
             _ => ClaimParts.All
         };
     // end-snippet
@@ -177,7 +178,7 @@ public partial class ClaimPage :
         frozen = Client.ReadOnly ?? frozen;
         try
         {
-            // The whole page, in one request. A caller who may read the archive asks past the
+            // The whole page, in one round trip. A caller who may read the archive asks past the
             // filter that hides an archived claim, so a link to one opens it.
             file = await Client.ReadClaimFile(Query, Id, Parts, Query.Commands.CanReadArchive);
         }
@@ -337,8 +338,8 @@ public partial class ClaimPage :
     }
 
     // begin-snippet: brindleSendFromPage
-    // Every button and form on the page ends here. Done: the form closes and the page reads its
-    // one batch again, so everything on it is what the server now says. Accepted and under way:
+    // Every button and form on the page ends here. Done: the form closes and the page reads
+    // itself again, so everything on it is what the server now says. Accepted and under way:
     // the same, once the work ends. Refused: the reason is shown where the person is looking.
     async Task Do(string name, Func<Task<ScryCommandOutcome>> send, string? pending = null)
     {

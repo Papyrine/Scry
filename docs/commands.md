@@ -196,7 +196,7 @@ public TimeSpan CommandRetention { get; set; } = TimeSpan.FromMinutes(5);
 /// </summary>
 public int MaxCommandBytes { get; set; } = 64 * 1024;
 ```
-<sup><a href='/src/Scry.Server/ScryOptions.cs#L252-L307' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsCommands' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/ScryOptions.cs#L253-L308' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsCommands' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
