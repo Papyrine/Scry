@@ -70,21 +70,28 @@ public class StartTests :
     // end-snippet
 
     /// <summary>
-    /// The page names the runtime's first file, so a browser has it on the way before anything has
-    /// started the app. Held back here is the script that starts it, which is all that would ask
-    /// otherwise.
+    /// The page comes with the names of the scripts every start imports, so a browser has all of them
+    /// on the way before anything has started the app. Held back here is the script that starts it,
+    /// which is all that would ask for the first of them otherwise, and the first for the rest.
     /// </summary>
     [Test]
     public async Task TheRuntimeIsAskedForBeforeTheAppIsStarted()
     {
         await using var context = await Browsers.Browser.NewContextAsync();
         var page = await context.NewPageAsync();
-        var asked = new ConcurrentQueue<string>();
+        var asked = new ConcurrentQueue<Regex>();
+        var all = new TaskCompletionSource();
         page.Request += (_, request) =>
         {
-            if (request.Url.EndsWith("/_framework/dotnet.js", StringComparison.Ordinal))
+            if (Builds.StartScripts.SingleOrDefault(script => script.IsMatch(request.Url)) is not { } wanted)
             {
-                asked.Enqueue(request.Url);
+                return;
+            }
+
+            asked.Enqueue(wanted);
+            if (Builds.StartScripts.All(asked.Contains))
+            {
+                all.TrySetResult();
             }
         };
         var held = new TaskCompletionSource();
@@ -97,14 +104,12 @@ public class StartTests :
             });
 
         // The page does not finish loading while its script is held, so this waits only for its start.
-        await page.RunAndWaitForRequestAsync(
-            () => page.GotoAsync(Running.Url, waitUntil: WaitUntilState.Commit),
-            "**/_framework/dotnet.js",
-            timeout: 30_000);
+        await page.GotoAsync(Running.Url, waitUntil: WaitUntilState.Commit);
+        await all.Task.WaitAsync(TimeSpan.FromSeconds(30));
         held.SetResult();
         await Assertions.Expect(page.Locator(".signin")).ToBeVisibleAsync(timeout: slow);
 
-        // Once: a preload the start could not use would be a second download and not a saving.
-        await Assert.That(asked).Count().IsEqualTo(1);
+        // Once each: a preload the start could not use would be a second download and not a saving.
+        await Assert.That(asked).Count().IsEqualTo(Builds.StartScripts.Count);
     }
 }

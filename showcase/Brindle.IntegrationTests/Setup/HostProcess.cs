@@ -253,4 +253,16 @@ static class Builds
                 .Distinct()
         ];
     }
+
+    /// <summary>
+    /// The scripts of the runtime that every start of the staff app imports, whatever hash the build
+    /// put in their names, in the order they are imported.
+    /// </summary>
+    public static IReadOnlyList<Regex> StartScripts { get; } =
+    [
+        new(@"/_framework/dotnet\.js$"),
+        new(@"/_content/BlazorBoot/BlazorBoot\.[a-z0-9]{10}\.lib\.module\.js$"),
+        new(@"/_framework/dotnet\.runtime\.[a-z0-9]{10}\.js$"),
+        new(@"/_framework/dotnet\.native\.[a-z0-9]{10}\.js$")
+    ];
 }
