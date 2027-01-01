@@ -51,6 +51,14 @@ public class ExplorerAssetsTests
         return buffer.ToArray();
     }
 
+    // The hash is as the browser checks it: of the decompressed bytes.
+    static async Task<bool> Hashes(WebApplication app, string path, string hash)
+    {
+        using var response = await Get(app, path, browser);
+        return response.StatusCode == HttpStatusCode.OK &&
+               Convert.ToBase64String(SHA256.HashData(await Decompress(response))) == hash;
+    }
+
     [Test]
     public async Task AClientThatReadsBrotliIsSentTheAssetAsItIsEmbedded()
     {
@@ -171,9 +179,7 @@ public class ExplorerAssetsTests
         foreach (Match asset in named)
         {
             var name = asset.Groups[1].Value;
-            using var response = await Get(app, $"_framework/{name}", browser);
-            if (response.StatusCode != HttpStatusCode.OK ||
-                Convert.ToBase64String(SHA256.HashData(await Decompress(response))) != asset.Groups[2].Value)
+            if (!await Hashes(app, $"_framework/{name}", asset.Groups[2].Value))
             {
                 wrong.Add(name);
             }
@@ -182,6 +188,47 @@ public class ExplorerAssetsTests
         using (Assert.Multiple())
         {
             await Assert.That(named.Count).IsGreaterThan(100);
+            await Assert.That(wrong).IsEmpty();
+        }
+    }
+
+    /// <summary>
+    /// The publish writes a link into the page for each script the runtime starts with. The browser
+    /// drops a preload whose bytes are not the ones its link gives the hash of and fetches the script
+    /// again, so a wrong link would be a slower start and nothing else.
+    /// </summary>
+    [Test]
+    public async Task ThePagePreloadsTheScriptsTheRuntimeStartsWith()
+    {
+        await using var app = await Run();
+        var links = Regex.Matches(
+            ExplorerAssets.Instance.ReadText("index.html"),
+            """
+            <link href="([^"]+)" rel="preload" as="script"[^>]* crossorigin="anonymous" integrity="sha256-([^"]+)" />
+            """);
+        var preloaded = new List<string>();
+        var wrong = new List<string>();
+
+        foreach (Match link in links)
+        {
+            var path = link.Groups[1].Value;
+            // The module keeps the hash its package gave its name, which moves with the version.
+            preloaded.Add(Regex.Replace(path, @"/BlazorBoot\.\w{10}\.", "/BlazorBoot."));
+            if (!await Hashes(app, path, link.Groups[2].Value))
+            {
+                wrong.Add(path);
+            }
+        }
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(preloaded).IsEquivalentTo(
+            [
+                script,
+                "_framework/dotnet.runtime.js",
+                "_framework/dotnet.native.js",
+                "_content/BlazorBoot/BlazorBoot.lib.module.js"
+            ]);
             await Assert.That(wrong).IsEmpty();
         }
     }
