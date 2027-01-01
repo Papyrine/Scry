@@ -62,11 +62,19 @@ static class TestDatabase
     // A production database commits durably, and so does every one a test runs on. Query Store is
     // turned off for the opposite reason: it writes when nothing else has, and each write of its
     // own would cost every client its next 304.
+    //
+    // So is the task that takes deleted rows off their pages (trace flag 661). It is run every few
+    // seconds, over the databases that have any, and a clone has those the template was left with,
+    // in SQL Server's own tables, from being built and shrunk. So it wrote to every clone once,
+    // whenever it next came round, and a page asked for before that and again after was answered in
+    // full. SQL Server 2022 leaves what it writes in memory, where it moves nothing, and 2025, which
+    // the build machines have, does not. The flag is the whole instance's, and has no lesser form.
     static async Task Settle(SqlDatabase<ClaimsContext> database)
     {
         await using var command = database.Connection.CreateCommand();
         command.CommandText =
             """
+            dbcc traceon (661, -1) with no_infomsgs;
             alter database current set delayed_durability = disabled;
             alter database current set query_store = off;
             exec sp_flush_log;
