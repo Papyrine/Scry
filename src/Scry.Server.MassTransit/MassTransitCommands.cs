@@ -1,7 +1,7 @@
 /// <summary>
 /// <see cref="ICommandDispatcher"/> over MassTransit: publishes the command the server bound, with its
 /// id and caller as headers, to whichever consumer handles it. The message's own id is the command's,
-/// which is what lets the fault MassTransit publishes for it name the command.
+/// which is what tells it from everything that consumer publishes, since the headers go on those too.
 /// </summary>
 sealed class MassTransitDispatcher(IServiceProvider services, BusCommands claims) :
     ICommandDispatcher
@@ -33,28 +33,78 @@ sealed class MassTransitDispatcher(IServiceProvider services, BusCommands claims
 /// <summary>
 /// Fails a command on the server once MassTransit has given up on it: the fault it publishes when a
 /// message's consume has failed for good — after every retry and redelivery, or at once where there
-/// are none. Every fault carries the id of the message it is about, and a command's message carries
-/// the command's id as its own.
+/// are none.
 /// </summary>
 /// <remarks>
+/// <para>
 /// The non-generic <see cref="Fault"/>, which every <c>Fault&lt;T&gt;</c> is too, so that one consumer
 /// hears the commands of every type — the types a server carries are its options', and may be all of
 /// them. A fault of anything else names no command this node holds, and changes nothing.
+/// </para>
+/// <para>
+/// Which command is what the worker wrote on the fault (<see cref="ScryCommandFaultFilter"/>). One
+/// from before it wrote anything leaves the id of the message the fault is about, which is the
+/// command's unless a redelivery replaced it. Never <see cref="ScryCommandHeaders.CommandId"/>, which
+/// the fault of anything the command's consumer published carries as well.
+/// </para>
 /// </remarks>
-sealed class MassTransitCommandFaultConsumer(ScryProcessor processor) :
+sealed class MassTransitCommandFaultConsumer(ScryProcessor processor, IServiceProvider services) :
     IConsumer<Fault>
 {
     /// <inheritdoc />
-    public Task Consume(ConsumeContext<Fault> context)
+    public async Task Consume(ConsumeContext<Fault> context)
     {
-        if (context.Message.FaultedMessageId is { } id)
+        var id = context.Headers.Get<Guid>(ScryCommandFaultFilter.Header) ?? context.Message.FaultedMessageId;
+        if (id is null)
         {
-            // The fixed text: what failed is on the fault, with its exception, and a caller is owed
-            // the fact rather than the stack.
-            processor.FailCommand(id, "Command execution failed.");
+            return;
         }
 
-        return Task.CompletedTask;
+        // The fixed text: what failed is on the fault, with its exception, and a caller is owed the
+        // fact rather than the stack.
+        await processor.FailCommandAsync(id.Value, "Command execution failed.", services, context.CancellationToken);
+    }
+}
+
+/// <summary>
+/// On each fault a worker publishes for a command: writes which command it is. A fault names the
+/// message it is about by the id that message had last, and a redelivery set to replace it
+/// (<c>ReplaceMessageId</c>) gives the message another. Registered by <c>UseScryCommands</c>.
+/// </summary>
+sealed class ScryCommandFaultFilter :
+    IFilter<PublishContext<Fault>>
+{
+    public const string Header = "scry-faulted-command-id";
+
+    public Task Send(PublishContext<Fault> context, IPipe<PublishContext<Fault>> next)
+    {
+        // The message that was being consumed, where it is the one the fault is about.
+        if (context.TryGetPayload<ConsumeContext>(out var faulted) &&
+            context.Message.FaultedMessageId == faulted.MessageId &&
+            CommandMessage.TryRead(faulted, out var id))
+        {
+            context.Headers.Set(Header, id.ToString("D"));
+        }
+
+        return next.Send(context);
+    }
+
+    public void Probe(ProbeContext context) =>
+        context.CreateFilterScope("scryCommandFaults");
+}
+
+/// <summary>Whether a message being consumed is a command a Scry server published, and which.</summary>
+static class CommandMessage
+{
+    // The header alone does not make a message the command: MassTransit copies it onto everything the
+    // command's consumer publishes, its fault and its completion included. None of those has the
+    // command's id as its own, and the command keeps it through every redelivery.
+    public static bool TryRead(ConsumeContext context, out Guid id)
+    {
+        id = Guid.Empty;
+        return context.Headers.TryGetHeader(ScryCommandHeaders.CommandId, out var header) &&
+               Guid.TryParse(header.ToString(), out id) &&
+               context.GetOriginalMessageId() == id;
     }
 }
 
@@ -77,12 +127,7 @@ sealed class ScryCommandFilter<TMessage> :
 {
     public async Task Send(ConsumeContext<TMessage> context, IPipe<ConsumeContext<TMessage>> next)
     {
-        // The header alone does not make a message the command: MassTransit copies it onto everything
-        // the command's consumer publishes, its fault and the completion below included. None of those
-        // has the command's id as its own, and the command keeps it through every redelivery.
-        if (!context.Headers.TryGetHeader(ScryCommandHeaders.CommandId, out var header) ||
-            !Guid.TryParse(header.ToString(), out var id) ||
-            context.GetOriginalMessageId() != id)
+        if (!CommandMessage.TryRead(context, out var id))
         {
             await next.Send(context);
             return;

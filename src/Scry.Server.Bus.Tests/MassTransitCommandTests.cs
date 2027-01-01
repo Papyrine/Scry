@@ -212,6 +212,49 @@ public class MassTransitCommandTests
         }
     }
 
+    // And where no redelivery recovers it, the fault is for the last of them: a message whose id, where
+    // it was replaced, is not the command's.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task AFailureNoRedeliveryRecoversFromIsReportedOnceTheyAreSpent(bool replaceMessageId)
+    {
+        var label = $"mt-failing-redelivered-{replaceMessageId}";
+        using var redelivering = await Start(
+            consumers: _ => _.AddDelayedMessageScheduler(),
+            redelivery: _ =>
+            {
+                _.ReplaceMessageId = replaceMessageId;
+                _.Interval(2, TimeSpan.FromMilliseconds(20));
+            });
+
+        var receipts = await ScryServer.Send(redelivering.Services, "ShipParcel", new {label, fail = true});
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(ShipParcelConsumer.Attempts(label)).IsEqualTo(3);
+            await Assert.That(receipts.Last().Status).IsEqualTo(CommandStatus.Failed);
+            await Assert.That(receipts.Last().Error).IsEqualTo("Command execution failed.");
+        }
+    }
+
+    // The fault of what a consumer published carries the command's id as well, copied with the rest,
+    // and says nothing about the command: here its consumer hears of it, and goes on to succeed.
+    [Test]
+    public async Task AFollowUpThatFailsIsNotTheCommandFailing()
+    {
+        using var following = await Start(consumers: _ => _.AddConsumer<FailingParcelShippedConsumer>());
+        following.Services.GetRequiredService<IBus>().ConnectConsumeObserver(new FollowUpFaults());
+
+        var receipts = await ScryServer.Send(following.Services, "ShipParcel", new {label = "mt-follow-up-failing"});
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(await FollowUpFaults.Heard).IsNotNull();
+            await Assert.That(receipts.Last().Status).IsEqualTo(CommandStatus.Completed);
+        }
+    }
+
     [Test]
     public async Task TheAdapterClaimsOnlyWhatItWasTold()
     {
@@ -306,6 +349,13 @@ public sealed class ShipParcelConsumer :
             await ParcelShippedConsumer.Consumed;
         }
 
+        // And still when the server has heard that what it published failed.
+        if (context.Message.Label == "mt-follow-up-failing")
+        {
+            await context.Publish(new ParcelShipped());
+            await FollowUpFaults.Heard;
+        }
+
         if (context.Message.Fail)
         {
             throw new InvalidOperationException("The parcel could not be shipped.");
@@ -349,6 +399,43 @@ public sealed class ShipParcelFaultConsumer :
         consumed.TrySetResult();
         return Task.CompletedTask;
     }
+}
+
+public sealed class FailingParcelShippedConsumer :
+    IConsumer<ParcelShipped>
+{
+    public Task Consume(ConsumeContext<ParcelShipped> context) =>
+        throw new InvalidOperationException("Nobody could be told of the parcel.");
+}
+
+/// <summary>When the server's own consumer of faults has heard that a follow-up failed.</summary>
+sealed class FollowUpFaults :
+    IConsumeObserver
+{
+    static TaskCompletionSource<string?> heard = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>The command id on the fault, which nothing set there.</summary>
+    public static Task<string?> Heard => heard.Task.WaitAsync(TimeSpan.FromSeconds(60));
+
+    public Task PreConsume<T>(ConsumeContext<T> context)
+        where T : class =>
+        Task.CompletedTask;
+
+    public Task PostConsume<T>(ConsumeContext<T> context)
+        where T : class
+    {
+        if (context.Message is Fault fault &&
+            fault.FaultMessageTypes.Any(_ => _.EndsWith(nameof(ParcelShipped), StringComparison.Ordinal)))
+        {
+            heard.TrySetResult(context.Headers.Get<string>(ScryCommandHeaders.CommandId));
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task ConsumeFault<T>(ConsumeContext<T> context, Exception exception)
+        where T : class =>
+        Task.CompletedTask;
 }
 
 /// <summary>How many times a bus published that each command succeeded.</summary>

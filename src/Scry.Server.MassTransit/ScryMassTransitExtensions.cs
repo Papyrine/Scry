@@ -45,10 +45,14 @@ public static class ScryMassTransitExtensions
     /// <summary>
     /// On a worker's bus: publishes that each command a Scry server sent succeeded, once its consumers
     /// are done. A failure is the fault MassTransit publishes once retries and redeliveries are spent,
-    /// so a retry that recovers from a failed attempt completes the command.
+    /// so a retry that recovers from a failed attempt completes the command. Each such fault is given
+    /// the command's id as a header, since the message's own may have been replaced by then.
     /// </summary>
-    public static void UseScryCommands(this IBusFactoryConfigurator configurator, IRegistrationContext context) =>
+    public static void UseScryCommands(this IBusFactoryConfigurator configurator, IRegistrationContext context)
+    {
         configurator.UseConsumeFilter(typeof(ScryCommandFilter<>), context);
+        configurator.ConfigurePublish(_ => _.UseFilter(new ScryCommandFaultFilter()));
+    }
 
     /// <summary>
     /// What a consumer of a command with a result answers with, published back to the server with the
