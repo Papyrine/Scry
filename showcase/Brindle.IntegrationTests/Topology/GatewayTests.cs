@@ -126,4 +126,46 @@ public class GatewayTests
         await Assert.That(second.StatusCode).IsEqualTo(HttpStatusCode.NotModified);
     }
     // end-snippet
+
+    /// <summary>
+    /// Whatever address the app is opened at, and when the browser is told that the copy of the page
+    /// it holds is the one: that copy's header may be an earlier build's.
+    /// </summary>
+    [Test]
+    [Arguments("")]
+    [Arguments("claims/41")]
+    public async Task ThePageSaysWhatTheAppIsAboutToImport(string path)
+    {
+        using var client = Topology.Client(Topology.Url, new());
+
+        using var page = await client.GetAsync(path);
+        using var again = new HttpRequestMessage(HttpMethod.Get, path);
+        again.Headers.IfNoneMatch.Add(page.Headers.ETag!);
+        using var confirmed = await client.SendAsync(again);
+
+        await Assert.That(page.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        await Assert.That(page.Headers.CacheControl!.NoCache).IsTrue();
+        await Assert.That(confirmed.StatusCode).IsEqualTo(HttpStatusCode.NotModified);
+        await Assert.That(confirmed.Headers.GetValues("Link")).IsEquivalentTo(page.Headers.GetValues("Link"));
+
+        // The file that names the rest is first, which is the order they are imported in.
+        var links = page.Headers.GetValues("Link").Single().Split(", ");
+        await Assert.That(links).Count().IsEqualTo(Builds.StartScripts.Count);
+        await Assert.That(links[0]).IsEqualTo("</_framework/dotnet.js>; rel=preload; as=script; crossorigin=anonymous");
+
+        foreach (var script in Builds.StartScripts)
+        {
+            var link = links.Single(_ => script.IsMatch(Address(_)));
+            await Assert.That(link).EndsWith("; rel=preload; as=script; crossorigin=anonymous");
+
+            // The name this build gave it. One that was not served would be the page's own answer, since
+            // the app is what every other address is answered with.
+            using var file = await client.GetAsync(Address(link));
+            await Assert.That(file.StatusCode).IsEqualTo(HttpStatusCode.OK);
+            await Assert.That(file.Content.Headers.ContentType!.MediaType).IsEqualTo("text/javascript");
+        }
+    }
+
+    static string Address(string link) =>
+        link[1..link.IndexOf('>')];
 }

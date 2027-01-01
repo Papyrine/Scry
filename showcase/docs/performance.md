@@ -356,11 +356,77 @@ It fails past a limit written at its top. Raise the limit in the commit that nee
 The app's assemblies are not loaded lazily. Every page uses the same generated query types and the same Scry client, which is most of what is not the runtime, so there is no large part of the download that only a rarely opened page needs.
 
 
+## Before the downloads start
+
+Before any of those files is asked for, a browser has scripts to fetch, and each is asked for by the one before: `dotnet.js`, which names the files, and then BlazorBoot's module, which the runtime waits for. The two halves of the runtime itself are asked for only then, beside the files. So the page comes with a `Link` header that names all four, and a browser fetches them while it fetches the page's own scripts. In Chromium the first `.wasm` file is then asked for in the third round trip: one for the page, one for every script, and then the app.
+
+<!-- snippet: brindlePreloads -->
+<a id='snippet-brindlePreloads'></a>
+```cs
+/// <summary>
+/// Answers every address left over with the app, which then shows the page the address is for.
+/// </summary>
+public static void MapStaffApp(this WebApplication app)
+{
+    // Made at the first request, by when every endpoint has been mapped, and then kept: the files
+    // are this build's for as long as the gateway runs.
+    var preloads = new Lazy<string>(() => Preloads(app));
+
+    app.MapFallbackToFile(
+        "index.html",
+        new StaticFileOptions
+        {
+            OnPrepareResponse = _ =>
+            {
+                var headers = _.Context.Response.Headers;
+                headers.Link = preloads.Value;
+
+                // Asked about every time, since the header names this build's files: a page kept
+                // from the last one would fetch files the app no longer imports.
+                headers.CacheControl = "no-cache";
+            }
+        });
+}
+
+/// <summary>
+/// The scripts of the runtime that every start imports, as a <c>Link</c> header. Each is otherwise
+/// asked for only once the one before it has arrived and run.
+/// </summary>
+static string Preloads(IEndpointRouteBuilder app)
+{
+    // The build says which they are, in what it wrote about each file: the SDK marks the first,
+    // and BlazorBoot the rest.
+    var links = app.DataSources
+        .SelectMany(_ => _.Endpoints)
+        .Select(_ => _.Metadata.GetMetadata<StaticAssetDescriptor>())
+        .OfType<StaticAssetDescriptor>()
+        // A file has an endpoint for each form it is compressed in.
+        .DistinctBy(_ => _.Route)
+        .Select(_ => (_.Route, Properties: _.Properties.ToDictionary(property => property.Name, property => property.Value)))
+        .Where(_ => _.Properties.GetValueOrDefault("PreloadGroup") == "webassembly")
+        .OrderBy(_ => int.Parse(_.Properties["PreloadOrder"]))
+        .Select(_ => Link(_.Route, _.Properties));
+    return string.Join(", ", links);
+}
+
+static string Link(string route, Dictionary<string, string> file) =>
+    $"</{route}>; rel={file["PreloadRel"]}; as={file["PreloadAs"]}; crossorigin={file["PreloadCrossorigin"]}";
+```
+<sup><a href='/showcase/Brindle.Gateway/StaffApp.cs#L11-L60' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePreloads' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The names are read from what the build wrote about its own files, since three of the four have a hash of their contents in them. The .NET SDK marks `dotnet.js` there to be preloaded, and [BlazorBoot](https://github.com/SimonCropp/BlazorBoot#preloading) marks the other three. The same build can write them into a page as links, beside an import map, which is how an app with no server of its own has them. The gateway's [content policy](security.md) refuses the import map, since it is a script with no file.
+
+The `.wasm` files are not in the header. BlazorBoot downloads those itself, which is how it can try one again and say how far they have got.
+
+`GatewayTests.ThePageSaysWhatTheAppIsAboutToImport` holds the gateway to the header, and `StartTests.TheRuntimeIsAskedForBeforeTheAppIsStarted` a browser to using it: each script is asked for before anything has started the app, and once.
+
+
 ## When a download fails
 
 Eighty files is eighty chances for a connection to drop, or for a deployment to be half done. The runtime tries a file three times in a tenth of a second and then stops, with the page still saying that it is opening. So the app is started by [BlazorBoot](https://github.com/SimonCropp/BlazorBoot), which tries again after a quarter of a second, a second and three seconds. Where an app still cannot start, the loading screen says why, with a link that opens an issue. Where the downloads take longer than a second, it says how far they have got. It also says which version it is opening, from a file the build writes, before any .NET is there to ask: a browser that kept the page from an earlier deployment is then plain to see.
 
-BlazorBoot's own instructions start it from a script in the page, and have the build write a preload link and an import map there, which save a round trip each. The gateway's [content policy](security.md) refuses the script and the import map, since neither is a file. So the start is a file here, `wwwroot/js/start.js`, and the preload link is written by hand: `dotnet.js`, which names every other file of the runtime, is on its way while the page's scripts are. The import map's round trip is paid.
+BlazorBoot's own instructions start it from a script in the page. The gateway's [content policy](security.md) refuses one, so the start is a file here, `wwwroot/js/start.js`.
 
 <!-- snippet: brindleStartTests -->
 <a id='snippet-brindleStartTests'></a>

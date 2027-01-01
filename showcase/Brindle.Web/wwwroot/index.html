@@ -6,10 +6,8 @@
     <title>Brindle Claims</title>
     <base href="/" />
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-    <!-- The first file of the runtime, which names the rest. Nothing else asks for it until the
-         scripts below have been fetched and run, so naming it here saves a round trip. Written by
-         hand: the build would write it, with an import map the gateway's content policy refuses. -->
-    <link rel="preload" href="_framework/dotnet.js" as="script" fetchpriority="high" crossorigin="anonymous" />
+    <!-- The scripts the runtime is made of are preloaded from a header the gateway sends with this page,
+         and not from a link here: three of them have a hash in their names, which only the build knows. -->
     <link rel="stylesheet" href="_content/BlazorBoot/boot.css" />
     <link rel="stylesheet" href="css/app.css" />
 </head>

@@ -31,6 +31,6 @@ app.MapReverseProxy();
 
 // Every other address is the staff app's to route: a deep link is answered with the app, which then
 // shows the page.
-app.MapFallbackToFile("index.html");
+app.MapStaffApp();
 
 await app.RunAsync();
