@@ -8,7 +8,7 @@
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="11.0.1" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="11.0.1" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1" />
-    <PackageVersion Include="EfLocalDb" Version="28.1.1" />
+    <PackageVersion Include="EfLocalDb" Version="29.0.0" />
     <!-- Pinned only to lift Microsoft.Data.SqlClient's vulnerable transitives, as src does. -->
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />

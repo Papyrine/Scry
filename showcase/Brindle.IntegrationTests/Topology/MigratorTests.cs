@@ -75,9 +75,13 @@ public class MigratorTests
     [Test]
     public async Task ItMakesADatabaseItIsToldOfWhereThereIsNone()
     {
-        const string messagesName = "MigratorMadeMessages";
-        const string recordName = "MigratorMadeRecord";
         var claims = await TestDatabase.Empty("MigratorMadeClaims");
+
+        // Named for the instance as well. What the migrator makes is put in the user's profile folder,
+        // whichever instance it is made on, so a run on another instance would want the same two files.
+        var instance = new SqlConnectionStringBuilder(claims).DataSource.Split('\\')[^1];
+        var messagesName = $"{instance}_MigratorMadeMessages";
+        var recordName = $"{instance}_MigratorMadeRecord";
         var messages = await Absent(claims, messagesName);
         var record = await Absent(claims, recordName);
         var settings = new Dictionary<string, string?>

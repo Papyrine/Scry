@@ -9,10 +9,19 @@
 #   ./samples/Sample.TypeScriptClient/integration.ps1
 param(
     [string] $Configuration = 'Debug',
-    [int] $Port = 5260
+    # Where the server listens: a port nothing is using, unless one is named. A fixed one would be
+    # another checkout's server's, where both are running this.
+    [int] $Port = 0
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Port -eq 0) {
+    $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+    $listener.Start()
+    $Port = $listener.LocalEndpoint.Port
+    $listener.Stop()
+}
+
 $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
 $sample = $PSScriptRoot
 $web = Join-Path $root 'samples/Sample.TypeScriptWeb'
