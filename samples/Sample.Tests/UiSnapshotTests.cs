@@ -1781,10 +1781,7 @@ public class UiSnapshotTests :
             """);
         await page.GoToExplorerAsync(BaseUrl);
 
-        await page.Locator("[data-testid='copy-query']").ClickAsync();
-
-        await Assertions.Expect(page.Locator("[data-testid='copy-failed']")).ToBeVisibleAsync();
-        await Assertions.Expect(page.Locator("[data-testid='copied']")).ToHaveCountAsync(0);
+        await Assert.That(await page.CopyQueryAsync()).IsEqualTo("copy-failed");
     }
 
     // And one the clipboard accepted still reports as it did.
@@ -1798,9 +1795,7 @@ public class UiSnapshotTests :
             });
         await page.GoToExplorerAsync(BaseUrl);
 
-        await page.Locator("[data-testid='copy-query']").ClickAsync();
-
-        await Assertions.Expect(page.Locator("[data-testid='copied']")).ToBeVisibleAsync();
+        await Assert.That(await page.CopyQueryAsync()).IsEqualTo("copied");
     }
 
     // Two runs in flight at once: the later one owns the panes, and the earlier one's response, held

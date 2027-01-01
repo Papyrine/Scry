@@ -137,6 +137,36 @@ static class PageExtensions
         }
     }
 
+    /// <summary>
+    /// Copies the query with its button, and returns the test id of the note the explorer answers with:
+    /// <c>copied</c>, or <c>copy-failed</c> where the clipboard refused it.
+    /// </summary>
+    /// <remarks>
+    /// The page is set to watch for the note before the click. The note is up for a second and a half,
+    /// and on a busy machine Playwright can take longer than that to return from the click, so a test
+    /// that looked only then would find it already gone.
+    /// </remarks>
+    public static async Task<string> CopyQueryAsync(this IPage page)
+    {
+        await page.EvaluateAsync(
+            """
+            () => {
+                window.copyNote = new Promise((resolve, reject) => {
+                    new MutationObserver((_, observer) => {
+                        const note = document.querySelector('.copied-note');
+                        if (note) {
+                            observer.disconnect();
+                            resolve(note.dataset.testid);
+                        }
+                    }).observe(document.body, { childList: true, subtree: true });
+                    setTimeout(() => reject(new Error('The explorer showed no note of the copy.')), 30000);
+                });
+            }
+            """);
+        await page.Locator("[data-testid='copy-query']").ClickAsync();
+        return await page.EvaluateAsync<string>("() => window.copyNote");
+    }
+
     public static Task SetEditorValueAsync(this IPage page, string query) =>
         page.EvaluateAsync(
             """
