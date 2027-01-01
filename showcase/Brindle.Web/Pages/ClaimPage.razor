@@ -193,54 +193,44 @@ else
                     @if (form == "assign")
                     {
                         <form class="action-form" data-testid="form-assign" @onsubmit="Assign">
-                            <label class="field">
-                                <span>Give it to</span>
+                            <Field Label="Give it to" Error="@sending.For(nameof(AssignClaim.AdjusterId))" ErrorTestId="error-adjuster">
                                 <select @bind="adjuster" data-testid="assign-to">
                                     @foreach (var person in adjusters)
                                     {
                                         <option value="@person.Id">@person.Name, @person.Region</option>
                                     }
                                 </select>
-                                <FieldError Message="@sending.For(nameof(AssignClaim.AdjusterId))" TestId="error-adjuster" />
-                            </label>
+                            </Field>
                             <button type="submit" class="action action-primary" disabled="@Busy" data-testid="submit-assign">Assign</button>
                         </form>
                     }
                     else if (form == "reserve")
                     {
                         <form class="action-form" data-testid="form-reserve" @onsubmit="Reserve">
-                            <label class="field">
-                                <span>Reserve, in pounds</span>
+                            <Field Label="Reserve, in pounds" Error="@sending.For(nameof(SetReserve.Amount))" ErrorTestId="error-amount">
                                 <input type="number" min="0" step="1" @bind="amount" data-testid="reserve-amount" />
-                                <FieldError Message="@sending.For(nameof(SetReserve.Amount))" TestId="error-amount" />
-                            </label>
+                            </Field>
                             <button type="submit" class="action action-primary" disabled="@Busy" data-testid="submit-reserve">Set reserve</button>
                         </form>
                     }
                     else if (form == "propose")
                     {
                         <form class="action-form" data-testid="form-propose" @onsubmit="Propose">
-                            <label class="field">
-                                <span>Amount, in pounds</span>
+                            <Field Label="Amount, in pounds" Error="@sending.For(nameof(ProposePayment.Amount))" ErrorTestId="error-amount">
                                 <input type="number" min="0" step="1" @bind="amount" data-testid="propose-amount" />
-                                <FieldError Message="@sending.For(nameof(ProposePayment.Amount))" TestId="error-amount" />
-                            </label>
-                            <label class="field field-wide">
-                                <span>Pay to</span>
+                            </Field>
+                            <Field Label="Pay to" Class="field-wide" Error="@sending.For(nameof(ProposePayment.Payee))" ErrorTestId="error-payee">
                                 <input type="text" @bind="payee" data-testid="propose-payee" />
-                                <FieldError Message="@sending.For(nameof(ProposePayment.Payee))" TestId="error-payee" />
-                            </label>
+                            </Field>
                             <button type="submit" class="action action-primary" disabled="@Busy" data-testid="submit-propose">Propose</button>
                         </form>
                     }
                     else if (form == "withdraw")
                     {
                         <form class="action-form" data-testid="form-withdraw" @onsubmit="Withdraw">
-                            <label class="field field-wide">
-                                <span>Why it is being withdrawn</span>
+                            <Field Label="Why it is being withdrawn" Class="field-wide" Error="@sending.For(nameof(WithdrawClaim.Reason))" ErrorTestId="error-reason">
                                 <input type="text" @bind="reason" data-testid="withdraw-reason" />
-                                <FieldError Message="@sending.For(nameof(WithdrawClaim.Reason))" TestId="error-reason" />
-                            </label>
+                            </Field>
                             <button type="submit" class="action action-primary" disabled="@Busy" data-testid="submit-withdraw">Withdraw the claim</button>
                         </form>
                     }

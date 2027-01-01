@@ -327,7 +327,7 @@ Task Moved<T>(IReadOnlyList<T> now, IReadOnlyList<T>? shown) =>
             }
         });
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/DashboardPage.razor.cs#L125-L148' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveDashboard' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/DashboardPage.razor.cs#L121-L144' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleLiveDashboard' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <img src="/showcase/Brindle.IntegrationTests/Browser/LiveJourneyTests.ANoteWrittenAtOneDeskAppearsOnTheClaimOpenAtAnother.verified.png" border="1" alt="A claim open at an adjuster's desk, with a note at the top of its file written a moment before by a supervisor in another browser, and a chip in the top bar that reads Live, socket">

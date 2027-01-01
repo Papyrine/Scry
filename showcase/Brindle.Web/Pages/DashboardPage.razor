@@ -88,13 +88,7 @@ else
                                     <tr @key="region.Region">
                                         <td>@region.Region</td>
                                         <td>
-                                            <span class="measure" title="@Claims(region.Open) in @region.Region">
-                                                <svg class="bar" width="@barWidth" height="8" aria-hidden="true">
-                                                    <rect class="bar-track" width="@barWidth" height="8" rx="4" />
-                                                    <rect class="bar-fill" width="@Bar(region.Open, mostOpen)" height="8" rx="4" />
-                                                </svg>
-                                                <span class="measure-value">@region.Open</span>
-                                            </span>
+                                            <Measure Value="region.Open" Most="mostOpen" Title="@($"{Claims(region.Open)} in {region.Region}")">@region.Open</Measure>
                                         </td>
                                         <td class="num">@region.Unassigned</td>
                                         <td class="num">@Format.Money(region.Reserve)</td>
@@ -133,13 +127,7 @@ else
                                                 </span>
                                             </td>
                                             <td>
-                                                <span class="measure" title="@Claims(loss.Claims): @Format.Loss(loss.Loss).ToLowerInvariant()">
-                                                    <svg class="bar" width="@barWidth" height="8" aria-hidden="true">
-                                                        <rect class="bar-track" width="@barWidth" height="8" rx="4" />
-                                                        <rect class="bar-fill" width="@Bar(loss.Claims, mostClaims)" height="8" rx="4" />
-                                                    </svg>
-                                                    <span class="measure-value">@loss.Claims</span>
-                                                </span>
+                                                <Measure Value="loss.Claims" Most="mostClaims" Title="@($"{Claims(loss.Claims)}: {Format.Loss(loss.Loss).ToLowerInvariant()}")">@loss.Claims</Measure>
                                             </td>
                                             <td class="num">
                                                 @if (loss.Overdue > 0)
@@ -182,13 +170,7 @@ else
                                         <tr @key="share.Status">
                                             <td><span class="pill pill-payment-@share.Status.ToString().ToLowerInvariant()">@Format.Words(share.Status)</span></td>
                                             <td>
-                                                <span class="measure" title="@Format.Money(share.Amount) @Format.Words(share.Status).ToLowerInvariant()">
-                                                    <svg class="bar" width="@barWidth" height="8" aria-hidden="true">
-                                                        <rect class="bar-track" width="@barWidth" height="8" rx="4" />
-                                                        <rect class="bar-fill" width="@Bar(share.Amount, mostPaid)" height="8" rx="4" />
-                                                    </svg>
-                                                    <span class="measure-value">@Format.Money(share.Amount)</span>
-                                                </span>
+                                                <Measure Value="share.Amount" Most="mostPaid" Title="@($"{Format.Money(share.Amount)} {Format.Words(share.Status).ToLowerInvariant()}")">@Format.Money(share.Amount)</Measure>
                                             </td>
                                             <td class="num">@share.Payments</td>
                                         </tr>
