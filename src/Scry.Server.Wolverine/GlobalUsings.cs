@@ -1,3 +1,4 @@
+global using System.Reflection;
 global using System.Runtime.CompilerServices;
 global using System.Runtime.ExceptionServices;
 global using System.Text.Json;

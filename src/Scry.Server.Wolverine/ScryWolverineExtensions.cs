@@ -54,17 +54,22 @@ public static class ScryWolverineExtensions
     /// <summary>
     /// On a worker's error policy, after <c>MoveToErrorQueue</c>: also answers the command whose
     /// message it is as failed, to the server waiting for it — which would otherwise hold it pending
-    /// until it gave up on it.
+    /// until it gave up on it. However many attempts that took: Wolverine counts every one of them, and
+    /// a message can have had more than the policy speaks of.
     /// </summary>
-    public static IAdditionalActions AndScryFailure(this IAdditionalActions actions) =>
-        actions.And(ScryCommandMiddleware.Failed, "Answers the Scry command whose message this is as failed.");
+    public static IAdditionalActions AndScryFailure(this IAdditionalActions actions)
+    {
+        const string description = "Answers the Scry command whose message this is as failed.";
+        LaterFailure.AddTo(actions, description);
+        return actions.And(ScryCommandMiddleware.Failed, description);
+    }
 
     /// <summary>
     /// What a handler of a command with a result answers with, sent back to the server in the
     /// response. Serialized as the server's own results are, so it arrives as the client expects it.
     /// </summary>
     public static void SetScryResult(this IMessageContext context, object result) =>
-        ScryCommandMiddleware.SetResult(Envelope(context), JsonSerializer.Serialize(result, result.GetType(), ScryJson.Options));
+        ScryCommandMiddleware.SetResult(Checked(context), JsonSerializer.Serialize(result, result.GetType(), ScryJson.Options));
 
     /// <summary>
     /// The same, with the rows the result was made from: where the server's disclosure audit is on,
@@ -72,18 +77,17 @@ public static class ScryWolverineExtensions
     /// </summary>
     public static void SetScryResult(this IMessageContext context, object result, params IEnumerable<ScryDisclosureRow> rows) =>
         ScryCommandMiddleware.SetResult(
-            Envelope(context),
+            Checked(context),
             JsonSerializer.Serialize(result, result.GetType(), ScryJson.Options),
             ScryDisclosureRow.Serialize(rows));
 
-    static Envelope Envelope(IMessageContext context)
+    static IMessageContext Checked(IMessageContext context)
     {
-        if (context.Envelope is not { } envelope ||
-            !envelope.Headers.ContainsKey(ScryCommandHeaders.CommandId))
+        if (context.Envelope?.Headers.ContainsKey(ScryCommandHeaders.CommandId) is not true)
         {
             throw new InvalidOperationException("SetScryResult was called while handling a message no Scry server sent as a command.");
         }
 
-        return envelope;
+        return context;
     }
 }

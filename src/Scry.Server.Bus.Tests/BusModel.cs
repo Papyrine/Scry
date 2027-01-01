@@ -18,7 +18,7 @@ static class ScryServer
         {
             options.UseDisclosureAudit(record, _ => _.AllowAnonymous = true);
             options.AllowUnmappedSources = true;
-            options.MaxPendingCommands = 10;
+            options.MaxPendingCommands = 100;
             // As long as Send waits: a starved runner has taken 40 seconds to handle a command, and a
             // shorter window turns that into a Pending receipt the within-the-window tests do not expect.
             options.CommandSyncWindow = window ?? patience;

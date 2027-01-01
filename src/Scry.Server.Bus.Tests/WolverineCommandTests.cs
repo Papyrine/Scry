@@ -195,6 +195,96 @@ public class WolverineCommandTests
         }
     }
 
+    // A handler that puts its own message off returns as any other does, having done none of the work.
+    [Test]
+    public async Task ACommandItsHandlerPutsOffIsReportedOnceItIsDone()
+    {
+        var receipts = await ScryServer.Send(host.Services, "ShipParcel", new {label = "wolverine-later"});
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(ShipParcelWolverineHandler.Attempts("wolverine-later")).IsEqualTo(2);
+            await Assert.That(receipts.Select(_ => _.Status)).IsEquivalentTo([CommandStatus.Completed], CollectionOrdering.Matching);
+        }
+    }
+
+    // Put off until a time already past, the message is being handled again before this attempt at it has
+    // returned. Nothing is left waiting by then that could be asked about: only Wolverine's own word for
+    // what the attempt did still says it, which is what fails here on a Wolverine that no longer has it.
+    [Test]
+    public async Task ACommandPutOffUntilNowIsReportedByTheLaterAttempt()
+    {
+        var receipts = await ScryServer.Send(host.Services, "ShipParcel", new {label = "wolverine-again"});
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(ShipParcelWolverineHandler.Again.IsCompletedSuccessfully).IsTrue();
+            await Assert.That(receipts.Select(_ => _.Status)).IsEquivalentTo([CommandStatus.Completed], CollectionOrdering.Matching);
+            await Assert.That(receipts.Last().Result!.Value.GetProperty("grams").GetInt32()).IsEqualTo(2);
+        }
+    }
+
+    // Wolverine counts the attempt that put the message off, and the error policy here speaks of a first
+    // failure alone. What becomes of a second is Wolverine's default, which is the error queue too.
+    [Test]
+    public async Task ACommandThatFailsAfterBeingPutOffIsReportedAsFailed()
+    {
+        var receipts = await ScryServer.Send(host.Services, "ShipParcel", new {label = "wolverine-later-failing"});
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(ShipParcelWolverineHandler.Attempts("wolverine-later-failing")).IsEqualTo(2);
+            await Assert.That(receipts.Select(_ => _.Status)).IsEquivalentTo([CommandStatus.Failed], CollectionOrdering.Matching);
+            await Assert.That(receipts.Last().Error).IsEqualTo("Command execution failed.");
+        }
+    }
+
+    // The same with nothing put off: a retry one policy asked for, that fails as another has the say of.
+    [Test]
+    public async Task ARetryThatFailsAnotherWayIsReportedAsFailed()
+    {
+        var receipts = await ScryServer.Send(host.Services, "ShipParcel", new {label = "wolverine-worse"});
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(ShipParcelWolverineHandler.Attempts("wolverine-worse")).IsEqualTo(2);
+            await Assert.That(receipts.Select(_ => _.Status)).IsEquivalentTo([CommandStatus.Failed], CollectionOrdering.Matching);
+        }
+    }
+
+    // What a policy says of every attempt stands, and so does what Wolverine does with a message that is
+    // not a command.
+    [Test]
+    public async Task OnlyAPolicyThatLeavesLaterAttemptsUnsaidIsAddedTo()
+    {
+        var unsaid = new WolverineOptions();
+        unsaid.Policies.OnAnyException().RetryOnce().Then.MoveToErrorQueue().AndScryFailure();
+        var said = new WolverineOptions();
+        said.Policies.OnAnyException().ScheduleRetryIndefinitely(TimeSpan.FromMinutes(1)).AndScryFailure();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(AfterFive(unsaid, command: true)).IsEqualTo("CompositeContinuation");
+            await Assert.That(AfterFive(unsaid, command: false)).IsEqualTo("MoveToErrorQueue");
+            await Assert.That(said.Policies.Failures.Last().ToString()).Contains("repeat: Schedule");
+        }
+
+        static string AfterFive(WolverineOptions options, bool command)
+        {
+            var envelope = new Envelope
+            {
+                Attempts = 5
+            };
+            if (command)
+            {
+                envelope.Headers[ScryCommandHeaders.CommandId] = Guid.NewGuid().ToString("D");
+            }
+
+            options.Policies.Failures.Last().TryCreateContinuation(new InvalidOperationException(), envelope, out var continuation);
+            return continuation.GetType().Name;
+        }
+    }
+
     // Asked for twice, as by a shared configuration and a host's own, it is added once: a second would
     // take a command the first had answered for one that was stopped.
     [Test]
@@ -313,7 +403,13 @@ public static class ShipParcelWolverineHandler
         }
     }
 
-    public static void Handle(ShipParcel message, Envelope envelope)
+    // For the message put off until now: that its second attempt has begun, and that it is done.
+    static TaskCompletionSource began = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    static TaskCompletionSource again = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public static Task Again => again.Task;
+
+    public static async Task Handle(ShipParcel message, Envelope envelope, IMessageContext context)
     {
         Seen.Add(message.Label, envelope.Headers.GetValueOrDefault(ScryCommandHeaders.CommandId), envelope.Headers.GetValueOrDefault(ScryCommandHeaders.Caller));
         replies[message.Label] = envelope.ReplyUri;
@@ -327,8 +423,28 @@ public static class ShipParcelWolverineHandler
         {
             case "wolverine-lost":
                 throw new KeyNotFoundException("The parcel was lost.");
-            case "wolverine-flaky" when attempt == 1:
+            case "wolverine-flaky" or "wolverine-worse" when attempt == 1:
                 throw new TimeoutException("The parcel was not ready.");
+            case "wolverine-worse":
+                throw new InvalidOperationException("The parcel was not fit to ship.");
+            case "wolverine-later" or "wolverine-later-failing" when attempt == 1:
+                await context.ReScheduleCurrentAsync(TimeProvider.System.GetUtcNow().AddSeconds(2));
+                break;
+            case "wolverine-later-failing":
+                throw new InvalidOperationException("The parcel was still not ready.");
+            case "wolverine-again" when attempt == 1:
+                await context.ReScheduleCurrentAsync(TimeProvider.System.GetUtcNow().AddSeconds(-1));
+                await began.Task.WaitAsync(TimeSpan.FromSeconds(30));
+                break;
+            case "wolverine-again":
+                // The attempt before ends while this one holds its result.
+                context.SetScryResult(new Weighed {Grams = attempt});
+                began.SetResult();
+
+                // Long enough for it to have ended.
+                await Task.Delay(TimeSpan.FromSeconds(1));
+                again.SetResult();
+                break;
         }
     }
 

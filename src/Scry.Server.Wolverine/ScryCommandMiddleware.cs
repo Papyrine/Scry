@@ -8,47 +8,72 @@
 /// it before the handler has run to its end, and the command failed: nothing was thrown, so nothing
 /// else will say so. Or it throws, and is not answered from here: Wolverine's error policy decides what
 /// a throw comes to, which is why a message that ends in the error queue is answered from there, by
-/// <c>AndScryFailure</c>.
+/// <c>AndScryFailure</c>. Neither of the first two is answered where the attempt put its message off with
+/// <c>ReScheduleCurrentAsync</c>: how the command ended is for the later attempt to say.
 /// </remarks>
 public static class ScryCommandMiddleware
 {
-    // Beside the envelope rather than in its headers: what a handler returns cascades as messages, so
-    // a result has to be handed over some other way, and one table entry per envelope in flight is it.
-    static ConditionalWeakTable<Envelope, Run> runs = new();
+    // Beside the message rather than in its headers: what a handler returns cascades as messages, so a
+    // result has to be handed over some other way, and one table entry per attempt in flight is it. By
+    // the attempt's context and not its envelope: a queue in memory hands a message that was put off to
+    // its later attempt in the same envelope, which can be before the earlier one has ended.
+    static ConditionalWeakTable<IMessageContext, Run> runs = new();
 
-    /// <summary>Responds that the command succeeded, once its handler has returned.</summary>
-    public static Task AfterAsync(Envelope envelope, IMessageContext context)
+    // Whether an attempt has put its message off, which Wolverine notes on the attempt's context for its
+    // own transactions to go by. It tells nobody else, hence the reflection. Null on a version that
+    // does not have it.
+    static Func<MessageContext, bool>? hasPutOff = FindHasPutOff();
+
+    static Func<MessageContext, bool>? FindHasPutOff()
+    {
+        var getter = typeof(MessageContext)
+            .GetProperty("HasRescheduledEnvelope", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            ?.GetMethod;
+        return getter is null
+            ? null
+            : (Func<MessageContext, bool>?) Delegate.CreateDelegate(typeof(Func<MessageContext, bool>), getter, throwOnBindFailure: false);
+    }
+
+    /// <summary>
+    /// Responds that the command succeeded, once its handler has returned, unless the handler put the
+    /// message off.
+    /// </summary>
+    public static async Task AfterAsync(Envelope envelope, MessageContext context)
     {
         if (!TryRead(envelope, out var id))
         {
-            return Task.CompletedTask;
+            return;
         }
 
-        var run = runs.GetOrCreateValue(envelope);
+        var run = runs.GetOrCreateValue(context);
         run.Answered = true;
-        return Respond(
-                context,
-                envelope,
-                new()
-                {
-                    Id = id,
-                    Succeeded = true,
-                    Result = run.Result,
-                    Rows = run.Rows
-                },
-                context.RespondToSenderAsync)
-            .AsTask();
+        if (await IsPutOff(envelope, context))
+        {
+            return;
+        }
+
+        await Respond(
+            context,
+            envelope,
+            new()
+            {
+                Id = id,
+                Succeeded = true,
+                Result = run.Result,
+                Rows = run.Rows
+            },
+            context.RespondToSenderAsync);
     }
 
     /// <summary>
     /// Leaves a message whose handler threw to Wolverine's error policy. Called by the code Wolverine
     /// generates, in the <c>catch</c> around a handler chain, and throws what it was given.
     /// </summary>
-    public static void Threw(Exception exception, Envelope envelope)
+    public static void Threw(Exception exception, Envelope envelope, MessageContext context)
     {
         if (TryRead(envelope, out _))
         {
-            runs.GetOrCreateValue(envelope).Answered = true;
+            runs.GetOrCreateValue(context).Answered = true;
         }
 
         ExceptionDispatchInfo.Throw(exception);
@@ -66,31 +91,21 @@ public static class ScryCommandMiddleware
             return;
         }
 
-        var answered = runs.TryGetValue(envelope, out var run) && run.Answered;
-        runs.Remove(envelope);
-        if (answered)
+        var answered = runs.TryGetValue(context, out var run) && run.Answered;
+        runs.Remove(context);
+        if (answered ||
+            await IsPutOff(envelope, context))
         {
             return;
         }
 
-        // A bus of its own: the context may still be enlisted in a transaction of the chain's, which a
-        // stop leaves uncommitted, and what is sent through it would depend on that.
-        var bus = new MessageBus(context.Runtime)
-        {
-            TenantId = envelope.TenantId,
-            CorrelationId = envelope.CorrelationId
-        };
-        if (await IsPutOff(envelope, bus))
-        {
-            return;
-        }
-
+        var bus = Bus(envelope, context);
         await Respond(bus, envelope, Failure(id), _ => bus.EndpointFor(envelope.ReplyUri!).SendAsync(_));
     }
 
-    internal static void SetResult(Envelope envelope, string json, [Json] string? rows = null)
+    internal static void SetResult(IMessageContext context, string json, [Json] string? rows = null)
     {
-        var run = runs.GetOrCreateValue(envelope);
+        var run = runs.GetOrCreateValue(context);
         run.Result = json;
         run.Rows = rows;
     }
@@ -130,6 +145,9 @@ public static class ScryCommandMiddleware
             Error = "Command execution failed."
         };
 
+    internal static bool IsCommand(Envelope envelope) =>
+        TryRead(envelope, out _);
+
     static bool TryRead([NotNullWhen(true)] Envelope? envelope, out Guid id)
     {
         id = Guid.Empty;
@@ -138,17 +156,32 @@ public static class ScryCommandMiddleware
                Guid.TryParse(header, out id);
     }
 
-    // Whether what stopped the message first gave it a later time, with ReScheduleCurrentAsync, for that
-    // attempt to answer. The envelope says so where a store or a broker keeps the message until then.
-    // A queue in memory takes the time off it again, and has to be asked.
-    static async Task<bool> IsPutOff(Envelope envelope, IMessageBus bus)
+    // A bus of its own: the context may still be enlisted in a transaction of the chain's, which a stop
+    // leaves uncommitted, and what is sent through it would depend on that.
+    static MessageBus Bus(Envelope envelope, MessageContext context) =>
+        new(context.Runtime)
+        {
+            TenantId = envelope.TenantId,
+            CorrelationId = envelope.CorrelationId
+        };
+
+    // Whether this attempt gave its message a later time, with ReScheduleCurrentAsync, for that attempt
+    // to answer. Without Wolverine's own word for it, the envelope says so where a store or a broker
+    // keeps the message until then. A queue in memory takes the time off it again, and has to be asked,
+    // which asks any message store too, and misses a message whose time has already come.
+    static async ValueTask<bool> IsPutOff(Envelope envelope, MessageContext context)
     {
+        if (hasPutOff is not null)
+        {
+            return hasPutOff(context);
+        }
+
         if (envelope.IsScheduledForLater(TimeProvider.System.GetUtcNow()))
         {
             return true;
         }
 
-        var scheduled = await bus.QueryScheduledAsync(
+        var scheduled = await Bus(envelope, context).QueryScheduledAsync(
             new()
             {
                 MessageIds = [envelope.Id]

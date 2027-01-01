@@ -70,6 +70,8 @@ builder.UseWolverine(
 
 Without `AndScryFailure`, a command whose message moves to the error queue stays pending until twelve times `CommandRetention` has passed (an hour by default), and then fails with `No completion was received.`
 
+Wolverine counts every attempt at a message, so a message can have more attempts than the policy describes: one that another policy retried, for example, or one that was [put off until later](#a-message-that-is-put-off-until-later). Wolverine moves such a message to the error queue when it next fails, and `AndScryFailure` reports that too. A policy that already says what to do on every attempt, such as `ScheduleRetryIndefinitely`, is left as it is.
+
 
 ### A message that stops before its handler
 
@@ -81,7 +83,14 @@ Wolverine can end a message without an exception and without its handler having 
 
 No error policy sees any of these, so `UseScryCommands` reports them itself: the command fails with the fixed message `Command execution failed.` It makes no difference whether the middleware that stops the message is added before or after `UseScryCommands`. Where there is nothing left to do and the command should complete, such as one a worker has already handled, return `HandlerContinuation.Continue` and let the handler return without doing anything.
 
-Two stops are not reported as failures. Middleware that puts a message off with `ReScheduleCurrentAsync` and then stops it leaves the later attempt to report how the command ended. A message that Wolverine discards as a duplicate (`[Deduplicated]`) reports nothing, because the first delivery of it does.
+Two stops are not reported as failures. One is a message that middleware [put off until later](#a-message-that-is-put-off-until-later) before it stopped it. The other is a message that Wolverine discards as a duplicate (`[Deduplicated]`), which reports nothing because the first delivery of it does.
+
+
+### A message that is put off until later
+
+A handler, or middleware before it, can put its message off with `ReScheduleCurrentAsync`. The attempt that does so reports nothing, whether it then returns or stops the message. The command stays pending until a later attempt finishes, and that attempt reports how it ended. A result set with `SetScryResult` belongs to the attempt that set it, so a result set before the message was put off is not sent.
+
+A command can be put off as often as its handler likes, but the server that accepted it waits no longer than twelve times `CommandRetention` from when it was sent.
 
 
 ## The handler
@@ -102,7 +111,7 @@ public static class WeighParcelWolverineHandler
             new ScryDisclosureRow("Parcel", [message.Grams]));
 }
 ```
-<sup><a href='/src/Scry.Server.Bus.Tests/WolverineCommandTests.cs#L341-L352' title='Snippet source file'>snippet source</a> | <a href='#snippet-wolverineResult' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server.Bus.Tests/WolverineCommandTests.cs#L457-L468' title='Snippet source file'>snippet source</a> | <a href='#snippet-wolverineResult' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Wolverine sends a handler's return value on as cascading messages, so the handler sets the result with `SetScryResult` instead of returning it.
