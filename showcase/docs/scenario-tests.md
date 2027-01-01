@@ -82,7 +82,7 @@ Four things about that are deliberate:
 - **Each copy commits durably and has Query Store off** (`Settle`). EfLocalDb's databases use delayed durability, under which a query straight after a write can find the log where it was, and Query Store writes when nothing else has.
 - **The template is rebuilt when any of four assemblies changes**: the model, the migrations and seed, the server, and the test project, which holds the steps above. EfLocalDb's default watches the context's assembly alone, which holds neither the migrations nor the seed.
 
-The instance is named for the context and the test project, `ClaimsContext_BrindleTests`, so the two test projects never rebuild a template under one another.
+The instance is named for the context and the test project, `ClaimsContext_BrindleTests`, so the two test projects never rebuild a template under one another. In a linked git worktree EfLocalDb adds a hash of the worktree's path to that name, so the suites of two worktrees can run at once.
 
 `SeedTests` snapshots what the seed wrote. Every other snapshot rests on those rows, so a seed that moved fails there first, with the reason, and not as thirty unrelated differences.
 

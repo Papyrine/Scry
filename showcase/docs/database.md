@@ -382,4 +382,6 @@ No test runs a node under a login that may not read the server's state, so which
 | Scenario 1's | `ClaimsContext_BrindleTests` | EfLocalDb's own folder for that instance |
 | Scenario 2's | `ClaimsContext_BrindleIntegrationTests` | The same, for that instance |
 
+The two test instances have longer names in some places. EfLocalDb puts `chatbot_` in front where an AI CLI runs the tests, and `_worktree_` and a hash of the path at the end in a [linked git worktree](https://git-scm.com/docs/git-worktree). Each worktree then has test databases of its own. The running app has one database wherever it is started from.
+
 `sqllocaldb info` lists the instances. A test instance can be stopped and deleted at any time, and the next run builds it again.

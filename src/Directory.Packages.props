@@ -42,7 +42,7 @@
     <!-- Scry.Server.Disclosure.SqlServer's one dependency. At the version EfLocalDb already brings to
          the tests, so that pinning it here moves nothing else in the tree. -->
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="8.0.0" />
-    <PackageVersion Include="EfLocalDb" Version="28.1.1" />
+    <PackageVersion Include="EfLocalDb" Version="29.0.0" />
     <!-- Scry.Server.Commands.PostgreSql's one dependency. -->
     <PackageVersion Include="Npgsql" Version="11.0.0" />
     <!-- Pinned only to lift Microsoft.Data.SqlClient's vulnerable transitive (GHSA-846f-f764-76mx,
