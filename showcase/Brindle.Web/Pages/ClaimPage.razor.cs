@@ -288,8 +288,7 @@ public partial class ClaimPage :
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!loaded ||
-            next.Length == 0)
+        if (!loaded)
         {
             return;
         }
@@ -302,7 +301,10 @@ public partial class ClaimPage :
             await Script.Correct();
         }
 
-        await Script.Recover(places);
+        if (places.Length > 0)
+        {
+            await Script.Recover(places);
+        }
     }
 
     public void Dispose()
@@ -400,6 +402,7 @@ public partial class ClaimPage :
             if (!sending.Ended(ended))
             {
                 PutBack(typed);
+                answered = true;
             }
         }
 

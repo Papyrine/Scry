@@ -321,7 +321,7 @@ public async Task AServerNotToldToExplainHasNoSuchAddress()
 
 Beside the toggle, while the Lens is on, is Asked. It lists every request to the query endpoint since the app opened, newest first, each with what it carried and the parts of a page it was for:
 
-<img src="../Brindle.IntegrationTests/Browser/ScreenshotTests.DashboardAsked.verified.png" border="1" alt="The dashboard with the Lens's list of everything asked: a batch of ten queries for the dashboard's six parts, a batch of two for the workboard's claims, a single query for the reference data, and the request for what the caller may do">
+<img src="../Brindle.IntegrationTests/Browser/ScreenshotTests.DashboardAsked.verified.png" border="1" alt="The dashboard with the Lens's list of everything asked: a batch of ten queries for the dashboard's six parts, a batch of two for the workboard's claims, a single query for the reference data, and the request for what the caller may do. Above the list is Hold commands, a choice of off, 5 seconds or 15 seconds, set to off">
 
 Opening the workboard and then the dashboard is four requests: what the caller may do, the reference data, the board and its count as one batch, and the dashboard's ten queries as another. Each but the first is an address, which the browser can keep the answer to. Requests are listed in the order they were asked, whichever was answered first. A `304` is listed as one, with nothing changed.
 
@@ -353,6 +353,179 @@ public async Task APartOfThePageSaysWhatItAskedAndWhatTheServerRan()
 }
 ```
 <sup><a href='/showcase/Brindle.IntegrationTests/Browser/StaffAppTests.cs#L302-L324' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleInspectorJourney' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+
+
+## Holding commands
+
+Some of what the app does is only seen when a command is slow: the form that closes after three seconds, the panel of pending work, a refusal that comes late and opens the form again. On a developer's machine most commands are answered before anyone could look. Above the list of everything asked is Hold commands, which makes them wait 5 or 15 seconds before they run.
+
+It is this tab's choice and nobody else's. The app keeps it in the tab's session storage, so it outlasts a reload and a change of persona and is not shared with the tab beside it, and asks for it in a header on each command it sends:
+
+<!-- snippet: brindleCommandDelay -->
+<a id='snippet-brindleCommandDelay'></a>
+```cs
+public sealed class CommandDelayHandler(CommandDelay delay) :
+    DelegatingHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, Cancel cancel)
+    {
+        // The command itself, and neither what is asked about one later nor any query.
+        if (delay.Seconds > 0 &&
+            request.Method == HttpMethod.Post &&
+            request.RequestUri!.AbsolutePath == $"{Routes.Query}/command")
+        {
+            request.Headers.Add(CommandDelay.Header, delay.Seconds.ToString(CultureInfo.InvariantCulture));
+        }
+
+        return base.SendAsync(request, cancel);
+    }
+}
+```
+<sup><a href='/showcase/Brindle.Client/CommandDelay.cs#L19-L36' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCommandDelay' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+With the Lens off the header is not sent, and while commands are held the Asked button says so, since that goes on with the panel closed.
+
+Where a command waits is where its slow part would be. One that is handled in its request is held by the API before Scry sees it, which is outside the transaction it runs in, so nothing in the database is kept waiting with it:
+
+<!-- snippet: brindleDelayInRequest -->
+<a id='snippet-brindleDelayInRequest'></a>
+```cs
+/// <summary>
+/// Holds a command that is handled in its request. Put after authorization, so that nobody who
+/// has not signed in can have a request held.
+/// </summary>
+public static void UseDelayedCommands(this WebApplication app, string route)
+{
+    if (!Offered(app.Configuration, app.Environment))
+    {
+        return;
+    }
+
+    var path = new PathString($"{route}/command");
+    app.Use(async (context, next) =>
+    {
+        var request = context.Request;
+        if (HttpMethods.IsPost(request.Method) &&
+            request.Path == path &&
+            Asked(request) is { } delay &&
+            !await IsCarried(request, context.RequestAborted))
+        {
+            try
+            {
+                await Task.Delay(delay, context.RequestAborted);
+            }
+            catch (OperationCanceledException)
+            {
+                // The caller left while it was held, and it never ran.
+                return;
+            }
+        }
+
+        await next(context);
+    });
+}
+```
+<sup><a href='/showcase/Brindle.Server/Commands/DelayedCommands.cs#L44-L79' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDelayInRequest' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+One that is carried to [the worker](messaging.md#the-worker) is checked, accepted and queued at once. The wait goes with it, as a header on its message, and the worker waits before it runs the handler:
+
+<!-- snippet: brindleDelayOnTheQueue -->
+<a id='snippet-brindleDelayOnTheQueue'></a>
+```cs
+/// <summary>
+/// Has a command that is carried to the worker wait there: the host that sends it writes the wait
+/// on the message, and the host that handles it waits that long first.
+/// </summary>
+internal static void DelayCommands(this WolverineOptions options)
+{
+    options.MetadataRules.Add(new DelayRule());
+    options.Policies.AddMiddleware(
+        typeof(DelayMiddleware),
+        _ => _.MessageType.GetCustomAttribute<CommandAttribute>() is not null);
+}
+```
+<sup><a href='/showcase/Brindle.Server/Commands/DelayedCommands.cs#L81-L93' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDelayOnTheQueue' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+So the two look different from the sender's other windows, as they would if the work itself were slow. A carried command is in the [mailbox](messaging.md#the-mailbox) from the moment it is accepted, and every window of its sender lists it while it waits. A command handled in its request is never in the mailbox, and only the tab that sent it knows of it.
+
+A carried command waits before the stand-ins for the bank and the screening service, and not in place of them: a payment held for 5 seconds takes 9.
+
+This is a demonstration's switch, as the SQL is. A request that can ask to be held is one that ties a server up, so it is honoured in Development, and anywhere else only where `Brindle:Lens:Delay` is set on both the API and the worker, which the AppHost and the integration topology do. Nobody is held who has not signed in, and nothing is held for more than 30 seconds. A server that honours it says so on the answer that lists who can sign in, and where it does not, the panel offers no choice and the header means nothing:
+
+<!-- snippet: brindleDelayOff -->
+<a id='snippet-brindleDelayOff'></a>
+```cs
+[Test]
+public async Task AServerNotToldToHoldCommandsHoldsNone()
+{
+    var app = await Prompt.Value;
+    var claim = Stories.Roof(app);
+
+    // Half a minute asked for, of a client that gives up waiting well before that.
+    var desk = await app.As("dana", above: Asking(seconds: 30));
+    desk.Scry.CommandWait = TimeSpan.FromSeconds(20);
+
+    var noted = await desk.Query.Commands.AddNote(new()
+    {
+        ClaimId = claim,
+        Text = "Written at once."
+    });
+    await Assert.That(noted.Status).IsEqualTo(ScryCommandStatus.Completed);
+
+    var screened = await desk.Query.Commands.ScreenClaim(new()
+    {
+        Id = claim
+    });
+    await Assert.That(screened.Status).IsEqualTo(ScryCommandStatus.Completed);
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Api/DelayedCommandTests.cs#L90-L114' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDelayOff' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+In a browser, through the gateway:
+
+<!-- snippet: brindleHeldInTheBrowser -->
+<a id='snippet-brindleHeldInTheBrowser'></a>
+```cs
+[Test]
+public async Task TheLensHoldsThisTabsCommandsAndNoOthers()
+{
+    var page = await SignedIn("marcus", "?lens=1");
+    await page.Locator("[data-testid='lens-timeline']").ClickAsync();
+    await page.Locator("[data-testid='lens-delay-5']").ClickAsync();
+    await page.Locator("[data-testid='lens-close']").ClickAsync();
+    await Assertions.Expect(page.Locator("[data-testid='lens-held']")).ToHaveTextAsync("commands held 5 s");
+
+    // A claim no test here takes a picture of, since this one is written on.
+    await page.Locator("[data-testid='workboard'] .row", hasText: "Jewellery and laptop stolen while away").First.Locator("a").ClickAsync();
+    await ClaimLoaded(page);
+
+    // Another tab of the same browser, so of the same person, and with the same Lens on.
+    var other = await page.Context.NewPageAsync();
+    await other.GotoAsync(page.Url);
+    await ClaimLoaded(other);
+    await Assertions.Expect(other.Locator("[data-testid='lens-timeline']")).ToBeVisibleAsync();
+    await Assertions.Expect(other.Locator("[data-testid='lens-held']")).ToHaveCountAsync(0);
+
+    // A note is handled in its request, so it is nobody's pending work unless the server is
+    // slow. Here it is, for this tab: the note is listed as on its way, and then it is written.
+    await page.Locator("[data-testid='note-text']").FillAsync("Insurer has accepted the receipts for the laptop.");
+    await page.Locator("[data-testid='form-note'] button[type='submit']").ClickAsync();
+    await Assertions.Expect(page.Locator("[data-testid='pending-work-items'] li[data-status='pending']")).ToHaveCountAsync(1);
+    await Assertions.Expect(page.Locator("[data-testid='notes']")).ToContainTextAsync("has accepted the receipts", timeout: slow);
+
+    // A reload is the same tab, and still slow.
+    await page.ReloadAsync();
+    await ClaimLoaded(page);
+    await Assertions.Expect(page.Locator("[data-testid='lens-held']")).ToHaveTextAsync("commands held 5 s");
+}
+```
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/CommandJourneyTests.cs#L104-L137' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleHeldInTheBrowser' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -570,6 +743,7 @@ It is registered as any app registers it:
 services
     .AddHttpClient("scry", _ => _.BaseAddress = origin)
     .AddHttpMessageHandler<TabCallerHandler>()
+    .AddHttpMessageHandler<CommandDelayHandler>()
 
     // Scry's debug sidecar, listing every exchange. Outside the Lens's handler and not under it: it
     // reads an answer whole and hands on a copy, whose length is not what the server said was sent.
@@ -582,7 +756,7 @@ services
 // tell where it would be a 404.
 services.AddScrySidecar(_ => _.ExplorerRoute = null);
 ```
-<sup><a href='/showcase/Brindle.Web/Program.cs#L20-L35' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSidecar' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Program.cs#L24-L40' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSidecar' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Two things about it are Brindle's:
@@ -644,7 +818,7 @@ public void Saw(IReadOnlyList<Feature> features)
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Lens/LensState.cs#L39-L57' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTourSeen' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Lens/LensState.cs#L48-L66' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTourSeen' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The ticks are kept for the tab, in the browser's session storage, since signing in as someone else starts the app again and a tour is mostly that: the same claim as an adjuster, a supplier and its customer. **Reset**, beside the count, takes them all off and starts the tour again. The tour itself asks the server nothing.
@@ -782,6 +956,18 @@ public async Task TheFeatureMapInTheDocsIsTheCatalog()
 | `LensInspectorTests.EverythingAskedIsListedNewestFirstWithThePartsItWasFor` | The list of requests, and the parts each was for |
 | `LensInspectorTests.WithTheLensOffThereIsNoPanelAndNothingToOpenOne` | Off is still absent |
 | `LensInspectorTests.WhatAPartIsForIsNotSent` | The request is the one sent with no Lens at all |
+| `LensDelayTests.ChoosingADelayHasThisTabsCommandsAskForItUntilTheLensIsOff` | The choice is kept for the tab, is said beside Asked, and is asked for only while the Lens is on |
+| `LensDelayTests.ATabThatChoseADelayStillHasItAfterAReload` | Read back from session storage |
+| `LensDelayTests.OnlyACommandAsksToBeHeld` | No query carries the header |
+| `LensDelayTests.AServerThatHoldsNothingIsNotOfferedTheChoice` | The panel leaves it out |
+| `DelayedCommandTests.ACommandHandledInItsRequestIsHeldBeforeItRuns` | Left while it is held, a command never ran |
+| `DelayedCommandTests.ACarriedCommandIsAcceptedAtOnceAndHeldByTheWorker` | Each of the three is listed in another window while it waits |
+| `DelayedCommandTests.SomebodyNotSignedInIsRefusedAtOnce` | A `401` is not held |
+| `DelayedCommandTests.AServerNotToldToHoldCommandsHoldsNone` | Off, the header means nothing |
+| `DelayedCommandTests.OnlyAServerThatHoldsCommandsSaysSo` | What the panel goes by |
+| `DelayedCommandTests.WhatIsAskedForIsWholeSecondsAndNoMoreThanHalfAMinute` | How the header is read |
+| `WorkerTests.ACommandAskedToWaitWaitsInTheWorkerAndIsPendingOnEveryNode` | The wait crosses SQL Server's queue to the worker's process |
+| `CommandJourneyTests.TheLensHoldsThisTabsCommandsAndNoOthers` | In a browser: one tab is slow and the tab beside it is not |
 | `ExplainTests.TheSqlIsTheCallersOwn` | Two callers, one query, different SQL |
 | `ExplainTests.AQueryTheCallerWouldBeRefusedIsNotExplained` | A query refused as a query is refused as a question about one |
 | `ExplainTests.NobodySignedInIsToldNothing` | The endpoint needs a caller |

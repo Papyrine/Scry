@@ -95,7 +95,7 @@ public sealed class BrindleApp :
     /// Answers to keep, for a caller who behaves as a browser does: sends the tag of an answer it
     /// holds, and is told where nothing changed. Without one every query is answered in full.
     /// </param>
-    /// <param name="above">A handler to put over everything else, as the app puts the Lens's.</param>
+    /// <param name="above">A handler to put over everything else, as the app puts the Lens's, or several, each over the next.</param>
     public async Task<Desk> As(string login, AnswerCache? cache = null, DelegatingHandler? above = null)
     {
         // The recorder is below the cache, so it lists what went to the server and what came back.
@@ -111,7 +111,13 @@ public sealed class BrindleApp :
 
         if (above is not null)
         {
-            above.InnerHandler = top;
+            var lowest = above;
+            while (lowest.InnerHandler is DelegatingHandler next)
+            {
+                lowest = next;
+            }
+
+            lowest.InnerHandler = top;
             top = above;
         }
 

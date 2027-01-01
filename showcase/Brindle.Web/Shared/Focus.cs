@@ -16,7 +16,7 @@ static class Focus
 
     /// <summary>
     /// Puts the focus on the first field the server found something wrong with, for somebody who is
-    /// still in that form.
+    /// still in that form, or whom <see cref="Recover"/> moved out of it and who has stayed there.
     /// </summary>
     public static Task Correct(this IJSRuntime script) =>
         Ask(script, "brindle.correct");

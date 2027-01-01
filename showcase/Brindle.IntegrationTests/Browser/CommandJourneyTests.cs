@@ -33,6 +33,9 @@ public class CommandJourneyTests :
             .ToContainTextAsync("past the reserve");
         await Assertions.Expect(page.Locator("[data-testid='payments'] tbody tr")).ToHaveCountAsync(1);
 
+        // And the person is put in that field, to put it right.
+        await Assertions.Expect(page.Locator("[data-testid='propose-amount']")).ToBeFocusedAsync();
+
         await ClearWork(page);
         await Verify(await Capture(page, whole: true), "png");
     }
@@ -41,16 +44,51 @@ public class CommandJourneyTests :
     [Test]
     public async Task ARefusalThatComesLateIsStillShownAtItsField()
     {
+        var page = await RefusedLate();
+
+        // Told no after all, it opens the form again as it was sent, with what was wrong.
+        await Assertions.Expect(page.Locator("[data-testid='form-propose'] [data-testid='error-amount']"))
+            .ToContainTextAsync("past the reserve");
+        await Assertions.Expect(page.Locator("[data-testid='propose-amount']")).ToHaveValueAsync("9000");
+        await Assertions.Expect(page.Locator("[data-testid='propose-payee']")).ToHaveValueAsync("Edwin Marlow");
+
+        // And puts the person in the field, as an answer in good time would have: where they are is
+        // where the page left them when the form closed.
+        await Assertions.Expect(page.Locator("[data-testid='propose-amount']")).ToBeFocusedAsync();
+    }
+
+    [Test]
+    public async Task ARefusalThatComesLateLeavesTheFocusWithSomebodyWhoHasGoneOn()
+    {
+        var page = await RefusedLate();
+
+        // On to a note while the payment is still to be answered.
+        var note = page.Locator("[data-testid='note-text']");
+        await note.FillAsync("Rang Mr Marlow about the kitchen.");
+
+        await Assertions.Expect(page.Locator("[data-testid='form-propose'] [data-testid='error-amount']"))
+            .ToContainTextAsync("past the reserve");
+        await Assertions.Expect(page.Locator("[data-testid='propose-amount']")).ToHaveAttributeAsync("aria-invalid", "true");
+
+        // Long enough for the page to have asked for the focus, which it does as it is drawn.
+        await page.EvaluateAsync("() => new Promise(_ => requestAnimationFrame(() => setTimeout(_, 250)))");
+        await Assertions.Expect(note).ToBeFocusedAsync();
+        await Assertions.Expect(note).ToHaveValueAsync("Rang Mr Marlow about the kitchen.");
+    }
+
+    // A payment that will be refused, sent to a server slower than the three seconds a page keeps its
+    // button waiting. Handed back once the page has carried on, as it does for work that was handed
+    // to somebody else, and before the answer is in.
+    async Task<IPage> RefusedLate()
+    {
         ExpectARefusedCommand();
         var page = await SignedIn("marcus");
         await OpenClaim(page, "Kitchen fire from chip pan");
-
-        // A server slower than the three seconds a page keeps its button waiting.
         await page.RouteAsync(
             "**/api/query/command",
             async route =>
             {
-                await Task.Delay(TimeSpan.FromSeconds(4));
+                await Task.Delay(TimeSpan.FromSeconds(5));
                 await route.ContinueAsync();
             });
         await page.Locator("[data-testid='do-propose']").ClickAsync();
@@ -58,15 +96,45 @@ public class CommandJourneyTests :
         await page.Locator("[data-testid='propose-payee']").FillAsync("Edwin Marlow");
         await page.Locator("[data-testid='submit-propose']").ClickAsync();
 
-        // The page carries on, as it does for work that was handed to somebody else.
         await Assertions.Expect(page.Locator("[data-testid='form-propose']")).ToHaveCountAsync(0);
-
-        // Told no after all, it opens the form again as it was sent, with what was wrong.
-        await Assertions.Expect(page.Locator("[data-testid='form-propose'] [data-testid='error-amount']"))
-            .ToContainTextAsync("past the reserve");
-        await Assertions.Expect(page.Locator("[data-testid='propose-amount']")).ToHaveValueAsync("9000");
-        await Assertions.Expect(page.Locator("[data-testid='propose-payee']")).ToHaveValueAsync("Edwin Marlow");
+        await Assertions.Expect(page.Locator("[data-testid='do-propose']")).ToBeFocusedAsync();
+        return page;
     }
+
+    // begin-snippet: brindleHeldInTheBrowser
+    [Test]
+    public async Task TheLensHoldsThisTabsCommandsAndNoOthers()
+    {
+        var page = await SignedIn("marcus", "?lens=1");
+        await page.Locator("[data-testid='lens-timeline']").ClickAsync();
+        await page.Locator("[data-testid='lens-delay-5']").ClickAsync();
+        await page.Locator("[data-testid='lens-close']").ClickAsync();
+        await Assertions.Expect(page.Locator("[data-testid='lens-held']")).ToHaveTextAsync("commands held 5 s");
+
+        // A claim no test here takes a picture of, since this one is written on.
+        await page.Locator("[data-testid='workboard'] .row", hasText: "Jewellery and laptop stolen while away").First.Locator("a").ClickAsync();
+        await ClaimLoaded(page);
+
+        // Another tab of the same browser, so of the same person, and with the same Lens on.
+        var other = await page.Context.NewPageAsync();
+        await other.GotoAsync(page.Url);
+        await ClaimLoaded(other);
+        await Assertions.Expect(other.Locator("[data-testid='lens-timeline']")).ToBeVisibleAsync();
+        await Assertions.Expect(other.Locator("[data-testid='lens-held']")).ToHaveCountAsync(0);
+
+        // A note is handled in its request, so it is nobody's pending work unless the server is
+        // slow. Here it is, for this tab: the note is listed as on its way, and then it is written.
+        await page.Locator("[data-testid='note-text']").FillAsync("Insurer has accepted the receipts for the laptop.");
+        await page.Locator("[data-testid='form-note'] button[type='submit']").ClickAsync();
+        await Assertions.Expect(page.Locator("[data-testid='pending-work-items'] li[data-status='pending']")).ToHaveCountAsync(1);
+        await Assertions.Expect(page.Locator("[data-testid='notes']")).ToContainTextAsync("has accepted the receipts", timeout: slow);
+
+        // A reload is the same tab, and still slow.
+        await page.ReloadAsync();
+        await ClaimLoaded(page);
+        await Assertions.Expect(page.Locator("[data-testid='lens-held']")).ToHaveTextAsync("commands held 5 s");
+    }
+    // end-snippet
 
     // begin-snippet: brindlePaymentInTheBrowser
     [Test]
@@ -188,7 +256,8 @@ public class CommandJourneyTests :
     // The first command sent to servers just started can be answered later than a page waits, and is
     // then listed under Work as well, where it stays until it is cleared. That is this run's speed
     // and not what the picture is of. Only what has finished is cleared, and a page can show what a
-    // command did before it is answered, so the answer is waited for first.
+    // command did before it is answered, so the answer is waited for first. Pressed from script, since
+    // a click takes the pointer and the focus with it, and both are in the picture.
     static async Task ClearWork(IPage page)
     {
         var clear = page.Locator("[data-testid='pending-work-clear']");
@@ -198,7 +267,7 @@ public class CommandJourneyTests :
         }
 
         await Assertions.Expect(page.Locator("[data-testid='pending-work-count']")).ToHaveTextAsync("0", timeout: slow);
-        await clear.ClickAsync();
+        await clear.EvaluateAsync("_ => _.click()");
         await Assertions.Expect(clear).ToHaveCountAsync(0);
     }
 

@@ -109,6 +109,12 @@ public static class BrindleMessaging
                     _.AddScryCommandCompletions();
                 }
 
+                if (DelayedCommands.Offered(configuration, builder.Environment))
+                {
+                    // Work as slow as its sender asked for, to watch what the app does meanwhile.
+                    _.DelayCommands();
+                }
+
                 if (handles)
                 {
                     _.Discovery.IncludeType(typeof(IssuePaymentHandler));

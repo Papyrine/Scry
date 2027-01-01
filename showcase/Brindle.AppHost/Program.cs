@@ -54,6 +54,7 @@ builder
     .WithReference(database)
     .WithReference(messages)
     .WithEnvironment("Messaging__Transport", "SqlServer")
+    .WithEnvironment("Brindle__Lens__Delay", "true")
     .WithHttpHealthCheck("/health/ready")
     .WaitForCompletion(migrator);
 
@@ -110,6 +111,10 @@ IResourceBuilder<DotnetProjectResource> Node(string name, int port) =>
         // The Lens may ask a node what SQL a query would run. A demonstration's switch: a
         // production node leaves it off and has no such endpoint.
         .WithEnvironment("Brindle__Lens__Explain", "true")
+
+        // And may have a tab's commands held, here and in the worker, to watch what the app does
+        // while work is slow. A demonstration's switch too.
+        .WithEnvironment("Brindle__Lens__Delay", "true")
         .WithHttpHealthCheck("/health/ready")
         .WaitForCompletion(migrator);
 

@@ -21,6 +21,11 @@
             @onclick="Lens.ShowTimeline">
         @Lucide.ListOrdered.Draw(16)
         <span>Asked</span>
+        @* Said where the panel is opened from, since it goes on with the panel closed. *@
+        @if (Lens.Delay > 0 && Session.Delays)
+        {
+            <span class="lens-toggle-state" data-testid="lens-held">commands held @Lens.Delay s</span>
+        }
     </button>
     <a class="lens-timeline" href="@Session.Link("tour")" data-testid="lens-tour" title="Every feature, and where to go to see it">
         @Lucide.Map.Draw(16)

@@ -14,6 +14,10 @@ var origin = new Uri(builder.HostEnvironment.BaseAddress);
 services.AddSingleton<TabCaller>();
 services.AddTransient<TabCallerHandler>();
 
+// How long the Lens has this tab's commands held, for the same reason.
+services.AddSingleton<CommandDelay>();
+services.AddTransient<CommandDelayHandler>();
+
 // Scry's own client, named so that the handlers it grows (a cache, the sidecar) are its alone. The
 // app is served from the same origin as the API, through the gateway, so the sign-in cookies ride
 // along on every request without being mentioned here.
@@ -21,6 +25,7 @@ services.AddTransient<TabCallerHandler>();
 services
     .AddHttpClient("scry", _ => _.BaseAddress = origin)
     .AddHttpMessageHandler<TabCallerHandler>()
+    .AddHttpMessageHandler<CommandDelayHandler>()
 
     // Scry's debug sidecar, listing every exchange. Outside the Lens's handler and not under it: it
     // reads an answer whole and hands on a copy, whose length is not what the server said was sent.

@@ -36,6 +36,9 @@ public sealed class SessionState(
     /// <summary>How long a freeze of the desk lasts, or null where it lasts until somebody ends it.</summary>
     public TimeSpan? FreezeLasts => client.FreezeLasts;
 
+    /// <summary>Whether the server will hold this tab's commands where the Lens asks it to.</summary>
+    public bool Delays => client.Delays;
+
     public async Task Load()
     {
         if (Loaded)

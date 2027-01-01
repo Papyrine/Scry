@@ -47,6 +47,8 @@ window.brindle = {
 
     // Puts the focus on the first of these places that is on the page, where what had it has gone.
     // Nothing is done where something has it. A heading takes the focus only when it is told it may.
+    // Where it was put is remembered, since somebody still there has not chosen to be.
+    placed: null,
     recover: places => {
         if (document.activeElement !== null && document.activeElement !== document.body) {
             return;
@@ -60,17 +62,20 @@ window.brindle = {
                 }
 
                 found.focus();
+                window.brindle.placed = found;
                 return;
             }
         }
     },
 
-    // Puts the focus on the first field that is wrong, for whoever is still in its form or has lost
-    // their place. Somebody writing in another form is left to it.
+    // Puts the focus on the first field that is wrong, for whoever is still in its form, has lost
+    // their place, or is where the page put them when the form closed. Somebody who has gone on to
+    // anything else is left to it.
     correct: () => {
         const held = document.activeElement;
+        const unplaced = held === null || held === document.body || held === window.brindle.placed;
         for (const field of document.querySelectorAll('[aria-invalid="true"]')) {
-            if (held === null || held === document.body || field.form?.contains(held)) {
+            if (unplaced || field.form?.contains(held)) {
                 field.focus();
                 return;
             }

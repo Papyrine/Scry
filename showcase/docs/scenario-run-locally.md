@@ -84,6 +84,7 @@ builder
     .WithReference(database)
     .WithReference(messages)
     .WithEnvironment("Messaging__Transport", "SqlServer")
+    .WithEnvironment("Brindle__Lens__Delay", "true")
     .WithHttpHealthCheck("/health/ready")
     .WaitForCompletion(migrator);
 
@@ -140,6 +141,10 @@ IResourceBuilder<DotnetProjectResource> Node(string name, int port) =>
         // The Lens may ask a node what SQL a query would run. A demonstration's switch: a
         // production node leaves it off and has no such endpoint.
         .WithEnvironment("Brindle__Lens__Explain", "true")
+
+        // And may have a tab's commands held, here and in the worker, to watch what the app does
+        // while work is slow. A demonstration's switch too.
+        .WithEnvironment("Brindle__Lens__Delay", "true")
         .WithHttpHealthCheck("/health/ready")
         .WaitForCompletion(migrator);
 
@@ -148,7 +153,7 @@ IResourceBuilder<DotnetProjectResource> Node(string name, int port) =>
 static void OwnEndpoints(ProjectResourceOptions options) =>
     options.ExcludeLaunchProfile = true;
 ```
-<sup><a href='/showcase/Brindle.AppHost/Program.cs#L1-L120' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAppHost' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.AppHost/Program.cs#L1-L125' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAppHost' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 1. **The migrator runs and exits.** It applies any migration the database has not had, writes the first signing key where there is none, makes the messages database and the record's with their tables, and seeds a claims database that is empty. On databases that are up to date it does nothing.
@@ -207,6 +212,7 @@ That is one node on port 5410 and the gateway on 5400, which is where the gatewa
 - Sign in as Priya Nair, then use the menu at the top right to become Harriet Lowe, then Tomas Reyes. The page is the same page each time. What it lists was decided by the server.
 - Open the menu again and Ctrl-click Marcus Bell. He opens in a tab of his own, and the first tab is still who it was. Each tab's address says whose it is: `http://localhost:5400/?as=marcus`. See [Several people in one browser](security.md#several-people-in-one-browser).
 - Turn on the Lens in the top bar. See [The Lens](lens.md).
+- With the Lens on, press Asked and have commands held for 15 seconds, then write a note on a claim. After three seconds the page carries on, and the note is listed as pending work until it is written. See [Holding commands](lens.md#holding-commands).
 - Type in the search, switch the board to All, and drag its scrollbar to the foot. The network tab shows the top of a board as one `POST` and each stretch of rows after it as one `GET`, asked for when it is scrolled to. See [Queries](queries.md#the-workboard).
 - Open the browser's network tab and reload. The request to `/api/query` is the LINQ the page wrote, as a syntax tree, and the response's `Brindle-Node` header alternates between the two nodes.
 - Stop a node from the dashboard and keep going.

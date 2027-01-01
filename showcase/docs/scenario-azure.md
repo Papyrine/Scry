@@ -312,7 +312,7 @@ static void ServiceBus(WolverineOptions options, IConfiguration configuration, b
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Messaging/BrindleMessaging.cs#L167-L201' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleServiceBus' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Messaging/BrindleMessaging.cs#L173-L207' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleServiceBus' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The messages database stays. Wolverine's outbox is in it, and so is the mailbox a command's outcome waits in for whoever sent it. Both are written to only when a command is sent, so the database rests when the desk does.

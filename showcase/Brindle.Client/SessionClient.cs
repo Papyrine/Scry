@@ -44,6 +44,12 @@ public sealed class SessionClient(HttpClient http)
     /// </summary>
     public TimeSpan? FreezeLasts { get; private set; }
 
+    /// <summary>
+    /// Whether the server holds a command that asks to be held, which it says in the same place.
+    /// See <see cref="CommandDelay"/>.
+    /// </summary>
+    public bool Delays { get; private set; }
+
     public async Task<IReadOnlyList<Persona>> Personas(Cancel cancel = default)
     {
         using var response = await http.GetAsync("api/personas", cancel);
@@ -53,6 +59,7 @@ public sealed class SessionClient(HttpClient http)
                       int.TryParse(lasts.First(), out var seconds)
             ? TimeSpan.FromSeconds(seconds)
             : null;
+        Delays = response.Headers.Contains(CommandDelay.Header);
         return await response.Content.ReadFromJsonAsync<List<Persona>>(cancel) ?? [];
     }
 

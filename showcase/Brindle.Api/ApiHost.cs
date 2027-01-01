@@ -47,6 +47,9 @@ public static class ApiHost
         app.UseAuthentication();
         app.UseAuthorization();
 
+        // Holds a command for as long as its sender asked, where this host does that: see the Lens.
+        app.UseDelayedCommands(QueryRoute);
+
         app.MapBrindleHealth();
         app.MapBrindleSession();
 

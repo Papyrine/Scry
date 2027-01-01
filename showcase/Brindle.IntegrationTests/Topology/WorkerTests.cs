@@ -71,6 +71,36 @@ public class WorkerTests
     }
     // end-snippet
 
+    [Test]
+    public async Task ACommandAskedToWaitWaitsInTheWorkerAndIsPendingOnEveryNode()
+    {
+        // What the Lens has a tab ask for. The node that is asked accepts the command at once and
+        // writes the wait on its message, which is a row in SQL Server until the worker reads it.
+        var cookies = new CookieContainer();
+        var onFirst = await Topology.As("dana", Topology.Nodes[0].Url, cookies);
+        var onSecond = await Topology.As("dana", Topology.Nodes[1].Url, cookies);
+
+        // Let go of at the end. A client still following this person's mailbox would be told how
+        // the next test's work ended, and might say it had been seen before that test was told.
+        await using var sender = onFirst.Scry;
+        await using var follower = onSecond.Scry;
+        onFirst.Http.DefaultRequestHeaders.Add(CommandDelay.Header, "6");
+        onFirst.Scry.CommandWait = TimeSpan.FromMilliseconds(100);
+        _ = onSecond.Scry.FollowMailboxAsync();
+
+        var claim = (await onFirst.Query.Claim.Where(_ => _.CanScreenClaim).OrderBy(_ => _.Id).Skip(2).Select(_ => new {_.Id}).FirstAsync())!.Id;
+        var waited = Stopwatch.StartNew();
+        var sent = await onFirst.Query.Commands.ScreenClaim(new() {Id = claim});
+
+        var elsewhere = await Eventually(() => onSecond.Scry.PendingWork.Items.SingleOrDefault(_ => _.Id == sent.Id));
+        await Assert.That(elsewhere.Status).IsEqualTo(ScryCommandStatus.Pending);
+
+        // The screening itself takes a second here, and the wait is before it.
+        var ended = await sent.Completion.WaitAsync(patience);
+        await Assert.That(ended.Status).IsEqualTo(ScryCommandStatus.Completed);
+        await Assert.That(waited.Elapsed).IsGreaterThanOrEqualTo(TimeSpan.FromSeconds(6.5));
+    }
+
     // begin-snippet: brindleWorkerDown
     [Test]
     public async Task WorkWaitsForAWorkerThatIsDown()

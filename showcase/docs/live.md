@@ -372,6 +372,9 @@ public static void Map(WebApplication app)
     app.UseAuthentication();
     app.UseAuthorization();
 
+    // Holds a command for as long as its sender asked, where this host does that: see the Lens.
+    app.UseDelayedCommands(QueryRoute);
+
     app.MapBrindleHealth();
     app.MapBrindleSession();
 
@@ -405,7 +408,7 @@ public static void Map(WebApplication app)
     app.MapBrindleLens();
 }
 ```
-<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L21-L84' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApiHost' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L21-L87' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApiHost' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A call over a hub has no request of its own, so the policies cannot find their caller where they find it for HTTP. A hub filter tells each call's services who the connection belongs to, and from there on a policy cannot tell which way a query came:

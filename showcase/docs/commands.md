@@ -1158,6 +1158,7 @@ async Task Follow(ScryCommandOutcome outcome, Draft typed, int claim)
         if (!sending.Ended(ended))
         {
             PutBack(typed);
+            answered = true;
         }
     }
 
@@ -1179,14 +1180,14 @@ void PutBack(Draft typed)
     draft = typed;
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L339-L423' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSendFromPage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Pages/ClaimPage.razor.cs#L341-L426' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSendFromPage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A refusal lands under the field it is about:
 
 <img src="../Brindle.IntegrationTests/Browser/CommandJourneyTests.APaymentPastTheReserveIsRefusedAtItsField.verified.png" border="1" alt="The kitchen fire as a supervisor with the propose payment form open: under the amount of nine thousand, the server's sentence that it takes payments past the reserve of sixteen thousand">
 
-A page keeps its button waiting for three seconds, and then carries on as it does for work that was handed to the worker: the form closes, and the command is listed under Work. A server that is only slow can still say no after that. The refusal belongs at the field all the same, so the form opens again as it was sent, with what was wrong. Where the person has opened another form or sent something else by then, that is left alone, and Work says how the first one ended. A note begun in the meantime is kept. A client that waits no time at all makes every answer a late one, which is how the page is tested for it:
+A page keeps its button waiting for three seconds, and then carries on as it does for work that was handed to the worker: the form closes, and the command is listed under Work. A server that is only slow can still say no after that. The refusal belongs at the field all the same, so the form opens again as it was sent, with what was wrong, and the keyboard's focus goes to the field as it would have at once, unless the person has moved it since the form closed. Where the person has opened another form or sent something else by then, that is left alone, and Work says how the first one ended. A note begun in the meantime is kept. A client that waits no time at all makes every answer a late one, which is how the page is tested for it:
 
 <!-- snippet: brindleLateAnswerTest -->
 <a id='snippet-brindleLateAnswerTest'></a>
@@ -1340,11 +1341,14 @@ public async Task APaymentPastTheReserveIsRefusedAtItsField()
         .ToContainTextAsync("past the reserve");
     await Assertions.Expect(page.Locator("[data-testid='payments'] tbody tr")).ToHaveCountAsync(1);
 
+    // And the person is put in that field, to put it right.
+    await Assertions.Expect(page.Locator("[data-testid='propose-amount']")).ToBeFocusedAsync();
+
     await ClearWork(page);
     await Verify(await Capture(page, whole: true), "png");
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/CommandJourneyTests.cs#L17-L39' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRefusedInTheBrowser' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/CommandJourneyTests.cs#L17-L42' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRefusedInTheBrowser' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A browser logs any response of 400 or above as an error, and the browser tests fail on a console error. A test that expects a refused command says so first (`ExpectARefusedCommand`), and everything else the page logs is still held against it.

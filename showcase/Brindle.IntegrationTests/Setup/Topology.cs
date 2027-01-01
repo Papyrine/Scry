@@ -113,6 +113,7 @@ public class Topology :
             ["Brindle:Node"] = name,
             ["Brindle:CursorKey"] = cursorKey,
             ["Brindle:Lens:Explain"] = "true",
+            ["Brindle:Lens:Delay"] = "true",
             ["Brindle:Explorer"] = "true",
             ["Brindle:Agents:0:Name"] = "claims-assistant",
             ["Brindle:Agents:0:Key"] = AgentKey,

@@ -22,7 +22,13 @@ static class PageHost
 
         // As the app has it: the Lens's tap over the client, noting what goes past.
         var log = new LensLog();
-        var desk = await app.As(login, above: new LensTap(log, clock));
+        var delay = new CommandDelay();
+        var desk = await app.As(
+            login,
+            above: new CommandDelayHandler(delay)
+            {
+                InnerHandler = new LensTap(log, clock)
+            });
 
         var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;
@@ -45,6 +51,7 @@ static class PageHost
         services.AddSingleton<TabCaller>();
         services.AddSingleton<SessionState>();
         services.AddSingleton<BoardState>();
+        services.AddSingleton(delay);
         services.AddSingleton<LensState>();
         services.AddScrySidecar(_ => _.ExplorerRoute = null);
         services.AddSingleton<Brindle.Web.Live.LiveDesk>();

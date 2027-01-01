@@ -231,6 +231,9 @@ public static void Map(WebApplication app)
     app.UseAuthentication();
     app.UseAuthorization();
 
+    // Holds a command for as long as its sender asked, where this host does that: see the Lens.
+    app.UseDelayedCommands(QueryRoute);
+
     app.MapBrindleHealth();
     app.MapBrindleSession();
 
@@ -264,7 +267,7 @@ public static void Map(WebApplication app)
     app.MapBrindleLens();
 }
 ```
-<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L21-L84' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApiHost' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L21-L87' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApiHost' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It is a class and not a `Program.cs` so that [the tests](scenario-tests.md) host the same startup on a test server, with nothing about it restated.
@@ -487,6 +490,8 @@ Every setting is read through .NET configuration, so each can be an environment 
 | `Brindle:RecordKey` | API, audit host | None. 32 random bytes in base64, the same everywhere: the key the record's addresses are made under |
 | `Brindle:Agents:0:Name`, `:Key`, `:As` | API | None. An agent's name, the key it presents and the login it asks as |
 | `Brindle:Explorer` | API | `false`. Serves the query explorer to staff outside Development |
+| `Brindle:Lens:Explain` | API | `true` in Development, otherwise `false`. Says what SQL a query would run. See [The Lens](lens.md#what-the-server-ran) |
+| `Brindle:Lens:Delay` | API, worker | `true` in Development, otherwise `false`. Holds a command that asks to be held. See [The Lens](lens.md#holding-commands) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | API, worker, audit host | None. Where telemetry is sent, and whether any is collected |
 | `Brindle:Node` | API | The machine's name. What the `Brindle-Node` header says |
 | `Brindle:CursorKey` | API | None, and outside Development a node refuses to start without it. 32 random bytes in base64, the same on every node |

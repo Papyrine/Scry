@@ -184,6 +184,12 @@ public static IHostApplicationBuilder AddBrindleMessaging(this IHostApplicationB
                 _.AddScryCommandCompletions();
             }
 
+            if (DelayedCommands.Offered(configuration, builder.Environment))
+            {
+                // Work as slow as its sender asked for, to watch what the app does meanwhile.
+                _.DelayCommands();
+            }
+
             if (handles)
             {
                 _.Discovery.IncludeType(typeof(IssuePaymentHandler));
@@ -238,7 +244,7 @@ public static IHostApplicationBuilder AddBrindleMessaging(this IHostApplicationB
     return builder;
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Messaging/BrindleMessaging.cs#L71-L165' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMessaging' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Messaging/BrindleMessaging.cs#L71-L171' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMessaging' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 | `Messaging:Transport` | Queues | Mailbox | Who handles | Used by |
@@ -283,7 +289,7 @@ public async Task AWorkerStartsAsADeploymentRunsIt()
     }
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Topology/WorkerTests.cs#L107-L133' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWorkerAsDeployed' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Topology/WorkerTests.cs#L137-L163' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWorkerAsDeployed' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -458,6 +464,8 @@ public async Task WorkAcceptedByOneNodeIsFollowedOnTheOther()
 
 Each line in the panel is worded by the app, from the command that was sent (`Labels` in `Brindle.Client`, which the operations tool words its own list with too). A window that did not send the command is given its payload by the server, and words it the same way.
 
+To have time to watch the panel, have [the Lens hold this tab's commands](lens.md#holding-commands).
+
 Scry lets one caller read their mailbox from ten places at once and answers the eleventh `429`. Brindle raises that to two hundred (`MaxReadersPerCaller`), since its callers are eight personas that everybody trying it signs in as. An application whose callers are people would leave it alone.
 
 
@@ -499,7 +507,7 @@ public async Task WorkWaitsForAWorkerThatIsDown()
     }
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Topology/WorkerTests.cs#L74-L105' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWorkerDown' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Topology/WorkerTests.cs#L104-L135' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleWorkerDown' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A handler that throws is tried again twice, a little later each time. After that its message goes to Wolverine's error queue, and `AndScryFailure` reports the command as failed, so the person who sent it is told and it does not stay pending.
@@ -629,7 +637,7 @@ public async Task APaymentIsApprovedAtOneDeskAndSentToTheBankFromAnother()
     await Assertions.Expect(finance.Locator("[data-testid='payments'] .pill")).ToHaveTextAsync("Issued", timeout: slow);
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/CommandJourneyTests.cs#L71-L114' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePaymentInTheBrowser' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/CommandJourneyTests.cs#L139-L182' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePaymentInTheBrowser' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The browser tests that write have a topology of their own (`SlowBankTopology`): a database the reading tests do not share, and a bank slow enough that a page is seen waiting. Its hosts are told the time (`Brindle:Clock`), so that what a test writes is dated the seed's moment on every run. That is a clock of the desk's own, and not the host's replaced:

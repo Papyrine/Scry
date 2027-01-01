@@ -1,0 +1,24 @@
+@inject LensState Lens
+@inject SessionState Session
+
+@* Makes this tab's commands slow, on a server that offers to, so that what the app does with slow
+   work can be watched. The panel draws it again when the Lens changes. *@
+@if (Session.Delays)
+{
+    <section class="lens-section" data-testid="lens-delay">
+        <h3 id="lens-delay">Hold commands</h3>
+        <div class="segmented" role="group" aria-labelledby="lens-delay">
+            @foreach (var seconds in LensState.Delays)
+            {
+                <button type="button"
+                        class="@(Lens.Delay == seconds ? "segment segment-on" : "segment")"
+                        aria-pressed="@(Lens.Delay == seconds ? "true" : "false")"
+                        data-testid="lens-delay-@seconds"
+                        @onclick="() => Lens.Hold(seconds)">
+                    @(seconds == 0 ? "Off" : $"{seconds} seconds")
+                </button>
+            }
+        </div>
+        <p class="lens-note">Each command this tab sends waits that long on the server before it is run. No other tab is slowed, and a query never is.</p>
+    </section>
+}

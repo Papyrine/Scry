@@ -5,13 +5,16 @@ namespace Brindle.Web.Lens;
 /// Off by default and remembered in the browser. A link can set it: <c>?lens=1</c> turns it on and
 /// <c>?lens=0</c> off, exactly as the toggle would, so a link into the app can arrive with it showing.
 /// </summary>
-public sealed class LensState(IJSRuntime js, NavigationManager navigation)
+public sealed class LensState(IJSRuntime js, NavigationManager navigation, CommandDelay delay)
 {
     const string key = "brindle.lens";
 
     // Kept for the tab and not for the browser: signing in as someone else starts the app again,
     // and a tour is mostly that.
     const string seenKey = "brindle.tour";
+
+    // For the tab too, so that no other is slowed.
+    const string delayKey = "brindle.delay";
 
     readonly HashSet<string> seen = [];
 
@@ -26,6 +29,12 @@ public sealed class LensState(IJSRuntime js, NavigationManager navigation)
     public bool Timeline { get; private set; }
 
     public bool PanelOpen => On && (Inspecting is not null || Timeline);
+
+    /// <summary>What a tab's commands can be held for, in seconds. Either is past the three a page waits.</summary>
+    public static IReadOnlyList<int> Delays { get; } = [0, 5, 15];
+
+    /// <summary>How long this tab's commands are held for, in seconds. Only while the Lens is on.</summary>
+    public int Delay { get; private set; }
 
     /// <summary>Raised when the Lens is turned on or off, so that every region redraws.</summary>
     public event Action? Changed;
@@ -90,10 +99,52 @@ public sealed class LensState(IJSRuntime js, NavigationManager navigation)
         }
     }
 
+    /// <summary>Has each command this tab sends from now on held that long before it is run.</summary>
+    public async Task Hold(int seconds)
+    {
+        Delay = seconds;
+        Ask();
+        Changed?.Invoke();
+        try
+        {
+            await js.InvokeVoidAsync("sessionStorage.setItem", delayKey, seconds.ToString(CultureInfo.InvariantCulture));
+        }
+        catch (JSException)
+        {
+            // Not remembered past a reload, and held until then.
+        }
+    }
+
+    // Turning the Lens off leaves the app as it would be without it, which is not slow.
+    void Ask() =>
+        delay.Seconds = On ? Delay : 0;
+
+    async Task LoadDelay()
+    {
+        try
+        {
+            if (int.TryParse(await js.InvokeAsync<string?>("sessionStorage.getItem", delayKey), CultureInfo.InvariantCulture, out var kept) &&
+                Delays.Contains(kept))
+            {
+                Delay = kept;
+            }
+        }
+        catch (JSException)
+        {
+            // A browser that refuses storage starts with nothing held.
+        }
+    }
+
     public async Task Load()
     {
         await LoadSeen();
+        await LoadDelay();
+        await LoadOn();
+        Ask();
+    }
 
+    async Task LoadOn()
+    {
         var query = new Uri(navigation.Uri).Query;
         if (query.Contains("lens=1", StringComparison.Ordinal))
         {
@@ -149,6 +200,7 @@ public sealed class LensState(IJSRuntime js, NavigationManager navigation)
             Timeline = false;
         }
 
+        Ask();
         Changed?.Invoke();
         return Remember();
     }

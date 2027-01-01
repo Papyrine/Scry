@@ -29,7 +29,7 @@ public static class SessionEndpoints
     {
         endpoints.MapGet(
             "/api/personas",
-            (HttpContext http, IConfiguration configuration) =>
+            (HttpContext http, IConfiguration configuration, IHostEnvironment environment) =>
             {
                 // Said beside the list and not in it: a desk anyone can reach tells its sign-in page
                 // so, and the page then says that its data is shared and put back each night.
@@ -42,6 +42,12 @@ public static class SessionEndpoints
                 if (configuration.GetValue<TimeSpan?>(FreezeState.LastsSetting) is { } lasts)
                 {
                     http.Response.Headers[FreezeLastsHeader] = lasts.TotalSeconds.ToString("0", CultureInfo.InvariantCulture);
+                }
+
+                // And whether a command may ask to be slow, which the Lens then offers.
+                if (DelayedCommands.Offered(configuration, environment))
+                {
+                    http.Response.Headers[DelayedCommands.Header] = "true";
                 }
 
                 return Personas.All;
