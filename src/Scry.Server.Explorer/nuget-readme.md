@@ -1,6 +1,6 @@
 # Scry.Server.Explorer
 
-An opt-in, GraphiQL-style query explorer for [Scry](https://github.com/Papyrine/Scry). It serves a self-contained Blazor WebAssembly UI that runs Roslyn in the browser: write strongly-typed C# LINQ against the allow-listed sources with real IntelliSense and diagnostics, see the serialized wire request, execute it, and inspect the results. The server validates its requests like any other client's, so it cannot query anything a normal client could not.
+An opt-in, GraphiQL-style query explorer for [Scry](https://github.com/WebScry/Scry). It serves a self-contained Blazor WebAssembly UI that runs Roslyn in the browser: write strongly-typed C# LINQ against the allow-listed sources with real IntelliSense and diagnostics, see the serialized wire request, execute it, and inspect the results. The server validates its requests like any other client's, so it cannot query anything a normal client could not.
 
 Map it alongside the query endpoint (it is off unless mapped, and Development-only by default):
 
@@ -49,4 +49,4 @@ public Func<HttpContext, bool> EnableSqlPreview { get; set; } = DevelopmentOnly;
 <sup><a href='/src/Scry.Server.Explorer/ScryExplorerOptions.cs#L6-L29' title='Snippet source file'>snippet source</a> | <a href='#snippet-explorerOptions' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Docs: [Query explorer](https://github.com/Papyrine/Scry/blob/main/docs/explorer.md)
+Docs: [Query explorer](https://github.com/WebScry/Scry/blob/main/docs/explorer.md)

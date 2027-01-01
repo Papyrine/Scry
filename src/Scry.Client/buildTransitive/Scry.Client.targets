@@ -41,7 +41,7 @@
 A model project: reference it with ReferenceOutputAssembly=&quot;false&quot; so it builds first.
 A model package: reference it with GeneratePathProperty=&quot;true&quot;, and build the path from the
 Pkg property that generates (see obj/*.nuget.g.props).
-See https://github.com/Papyrine/Scry/blob/main/docs/model-package.md" />
+See https://github.com/WebScry/Scry/blob/main/docs/model-package.md" />
   </Target>
   <!-- end-snippet -->
 </Project>

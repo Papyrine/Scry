@@ -1,6 +1,6 @@
 # Scry.Server.MessagePipe
 
-A [MessagePipe](https://github.com/Cysharp/MessagePipe) backplane for [Scry](https://github.com/Papyrine/Scry) [live queries](https://github.com/Papyrine/Scry/blob/main/docs/live-queries.md). A write on one server node makes the live queries open on the other nodes run again.
+A [MessagePipe](https://github.com/Cysharp/MessagePipe) backplane for [Scry](https://github.com/WebScry/Scry) [live queries](https://github.com/WebScry/Scry/blob/main/docs/live-queries.md). A write on one server node makes the live queries open on the other nodes run again.
 
 ```cs
 builder.Services
@@ -20,4 +20,4 @@ A single server does not need this, and neither does a deployment whose database
 
 The message is a string naming entities, never rows, so MessagePipe's serializer never handles Scry's types. Anyone who can publish under the topic can make live queries run again, and nothing more.
 
-Docs: [Live queries](https://github.com/Papyrine/Scry/blob/main/docs/live-queries.md)
+Docs: [Live queries](https://github.com/WebScry/Scry/blob/main/docs/live-queries.md)

@@ -1,6 +1,6 @@
 # Scry.Describe
 
-A .NET tool that writes a [Scry](https://github.com/Papyrine/Scry) server's description from its model DLL, with no server running. The description is the document the query explorer's introspection endpoint serves, and the [TypeScript client](https://www.npmjs.com/package/scry-client) generates its model from it.
+A .NET tool that writes a [Scry](https://github.com/WebScry/Scry) server's description from its model DLL, with no server running. The description is the document the query explorer's introspection endpoint serves, and the [TypeScript client](https://www.npmjs.com/package/scry-client) generates its model from it.
 
 Install it in the server's repository as a local tool, at the version of the server's Scry packages (in place of `<version>`):
 
@@ -26,4 +26,4 @@ Then run it after the model compiles, for example from a target in the server's 
 
 It reads the DLL as metadata with the source generator's reader, never loading it, and stamps it the way the generator does, so it writes the description the server gives of the same model. The versions have to match, because the description carries the schema stamp the server compares every request with. It writes the file only when the description has changed. A fresh clone, or a CI job, runs `dotnet tool restore` before building.
 
-Docs: [Generating the model](https://github.com/Papyrine/Scry/blob/main/docs/typescript.md#generating-the-model)
+Docs: [Generating the model](https://github.com/WebScry/Scry/blob/main/docs/typescript.md#generating-the-model)

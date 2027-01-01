@@ -1,6 +1,6 @@
 # Scry.Server
 
-Server-side execution for [Scry](https://github.com/Papyrine/Scry). It validates an incoming query AST against the allow-list, rebinds it to the real EF Core entity types, applies row-level policies, executes against a `DbContext`, and returns projected rows.
+Server-side execution for [Scry](https://github.com/WebScry/Scry). It validates an incoming query AST against the allow-list, rebinds it to the real EF Core entity types, applies row-level policies, executes against a `DbContext`, and returns projected rows.
 
 <!-- snippet: minimalServerRegistration -->
 <a id='snippet-minimalServerRegistration'></a>
@@ -21,7 +21,7 @@ services.AddScry<SampleContext>(_ =>
 <sup><a href='/samples/Sample.WebServer/MinimalRegistration.cs#L10-L25' title='Snippet source file'>snippet source</a> | <a href='#snippet-minimalServerRegistration' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`AddPocoSource` supplies the rows for a `[QueryablePoco]` type — see [POCO sources](https://github.com/Papyrine/Scry/blob/main/docs/server.md#poco-sources).
+`AddPocoSource` supplies the rows for a `[QueryablePoco]` type — see [POCO sources](https://github.com/WebScry/Scry/blob/main/docs/server.md#poco-sources).
 
 <!-- snippet: minimalMapScry -->
 <a id='snippet-minimalMapScry'></a>
@@ -32,4 +32,4 @@ app.MapScry("/api/query").RequireAuthorization();
 <sup><a href='/samples/Sample.WebServer/MinimalRegistration.cs#L30-L33' title='Snippet source file'>snippet source</a> | <a href='#snippet-minimalMapScry' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Docs: [Server](https://github.com/Papyrine/Scry/blob/main/docs/server.md) · [Row policies](https://github.com/Papyrine/Scry/blob/main/docs/policies.md) · [Security model](https://github.com/Papyrine/Scry/blob/main/docs/security.md)
+Docs: [Server](https://github.com/WebScry/Scry/blob/main/docs/server.md) · [Row policies](https://github.com/WebScry/Scry/blob/main/docs/policies.md) · [Security model](https://github.com/WebScry/Scry/blob/main/docs/security.md)

@@ -1,6 +1,6 @@
 # Scry.Server.Redis
 
-A Redis backplane for [Scry](https://github.com/Papyrine/Scry) [live queries](https://github.com/Papyrine/Scry/blob/main/docs/live-queries.md). A write on one server node makes the live queries open on the other nodes run again.
+A Redis backplane for [Scry](https://github.com/WebScry/Scry) [live queries](https://github.com/WebScry/Scry/blob/main/docs/live-queries.md). A write on one server node makes the live queries open on the other nodes run again.
 
 ```cs
 builder.Services.AddSingleton<IConnectionMultiplexer>(
@@ -19,4 +19,4 @@ The message names entities, never rows. Anyone who can write to the channel can 
 
 A process that writes but serves no queries, such as a worker, registers the same backplane with `AddScryChanges()` and `AddScryRedisBackplane()`.
 
-Docs: [Live queries](https://github.com/Papyrine/Scry/blob/main/docs/live-queries.md)
+Docs: [Live queries](https://github.com/WebScry/Scry/blob/main/docs/live-queries.md)

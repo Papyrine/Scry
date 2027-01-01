@@ -1,6 +1,6 @@
 # Scry.Annotations
 
-Allow-list attributes for [Scry](https://github.com/Papyrine/Scry). Apply them to a server-side EF Core model to control which types and properties are exposed to client-side queries, and to declare the commands and capabilities a client can use.
+Allow-list attributes for [Scry](https://github.com/WebScry/Scry). Apply them to a server-side EF Core model to control which types and properties are exposed to client-side queries, and to declare the commands and capabilities a client can use.
 
 Opting in:
 
@@ -66,4 +66,4 @@ public class Employee
 
 Nothing is exposed without an opt-in attribute, and the server re-validates every incoming query against the same attributes at runtime.
 
-Docs: [Annotations](https://github.com/Papyrine/Scry/blob/main/docs/annotations.md)
+Docs: [Annotations](https://github.com/WebScry/Scry/blob/main/docs/annotations.md)

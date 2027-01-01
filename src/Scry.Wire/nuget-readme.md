@@ -1,6 +1,6 @@
 # Scry.Wire
 
-The serializable query AST shared by the [Scry](https://github.com/Papyrine/Scry) client and server. It is a restricted, closed set of nodes, not a serialization of arbitrary expression trees, so every query can be validated exhaustively and contains no arbitrary method calls.
+The serializable query AST shared by the [Scry](https://github.com/WebScry/Scry) client and server. It is a restricted, closed set of nodes, not a serialization of arbitrary expression trees, so every query can be validated exhaustively and contains no arbitrary method calls.
 
 <!-- snippet: wireOperators -->
 <a id='snippet-wireOperators'></a>
@@ -58,4 +58,4 @@ public closed record Node;
 
 `Scry.Client` and `Scry.Server` reference this package, and it is rarely used directly.
 
-Docs: [Wire format](https://github.com/Papyrine/Scry/blob/main/docs/wire-format.md)
+Docs: [Wire format](https://github.com/WebScry/Scry/blob/main/docs/wire-format.md)

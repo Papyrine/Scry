@@ -103,9 +103,9 @@ await writeFile(join(output, "package.json"), `${JSON.stringify({
   description: source["description"],
   license: "MIT",
   type: "module",
-  repository: { type: "git", url: "git+https://github.com/Papyrine/Scry.git", directory: "clients/typescript" },
-  homepage: "https://github.com/Papyrine/Scry/blob/main/docs/typescript.md",
-  bugs: "https://github.com/Papyrine/Scry/issues",
+  repository: { type: "git", url: "git+https://github.com/WebScry/Scry.git", directory: "clients/typescript" },
+  homepage: "https://github.com/WebScry/Scry/blob/main/docs/typescript.md",
+  bugs: "https://github.com/WebScry/Scry/issues",
   keywords: ["scry", "linq", "query", "ef-core", "typescript", "vite-plugin"],
   // 22.18 is the first 22 with import.meta.main, which scry-codegen's entry point runs under: on an
   // earlier one the bin would exit successfully having written nothing.
@@ -122,14 +122,14 @@ await writeFile(join(output, "package.json"), `${JSON.stringify({
 
 await writeFile(join(output, "readme.md"), `# scry-client
 
-The TypeScript client for [Scry](https://github.com/Papyrine/Scry): typed queries against models generated from a Scry server's description, sent as the requests the C# client sends, with streams, batches, live queries, commands, binary parts and attachments. It includes \`scry-codegen\`, which generates the models, and a Vite plugin, \`scry-client/vite\`, which generates them as an app builds.
+The TypeScript client for [Scry](https://github.com/WebScry/Scry): typed queries against models generated from a Scry server's description, sent as the requests the C# client sends, with streams, batches, live queries, commands, binary parts and attachments. It includes \`scry-codegen\`, which generates the models, and a Vite plugin, \`scry-client/vite\`, which generates them as an app builds.
 
 \`\`\`bash
 npm install scry-client
 npx scry-codegen --input <description file or URL> --output src/scry.generated.ts
 \`\`\`
 
-[docs/typescript.md](https://github.com/Papyrine/Scry/blob/main/docs/typescript.md) documents it.
+[docs/typescript.md](https://github.com/WebScry/Scry/blob/main/docs/typescript.md) documents it.
 `);
 
 console.log(`Built scry-client ${version} into ${relative(process.cwd(), output) || "."}.`);

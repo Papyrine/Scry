@@ -1,9 +1,9 @@
 # Scry.Server.NServiceBus
 
-Everything [Scry](https://github.com/Papyrine/Scry) does over [NServiceBus](https://docs.particular.net/nservicebus/):
+Everything [Scry](https://github.com/WebScry/Scry) does over [NServiceBus](https://docs.particular.net/nservicebus/):
 
-- **Changes**: when a message handler in another process saves data, the [live queries](https://github.com/Papyrine/Scry/blob/main/docs/live-queries.md) that read it run again.
-- **Commands**: a [command](https://github.com/Papyrine/Scry/blob/main/docs/commands.md) from a client is sent to a worker, and the outcome comes back to the client when the worker replies.
+- **Changes**: when a message handler in another process saves data, the [live queries](https://github.com/WebScry/Scry/blob/main/docs/live-queries.md) that read it run again.
+- **Commands**: a [command](https://github.com/WebScry/Scry/blob/main/docs/commands.md) from a client is sent to a worker, and the outcome comes back to the client when the worker replies.
 
 ## Changes
 
@@ -61,4 +61,4 @@ The server validates, authorizes and binds the command as it would for an in-pro
 
 By default the server claims every command that implements the NServiceBus `ICommand` marker interface, plus those named with `For<T>()` (or all of them with `ForAll()`). Every other command stays with its in-process handler. The reply has to reach the node that sent the command, so each node needs its own endpoint, as for the backplane, or `MakeInstanceUniquelyAddressable`, in which case the server asks for the reply on the node's own queue.
 
-Docs: [Live queries](https://github.com/Papyrine/Scry/blob/main/docs/live-queries.md) · [Commands over NServiceBus](https://github.com/Papyrine/Scry/blob/main/docs/commands-nservicebus.md)
+Docs: [Live queries](https://github.com/WebScry/Scry/blob/main/docs/live-queries.md) · [Commands over NServiceBus](https://github.com/WebScry/Scry/blob/main/docs/commands-nservicebus.md)

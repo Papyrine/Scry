@@ -1,6 +1,6 @@
 # Scry.Client
 
-Client-side LINQ provider for [Scry](https://github.com/Papyrine/Scry). Write ordinary LINQ against the source-generated query models; Scry captures it, serializes it to the query AST, and sends it to the server. The package has no EF dependency, so it stays small in a trimmed Blazor WebAssembly app and light in a WPF, Windows Forms, or console client.
+Client-side LINQ provider for [Scry](https://github.com/WebScry/Scry). Write ordinary LINQ against the source-generated query models; Scry captures it, serializes it to the query AST, and sends it to the server. The package has no EF dependency, so it stays small in a trimmed Blazor WebAssembly app and light in a WPF, Windows Forms, or console client.
 
 This package also contains the Scry source generator. A client project points it at the server model's built DLL with a `<ScryModelDll>` path, never a reference:
 
@@ -19,7 +19,7 @@ The model has to be built before the client compiles. Where the model is a proje
 <ProjectReference Include="..\Model\Model.csproj" ReferenceOutputAssembly="false" />
 ```
 
-Without it, a clean build reads a missing or stale DLL. If the model ships as a NuGet package, `<ScryModelDll>` points at the DLL inside the package instead, and no ordering reference is needed. The package is downloaded but never referenced. See [The model as a package](https://github.com/Papyrine/Scry/blob/main/docs/model-package.md).
+Without it, a clean build reads a missing or stale DLL. If the model ships as a NuGet package, `<ScryModelDll>` points at the DLL inside the package instead, and no ordering reference is needed. The package is downloaded but never referenced. See [The model as a package](https://github.com/WebScry/Scry/blob/main/docs/model-package.md).
 
 Register the client over a **named** `HttpClient`, so that its base address, and any handlers later added to its pipeline, stay separate from every other call the application makes:
 
@@ -67,4 +67,4 @@ employees = await Query
 <sup><a href='/samples/Sample.WebClient/Pages/Index.razor.cs#L82-L89' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientQuery' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Docs: [Getting started](https://github.com/Papyrine/Scry/blob/main/docs/getting-started.md) · [Writing queries](https://github.com/Papyrine/Scry/blob/main/docs/querying.md) · [Source generator](https://github.com/Papyrine/Scry/blob/main/docs/source-generator.md) · [The model as a package](https://github.com/Papyrine/Scry/blob/main/docs/model-package.md)
+Docs: [Getting started](https://github.com/WebScry/Scry/blob/main/docs/getting-started.md) · [Writing queries](https://github.com/WebScry/Scry/blob/main/docs/querying.md) · [Source generator](https://github.com/WebScry/Scry/blob/main/docs/source-generator.md) · [The model as a package](https://github.com/WebScry/Scry/blob/main/docs/model-package.md)

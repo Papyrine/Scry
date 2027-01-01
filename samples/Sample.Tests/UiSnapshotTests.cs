@@ -217,7 +217,7 @@ public class UiSnapshotTests :
 
         var link = await page.WaitForSelectorAsync(".blazor-boot-report", 30);
         var address = await link!.GetAttributeAsync("href");
-        await Assert.That(address).StartsWith("https://github.com/Papyrine/Scry/issues/new?title=Scry+Explorer+could+not+start");
+        await Assert.That(address).StartsWith("https://github.com/WebScry/Scry/issues/new?title=Scry+Explorer+could+not+start");
         await Assert.That(address).DoesNotContain(new Uri(BaseUrl).Host);
     }
 
