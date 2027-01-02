@@ -39,6 +39,35 @@ public class ConditionalNullBranchTests
         await Assert.That(rows.Select(_ => _.Department)).IsEquivalentTo(new int?[] {1, 1, null, 2}, CollectionOrdering.Matching);
     }
 
+    // A constant of a type with no tag of its own travels as text, as a null does bare: in the true
+    // branch it was once read as a string, and the query refused for mixing one with a time.
+    [Test]
+    public async Task ATextConstantInTheTrueBranchTakesTheFalseBranchsType()
+    {
+        await using var context = TestContext.CreateSeeded();
+        var client = ClientFor(context);
+        var early = new Time(8, 0);
+        var longest = new TimeSpan(8, 0, 0);
+        var stamp = new DateTimeOffset(2026, 7, 1, 0, 0, 0, TimeSpan.Zero);
+
+        var rows = await client.Source<Shift>("Shift")
+            .OrderBy(_ => _.Start)
+            .Select(_ => new
+            {
+                Start = _.Start < early ? early : _.Start,
+                Duration = _.Duration > longest ? longest : _.Duration,
+                Stamped = _.Stamped < stamp ? stamp : _.Stamped
+            })
+            .ToListAsync();
+
+        await Assert.That(rows.Select(_ => (_.Start, _.Duration, _.Stamped))).IsEquivalentTo(
+            [
+                (early, new TimeSpan(7, 30, 15), stamp),
+                (new Time(14, 5), longest, new DateTimeOffset(2026, 7, 19, 14, 5, 0, TimeSpan.Zero))
+            ],
+            CollectionOrdering.Matching);
+    }
+
     static ScryClient ClientFor(TestContext context) =>
         new((request, _) => Task.FromResult(SharedProcessor.Instance.Execute(request, context)));
 }
