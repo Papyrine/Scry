@@ -39,6 +39,9 @@ public static class BrindleServer
         // What failed, in this host's log: Scry tells the client nothing and keeps no log of its own.
         services.AddSingleton<IScryAuditor, FailureLog>();
 
+        // And what a host that answers only the queries on its list was asked that is not there.
+        services.AddSingleton<IScryAuditor, UnlistedLog>();
+
         // And a line for everything asked, for whoever is watching the host run.
         services.AddSingleton<IScryAuditor, RequestLog>();
 
@@ -56,6 +59,7 @@ public static class BrindleServer
                 _.CursorKey = key;
                 _.UseBrindleRecord(builder.Configuration, builder.Environment);
                 _.UseBrindleClientUsage(builder.Configuration);
+                _.UseTrustedList(builder.Configuration);
                 scry?.Invoke(_);
             });
 

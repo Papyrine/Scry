@@ -20,7 +20,7 @@ Sensitivity is separate from access. [`[Sensitive]`](annotations.md#sensitive) d
 
 ## Layers
 
-The layers below are numbered by subject, not by when they run, and a request meets several of them at more than one step. The diagram shows the order, with the layer each step belongs to. The allow-list is built once, at startup, and the validator checks every request against it. The content-type check in front of them is described with CORS and CSRF under [Left to the host](#left-to-the-host), and what happens once the status is sent under [Execution pipeline](server.md#execution-pipeline):
+The layers below are numbered by subject, not by when they run, and a request meets several of them at more than one step. The diagram shows the order, with the layer each step belongs to. The allow-list is built once, at startup, and the validator checks every request against it. The list of trusted queries is off unless a host turns it on, and has [a part of its own](#trusted-queries). The content-type check in front of them all is described with CORS and CSRF under [Left to the host](#left-to-the-host), and what happens once the status is sent under [Execution pipeline](server.md#execution-pipeline):
 
 ```mermaid
 flowchart TD
@@ -28,7 +28,9 @@ flowchart TD
     CT -- No --> U["415 UnsupportedMedia"]
     CT -- "Yes, or a GET" --> J{"Reads as the<br/>closed AST?<br/>layer 2"}
     J -- No --> W["400 WireFormat"]
-    J -- Yes --> V{"Passes the<br/>allow-list and<br/>the limits?<br/>layers 1, 3, 6"}
+    J -- Yes --> TQ{"On the host's list,<br/>where it enforces<br/>trusted queries?"}
+    TQ -- No --> UQ["400 UnlistedQuery"]
+    TQ -- "Yes, or no list" --> V{"Passes the<br/>allow-list and<br/>the limits?<br/>layers 1, 3, 6"}
     V -- No --> F["400 Validation"]
     V -- Yes --> L{"Carries<br/>ignoreQueryFilters?"}
     L -- Yes --> Q{"Query-filter<br/>policy allows<br/>the caller?<br/>layer 5"}
@@ -311,6 +313,35 @@ An agent connected through [MCP](mcp.md) is one more hostile client, and it is h
 Put authorization on the endpoint, and prefer a bearer token to a cookie, as MCP's own authorization does. An agent's requests are its user's requests, so a row policy that scopes by the authenticated principal scopes the agent too.
 
 
+## Trusted queries
+
+The layers above decide what a query may read and which rows it is sent. They do not decide which queries there are: anyone who can reach the endpoint can write one. [Trusted queries](trusted-queries.md) narrow that to what the host's own clients were built to ask. They are off until a host names a list.
+
+**What the list closes:**
+
+- **A member no client reads or filters on is out of reach**, though the allow-list exposes it. That includes one exposed by mistake.
+- **A query no client asks is never run**, such as one that joins two large tables for no screen's purpose.
+- **A refused caller learns only that it was refused.** The list is asked before the validator, whose messages name members. The refusal is one fixed text in every environment, and what was unknown is in the audit entry alone.
+
+**What it does not:**
+
+- **It is not authorization.** Every value is the caller's, so `Where(_ => _.TenantId == tenant)` can be sent with another tenant. Every filter can be left out, too. Which rows a caller may have is decided by a [row policy](#5-row-policies), with a list as without one.
+- **It does not say who is asking.** Anyone who can reach the endpoint can send a listed query.
+- **It does not stop guessing.** Where a client filters on a member, a caller can find its values out by asking again and again.
+- **It does not bound cost.** A listed query can be sent too often, or with the value that makes it slowest. Rate limits and a command timeout stay [the host's](#left-to-the-host).
+
+**How it holds:**
+
+- **Beside the validator, and never in place of it.** A listed query meets the allow-list, the limits, the policies and the masks exactly as it would with no list. So a fault in the list can refuse what should be answered, and cannot answer what should be refused.
+- **Asked of every query**, whatever brought it: each entry of a batch, each run of a live query, a stream, the hub, the SQL preview. The one answer given without reading a query is a `304`, so a hash of the list is [part of its tag](caching.md#what-identifies-a-response).
+- **Compared whole.** A query is looked up by its text with the values taken out, and not by a hash of it, since a caller here is somebody trying to find two that match.
+- **Bounded before it starts.** The counts that bound a request's size come first, so what it costs to refuse the largest request is in proportion to what had already been read.
+- **Never learned from traffic.** What a hostile caller sent is no evidence of what a client sends, so only a test can write a list. A file recorded by a running server is refused at startup, whatever it is named.
+- **The stamp narrows nothing.** It is the caller's to write, so a query on any release's list is answered whatever stamp it came with.
+
+The list itself is not a secret: it says what is in the client's code, which a caller has. It is worth the same care in review as an annotation, because a line added to it is a question anyone may ask from then on.
+
+
 ## The disclosure audit
 
 The [disclosure audit](disclosure-audit.md) records what was sent, whereas the audit hook records what was requested. It is off until a host gives it somewhere to record. When it is on, the layers above still decide what a caller may be sent, and the audit records afterwards what each caller was sent.
@@ -395,6 +426,7 @@ The [`GET` form](caching.md) of a query has no body to check. A cross-site page 
 - [ ] The [explorer](explorer.md) is either unmapped or behind a real guard in production.
 - [ ] If the explorer is exposed to anyone in production, its [SQL preview](explorer.md#sql-preview) is left off, because the SQL discloses real table and column names and the shape of every row policy.
 - [ ] Rate limiting and a database command timeout are configured.
+- [ ] Where [trusted queries](trusted-queries.md) are on, `ReportOnly` is off in production, every line added to the list was read as a question anyone may ask, and no row is kept from a caller by a filter in the client.
 - [ ] Where live queries or commands are on, `Caller` reads the authenticated principal, never a header. A caller that names itself is bound by nothing, and could request another caller's command outcome by its id.
 - [ ] Commands are on (`MaxPendingCommands`) only on the servers meant to accept writes.
 - [ ] Every targeted command has a policy that decides its rows for the caller, not merely one that returns true.

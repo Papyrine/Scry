@@ -44,7 +44,9 @@ public sealed class Browsers :
 /// </summary>
 public abstract class BrowserTests
 {
-    [ClassDataSource<Topology>(Shared = SharedType.PerTestSession)]
+    // Its nodes answer only what Brindle's clients were recorded asking, so a page with a query
+    // nobody recorded fails its test.
+    [ClassDataSource<ListedTopology>(Shared = SharedType.PerTestSession)]
     public required Topology Topology { get; init; }
 
     /// <summary>The topology this class drives: the one every reading test shares, unless it writes.</summary>
@@ -58,6 +60,7 @@ public abstract class BrowserTests
     readonly ConcurrentQueue<string> console = new();
     readonly ConcurrentQueue<string> refused = new();
     readonly ConcurrentBag<IBrowserContext> contexts = [];
+    readonly DateTimeOffset began = DateTimeOffset.UtcNow;
     volatile bool refusing;
     volatile bool refusedCommands;
 
@@ -321,11 +324,34 @@ public abstract class BrowserTests
                 TestContext.Current.Output.WriteLine($"Browser: {line}");
             }
 
+            foreach (var line in Unlisted())
+            {
+                TestContext.Current.Output.WriteLine($"Node: {line}");
+            }
+
             return;
         }
 
         // An error in the console is a failure, whatever else the test saw: a refused script, a
         // missing file, an exception out of the app. Nothing here expects one.
         await Assert.That(console).IsEmpty();
+
+        await Assert.That(string.Join(Environment.NewLine, Unlisted())).IsEqualTo("");
     }
+
+    // begin-snippet: brindleUnlistedInABrowser
+    // What the nodes were asked since the test began that is not on their list. A query refused over
+    // HTTP is an error in the browser's console too. One held open over the hub's socket is not, and
+    // the page goes on without it, so the nodes are the only ones who can say. Tests that share a
+    // topology run at once: what one of them asked for may be said by another.
+    IReadOnlyList<string> Unlisted() =>
+    [
+        .. Running
+            .Nodes
+            .SelectMany(_ => _.OutputSince(began).Split(Environment.NewLine))
+            .Where(_ => _.Contains("is not a trusted query", StringComparison.Ordinal))
+            .Select(_ => _.Trim())
+            .Distinct()
+    ];
+    // end-snippet
 }

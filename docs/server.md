@@ -49,6 +49,8 @@ A misconfiguration fails the startup, not the first request that meets it. Each 
 | Disclosure audit | A negative `StreamChunkBytes` or `RememberedQueries`, an `AddressKey` shorter than 16 bytes, or a blank `Node`. | `AddScry` |
 | | A source with nothing to name its rows by, and a key or version member left out of the record ([Keys and versions](disclosure-audit.md#keys-and-versions)). | `EnsureReady` |
 | Client usage | A [limit](client-usage.md#limits) below one, a `Retention` under a day, or a `WriteInterval` of zero or less. | `AddScry` |
+| Trusted queries | `UseTrustedQueries` naming no list. A [list](trusted-queries.md#turning-it-on) that is missing, cannot be read, holds no query, is not a list of trusted queries, or holds a release recorded with something left out. | `AddScry` |
+| | MCP, while the list is enforced ([With MCP](mcp.md#turning-it-on)). | `MapScryMcp` |
 
 
 ## Mapping the endpoint
@@ -457,7 +459,7 @@ Every public member of `ScryOptions`, and the extension methods other packages a
 | `UseCommandTransaction<TTransaction>()` | Runs every command inside an `ICommandTransaction` of the host's: begun before the request's context is first resolved, committed before the command is answered, and rolled back where anything failed. | [A transaction around a command](commands.md#a-transaction-around-a-command) |
 | `AddDispatcher<TDispatcher>()`, `AddDispatcher<TDispatcher>(factory)` | Adds an `ICommandDispatcher`, which hands commands on to another bus or queue. Dispatchers are asked in the order added, and the first that claims a command carries it; a command none claims goes to its in-process handler. The factory form registers the dispatcher as a singleton. | [Dispatching to another bus](commands.md#dispatching-to-another-bus) |
 
-### Disclosure audit, client usage and MCP
+### Disclosure audit, client usage, trusted queries and MCP
 
 | Member | Does | Documented in |
 | --- | --- | --- |
@@ -465,6 +467,8 @@ Every public member of `ScryOptions`, and the extension methods other packages a
 | `Disclosure` | The audit's settings, set by `UseDisclosureAudit`. Null where the audit is off. | [Disclosure audit](disclosure-audit.md) |
 | `UseClientUsage(configure)`, and overloads taking a store or a factory for one | Records what each client version sends, with its values taken out, for `ScryProcessor.CheckClients` to check a changed model against. Off unless called. | [Client usage](client-usage.md) |
 | `ClientUsage` | Its settings, set by `UseClientUsage`. Null where it is off. | [Client usage](client-usage.md) |
+| `UseTrustedQueries(configure)` | Answers only the queries on the lists `Load` names, and refuses every other, or only reports it where `ReportOnly` is set. Off unless called. | [Trusted queries](trusted-queries.md) |
+| `TrustedQueries` | Its settings, set by `UseTrustedQueries`. Null where it is off. | [Trusted queries](trusted-queries.md) |
 | `Mcp` | What an AI agent may do over MCP: `Off` (the default, which maps nothing), `Read` or `ReadWrite`. | [MCP](mcp.md#turning-it-on) |
 
 ### From other packages

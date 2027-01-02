@@ -16,7 +16,18 @@ public sealed partial class ScryProcessor
     {
         this.schema = schema;
         this.options = options;
-        executor = new(schema, options);
+        // Read here, so that a list that cannot be used stops a host from starting however it is hosted.
+        if (options.TrustedQueries is { } lists)
+        {
+            var trusted = TrustedQueries.Load(lists);
+            TrustedHash = trusted.Hash;
+            executor = new(schema, options, trusted);
+        }
+        else
+        {
+            executor = new(schema, options, trusted: null);
+        }
+
         Changes = new();
         PolicyCache = new(schema.CachedPolicies, Changes);
         subscriptions = new(options, Changes);
@@ -43,6 +54,13 @@ public sealed partial class ScryProcessor
     /// compare it against the stamp it was generated with and detect a drifted model.
     /// </summary>
     public string SchemaStamp => schema.Stamp;
+
+    /// <summary>
+    /// What the host's lists of trusted queries hold, hashed, or null where no query is refused for being
+    /// on none of them. Part of the tag a cached answer is confirmed by: that is answered from the
+    /// address and the tag alone, with the query never read.
+    /// </summary>
+    internal string? TrustedHash { get; }
 
     /// <summary>Whether the model declares a capability, which the capabilities read answers whether commands are on or not.</summary>
     internal bool HasCapabilities => schema.Capabilities.Any();
@@ -737,10 +755,19 @@ public sealed partial class ScryProcessor
     /// written.
     /// </para>
     /// </remarks>
-    void ApplySensitivity(QueryRequest request, IHeaderDictionary responseHeaders, bool fromUrl)
+    void ApplySensitivity(QueryRequest request, IHeaderDictionary responseHeaders, bool fromUrl, QueryRecorder recorder)
     {
         var use = SensitiveWalk.Inspect(request, schema.Sensitive.IsSensitive);
-        if (fromUrl && use.InConstant)
+        var misplaced = fromUrl && use.InConstant;
+        if (misplaced || use.InProjection)
+        {
+            // Both answers below say that a member the query names is sensitive, the second by a header
+            // that is on a refusal too. So one that is not on the host's list of trusted queries is
+            // turned away first, and is told nothing but that.
+            executor.EnsureTrusted(request, recorder);
+        }
+
+        if (misplaced)
         {
             throw NotInAUrl("This query");
         }
@@ -780,11 +807,12 @@ public sealed partial class ScryProcessor
         DisclosureCapture? capture = null;
         try
         {
-            ApplySensitivity(request, responseHeaders, fromUrl);
+            ApplySensitivity(request, responseHeaders, fromUrl, recorder);
             capture = Disclose(request, request.Root, caller, services, responseHeaders, correlation);
             var scope = new CallScope(services, requestHeaders, responseHeaders)
             {
                 Binary = binary,
+                Recorder = recorder,
                 Disclosure = capture
             };
             var response = executor.Execute(request, data, scope) with
@@ -902,12 +930,13 @@ public sealed partial class ScryProcessor
         var parked = false;
         try
         {
-            ApplySensitivity(request, responseHeaders, fromUrl);
+            ApplySensitivity(request, responseHeaders, fromUrl, recorder);
             capture = Disclose(request, request.Root, caller, services, responseHeaders, correlation, storable: Storable(fromUrl));
             capture?.Subscribed = subscription is not null;
             var scope = new CallScope(services, requestHeaders, responseHeaders)
             {
                 Binary = binary,
+                Recorder = recorder,
                 Subscription = subscription,
                 Disclosure = capture
             };
@@ -1256,7 +1285,9 @@ public sealed partial class ScryProcessor
 
         for (var index = answered; index < queries.Count; index++)
         {
-            if (SensitiveWalk.Inspect(queries[index], schema.Sensitive.IsSensitive).InProjection)
+            // One that is not on the host's list of trusted queries will be refused, and returns nothing.
+            if (SensitiveWalk.Inspect(queries[index], schema.Sensitive.IsSensitive).InProjection &&
+                executor.Trusts(queries[index]))
             {
                 responseHeaders.CacheControl = "no-store";
                 return;
@@ -1288,7 +1319,10 @@ public sealed partial class ScryProcessor
             exception = new($"The batch carries {request.Queries.Count} queries, more than the maximum of {options.MaxBatchSize}.");
         }
         else if (fromUrl &&
-                 request.Queries.Any(_ => SensitiveWalk.Inspect(_, schema.Sensitive.IsSensitive).InConstant))
+                 request.Queries.Any(_ => SensitiveWalk.Inspect(_, schema.Sensitive.IsSensitive).InConstant &&
+                                          // One that is on no list of trusted queries is refused as its own entry, and is
+                                          // not told that a member it names is sensitive.
+                                          executor.Trusts(_)))
         {
             exception = NotInAUrl("A query of this batch");
         }
@@ -1540,6 +1574,7 @@ public sealed partial class ScryProcessor
                 new(services, requestHeaders, responseHeaders)
                 {
                     Binary = binary,
+                    Recorder = recorder,
                     Disclosure = capture
                 },
                 cancel);
@@ -1620,6 +1655,7 @@ public sealed partial class ScryProcessor
             capture?.Begin(ScryDisclosureKind.Stream);
             rows = executor.Stream(request, data, new(services, requestHeaders, responseHeaders)
             {
+                Recorder = recorder,
                 Disclosure = capture
             });
             if (capture is {Recording: null})

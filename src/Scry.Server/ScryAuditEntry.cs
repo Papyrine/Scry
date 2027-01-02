@@ -120,4 +120,22 @@ public sealed record ScryAuditEntry(
     /// refused or failed, or one run of a live query whose answer had not changed.
     /// </summary>
     public Guid? Disclosure { get; init; }
+
+    /// <summary>
+    /// What became of the query for not being on the server's list of trusted queries. Null where it is
+    /// on one, and where the server keeps none. See
+    /// <see cref="ScryOptions.UseTrustedQueries(Action{ScryTrustedQueryOptions})"/>.
+    /// </summary>
+    /// <remarks>
+    /// A query the list would refuse may be a screen no test opened, or somebody writing one of their
+    /// own. What tells them apart is who asked and how often, which is for an auditor to know.
+    /// </remarks>
+    public ScryUnlistedOutcome? Unlisted { get; init; }
+
+    /// <summary>
+    /// Whether it is the query's shape that is not on the list or some of its filters, and then which:
+    /// each as the list's file spells it, with no values. Null where <see cref="Unlisted"/> is. The
+    /// caller is never told.
+    /// </summary>
+    public string? UnlistedReason { get; init; }
 }
