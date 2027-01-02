@@ -11,7 +11,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { chromium, type Browser, type Page } from "playwright-core";
+import { chromium, type Browser, type Page, type Request } from "playwright-core";
 import { createServer, type ViteDevServer } from "vite";
 
 const server = process.env["SCRY_SERVER"];
@@ -252,6 +252,60 @@ test("a live query read in a loop shows a write no command made", { skip, timeou
   await page.locator("#reprice-bulk").click();
   await shows(page, 3, before + 1);
   assert.ok(Number(await page.locator("#answers").textContent()) > answers);
+
+  assert.deepEqual(tab.errors, []);
+});
+
+test("two React components share one live query, and another region is another", { skip, timeout: 120_000 }, async () => {
+  // The live queries' requests still open, and the region each asks for. A response's finished() never
+  // settles for one that was aborted, which is how a live query closes, so the page's events say it.
+  const held = new Map<Request, string>();
+  await using tab = await open("/react.html", async page => {
+    page.on("request", request => {
+      if (request.url().includes("/api/query/subscribe")) {
+        held.set(request, /North|South/.exec(request.postData() ?? "")?.[0] ?? "");
+      }
+    });
+    page.on("requestfailed", request => held.delete(request));
+    page.on("requestfinished", request => held.delete(request));
+  });
+  const { page } = tab;
+  const regionsHeld = () => [...held.values()];
+  async function holding(region: string): Promise<void> {
+    for (let turn = 0; turn < 100 && regionsHeld().join() !== region; turn++) {
+      await page.waitForTimeout(50);
+    }
+
+    assert.deepEqual(regionsHeld(), [region]);
+  }
+
+  // The table and the figure above it, over one connection.
+  const amounts = async () => (await texts(page, "#orders tbody td:nth-child(2)")).map(Number);
+  await page.locator("#orders tbody tr").first().waitFor();
+  assert.equal(await page.locator("#largest").textContent(), Math.max(...await amounts()).toFixed(2));
+  await holding("North");
+
+  // A command's write arrives through it, for both.
+  const id = Number(await page.locator("#orders tbody tr").first().getAttribute("data-id"));
+  const before = (await amounts())[0]!;
+  await page.locator("#orders tbody tr button").first().click();
+  await page.waitForFunction(
+    ([row, expected]) => document.querySelector(`#orders tbody tr[data-id="${row}"] td:nth-child(2)`)?.textContent === expected,
+    [id, (before + 1).toFixed(2)] as const);
+  await page.getByText("Repriced.").waitFor();
+  assert.equal(await page.locator("#largest").textContent(), Math.max(...await amounts()).toFixed(2));
+  await holding("North");
+
+  // Another region is another query: its connection opens and the last one's closes.
+  await page.locator("#region").selectOption("South");
+  await page.waitForFunction(row => document.querySelector("#orders tbody tr") !== null &&
+    document.querySelector(`#orders tbody tr[data-id="${row}"]`) === null, id);
+  await holding("South");
+
+  // And back again.
+  await page.locator("#region").selectOption("North");
+  await page.locator(`#orders tbody tr[data-id="${id}"]`).waitFor();
+  await holding("North");
 
   assert.deepEqual(tab.errors, []);
 });

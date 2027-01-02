@@ -106,12 +106,13 @@ await writeFile(join(output, "package.json"), `${JSON.stringify({
   repository: { type: "git", url: "git+https://github.com/WebScry/Scry.git", directory: "clients/typescript" },
   homepage: "https://github.com/WebScry/Scry/blob/main/docs/typescript.md",
   bugs: "https://github.com/WebScry/Scry/issues",
-  keywords: ["scry", "linq", "query", "ef-core", "typescript", "vite-plugin"],
+  keywords: ["scry", "linq", "query", "ef-core", "typescript", "vite-plugin", "tanstack-query"],
   // 22.18 is the first 22 with import.meta.main, which scry-codegen's entry point runs under: on an
   // earlier one the bin would exit successfully having written nothing.
   engines: { node: ">=22.18" },
   exports: {
     ".": { types: "./index.d.ts", default: "./index.js" },
+    "./tanstack": { types: "./tanstack.d.ts", default: "./tanstack.js" },
     "./vite": { types: "./vite.d.ts", default: "./vite.js" },
     "./package.json": "./package.json"
   },
@@ -122,7 +123,7 @@ await writeFile(join(output, "package.json"), `${JSON.stringify({
 
 await writeFile(join(output, "readme.md"), `# scry-client
 
-The TypeScript client for [Scry](https://github.com/WebScry/Scry): typed queries against models generated from a Scry server's description, sent as the requests the C# client sends, with streams, batches, live queries, commands, binary parts and attachments. It includes \`scry-codegen\`, which generates the models, and a Vite plugin, \`scry-client/vite\`, which generates them as an app builds.
+The TypeScript client for [Scry](https://github.com/WebScry/Scry): typed queries against models generated from a Scry server's description, sent as the requests the C# client sends, with streams, batches, live queries, commands, binary parts and attachments. It includes \`scry-codegen\`, which generates the models, a Vite plugin, \`scry-client/vite\`, which generates them as an app builds, and \`scry-client/tanstack\`, which gives any of these queries to TanStack Query.
 
 \`\`\`bash
 npm install scry-client
