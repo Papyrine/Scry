@@ -416,7 +416,7 @@ sealed class QueryRecorder(
         };
     }
 
-    static string OutcomeTag(ScryQueryOutcome outcome) =>
+    internal static string OutcomeTag(ScryQueryOutcome outcome) =>
         outcome switch
         {
             ScryQueryOutcome.Success => "success",

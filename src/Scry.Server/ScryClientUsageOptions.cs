@@ -43,11 +43,12 @@ public sealed class ScryClientUsageOptions
 
     /// <summary>
     /// How often what was recorded is written to the store. Default five minutes. A process that ends
-    /// without stopping loses what it had not written.
+    /// without stopping loses what it had not written. One that nobody has asked anything of leaves the
+    /// store alone, but for once a day to forget what is past <see cref="Retention"/>.
     /// </summary>
     /// <remarks>
-    /// A <see cref="ScryMemoryUsageStore"/> is written to as each request is answered, and is only asked
-    /// to forget what is past <see cref="Retention"/> this often.
+    /// A <see cref="ScryMemoryUsageStore"/> is written to as each request is answered, and this is only
+    /// how often the day is looked at.
     /// </remarks>
     public TimeSpan WriteInterval { get; set; } = TimeSpan.FromMinutes(5);
 

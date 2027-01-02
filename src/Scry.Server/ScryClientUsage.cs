@@ -15,10 +15,32 @@ public sealed class ScryClientUsage(IReadOnlyList<ScryUsageClient> clients)
             .ThenBy(_ => _.Stamp, StringComparer.Ordinal)
     ];
 
-    /// <summary>Reads the file <see cref="Save"/> or <see cref="ScryMemoryUsageStore.Export"/> wrote.</summary>
-    /// <exception cref="InvalidDataException">The file is not one, or a later version wrote it.</exception>
-    public static ScryClientUsage Load(string path) =>
-        UsageFile.Read(File.ReadAllText(path), path);
+    // begin-snippet: clientUsageLoad
+    /// <summary>
+    /// Reads the file that <see cref="Save"/>, <see cref="ScryMemoryUsageStore.Export"/> or
+    /// <see cref="ScryServiceExtensions.MapScryClientUsage"/> wrote, and any others, as one: what a test
+    /// run exported, and what a running server did.
+    /// </summary>
+    /// <remarks>
+    /// A client version that is in several of them is one client, which sent what each of them says.
+    /// What one of them has no day for, such as anything a test sends, has none here either, so that no
+    /// window leaves it out.
+    /// </remarks>
+    /// <exception cref="InvalidDataException">A file is not one, or a later version wrote it.</exception>
+    public static ScryClientUsage Load(string path, params string[] others)
+        // end-snippet
+    {
+        string[] paths = [path, .. others];
+        return new(
+        [
+            .. paths
+                .SelectMany(_ => UsageFile.Read(File.ReadAllText(_), _).Clients)
+                // By its label as well. A release that left the model as it was has the stamp of the one
+                // before, and is still a release.
+                .GroupBy(_ => (_.Stamp, _.Release))
+                .Select(_ => UsageTable.Together([.. _]))
+        ]);
+    }
 
     /// <summary>
     /// Writes everything here to a file, with its days and counts. The same content is always the same

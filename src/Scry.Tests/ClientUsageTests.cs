@@ -334,12 +334,72 @@ public class ClientUsageTests
         await Assert.That(store.Read().Clients.Single().Shapes).Count().IsEqualTo(1);
     }
 
+    // Who is still out there, answered or not: a client whose every query is refused is the one that
+    // most needs to be seen.
+    [Test]
+    [NotInParallel]
+    public async Task RequestsAreCountedByTheClientThatSentThem()
+    {
+        List<Measured> measured = [];
+        using var listener = Listen(measured);
+        var store = new Buffered();
+        store.Inner.AddClient(SharedProcessor.Instance.Describe() with {SchemaStamp = "before"}, "2026.4");
+        store.Inner.AddClient(SharedProcessor.Instance.Describe() with {SchemaStamp = "unlabelled"});
+        await using var host = Host(store);
+        var recorder = host.GetRequiredService<UsageRecorder>();
+        var stamp = host.GetRequiredService<ScryProcessor>().SchemaStamp;
+        await recorder.Write(Cancel.None);
+
+        void Record(string? sender, ScryQueryOutcome outcome) =>
+            recorder.Record(new(Names(sender), outcome, default));
+
+        Record(stamp, ScryQueryOutcome.Success);
+        Record(stamp, ScryQueryOutcome.Failed);
+        Record("before", ScryQueryOutcome.Success);
+        Record("before", ScryQueryOutcome.Rejected);
+        Record("before", ScryQueryOutcome.Rejected);
+        Record("unlabelled", ScryQueryOutcome.Success);
+        Record("made up", ScryQueryOutcome.Rejected);
+        // Sent by a script or an agent, and no client of any version.
+        Record(null, ScryQueryOutcome.Success);
+
+        recorder.Record(new(Names("before"), ScryQueryOutcome.Success, default) {Subscribed = true});
+        recorder.Record(
+            new(null, ScryQueryOutcome.Rejected, default)
+            {
+                Batch = QueryBatchRequest.Create([Names("before"), Names("before")])
+            });
+
+        // Heard of when it was answered and again when it had finished, and one command all the same.
+        foreach (var status in (CommandStatus[]) [CommandStatus.Pending, CommandStatus.Completed])
+        {
+            recorder.Record(
+                new(null, ScryQueryOutcome.Success, default)
+                {
+                    Command = CommandRequest.Create("Rename", Guid.NewGuid(), JsonSerializer.SerializeToElement(new {}), "before"),
+                    CommandStatus = status
+                });
+        }
+
+        await Assert.That(Requests(measured)).IsEquivalentTo(
+            [
+                "(unknown) rejected: 1",
+                "2026.4 rejected: 3",
+                "2026.4 success: 2",
+                "2026.4 success, live: 1",
+                "2027.1 failed: 1",
+                "2027.1 success: 1",
+                "unlabelled success: 1"
+            ],
+            CollectionOrdering.Matching);
+    }
+
     // However many stamps a caller makes up, each is a number in a metric and nothing more.
     [Test]
     [NotInParallel]
     public async Task AnUnknownStampIsCountedAndNothingMore()
     {
-        List<(string Instrument, string? Operation)> measured = [];
+        List<Measured> measured = [];
         using var listener = Listen(measured);
         var store = new ScryMemoryUsageStore();
         await using var host = Host(store);
@@ -352,10 +412,10 @@ public class ClientUsageTests
 
         using (Assert.Multiple())
         {
-            await Assert.That(measured.Count(_ => _.Instrument == "scry.server.usage.unknown")).IsEqualTo(100);
-            await Assert.That(measured.Count(_ => _.Instrument == "scry.server.usage.failures")).IsZero();
+            await Assert.That(Requests(measured)).IsEquivalentTo(["(unknown) success: 100"]);
+            await Assert.That(Failures(measured)).IsEmpty();
             await Assert.That(store.Read().Clients).Count().IsEqualTo(1);
-            await Assert.That(store.Table.Knows("made-up-1")).IsFalse();
+            await Assert.That(store.Table.NameOf("made-up-1")).IsNull();
         }
     }
 
@@ -487,7 +547,7 @@ public class ClientUsageTests
     [NotInParallel]
     public async Task AStoreThatFailsFailsNoRequestAndLosesNothing()
     {
-        List<(string Instrument, string? Operation)> measured = [];
+        List<Measured> measured = [];
         using var listener = Listen(measured);
         var store = new Buffered {Failing = true};
         await using var host = Host(store);
@@ -501,14 +561,13 @@ public class ClientUsageTests
         var response = processor.Execute(Names(processor.SchemaStamp), data, services);
         await recorder.Write(Cancel.None);
         await Assert.That(response.Payload.GetArrayLength()).IsGreaterThan(0);
-        await Assert.That(measured.Where(_ => _.Instrument == "scry.server.usage.failures").Select(_ => _.Operation!))
-            .IsEquivalentTo(["describe", "describe"]);
+        await Assert.That(Failures(measured)).IsEquivalentTo(["describe", "describe"]);
 
         // Described, and then down for the write of what had gathered.
         store.Failing = false;
         store.FailingToMerge = true;
         await recorder.Write(Cancel.None);
-        await Assert.That(measured[^1].Operation).IsEqualTo("merge");
+        await Assert.That(Failures(measured)).IsEquivalentTo(["describe", "describe", "merge"]);
 
         store.FailingToMerge = false;
         processor.Execute(Names(processor.SchemaStamp), data, services);
@@ -522,7 +581,7 @@ public class ClientUsageTests
     [NotInParallel]
     public async Task WhatCannotBeRecordedFailsNoRequest()
     {
-        List<(string Instrument, string? Operation)> measured = [];
+        List<Measured> measured = [];
         using var listener = Listen(measured);
         await using var host = Host(new ScryMemoryUsageStore());
         var recorder = host.GetRequiredService<UsageRecorder>();
@@ -534,7 +593,7 @@ public class ClientUsageTests
                 Attachment = AttachmentRequest.Create("Gone", "Document", [], stamp)
             });
 
-        await Assert.That(measured.Single().Operation).IsEqualTo("record");
+        await Assert.That(Failures(measured)).IsEquivalentTo(["record"]);
     }
 
     // Described as the host starts, before anything has been asked of it, and written once more as it
@@ -556,6 +615,41 @@ public class ClientUsageTests
 
         await writer.StopAsync(Cancel.None);
         await Assert.That(store.Inner.Read().Clients.Single().Shapes).Count().IsEqualTo(1);
+    }
+
+    // A database that is paused while nothing is asked of it stays paused, however long the node runs.
+    // What is too old is still forgotten each day.
+    [Test]
+    public async Task ANodeWithNothingToWriteLeavesTheStoreAlone()
+    {
+        var clock = new Clock();
+        var store = new Buffered();
+        await using var host = Host(store, _ => _.Clock = clock);
+        var recorder = host.GetRequiredService<UsageRecorder>();
+        var stamp = host.GetRequiredService<ScryProcessor>().SchemaStamp;
+
+        await recorder.Write(Cancel.None);
+        var atStart = store.Calls;
+        await recorder.Write(Cancel.None);
+        await recorder.Write(Cancel.None);
+        var idle = store.Calls;
+
+        recorder.Record(new(Names(stamp), ScryQueryOutcome.Success, default));
+        await recorder.Write(Cancel.None);
+        var asked = store.Calls;
+
+        clock.Now += TimeSpan.FromDays(1);
+        await recorder.Write(Cancel.None);
+        await recorder.Write(Cancel.None);
+
+        using (Assert.Multiple())
+        {
+            // Describing the model, and the day's forgetting.
+            await Assert.That(atStart).IsEqualTo(2);
+            await Assert.That(idle).IsEqualTo(atStart);
+            await Assert.That(asked).IsEqualTo(idle + 1);
+            await Assert.That(store.Calls).IsEqualTo(asked + 1);
+        }
     }
 
     // A client of the release before reaches this node while that release is still being served, or a
@@ -703,6 +797,66 @@ public class ClientUsageTests
         await Assert.That(File.GetLastWriteTimeUtc(directory.File)).IsEqualTo(before);
     }
 
+    // What the tests sent and what a deployment was sent, in a file each: one is replaced whenever the
+    // tests change, and the other whenever somebody fetches it.
+    [Test]
+    public async Task SeveralFilesAreReadAsOne()
+    {
+        using var directory = new TemporaryFolder();
+        var fromTests = directory.File;
+        var fromProduction = Path.Combine(directory.Path, "production.json");
+        var today = SharedProcessor.Instance.Describe();
+        var processor = Processor();
+
+        var tested = new ScryMemoryUsageStore();
+        tested.AddClient(today with {SchemaStamp = "one"}, "2027.1");
+        tested.Add(Named("one", "InBoth"));
+        tested.Add(Named("one", "OnlyTested"));
+        tested.Add(Names("one"));
+        tested.Export(fromTests);
+
+        // A release that changed nothing of the model has the stamp of the one before.
+        tested = new();
+        tested.AddClient(today with {SchemaStamp = "one"}, "2027.2");
+        tested.Add(Named("one", "InBoth"));
+        tested.Export(fromTests);
+
+        var served = new ScryMemoryUsageStore();
+        served.AddClient(today with {SchemaStamp = "zero"}, "2026.4");
+        served.AddClient(today with {SchemaStamp = "one"}, "2027.1");
+        served.Add(Named("zero", "LongAgo"), new(2026, 2, 1));
+        served.Add(Named("one", "InBoth"), new(2026, 2, 1));
+        served.Add(Named("one", "OnlyServed"), new(2027, 1, 4));
+        served.Add(Names("one", "Id"), new(2027, 1, 4));
+        served.Read().Save(fromProduction);
+
+        // begin-snippet: clientUsageTwoFiles
+        var usage = ScryClientUsage.Load(fromTests, fromProduction);
+
+        var report = processor.CheckClients(usage, since: new(2026, 12, 1));
+        // end-snippet
+
+        string Said(ScryUsageShape shape)
+        {
+            var output = ((SelectOp) ScryJson.DeserializeRequest(shape.Shape).Pipeline[^1]).Projection.Members[0].Name;
+            return $"{output} {shape.Seen.Last?.ToString("O") ?? "no day"}, {shape.Conditions.Count}";
+        }
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(usage.Clients.Select(_ => $"{_.Name}: {string.Join("; ", _.Shapes.Select(Said).Order(StringComparer.Ordinal))}"))
+                .IsEquivalentTo(
+                    [
+                        "2026.4: LongAgo 2026-02-01, 0",
+                        // Without a day where a test sends it, so no window leaves it out.
+                        "2027.1: InBoth no day, 0; Name no day, 2; OnlyServed 2027-01-04, 0; OnlyTested no day, 0",
+                        "2027.2: InBoth no day, 0"
+                    ],
+                    CollectionOrdering.Matching);
+            await Assert.That(report.Clients).IsEquivalentTo(["2027.1", "2027.2"]);
+        }
+    }
+
     // A run that recorded nothing, as one of a single test may, leaves the file with what it had.
     [Test]
     public async Task AnExportOfNothingWritesNothing()
@@ -790,7 +944,23 @@ public class ClientUsageTests
                     configure?.Invoke(usage);
                 })).BuildServiceProvider();
 
-    static MeterListener Listen(List<(string Instrument, string? Operation)> measured)
+    sealed record Measured(string Instrument, IReadOnlyDictionary<string, object?> Tags);
+
+    static IEnumerable<string> Failures(List<Measured> measured) =>
+        measured
+            .Where(_ => _.Instrument == "scry.server.usage.failures")
+            .Select(_ => (string) _.Tags["scry.operation"]!);
+
+    static List<string> Requests(List<Measured> measured) =>
+    [
+        .. measured
+            .Where(_ => _.Instrument == "scry.server.usage.requests")
+            .GroupBy(_ => $"{_.Tags["scry.client"]} {_.Tags["scry.outcome"]}{(_.Tags.ContainsKey("scry.subscription") ? ", live" : "")}")
+            .OrderBy(_ => _.Key, StringComparer.Ordinal)
+            .Select(_ => $"{_.Key}: {_.Count()}")
+    ];
+
+    static MeterListener Listen(List<Measured> measured)
     {
         var listener = new MeterListener
         {
@@ -804,16 +974,7 @@ public class ClientUsageTests
         };
         listener.SetMeasurementEventCallback<long>((instrument, _, tags, _) =>
         {
-            string? operation = null;
-            foreach (var tag in tags)
-            {
-                if (tag.Key == "scry.operation")
-                {
-                    operation = (string?) tag.Value;
-                }
-            }
-
-            measured.Add((instrument.Name, operation));
+            measured.Add(new(instrument.Name, tags.ToArray().ToDictionary()));
         });
         listener.Start();
         return listener;
@@ -842,8 +1003,11 @@ public class ClientUsageTests
 
         public TaskCompletionSource Merged { get; } = new();
 
-        public Task<IReadOnlyCollection<string>> SaveDescription(ScryIntrospection description, string? release, Cancel cancel)
+        public int Calls { get; private set; }
+
+        public Task<IReadOnlyDictionary<string, string?>> SaveDescription(ScryIntrospection description, string? release, Cancel cancel)
         {
+            Calls++;
             if (Failing)
             {
                 throw new IOException("Down.");
@@ -854,6 +1018,7 @@ public class ClientUsageTests
 
         public async Task Merge(IReadOnlyList<ScryUsageEntries> entries, ScryUsageLimits limits, Cancel cancel)
         {
+            Calls++;
             if (Failing || FailingToMerge)
             {
                 throw new IOException("Down.");

@@ -19,10 +19,10 @@ sealed class UsageRecorder :
         unit: "{failure}",
         description: "Requests whose usage could not be recorded, and calls to the usage store that failed, by what was being done.");
 
-    static Counter<long> unknown = meter.CreateCounter<long>(
-        "scry.server.usage.unknown",
+    static Counter<long> requests = meter.CreateCounter<long>(
+        "scry.server.usage.requests",
         unit: "{request}",
-        description: "Requests carrying a schema stamp that no server writing to the usage store has served.");
+        description: "Requests by the client version that sent them, answered or not.");
 
     ScryClientUsageOptions settings;
     Schema schema;
@@ -37,6 +37,9 @@ sealed class UsageRecorder :
     ScryIntrospection description;
     bool described;
     volatile bool sawUnknown;
+
+    // The day the store was last told to forget what is older than, or nothing where it has not been.
+    volatile int forgottenTo = -1;
 
     public UsageRecorder(ScryProcessor processor, Schema schema, ScryClientUsageOptions settings, IScryUsageStore store)
     {
@@ -80,32 +83,63 @@ sealed class UsageRecorder :
 
     void Add(ScryAuditEntry entry)
     {
-        if (!Answered(entry))
+        // One with no stamp was written by hand, or by an agent, and is no client to keep working. A
+        // batch refused whole ran none of its queries, which one client wrote.
+        var stamp = entry switch
         {
-            return;
-        }
-
-        // One with no stamp was written by hand, or by an agent, and is no client to keep working.
-        var stamp = entry.Request?.Stamp ?? entry.Command?.Stamp ?? entry.Attachment?.Stamp;
+            {Request: { } request} => request.Stamp,
+            {Command: { } command} => command.Stamp,
+            {Attachment: { } attachment} => attachment.Stamp,
+            {Batch.Queries: [var first, ..]} => first.Stamp,
+            _ => null
+        };
         if (stamp is null)
         {
             return;
         }
 
-        if (!table.Knows(stamp))
+        var client = table.NameOf(stamp);
+        Count(entry, client);
+        if (client is null)
         {
             sawUnknown = true;
-            unknown.Add(1);
             return;
         }
 
-        if (Form(entry) is not { } form)
+        if (!Answered(entry) ||
+            Form(entry) is not { } form)
         {
             return;
         }
 
         var today = settings.Today;
         table.Add(stamp, form, new(today, today, Counted(entry) ? 1 : 0), limits, settings.MaxEntryLength);
+    }
+
+    // Refused ones with the rest: a client whose every query is refused is out there all the same. A
+    // stamp nobody has served is whatever its sender typed, so it is never a tag.
+    static void Count(ScryAuditEntry entry, string? client)
+    {
+        // The same command is heard of again when it has finished.
+        if (entry.CommandStatus == CommandStatus.Pending)
+        {
+            return;
+        }
+
+        var tags = new TagList
+        {
+            { "scry.client", client ?? "(unknown)" },
+            { "scry.outcome", QueryRecorder.OutcomeTag(entry.Outcome) }
+        };
+
+        // As the query metrics have it: what asked for a live query's runs was the data, and not its
+        // client.
+        if (entry.Subscribed)
+        {
+            tags.Add("scry.subscription", true);
+        }
+
+        requests.Add(1, tags);
     }
 
     // A query the server answered: one it refused is a mistake or a probe, and is no use of anything. A
@@ -170,9 +204,20 @@ sealed class UsageRecorder :
             entries = table.Drain();
         }
 
+        // With nothing to write, what is left to do is the forgetting, and that is by the day. A
+        // database that pauses when nothing is asked of it would otherwise be kept from it by a node
+        // nobody is asking anything of.
+        var kept = settings.LimitsAndRetention;
+        var from = kept.KeepFrom!.Value.DayNumber;
+        if (entries.Count == 0 && from == forgottenTo)
+        {
+            return;
+        }
+
         try
         {
-            await store.Merge(entries, settings.LimitsAndRetention, cancel);
+            await store.Merge(entries, kept, cancel);
+            forgottenTo = from;
         }
         catch (Exception exception)
         {

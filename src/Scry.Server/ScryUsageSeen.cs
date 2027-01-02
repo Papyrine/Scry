@@ -13,7 +13,10 @@ namespace Scry;
 /// </remarks>
 public readonly record struct ScryUsageSeen(Date? First, Date? Last, long Count)
 {
-    /// <summary>The two together: the earliest first day, the latest last day, and the sum of the counts.</summary>
+    /// <summary>
+    /// The two together: the earliest first day, the latest last day, and the sum of the counts. Where
+    /// one of them has no day neither has the two together, since what has no day is never too old.
+    /// </summary>
     public ScryUsageSeen And(ScryUsageSeen other) =>
         new(
             Of(First, other.First, earliest: true),
@@ -28,14 +31,10 @@ public readonly record struct ScryUsageSeen(Date? First, Date? Last, long Count)
 
     static Date? Of(Date? left, Date? right, bool earliest)
     {
-        if (left is not { } one)
+        if (left is not { } one ||
+            right is not { } other)
         {
-            return right;
-        }
-
-        if (right is not { } other)
-        {
-            return left;
+            return null;
         }
 
         return one < other == earliest ? one : other;

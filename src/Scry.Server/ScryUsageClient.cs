@@ -17,6 +17,9 @@ public sealed record ScryUsageClient(ScryIntrospection Description, IReadOnlyLis
     /// </summary>
     public bool Incomplete { get; init; }
 
+    // One known only by its description has sent nothing, and a file has nothing to say of it.
+    internal bool WasSeen => Shapes.Count > 0 || Incomplete;
+
     /// <summary>The schema stamp its requests carry.</summary>
     public string Stamp => Description.SchemaStamp;
 

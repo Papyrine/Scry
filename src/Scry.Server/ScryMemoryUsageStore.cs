@@ -17,8 +17,8 @@ public sealed class ScryMemoryUsageStore :
     internal UsageTable Table { get; } = new();
 
     /// <inheritdoc />
-    public Task<IReadOnlyCollection<string>> SaveDescription(ScryIntrospection description, string? release, Cancel cancel) =>
-        Task.FromResult(AddClient(description, release));
+    public Task<IReadOnlyDictionary<string, string?>> SaveDescription(ScryIntrospection description, string? release, Cancel cancel) =>
+        Task.FromResult(Table.Know(description.SchemaStamp, description, release));
 
     /// <inheritdoc />
     public Task Merge(IReadOnlyList<ScryUsageEntries> entries, ScryUsageLimits limits, Cancel cancel)
@@ -42,7 +42,7 @@ public sealed class ScryMemoryUsageStore :
     /// </summary>
     /// <param name="description">The server's description of the model that client was generated from.</param>
     /// <param name="release">What people call it.</param>
-    public IReadOnlyCollection<string> AddClient(ScryIntrospection description, string? release = null) =>
+    public void AddClient(ScryIntrospection description, string? release = null) =>
         Table.Know(description.SchemaStamp, description, release);
 
     /// <summary>
@@ -82,7 +82,7 @@ public sealed class ScryMemoryUsageStore :
         List<ScryUsageClient> recorded =
         [
             .. Read().Clients
-                .Where(_ => _.Shapes.Count > 0 || _.Incomplete)
+                .Where(_ => _.WasSeen)
                 .Select(Undated)
         ];
         if (recorded.Count == 0)

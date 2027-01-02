@@ -11,34 +11,73 @@ sealed class UsageTable
     Lock gate = new();
     Dictionary<string, Client> clients = new(StringComparer.Ordinal);
 
-    /// <summary>Makes a stamp known, and returns every stamp that is. One already known stays as it is.</summary>
-    public IReadOnlyCollection<string> Know(string stamp, ScryIntrospection? description, string? release)
+    /// <summary>
+    /// Makes a stamp known, and returns every stamp that is, with its label. One already known stays as
+    /// it is.
+    /// </summary>
+    public IReadOnlyDictionary<string, string?> Know(string stamp, ScryIntrospection? description, string? release)
     {
         lock (gate)
         {
             clients.TryAdd(stamp, new(description, release));
-            return [.. clients.Keys];
+            return clients.ToDictionary(_ => _.Key, _ => _.Value.Release, StringComparer.Ordinal);
         }
     }
 
-    /// <summary>Makes each of these stamps known.</summary>
-    public void Know(IEnumerable<string> stamps)
+    /// <summary>Makes each of these stamps known, by the label a store has it under.</summary>
+    public void Know(IReadOnlyDictionary<string, string?> releases)
     {
         lock (gate)
         {
-            foreach (var stamp in stamps)
+            foreach (var (stamp, release) in releases)
             {
-                clients.TryAdd(stamp, new(null, null));
+                if (clients.TryGetValue(stamp, out var client))
+                {
+                    client.Release = release;
+                    continue;
+                }
+
+                clients.Add(stamp, new(null, release));
             }
         }
     }
 
-    public bool Knows(string stamp)
+    /// <summary>What a stamp is called: its label, or itself where it has none. Null where it is not known.</summary>
+    public string? NameOf(string stamp)
     {
         lock (gate)
         {
-            return clients.ContainsKey(stamp);
+            if (clients.TryGetValue(stamp, out var client))
+            {
+                return client.Release ?? stamp;
+            }
+
+            return null;
         }
+    }
+
+    /// <summary>One client version as several files have it, with everything that any of them says it sent.</summary>
+    public static ScryUsageClient Together(IReadOnlyList<ScryUsageClient> parts)
+    {
+        var first = parts[0];
+        if (parts.Count == 1)
+        {
+            return first;
+        }
+
+        // Each file was held to the limits of what recorded it, and to no others.
+        var limits = new ScryUsageLimits(int.MaxValue, int.MaxValue, int.MaxValue, KeepFrom: null);
+        var table = new UsageTable();
+        table.Know(first.Stamp, first.Description, first.Release);
+        table.Merge(
+            [
+                .. parts.Select(_ => new ScryUsageEntries(_.Stamp, _.Shapes)
+                {
+                    Incomplete = _.Incomplete
+                })
+            ],
+            limits);
+        return table.Read().Clients.Single();
     }
 
     /// <summary>Adds one request. Does nothing where its stamp is not known.</summary>
@@ -164,7 +203,7 @@ sealed class UsageTable
 
         public ScryIntrospection? Description => description;
 
-        public string? Release => release;
+        public string? Release { get; set; } = release;
 
         public bool Incomplete { get; set; }
 
@@ -182,10 +221,16 @@ sealed class UsageTable
                     return;
                 }
 
-                Shapes[key] = entry = new();
+                Shapes[key] = entry = new()
+                {
+                    Seen = shape.Seen
+                };
+            }
+            else
+            {
+                entry.Seen = entry.Seen.And(shape.Seen);
             }
 
-            entry.Seen = entry.Seen.And(shape.Seen);
             entry.Rows = Math.Max(entry.Rows, shape.Rows);
             entry.InValues = Math.Max(entry.InValues, shape.InValues);
             entry.Nodes = Math.Max(entry.Nodes, shape.Nodes);
