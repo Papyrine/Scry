@@ -272,7 +272,7 @@ The description in the JSON is all that is ever kept, because the JSON is all th
 
 A file's name can be personal (`smith-divorce.pdf`). It is as personal as anything else in a payload, and the mailbox's and the audit trail's docs say so about payloads. The docs for files say it again.
 
-Client usage (`simon/client-usage-7f4dca`) keeps a command as its name and its property names, so a file adds its property's name and nothing else.
+[Client usage](../docs/client-usage.md) keeps a command as its name and its property names, so a file adds its property's name and nothing else. What a file may be is in the description that is saved for each client version, so the check against a changed model says where a limit was lowered or a type taken away. The stamp does not show either.
 
 
 ## 9. Other transports

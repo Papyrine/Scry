@@ -92,7 +92,11 @@ static class CommandFileRules
     public static string TooLarge(string property, long maxBytes) =>
         $"The file '{property}' may be at most {maxBytes} bytes.";
 
-    static bool Takes(IReadOnlyList<string> contentTypes, string contentType)
+    /// <summary>
+    /// Whether <paramref name="contentType"/> is among the types taken, which are none where any is. One
+    /// that is itself a <c>type/*</c> is, where that whole type is.
+    /// </summary>
+    public static bool Takes(IReadOnlyList<string> contentTypes, string contentType)
     {
         if (contentTypes.Count == 0)
         {

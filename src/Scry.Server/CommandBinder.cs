@@ -149,9 +149,13 @@ sealed class CommandBinder
             }
         }
 
+        // A file the command cannot be sent without is refused by RefuseNullFiles, which the serializer
+        // knows nothing of.
         var missing = info.Properties
-            .Where(property => property.IsRequired && !names.Contains(property.Name, StringComparer.Ordinal))
+            .Where(_ => _.IsRequired)
             .Select(_ => _.Name)
+            .Union(meta.Files.Where(_ => !_.IsOptional).Select(_ => _.Name), StringComparer.Ordinal)
+            .Except(names, StringComparer.Ordinal)
             .ToList();
         if (missing.Count > 0)
         {

@@ -676,6 +676,34 @@ public class CommandFileTests
         }
     }
 
+    // What is kept of what a client version sends has that it sent a file, and nothing of the file: not
+    // what it was called, which can name somebody, nor its type or its length.
+    [Test]
+    public async Task ARecordOfWhatAClientSendsHasTheFilesPropertyAlone()
+    {
+        var store = new ScryMemoryUsageStore();
+        await using var host = await UploadHost.Start(
+            "FileUsage",
+            _ => _.UseClientUsage(store, usage => usage.Release = "2027.1"));
+        var file = UploadPart.Of("scan", "Scan");
+        var command = CommandRequest.Create(
+            "ScanContract",
+            Guid.NewGuid(),
+            JsonSerializer.SerializeToElement(UploadBody.Described(file)),
+            SharedProcessor.Instance.SchemaStamp);
+
+        var answer = await host.Send(new UploadBody(ScryJson.Serialize(command), "application/json", [file]));
+
+        var kept = store.Read().Clients.Single().Shapes.Single();
+        using (Assert.Multiple())
+        {
+            await Assert.That(answer.Receipt.Status).IsEqualTo(CommandStatus.Completed);
+            await Assert.That(kept.Shape).IsEqualTo("""{"command":"ScanContract","properties":["contractId","scan"]}""");
+            await Assert.That(kept.Conditions).IsEmpty();
+            await Assert.That(kept.Seen.Count).IsEqualTo(1);
+        }
+    }
+
     // The web server's own limit is set for bodies read whole, and is one number for every route.
     [Test]
     public async Task TheWebServersLimitIsRaisedForThisRequestAlone()

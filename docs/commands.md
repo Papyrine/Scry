@@ -903,6 +903,8 @@ The name is kept wherever the payload is, in the mailbox and the audit trail. A 
 
 `MaxCommandFileBytes` is the host's side of the limit: a model says what a file may be, and a host what it takes. Its default is Kestrel's own limit for a request. Where a host raises it, Scry raises Kestrel's limit for a command with files and for nothing else. A `RequestSizeLimit` the host put on Scry's endpoints is never raised, and a limit in IIS or a proxy is the host's to raise.
 
+**Lowering a limit leaves older clients with the old one.** A client refuses a file by the limits it was generated with, and a `[CommandFile]` is no part of the schema stamp, so a client generated before the change goes on sending what the server now refuses. [Client usage](client-usage.md#risks) says which client versions that is.
+
 **A slow upload holds a place.** A command counts against `MaxPendingCommands` from when it is accepted, and so while its files arrive, and a transaction around it is open for as long. A host that expects slow connections raises the first. A handler that copies the file out and then opens a transaction of its own holds one only briefly.
 
 **A file waits while a check does.** A policy, a validator or a rule on the command's class may take its time, and nothing of the file is read until all of them have answered. What the sender has sent by then is in Kestrel's own buffer, which holds 1 MB for each connection (`MaxRequestBufferSize`), and the rest stays with the sender. The wait does not count as a slow upload, so Kestrel does not drop the connection for it. Two things follow for a check that waits for long:
