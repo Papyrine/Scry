@@ -14,6 +14,7 @@
     <PackageReference Include="TUnit" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
     <PackageReference Include="EfLocalDb" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Microsoft.AspNetCore.TestHost" />
     <ProjectReference Include="..\src\Scry.Server\Scry.Server.csproj" />
     <ProjectReference Include="..\src\Scry.Client\Scry.Client.csproj" />
