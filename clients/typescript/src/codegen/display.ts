@@ -1,8 +1,9 @@
 // Reads a member's type display: the exact C# the generator emits for it, which is how introspection
 // says what a member is. The grammar is closed, mirroring Schema.ScalarShape and Schema.DescribeShape on
-// the server: a keyword, a qualified BCL type or one of NodaTime's, an enum, a query model, a list of one of those, or the
-// attachment handle, each scalar, enum or model optionally followed by '?'. Anything else is refused
-// rather than read as something near it, so a server that grows a new spelling fails generation loudly.
+// the server: a keyword, a qualified BCL type or one of NodaTime's, an enum, a query model, a list of one
+// of those, the attachment handle, or a command's file, each but the last two optionally followed by '?'.
+// Anything else is refused rather than read as something near it, so a server that grows a new spelling fails
+// generation loudly.
 
 import type { Scalar, ValueInfo } from "../runtime/schema.ts";
 
@@ -10,7 +11,8 @@ export type Display =
   | { readonly kind: "value"; readonly value: ValueInfo; readonly nullable: boolean }
   | { readonly kind: "model"; readonly model: string }
   | { readonly kind: "list"; readonly element: Display }
-  | { readonly kind: "attachment" };
+  | { readonly kind: "attachment" }
+  | { readonly kind: "file" };
 
 // Mirrors Schema.ScalarDisplay.
 const scalars: ReadonlyMap<string, Scalar> = new Map<string, Scalar>([
@@ -45,6 +47,7 @@ const scalars: ReadonlyMap<string, Scalar> = new Map<string, Scalar>([
 
 const list = "global::System.Collections.Generic.IReadOnlyList<";
 const attachment = "global::Scry.ScryAttachment";
+const file = "global::Scry.ScryUpload";
 
 /** What a display may name besides a scalar. */
 export interface Known {
@@ -59,11 +62,17 @@ export function parseDisplay(display: string, known: Known): Display {
     return { kind: "attachment" };
   }
 
+  // Spelled the same whether or not it may be left out, which the description says beside it.
+  if (display === file) {
+    return { kind: "file" };
+  }
+
   if (display.startsWith(list) &&
       display.endsWith(">")) {
     const element = parseDisplay(display.slice(list.length, -1), known);
     if (element.kind === "list" ||
-        element.kind === "attachment") {
+        element.kind === "attachment" ||
+        element.kind === "file") {
       throw new Error(`The type display '${display}' is a list of something a list cannot hold.`);
     }
 

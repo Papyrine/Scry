@@ -269,21 +269,25 @@ class Generator {
       const display = this.#parse(`${owner}.${member.name}`, member.typeDisplay);
       let optional = "";
       if (payload &&
-          display.kind === "value" &&
-          display.nullable) {
+          ((display.kind === "value" && display.nullable) ||
+           (display.kind === "file" && member.file?.isOptional === true))) {
         optional = "?";
       }
 
       lines.push(...docs(undefined, member.obsolete).map(_ => `  ${_}`));
-      lines.push(`  ${camelCase(member.name)}${optional}: ${this.#plainSpelling(`${owner}.${member.name}`, display)};`);
+      lines.push(`  ${camelCase(member.name)}${optional}: ${this.#plainSpelling(`${owner}.${member.name}`, member, display)};`);
     }
 
     return lines;
   }
 
-  #plainSpelling(where: string, display: Display): string {
+  #plainSpelling(where: string, member: ScryMemberInfo, display: Display): string {
     if (display.kind === "value") {
       return this.#valueSpelling(display.value, display.nullable);
+    }
+
+    if (display.kind === "file") {
+      return member.file?.isOptional === true ? "scry.CommandFile | null" : "scry.CommandFile";
     }
 
     if (display.kind === "list" &&
@@ -413,6 +417,20 @@ class Generator {
       return { kind: "attachment", ...optional("contentType", member.contentType) };
     }
 
+    if (display.kind === "file") {
+      const file = member.file;
+      if (file === undefined) {
+        throw new Error(`'${member.name}' is a file the description does not say the largest size of.`);
+      }
+
+      return {
+        kind: "file",
+        maxBytes: file.maxBytes,
+        ...optional("contentTypes", file.contentTypes),
+        nullable: file.isOptional === true
+      };
+    }
+
     if (display.element.kind === "model") {
       return { kind: "rows", model: display.element.model };
     }
@@ -445,6 +463,10 @@ class Generator {
     // return the member, beside that key.
     if (display.kind === "attachment") {
       return "scry.AttachmentMember";
+    }
+
+    if (display.kind === "file") {
+      throw new Error("A file is something a command is sent with, and no query reads one.");
     }
 
     if (display.element.kind === "model") {

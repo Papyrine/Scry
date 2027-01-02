@@ -105,6 +105,41 @@ public class CompiledLockstepTests
             }
             """);
 
+    // Files as a command may declare them: on the class and on a base of it, with no type named and with
+    // several, and optional or not under each of the ways an assembly says what a null means.
+    [Test]
+    public Task ACommandsFiles() =>
+        Agree(
+            """
+            [Queryable]
+            public class Document
+            {
+                public int Id { get; set; }
+            }
+
+            public abstract class Filed
+            {
+                public int Id { get; set; }
+                [CommandFile(10)] public ScryFile Original { get; set; } = null!;
+                [CommandFile(5_000_000_000, "image/png", "image/jpeg")] public virtual ScryFile? Thumbnail { get; set; }
+            }
+
+            [Command(typeof(Document))]
+            public class Replace : Filed
+            {
+                public string? Reason { get; set; }
+                [CommandFile(20, "text/*")] public override ScryFile? Thumbnail { get; set; }
+            }
+
+            #nullable disable
+            [Command]
+            public class Import
+            {
+                [Obsolete("Sent apart.")] [CommandFile(30, null)] public ScryFile Rows { get; set; }
+            }
+            #nullable restore
+            """);
+
     // What the server would otherwise refuse: each override repeats the marking its foreign
     // declaration carries, so the generator reads it too.
     [Test]

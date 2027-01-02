@@ -24,6 +24,8 @@ static class MetadataModelReader
     const string nullableAttribute = "System.Runtime.CompilerServices.NullableAttribute";
     const string nullableContextAttribute = "System.Runtime.CompilerServices.NullableContextAttribute";
     const string commandIgnoreAttribute = "Scry.CommandIgnoreAttribute";
+    const string commandFileAttribute = "Scry.CommandFileAttribute";
+    const string fileType = "Scry.ScryFile";
 
     public static ModelExtract Read(string? dllPath)
     {
@@ -524,12 +526,32 @@ static class MetadataModelReader
                 continue;
             }
 
+            var isFile = signature.ReturnType is NamedDecoded {IsDefinition: false, FullName: fileType};
+            var limits = FileOf(reader, attributes, decoder);
+            if (CommandFileRules.Problem(isFile, limits?.MaxBytes, limits?.ContentTypes ?? default) is { } problem)
+            {
+                problems.Add(new("SCRY022", $"'{clrName}.{name}' {problem}"));
+                continue;
+            }
+
+            if (isFile)
+            {
+                properties.Add(
+                    new(name, "global::Scry.ScryUpload", NeedsNullDefault: true)
+                    {
+                        Obsolete = ObsoleteOf(reader, attributes, decoder),
+                        NullableReference = IsAnnotatedNullable(reader, declaring, attributes, decoder),
+                        File = limits
+                    });
+                continue;
+            }
+
             if (ClassifyValue(reader, signature.ReturnType, enums) is not { } classified)
             {
                 problems.Add(
                     new(
                         "SCRY014",
-                        $"'{clrName}.{name}' is not a type a command can carry. A payload property is a scalar, an enum declared in the model, a byte[], a nullable of those, or a list of them; anything the server fills itself belongs behind [CommandIgnore]."));
+                        $"'{clrName}.{name}' is not a type a command can carry. A payload property is a scalar, an enum declared in the model, a byte[], a nullable of those, a list of them, or one ScryFile; anything the server fills itself belongs behind [CommandIgnore]."));
                 continue;
             }
 
@@ -543,6 +565,41 @@ static class MetadataModelReader
         }
 
         return properties.ToImmutable();
+    }
+
+    // What a property's [CommandFile] says, or null where it carries none. An attribute that cannot be
+    // read is one taking no bytes, which is then refused as such and never guessed at.
+    static FileLimits? FileOf(
+        MetadataReader reader,
+        IEnumerable<CustomAttributeHandle> attributes,
+        SignatureDecoder decoder)
+    {
+        foreach (var handle in attributes)
+        {
+            var attribute = reader.GetCustomAttribute(handle);
+            if (AttributeTypeName(reader, attribute) != commandFileAttribute)
+            {
+                continue;
+            }
+
+            try
+            {
+                if (attribute.DecodeValue(decoder).FixedArguments is [{Value: long maxBytes}, var given])
+                {
+                    var contentTypes = given.Value is ImmutableArray<CustomAttributeTypedArgument<DecodedType>> values
+                        ? values.Select(_ => _.Value as string ?? "").ToImmutableArray()
+                        : [];
+                    return new(maxBytes, new(contentTypes));
+                }
+            }
+            catch (BadImageFormatException)
+            {
+            }
+
+            return new(0, new([]));
+        }
+
+        return null;
     }
 
     // Every property of the type and of its bases in this assembly, base-most first, as a class lays its

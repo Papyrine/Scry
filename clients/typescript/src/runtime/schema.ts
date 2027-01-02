@@ -43,7 +43,9 @@ export type ShapeInfo =
   | { readonly kind: "navigation"; readonly model: string }
   | { readonly kind: "rows"; readonly model: string }
   | { readonly kind: "values"; readonly value: ValueInfo; readonly nullable: boolean }
-  | { readonly kind: "attachment"; readonly contentType?: string };
+  | { readonly kind: "attachment"; readonly contentType?: string }
+  /** A file a command carries, held to its size and, where it names any, to its content types. */
+  | { readonly kind: "file"; readonly maxBytes: number; readonly contentTypes?: readonly string[]; readonly nullable: boolean };
 
 export interface MemberInfo {
   /** The name the member travels under: the server's, as a path segment names it. */

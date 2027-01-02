@@ -20,6 +20,7 @@ import { backoff, wait, type RetryPolicy } from "../query/live.ts";
 import { clientOf, type Answer, type ClientState, type Transport } from "../query/query.ts";
 import type { Plain } from "../query/operators.ts";
 import { writePayload } from "./payload.ts";
+import { partsOf, refusedFiles } from "./upload.ts";
 
 /**
  * Where a command is: decided, still being handled, or lost track of. The wire's CommandStatus has no
@@ -180,7 +181,8 @@ export interface SendOptions {
    * Stops waiting, and never the command: its request goes on, and the server finishes what it
    * accepted. A command whose outcome had not arrived goes on being followed as pending work,
    * including one the server had not yet answered at all, which ends there `Failed` if the server
-   * turns out to have refused it. Already aborted, nothing is sent.
+   * turns out to have refused it. Already aborted, nothing is sent. The files a command carries go on
+   * being sent too, since a page is not told when the last of them has gone.
    */
   readonly signal?: AbortSignal;
 }
@@ -191,11 +193,13 @@ type ResultOf<T> = T extends scry.CommandTypes<unknown, infer R> ? R : never;
 type Written<T> =
   T extends null ? null :
   T extends readonly (infer E)[] ? readonly Written<E>[] :
+  T extends scry.CommandFile ? scry.Upload :
   Plain<T>;
 
 /**
  * A payload as it may be written: each value as a query's constant may be, so a date as a `Date` or
- * its text, a decimal as a number or its text, and a [Flags] value as its names.
+ * its text, a decimal as a number or its text, and a [Flags] value as its names. A file is given as an
+ * `Upload`, such as the `File` a page's file box holds.
  */
 export type PayloadInput<P> = { [K in keyof P]: Written<P[K]> };
 
@@ -814,8 +818,12 @@ export class ScryCommands<C> {
       throw error;
     }
 
-    const request = sending.request!;
-    void outcome.completion.then(_ => this.#settle(request, _));
+    // Nothing was sent where the server would not have taken its files, so nothing is to be settled.
+    const request = sending.request;
+    if (request !== undefined) {
+      void outcome.completion.then(_ => this.#settle(request, _));
+    }
+
     return outcome;
   }
 
@@ -840,6 +848,23 @@ export class ScryCommands<C> {
         ...(this.#client.options.stamp === false ? {} : { stamp: this.#client.schema.stamp })
       },
       request.written);
+
+    // What was wrong is what a person chose, so it is an outcome, as it is where the server says it.
+    const untaken = refusedFiles(info, request.payload);
+    if (untaken !== undefined) {
+      return final(request, {
+        status: "Failed",
+        error: `The payload of command '${info.name}' is not valid: ${untaken.map(_ => _.message).join(" ")}`,
+        errors: outcomeErrors(info, untaken)
+      });
+    }
+
+    const files = partsOf(info, request.payload);
+    if (files.length > 0 &&
+        transport.upload === undefined) {
+      throw new Error(`'${info.name}' carries a file, which this client's transport does not send: httpTransport() does.`);
+    }
+
     const started = Date.now();
     const sent = new Date();
 
@@ -858,7 +883,10 @@ export class ScryCommands<C> {
     let answering: Promise<Receipt> | undefined;
     let first: Receipt;
     try {
-      receipts = transport.command(json, reading.signal)[Symbol.asyncIterator]();
+      const answers = files.length === 0 ?
+        transport.command(json, reading.signal) :
+        transport.upload!(json, files, reading.signal);
+      receipts = answers[Symbol.asyncIterator]();
       answering = this.#firstAnswer(receipts, reading.signal);
       let answered = false;
       const mark = () => {
@@ -1190,6 +1218,8 @@ export class ScryCommands<C> {
         plan = valuePlan(member.shape.value);
       } else if (member.shape.kind === "values") {
         plan = { kind: "array", element: valuePlan(member.shape.value) };
+      } else if (member.shape.kind === "file") {
+        plan = filePlan;
       }
 
       return { key, wire: member.name, plan, optional: true };
@@ -1372,6 +1402,16 @@ export class ScryCommands<C> {
 export function createCommands<C>(sources: object, options?: CommandsOptions<C>): ScryCommands<C> {
   return new ScryCommands<C>(sources, options);
 }
+
+// What a payload says of a file, which is all of it a payload holds.
+const filePlan: Plan = {
+  kind: "object",
+  members: [
+    { key: "name", wire: "name", plan: valuePlan({ scalar: "string" }) },
+    { key: "contentType", wire: "contentType", plan: valuePlan({ scalar: "string" }) },
+    { key: "length", wire: "length", plan: valuePlan({ scalar: "double" }), optional: true }
+  ]
+};
 
 // The next receipt, or the abort: a transport that does not end its connection when told to still
 // cannot hold a command's follower, or the sender, past being closed.

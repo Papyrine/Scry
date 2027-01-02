@@ -1634,6 +1634,27 @@ a.lens-timeline {
     white-space: nowrap;
 }
 
+/* A name that saves its file, looking like the links in a table. */
+.file-save {
+    background: none;
+    border: 0;
+    color: var(--brindle-deep);
+    cursor: pointer;
+    justify-self: start;
+    max-width: 100%;
+    padding: 0;
+    text-align: left;
+}
+
+.file-save:hover {
+    text-decoration: underline;
+}
+
+.file-save[aria-disabled="true"] {
+    cursor: progress;
+    opacity: 0.5;
+}
+
 .file-kind {
     white-space: nowrap;
 }

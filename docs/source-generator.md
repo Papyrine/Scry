@@ -324,7 +324,7 @@ Each targeted command or capability also adds a `bool Can{Name}` and a `string? 
 | `SCRY011` | Error | In a model with commands or capabilities, a name would be generated twice: a command, a result class or an enum is named like another of these, like a query model, or like `ScryQuery` or `ScryCommands`; two facade members share a name (a command and a capability share one set of names); or a command is named `client`. |
 | `SCRY012` | Error | A [command](commands.md#declaring-a-command) name cannot be written as a C# member name. |
 | `SCRY013` | Error | A command property carries `[QueryIgnore]`. Use [`[CommandIgnore]`](annotations.md#commandignore) instead. |
-| `SCRY014` | Error | A command property's type cannot be sent. A payload property is a scalar, a model enum, a `byte[]`, a nullable of those, or a list of them. |
+| `SCRY014` | Error | A command property's type cannot be sent. A payload property is a scalar, a model enum, a `byte[]`, a nullable of those, a list of them, or one [`ScryFile`](commands.md#files). |
 | `SCRY015` | Error | A command's [result](annotations.md#command) is not declared in the model assembly, is generic, or has a property a result cannot carry. |
 | `SCRY016` | Error | The `Can{Name}` or `WhyNot{Name}` member that a command or [capability](capabilities.md) adds to its target collides with a member the target already has. |
 | `SCRY017` | Error | A `[Command]` class is abstract, generic, a struct, or has no public parameterless constructor. |
@@ -332,6 +332,7 @@ Each targeted command or capability also adds a `bool Can{Name}` and a `string? 
 | `SCRY019` | Error | An enum or a result class is named with a reserved keyword. |
 | `SCRY020` | Error | A targeted [capability](capabilities.md#declaring-a-capability) targets a type that is not a `[Queryable]` entity. |
 | `SCRY021` | Error | A [capability](capabilities.md#declaring-a-capability) name cannot be written as a C# member name. |
+| `SCRY022` | Error | A command's [file](commands.md#files) does not say what it takes: a `ScryFile` has no `[CommandFile]`, a `[CommandFile]` is on a property of another type, its size is not above zero, or one of its content types is not one. |
 
 `SCRY001` is reported when the DLL exists but cannot be parsed (because it is corrupt, truncated, or not a managed assembly), and when the path is relative. The shipped targets prevent the second case by resolving the path against the project. `SCRY001` also reports the problems the reader finds while walking the model. One is two enums reachable from the surface with the same type name. The other is a `new` member of a derived opted-in type that hides an inherited member of a different type: the derived model inherits the base's member, so the two sides would read one name as two types. The server rejects both at startup.
 

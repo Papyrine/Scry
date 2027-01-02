@@ -17,6 +17,7 @@
     <Compile Include="..\Shared\NodaText.cs" Link="NodaText.cs" />
     <Compile Include="..\Shared\NodaConverterFactory.cs" Link="NodaConverterFactory.cs" />
     <Compile Include="..\Shared\EnumOrder.cs" Link="EnumOrder.cs" />
+    <Compile Include="..\Shared\CommandFileRules.cs" Link="CommandFileRules.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- The buffer writer, the multipart framing and the cursor codec are each exercised through the

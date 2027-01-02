@@ -140,6 +140,7 @@ The document is written with the wire's serializer settings (`ScryJson.Options`)
 | `isMasked` | `true` for a [`[Masked]`](masking.md) member, which reads as null, or for a collection as empty, on each row its mask policy hides it on. The TypeScript generator and the explorer declare a masked `string` or `byte[]` nullable from it, as the source generator does from the model. It says that there is a policy, and nothing about what the policy decides. Written only when true. Not part of the schema stamp, although marking a value type changes its `typeDisplay`, which is. |
 | `isCapability` | `true` for a `Can{Name}` or `WhyNot{Name}` member, which a targeted command or capability adds to its target, and which the server computes from the policy for each row. Written only when true. |
 | `command` | The command or capability a capability member answers for. |
+| `file` | On a command's property that is a [file](commands.md#files), what it takes: `maxBytes`, `contentTypes` where any are named, and `isOptional` where the command may be sent without it. Its `typeDisplay` is `global::Scry.ScryUpload`. Not part of the schema stamp. |
 
 ### Enum
 

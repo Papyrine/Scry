@@ -29,4 +29,12 @@ public static class ScryCommandProtocol
 
     /// <summary>The route a <see cref="CommandAcknowledgement"/> is posted to.</summary>
     public const string AcknowledgeRoute = "command/mailbox/ack";
+
+    /// <summary>
+    /// The header each file following a command carries, holding the payload member it is the file of. A
+    /// command carrying files is sent as <see cref="ScryBinary.ContentType"/>: its
+    /// <see cref="CommandRequest"/> as the first part, describing each file, and then a part for each, in
+    /// the order of the members' names.
+    /// </summary>
+    public const string FileHeader = "Scry-File";
 }

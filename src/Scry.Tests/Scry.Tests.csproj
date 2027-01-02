@@ -27,7 +27,8 @@
     <PackageReference Include="Microsoft.AspNetCore.TestHost" />
     <ProjectReference Include="..\Scry.Wire\Scry.Wire.csproj" />
     <ProjectReference Include="..\Scry.Annotations\Scry.Annotations.csproj" />
-    <ProjectReference Include="..\Scry.Server\Scry.Server.csproj" />
+    <!-- Named as well as global, to say whose a type linked into more than one of these is. -->
+    <ProjectReference Include="..\Scry.Server\Scry.Server.csproj" Aliases="global,server" />
     <ProjectReference Include="..\Scry.Server.FluentValidation\Scry.Server.FluentValidation.csproj" />
     <ProjectReference Include="..\Scry.Client\Scry.Client.csproj" />
     <!-- For ExplorerPageTests alone: the explorer's host page, its policy and its tag are built from

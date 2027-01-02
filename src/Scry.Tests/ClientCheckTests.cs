@@ -409,6 +409,71 @@ public class ClientCheckTests
             "RenameShift.Id: was long, is int");
     }
 
+    // What a file may be is no part of the stamp, so nothing else says that a client was generated with
+    // other limits. Only a file the client sends is looked at, and only where less is taken than was.
+    [Test]
+    public async Task AFileThatMayBeLessThanItWasIsARisk()
+    {
+        ScryClientReport Sending(object payload, ScryFileInfo scan, ScryFileInfo cover)
+        {
+            var usage = Usage(
+                Before(_ => _ with
+                {
+                    Commands =
+                    [
+                        .. _.Commands.Select(command => command with
+                        {
+                            Properties =
+                            [
+                                .. command.Properties.Select(property => property.Name switch
+                                {
+                                    "Scan" => property with {File = scan},
+                                    "Cover" => property with {File = cover},
+                                    _ => property
+                                })
+                            ]
+                        })
+                    ]
+                }));
+            usage.Add(Command("ScanContract", payload));
+            return Processor(Commands).CheckClients(usage.Read());
+        }
+
+        var file = new {name = "lease.pdf", contentType = "application/pdf", length = 4};
+        var larger = new ScryFileInfo(200_000) {IsOptional = true};
+
+        await Risks(
+            Sending(
+                new {contractId = 1, scan = file, cover = file},
+                new(30_000_000) {ContentTypes = ["application/pdf", "text/plain"]},
+                larger),
+            "ScanContract.Cover: took up to 200000 bytes, takes up to 100000",
+            "ScanContract.Scan: took application/pdf or text/plain, takes application/pdf or image/*",
+            "ScanContract.Scan: took up to 30000000 bytes, takes up to 20000000");
+
+        await Risks(
+            Sending(new {contractId = 1, scan = file}, new(20_000_000), larger),
+            "ScanContract.Scan: took any type, takes application/pdf or image/*");
+
+        await Risks(
+            Sending(
+                new {contractId = 1, scan = file, cover = file},
+                new(1_000) {ContentTypes = ["image/png", "image/*"]},
+                new(1_000) {ContentTypes = ["text/plain"]}));
+    }
+
+    // Sent without it while it could be, by a client the serializer alone would still take.
+    [Test]
+    public async Task AFileThatHasToBeSentSinceIsABreak()
+    {
+        var usage = Usage(Before());
+        usage.Add(Command("ScanContract", new {contractId = 1}));
+
+        await Breaks(
+            Processor(Commands).CheckClients(usage.Read()),
+            "ScanContract: The payload of command 'ScanContract' is missing 'scan'.");
+    }
+
     // Every name kept for older clients, by whether any still asks by it: a source, a member, an enum
     // value and a command. The enum's is in use where the client was generated with it and reads the
     // member it would ask it of.

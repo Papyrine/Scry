@@ -43,10 +43,13 @@ public class CommandRoundTripTests
             options.SubscriptionThrottle = TimeSpan.Zero;
             options.SubscriptionPollInterval = null;
             options.UseSampleCommands();
+            options.Mcp = ScryMcpAccess.ReadWrite;
         });
+        services.AddScryMcp();
 
         app = builder.Build();
         app.MapScry("/api/query");
+        app.MapScryMcp("/mcp");
         await app.StartAsync();
 
         client = ScryClient.ForHttp(app.GetTestClient(), "/api/query");
@@ -232,6 +235,97 @@ public class CommandRoundTripTests
             await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Completed);
             await Assert.That(await Amount(1)).IsEqualTo(before + 1);
         }
+    }
+
+    const string drawing = "<svg xmlns=\"http://www.w3.org/2000/svg\"><title>\u00e9</title></svg>";
+
+    // The generated class says what the file is, the bytes follow the command, and the model's own class
+    // hands them to the handler: read back through the attachment the same column is queried as.
+    [Test]
+    public async Task AFileTravelsWithItsCommand()
+    {
+        var id = await Hire("Pictured");
+        var content = Encoding.UTF8.GetBytes(drawing);
+
+        var outcome = await query.Commands.SetEmployeePhoto(
+            new()
+            {
+                Id = id,
+                Photo = ScryUpload.FromStream("face.svg", "image/svg+xml", new MemoryStream(content))
+            });
+
+        outcome.EnsureCompleted();
+        var row = await query.Employee
+            .Where(_ => _.Id == id)
+            .Select(_ => new {_.Id, _.Photo})
+            .SingleAsync();
+        await using var photo = await row!.Photo.OpenAsync();
+        using var stored = new MemoryStream();
+        await photo!.CopyToAsync(stored);
+        await Assert.That(stored.ToArray()).IsEquivalentTo(content, CollectionOrdering.Matching);
+    }
+
+    // What is wrong with a file is an error on the property it was given to, whoever says so: the handler
+    // that read it, or this client, which holds it to the model's limits before sending anything.
+    [Test]
+    public async Task AFileThatIsNotTakenIsAFailedOutcomeNamingTheField()
+    {
+        var id = await Hire("Unpictured");
+
+        var unread = await Photo(ScryUpload.FromBytes("face.svg", "image/svg+xml", Encoding.UTF8.GetBytes("<html/>")));
+        var misnamed = await Photo(ScryUpload.FromBytes("../face.svg", "image/svg+xml", [1]));
+        var tooLarge = await Photo(ScryUpload.FromBytes("face.svg", "image/svg+xml", new byte[200_001]));
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(unread.Error).IsEqualTo("This is not an SVG image.");
+            await Assert.That(misnamed.Error).Contains("The name of the file 'Photo' is not one that can be taken.");
+            await Assert.That(tooLarge.Error).Contains("The file 'Photo' may be at most 200000 bytes.");
+            foreach (var outcome in new[] {unread, misnamed, tooLarge})
+            {
+                await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Failed);
+                await Assert.That(outcome.Errors.Single().Member).IsEqualTo("Photo");
+            }
+        }
+
+        Task<ScryCommandOutcome> Photo(ScryUpload file) =>
+            query.Commands.SetEmployeePhoto(new() {Id = id, Photo = file});
+    }
+
+    // A tool call has nowhere to put a file, so an agent is not told of the command, and is told why
+    // where it sends one all the same.
+    [Test]
+    public async Task AnAgentIsNotOfferedACommandThatNeedsAFile()
+    {
+        var transport = new HttpClientTransport(
+            new()
+            {
+                Endpoint = new("http://localhost/mcp"),
+                TransportMode = HttpTransportMode.StreamableHttp
+            },
+            app.GetTestClient(),
+            ownsHttpClient: true);
+        await using var agent = await McpClient.CreateAsync(transport, new() {DiscoverProbeTimeout = Timeout.InfiniteTimeSpan});
+
+        var schema = ScryJson.DeserializeIntrospection(Text(await agent.CallToolAsync("describe_schema")));
+        var refused = await agent.CallToolAsync(
+            "send_command",
+            new Dictionary<string, object?>
+            {
+                ["command"] = "SetEmployeePhoto",
+                ["payload"] = new {id = 1, photo = new {name = "face.svg", contentType = "image/svg+xml"}}
+            });
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(schema.Commands.Select(_ => _.Name)).Contains("RenameEmployee");
+            await Assert.That(schema.Commands.Select(_ => _.Name)).DoesNotContain("SetEmployeePhoto");
+            await Assert.That(refused.IsError).IsTrue();
+            await Assert.That(ScryJson.TryDeserializeError(Text(refused))!.Error).Contains("A command carrying a file is sent over HTTP");
+        }
+
+        static string Text(CallToolResult result) =>
+            ((TextContentBlock) result.Content.Single()).Text;
     }
 
     [Test]
