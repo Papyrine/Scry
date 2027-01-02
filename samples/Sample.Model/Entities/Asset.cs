@@ -1,10 +1,11 @@
 namespace Sample.Model;
 
-/// <summary>
+/// <summary>Something the company owns.</summary>
+/// <remarks>
 /// The root of a table-per-hierarchy inheritance chain. Opting the base in exposes its own members;
 /// a derived type has to opt in on its own before a query can narrow to it with <c>OfType</c> or
 /// read the members it declares.
-/// </summary>
+/// </remarks>
 [Queryable]
 public class Asset
 {

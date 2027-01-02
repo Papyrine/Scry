@@ -180,7 +180,7 @@ static class RequestBudget
                         break;
                     case NestedValue nested:
                         Track(ref NavigationDepth, nested.Path.Count);
-                        Projection(nested.Projection, depth + 1, ref members);
+                        Projection(nested.Projection, depth + nested.Path.Count, ref members);
                         break;
                     case CollectionValue collection:
                         Track(ref NavigationDepth, collection.Path.Count);
@@ -188,7 +188,7 @@ static class RequestBudget
                         Node(collection.Selector);
                         if (collection.Projection is { } elements)
                         {
-                            Projection(elements, depth + 1, ref members);
+                            Projection(elements, depth + collection.Path.Count, ref members);
                         }
 
                         break;

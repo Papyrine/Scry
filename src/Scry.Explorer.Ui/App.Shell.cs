@@ -442,7 +442,7 @@ public partial class App
             // Fetched at boot only after the schema, so a boot whose schema fetch failed has none yet.
             scryReferences ??= await SnippetExecutor.FetchReferencesAsync(Http);
             var replaced = workspace;
-            workspace = RoslynWorkspace.Create(ModelSynthesizer.Synthesize(introspection), scryReferences);
+            workspace = RoslynWorkspace.Create(ModelSynthesizer.Synthesize(introspection), scryReferences, new(introspection));
             replaced?.Dispose();
             await workspace.WarmAsync();
             executor = null;

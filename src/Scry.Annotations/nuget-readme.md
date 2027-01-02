@@ -8,7 +8,7 @@ Opting in:
 - `[QueryableView]`: opts a keyless EF Core entity (a database view) into querying.
 - `[QueryablePoco]`: opts a non-persisted POCO into querying; the server supplies its rows.
 - `[QueryableComplex]`: opts an EF Core complex type, such as a JSON-mapped value object, in as a member type, not a source of its own.
-- `[QueryableCollection]`: opts a collection in for aggregation, flattening, and projection as a list one level deep.
+- `[QueryableCollection]`: opts a collection in for aggregation, flattening, and projection as a list.
 
 Members:
 
@@ -33,16 +33,23 @@ Commands and capabilities:
 <!-- snippet: queryableEntity -->
 <a id='snippet-queryableEntity'></a>
 ```cs
+/// <summary>Someone who works here, or did.</summary>
 [Queryable]
 public class Employee
 {
     public int Id { get; set; }
     public string Name { get; set; } = "";
     public Status Status { get; set; }
+
+    /// <summary>False once they have left.</summary>
     public bool Active { get; set; }
+
+    /// <summary>The day they started.</summary>
     public DateOnly Created { get; set; }
 
     public int? ManagerId { get; set; }
+
+    /// <summary>Who they report to, or <see langword="null"/> for someone who reports to nobody.</summary>
     public Employee? Manager { get; set; }
 
     public int DepartmentId { get; set; }
@@ -61,7 +68,7 @@ public class Employee
     public string Password { get; set; } = "";
 }
 ```
-<sup><a href='/samples/Sample.Model/Entities/Employee.cs#L3-L31' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableEntity' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.Model/Entities/Employee.cs#L3-L38' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableEntity' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Nothing is exposed without an opt-in attribute, and the server re-validates every incoming query against the same attributes at runtime.

@@ -840,6 +840,48 @@ public class UiSnapshotTests :
         await Assert.That(rows.Any(_ => _.Contains("Active"))).IsTrue().Because($"suggest rows: {string.Join(" | ", rows)}");
     }
 
+    // What the model's comments say, in the three places the explorer says it: beside a suggestion,
+    // under the name a hover shows, and in the schema pane. Worth a browser because each is text
+    // handed over to something else to draw, and the hover's is drawn as markdown.
+    [Test]
+    public async Task ExplorerShowsWhatTheModelsCommentsSay()
+    {
+        var page = await SharedExplorerAsync();
+
+        // The details beside the list start closed, and stay as they are left: closed again below, since
+        // the page is the next test's too.
+        await page.SetEditorValueAsync("Query.Employee.Where(_ => _.Acti");
+        await page.SuggestAsync();
+        await TriggerAsync("toggleSuggestionDetails");
+        await Assertions.Expect(page.Locator(".suggest-details")).ToContainTextAsync("False once they have left.");
+        await TriggerAsync("toggleSuggestionDetails");
+        await TriggerAsync("hideSuggestWidget");
+
+        await page.SetEditorValueAsync("Query.Order.Where(_ => _.Amount > 10)");
+        await page.EvaluateAsync(
+            "() => monaco.editor.getEditors()[0].setPosition({ lineNumber: 1, column: 28 })");
+        await TriggerAsync("editor.action.showHover");
+        var hover = page.Locator(".monaco-hover:not(.hidden) .hover-contents");
+        await Assertions.Expect(hover.Filter(hasTextString: "OrderQueryModel.Amount")).ToHaveCountAsync(1, timeout: 60_000);
+        await Assertions.Expect(hover.Filter(hasTextString: "What the customer paid, tax included.")).ToHaveCountAsync(1);
+        await page.Keyboard.PressAsync("Escape");
+
+        await page.Locator("[data-testid='schema-source']", hasTextString: "Employee").First.ClickAsync();
+        await Assertions.Expect(page.Locator("[data-testid='schema-summary']")).ToHaveTextAsync("Someone who works here, or did.");
+        await Assertions.Expect(page.Locator("[data-testid='schema-member'] td[title='False once they have left.']")).ToHaveTextAsync("Active");
+
+        Task TriggerAsync(string action) =>
+            page.EvaluateAsync(
+                """
+                action => {
+                    const editor = monaco.editor.getEditors()[0];
+                    editor.focus();
+                    editor.trigger('test', action, {});
+                }
+                """,
+                action);
+    }
+
     // Proves end-to-end execution: the browser compiles + runs the query, translates it to the wire
     // format, POSTs it to /api/query, and renders the server's result.
     [Test]
@@ -1683,6 +1725,54 @@ public class UiSnapshotTests :
         await page.Locator("[data-testid='builder-expand'][data-path='Department']").ClickAsync();
         await Assertions.Expect(name).ToHaveCountAsync(0);
         await Assertions.Expect(page.Locator("[data-testid='builder-column'][data-path='Department']")).ToHaveAttributeAsync("aria-checked", "true");
+    }
+
+    // A navigation opens on the navigations of its own model, so a column can be picked from as deep as
+    // they go, with the objects on the way to it made and named. And what it writes, the server answers.
+    [Test]
+    public async Task ExplorerBuilderProjectsAnObjectInsideAnObject()
+    {
+        var page = await SharedExplorerAsync();
+        await page.Locator("[data-testid='tab-add']").ClickAsync();
+        await page.Locator("[data-testid='rail-builder']").ClickAsync();
+
+        await page.Locator("[data-testid='builder-start-source']").SelectOptionAsync("Employee");
+        await page.Locator("[data-testid='builder-start']").ClickAsync();
+        await WaitForEditorAsync(page, "Query.Employee");
+
+        await page.Locator("[data-testid='builder-expand'][data-path='Manager']").ClickAsync();
+        await page.Locator("[data-testid='builder-expand'][data-path='Manager.Department']").ClickAsync();
+        await page.Locator("[data-testid='builder-column'][data-path='Manager.Department.Name']").ClickAsync();
+        await WaitForEditorAsync(
+            page,
+            """
+            Query.Employee
+                .Select(_ =>
+                    new
+                    {
+                        Manager =
+                            new
+                            {
+                                Department =
+                                    new
+                                    {
+                                        _.Manager!.Department!.Name
+                                    }
+                            }
+                    })
+            """);
+
+        await Assertions.Expect(page.Locator("[data-testid='builder-column'][data-path='Manager']")).ToHaveAttributeAsync("aria-checked", "true");
+        await Assertions.Expect(page.Locator("[data-testid='builder-column'][data-path='Manager.Department']")).ToHaveAttributeAsync("aria-checked", "true");
+
+        await page.Locator("[data-testid='run']").ClickAsync();
+        await Assertions.Expect(page.Locator("[data-testid='result-table'] tbody tr:not([aria-hidden])"))
+            .ToHaveCountAsync(4, timeout: 60_000);
+        await Assertions.Expect(page.Locator("[data-testid='error']")).ToHaveCountAsync(0);
+
+        // The last column taken out takes the objects with it.
+        await page.Locator("[data-testid='builder-column'][data-path='Manager.Department.Name']").ClickAsync();
+        await WaitForEditorAsync(page, "Query.Employee");
     }
 
     // The pane is a reading of the editor: what is typed shows up in it, and what it cannot read it

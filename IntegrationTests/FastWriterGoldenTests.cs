@@ -45,6 +45,8 @@ public class FastWriterGoldenTests
             // nothing authorizes. No test here fetches it, so an allow-all satisfies the check.
             options.AddAttachmentPolicy<Sample.Model.Department, AllowAttachmentPolicy>();
             options.AddAttachmentPolicy<Sample.Model.Employee, AllowPhotoAttachmentPolicy>();
+            // One batch carries the whole corpus.
+            options.MaxBatchSize = 50;
         });
 
         app = builder.Build();
@@ -187,7 +189,45 @@ public class FastWriterGoldenTests
                 {"name":"Department","value":{"$type":"node","node":{"$type":"member","path":["Department","Name"]}}}]}},
               {"$type":"distinct"}]}
             """);
+        // An object is a depth the writer opens and closes for itself, and an element of a list is a row
+        // inside the row, with objects of its own.
+        yield return (
+            "objects inside an object, some of nobody",
+            """
+            {"version":1,"root":"Employee","pipeline":[
+              {"$type":"orderBy","key":{"$type":"member","path":"Name"},"descending":false},
+              {"$type":"select","projection":{"members":[
+                "Name",
+                {"name":"Manager","value":{"$type":"nested","path":"Manager","projection":{"members":[
+                  {"name":"Department","value":{"$type":"nested","path":"Department","projection":{"members":["Name"]}}},
+                  "Name",
+                  {"name":"Manager","value":{"$type":"nested","path":"Manager","projection":{"members":["Name"]}}}]}}}]}}]}
+            """);
+        yield return ("a list of objects", Employees("""["Name","Status"]"""));
+        yield return ("a list of objects holding objects", Employees(nestedElement));
+        yield return (
+            "a page of lists of objects holding objects",
+            Employees(nestedElement, """,{"$type":"page","size":1}"""));
+        yield return (
+            "a single row with a list of objects holding objects",
+            Employees(nestedElement, """,{"$type":"first","orDefault":false,"predicate":null}"""));
     }
+
+    // Each department with its employees in it, an element of them made of the members given.
+    static string Employees(string members, string terminal = "") =>
+        $$$$"""
+        {"version":1,"root":"Department","pipeline":[
+          {"$type":"orderBy","key":{"$type":"member","path":"Name"},"descending":false},
+          {"$type":"select","projection":{"members":[
+            "Name",
+            {"name":"Employees","value":{"$type":"collection","path":"Employees","projection":{"members":{{{{members}}}}}}}]}}{{{{terminal}}}}]}
+        """;
+
+    const string nestedElement =
+        """
+        ["Name",{"name":"Manager","value":{"$type":"nested","path":"Manager","projection":{"members":[
+          "Name",{"name":"Department","value":{"$type":"nested","path":"Department","projection":{"members":["Name"]}}}]}}},"Status"]
+        """;
 
     [Test]
     [MethodDataSource(nameof(Corpus))]
@@ -201,17 +241,22 @@ public class FastWriterGoldenTests
         await Assert.That(await Post(request)).IsEqualTo(expected).Because($"{name} (hit)");
     }
 
-    [Test]
-    public async Task StreamBytesMatchTheGeneralPath()
+    public static IEnumerable<string> Streamed()
     {
-        const string request =
-            """
+        yield return """
             {"version":1,"root":"Holiday","pipeline":[
               {"$type":"orderBy","key":{"$type":"member","path":"Date"},"descending":false},
               {"$type":"select","projection":{"members":[
                 "Name",
                 "Date"]}}]}
             """;
+        yield return Employees(nestedElement);
+    }
+
+    [Test]
+    [MethodDataSource(nameof(Streamed))]
+    public async Task StreamBytesMatchTheGeneralPath(string request)
+    {
         var expected = await DirectStream(request);
 
         using var content = new StringContent(request, Encoding.UTF8, "application/json");

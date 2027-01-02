@@ -39,7 +39,8 @@ const pages: readonly (readonly [string, string])[] = [
   ["/keyset.html", "Keyset"],
   ["/permissions.html", "Cached policy"],
   ["/live.html", "Live"],
-  ["/commands.html", "Commands"]
+  ["/commands.html", "Commands"],
+  ["/react.html", "React"]
 ];
 
 // The links to every page, the one showing marked.

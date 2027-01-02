@@ -7,8 +7,10 @@ public sealed partial class ScryProcessor
     DisclosureRuntime? disclosure;
 
     // The schema as it is sent, written once: it is the same document for as long as the processor
-    // lives, and a caller reading it is recorded as having read exactly this.
+    // lives, and a caller reading it is recorded as having read exactly this. Two of them, since not
+    // everything that serves it serves the model's comments.
     byte[]? described;
+    byte[]? commented;
 
     /// <summary>
     /// Starts the record of one answer, where the disclosure audit is on, and says whether the
@@ -244,9 +246,16 @@ public sealed partial class ScryProcessor
     /// sources, their members, which of them are marked sensitive. Who was handed it is part of who
     /// knew what. <see cref="Describe()"/> records nothing, and is for a host reading its own surface.
     /// </remarks>
-    public ScryIntrospection Describe(IServiceProvider services, string? caller = null)
+    public ScryIntrospection Describe(IServiceProvider services, string? caller = null) =>
+        Describe(services, caller, options.DescribeComments);
+
+    /// <summary>
+    /// Describes the surface to a caller as <see cref="Describe(IServiceProvider, string?)"/> does, and
+    /// without the model's comments where a transport does not serve them.
+    /// </summary>
+    internal ScryIntrospection Describe(IServiceProvider services, string? caller, bool comments)
     {
-        var introspection = schema.Describe(options);
+        var introspection = Describe(comments);
         if (disclosure is null)
         {
             return introspection;
@@ -254,7 +263,8 @@ public sealed partial class ScryProcessor
 
         using var capture = disclosure.Begin(request: null, source: "", caller, services);
         capture.Begin(ScryDisclosureKind.Schema);
-        capture.AddUnit(ScryDisclosureContentKind.Schema, described ??= Encoding.UTF8.GetBytes(ScryJson.Serialize(introspection)));
+        ref var sent = ref comments ? ref commented : ref described;
+        capture.AddUnit(ScryDisclosureContentKind.Schema, sent ??= Encoding.UTF8.GetBytes(ScryJson.Serialize(introspection)));
         capture.Commit();
         capture.Released();
         return introspection;

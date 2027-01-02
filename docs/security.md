@@ -57,10 +57,12 @@ A type is invisible unless it carries `[Queryable]`, `[QueryableView]`, `[Querya
 
 Adding an entity to the `DbContext` does not expose it. Adding a property to an exposed entity does expose it. This is the one case where the default is open, which is why the exposed surface should be reviewed whenever the model changes.
 
+**Comments follow the allow-list, and their words do not.** Where the model's compiler writes its documentation comments to a file, the C# client is generated with them, and a server with [`DescribeComments`](server.md#describing-the-models-comments) on sends them in the description it serves. Only what a client can see has its comment carried, and only the `<summary>`. A `<see cref="…"/>` or `<paramref name="…"/>` that names anything hidden is written as `…`, and so is one the compiler could not resolve, so no hidden name arrives by reference. But no rule can read prose. "The margin is worked out from `CostPrice`, which is hidden" tells every client that there is a `CostPrice`. A comment on an exposed member is published text, and belongs in the same review as the member. For the same reason the server sends none until it is told to: the description may be readable by people the source is not.
+
 **Collection navigations are the exception**: they stay invisible, even on an exposed type, until the *member itself* carries `[QueryableCollection]`. Adding one to a model therefore never widens the surface by accident. An exposed collection can be used in three ways:
 
 - **Aggregated.** `Any`, `All`, `Count`, `Sum`, `Average`, `Min` or `Max` runs as a correlated subquery and returns a scalar.
-- **Projected, one level deep.** A top-level projection member can return the collection's elements as a list, each element one value or one flat object of the values the element's allow-list exposes. A list cannot contain a list, a subquery or a membership test, so each projected collection costs one correlated subquery and the cost never compounds. The page size does not limit how large such a row can be. Only [`MaxResponseBytes`](server.md#response-size) does, and it is unset by default. A host accepts that trade-off when it opts the collection in.
+- **Projected, as one list.** A top-level projection member can return the collection's elements as a list, each element one value or one object of the values the element's allow-list exposes. That object can hold objects read through the element's navigations, each under its own type's allow-list, row policy and masks, and `MaxNavigationDepth` limits how far they go. A list cannot contain a list, a subquery or a membership test, so each projected collection costs one correlated subquery and the cost never compounds. The page size does not limit how large such a row can be. Only [`MaxResponseBytes`](server.md#response-size) does, and it is unset by default. A host accepts that trade-off when it opts the collection in.
 - **Flattened.** `SelectMany` replaces the rows with the collection's elements.
 
 Inside the subquery, the element type's own allow-list applies, and a `[QueryIgnore]`d member stays hidden. A subquery cannot appear inside another subquery, and a membership test against another source cannot appear inside a subquery or inside another membership test.
@@ -100,7 +102,7 @@ The server rebuilds the allow-list at startup from the real model assembly, inde
 - An `OfType` that does not narrow to a type derived from the one being queried, and a `SelectMany` over anything but a collection of rows.
 - An ill-formed pipeline, such as a `ThenBy` anywhere but directly after an `OrderBy` or another `ThenBy`; a `Skip`, `Take`, `Last`, `Reverse` or page with no ordering before it; an operator after a terminal; more than one `GroupBy`, `Select`, `Distinct`, join or set operation; a `Where` after `Select`; an `OrderBy`, `Skip` or `Take` after `GroupBy`; `GroupBy` without a following `Select`; or a terminal predicate after a `Select` or a join. A `Where` after `GroupBy` is allowed: it filters the groups, and reads only the keys and aggregates. [Ordering rules](querying.md#ordering-rules) shows every legal ordering.
 - A group aggregate anywhere but the `Select` or `Where` that follows a `GroupBy` and the inner side of a group join, and a member that is not a key read in that `Select` or `Where`.
-- An empty projection; a projection leaf that is not a scalar, or, outside a grouped `Select`, that reads no member of the row; and a collection projected anywhere but the top level, or with an element that nests an object or another collection.
+- An empty projection; a projection leaf that is not a scalar, or, outside a grouped `Select`, that reads no member of the row; and a collection projected anywhere but the top level, or with an element that holds another collection.
 - A projection member whose name starts with `$`, which the wire reserves for its own markers, or two whose names collide once camel-cased.
 - A subquery inside another subquery or inside what a membership test reads of its other source, and a membership test inside a subquery or inside another membership test.
 - A `Contains` set holding anything but constants, a function called with the wrong count of arguments, and a negative constant index or length for `StringSubstring` or `BytesElementAt`.
@@ -255,7 +257,7 @@ public async Task DisallowedPropertyRejectedWith400()
     await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
 }
 ```
-<sup><a href='/IntegrationTests/HttpRoundTripTests.cs#L397-L424' title='Snippet source file'>snippet source</a> | <a href='#snippet-rawRequestRejected' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/IntegrationTests/HttpRoundTripTests.cs#L460-L487' title='Snippet source file'>snippet source</a> | <a href='#snippet-rawRequestRejected' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -408,6 +410,7 @@ The [`GET` form](caching.md) of a query has no body to check. A cross-site page 
 
 - [ ] Every `[Queryable]` type is intended to be client-readable, and its exposed properties have been reviewed.
 - [ ] Sensitive columns carry `[QueryIgnore]`, including newly added ones.
+- [ ] Where the model's project has `GenerateDocumentationFile` on, or `DescribeComments` is, the comments on exposed types and members say nothing a client should not read.
 - [ ] Multi-tenant sources have a row policy.
 - [ ] A column only some callers may read is `[Masked]` with a policy that decides by the authenticated principal, not merely one that returns true, and not left to the client to blank out.
 - [ ] Where queries may lift the model's query filters, every filter that decides who may read a row (a tenant, a visibility rule) is left out of the names `AllowIgnoringQueryFilters` is given, or is a row policy instead. Naming none lifts every filter.

@@ -110,11 +110,16 @@ The model has eight sources: six entities, a view, and a POCO. [Getting started]
 <!-- snippet: queryableOrder -->
 <a id='snippet-queryableOrder'></a>
 ```cs
+/// <summary>Something a customer bought.</summary>
 [Queryable]
 public class Order
 {
     public int Id { get; set; }
+
+    /// <summary>Where it was sold.</summary>
     public string Region { get; set; } = "";
+
+    /// <summary>What the customer paid, tax included.</summary>
     public decimal Amount { get; set; }
 
     // A collection of values, which EF stores as a JSON column. Present in the sample so the round-trip
@@ -132,13 +137,14 @@ public class Order
     public long Revision { get; set; }
 }
 ```
-<sup><a href='/samples/Sample.Model/Entities/Order.cs#L3-L25' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableOrder' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.Model/Entities/Order.cs#L3-L30' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableOrder' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: queryableView -->
 <a id='snippet-queryableView'></a>
 ```cs
-/// <summary>A keyless EF Core entity mapped to a database view.</summary>
+/// <summary>How many people work in each department.</summary>
+/// <remarks>A keyless EF Core entity mapped to a database view.</remarks>
 [QueryableView]
 public class EmployeeSummary
 {
@@ -146,13 +152,14 @@ public class EmployeeSummary
     public int Headcount { get; set; }
 }
 ```
-<sup><a href='/samples/Sample.Model/Entities/EmployeeSummary.cs#L3-L11' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableView' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.Model/Entities/EmployeeSummary.cs#L3-L12' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableView' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: queryablePoco -->
 <a id='snippet-queryablePoco'></a>
 ```cs
-/// <summary>A POCO that is not part of the persisted model.</summary>
+/// <summary>A day the offices are closed.</summary>
+/// <remarks>A POCO that is not part of the persisted model.</remarks>
 [QueryablePoco]
 public class Holiday
 {
@@ -179,7 +186,7 @@ public class Holiday
     ];
 }
 ```
-<sup><a href='/samples/Sample.Model/Entities/Holiday.cs#L3-L30' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryablePoco' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.Model/Entities/Holiday.cs#L3-L31' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryablePoco' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `EmployeeSummary` is a keyless entity over a database view that the seed routine creates, mapped with `HasNoKey().ToView(...)` in the `DbContext`. Of the other entities, `Vehicle` and `Building` derive from `Asset` and share its table, told apart by a discriminator, which is what `OfType` narrows on.
@@ -201,6 +208,10 @@ services
         _.AddAttachmentPolicy<Department, HandbookPolicy>();
         _.AddAttachmentPolicy<Employee, PhotoPolicy>();
         _.MaxPageSize = 200;
+
+        // What the model's comments say, in the explorer and in the TypeScript samples. Off
+        // unless asked for, since whoever may read the description then reads them too.
+        _.DescribeComments = true;
 
         // A row policy too slow to run per row in SQL: it runs in C#, and the server remembers
         // what it answered. Revision tells it which rows changed and need deciding again.
@@ -251,7 +262,7 @@ services
         _.Mcp = ScryMcpAccess.ReadWrite;
     });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L66-L140' title='Snippet source file'>snippet source</a> | <a href='#snippet-serverRegistration' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L66-L144' title='Snippet source file'>snippet source</a> | <a href='#snippet-serverRegistration' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 This is the full registration, with every feature the sample shows turned on. [Getting started](getting-started.md#2-the-server) shows the least a host of this model registers, and [POCO sources](server.md#poco-sources) covers `AddPocoSource`. `MaxPageSize` is lowered from the default of 1000 to 200.
@@ -261,7 +272,7 @@ This is the full registration, with every feature the sample shows turned on. [G
 ```cs
 app.MapScry("/api/query");
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L170-L172' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScry' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L174-L176' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScry' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: mapExplorer -->
@@ -275,7 +286,7 @@ app.MapScryExplorer(_ =>
     _.EnableGuard = _ => true;
 });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L252-L260' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapExplorer' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L256-L264' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapExplorer' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The sample always exposes the explorer, so it can be browsed in any environment. A real app should leave the default Development-only guard in place, or replace it with an authorization check; see [Query explorer](explorer.md).
@@ -309,12 +320,24 @@ The client half is a `DelegatingHandler` in `Sample.WebClient`. When the app rep
         AfterTargets="ResolveProjectReferences"
         BeforeTargets="GenerateMSBuildEditorConfigFile;CoreCompile"
         Condition="Exists('$(ScryModelDll)')">
-  <GetFileHash Files="$(ScryModelDll)" Algorithm="SHA256">
-    <Output TaskParameter="Hash" PropertyName="ScryModelStamp" />
+  <!-- The model's comments are in a file beside it, where it has any: hashed too, since an edit to one
+       can leave the DLL as it was. -->
+  <PropertyGroup>
+    <ScryModelDocumentation>$([System.IO.Path]::ChangeExtension('$(ScryModelDll)', '.xml'))</ScryModelDocumentation>
+  </PropertyGroup>
+  <ItemGroup>
+    <ScryModelFile Include="$(ScryModelDll)" />
+    <ScryModelFile Include="$(ScryModelDocumentation)" Condition="Exists('$(ScryModelDocumentation)')" />
+  </ItemGroup>
+  <GetFileHash Files="@(ScryModelFile)" Algorithm="SHA256">
+    <Output TaskParameter="Items" ItemName="ScryModelHash" />
   </GetFileHash>
+  <PropertyGroup>
+    <ScryModelStamp>@(ScryModelHash->'%(FileHash)', '-')</ScryModelStamp>
+  </PropertyGroup>
 </Target>
 ```
-<sup><a href='/samples/Sample.WebClient/Sample.WebClient.csproj#L37-L59' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientGeneratorWiring' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebClient/Sample.WebClient.csproj#L37-L71' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientGeneratorWiring' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 See [Project references instead of the package](source-generator.md#project-references-instead-of-the-package).
@@ -513,7 +536,7 @@ app.MapPost(
         return Results.NoContent();
     });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L215-L233' title='Snippet source file'>snippet source</a> | <a href='#snippet-cachedPolicyReadThrough' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L219-L237' title='Snippet source file'>snippet source</a> | <a href='#snippet-cachedPolicyReadThrough' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Revoking a region has to tell the cache, or the change never reaches a query at all:
@@ -533,7 +556,7 @@ app.MapPost(
         return Results.NoContent();
     });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L201-L213' title='Snippet source file'>snippet source</a> | <a href='#snippet-invalidateCachedPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L205-L217' title='Snippet source file'>snippet source</a> | <a href='#snippet-invalidateCachedPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `Order.Revision` is marked `[QueryIgnore]`: a version column is server machinery, not part of the query surface, so clients never see it. `Sample.Tests\CachedPolicyPageTests.cs` drives the page and asserts those three counts, so a test checks the table above.
@@ -547,7 +570,7 @@ This sample also has [304s](caching.md) turned on, and the two features conflict
 ```cs
 _.CacheScope = context => $"sample-{context.RequestServices.GetRequiredService<RegionGrants>().Version}";
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L102-L104' title='Snippet source file'>snippet source</a> | <a href='#snippet-grantsCacheScope' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L106-L108' title='Snippet source file'>snippet source</a> | <a href='#snippet-grantsCacheScope' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `ConditionalQueryTests.RevokingAGrantInvalidatesTheEtagWithoutAWrite` tests this, and fails without that version. The page also requests its own rows with `Cache-Control: no-cache`, because on a 304 the server decides *nothing*, so the counter would never change.
@@ -769,7 +792,7 @@ _.AddDispatcher<Payroll>();
 // default, so nothing here names one: see DemoSignIn.
 _.UseCommandMailbox();
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L121-L132' title='Snippet source file'>snippet source</a> | <a href='#snippet-sampleWebCommandMailbox' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L125-L136' title='Snippet source file'>snippet source</a> | <a href='#snippet-sampleWebCommandMailbox' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 | Try | What it shows |
@@ -972,7 +995,7 @@ public async Task DisallowedPropertyRejectedWith400()
     await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
 }
 ```
-<sup><a href='/IntegrationTests/HttpRoundTripTests.cs#L397-L424' title='Snippet source file'>snippet source</a> | <a href='#snippet-rawRequestRejected' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/IntegrationTests/HttpRoundTripTests.cs#L460-L487' title='Snippet source file'>snippet source</a> | <a href='#snippet-rawRequestRejected' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `CommandRoundTripTests` does the same for commands. It sends every generated command over HTTP to a host running the sample's own handlers, and checks the typed result, the enum payload sent by name, a slow rename's streamed receipt, and a delete arriving as a live query's next answer. `CommandHttpTests` and `CommandHubTests` test the command routes and hub methods themselves, against their own model.

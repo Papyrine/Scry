@@ -2,7 +2,7 @@
 /// Reads the allow-listed query surface from a server model assembly using
 /// <see cref="MetadataReader"/> — metadata only, never loading or executing the assembly.
 /// </summary>
-static class MetadataModelReader
+static partial class MetadataModelReader
 {
     const string queryableAttribute = "Scry.QueryableAttribute";
     const string queryableViewAttribute = "Scry.QueryableViewAttribute";
@@ -131,7 +131,7 @@ static class MetadataModelReader
 
             var catalog = ReadCommands(reader, commandTypes, decoder, sources, discoveredByFullName, enums);
             var capabilities = ReadCapabilities(reader, capabilityTypes, decoder, sources, discoveredByFullName, catalog.Commands);
-            return new(
+            var extract = new ModelExtract(
                 null,
                 new(DeriveKeys(WithoutInheritedMembers(sources))),
                 new(enums.Values.ToImmutableArray()),
@@ -141,6 +141,7 @@ static class MetadataModelReader
                 new([.. catalog.Problems, .. capabilities.Problems]),
                 new(generics.ToImmutable()),
                 new(capabilities.Capabilities));
+            return WithComments(extract, dllPath!, reader, decoder, discovered, commandTypes, capabilityTypes);
         }
         catch (Exception exception)
         {

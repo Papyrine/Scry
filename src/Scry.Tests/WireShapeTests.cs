@@ -117,15 +117,18 @@ public partial class WireShapeTests
         await Wire(_ => _.Source<Employee>("Employee").Select(_ => new {_.Name, Manager = _.Manager!.Name}).ToListAsync()),
         await Wire(_ => _.Source<Employee>("Employee").Select(_ => new EmployeeCard(_.Name, new(_.Department!.Name))).ToListAsync()),
         await Wire(_ => _.Source<Employee>("Employee").Select(_ => new EmployeeCard(_.Name, new(_.Department!.Name.ToUpper()))).ToListAsync()),
+        // An object inside an object, its path written from the one it is in.
+        await Wire(_ => _.Source<Employee>("Employee").Select(_ => new {_.Name, Manager = new {_.Manager!.Name, Department = new {_.Manager.Department!.Name}}}).ToListAsync()),
         await Wire(_ => _.Source<Employee>("Employee").Select(_ => new {_.Name, _.Address.City, _.Address.Country}).ToListAsync()),
         await Wire(_ => _.Source<Order>("Order").Select(_ => new OrderRow(_.Region == "North" ? "N" : "S", _.Amount - (_.Discount ?? 0m))).ToListAsync()),
         await Wire(_ => _.Source<Order>("Order").Select(_ => new {Label = $"{_.Region}-{_.Quantity}"}).ToListAsync()),
         await Wire(_ => _.Source<Order>("Order").Select(_ => new {_.Region}).Distinct().ToListAsync()),
         // A collection the row holds, returned in it: its values as they are, its rows filtered and each
-        // made an object, and a value computed from each.
+        // made an object, a value computed from each, and an object of each holding another.
         await Wire(_ => _.Source<Order>("Order").Select(_ => new {_.Region, Tags = _.Tags.ToList()}).ToListAsync()),
         await Wire(_ => _.Source<Order>("Order").Select(_ => new {_.Region, Lines = _.Lines.Where(l => l.Quantity > 1).Select(l => new {l.Sku, l.Quantity}).ToList()}).ToListAsync()),
-        await Wire(_ => _.Source<Order>("Order").Select(_ => new {_.Region, Prices = _.Lines.Select(l => l.Price * 2m).ToList()}).ToListAsync())
+        await Wire(_ => _.Source<Order>("Order").Select(_ => new {_.Region, Prices = _.Lines.Select(l => l.Price * 2m).ToList()}).ToListAsync()),
+        await Wire(_ => _.Source<Order>("Order").Select(_ => new {_.Region, Lines = _.Lines.Select(l => new {l.Sku, Order = new {l.Order!.Code, Large = l.Order.Amount > 100m}}).ToList()}).ToListAsync())
     ];
 
     [Test]

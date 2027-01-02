@@ -150,6 +150,39 @@ public class LimitWatchTests
             () => processor.Execute(Path(["Manager", "Manager", "Name"]), context));
     }
 
+    // Nesting is counted in hops from the row, through the objects on the way down.
+    [Test]
+    public async Task ReportsNestingAtItsLimit()
+    {
+        var auditor = new RecordingAuditor();
+        await using var provider = Services(auditor);
+
+        await using var context = TestContext.CreateSeeded();
+        Watching(1, _ => _.MaxNavigationDepth = 3).Execute(Nested(["Manager"], ["Manager", "Manager"]), context, provider);
+
+        await Verify(auditor.Entries.Single().ApproachedLimits)
+            .Snapshot(
+                """
+                [
+                  {
+                    Limit: MaxNavigationDepth,
+                    Used: 3,
+                    Maximum: 3
+                  }
+                ]
+                """);
+    }
+
+    [Test]
+    public async Task RefusesNestingPastTheSameLimit()
+    {
+        var processor = Watching(1, _ => _.MaxNavigationDepth = 3);
+
+        await using var context = TestContext.CreateSeeded();
+        Assert.ThrowsExactly<ScryValidationException>(
+            () => processor.Execute(Nested(["Manager", "Manager"], ["Manager", "Manager"]), context));
+    }
+
     [Test]
     public async Task ReportsAProjectionAtItsLimit()
     {
@@ -225,6 +258,21 @@ public class LimitWatchTests
             [
                 new WhereOp(
                     new BinaryNode(BinaryOp.Equal, new MemberNode(path), new ConstNode("Ann", ClrTypeTag.String)))
+            ]);
+
+    static QueryRequest Nested(string[] outer, string[] inner) =>
+        QueryRequest.Create(
+            "Employee",
+            [
+                new SelectOp(new(
+                [
+                    new("Outer", new NestedValue(
+                        outer,
+                        new(
+                        [
+                            new("Inner", new NestedValue(inner, new([new("Name", new NodeValue(new MemberNode(["Name"])))])))
+                        ])))
+                ]))
             ]);
 
     static QueryRequest Select(int members)

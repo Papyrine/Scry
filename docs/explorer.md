@@ -125,7 +125,7 @@ A model's page lists its members with their declared types. Each type is a link,
 
 A [masked](masking.md) member has no badge, although the document marks it.
 
-The pane is a schema *browser*, not a documentation explorer, because there is no documentation to show: the server sends a member's name, its type and its flags, and no descriptions.
+Where the server [sends the model's comments](server.md#describing-the-models-comments), a model's page has its comment under its name, and a source, a member, an enum or a command has its own as a tooltip. It is off by default, and a server that leaves it off sends names, types and flags alone. The pane is a schema *browser* either way: a comment under every member would push most of the members off the screen.
 
 Each source has a button that opens a query selecting all of its scalar members. The query opens in the current tab if that tab is blank, and in a new tab otherwise. Each navigation becomes a nested object holding that model's scalar members:
 
@@ -146,7 +146,7 @@ Query.Employee
         })
 ```
 
-A navigation is projected *into* rather than named as a leaf, because that is the only way a query can return one. The nesting stops after one level, so a self-navigation does not recurse forever. Scalar members come first, so the row's own columns are not buried between nested objects.
+A navigation is projected *into* rather than named as a leaf, because that is the only way a query can return one. The suggested query stops after one level, so a self-navigation does not recurse forever. A query can go further, and the [query builder](#query-builder) can take it there. Scalar members come first, so the row's own columns are not buried between nested objects.
 
 The suggested query leaves some members out:
 
@@ -164,6 +164,8 @@ The root page lists the model's commands, each with its payload's properties, th
 Completion, diagnostics and hover come from the C# compiler, run against the same query models the generator would emit for this server. That is why this is real IntelliSense and not a word list:
 
 <img src="../samples/Sample.Tests/UiScreenshotTests.ExplorerIntelliSense.verified.png" border="1" alt="Monaco's completion dropdown listing the allow-listed Employee members">
+
+Where the server [sends the model's comments](server.md#describing-the-models-comments), each is shown under the full name of its member when that is hovered, and beside the dropdown for the suggestion that is selected, once its details are open (`Ctrl+Space` again, or the arrow at the end of the row). A comment is shown as the text it is: markdown or HTML in one is not drawn.
 
 The dropdown opens after `Query.Employee.Where(_ => _.`. Its first rows are `Active`, the three `Can…` capability members, `Created`, `Department`, `DepartmentId`, the `Equals`, `GetHashCode` and `GetType` that every object has, `Id` and `Manager`, and the other members follow below them. `Salary` is never in the list, because it is marked `[QueryIgnore]` and so never reaches the introspection document.
 
@@ -190,7 +192,7 @@ The query can end in a terminal, the call that sends a query and returns its ans
 
 The query builder shows the query in the editor as a set of rows: its source, the columns it projects, its conditions, its sort keys, its paging, and its result. The pane keeps no query of its own. Every change it makes is an edit to the editor's text, so typing in the editor shows up in the pane, and each change made in the pane is one step in the editor's undo history.
 
-- **Columns** lists the source's members as check boxes. A navigation is projected *into*: checking it adds a nested object holding the scalar members the [schema pane](#schema-pane)'s suggested query would pick, and checking or unchecking its members then adds them to or removes them from that object. Nesting goes one level deep, which is as far as the translator handles a nested projection. Collections and attachments are not offered, since a projection can return neither. With nothing checked there is no `Select`, and the server returns every scalar member.
+- **Columns** lists the source's members as check boxes. A navigation is projected *into*: checking it adds a nested object holding the scalar members the [schema pane](#schema-pane)'s suggested query would pick, and checking or unchecking its members then adds them to or removes them from that object. A navigation opens on the navigations of its own model too, so an object can be added inside an object in the same way. Collections and attachments are not offered, since a projection can return neither. With nothing checked there is no `Select`, and the server returns every scalar member.
 - **Filters** each combine a member, a comparison and a value, and are joined with `&&`. The member is one of the source's own or one reached through a navigation. The comparisons offered depend on the member's type: `contains`, `starts with` and `ends with` for text, `is true` and `is false` for a `bool`, and `is null` for anything nullable. The value input suits the type: a list for an enum, a picker for a date or a time. A value that is not valid for its type, such as letters in a number or the thirty-first of February, is rejected rather than written. A date is written as a constructor call, `new DateOnly(2026, 1, 31)`, which the translator folds into a constant.
 - **Sort** keys are each a member and a direction. The first becomes an `OrderBy` and the rest become `ThenBy`.
 - **Paging** sets `Skip` and `Take`, and **Result** picks the terminal: rows, `CountAsync`, `AnyAsync`, or `FirstOrDefaultAsync`.

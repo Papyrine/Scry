@@ -5,16 +5,17 @@ sealed class ProjectionPlan(
     IReadOnlyList<bool>? binarySlots = null,
     IReadOnlyList<DisclosureSlot>? entities = null,
     IReadOnlyList<bool>? builtLeftOut = null,
-    IReadOnlyList<IReadOnlyList<string>?>? elements = null)
+    IReadOnlyList<ElementShape?>? elements = null)
 {
     public LambdaExpression Selector { get; } = selector;
 
     /// <summary>
-    /// Per-slot: the member names of a projected collection of rows, whose slot holds one
-    /// <c>object[]</c> per element for the writer to name. Null for every other slot, and null as a
-    /// whole when no slot is one — the common case, and the check the writers branch on.
+    /// Per-slot: the shape of an element of a projected collection of rows, whose slot holds one
+    /// <c>object[]</c> per element for the writer to fold back as it folds the row. Null for every
+    /// other slot, and null as a whole when no slot is one — the common case, and the check the
+    /// writers branch on.
     /// </summary>
-    public IReadOnlyList<IReadOnlyList<string>?>? Elements { get; } = elements;
+    public IReadOnlyList<ElementShape?>? Elements { get; } = elements;
 
     /// <summary>
     /// Where the keys of the rows each projected row was read from lie, for the disclosure audit: in

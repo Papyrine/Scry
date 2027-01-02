@@ -1,0 +1,36 @@
+﻿[
+  {
+    Name: North,
+    Crates: [
+      {
+        Code: C1,
+        Carrier: {
+          Name: Swift,
+          Country: {
+            Name: Norway
+          }
+        },
+        Size: {
+          Height: 10,
+          Width: 20
+        }
+      },
+      {
+        Code: C2,
+        Carrier: {
+          Country: {}
+        },
+        Size: {
+          Height: 30,
+          Width: 40
+        }
+      }
+    ]
+  },
+  {
+    Name: South
+  },
+  {
+    Name: West
+  }
+]

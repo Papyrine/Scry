@@ -108,7 +108,7 @@ A limit bounds the work one request can ask for. The per-query limits are checke
 | **Per query** | | | |
 | `MaxPageSize` | The rows one query may ask for: a `Take` count, a [page](paging.md) size, or a `Take` on a join's inner side or a set operand. A larger one is refused. It does not page a query that asks for no count. | 1000 | Not checked |
 | `DefaultPageSize` | The page size of a `ToPageAsync` that names none, capped at `MaxPageSize`. Refuses nothing. | 100 | Not checked |
-| `MaxNavigationDepth` | How many members a member path may step through, each step into a complex member included, and how deeply a projection may nest. | 4 | Not checked |
+| `MaxNavigationDepth` | How many members a member path may step through, each step into a complex member included, and how many navigations from the row a nested projection may go, a projected collection included. | 4 | Not checked |
 | `MaxPipelineLength` | Operators in a pipeline, and in the pipeline a [join](querying.md#joins)'s inner side or a set operand carries. | 32 | Not checked |
 | `MaxExpressionDepth` | How deeply an expression may nest. | 32 | Not checked |
 | `MaxExpressionNodes` | Expression nodes in the whole request, counted across every predicate, key, selector and projection, a join's and a set operand's included. | 4096 | Not checked |
@@ -170,6 +170,41 @@ It limits the total that accumulates, not the size of a single value: the databa
 A collation is written into the SQL text, not passed as a parameter, so a request never carries one: the wire names a case sensitivity, and the server looks up the collation here. Treat both options like a connection string, as **trusted configuration** that nothing a caller sends can influence. As a second guard, startup refuses any value that is not a plain name (ASCII letters, digits and underscores, at most 128 characters). A provider quotes the name as well, but a provider can override that behaviour, so it is not relied on.
 
 Applying a collation also stops an index from being used. `WHERE col COLLATE X = @p` is not SARGable, so an index built under the column's own collation cannot be seeked, and the query falls back to a scan. Where a whole column should always be matched one way, setting the **column's** collation is faster than requesting it per query.
+
+
+### Describing the model's comments
+
+The server describes its model to the [explorer](explorer.md), and to the [TypeScript generator](typescript.md#generating-the-model), by way of the [introspection document](introspection.md). `DescribeComments` has that description carry the model's own documentation comments:
+
+<!-- snippet: scryOptionsDescribeComments -->
+<a id='snippet-scryOptionsDescribeComments'></a>
+```cs
+/// <summary>
+/// Whether the description of the model carries its documentation comments: the summary the model's
+/// source has on each type and member a client can see. Off by default.
+/// </summary>
+/// <remarks>
+/// <para>
+/// They are read from the documentation file the compiler writes beside the model's assembly, which
+/// the model's project asks for with <c>GenerateDocumentationFile</c>. With no such file there is
+/// nothing to carry, and nothing fails.
+/// </para>
+/// <para>
+/// Off because a description is served to whoever the host lets read it, and a comment is written for
+/// whoever can read the source. What the model hides is never described, and a comment's reference to
+/// it is written as an ellipsis, but what the comment says in words is sent as it is.
+/// </para>
+/// </remarks>
+public bool DescribeComments { get; set; }
+```
+<sup><a href='/src/Scry.Server/ScryOptions.cs#L122-L140' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsDescribeComments' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+It needs the XML file the compiler writes beside the model's assembly, which the model's project asks for with `GenerateDocumentationFile`, and which has to be deployed with it: a publish copies it for a model referenced as a project, and for a [model package](model-package.md#comments) where it is told to. The file is read once, when the model is first described. Where there is none, the description is what it is with the option off.
+
+It is off by default because a description is served over HTTP, to whoever the host lets read it, while a comment was written for whoever can read the source. The C# client has no such switch: it is generated from the file itself, by people who were given that file with the model ([Comments](source-generator.md#comments)). What is sent is the same either way: the summaries of what a client can see, with the name of anything hidden replaced by `…`. What they say in words is sent as it is, so read them first.
+
+The option reaches the explorer, `WriteScryDescription` and `processor.Describe()`. Nothing else has comments in it: not the schema stamp, not the description kept for the [client check](client-usage.md), and not what an agent is told over [MCP](mcp.md). `scry-describe`, which writes the description without a server, has `--comments` for the same thing.
 
 
 ## POCO sources
@@ -393,6 +428,7 @@ Every public member of `ScryOptions`, and the extension methods other packages a
 | --- | --- | --- |
 | `ModelAssembly` | The assembly read for opted-in types and commands. The context's own assembly by default. | [The model as a package](model-package.md#the-server) |
 | `AllowUnmappedSources` | Lets `MapScry` start with an opted-in entity or view type the context does not map; a query naming it is refused as an unknown source. Off by default. | [Registration](#registration) |
+| `DescribeComments` | Whether the description of the model carries its documentation comments. Off by default. | [Describing the model's comments](#describing-the-models-comments) |
 | `AddPocoSource<T>(items)`, `AddPocoSource<T>(factory)` | Supplies the rows of a `[QueryablePoco]` type: a fixed collection, or a factory given the request's services. | [POCO sources](#poco-sources) |
 | `ProbePoliciedNavigations` | Whether startup translates each navigation into a row-policied source once, to prove the policy composes there. On by default. | [The startup probe](policies.md#the-startup-probe) |
 

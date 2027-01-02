@@ -25,16 +25,23 @@ The project files below leave out package versions, as a solution with [central 
 <!-- snippet: queryableEntity -->
 <a id='snippet-queryableEntity'></a>
 ```cs
+/// <summary>Someone who works here, or did.</summary>
 [Queryable]
 public class Employee
 {
     public int Id { get; set; }
     public string Name { get; set; } = "";
     public Status Status { get; set; }
+
+    /// <summary>False once they have left.</summary>
     public bool Active { get; set; }
+
+    /// <summary>The day they started.</summary>
     public DateOnly Created { get; set; }
 
     public int? ManagerId { get; set; }
+
+    /// <summary>Who they report to, or <see langword="null"/> for someone who reports to nobody.</summary>
     public Employee? Manager { get; set; }
 
     public int DepartmentId { get; set; }
@@ -53,7 +60,7 @@ public class Employee
     public string Password { get; set; } = "";
 }
 ```
-<sup><a href='/samples/Sample.Model/Entities/Employee.cs#L3-L31' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableEntity' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.Model/Entities/Employee.cs#L3-L38' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableEntity' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `[Queryable]` opts the type in; nothing is exposed without it. Every public readable property of the type is then exposed unless it is marked `[QueryIgnore]`. `Photo` is an [attachment](attachments.md): no query returns it, and a client fetches it by row key. `Password` is [sensitive](annotations.md#sensitive): queryable, but its values are kept out of URLs and caches. See [Annotations](annotations.md) for views, POCOs, and the exact member rules.
@@ -253,7 +260,7 @@ Adding a query means writing more LINQ. It needs no new endpoint, no new contrac
 
 - `Salary` is marked `[QueryIgnore]`, so it is missing from `EmployeeQueryModel`, and no LINQ can reference it. If a hand-crafted request names `Salary`, the server's independent validation pass rejects it with `400`.
 - The generator emits the `Status` enum again on the client, so comparing against `Status.FullTime` needs no model reference.
-- `Department.Employees` is a `[QueryableCollection]`: a client can count it, test it with a predicate, or return its elements as a list one level deep, but cannot reach through it in a member path.
+- `Department.Employees` is a `[QueryableCollection]`: a client can count it, test it with a predicate, or return its elements as a list, but cannot reach through it in a member path.
 
 Next:
 
