@@ -26,7 +26,9 @@ public sealed class ScryClientUsage(IReadOnlyList<ScryUsageClient> clients)
     /// What one of them has no day for, such as anything a test sends, has none here either, so that no
     /// window leaves it out.
     /// </remarks>
-    /// <exception cref="InvalidDataException">A file is not one, or a later version wrote it.</exception>
+    /// <exception cref="InvalidDataException">
+    /// A file is not one, or a later version wrote it. A list of trusted queries is not one.
+    /// </exception>
     public static ScryClientUsage Load(string path, params string[] others)
         // end-snippet
     {
@@ -46,6 +48,16 @@ public sealed class ScryClientUsage(IReadOnlyList<ScryUsageClient> clients)
     /// Writes everything here to a file, with its days and counts. The same content is always the same
     /// bytes, and a file that already holds them is left alone.
     /// </summary>
-    public void Save(string path) =>
+    /// <exception cref="InvalidDataException">
+    /// The file is a list of trusted queries, which this does not write over.
+    /// </exception>
+    public void Save(string path)
+    {
+        if (TrustedFile.IsAt(path))
+        {
+            throw new InvalidDataException(TrustedFile.NotUsage(path));
+        }
+
         ChangedFile.Write(Path.GetFullPath(path), UsageFile.Write(this));
+    }
 }

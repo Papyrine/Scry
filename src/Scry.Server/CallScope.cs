@@ -49,6 +49,12 @@ readonly record struct CallScope(
     public DisclosureCapture? Disclosure { get; init; }
 
     /// <summary>
+    /// What reports this call, to be told where its query is not on the host's list of trusted queries.
+    /// Null for a call that is not reported, such as one showing a query's SQL.
+    /// </summary>
+    public QueryRecorder? Recorder { get; init; }
+
+    /// <summary>
     /// The query filters every source this call reads is read past: set for a query that asked with
     /// <c>IgnoreQueryFilters</c> and was allowed, and for a command finding its row past them. Null for
     /// every other call, which reads through the model's filters.

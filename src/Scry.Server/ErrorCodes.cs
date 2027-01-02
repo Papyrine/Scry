@@ -33,6 +33,12 @@ static class ErrorCodes
             return ScryErrorCode.InvalidCursor;
         }
 
+        // After the stamp too: a client whose release was dropped from the list is told to reload.
+        if (exception.Unlisted)
+        {
+            return ScryErrorCode.UnlistedQuery;
+        }
+
         return ScryErrorCode.Validation;
     }
 

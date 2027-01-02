@@ -143,6 +143,21 @@ test("a refusal is an error carrying the server's status, code and message", asy
       error.message === "Property 'Revision' is not allow-listed on 'Order'.");
 });
 
+// Asked as a URL, and not again as a body: nothing about how it was sent would have it answered.
+test("a query on no list of trusted queries is a refusal of its own, asked once", async () => {
+  const message = "This server answers only the queries its clients were built with, and this is not one of them.";
+  const { scry, calls } = client(() => new Response(JSON.stringify({ error: message, code: "UnlistedQuery" }), { status: 400 }));
+
+  await assert.rejects(
+    () => scry.employee.count(),
+    (error: unknown) =>
+      error instanceof ScryRequestError &&
+      error.status === 400 &&
+      error.code === "UnlistedQuery" &&
+      error.message === message);
+  assert.equal(calls.length, 1);
+});
+
 test("a refusal the server attributes to a stale client, or to a policy, is told apart", async () => {
   const stale = client(() => new Response(JSON.stringify({ error: "Regenerate.", code: "StaleClient" }), { status: 400 }));
   const denied = client(() => new Response(JSON.stringify({ error: "The query was denied by a server policy.", code: "Forbidden" }), { status: 403 }));

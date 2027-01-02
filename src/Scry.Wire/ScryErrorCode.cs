@@ -117,5 +117,13 @@ public enum ScryErrorCode
     /// a query that cannot be resumed by cursor at all. Nothing else about the query was judged. The
     /// remedy is the same for each, which is why they share a code: ask for the first page again.
     /// </summary>
-    InvalidCursor
+    InvalidCursor,
+
+    /// <summary>
+    /// The query is not one of those the server was told its clients ask, and it answers no other.
+    /// Nothing else about it was judged, and the message does not say which part was unknown. Asking
+    /// again will not help: the query has to be added to the server's list of trusted queries. Where
+    /// the client's schema stamp differs from the server's it is <see cref="StaleClient"/> instead.
+    /// </summary>
+    UnlistedQuery
 }

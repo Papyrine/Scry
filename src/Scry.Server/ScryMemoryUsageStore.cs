@@ -100,6 +100,77 @@ public sealed class ScryMemoryUsageStore :
         new ScryClientUsage([.. others.Where(_ => !releases.Contains(_.Release)), .. recorded]).Save(path);
     }
 
+    // begin-snippet: usageStoreExportTrusted
+    /// <summary>
+    /// Writes the queries a test of a client sent into the list of trusted queries at
+    /// <paramref name="path"/>, which <see cref="ScryTrustedQueryOptions.Load"/> has a server answer. It
+    /// takes the place of what the list held for the same release, and every other release in it is left
+    /// as it was. Returns what that changed, a line to each query and filter, and nothing where the list
+    /// already said the same: so a test that expects nothing fails once when a query changes, and leaves
+    /// a file to be read and committed.
+    /// </summary>
+    /// <remarks>
+    /// For a store that one test fed by asking everything the client asks, and not for one that a whole
+    /// suite did: a query a test wrote for its own purposes is then answered to anybody.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// The store holds no query, or left something out because a limit was reached.
+    /// </exception>
+    /// <exception cref="InvalidDataException">There is a file there, and it is not a list of trusted queries.</exception>
+    public string ExportTrusted(string path)
+        // end-snippet
+    {
+        var clients = Read().Clients;
+        if (clients.FirstOrDefault(_ => _.Incomplete) is { } incomplete)
+        {
+            throw new InvalidOperationException($"'{incomplete.Name}' sent more than this store was let keep, so a list of trusted queries made from it would refuse what was left out. Raise the limits of {nameof(ScryClientUsageOptions)}, and record it again.");
+        }
+
+        List<TrustedRelease> recorded =
+        [
+            .. clients
+                .GroupBy(_ => _.Release)
+                .Select(_ => new TrustedRelease(_.Key, Asked(_)))
+                .Where(_ => _.Queries.Count > 0)
+        ];
+        if (recorded.Count == 0)
+        {
+            throw new InvalidOperationException("This store holds no query, so there is no list of trusted queries to write. Ask the queries first, of a server that records into this store.");
+        }
+
+        IReadOnlyList<TrustedRelease> before = [];
+        if (File.Exists(path))
+        {
+            before = TrustedFile.Load(path);
+        }
+
+        var releases = recorded.Select(_ => _.Release).ToHashSet();
+        List<TrustedRelease> after = [.. before.Where(_ => !releases.Contains(_.Release)), .. recorded];
+        TrustedFile.Save(path, after);
+        return TrustedFile.Compare(before, after);
+    }
+
+    // One release can be several models, each with a stamp of its own. Which one a query was sent to
+    // is in the query, and nothing else of them is kept: not when, how often or how much was asked,
+    // none of which the list is compared by.
+    static IReadOnlyList<ScryUsageShape> Asked(IEnumerable<ScryUsageClient> clients) =>
+    [
+        .. clients
+            .SelectMany(_ => _.Shapes)
+            .Where(_ => _.Kind == ScryUsageKind.Query)
+            .GroupBy(_ => _.Shape, StringComparer.Ordinal)
+            .Select(_ => new ScryUsageShape(ScryUsageKind.Query, _.Key, default)
+            {
+                Conditions =
+                [
+                    .. _.SelectMany(shape => shape.Conditions)
+                        .Select(condition => condition.Condition)
+                        .Distinct(StringComparer.Ordinal)
+                        .Select(condition => new ScryUsageCondition(condition, default))
+                ]
+            })
+    ];
+
     static ScryUsageClient Undated(ScryUsageClient client) =>
         client with
         {
