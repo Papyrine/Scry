@@ -68,6 +68,7 @@ Type-safe, serializable LINQ from a client to a server-side EF Core model. This 
 | --- | --- |
 | [Caching and 304](caching.md) | Answering a repeated query with `304 Not Modified`, the freshness sources (Delta among them), and `CacheScope`. |
 | [Observability](observability.md) | The traces, metrics and per-query audit hook the server emits. |
+| [Client usage](client-usage.md) | Which deployed clients a model change would break, and which old names can go: recording what each client version sends, and a test that checks it against the model. |
 | [Performance](performance.md) | Measured costs of preparing requests, writing and reading responses, and the disclosure audit, and how to re-run the benchmarks. |
 | [Disclosure audit](disclosure-audit.md) | A record of everything the server sent to each caller: turning it on, what it changes, the stores, retention, erasure, and the explorer that reads the record back. |
 

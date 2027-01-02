@@ -111,6 +111,18 @@ When the [disclosure audit](disclosure-audit.md) is on, every response waits unt
 The first measures what the audit adds to each response. Its `refused` count is responses that were never sent, which makes it an alert rather than a statistic. The other two belong to a [journal](disclosure-audit.md#a-local-journal): the bytes waiting in it that the store behind it has not yet accepted, and how often that store has refused. A backlog that keeps rising without falling means the store cannot be reached. The backlog stops at the journal's byte budget, and beyond that, responses fail.
 
 
+### Client usage
+
+Where a server records [what its clients send](client-usage.md), a failure to record never fails a request, so it shows only here:
+
+| Instrument | Type | Unit | Tags |
+| --- | --- | --- | --- |
+| `scry.server.usage.failures` | counter | `{failure}` | `scry.operation` (`record`, `describe` or `merge`), `error.type` |
+| `scry.server.usage.unknown` | counter | `{request}` | |
+
+`record` is a request that could not be recorded. `describe` and `merge` are calls to the store: saving the server's description of its model, and writing what was recorded. Each is made again at the next write, so one failure loses nothing. The second instrument counts requests whose stamp no server writing to the store has served: clients older than the record, or a stamp that was made up.
+
+
 ## The audit hook
 
 For a per-query record with the full request, a level of detail that metrics deliberately leave out, register an `IScryAuditor`:
