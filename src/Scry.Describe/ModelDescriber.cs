@@ -29,7 +29,10 @@ static partial class ModelDescriber
         return problems;
     }
 
-    /// <param name="comments">Whether to describe the model's comments: <c>ScryOptions.DescribeComments</c>.</param>
+    /// <summary>
+    /// The server's description of the model, with the model's comments where they are asked for, as
+    /// <c>ScryOptions.DescribeComments</c> asks the server for them.
+    /// </summary>
     public static ScryIntrospection Describe(ModelExtract extract, int maxPageSize, int queryUrlLimit, bool comments = false)
     {
         var description = DescribeSurface(extract, maxPageSize, queryUrlLimit);

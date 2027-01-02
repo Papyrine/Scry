@@ -12,6 +12,7 @@ enum DocKind
 /// A type a client can see, as a reader of the model hands it over: what it is described as, and where
 /// its comment is.
 /// </summary>
+/// <param name="Kind">What it is described as.</param>
 /// <param name="Name">The name it is described by, unique within its kind: a query model's, a command's.</param>
 /// <param name="Id">The compiler's id for it: <c>T:Namespace.Type</c>.</param>
 /// <param name="Shown">The name a comment that refers to it is given.</param>
@@ -26,6 +27,7 @@ sealed record DocSubject(
     string? Base = null);
 
 /// <summary>A member a client can see, and the compiler's ids for its declarations.</summary>
+/// <param name="Name">The name a client reads it by.</param>
 /// <param name="Ids">
 /// Its own declaration first, then each it overrides, then each it implements on an interface: the order
 /// a comment is looked for in.
@@ -103,6 +105,7 @@ sealed class DocSummaries
     /// Reads the file, or answers null where there is none, or none that can be read: a comment changes
     /// nothing a client does, so nothing is failed for want of one.
     /// </summary>
+    /// <param name="path">The documentation file the compiler wrote, whether or not it is there.</param>
     /// <param name="subjects">Asked for only where there is a file, since finding them walks the model.</param>
     public static DocSummaries? Read(string path, Func<IReadOnlyList<DocSubject>> subjects)
     {

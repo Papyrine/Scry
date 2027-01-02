@@ -6,7 +6,9 @@ public partial class ScryGenerator
     /// The comment of something the model declares: the model's own where it has one, with what the
     /// generator says of it beneath, and otherwise what the generator says alone.
     /// </summary>
+    /// <param name="summary">What the model says, as plain text, or null.</param>
     /// <param name="generated">What the generator says, as it is written in a comment already.</param>
+    /// <param name="indent">What each line starts with.</param>
     static string Described(string? summary, string generated, string indent = "")
     {
         if (summary is null)
