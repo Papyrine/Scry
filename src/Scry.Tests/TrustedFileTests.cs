@@ -137,6 +137,32 @@ public class TrustedFileTests
         }
     }
 
+    // What another store holds is what its servers were sent, by whoever was asking. Read out of it and
+    // into this one it has lost every mark of that, so what is remembered is that it was carried in.
+    [Test]
+    public async Task WhatAnotherStoreRecordedIsNotTrusted()
+    {
+        using var directory = new TemporaryFolder();
+        var recorded = Store("2027.1", Orders.Take(20)).Read().Clients.Single();
+        var store = Store("2027.1", Orders.Skip(5));
+        store.ExportTrusted(directory.File);
+        var file = await File.ReadAllBytesAsync(directory.File);
+
+        // Nothing but the forgetting, which is all that a server recording into this asks for here.
+        var limits = new ScryUsageLimits(100, 100, 100_000, KeepFrom: new(2027, 1, 4));
+        await store.Merge([], limits, Cancel.None);
+        await Assert.That(store.ExportTrusted(directory.File)).IsEmpty();
+
+        await store.Merge([new(recorded.Stamp, recorded.Shapes)], limits, Cancel.None);
+        var exception = Assert.ThrowsExactly<InvalidOperationException>(() => store.ExportTrusted(directory.File));
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(exception.Message).Contains("was given what another one holds");
+            await Assert.That(await File.ReadAllBytesAsync(directory.File)).IsEquivalentTo(file, CollectionOrdering.Matching);
+        }
+    }
+
     // The two files are told apart each way: what anybody sent is never let in by being written here,
     // and a list is not turned into a record of use by being written over.
     [Test]
@@ -153,6 +179,8 @@ public class TrustedFileTests
         var exported = Assert.ThrowsExactly<InvalidDataException>(() => store.Export(directory.File));
         var saved = Assert.ThrowsExactly<InvalidDataException>(() => store.Read().Save(directory.File));
         var read = Assert.ThrowsExactly<InvalidDataException>(() => ScryClientUsage.Load(directory.File));
+        var readFirst = Assert.ThrowsExactly<InvalidDataException>(() => ScryClientUsage.Load(directory.File, usage));
+        var readBeside = Assert.ThrowsExactly<InvalidDataException>(() => ScryClientUsage.Load(usage, usage, directory.File));
 
         using (Assert.Multiple())
         {
@@ -160,6 +188,8 @@ public class TrustedFileTests
             await Assert.That(exported.Message).Contains("is a list of trusted queries");
             await Assert.That(saved.Message).Contains("is a list of trusted queries");
             await Assert.That(read.Message).Contains("is a list of trusted queries");
+            await Assert.That(readFirst.Message).IsEqualTo(read.Message);
+            await Assert.That(readBeside.Message).IsEqualTo(read.Message);
             await Assert.That(await File.ReadAllBytesAsync(usage)).IsEquivalentTo(usageBytes, CollectionOrdering.Matching);
             await Assert.That(await File.ReadAllBytesAsync(directory.File)).IsEquivalentTo(trustedBytes, CollectionOrdering.Matching);
         }

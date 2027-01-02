@@ -124,9 +124,12 @@ So the two files are kept apart, each query and filter in them written the one w
 ### Making the mistake hard
 
 - **The file says that it is a trusted list, and only `ExportTrusted` writes that.** It is a member of the in-memory store. The endpoint that exports from a running server, and the SQL Server store, have no such thing.
+- **What either of them holds cannot be carried through the in-memory store.** Read out of a database and merged into that store, a production recording would have lost every mark of where it came from. So the store remembers that something was merged into it, and `ExportTrusted` then refuses.
 - **Loading anything else refuses to start**, so a production export renamed into place does not pass. Merging one into a trusted file is refused too.
 - **A client marked incomplete refuses to start.** A list that lost entries to a limit would refuse real clients. `ExportTrusted` refuses to write one in the first place, and refuses a store that recorded no query.
 - **Nothing adds to the list at run time**, in report-only mode or any other.
+
+Two ways are left, and each is code that somebody writes and somebody else reviews. A test can add requests one at a time with `Add`, which is how recorded requests are put on a list at all, and nothing says where it had them from. And a server that keeps its usage in memory has a store that its own code could ask to write a list.
 
 Production still has a use. It shows, through [the metric and the audit entry](#turning-it-on), which real queries the list lacks. Each one then gets a line in the test. That step is a person deciding, and is the point.
 
@@ -357,7 +360,7 @@ The form itself needed no change. Its rule that a `null` is kept apart from a va
 
 | Asked for | Needed for | Where it is |
 | --- | --- | --- |
-| **A mark at the top of the file** that says it is a trusted list. A merge into such a file from anything but `ExportTrusted` is refused. | Keeping a production export out | `"trusted": true`, and a file that holds nothing client usage reads. `Save`, `Export` and `ScryClientUsage.Load` refuse a marked file by name. That is the one change to what client usage does. |
+| **A mark at the top of the file** that says it is a trusted list. A merge into such a file from anything but `ExportTrusted` is refused. | Keeping a production export out | `"trusted": true`, and a file that holds nothing client usage reads. `Save`, `Export` and `ScryClientUsage.Load` refuse a marked file by name. The in-memory store also remembers that something was merged into it, which `ExportTrusted` alone asks about. Nothing else of client usage changed. |
 | **Days, counts and the client's description may be absent.** | A file that changes only when a query does | Client usage's `Export` left out days and counts already. `ExportTrusted` leaves out the description as well, and the stamp, the commands and the attachment fetches. |
 | **A fixed order** for releases, shapes and conditions. | The same, and a change that can be reviewed | Client usage had it. |
 | **The stripped request before it is written as JSON**, from a method that records nothing. | Answering a request without writing and reading text | `TrustedForm`, over `QueryStrip`. It writes its own text, for the matching rules, and reads none. |

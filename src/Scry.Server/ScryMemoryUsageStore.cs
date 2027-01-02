@@ -16,6 +16,9 @@ public sealed class ScryMemoryUsageStore :
 
     internal UsageTable Table { get; } = new();
 
+    // Whether any of this came out of another store, and so from whoever asked that one's server.
+    volatile bool carriedIn;
+
     /// <inheritdoc />
     public Task<IReadOnlyDictionary<string, string?>> SaveDescription(ScryIntrospection description, string? release, Cancel cancel) =>
         Task.FromResult(Table.Know(description.SchemaStamp, description, release));
@@ -23,6 +26,13 @@ public sealed class ScryMemoryUsageStore :
     /// <inheritdoc />
     public Task Merge(IReadOnlyList<ScryUsageEntries> entries, ScryUsageLimits limits, Cancel cancel)
     {
+        // A server that records into this writes to the table itself, and asks here only for the
+        // forgetting. So entries are what another store held, or a file of it.
+        if (entries.Count > 0)
+        {
+            carriedIn = true;
+        }
+
         Table.Merge(entries, limits);
         return Task.CompletedTask;
     }
@@ -111,15 +121,23 @@ public sealed class ScryMemoryUsageStore :
     /// </summary>
     /// <remarks>
     /// For a store that one test fed by asking everything the client asks, and not for one that a whole
-    /// suite did: a query a test wrote for its own purposes is then answered to anybody.
+    /// suite did: a query a test wrote for its own purposes is then answered to anybody. One that was
+    /// given what another store holds, with <see cref="Merge"/>, is refused: that is how what a running
+    /// server was sent would get here.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
-    /// The store holds no query, or left something out because a limit was reached.
+    /// The store holds no query, was given what another store holds, or left something out because a
+    /// limit was reached.
     /// </exception>
     /// <exception cref="InvalidDataException">There is a file there, and it is not a list of trusted queries.</exception>
     public string ExportTrusted(string path)
         // end-snippet
     {
+        if (carriedIn)
+        {
+            throw new InvalidOperationException("This store was given what another one holds, which is whatever anybody sent the servers that record into it, and a list of trusted queries is answered to anybody who asks. Write it from a store that a test of the client fed itself, by asking everything the client asks.");
+        }
+
         var clients = Read().Clients;
         if (clients.FirstOrDefault(_ => _.Incomplete) is { } incomplete)
         {

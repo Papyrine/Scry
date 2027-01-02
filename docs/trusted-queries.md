@@ -70,7 +70,7 @@ A query is on the list because a test sent it and a person read the change. It i
 - **A whole suite asks too much.** Tests write queries of their own, such as one that counts the customers whose bank account starts with given letters, to prove that a mask holds. On the list, it would be answered to anybody that mask lets through, a letter at a time.
 - **A running server was asked by everybody.** What a hostile caller sent in the week it was recorded would be answered to that caller for good.
 
-So the list and [client usage's file](client-usage.md#from-a-test-suite) are two files. This one says at its top that it is a list of trusted queries, and only `ExportTrusted` writes that. Anything else is refused at startup, a production export renamed into place included.
+So the list and [client usage's file](client-usage.md#from-a-test-suite) are two files. This one says at its top that it is a list of trusted queries, and only `ExportTrusted` writes that. Anything else is refused at startup, a production export renamed into place included. What a [database](client-usage.md#in-sql-server) recorded does not pass through a `ScryMemoryUsageStore` either: `ExportTrusted` refuses a store that was given what another one holds.
 
 
 ### A client in TypeScript
@@ -183,7 +183,7 @@ A filter recorded with a value is also known with a `null`, which is what an opt
 The file has a section for each release, named by client usage's `Release`. A test run writes its own section and leaves the others as they are, and every section counts together: a server answers each release its list has.
 
 - **Keeping a release** is raising `Release` once it has shipped, so that the next change goes into a section of its own. Left as it was, the next run takes away what a deployed client still asks. What `ExportTrusted` returns lists everything taken away, and that is the line to question in a review.
-- **Dropping a release** is deleting its section. [Client usage](client-usage.md) on the running server says when nobody is sending it any more.
+- **Dropping a release** is deleting its section. [Client usage](client-usage.md#who-is-still-out-there) on the running server says when nobody is sending it any more. Once the section is gone the release's queries are refused, so what is left of it shows in the count of requests and no longer in the file.
 
 A list has to reach every node before the client that needs it does, which is the order a change to the model is deployed in already.
 
@@ -214,7 +214,7 @@ Every query is looked up in one place, whatever brought it: each `GET`, `POST` a
 | [Attachments](attachments.md) | Nothing. A fetch names a member the model marks, and a policy is required for each. |
 | [MCP](mcp.md) | An agent writes its own queries, and none of them is on a list. So `MapScryMcp` refuses to start while the list is enforced. With `ReportOnly` set, agents are answered and reported. |
 | The [explorer](explorer.md) | The same is true of a person in the explorer, which is mapped in Development only unless the host says otherwise. Where the list is enforced, a query written there is refused and the explorer shows why. |
-| [Client usage](client-usage.md) | Nothing. Only what was answered is recorded. |
+| [Client usage](client-usage.md) | Nothing. A refused query is [counted](observability.md#client-usage) under the release that sent it, and only what was answered is kept. |
 
 An application that wants agents, or analysts in the explorer, on the server its own clients use cannot enforce the list there yet. A policy that says who may ask what is not on the list is [designed and not built](../design/trusted-queries.md#people-and-agents).
 

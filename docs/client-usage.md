@@ -22,7 +22,7 @@ An application's own tests send most of what its clients do, so their server is 
 ```cs
 options.UseClientUsage(store, _ => _.Release = "2027.1");
 ```
-<sup><a href='/IntegrationTests/ClientUsageTests.cs#L244-L246' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientUsageTestServer' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/IntegrationTests/ClientUsageTests.cs#L303-L305' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientUsageTestServer' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 **Export.** Once every test has run, the store is written to a file that is committed beside the code, such as `contracts/usage.json`:
@@ -41,7 +41,7 @@ options.UseClientUsage(store, _ => _.Release = "2027.1");
 /// </remarks>
 public void Export(string path)
 ```
-<sup><a href='/src/Scry.Server/ScryMemoryUsageStore.cs#L69-L80' title='Snippet source file'>snippet source</a> | <a href='#snippet-usageStoreExport' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/ScryMemoryUsageStore.cs#L79-L90' title='Snippet source file'>snippet source</a> | <a href='#snippet-usageStoreExport' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 **Check.** A test reads the file and compares the report with the one last reviewed. The processor comes from the server's services:
@@ -299,10 +299,12 @@ var report = processor.CheckClients(usage, since: new(2026, 12, 1));
 /// What one of them has no day for, such as anything a test sends, has none here either, so that no
 /// window leaves it out.
 /// </remarks>
-/// <exception cref="InvalidDataException">A file is not one, or a later version wrote it.</exception>
+/// <exception cref="InvalidDataException">
+/// A file is not one, or a later version wrote it. A list of trusted queries is not one.
+/// </exception>
 public static ScryClientUsage Load(string path, params string[] others)
 ```
-<sup><a href='/src/Scry.Server/ScryClientUsage.cs#L18-L31' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientUsageLoad' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/ScryClientUsage.cs#L18-L33' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientUsageLoad' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 So a window applies to what only the running server saw, and never leaves out what a test sends. A file from production changes each time it is fetched, because its days and counts do. So it is fetched and committed now and then, such as before a release, and not by every build.

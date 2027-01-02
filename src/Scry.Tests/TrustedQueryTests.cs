@@ -548,6 +548,99 @@ public class TrustedQueryTests
         }
     }
 
+    // A release the list refuses is still out there, which is what its count is watched for. What was
+    // refused is no use of anything, and a record that kept it would hold what nobody was answered.
+    [Test]
+    [NotInParallel]
+    public async Task ARefusalIsCountedUnderItsReleaseAndNotKept()
+    {
+        List<string> counted = [];
+        using var meters = new MeterListener
+        {
+            InstrumentPublished = (instrument, listener) =>
+            {
+                if (instrument.Name == "scry.server.usage.requests")
+                {
+                    listener.EnableMeasurementEvents(instrument);
+                }
+            }
+        };
+        meters.SetMeasurementEventCallback<long>((_, _, tags, _) =>
+        {
+            var named = tags.ToArray().ToDictionary();
+            counted.Add($"{named["scry.client"]} {named["scry.outcome"]}");
+        });
+        meters.Start();
+
+        using var directory = new TemporaryFolder();
+        Save(directory.File, [Orders.ToScryRequest()]);
+        await using var context = TestContext.CreateSeeded();
+
+        async Task<IEnumerable<string>> Asked(bool reportOnly)
+        {
+            counted.Clear();
+            var store = new ScryMemoryUsageStore();
+            store.AddClient(SharedProcessor.Instance.Describe() with {SchemaStamp = "before"}, "2026.4");
+            var services = new ServiceCollection();
+            services.AddScry<TestContext>(
+                options =>
+                {
+                    options.AddPocoSource<Holiday>(_ => Holiday.Seed());
+                    options.UseClientUsage(store, _ => _.Release = "2027.1");
+                    options.UseTrustedQueries(
+                        _ =>
+                        {
+                            _.Load(directory.File);
+                            _.ReportOnly = reportOnly;
+                        });
+                });
+            await using var provider = services.BuildServiceProvider();
+            await using var scope = provider.CreateAsyncScope();
+            var processor = scope.ServiceProvider.GetRequiredService<ScryProcessor>();
+            var listed = Orders.ToScryRequest() with {Stamp = processor.SchemaStamp};
+            var unlisted = Orders.OrderBy(_ => _.Id).ToScryRequest() with {Stamp = processor.SchemaStamp};
+
+            Answer(processor, listed, context, scope.ServiceProvider);
+            Answer(processor, unlisted, context, scope.ServiceProvider);
+            Answer(processor, unlisted with {Stamp = "before"}, context, scope.ServiceProvider);
+            Answer(processor, unlisted with {Stamp = "made up"}, context, scope.ServiceProvider);
+            processor.ExecuteBatch(QueryBatchRequest.Create([listed, unlisted]), context, scope.ServiceProvider);
+
+            return
+            [
+                .. counted
+                    .CountBy(_ => _)
+                    .Select(_ => $"{_.Key}: {_.Value}")
+                    .Order(StringComparer.Ordinal),
+                .. store.Read().Clients
+                    .SelectMany(_ => _.Shapes.Select(shape => $"{_.Name} kept {shape.Shape}, {shape.Seen.Count}"))
+                    .Order(StringComparer.Ordinal)
+            ];
+        }
+
+        await Assert.That(await Asked(reportOnly: false)).IsEquivalentTo(
+            [
+                "(unknown) rejected: 1",
+                "2026.4 rejected: 1",
+                "2027.1 rejected: 2",
+                "2027.1 success: 2",
+                """2027.1 kept {"version":1,"root":"Order","pipeline":[]}, 2"""
+            ],
+            CollectionOrdering.Matching);
+
+        // Reported, it was answered, and so it is counted and kept as anything else that was.
+        await Assert.That(await Asked(reportOnly: true)).IsEquivalentTo(
+            [
+                "(unknown) success: 1",
+                "2026.4 success: 1",
+                "2027.1 success: 4",
+                """2026.4 kept {"version":1,"root":"Order","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false}]}, 1""",
+                """2027.1 kept {"version":1,"root":"Order","pipeline":[]}, 2""",
+                """2027.1 kept {"version":1,"root":"Order","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false}]}, 2"""
+            ],
+            CollectionOrdering.Matching);
+    }
+
     // A tag confirms an answer without the query being read, so one given before the list changed is not
     // for a list that may no longer have it. Where nothing is refused, no tag changes.
     [Test]
