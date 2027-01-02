@@ -30,6 +30,7 @@
          chooses here and is enforced there, and two copies that drifted would refuse queries a client
          had no way to know about. -->
     <Compile Include="..\Shared\SensitiveWalk.cs" Link="SensitiveWalk.cs" />
+    <Compile Include="..\Shared\CommandFileRules.cs" Link="CommandFileRules.cs" />
     <PackageReference Include="Microsoft.AspNetCore.Components.Web" />
     <PackageReference Include="HttpMultipart" PrivateAssets="all" />
     <PackageReference Include="Polyfill" PrivateAssets="all" />

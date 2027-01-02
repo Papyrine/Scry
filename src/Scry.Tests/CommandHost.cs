@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 #pragma warning disable CS0618
 
 /// <summary>
-/// A processor with commands on, over a database of its own, with the test model's three commands
+/// A processor with commands on, over a database of its own, with the test model's commands
 /// handled in the request by handlers a <see cref="CommandScript"/> steers: hold one open, make one throw,
 /// make one skip saving or write in bulk. The context handlers write through carries the change
 /// interceptor, so a live query on the same processor hears what a command saved.
@@ -94,6 +94,7 @@ sealed class CommandHost :
                 return new TestContext(contextOptions);
             })
             .AddScoped<ICommandHandler<Seal>, SealHandler>()
+            .AddScoped<ICommandHandler<ScanContract>, ScanContractHandler>()
             .AddScoped<ICommandHandler<RenameShift>, RenameShiftHandler>()
             .AddScoped<ICommandHandler<CloseShift>, CloseShiftHandler>()
             .AddScoped<ICommandHandler<RestoreNotice>, RestoreNoticeHandler>()
@@ -105,8 +106,8 @@ sealed class CommandHost :
     }
 
     /// <summary>
-    /// The same host, with every command carried by a <see cref="Worker"/> instead of handled here: the
-    /// only way a command is pending, since a handler here runs in the request that sent it.
+    /// The same host, with every command that can be carried by a <see cref="Worker"/> instead of handled
+    /// here: the only way a command is pending, since a handler here runs in the request that sent it.
     /// </summary>
     public static Task<CommandHost> StartCarried(
         string name,
@@ -201,8 +202,8 @@ sealed class CommandHost :
 }
 
 /// <summary>
-/// Stands in for a bus and the worker at the other end of it: claims every command, and holds each one
-/// it is handed until the test reports how it ended.
+/// Stands in for a bus and the worker at the other end of it: claims every command but the one carrying
+/// files, and holds each one it is handed until the test reports how it ended.
 /// </summary>
 sealed class Worker :
     ICommandDispatcher
@@ -210,7 +211,7 @@ sealed class Worker :
     public ConcurrentQueue<CommandEnvelope> Carried { get; } = new();
 
     public bool CanDispatch(Type commandType) =>
-        true;
+        commandType != typeof(ScanContract);
 
     public Task Dispatch(CommandEnvelope envelope, Cancel cancel)
     {
@@ -252,6 +253,9 @@ sealed class CommandScript
     /// <summary>Run inside every handler, with its context: what a test has a handler say.</summary>
     public Action<ScryCommandContext>? During { get; set; }
 
+    /// <summary>What the scan handler does with the command's files, in place of keeping the scan.</summary>
+    public Func<ScanContract, ScryCommandContext, Cancel, Task>? Reading { get; set; }
+
     public async Task Run(string command, ScryCommandContext context, Cancel cancel)
     {
         Seen.Enqueue((command, context.Caller, context.TargetKeys));
@@ -279,6 +283,26 @@ sealed class SealHandler(CommandScript script) :
 {
     public Task Handle(Seal command, ScryCommandContext context, Cancel cancel) =>
         script.Run("SealContract", context, cancel);
+}
+
+// Keeps the scan as the contract's document, unless the test says what to do with the files.
+sealed class ScanContractHandler(CommandScript script, TestContext data) :
+    ICommandHandler<ScanContract>
+{
+    public async Task Handle(ScanContract command, ScryCommandContext context, Cancel cancel)
+    {
+        await script.Run("ScanContract", context, cancel);
+        if (script.Reading is { } reading)
+        {
+            await reading(command, context, cancel);
+            return;
+        }
+
+        await using var scan = await command.Scan.OpenAsync(cancel);
+        using var document = new MemoryStream();
+        await scan.CopyToAsync(document, cancel);
+        data.Contracts.Single(_ => _.Id == command.ContractId).Document = document.ToArray();
+    }
 }
 
 sealed class RenameShiftHandler(CommandScript script, TestContext data) :

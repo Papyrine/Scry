@@ -38,6 +38,7 @@ sealed class CommandBinder
         // declared spelling alone: the built-in reader matches a name whatever its case, which would
         // make "gym" a second spelling of Gym where the wire has one.
         options.Converters.Add(new ExactEnumConverterFactory());
+        options.Converters.Add(new FileConverter());
     }
 
     void Restrict(JsonTypeInfo type)
@@ -53,7 +54,13 @@ sealed class CommandBinder
         }
 
         var allowed = meta.Payload.Select(_ => _.Name).ToHashSet(StringComparer.Ordinal);
-        var keys = meta.TargetKeys.Select(_ => _.Payload.Name).ToHashSet(StringComparer.Ordinal);
+        // The row a targeted command acts on is named by its keys; one that names none is refused rather
+        // than bound to the default key, which is a row too. And a file that has to be there is refused
+        // where it is not, rather than handed to a handler as a property declared never to be null.
+        var required = meta.TargetKeys
+            .Select(_ => _.Payload.Name)
+            .Concat(meta.Files.Where(_ => !_.IsOptional).Select(_ => _.Property.Name))
+            .ToHashSet(StringComparer.Ordinal);
         for (var i = type.Properties.Count - 1; i >= 0; i--)
         {
             var property = type.Properties[i];
@@ -64,9 +71,7 @@ sealed class CommandBinder
                 continue;
             }
 
-            // The row a targeted command acts on is named by these; one that names none is refused
-            // rather than bound to the default key, which is a row too.
-            if (keys.Contains(clr.Name))
+            if (required.Contains(clr.Name))
             {
                 property.IsRequired = true;
             }
@@ -102,6 +107,7 @@ sealed class CommandBinder
             throw new ScryValidationException($"The payload of command '{meta.Name}' must be a JSON object.");
         }
 
+        RefuseNullFiles(meta, command);
         RefuseNullElements(meta, command);
         await Validate(meta, command, cancel);
         return command;
@@ -157,6 +163,20 @@ sealed class CommandBinder
         }
 
         return $"{value[..128]}…";
+    }
+
+    // A model compiled without nullable annotations says nothing about a null, and its files are
+    // required all the same.
+    static void RefuseNullFiles(CommandMeta meta, object command)
+    {
+        foreach (var file in meta.Files)
+        {
+            if (!file.IsOptional &&
+                file.Of(command) is null)
+            {
+                throw new ScryValidationException($"The payload of command '{meta.Name}' is missing '{file.Name}'.");
+            }
+        }
     }
 
     // RespectNullableAnnotations refuses a null where a property is declared to hold a value, but says
@@ -226,6 +246,22 @@ sealed class CommandBinder
     static async ValueTask<List<CommandError>> PropertyErrors(CommandMeta meta, object command, Cancel cancel)
     {
         var errors = new List<CommandError>();
+
+        // What is said of each file, held to what its property takes: the first thing a file can be
+        // refused for, and decided before any of it is read.
+        foreach (var file in meta.Files)
+        {
+            if (file.Of(command) is { } described &&
+                CommandFileRules.Refusal(file.Property.Name, file.MaxBytes, file.ContentTypes, described.Name, described.ContentType, described.Length) is { } refusal)
+            {
+                errors.Add(
+                    new(refusal)
+                    {
+                        Member = file.Property.Name
+                    });
+            }
+        }
+
         foreach (var property in meta.Payload)
         {
             var results = new List<ValidationResult>();
@@ -336,6 +372,32 @@ sealed class CommandBinder
 
         public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options) =>
             (JsonConverter) Activator.CreateInstance(typeof(ExactEnumConverter<>).MakeGenericType(typeToConvert))!;
+    }
+
+    /// <summary>
+    /// Reads what the payload says of a file, which is all of it that is in the payload: its name, its
+    /// content type and, where it is known, its length. Its bytes follow the command.
+    /// </summary>
+    sealed class FileConverter :
+        JsonConverter<ScryFile>
+    {
+        public override ScryFile Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            var described = JsonSerializer.Deserialize<Description>(ref reader, options)!;
+            return new(described.Name, described.ContentType, described.Length);
+        }
+
+        public override void Write(Utf8JsonWriter writer, ScryFile value, JsonSerializerOptions options) =>
+            throw new NotSupportedException("A command is read from a payload and never written as one.");
+
+        sealed class Description
+        {
+            public required string Name { get; init; }
+
+            public required string ContentType { get; init; }
+
+            public long? Length { get; init; }
+        }
     }
 
     sealed class ExactEnumConverter<T> :

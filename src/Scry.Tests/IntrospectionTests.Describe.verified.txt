@@ -420,6 +420,18 @@
       Model: ContractQueryModel,
       Members: [
         {
+          Name: CanScanContract,
+          TypeDisplay: bool,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsMasked: false,
+          IsCapability: true,
+          Command: ScanContract
+        },
+        {
           Name: CanSealContract,
           TypeDisplay: bool,
           NeedsNullDefault: false,
@@ -466,6 +478,18 @@
           IsCapability: false
         },
         {
+          Name: WhyNotScanContract,
+          TypeDisplay: string?,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsMasked: false,
+          IsCapability: true,
+          Command: ScanContract
+        },
+        {
           Name: WhyNotSealContract,
           TypeDisplay: string?,
           NeedsNullDefault: false,
@@ -485,6 +509,8 @@
         Id,
         Name,
         Document,
+        CanScanContract,
+        WhyNotScanContract,
         CanSealContract,
         WhyNotSealContract
       ],
@@ -2325,6 +2351,71 @@
       ]
     },
     {
+      Name: ScanContract,
+      Properties: [
+        {
+          Name: ContractId,
+          TypeDisplay: int,
+          NeedsNullDefault: false,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsMasked: false,
+          IsCapability: false
+        },
+        {
+          Name: Cover,
+          TypeDisplay: global::Scry.ScryUpload,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsMasked: false,
+          IsCapability: false,
+          File: {
+            MaxBytes: 100000,
+            IsOptional: true
+          }
+        },
+        {
+          Name: Note,
+          TypeDisplay: string,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsMasked: false,
+          IsCapability: false
+        },
+        {
+          Name: Scan,
+          TypeDisplay: global::Scry.ScryUpload,
+          NeedsNullDefault: true,
+          IsNavigation: false,
+          IsCollection: false,
+          IsAttachment: false,
+          IsSensitive: false,
+          IsMasked: false,
+          IsCapability: false,
+          File: {
+            MaxBytes: 20000000,
+            ContentTypes: [
+              application/pdf,
+              image/*
+            ],
+            IsOptional: false
+          }
+        }
+      ],
+      Target: Contract,
+      Keys: [
+        ContractId
+      ]
+    },
+    {
       Name: SealContract,
       Properties: [
         {
@@ -2380,5 +2471,5 @@
   QueryEndpoint: /api/query,
   QueryUrlLimit: 4096,
   SqlPreview: false,
-  SchemaStamp: zAKMy-WGGp2kN0GG
+  SchemaStamp: BkS3WfEiDgCA9p2f
 }

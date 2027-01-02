@@ -1,3 +1,6 @@
+using HttpMultipart;
+using Microsoft.AspNetCore.Http.Metadata;
+
 namespace Scry;
 
 public static partial class ScryServiceExtensions
@@ -19,21 +22,22 @@ public static partial class ScryServiceExtensions
         var processor = services.GetRequiredService<ScryProcessor>();
 
         Advertise(context, processor, options);
-        if (!await RequireJson(context))
+        // language=json
+        byte[]? body;
+        CommandFiles? files = null;
+        if (processor.MaxCommandBodyBytes is { } largest &&
+            Boundary(context.Request) is { } boundary)
         {
-            return;
+            (body, files) = await ReadCommandWithFiles(context, options, boundary, largest);
+        }
+        else
+        {
+            body = await ReadCommand(context, options, processor.MaxCommandBodyBytes is not null);
         }
 
-        // A declared length over the limit is refused before a byte is read, and one that lies is refused
-        // once what arrived passes it.
-        if (context.Request.ContentLength > options.MaxCommandBytes ||
-            await ReadBoundedBody(context, options.MaxCommandBytes) is not { } body)
+        // Refused, and answered, by whichever read it.
+        if (body is null)
         {
-            await WriteError(
-                context,
-                StatusCodes.Status413PayloadTooLarge,
-                $"A command body may be at most {options.MaxCommandBytes} bytes.",
-                ScryErrorCode.PayloadTooLarge);
             return;
         }
 
@@ -54,10 +58,120 @@ public static partial class ScryServiceExtensions
         // The context is the processor's to resolve, once a transaction the host handles commands in
         // has begun: a session the context is built on has to be open first.
         await using var receipts = new HeldItems<CommandReceipt>(
-            processor.SendCommand(request, services, context.Request.Headers, options.Caller(context), ending.Token),
+            processor.SendCommand(request, services, context.Request.Headers, options.Caller(context), files, ending.Token),
             ending);
         await AnswerCommand(context, options, receipts, drifted);
     }
+
+    // A command with no file: its JSON, and nothing else.
+    [ReturnSyntax(Syntax.Json)]
+    static async Task<byte[]?> ReadCommand(HttpContext context, ScryOptions options, bool takesFiles)
+    {
+        if (!IsJson(context.Request.ContentType))
+        {
+            await RefuseMedia(
+                context,
+                takesFiles
+                    ? "A command is sent as application/json, or as multipart/mixed where files follow it."
+                    : jsonBodyOnly);
+            return null;
+        }
+
+        // A declared length over the limit is refused before a byte is read, and one that lies is refused
+        // once what arrived passes it.
+        if (context.Request.ContentLength > options.MaxCommandBytes ||
+            await ReadBoundedBody(context.Request.Body, options.MaxCommandBytes, context.RequestAborted) is not { } body)
+        {
+            await RefuseCommandSize(context, options);
+            return null;
+        }
+
+        return body;
+    }
+
+    // A command with files: its JSON, read here and held to the limit any command is, and then the files,
+    // left where they are for the command's handler to read. So everything a command can be refused for is
+    // decided with its files unread.
+    static async Task<(byte[]? Body, CommandFiles? Files)> ReadCommandWithFiles(HttpContext context, ScryOptions options, string boundary, long largest)
+    {
+        // A limit the host put on these endpoints itself is one it meant for them, files and all.
+        if (context.GetEndpoint()?.Metadata.GetMetadata<IRequestSizeLimitMetadata>()?.MaxRequestBodySize is { } own)
+        {
+            largest = Math.Min(largest, own);
+        }
+
+        if (context.Request.ContentLength > largest)
+        {
+            await WriteError(
+                context,
+                StatusCodes.Status413PayloadTooLarge,
+                $"A command and its files may be at most {largest} bytes.",
+                ScryErrorCode.PayloadTooLarge);
+            return default;
+        }
+
+        // The web server has a limit of its own for a body, set for bodies that are read whole. This one is
+        // not, and is held to what the model could need.
+        if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is {IsReadOnly: false} limit)
+        {
+            limit.MaxRequestBodySize = largest;
+        }
+
+        var reader = new MultipartReader(boundary, context.Request.Body, CommandFiles.BufferSize);
+        try
+        {
+            if (await reader.ReadNextSectionAsync(context.RequestAborted) is { } section &&
+                IsJson(section.ContentType))
+            {
+                if (await ReadBoundedBody(section.Body, options.MaxCommandBytes, context.RequestAborted) is { } body)
+                {
+                    return (body, new(reader));
+                }
+
+                await RefuseCommandSize(context, options);
+                return default;
+            }
+        }
+        catch (Exception exception)
+            when (exception is IOException or InvalidDataException)
+        {
+            // Answered below, as a body that began some other way is: what was read is not a command.
+        }
+
+        await WriteError(
+            context,
+            StatusCodes.Status400BadRequest,
+            "A multipart/mixed body begins with the command, as a part of its own sent as application/json.",
+            ScryErrorCode.WireFormat);
+        return default;
+    }
+
+    // What frames a command with files, or null where the body is anything else: another media type, or
+    // one with no boundary that could frame it. Never multipart/form-data, which a page on another site can
+    // post with no leave asked; a browser asks before it sends multipart/mixed anywhere but home.
+    static string? Boundary(HttpRequest request)
+    {
+        if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var media) ||
+            !media.MediaType.Equals("multipart/mixed", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var boundary = HeaderUtilities.RemoveQuotes(media.Boundary);
+        if (boundary.Length is 0 or > CommandFiles.MaxBoundaryLength)
+        {
+            return null;
+        }
+
+        return boundary.ToString();
+    }
+
+    static Task RefuseCommandSize(HttpContext context, ScryOptions options) =>
+        WriteError(
+            context,
+            StatusCodes.Status413PayloadTooLarge,
+            $"A command body may be at most {options.MaxCommandBytes} bytes.",
+            ScryErrorCode.PayloadTooLarge);
 
     /// <summary>
     /// A command already sent, asked for again by its id: its outcome, or — while it is still in flight —
@@ -167,7 +281,7 @@ public static partial class ScryServiceExtensions
         }
 
         if (context.Request.ContentLength > options.MaxCommandBytes ||
-            await ReadBoundedBody(context, options.MaxCommandBytes) is not { } body)
+            await ReadBoundedBody(context.Request.Body, options.MaxCommandBytes, context.RequestAborted) is not { } body)
         {
             await WriteError(
                 context,
@@ -315,14 +429,14 @@ public static partial class ScryServiceExtensions
 
     // Reads a body up to the limit and no further, answering null where it runs past it — a declared
     // length is a claim, and a chunked body declares none.
-    static async Task<byte[]?> ReadBoundedBody(HttpContext context, int limit)
+    static async Task<byte[]?> ReadBoundedBody(Stream body, int limit, Cancel cancel)
     {
         using var buffer = new MemoryStream();
         var chunk = ArrayPool<byte>.Shared.Rent(8192);
         try
         {
             int read;
-            while ((read = await context.Request.Body.ReadAsync(chunk, context.RequestAborted)) > 0)
+            while ((read = await body.ReadAsync(chunk, cancel)) > 0)
             {
                 if (buffer.Length + read > limit)
                 {

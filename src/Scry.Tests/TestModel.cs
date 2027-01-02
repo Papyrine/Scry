@@ -918,6 +918,52 @@ public sealed class SealPolicy :
     }
 }
 
+/// <summary>
+/// Files the scan of a contract, and its cover sheet where there is one: the command that carries files.
+/// The cover's name sorts before the scan's, so its bytes are sent first though it is declared second.
+/// </summary>
+[Command(typeof(Contract), Policy = typeof(ScanContractPolicy))]
+public class ScanContract
+{
+    public int ContractId { get; set; }
+
+    [StringLength(20)]
+    public string? Note { get; set; }
+
+    [CommandFile(20_000_000, "application/pdf", "image/*")]
+    public ScryFile Scan { get; set; } = null!;
+
+    [CommandFile(100_000)]
+    public ScryFile? Cover { get; set; }
+}
+
+/// <summary>
+/// Refuses at each of the places a command is refused: the caller outright, the sealed contract by its
+/// row, and a scan by what is said of it, which is all a policy knows of a file.
+/// </summary>
+public sealed class ScanContractPolicy :
+    ICommandPolicy<ScanContract, Contract>,
+    ICommandPayloadPolicy<ScanContract>
+{
+    public const string Unnumbered = "A scan is named for its contract.";
+
+    public bool Allow(ScryPolicyContext context) =>
+        context.Services.GetService<CommandGate>()?.Open ?? true;
+
+    public Expression<Func<Contract, bool>> Rows(ScryPolicyContext context) =>
+        _ => _.Id != UnsealedContractsPolicy.SealedId;
+
+    public ValueTask<string?> Refuse(ScanContract command, ScryPolicyContext context, Cancel cancel)
+    {
+        if (command.Scan.Name == "scan.pdf")
+        {
+            return ValueTask.FromResult<string?>(Unnumbered);
+        }
+
+        return ValueTask.FromResult<string?>(null);
+    }
+}
+
 /// <summary>A targeted command with no policy, deprecated: its capability reads true on every row.</summary>
 [Command(typeof(Shift))]
 [Obsolete("Shifts are renamed through the rota.")]
