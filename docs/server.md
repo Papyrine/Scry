@@ -116,7 +116,7 @@ A limit bounds the work one request can ask for. The per-query limits are checke
 | `MaxInValues` | Values in one client-supplied `Contains` set, which becomes a SQL `IN` list. | 1000 | Not checked |
 | **Per request** | | | |
 | `MaxBatchSize` | Queries in one [batch](batching.md). A batch over it is refused whole, before any entry runs. Every other per-query limit applies to each entry, so this is what stops one request from costing an arbitrary number of queries. | 20 | Not checked |
-| `MaxStreamRows` | Rows one [streamed](querying.md#streaming-rows) query may return. A stream that reaches it ends with an error marker rather than a short result. It does not bound a `ToListAsync`, which `MaxListRows` does. | null (no limit) | Not checked |
+| `MaxStreamRows` | Rows one [streamed](querying.md#streaming-rows) query may return; see [Rows in a list](#rows-in-a-list). A stream with more ends with an error marker rather than a short result. It does not bound a `ToListAsync`, which `MaxListRows` does. | null (no limit) | Not checked |
 | `MaxResponseBytes` | The bytes one response may carry, its JSON and binary parts together; see [Response size](#response-size). | null (no limit) | null, or 1 or more |
 | `QueryUrlLimit` | The longest encoded query or batch a client is asked to send [as a URL](caching.md#which-transport-a-query-gets), advertised on every response in `Scry-Url-Limit`. It refuses nothing: the request-line limit of the host and the proxies in front of it is what refuses a long URL. Zero maps no `GET` route. | 4096 | 0 or more |
 | `LimitWatchFraction` | Not a limit. A query that used at least this fraction of a limit is [reported to the auditors](observability.md#watching-the-limits). Refuses nothing. | null (reports nothing) | null, or more than 0 and at most 1 |
@@ -152,7 +152,7 @@ builder.Services.AddScry<SampleContext>(options =>
 });
 ```
 
-The database is asked for one row more than the limit, and that row arriving is what refuses the query. So the database sends no more than that one row past it, though it may still read and sort a whole table to find them. The list is not cut to fit, because a client could not tell a shortened list from a whole one, and the extra row is not sent.
+Either way the database is asked for one row more than the limit, and that row arriving is what refuses the query. So the database sends no more than that one row past it, though it may still read and sort a whole table to find them. The extra row is not sent on. A list is refused and never cut to fit, because a client could not tell a shortened list from a whole one. A stream hands on the rows up to the limit and then ends with an error marker, which a client cannot take for its end.
 
 | Query | What is counted |
 | --- | --- |
@@ -163,11 +163,11 @@ The database is asked for one row more than the limit, and that row arriving is 
 | A list whose `Take` is over the limit | Its rows. The `Take` is not refused for asking, up to `MaxPageSize`: the query is refused only where more rows than the limit are there. |
 | A page | Nothing. `MaxPageSize` bounds it, and may be the larger of the two. |
 | A count, an aggregate or a single row | Nothing. |
-| A stream | Nothing. `MaxStreamRows` bounds it. |
+| Any of these lists, streamed | The same rows, but against `MaxStreamRows`. `MaxListRows` counts nothing of a stream. |
 
 A refused list is a `400` with the code `Validation`, and a message that gives the limit. Over the SignalR hub and MCP it is the same error. In a [batch](batching.md) it is that entry's own result, and the other entries are answered. A [live query](live-queries.md) is refused when it is opened, or ended by an `error` event if a later run finds too many rows. A list that has already passed `ResponseSpillThreshold` has its status sent, so it is [cut short](#response-size) instead, as one that reaches `MaxResponseBytes` is, and a client can tell that from a whole list.
 
-A query that asks for no order is sent with `ORDER BY (SELECT 1)`, which gives it none. EF Core warns about a row limit without an ordering, and a host may have turned its warnings into errors. The [SQL preview](explorer.md#sql-preview) and `ToQueryString` show the limit and this ordering, since they show the SQL that runs.
+A query that asks for no order is sent with `ORDER BY (SELECT 1)`, which gives it none. EF Core warns about a row limit without an ordering, and a host may have turned its warnings into errors. The [SQL preview](explorer.md#sql-preview) and `ToQueryString` show the SQL of a query answered as a list, so they show `MaxListRows` and this ordering, and not `MaxStreamRows`.
 
 To choose a number, look at the `scry.server.query.rows` [histogram](observability.md), which shows how many rows lists return today. With a limit set, [`LimitWatchFraction`](observability.md#watching-the-limits) reports the lists that come near it.
 

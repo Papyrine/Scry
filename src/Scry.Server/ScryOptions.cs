@@ -114,8 +114,9 @@ public sealed class ScryOptions(Type contextType)
     /// left the other way of asking for the same rows open. Neither form holds its rows here — a list
     /// that outgrows <see cref="ResponseSpillThreshold"/> is written out as it is read — but both hold a
     /// connection and a response open for as long as the client reads, which is the reason to offer a
-    /// bound at all. A stream that reaches the limit ends with an error marker rather than a short
-    /// result, so a client cannot mistake truncation for the end of the data.
+    /// bound at all. The database is asked for one row past the limit and no more, as it is for a list.
+    /// A stream that has that row ends with an error marker rather than a short result, so a client
+    /// cannot mistake truncation for the end of the data.
     /// </remarks>
     public int? MaxStreamRows { get; set; }
 

@@ -193,7 +193,7 @@ public void UseClientUsage(IScryUsageStore store, Action<ScryClientUsageOptions>
 public void UseClientUsage(Func<IServiceProvider, IScryUsageStore> factory, Action<ScryClientUsageOptions>? configure = null) =>
     Usage(configure).StoreFactory = factory;
 ```
-<sup><a href='/src/Scry.Server/ScryOptions.cs#L515-L540' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsClientUsage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/ScryOptions.cs#L516-L541' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsClientUsage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Recorded are the requests the server answered, over every transport: queries, each entry of a [batch](batching.md), [streams](querying.md#streaming-rows), [live queries](live-queries.md), [commands](commands.md) and [attachment](attachments.md) fetches. Each has the day it was first sent, the day it was last sent, and a count. Some things are left out or are not exact:

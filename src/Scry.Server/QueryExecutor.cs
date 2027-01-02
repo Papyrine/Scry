@@ -10,8 +10,8 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
     /// A list result that has not been read yet: the row source, how to shape each row, and whether
     /// the rows arrive as <see cref="DistinctRow"/> records rather than shaped arrays. Materializing it
     /// and streaming it differ only in how the rows are pulled, so both go through one pipeline walk.
-    /// <paramref name="MaxRows"/> is how many of them may be read before the query is refused, where
-    /// <see cref="Capped"/> has asked the database for one more than that.
+    /// <paramref name="MaxRows"/> is how many of a list's rows may be read before the query is refused,
+    /// where <see cref="Capped"/> has asked the database for one more than that.
     /// </summary>
     internal readonly record struct RowSet(
         IQueryable Rows,
@@ -292,14 +292,19 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
     /// Prepares a list-shaped query for streaming. Everything a request can be rejected for has already
     /// happened by the time this returns — validation runs to completion before anything is rebound —
     /// so a caller that has a <see cref="RowSet"/> in hand can commit to a success status before
-    /// writing a row. Not <see cref="Capped"/>: <see cref="ScryOptions.MaxStreamRows"/> is a stream's limit.
+    /// writing a row.
     /// </summary>
+    /// <remarks>
+    /// The database is asked for one row past <see cref="ScryOptions.MaxStreamRows"/>, and the row
+    /// arriving is refused by what reads the stream, which has its own words for it and its own way of
+    /// reporting it. So <see cref="RowSet.MaxRows"/>, which is a list's, is not set.
+    /// </remarks>
     public RowSet Stream(QueryRequest request, DbContext db, CallScope scope)
     {
         var plan = Walk(request, db, scope);
         var set = Streamable(plan);
         Prepare(plan, scope);
-        return set;
+        return OneMore(request, set, options.MaxStreamRows);
     }
 
     /// <summary>The same, awaiting what the database is asked before the first row.</summary>
@@ -308,7 +313,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         var plan = Walk(request, db, scope);
         var set = Streamable(plan);
         await PrepareAsync(plan, scope, cancel);
-        return set;
+        return OneMore(request, set, options.MaxStreamRows);
     }
 
     static RowSet Streamable(Plan plan)
@@ -1046,20 +1051,36 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
 
     /// <summary>
     /// A list held to <see cref="ScryOptions.MaxListRows"/>, where that is set: the database is asked for
-    /// one row past it, and that row arriving is what refuses the query. Unchanged where it is not set,
-    /// and where the query's own <c>Take</c> already keeps it inside.
+    /// one row past it, and that row arriving is what refuses the query.
+    /// </summary>
+    RowSet Capped(QueryRequest request, RowSet set) =>
+        OneMore(request, set, options.MaxListRows) with
+        {
+            MaxRows = options.MaxListRows
+        };
+
+    /// <summary>
+    /// The rows, with the database asked for one past <paramref name="maxRows"/> and no more. Unchanged
+    /// where there is no limit, and where the query's own <c>Take</c> already keeps it inside.
     /// </summary>
     /// <remarks>
-    /// Applied to what the walk made rather than within it. Every list ends as one <see cref="RowSet"/>,
-    /// whatever its rows were joined, grouped or deduplicated from, so its rows are counted in one place,
-    /// and what reads the same walk as a stream is left alone. A projected collection is one value of its
-    /// row, so its elements are not counted.
+    /// <para>
+    /// Asked of the database as well as counted here, since a query that is given up on part way is
+    /// still sent to its end: SQL Server's client reads what is left of an answer before it closes it.
+    /// </para>
+    /// <para>
+    /// Applied to what the walk made rather than within it. Every list and every stream ends as one
+    /// <see cref="RowSet"/>, whatever its rows were joined, grouped or deduplicated from, so its rows are
+    /// counted in one place. A projected collection is one value of its row, so its elements are not
+    /// counted.
+    /// </para>
     /// </remarks>
-    RowSet Capped(QueryRequest request, RowSet set)
+    static RowSet OneMore(QueryRequest request, RowSet set, int? maxRows)
     {
-        // The largest number there is refuses nothing, and has no number past it to ask for
-        if (options.MaxListRows is not { } limit ||
-            limit == int.MaxValue ||
+        // The largest number there is refuses nothing, and has no number past it to ask for. Nor does a
+        // stream's limit below nought, which startup lets through and no count ever reaches.
+        if (maxRows is not { } limit ||
+            limit is < 0 or int.MaxValue ||
             MostRows(request.Pipeline) <= limit)
         {
             return set;
@@ -1075,8 +1096,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
 
         return set with
         {
-            Rows = ApplyPaging(rows, "Take", limit + 1),
-            MaxRows = limit
+            Rows = ApplyPaging(rows, "Take", limit + 1)
         };
     }
 

@@ -2,15 +2,16 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
 /// <summary>
-/// What <see cref="ScryOptions.MaxListRows"/> refuses and what it leaves alone, and that a list inside it
-/// is answered as it would be with no limit set.
+/// What <see cref="ScryOptions.MaxListRows"/> and <see cref="ScryOptions.MaxStreamRows"/> refuse and what
+/// they leave alone, and that a list or a stream inside its limit is answered as it would be with none.
 /// </summary>
-public class ListRowLimitTests
+public class RowLimitTests
 {
     /// <summary>
-    /// Every list in the <see cref="WireShapeTests"/> corpus: held to exactly the rows it has it is the
-    /// same bytes as with no limit, and held to one fewer it is refused, whatever its rows were joined,
-    /// grouped or deduplicated from.
+    /// Every list in the <see cref="WireShapeTests"/> corpus, answered whole and as a stream: held to
+    /// exactly the rows it has it is the same bytes as with no limit, and held to one fewer it is refused,
+    /// whatever its rows were joined, grouped or deduplicated from. A stream is refused once the rows up to
+    /// the limit have been handed on. Either way the database is asked the same.
     /// </summary>
     /// <remarks>
     /// Over a context that throws for a <c>Take</c> with no ordering, as a host that treats EF's warnings
@@ -19,7 +20,8 @@ public class ListRowLimitTests
     [Test]
     public async Task EveryListIsTheSameAtItsLimitAndRefusedPastIt()
     {
-        await using var context = Strict();
+        var spy = new StatementSpy();
+        await using var context = Strict(spy);
         var unlimited = Processor(null, Corpus);
         var limited = new Dictionary<int, ScryProcessor>();
         var wrong = new List<string>();
@@ -44,6 +46,8 @@ public class ListRowLimitTests
 
             var count = expected.Payload.GetArrayLength();
             var json = ScryJson.Serialize(expected);
+            var (lines, _) = await Lines(unlimited, request, context);
+            spy.Take();
             var held = Limited(Math.Max(count, 1));
             try
             {
@@ -52,9 +56,23 @@ public class ListRowLimitTests
                     wrong.Add($"Differs at its limit of {count}: {query}");
                 }
 
+                var asked = spy.Take();
                 if (await Written(held, request, context) != json)
                 {
                     wrong.Add($"Is written differently at its limit of {count}: {query}");
+                }
+
+                spy.Take();
+                var (streamed, refusal) = await Lines(held, request, context);
+                if (refusal is not null ||
+                    !streamed.SequenceEqual(lines))
+                {
+                    wrong.Add($"Is streamed differently at its limit of {count}: {query}: {refusal}");
+                }
+
+                if (!spy.Take().SequenceEqual(asked))
+                {
+                    wrong.Add($"Is asked for differently as a stream at its limit of {count}: {query}");
                 }
             }
             catch (Exception exception)
@@ -68,7 +86,9 @@ public class ListRowLimitTests
             }
 
             refused++;
-            var past = Limited(count - 1);
+            var limit = count - 1;
+            var past = Limited(limit);
+            IReadOnlyList<string> refusing = [];
             foreach (var run in new Func<Task>[]
                      {
                          () => Task.Run(() => past.Execute(request, context)),
@@ -78,16 +98,36 @@ public class ListRowLimitTests
                 try
                 {
                     await run();
-                    wrong.Add($"Is answered past its limit of {count - 1}: {query}");
+                    wrong.Add($"Is answered past its limit of {limit}: {query}");
                 }
                 catch (Exception exception)
                 {
                     if (exception is not ScryValidationException ||
-                        exception.Message != Refusal(count - 1))
+                        exception.Message != Refusal(limit))
                     {
-                        wrong.Add($"Is refused otherwise past its limit of {count - 1}: {query}: {exception.Message}");
+                        wrong.Add($"Is refused otherwise past its limit of {limit}: {query}: {exception.Message}");
                     }
                 }
+
+                refusing = spy.Take();
+            }
+
+            var (handed, ended) = await Lines(past, request, context);
+            if (ended != StreamRefusal(limit))
+            {
+                wrong.Add($"Is ended otherwise past its limit of {limit}: {query}: {ended}");
+            }
+
+            // Whichever of its rows they are, where the query gives no order
+            if (handed.Count != limit ||
+                handed.Except(lines).Any())
+            {
+                wrong.Add($"Is not handed on up to its limit of {limit}: {query}");
+            }
+
+            if (!spy.Take().SequenceEqual(refusing))
+            {
+                wrong.Add($"Is asked for differently as a stream past its limit of {limit}: {query}");
             }
         }
 
@@ -101,7 +141,13 @@ public class ListRowLimitTests
         {
             if (!limited.TryGetValue(limit, out var processor))
             {
-                processor = limited[limit] = Processor(limit, Corpus);
+                processor = limited[limit] = Processor(
+                    limit,
+                    options =>
+                    {
+                        Corpus(options);
+                        options.MaxStreamRows = limit;
+                    });
             }
 
             return processor;
@@ -110,7 +156,8 @@ public class ListRowLimitTests
 
     /// <summary>
     /// What a list is not: a page, a stream and every query that folds to one value or one row ask the
-    /// database exactly what they ask it with no limit set.
+    /// database exactly what they ask it with no limit set. Nor does a stream's limit change what is asked
+    /// for anything but a stream.
     /// </summary>
     [Test]
     public async Task NothingButAListIsLimited()
@@ -119,14 +166,25 @@ public class ListRowLimitTests
         await using var context = Strict(spy);
         var unlimited = Processor(null, Corpus);
         var limited = Processor(1, Corpus);
+        var streams = Processor(
+            null,
+            options =>
+            {
+                Corpus(options);
+                options.MaxStreamRows = 1;
+            });
         var folded = 0;
         foreach (var (query, _, request) in (await WireShapeTests.Groups()).SelectMany(_ => _.Entries))
         {
+            IReadOnlyList<string> expected;
             try
             {
-                if (unlimited.Execute(request, context).Kind == ResultKind.List)
+                var kind = unlimited.Execute(request, context).Kind;
+                expected = spy.Take();
+                streams.Execute(request, context);
+                await Assert.That(spy.Take()).IsEquivalentTo(expected, CollectionOrdering.Matching).Because($"held to a stream's limit: {query}");
+                if (kind == ResultKind.List)
                 {
-                    spy.Statements.Clear();
                     await Read(unlimited.Stream(request, context).Rows);
                     var unlimitedStream = spy.Take();
                     await Read(limited.Stream(request, context).Rows);
@@ -142,7 +200,6 @@ public class ListRowLimitTests
             }
 
             folded++;
-            var expected = spy.Take();
             limited.Execute(request, context);
             await Assert.That(spy.Take()).IsEquivalentTo(expected, CollectionOrdering.Matching).Because(query);
         }
@@ -375,12 +432,19 @@ public class ListRowLimitTests
             {
                 options.AddPocoSource(_ => Endless());
                 options.MaxListRows = 3;
+                options.MaxStreamRows = 3;
             });
         var request = Source<Holiday>().Select(_ => new NameRow(_.Name)).ToScryRequest();
 
         using (Assert.Multiple())
         {
             await Assert.That(() => processor.Execute(request, context)).ThrowsExactly<ScryValidationException>().WithMessage(Refusal(3));
+            await Assert.That(read).IsEqualTo(4);
+
+            read = 0;
+            var (lines, ended) = await Lines(processor, request, context);
+            await Assert.That(lines).Count().IsEqualTo(3);
+            await Assert.That(ended).IsEqualTo(StreamRefusal(3));
             await Assert.That(read).IsEqualTo(4);
         }
 
@@ -424,9 +488,56 @@ public class ListRowLimitTests
         await Assert.That(Sql(int.MaxValue, query)).IsEqualTo(Sql(null, query));
     }
 
+    // Nor does a stream's refuse anything below nought, which startup lets through and no count of rows
+    // comes to.
     [Test]
-    public async Task NoLimitIsTheDefault() =>
-        await Assert.That(new ScryOptions(typeof(TestContext)).MaxListRows).IsNull();
+    [Arguments(int.MaxValue)]
+    [Arguments(-1)]
+    [Arguments(int.MinValue)]
+    public async Task AStreamsLimitThatNoRowsReachIsNoLimit(int limit)
+    {
+        var spy = new StatementSpy();
+        await using var context = Strict(spy);
+        var request = Source<Employee>().Select(_ => new NameRow(_.Name)).ToScryRequest();
+
+        var (expected, _) = await Lines(Processor(null), request, context);
+        var asked = spy.Take();
+        var (lines, ended) = await Lines(Processor(null, _ => _.MaxStreamRows = limit), request, context);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(lines).IsEquivalentTo(expected, CollectionOrdering.Matching);
+            await Assert.That(ended).IsNull();
+            await Assert.That(spy.Take()).IsEquivalentTo(asked, CollectionOrdering.Matching);
+        }
+    }
+
+    // Startup lets this through too. It ends at the first row, as it always did, and asks for that one.
+    [Test]
+    public async Task AStreamsLimitOfNoughtEndsAtTheFirstRow()
+    {
+        var spy = new StatementSpy();
+        await using var context = Strict(spy);
+        var request = Source<Employee>().Select(_ => new NameRow(_.Name)).ToScryRequest();
+
+        var (lines, ended) = await Lines(Processor(null, _ => _.MaxStreamRows = 0), request, context);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(lines).IsEmpty();
+            await Assert.That(ended).IsEqualTo(StreamRefusal(0));
+            await Assert.That(spy.Take().Single()).Contains("TOP(@Value)").And.EndsWith("[@Value=1]");
+        }
+    }
+
+    [Test]
+    public async Task NoLimitIsTheDefault()
+    {
+        var options = new ScryOptions(typeof(TestContext));
+
+        await Assert.That(options.MaxListRows).IsNull();
+        await Assert.That(options.MaxStreamRows).IsNull();
+    }
 
     [Test]
     [Arguments(0)]
@@ -473,6 +584,34 @@ public class ListRowLimitTests
 
     static string Refusal(int limit) =>
         $"The query returned more than the maximum of {limit} rows in one list. Ask for fewer rows, or page it.";
+
+    static string StreamRefusal(int limit) =>
+        $"The query returned more than the maximum of {limit} streamed rows.";
+
+    // The path both transports take a stream by, where each row arrives as the line it is sent as
+    static async Task<(List<string> Lines, string? Ended)> Lines(ScryProcessor processor, QueryRequest request, DbContext context)
+    {
+        var (_, _, rows) = await processor.StreamBufferedAsync(
+            request,
+            context,
+            EmptyServiceProvider.Instance,
+            new HeaderDictionary(),
+            new HeaderDictionary());
+        var lines = new List<string>();
+        try
+        {
+            await foreach (var row in rows)
+            {
+                lines.Add(Encoding.UTF8.GetString(row.Span));
+            }
+        }
+        catch (ScryValidationException exception)
+        {
+            return (lines, exception.Message);
+        }
+
+        return (lines, null);
+    }
 
     // The path every transport takes, where the rows are written as they are read
     [return: Json]

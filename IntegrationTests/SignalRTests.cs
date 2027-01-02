@@ -419,6 +419,35 @@ public class SignalRTests
         }
     }
 
+    // A stream's own limit, which ends it with the rows before it handed on and leaves a list alone.
+    [Test]
+    public async Task TheStreamRowLimitAppliesOverTheHub()
+    {
+        await using var server = await Server.Start(database, _ => _.MaxStreamRows = 3);
+        var names = server.Query.Employee
+            .OrderBy(_ => _.Name)
+            .Select(_ => new NameRow(_.Name));
+
+        var listed = await names.ToListAsync();
+        var streamed = new List<NameRow>();
+        var ended = (await Assert.ThrowsExactlyAsync<ScryRequestException>(
+            async () =>
+            {
+                await foreach (var row in names.ToAsyncEnumerable())
+                {
+                    streamed.Add(row);
+                }
+            }))!;
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(ended.Message).Contains("more than the maximum of 3 streamed rows");
+            await Assert.That(ended.Code).IsEqualTo(ScryErrorCode.Validation);
+            await Assert.That(listed).Count().IsGreaterThan(3);
+            await Assert.That(streamed).IsEquivalentTo(listed.Take(3), CollectionOrdering.Matching);
+        }
+    }
+
     // Stopping the enumeration stops the hub's stream, which ends the subscription and gives its
     // place back. The second one waits for that, asking again under the default policy.
     [Test]
