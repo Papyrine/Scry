@@ -191,6 +191,27 @@ public class CursorBindingTests
         }
     }
 
+    // Written by the server as it was before a page could be read backward: Aaron's name and key, in
+    // the order of the names. A client holds one across an upgrade, and its URL is one a cache may
+    // hold an answer to, so this server both resumes it and mints the very same bytes.
+    const string releasedCursor = "3tgxyFE0k60ZjrdMuxrGcNTJgg7Fsw9LC4UNchrVkFPgZ2np-a1iMu9ETxbwvvUW45wwzFlrDIAckW58ZSMflcgcZk1GeRbOQ4yq_i7YGdzDGvwittmtGixNJK3zvds3z3XoTpaySlDnCB586cwKQu-3YFUjJIr5aLWdsLKj";
+
+    [Test]
+    public async Task ACursorIssuedBeforeThereWasAWayBackStillResumes()
+    {
+        await using var context = TestContext.CreateSeeded();
+        var aaron = context.Employees.Single(_ => _.Name == "Aaron").Id.ToString(CultureInfo.InvariantCulture);
+
+        var minted = CursorCodec.Encode([("Aaron", ClrTypeTag.String), (aaron, ClrTypeTag.Int32)], EmployeeByNameOrder(), sharedKey, repeatable: true);
+        var page = Keyed(sharedKey).Execute(QueryRequest.Create("Employee", [byName, new PageOp(Size: 1, releasedCursor)]), context).Payload;
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(minted).IsEqualTo(releasedCursor);
+            await Assert.That(page.GetProperty("items")[0].GetProperty("name").GetString()).IsEqualTo("Alice");
+        }
+    }
+
     // CursorKey is what lets a cursor outlive the process that minted it: two servers configured with
     // the same key read each other's cursors.
     [Test]
