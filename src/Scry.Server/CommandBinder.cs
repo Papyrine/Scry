@@ -110,18 +110,33 @@ sealed class CommandBinder
     // required one missing, or where in the payload it could not be read.
     string Describe(CommandMeta meta, JsonElement payload, Exception exception)
     {
+        if (Misnamed(meta, [.. payload.EnumerateObject().Select(_ => _.Name)]) is { } misnamed)
+        {
+            return misnamed;
+        }
+
+        var path = exception is JsonException {Path: {Length: > 0} at} ? at : "$";
+        return $"The payload of command '{meta.Name}' is not valid at '{Bounded(path)}'.";
+    }
+
+    /// <summary>
+    /// What is wrong with a payload by the names of its properties alone: one the command does not
+    /// have, or a required one that is missing. Null where neither.
+    /// </summary>
+    public string? Misnamed(CommandMeta meta, IReadOnlyList<string> names)
+    {
         var info = options.GetTypeInfo(meta.ClrType);
         var known = info.Properties.Select(_ => _.Name).ToHashSet(StringComparer.Ordinal);
-        foreach (var member in payload.EnumerateObject())
+        foreach (var name in names)
         {
-            if (!known.Contains(member.Name))
+            if (!known.Contains(name))
             {
-                return $"The payload of command '{meta.Name}' carries '{Bounded(member.Name)}', which the command does not have.";
+                return $"The payload of command '{meta.Name}' carries '{Bounded(name)}', which the command does not have.";
             }
         }
 
         var missing = info.Properties
-            .Where(property => property.IsRequired && !payload.TryGetProperty(property.Name, out _))
+            .Where(property => property.IsRequired && !names.Contains(property.Name, StringComparer.Ordinal))
             .Select(_ => _.Name)
             .ToList();
         if (missing.Count > 0)
@@ -129,8 +144,7 @@ sealed class CommandBinder
             return $"The payload of command '{meta.Name}' is missing {string.Join(", ", missing.Select(_ => $"'{_}'"))}.";
         }
 
-        var path = exception is JsonException {Path: {Length: > 0} at} ? at : "$";
-        return $"The payload of command '{meta.Name}' is not valid at '{Bounded(path)}'.";
+        return null;
     }
 
     // A name read off the payload goes back into a message, so it is cut to a length a message can carry.

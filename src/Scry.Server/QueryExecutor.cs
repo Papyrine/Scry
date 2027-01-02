@@ -1264,25 +1264,10 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         // answer from decisions as current as a query's would be.
         scope = scope with {EnsureCachedFreshness = true};
 
-        if (!schema.TryGetSource(request.Root, out var source))
-        {
-            throw new ScryValidationException($"Unknown source '{request.Root}'.");
-        }
-
-        if (!schema.TryGetType(source.ClrType, out var meta) ||
-            !meta.TryGetMember(request.Member, out var member) ||
-            member.Kind != MemberKind.Attachment)
-        {
-            throw new ScryValidationException($"'{request.Member}' is not an attachment member of '{request.Root}'.");
-        }
+        var (source, meta, member) = schema.ResolveAttachment(request.Root, request.Member, request.Keys.Count);
 
         // Non-null because the member above is an attachment, which is what makes the schema derive one.
         var keys = meta.AttachmentKeys!;
-        if (keys.Count != request.Keys.Count)
-        {
-            throw new ScryValidationException($"'{request.Root}' is keyed by {keys.Count} value(s); the request carried {request.Keys.Count}.");
-        }
-
         var builder = new ExpressionBuilder(schema, options);
         var values = new List<object>(keys.Count);
         for (var i = 0; i < keys.Count; i++)

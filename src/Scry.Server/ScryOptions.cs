@@ -478,6 +478,48 @@ public sealed class ScryOptions(Type contextType)
         return mailbox;
     }
 
+    /// <summary>
+    /// Client usage's settings, or null where the server does not record what its clients send. Set by
+    /// <see cref="UseClientUsage(Action{ScryClientUsageOptions}?)"/>.
+    /// </summary>
+    public ScryClientUsageOptions? ClientUsage { get; private set; }
+
+    // begin-snippet: scryOptionsClientUsage
+    /// <summary>
+    /// Records what each client version sends: every query, command and attachment fetch answered, with
+    /// its values taken out. <see cref="ScryProcessor.CheckClients"/> then says which of those clients a
+    /// changed model would break. Kept in this process's memory: see the overloads for another store.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A client version is a schema stamp, which every generated client sends already. What is kept of a
+    /// request is its names and its structure: never a value, and never who asked.
+    /// </para>
+    /// <para>
+    /// It refuses nothing, and a failure to record never fails a request.
+    /// </para>
+    /// </remarks>
+    public void UseClientUsage(Action<ScryClientUsageOptions>? configure = null) =>
+        Usage(configure);
+
+    /// <summary>The same, kept in <paramref name="store"/>.</summary>
+    public void UseClientUsage(IScryUsageStore store, Action<ScryClientUsageOptions>? configure = null) =>
+        Usage(configure).Store = store;
+
+    /// <summary>The same, for a store built from the host's services: a connection, a path from configuration.</summary>
+    public void UseClientUsage(Func<IServiceProvider, IScryUsageStore> factory, Action<ScryClientUsageOptions>? configure = null) =>
+        Usage(configure).StoreFactory = factory;
+    // end-snippet
+
+    ScryClientUsageOptions Usage(Action<ScryClientUsageOptions>? configure)
+    {
+        var usage = new ScryClientUsageOptions();
+        configure?.Invoke(usage);
+        usage.Validate();
+        ClientUsage = usage;
+        return usage;
+    }
+
     internal Type? CommandTransaction { get; private set; }
 
     /// <summary>

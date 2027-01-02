@@ -51,7 +51,30 @@ public static partial class ScryServiceExtensions
             }
         }
 
+        if (options.ClientUsage is { } usage)
+        {
+            AddClientUsage(services, usage, processor, schema);
+        }
+
         return services;
+    }
+
+    // An auditor like one of the host's own, so it hears what they hear on every transport, and a host
+    // without it has one fewer to call. The store is in the container for whatever reads it back.
+    static void AddClientUsage(IServiceCollection services, ScryClientUsageOptions usage, ScryProcessor processor, Schema schema)
+    {
+        if (usage.Store is { } store)
+        {
+            services.TryAddSingleton(store);
+        }
+        else
+        {
+            services.TryAddSingleton(usage.Build);
+        }
+
+        services.AddSingleton(_ => new UsageRecorder(processor, schema, usage, _.GetRequiredService<IScryUsageStore>()));
+        services.AddSingleton<IScryAuditor>(_ => _.GetRequiredService<UsageRecorder>());
+        services.AddHostedService(_ => new UsageWriter(_.GetRequiredService<UsageRecorder>(), usage));
     }
 
     // The sink goes into the container so that one instance serves everything that records — the

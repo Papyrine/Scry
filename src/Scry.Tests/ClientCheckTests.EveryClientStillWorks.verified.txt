@@ -1,0 +1,17 @@
+﻿clients
+  2026.4
+breaks
+  2026.4
+    Employee: Property 'Nickname' is not allow-listed on 'Employee'.
+risks
+in use
+  2026.4
+    Employee.FullName, a previous name of Name
+not in use
+  DepartmentHeadcount.Headcount, marked obsolete
+  Issue, a previous name of Ticket
+  RegionSummary, marked obsolete
+  RenameShift, marked obsolete
+  SalesRegion, a previous name of Region
+  ShutShift, a previous name of CloseShift
+  Status.Freelancer, a previous name of Contractor
