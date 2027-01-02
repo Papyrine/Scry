@@ -1,6 +1,6 @@
 # NodaTime
 
-**Status: a proposal, 2 January 2027.** [Stage 1](#stages) is to be built on this branch. Every decision marked *recommended* is the author's, taken so that the work could go on, and is open to being changed.
+**Status: the first of [four stages](#stages) is built, 2 January 2027.** [NodaTime](../docs/nodatime.md) documents it. Stages 2 to 4 are not built: the parts of a value, more types, and precision by column. Every decision marked *recommended* was taken that way and built, and [can still be changed](#decided). Where building it departed from this page, the page was changed, and [what building it changed](#what-building-it-changed) lists each.
 
 
 ## The problem
@@ -107,7 +107,9 @@ A throwaway program ran the first and the third against LocalDB, over nullable a
 
 So comparing works everywhere and a part of a value does not. That is the line stage 1 is drawn along.
 
-**PostgreSQL stays unproven here.** Nothing on this machine runs one. What is not known from a run is how the plugin treats a value finer than a microsecond, and whether `timestamptz` takes an `OffsetDateTime` whose offset is not zero. Its documentation says it does not.
+The suite now holds all of it: `Scry.NodaTime.Tests` runs the same queries, pages and commands over the plugin and over converters, and keeps the statements of all three routes as snapshots.
+
+**PostgreSQL stays unproven.** Nothing on this machine runs one. What is not known from a run is how the plugin treats a value finer than a microsecond, and whether `timestamptz` takes an `OffsetDateTime` whose offset is not zero. Its documentation says it does not, so the docs say to give a captured one an offset of zero.
 
 
 ## The wire
@@ -134,6 +136,9 @@ Seconds are always there. A fraction is there only where it is not zero, without
 ### Calendars
 
 A `LocalDate` can be in another calendar, and its year, month and day are then that calendar's. Written as above, the text would name a different day. So a value that is not in the ISO calendar is refused where it is written, in the client and in the server's answer, and the message says to call `WithCalendar(CalendarSystem.Iso)`. Converting it in silence was rejected: a value equal to nothing in the database is more often a mistake.
+
+
+An offset can hold seconds too, which ISO 8601 has no text for and no column holds. Such an `OffsetDateTime` is refused in the same two places.
 
 
 ### Precision
@@ -189,14 +194,14 @@ The display is `global::NodaTime.Instant`, with a `?` where the member is nullab
 
 The explorer compiles the query in the browser, so it needs `NodaTime.dll` there: as a reference to compile against, and loaded, since the values a query captures are made by running it. The file is 534 KB, and 166 KB as Brotli.
 
-It is carried in the `Scry.Server.Explorer` package and **not downloaded unless the server describes a NodaTime member**. So an explorer without NodaTime costs its users nothing, and the package is 166 KB larger. Making it a separate package was rejected: the host would have to know that the page needs a second one, and a page without it could not compile any query over the model.
+It is carried in the `Scry.Server.Explorer` package and **not downloaded unless the server describes a NodaTime member**. A snippet then has `using NodaTime;` as it has `using System;`. So an explorer without NodaTime costs its users nothing, and the package is 166 KB larger. Making it a separate package was rejected: the host would have to know that the page needs a second one, and a page without it could not compile any query over the model.
 
 The query builder's pane offers no filter for these members in stage 1. The editor does.
 
 
 ## TypeScript
 
-A member becomes text with a name of its own, as the .NET dates do: `Instant`, `LocalDate`, `LocalTime`, `LocalDateTime` and `OffsetDateTime`, each a branded string. The client takes no dependencies and gains none. `Temporal` has all five types and would be the better answer, but Node does not have it without a flag, so it is left until it can be counted on.
+A member becomes text with a name of its own, as the .NET dates do: `Instant`, `LocalDate`, `LocalTime`, `LocalDateTime` and `OffsetDateTime`, each a branded string. The client takes no dependencies and gains none. `Temporal` has all five types and would be the better answer, but the oldest Node the client runs on does not have it, so it is left until it can be counted on.
 
 - A row carries the server's text, all nine digits of it, where a `Date` would keep three.
 - A constant is checked against the form and written in the one spelling, so that a request is the C# client's byte for byte. An `Instant` also takes a `Date`, which is one.
@@ -212,13 +217,13 @@ A member becomes text with a name of its own, as the .NET dates do: `Instant`, `
 | `[Masked]` | Widens to the nullable and hides with a `CASE`, as for any value type. |
 | `[Sensitive]` | Nothing to do: it goes by the member and never the type. |
 | The disclosure audit | Records the JSON that was sent, so it records this text. A row's key may be one. |
-| Client usage | Keeps the tag and not the value, so it has nothing to learn. |
+| Client usage, trusted queries | Both keep the tag and not the value, so they have nothing to learn. |
 | POCO sources | Work, with one refusal for the order of an `OffsetDateTime`. |
 | Attachments | A key may be one, and is parsed by the same code as a constant. |
 | Commands | The payload's serializer and the result's both get the converter. Nothing is refused for precision: what the handler stores is the handler's business. |
 | The F# client | Nothing in it names a type. Not proven: the F# sample's model has no such member. |
-| MCP | An agent sees the display and writes the text. One line of the grammar says how. |
-| Trimming | The converter is found through an attribute the trimmer follows, and NodaTime is itself trimmable. To be tried on a trimmed program. |
+| MCP | An agent sees the display, and the text in the answers. The grammar says nothing of it, since it is one fixed text that every host serves, and a line more would change an answer that exists today. |
+| Trimming | The converter is found through an attribute the trimmer follows, and NodaTime is itself trimmable. Tried: a trimmed program writes a constant of each type and reads a row of each, with NodaTime trimmed from 534 KB to 418. |
 
 
 ## Is it a general mechanism?
@@ -243,10 +248,21 @@ What it does leave behind is small and reusable: one table with a name, an assem
 
 ## Stages
 
-1. **The five types, compared.** The shared list, the wire, both clients, commands, cursors, masks, the explorer, TypeScript and the documentation.
+1. **The five types, compared. Built.** The shared list, the wire, both clients, commands, cursors, masks, the explorer, TypeScript and the documentation.
 2. **Parts of a value.** `.Year` and the rest, on the functions that exist already, and `PlusDays` and its kind. It needs to know what the provider translates, and a way to say that a converter's column cannot.
 3. **More types.** `Duration` first, with a rule for its column. `YearMonth` and `AnnualDate` if somebody asks.
 4. **Precision by column.** Round a constant to what its column holds, towards the side that keeps the filter true, in place of refusing it.
+
+
+## What building it changed
+
+- **The first branch of a `?:` no longer decides alone.** `_.Boards < early ? early : _.Boards` starts with a constant, and a constant that travels as text was read as a `string` before the other side was looked at. The query was refused. The other side now goes first. A `TimeOnly`, a `TimeSpan` and a `DateTimeOffset` were refused the same way, and are not any more.
+- **Reading a member as text is refused as well.** `ToString()`, a concatenation and an interpolated string have a function that exists, and each database would have spelled the value its own way.
+- **An offset with seconds** was not thought of.
+- **No diagnostic for a client without the NodaTime package.** The generated file fails to compile, and names NodaTime where it does. The generator could look the package up and say so, and that is worth doing if it proves to puzzle people.
+- **The MCP grammar gained no line**, for the reason in [the table](#everything-else-a-scalar-touches).
+- **The tests are a project of their own** under `src`, and not in `IntegrationTests`. A model with such members needs a host that turns them on, and the plugins are then referenced by one test project alone.
+- **The explorer's page needed a list of what to fetch**, since a snippet is compiled against assemblies fetched once, before the server has described itself. They are now fetched after.
 
 
 ## Alternatives
@@ -259,3 +275,14 @@ What it does leave behind is small and reusable: one table with a name, an assem
 | `NodaTime.Serialization.SystemTextJson` | It is a dependency of every application, and its choices are made by its options and not by Scry. |
 | Generating a client's own copies of the types | They would be equal to nothing else in the client's program that uses NodaTime. |
 | Letting any type with a `TypeConverter` through | That is an open set. |
+
+
+## Decided
+
+These are the author's recommendations. Each was built that way, so each can still be changed.
+
+1. **Off until the host says so?** Taken: yes. It costs a new application one line, and saves an old one from publishing a member it was told was hidden.
+2. **A package?** Taken: no. It would have held one method.
+3. **Which types?** Taken: the five. `OffsetDateTime` is the one that could have gone the other way, since its equality is the database's and not NodaTime's. A `DateTimeOffset` member is in the same position and has been exposed from the start.
+4. **Refuse a constant finer than 100 nanoseconds, or round it?** Taken: refuse. Rounding is right only when the side is chosen by the operator, which is stage 4.
+5. **No parts of a value?** Taken: none at first. It is the first thing that will be asked for, and the one that depends on the provider.

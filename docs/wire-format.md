@@ -264,7 +264,7 @@ It has no payload, and is valid **only** where the row being read is a value. Th
 | `tag` | Written for | `value` |
 | --- | --- | --- |
 | `Null` | `null` | Omitted. |
-| `String` | `string`, `char`, `TimeOnly`, `TimeSpan`, `DateTimeOffset`, and any type with no tag of its own | The text. The temporal types use the round-trip forms below. |
+| `String` | `string`, `char`, `TimeOnly`, `TimeSpan`, `DateTimeOffset`, the [NodaTime](nodatime.md) types, and any type with no tag of its own | The text. The temporal types use the round-trip forms below. |
 | `Boolean` | `bool` | `true` or `false`. |
 | `Int32` | `int`, `short`, `byte`, and `DayOfWeek` | The number. `DayOfWeek` travels as its number because the server computes a day of the week as one. |
 | `Int64` | `long` | The number. |
@@ -291,8 +291,15 @@ Every temporal value is sent in its **round-trip** form, so the text contains th
 | `TimeOnly` | `String` | `05:06:07.1230000` |
 | `TimeSpan` | `String` | `01:02:03.4560000` |
 | `DateTimeOffset` | `String` | `2026-03-04T05:06:07.1230000+02:00` |
+| NodaTime `Instant` | `String` | `2026-09-03T05:06:07.123Z` |
+| NodaTime `LocalDate` | `String` | `2026-09-03` |
+| NodaTime `LocalTime` | `String` | `05:06:07.123` |
+| NodaTime `LocalDateTime` | `String` | `2026-09-03T05:06:07.123` |
+| NodaTime `OffsetDateTime` | `String` | `2026-09-03T05:06:07.123+02:00`, and `Z` for an offset of zero |
 
 A `DateTimeOffset` keeps its own offset: the offset is part of the value, and the server parses it back whole.
+
+A [NodaTime](nodatime.md) value always has its seconds, and a fraction only where it is not zero, without trailing zeros, up to nine digits. A date is the ISO calendar's. An answer writes the same text, so a row's value can be sent back as it came. They take no tag of their own, since the server reads a constant by the member beside it: an older server does not expose the member, and refuses its name as it does any other it does not know.
 
 A `DateTime` does **not** carry an offset. A `Local` value is flattened to the wall-clock time it represents, and the wire does not distinguish `Local` from `Unspecified`. If the text carried an offset, the server would read it back in the *server's* time zone (`DateTime.Parse(…, RoundtripKind)` converts text with an offset into local time), and the provider would bind the resulting wall-clock time. One request would then mean a different moment on two deployments. The same dependency on the environment is why [`DayOfWeek`](querying.md#functions) is composed by hand, and why the wire has no `LocalDateTime` reading of an offset. A constant must not bring it back in. Because the value is flattened, the wall-clock time the client wrote reaches SQL unchanged, wherever the server runs.
 

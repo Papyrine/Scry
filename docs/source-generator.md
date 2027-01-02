@@ -298,6 +298,7 @@ Each targeted command or capability also adds a `bool Can{Name}` and a `string? 
 | `DateTime`, `DateOnly`, `TimeOnly`, `DateTimeOffset`, `TimeSpan`, `Guid` | `global::System.X` |
 | an `enum` declared in the model | the enum name, its members with their values, its underlying type, and `[Flags]`, re-emitted into `ScryEnums.g.cs` |
 | `DayOfWeek`, `DateTimeKind`, `HttpStatusCode` | `global::System.X` (`global::System.Net.HttpStatusCode`), not re-emitted: every client already has them ([BCL enums](annotations.md#scalars)) |
+| NodaTime's `Instant`, `LocalDate`, `LocalTime`, `LocalDateTime`, `OffsetDateTime` | `global::NodaTime.X`, so the client's project references the `NodaTime` package ([NodaTime](nodatime.md)) |
 | another opted-in type | `{Type}QueryModel?` |
 | a [`[QueryableCollection]`](annotations.md#collections) of an opted-in type, or of values | `global::System.Collections.Generic.IReadOnlyList<T>` (with ` = null!;`), where `T` is `{Type}QueryModel` or the value's type |
 | a `byte[]` marked [`[Attachment]`](attachments.md) | `global::Scry.ScryAttachment` (with ` = null!;`) |
@@ -362,6 +363,8 @@ An empty `ScryModelDll` is not an error. A project can reference `Scry.Client` w
 **A source is missing from `ScryQuery`.** The type is not opted in. Add `[Queryable]`, `[QueryableView]`, or `[QueryablePoco]` — see [Annotations](annotations.md).
 
 **A property is missing from a query model.** It is `[QueryIgnore]`d, has no public instance getter, or its type is neither a scalar nor another opted-in type. A collection navigation is omitted unless it is marked [`[QueryableCollection]`](annotations.md#collections). [Which members are exposed](annotations.md#which-members-are-exposed) has the full rule.
+
+**The build fails with `CS0400` on `NodaTime`.** The model has a member of a [NodaTime](nodatime.md) type, and the client's project has no reference to the `NodaTime` package.
 
 **`Scry.Generated` does not exist, and the build warns `CS9057`.** The compiler is older than the generator, so it skipped the generator rather than failing. The package carries a build of the generator for the Roslyn 5.0 compiler, which the first .NET 10 SDK ships, and one for 5.3. Update the SDK, or the IDE that hosts the compiler.
 
