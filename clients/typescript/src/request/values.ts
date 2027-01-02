@@ -521,7 +521,11 @@ function iso(value: Exclude<Literal, null>, type: Scalar): Iso | undefined {
   }
 
   let time = `${hour}:${minute}:${second ?? "00"}`;
-  const digits = (fraction ?? "").replace(/0+$/, "");
+  let digits = fraction ?? "";
+  while (digits.endsWith("0")) {
+    digits = digits.slice(0, -1);
+  }
+
   if (digits.length > 0) {
     time += `.${digits}`;
   }
