@@ -1,6 +1,6 @@
 # Files carried by a command
 
-**Status: a plan, 2 January 2027.** Stage 1, a file on a command handled in the request that sent it, is being built from it now. The parts that send a file over a bus are planned here and not built.
+**Status, 2 January 2027.** Stage 1, a file on a command handled in the request that sent it, is built, and this page is corrected where building it showed it wrong. What is true of it for whoever uses it is in [Files](../docs/commands.md#files). The parts that send a file over a bus are planned here and not built.
 
 Claims about Scry were checked against the code on this branch. Claims about `NServiceBus.Community.Attachments` were checked against its source at 19.9.0, and those about `NServiceBus.ClaimCheck` against its source at 2.0. What is only known from documentation says so.
 
@@ -56,7 +56,7 @@ public class SetPhoto
 
 **Why a type and not an attribute on `Stream` or `byte[]`.** A file arrives with a name and a type, and a stream has neither. A `byte[]` is whole in memory by definition. A type of its own also keeps `byte[]` meaning what it means today, which matters because a model already has them.
 
-**Why the size is required.** The limit is the one number that makes a file safe to accept, it differs for every property, and it belongs beside the property it is about. A default would be either too small to be of use or large enough to be a surprise. A `ScryFile` without the attribute, or the attribute on anything else, stops the server from starting, and the generator reports it in the build (`SCRY022`).
+**Why the size is required.** The limit is the one number that makes a file safe to accept, it differs for every property, and it belongs beside the property it is about. A default would be either too small to be of use or large enough to be a surprise. A `ScryFile` in a payload without the attribute, or the attribute on a payload property of another type, stops the server from starting, and the generator reports it in the build (`SCRY022`).
 
 **Why the content types are optional.** They are a claim by the caller, so they catch a mistake and not an attack. An entry is `type/subtype`, or `type/*`. With none, any type is taken.
 
@@ -113,7 +113,7 @@ Scry-File: photo
 - **Each described file then follows**, in ordinal order of property names, named by `Scry-File`.
 - **The closing boundary** says that was all.
 
-**Why the JSON is first.** Every check a command goes through (`ScryProcessor.Admit`) needs the JSON and nothing else: the limits, the read-only switch, the caller's policy, binding and DataAnnotations, the target, the payload policy, the validators. With the JSON first, all of them are over before a byte of a file is read. A refusal costs the server the JSON part and no more.
+**Why the JSON is first.** Every check a command goes through (`ScryProcessor.Admit`) needs the JSON and nothing else: the limits, the read-only switch, the caller's policy, binding and DataAnnotations, the target, the payload policy, the validators. With the JSON first, all of them are over before a file is read. A refusal costs the server the JSON part, and at most one 16 KB buffer of what follows it.
 
 **Why `multipart/mixed`.** `multipart/form-data` is one of the three content types that a page on another site can post without a [preflight](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS#simple_requests), and an HTML form can send it on its own. `todo.md`'s F3 is the same hole closed for `text/plain`. `multipart/mixed` is not one of the three, and no form can send it, so a browser asks first and a server that has not allowed the other site refuses. It is also the type Scry already answers with for `[BinaryTransfer]`. `multipart/form-data` is refused with a `415`.
 
@@ -141,7 +141,7 @@ Scry-File: photo
 | All of one command's files together | `ScryOptions.MaxCommandFileBytes`, new, 30,000,000 by default | The server does not start |
 | The whole body, as declared | What the largest command with a file could need | `413 PayloadTooLarge`, before anything is read |
 
-`MaxCommandFileBytes` is the host's side of the number. The model says what a file may be, and a model is often a shared package. The host says what it will take, and a model asking for more stops the server from starting with a message naming both. Its default is Kestrel's own limit for a body, so nothing is raised unasked. Where the host does ask for more, Scry raises Kestrel's limit for this request alone (`IHttpMaxRequestBodySizeFeature`), to exactly what the model could need. A limit in front of Kestrel, in IIS or a proxy, is the host's to raise.
+`MaxCommandFileBytes` is the host's side of the number. The model says what a file may be, and a model is often a shared package. The host says what it will take, and a model asking for more stops the server from starting with a message naming both. Its default is Kestrel's own limit for a body, so nothing is raised unasked. Where the host does ask for more, Scry raises Kestrel's limit for this request alone (`IHttpMaxRequestBodySizeFeature`), to exactly what the model could need. A `RequestSizeLimit` the host put on Scry's own endpoints is one it chose for them, so it is never raised. A limit in front of Kestrel, in IIS or a proxy, is the host's to raise.
 
 **A name, a type and a length are claims by the caller**, and each is treated as one:
 
@@ -158,11 +158,11 @@ An error about a file names the property and never repeats what was sent.
 
 A file can be cut short by a lost connection, a proxy or a client that lied. A handler that copied half of it must not be taken as done:
 
-- **A stream ends where its file did.** The read that would say *no more* first checks that the length is what was declared and, for the last file, that the closing boundary followed it and nothing else did. Otherwise it throws. So whoever read to the end has the whole file.
+- **A stream ends where its file did.** The read that would say *no more* first checks that the length is what was declared and, for the last file, that the closing boundary followed it and no part after that. (What may come after a closing boundary means nothing, by the format's own rules, and the reader passes over up to 16 KB of it.) Otherwise it throws. So whoever read to the end has the whole file.
 - **After the handler returns, and before anything is kept**, what it left unread is read and checked the same way. Only then are its changes saved and its transaction committed.
 - **A failure stays failed.** It is remembered apart from what the handler does with the exception. A handler or a library that swallows it, or wraps it in one of its own, changes nothing.
 
-So a command completes only where everything it was sent with arrived. Where it did not, the outcome is `Failed` with an error on the property, and a command transaction is rolled back. Without one, what the handler wrote elsewhere, such as half a blob, is the handler's to clear up, as for any other failure.
+So a command completes only where everything it was sent with arrived. Where it did not, the outcome is `Failed` with an error on the property, and a command transaction is rolled back. Without one, a handler that saved for itself before it had read the file to the end has saved. What a handler wrote elsewhere, such as half a blob, is its own to clear up, as for any other failure.
 
 A command that fails or is refused does not read the rest.
 
@@ -238,7 +238,7 @@ endpoint.Conventions().DefiningClaimCheckPropertiesAs(_ => _.PropertyType == typ
 
 `NServiceBusDispatcher` sends the bound command as it is, and the send behaviour reads the property, stores it, sets it to null and puts the key in a header. The worker's endpoint puts it back before the handler. Nothing of that is Scry's. `ClaimCheckProperty<byte[]>` cannot be used: the schema refuses a payload property that is not a value.
 
-It is proven by a test in `Scry.Backplane.Tests` if that stays small, and documented if it is proven.
+`NServiceBusCommandTests.ClaimCheck.cs` proves it, over the learning transport, whose messages are at most 64 KB: 200,000 bytes arrive whole and the command completes with its result, and without the claim check the same command fails as it is dispatched. [Bytes the queue has no room for](../docs/commands-nservicebus.md#bytes-the-queue-has-no-room-for) documents it.
 
 **What it is for.** It makes the message fit the queue, and only that. The bytes still arrive as base64 inside `MaxCommandBytes`, are still held whole on both sides (the source serializes to a `MemoryStream`), and are still in the mailbox. Nothing is ever removed from the file share: the implementation has a `TODO` where that would be.
 
@@ -273,11 +273,11 @@ Client usage (`simon/client-usage-7f4dca`) keeps a command as its name and its p
 
 ## 9. Other transports
 
-**SignalR and MCP refuse a command with a file**, as `Unsupported` in words that say to send it over HTTP. Both call the public `ScryProcessor.SendCommand`, which is where it is refused, so a transport that an application wrote over the same method refuses it too. Neither has a way to send bytes after a message that is worth inventing for this: SignalR's default message is 32 KB, and an agent has no file to stream.
+**SignalR and MCP refuse a command with a file**, as a payload the server will not take (`Validation`), in words that say to send it over HTTP. Both call the public `ScryProcessor.SendCommand`, which is where it is refused, so a transport that an application wrote over the same method refuses it too. Neither has a way to send bytes after a message that is worth inventing for this: SignalR's default message is 32 KB, and an agent has no file to stream.
 
 The C# client refuses before it sends, over a SignalR transport. A client that uses the hub for its live queries and has files to send makes a second `ScryClient` over HTTP.
 
-MCP's instructions leave such a command out of what an agent is told it can send.
+MCP's description of the schema leaves out a command that has to carry a file. One whose files may all be left out is listed without them, since an agent can send it so.
 
 
 ## 10. Lost, repeated and cancelled
@@ -296,7 +296,7 @@ MCP's instructions leave such a command out of what an agent is told it can send
 
 **Sending twice.** A `ScryUpload` over a path or an array opens afresh each time. One over a stream can be sent once where the stream cannot seek.
 
-**A refusal during a large upload.** Over HTTP/1.1 .NET's client sends its whole body before it reads the answer. Kestrel answers, goes on reading for five seconds and then closes the connection. (From what is known of both, and not measured here.) So a refused upload that takes longer than that reaches the sender as a broken connection, with the reason lost. HTTP/2 does not have this. The commonest case is a file that is too large, so both clients are generated with each file's limits and refuse it before sending anything, with the outcome the server would have given.
+**A refusal during a large upload.** Over HTTP/1.1 .NET's client sends its whole body before it reads the answer. Kestrel answers, goes on reading for about five seconds and then closes the connection. So a refused upload that takes longer than that reaches the sender as a broken connection, with the reason lost. Measured on one machine, with a 20 MB file and .NET's `HttpClient`: an upload of one second was told the refusal after 1.2 seconds, and one of twelve ended after 7.1 with `HttpRequestException`. HTTP/2 is not expected to have this, and was not tried. The commonest case is a file that is too large, so both clients are generated with each file's limits and refuse it before sending anything, with the outcome the server would have given.
 
 
 ## The clients

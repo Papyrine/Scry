@@ -1519,7 +1519,7 @@ The check is given the key before the row is read, and is synchronous. `Document
 ### What it does not do
 
 - **Cache.** A fetch carries no tag and is never a `304`: every open is a request, decided afresh. That is the point of it, and the price.
-- **Upload.** Reading only. A file arrives with a command, which is a later stage.
+- **Upload.** Reading only. Scry sends a file with a command ([Files](../../docs/commands.md#files)), and no command here carries one yet.
 - **Stream to the page.** The staff app reads a file whole before drawing or saving it, which suits files of this size. `OpenAsync` returns a stream, and a client with somewhere to put one need not hold the file in memory.
 
 

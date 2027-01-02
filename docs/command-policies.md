@@ -11,7 +11,7 @@ The server that receives a command runs these checks in order. The first one tha
 
 ```mermaid
 flowchart TD
-    B{"Sent as application/json,<br/>within MaxCommandBytes,<br/>and valid JSON?"}
+    B{"Sent as application/json, or as<br/>multipart/mixed with files,<br/>within MaxCommandBytes,<br/>and valid JSON?"}
     B -- No --> B1["415, 413 or 400<br/>throws"]
     B -- Yes --> K{"A request version and a command<br/>this server knows and serves?"}
     K -- No --> K1["400<br/>throws"]
@@ -41,18 +41,20 @@ The same checks, with the code each refusal carries:
 
 | Step | Check | Refused with | Both clients |
 | --- | --- | --- | --- |
-| 1 | The body is sent as `application/json`, is no larger than `MaxCommandBytes`, and is valid JSON | `415` `UnsupportedMedia`, `413` `PayloadTooLarge`, or `400` `WireFormat` | throw |
+| 1 | The body is sent as `application/json`, or as `multipart/mixed` for a command carrying [files](commands.md#files); the command is no larger than `MaxCommandBytes`, and is valid JSON | `415` `UnsupportedMedia`, `413` `PayloadTooLarge`, or `400` `WireFormat` | throw |
 | 2 | The request's version is one this server supports, and the command is one it knows and serves | `400` `Validation` | throw |
 | 3 | The server's [read-only switch](#a-server-that-takes-no-commands), the same for every caller | `409` `ReadOnly` | return `Failed` |
 | 4 | There is room: `MaxPendingCommands`, and `MaxPendingCommandsPerCaller` for this caller ([options](commands.md#turning-commands-on)) | `503` or `429` `CommandLimit` | throw |
 | 5 | The caller-wide rule (`Allow` or `Refuse`), before the payload is read | `403` `Forbidden` | throw |
-| 6 | The payload is bound into the server's class | `400` `Validation` | throw |
-| 7 | The payload passes its DataAnnotations | `400` `InvalidPayload` | return `Failed` |
+| 6 | The payload is bound into the server's class, and every file it describes was sent with it | `400` `Validation` | throw |
+| 7 | The payload passes its DataAnnotations, and what it says of each file is within the file's `[CommandFile]` | `400` `InvalidPayload` | return `Failed` |
 | 8 | The target is found, and passes its row rule | `404` `NotFound`, or `409` `Refused` | return `Failed` |
 | 9 | The [payload rule](#deciding-from-the-payload) | `403` `Forbidden` | throw |
 | 10 | The command's [validators](#saying-what-was-wrong) | `400` `InvalidPayload` | return `Failed` |
 | 11 | The command's id is not one already sent, and there is still room (asked again, since another command may have taken the last place since step 4) | `400` `Validation`, or `503` or `429` `CommandLimit` | throw |
 | 12 | The command is accepted, and handed to the first [dispatcher](commands.md#over-a-message-bus) that claims it, or else to its in-process handler, which runs in the request | | |
+
+A command's files are read by its handler, so all twelve steps are over before one is. A policy and a validator see what the sender says of a file (its name, content type and length) and cannot open it.
 
 A refusal the clients return as a `Failed` outcome is one a person can act on: the row is gone or refused, the server is read-only, or what they typed is invalid. Every other refusal is something only a developer can act on, and throws (see [Outcomes](commands.md#outcomes)). A sender that has already stopped waiting, because it cancelled or its wait ran out, has nobody to throw to, and is told any refusal as a `Failed` outcome on the pending command. Where the request's schema stamp differs from the server's, a `Validation` refusal is coded `StaleClient` instead. [Status codes](wire-format.md#status-codes) lists every status the endpoints answer with.
 
@@ -154,7 +156,7 @@ public sealed partial class CloseShiftPolicy :
 
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L944-L971' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandReasons' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L990-L1017' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandReasons' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `Refuse` is the caller-wide rule. Its reason is the `403`'s message and appears in the capabilities response, and every row's `WhyNot*` member reads it too. `RefuseRow` is the per-row rule. It is computed in the database like `Rows`, and it is what the row's `WhyNot*` member reads.
@@ -196,7 +198,7 @@ public sealed class SubmitReportPolicy :
                 _.Outlook == null ? "Outlook" : null);
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1014-L1031' title='Snippet source file'>snippet source</a> | <a href='#snippet-rowBuiltReasons' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1060-L1077' title='Snippet source file'>snippet source</a> | <a href='#snippet-rowBuiltReasons' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A report with no scope and no outlook reads `Complete the following before submitting: Scope, Outlook`. The database writes the list out item by item, so it is computed with the row like any other member. The items must be written in the call: an array made before the expression is refused, because the server could not see each item.
@@ -264,7 +266,7 @@ public sealed class CreateShiftPolicy :
     }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1120-L1139' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandPayloadPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1166-L1185' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandPayloadPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It returns `null` to allow the command, or a reason to refuse it. A refusal is a `403` carrying the reason, audited as a denial. The command is registered the same way as any other policy, and one policy type may implement this alongside `ICommandPolicy` or `ICommandReasons`. `options.AddCommandPayloadPolicy<TCommand, TPolicy>()` attaches a policy that implements only this.
@@ -328,7 +330,7 @@ public class CreateShift :
     }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1057-L1077' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandDataAnnotations' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1103-L1123' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandDataAnnotations' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 - A rule on a property is an error about that property. A property behind `[CommandIgnore]` is not asked, since the server fills it later.
@@ -385,7 +387,7 @@ public sealed class CreateShiftValidator :
     }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1083-L1114' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandValidator' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1129-L1160' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandValidator' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `errors.Add` names a member by expression, so a rename in the model is a compile error. It takes an index for an element of a list member, or no member for an error about the command as a whole. A host registers validators with `AddCommandValidator`, as many per command as it likes:

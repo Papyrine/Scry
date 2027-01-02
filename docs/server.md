@@ -127,7 +127,8 @@ A limit bounds the work one request can ask for. The per-query limits are checke
 | **Commands** | | | |
 | `MaxPendingCommands` | [Commands](commands.md#turning-commands-on) accepted and not yet finished. One past it is refused with a `503`. Zero maps no command route. | 0 | 0 or more |
 | `MaxPendingCommandsPerCaller` | Commands one caller may have in flight. One past it is refused with a `429`. | 20 | 1 or more |
-| `MaxCommandBytes` | The largest command body read. A larger one is refused with a `413`. | 65,536 (64 KB) | 1 or more |
+| `MaxCommandBytes` | The largest command body read, its files apart. A larger one is refused with a `413`. | 65,536 (64 KB) | 1 or more |
+| `MaxCommandFileBytes` | The most one command's [files](commands.md#limits-on-files) may come to together. A model whose `[CommandFile]`s add up to more refuses to start. | 30,000,000 | 1 or more |
 | **Cached row policies** | | | |
 | `MaxCachedPolicyKeys` | Rows a [cached row policy](policies.md#cost-and-shape) may allow one caller. Every allowed key is sent with each query, so past it the query fails rather than slows. | null (no limit) | Not checked |
 | `MaxCachedPolicyRows` | Undecided rows one refresh of a cached row policy may read and decide. Past it the refresh is refused after counting, without reading the rows. | null (no limit) | Not checked |
@@ -444,7 +445,7 @@ Every public member of `ScryOptions`, and the extension methods other packages a
 
 | Member | Does | Documented in |
 | --- | --- | --- |
-| `MaxPendingCommands`, `MaxPendingCommandsPerCaller`, `MaxCommandBytes` | Bound commands. Zero `MaxPendingCommands`, the default, maps no command route. | [Turning commands on](commands.md#turning-commands-on), [Limits](#limits) |
+| `MaxPendingCommands`, `MaxPendingCommandsPerCaller`, `MaxCommandBytes`, `MaxCommandFileBytes` | Bound commands. Zero `MaxPendingCommands`, the default, maps no command route. | [Turning commands on](commands.md#turning-commands-on), [Limits](#limits) |
 | `CommandSyncWindow` | How long a command a dispatcher carries is waited for before it is answered as pending. One second by default. A command with an in-process handler is answered when the handler returns. | [A command that takes longer](commands.md#a-command-that-takes-longer) |
 | `CommandRetention` | How long a finished command's outcome is kept for a caller asking again. A command still pending after twelve times this is failed. Five minutes by default. | [Turning commands on](commands.md#turning-commands-on) |
 | `DefaultRefusal` | What a refusal reads as where the policy that refused gave no reason. `"Not permitted."` by default. | [Command policies](command-policies.md) |

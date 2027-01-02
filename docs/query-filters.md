@@ -16,7 +16,7 @@ builder.Entity<Board>()
     .HasQueryFilter("Archive", _ => !_.Archived)
     .HasQueryFilter("Privacy", _ => !_.Private);
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1365-L1371' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryFilters' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1411-L1417' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryFilters' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A query asks for what they hide as well as the rest:
@@ -160,7 +160,7 @@ EntityFrameworkQueryableExtensions
     .Single(_ => _.Id == command.Id)
     .Deleted = false;
 ```
-<sup><a href='/src/Scry.Tests/CommandHost.cs#L316-L322' title='Snippet source file'>snippet source</a> | <a href='#snippet-restoreNoticeHandler' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/CommandHost.cs#L340-L346' title='Snippet source file'>snippet source</a> | <a href='#snippet-restoreNoticeHandler' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A command without `IgnoreQueryFilters = true` cannot find a row a filter hides. A query that lifts the filters can still show that row with the command's `Can{Command}` true, and sending the command then returns not found. Where that matters, say which rows the command is for in its policy's `Rows`, as `_ => !_.Deleted`, so the capability reads false on the rows the command cannot reach.
