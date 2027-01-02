@@ -282,7 +282,7 @@ var usage = ScryClientUsage.Load(fromTests, fromProduction);
 
 var report = processor.CheckClients(usage, since: new(2026, 12, 1));
 ```
-<sup><a href='/src/Scry.Tests/ClientUsageTests.cs#L833-L837' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientUsageTwoFiles' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/ClientUsageTests.cs#L863-L867' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientUsageTwoFiles' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `Load` takes any number of files:
