@@ -52,6 +52,11 @@ These arms include no transport and no execution, so their absolute figures are 
 `TranslationBenchmarks` measures `ToScryRequest`, the client turning a captured query into the wire request, which it does once per send. `Captured` reads only plain captured variables, and is the baseline. `Calls`, `Arithmetic` and `Constructed` each read one other shape of closure state: method calls, arithmetic, and values the query constructs, such as an array tested for membership. `Mixed` combines them. The queries are built once in the setup, so the arms measure the translation rather than the building of the expression tree, and nothing is sent.
 
 
+## Client usage
+
+`ClientUsageBenchmarks` measures what recording [client usage](../docs/client-usage.md) adds to a query. `Off` and `On` are the HTTP endpoint answering one row, without and with a store in memory. `Alone` records the same request with nothing around it. What recording costs is read from `Alone`, since the endpoint's own time moves by more than that between one run and the next. The setup refuses to run unless the two endpoints return the same bytes and the request was recorded.
+
+
 ## The disclosure audit
 
 `DisclosureBenchmarks` measures what the [disclosure audit](../docs/disclosure-audit.md) adds to an answer. All three arms are the HTTP endpoint returning the same wide list, so they share the transport constant and can be compared with each other directly, which the pair at the top cannot.
