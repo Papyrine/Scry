@@ -22,7 +22,9 @@ export default defineConfig({
   // A page per sample, as the Blazor sample has.
   build: {
     rolldownOptions: {
-      input: ["index.html", "paging.html", "keyset.html", "permissions.html", "live.html", "commands.html"]
+      input: ["index.html", "paging.html", "keyset.html", "permissions.html", "live.html", "commands.html", "react.html"],
+      // TanStack Query marks its modules for React's server components, which a browser bundle has none of.
+      checks: { moduleLevelDirective: false }
     }
   }
 });

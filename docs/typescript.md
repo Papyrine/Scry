@@ -15,11 +15,12 @@ The client is published to npm as `scry-client`, at the same version as the NuGe
 npm install scry-client
 ```
 
-The package holds the client compiled to JavaScript, with type declarations, and has no dependencies. It runs on Node 22.18 or later, and in any browser a bundler targets. The declarations use only the fetch API's types (`Headers`, `Response`, `AbortSignal`, `ReadableStream`, `Blob`, `URL`), which either the DOM library or Node's types provide, so a browser app needs no extra type packages. The package has three entry points:
+The package holds the client compiled to JavaScript, with type declarations, and has no dependencies. It runs on Node 22.18 or later, and in any browser a bundler targets. The declarations use only the fetch API's types (`Headers`, `Response`, `AbortSignal`, `ReadableStream`, `Blob`, `URL`), which either the DOM library or Node's types provide, so a browser app needs no extra type packages. The package has four entry points:
 
 | Entry point | What it is |
 | --- | --- |
 | `import ... from "scry-client"` | The client: `createScry`, `httpTransport`, batches, live queries, commands, and the operators and functions used to write queries. |
+| `import { scryQuery } from "scry-client/tanstack"` | The [TanStack Query adapter](#with-tanstack-query), which gives a query to TanStack's hooks for React, Vue, Solid, Svelte or Angular. |
 | `import { scry } from "scry-client/vite"` | The [Vite plugin](#with-vite), which generates the model when a build starts. `vite` 8 or later is an optional peer dependency, needed only by apps that import the plugin. |
 | `npx scry-codegen` | The [generator](#running-the-generator), as a command. |
 
@@ -679,6 +680,8 @@ A live query is an `AsyncIterable` that runs until the loop leaves or its signal
 
 The `retry` option of `createScry` decides how long to wait before reconnecting. It is given the number of failed attempts since the last answer, how long ago that answer was, and why the last attempt failed. It returns a delay in milliseconds, or `undefined` to give up. The default, `backoff`, reconnects immediately, then after one second, doubling each time up to thirty seconds. Each delay is varied at random by up to a fifth, so that clients cut off at the same moment do not all reconnect at the same moment.
 
+Each live query is a request held open. HTTP/2 shares one connection between them all. Over HTTP/1.1, which is what a development server on plain `http://` uses, a browser opens at most six connections to an origin, and every tab of the app counts toward them: past that, nothing else loads until one closes. The C# client can put them all on one socket with SignalR, and this client has no such transport, so serve the app over HTTP/2 and have components share a live query where they can, which [TanStack Query](#with-tanstack-query) does for them.
+
 
 ## Commands
 
@@ -889,6 +892,129 @@ Each row comes back with a handle built from its key. `open()` fetches the conte
 A projection can return an attachment alongside its row's key, as in the example above, or one navigation away, as in `{ id: _.department.id, handbook: _.department.handbook }`. The handle uses the key to find its row, so leaving the key out throws when the query is written. So does filtering, ordering or grouping by an attachment, or passing one through `distinct()`, a join, a set operation or `selectMany()`. A handle holds only the source, the member and the key, so it stays usable after the response it came from is gone.
 
 
+## With TanStack Query
+
+[TanStack Query](https://tanstack.com/query) keeps the answers an app has fetched, for React, Vue, Solid, Svelte and Angular. Components that ask for the same thing share one request and one answer, and it decides when to ask again. `scry-client/tanstack` has one function, `scryQuery`, which turns a query into the options TanStack's own hooks take. It needs TanStack Query 5.66 or later, and works with whichever framework's package the app already has, since it imports nothing from TanStack itself.
+
+<!-- snippet: typescriptReactQueries -->
+<a id='snippet-typescriptReactQueries'></a>
+```tsx
+const regions = () => scryQuery(scry, _ => _.order
+  .groupBy(order => order.region)
+  .select(group => ({ name: group.key, orders: group.count() }))
+  .toList());
+
+const ordersIn = (region: string) => scryQuery(scry, _ => _.order
+  .where(order => eq(order.region, region))
+  .orderBy(order => order.id)
+  .select(order => ({ id: order.id, amount: order.amount, repriceable: order.canRepriceOrder }))
+  .live());
+```
+<sup><a href='/samples/Sample.TypeScriptWeb/src/react.tsx#L14-L25' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptReactQueries' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The callback ends one query with its terminal, as a batch entry does. Every terminal works except `stream()`. One that returns a promise, such as `toList()`, `first()` or `count()`, is asked once and kept. A live one is held open, and each answer replaces the one before it. `useQuery` takes either, and the type of `data` is what the query returns:
+
+<!-- snippet: typescriptReactUse -->
+<a id='snippet-typescriptReactUse'></a>
+```tsx
+function Orders({ region }: { region: string }) {
+  const { data, error, isPending } = useQuery(ordersIn(region));
+  if (isPending) {
+    return <p>Loading…</p>;
+  }
+
+  if (error !== null) {
+    return <p role="alert">The live query ended: {error.message}</p>;
+  }
+
+  return (
+    <table id="orders">
+      <thead><tr><th>Id</th><th>Amount</th><th></th></tr></thead>
+      <tbody>
+        {data.map(order => (
+          <tr key={order.id} data-id={order.id}>
+            <td>{order.id}</td>
+            <td>{order.amount}</td>
+            <td><Reprice id={order.id} disabled={!order.repriceable} /></td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+// The same query, so the same connection and the same answer, of which this component takes a part.
+function Largest({ region }: { region: string }) {
+  const { data } = useQuery({
+    ...ordersIn(region),
+    select: orders => Math.max(...orders.map(order => Number(order.amount)))
+  });
+  return <p>Largest order: <span id="largest">{data?.toFixed(2)}</span></p>;
+}
+```
+<sup><a href='/samples/Sample.TypeScriptWeb/src/react.tsx#L27-L62' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptReactUse' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The two components above ask the same question, so they share one connection. To add any other TanStack option, spread the result and write it after, as `Largest` does with `select`.
+
+| | Asked once | Held live |
+| --- | --- | --- |
+| Asked for | When a component needs it, and again when TanStack decides to: after an invalidation, or when the window regains focus, for example. | When the first component needs it. It then stays open for as long as an enabled component uses it. |
+| When the last component goes | A request still under way is aborted. | The connection closes. The last answer stays in the cache, so a component that comes back shows it at once while the query is opened again. |
+| When it fails | It is asked up to three more times, but only where that could help: a server that is busy or restarting, or a connection that failed. A refusal is reported at once. | The client reconnects by itself, as the `retry` option of `createScry` says ([Live queries](#live-queries)). `error` is set only once the live query has ended for good, and `data` still holds the last answer. |
+| `isFetching` | While a request is under way. | Until the first answer, and while an invalidated query is asked again. It is `false` while the query is held. |
+
+Leave `staleTime` and `refetchOnMount` as `scryQuery` sets them on a live query, since they are what opens it again for a component that comes back.
+
+Suspense and prefetching work with both. Prefetching a live query asks for its first answer and closes the connection, and the component that then uses it opens its own.
+
+### Keys
+
+The key is `["scry", source, "once" or "live", request]`, where the request is the exact text that is sent. So two queries share an answer only if they are the same request, and a value the query is given is part of its key without being listed anywhere. `invalidateQueries({ queryKey: ["scry", "Order"] })` asks again for every query that starts from orders, and `["scry"]` for all of them. The source is the one the query starts from, by the server's name for it: a query of customers that reads their orders is not matched by `"Order"`.
+
+Some things follow from that:
+
+- **A moment that is different on every render is a different query on every render.** A condition on `new Date()` is asked again without end. Keep the moment in the component's state, or cut it to the minute.
+- **What is not in the request is not in the key.** That is any header added with `withHeader`, and who is signed in. Call `queryClient.clear()` when someone signs in or out, or the next person is shown the last one's answers.
+- **Two servers need two prefixes.** Where one `QueryClient` holds the answers of both, give one a key of its own: `{ ...options, queryKey: ["europe", ...options.queryKey] }`.
+- **A key holds the values of the query's conditions.** So does anything that stores the cache, such as a persister writing it to local storage.
+
+### Commands as mutations
+
+A command's send function is what `useMutation` needs. `resultOf` turns a command that failed into an error, which is how a mutation reports one:
+
+<!-- snippet: typescriptReactCommand -->
+<a id='snippet-typescriptReactCommand'></a>
+```tsx
+function Reprice({ id, disabled }: { id: number; disabled: boolean }) {
+  const reprice = useMutation({
+    mutationFn: async () => {
+      const sent = await commands.send.repriceOrder({ id });
+      return resultOf(await sent.completion);
+    }
+  });
+  return (
+    <>
+      <button disabled={disabled || reprice.isPending} onClick={() => reprice.mutate()}>Reprice</button>
+      {reprice.isSuccess && " Repriced."}
+      {reprice.error !== null && ` ${messageOf(reprice.error)}`}
+    </>
+  );
+}
+```
+<sup><a href='/samples/Sample.TypeScriptWeb/src/react.tsx#L64-L80' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptReactCommand' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+A live query shows what the command wrote without being told of it. Queries asked once are invalidated in the mutation's `onSuccess`, as with any other.
+
+### Other frameworks
+
+The options are the same for each. In Vue, pass `useQuery` a `computed` that calls `scryQuery`, so that the key follows the refs the query reads. Solid, Svelte and Angular take a function: `() => scryQuery(...)`.
+
+`useInfiniteQuery` makes a request of its own for each page, so it takes a query function rather than `scryQuery`. End the query with `page(size, pageParam, { signal })`, and return the page's `cursor` from `getNextPageParam`.
+
+
 ## The samples
 
 There are two TypeScript samples, both clients of `Sample.WebServer`. One runs on Node, and the other runs in a browser and is built with Vite. Both reference the client by path (`file:../../clients/typescript`) instead of installing the published package, so they always run against the source next to them. Building the server writes its description into both sample folders, from the model DLL, so both clients can be generated before the server has ever started. The server only has to be running for the queries themselves. Every TypeScript example on this page comes from one of the samples or from the client's own tests, so CI compiles each of them.
@@ -930,7 +1056,7 @@ npm start
 
 ### In a browser
 
-`samples/Sample.TypeScriptWeb` has the Blazor sample's pages written in TypeScript, one HTML page each:
+`samples/Sample.TypeScriptWeb` has the Blazor sample's pages written in TypeScript, one HTML page each, and one written in React:
 
 | Page | Shows |
 | --- | --- |
@@ -940,6 +1066,7 @@ npm start
 | Cached policy | A row policy whose decisions the server caches per row. The count of decisions stays the same when a query is repeated, rises by one when an order is revised, and rises by one per row when a grant changes. The orders query sends `Cache-Control: no-cache` with `withHeader`, so the server runs it again rather than answering 304. |
 | Live | A live query of the orders, read either with `subscribe` or with `for await`. Each row has a Reprice command, and a bulk reprice updates every order through an ordinary endpoint rather than a command. |
 | Commands | Hire, rename, deactivate and delete, against a live table of employees. Each button is enabled only if the server says the caller may send that command, and a slow rename stays in the pending-work panel until it completes. |
+| React | The orders of a region in React, through [TanStack Query](#with-tanstack-query): two components over one live query, and the Reprice command as a mutation. |
 
 With the server running, from the repository root:
 
@@ -966,12 +1093,14 @@ export default defineConfig({
   // A page per sample, as the Blazor sample has.
   build: {
     rolldownOptions: {
-      input: ["index.html", "paging.html", "keyset.html", "permissions.html", "live.html", "commands.html"]
+      input: ["index.html", "paging.html", "keyset.html", "permissions.html", "live.html", "commands.html", "react.html"],
+      // TanStack Query marks its modules for React's server components, which a browser bundle has none of.
+      checks: { moduleLevelDirective: false }
     }
   }
 });
 ```
-<sup><a href='/samples/Sample.TypeScriptWeb/vite.config.ts#L12-L29' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptWebViteConfig' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.TypeScriptWeb/vite.config.ts#L12-L31' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptWebViteConfig' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `SCRY_SERVER` points the forward at a different server from the one `Sample.WebServer`'s launch profile starts. A deployed build has no forward: [Hosting a browser app](#hosting-a-browser-app) covers what takes its place. All the pages share one client, created with a path rather than a full URL:

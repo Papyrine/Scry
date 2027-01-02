@@ -1,13 +1,15 @@
 // Consumes the packed package as an app would, from a project of its own outside this repository,
 // where nothing resolves to the source tree: installed from the tarball into node_modules, its
 // command generating a model, its types checking code written against it, its runtime sending that
-// code's request, and its Vite plugin generating a model as a real Vite build starts.
+// code's request, its options answered by a real TanStack Query, and its Vite plugin generating a model as
+// a real Vite build starts.
 //
 //   node scripts/verify-package.ts                    packs dist/ (npm run build first)
 //   node scripts/verify-package.ts <tarball>          checks a tarball already packed, as CI does
 //   node scripts/verify-package.ts --keep             leaves the consumer project for a look
 //
-// Not part of npm run check: it installs from the registry, Vite at the version this tree has.
+// Not part of npm run check: it installs from the registry, Vite and TanStack Query at the versions this
+// tree has.
 
 import assert from "node:assert/strict";
 import { execFileSync, execSync, type StdioOptions } from "node:child_process";
@@ -53,11 +55,14 @@ try {
   }
 
   tarball = resolve(tarball);
-  const vite = JSON.parse(await readFile(join(root, "node_modules", "vite", "package.json"), "utf8")) as { version: string };
+  const beside = await Promise.all(["vite", "@tanstack/query-core"].map(async name => {
+    const { version } = JSON.parse(await readFile(join(root, "node_modules", name, "package.json"), "utf8")) as { version: string };
+    return `${name}@${version}`;
+  }));
 
-  step(`Installing ${tarball} and vite@${vite.version} into ${consumer}`);
+  step(`Installing ${tarball}, ${beside.join(" and ")} into ${consumer}`);
   await writeFile(join(consumer, "package.json"), JSON.stringify({ name: "consumer", private: true, type: "module" }, null, 2));
-  npm(["install", tarball, `vite@${vite.version}`, "--no-audit", "--no-fund", "--prefer-offline"], consumer);
+  npm(["install", tarball, ...beside, "--no-audit", "--no-fund", "--prefer-offline"], consumer);
   const installed = JSON.parse(await readFile(join(consumer, "node_modules", "scry-client", "package.json"), "utf8")) as { version: string; private?: boolean };
   assert.equal(installed.private, undefined, "The packed package.json is not private.");
   const shipped = await readdir(join(consumer, "node_modules", "scry-client"), { recursive: true });
@@ -86,6 +91,17 @@ const request = scry.employee.where(_ => _.active).orderBy(_ => _.name).select(_
 const names: { name: string }[] = [];
 console.log(serializeRequest(request), names.length);
 `);
+  await writeFile(join(consumer, "cached.ts"), `import { QueryClient } from "@tanstack/query-core";
+import { createScry } from "scry-client";
+import { scryQuery } from "scry-client/tanstack";
+import { schema, type Sources } from "./model.ts";
+
+const scry = createScry<Sources>(schema, {
+  transport: { query: async () => ({ text: JSON.stringify({ version: 1, kind: "List", payload: [{ name: "Alice" }] }) }) }
+});
+const rows: { name: string }[] = await new QueryClient().fetchQuery(scryQuery(scry, _ => _.employee.select(row => ({ name: row.name })).toList()));
+console.log(rows.map(_ => _.name).join());
+`);
   await writeFile(join(consumer, "tsconfig.json"), JSON.stringify({
     compilerOptions: {
       target: "esnext",
@@ -100,12 +116,13 @@ console.log(serializeRequest(request), names.length);
       allowImportingTsExtensions: true,
       verbatimModuleSyntax: true
     },
-    files: ["consumer.ts", "model.ts"]
+    files: ["consumer.ts", "cached.ts", "model.ts"]
   }, null, 2));
   node([join(root, "node_modules", "typescript", "bin", "tsc"), "-p", consumer], consumer);
   const recorded = (JSON.parse((await readFile(framings, "utf8")).replace(/^﻿/, "")) as { name: string; requestBody?: string }[])
     .find(_ => _.name === "A list, as a body")!;
   assert.equal(node(["consumer.ts"], consumer).trim(), `${recorded.requestBody} 0`, "The installed client did not write the request the C# client sends.");
+  assert.equal(node(["cached.ts"], consumer).trim(), "Alice", "The installed adapter's options were not answered through TanStack Query.");
 
   // The plugin as a Vite build loads it: from node_modules, which Vite leaves to Node.
   step("Building a page with the installed Vite plugin");

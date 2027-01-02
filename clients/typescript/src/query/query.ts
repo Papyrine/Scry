@@ -1326,7 +1326,8 @@ class Query {
       }),
       data => this.#read(parseJson(data), kind, plan),
       client.options.retry ?? backoff,
-      options?.signal);
+      options?.signal,
+      prepared.request);
   }
 }
 
