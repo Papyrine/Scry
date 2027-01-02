@@ -4,6 +4,11 @@
 
 import type * as scry from "../../src/runtime/index.ts";
 
+/**
+ * How someone is employed.
+ *
+ * - Contractor: Paid by invoice, and not on the payroll.
+ */
 export const Status = [
   "FullTime",
   "PartTime",
@@ -11,13 +16,21 @@ export const Status = [
 ] as const;
 export type Status = (typeof Status)[number];
 
-/** Asset, as a query reads it. */
+/**
+ * Something the company owns.
+ *
+ * Asset, as a query reads it.
+ */
 export interface AssetQuery {
   readonly id: scry.Expr<number>;
   readonly name: scry.Expr<string>;
 }
 
-/** Asset, as a row comes back from a query that projects nothing. */
+/**
+ * Something the company owns.
+ *
+ * Asset, as a row comes back from a query that projects nothing.
+ */
 export interface AssetRow {
   id: number;
   name: string;
@@ -50,90 +63,151 @@ export interface DepartmentRow {
   handbook: scry.Attachment;
 }
 
-/** Employee, as a query reads it. */
+/**
+ * Someone who works here, or did.
+ *
+ * Employee, as a query reads it.
+ */
 export interface EmployeeQuery {
   readonly id: scry.Expr<number>;
   readonly name: scry.Expr<string>;
   readonly status: scry.Expr<Status>;
+  /** False once they have left. */
   readonly active: scry.Expr<boolean>;
+  /** The day they started. */
   readonly created: scry.Expr<scry.DateOnly>;
   readonly managerId: scry.Expr<number | null>;
+  /** Who they report to, or null for someone who reports to nobody. */
   readonly manager: scry.Optional<EmployeeQuery>;
   readonly departmentId: scry.Expr<number>;
   readonly department: scry.Optional<DepartmentQuery>;
   readonly photo: scry.AttachmentMember;
   readonly password: scry.Expr<string>;
+  /** DeleteEmployee: Deletes one employee — an inactive one, by the sample's policy. */
   readonly canDeleteEmployee: scry.Expr<boolean>;
+  /** DeleteEmployee: Deletes one employee — an inactive one, by the sample's policy. */
   readonly whyNotDeleteEmployee: scry.Expr<string | null>;
+  /** RenameEmployee: Renames one employee. A name containing "slow" takes a while, to show a command going pending. */
   readonly canRenameEmployee: scry.Expr<boolean>;
+  /** RenameEmployee: Renames one employee. A name containing "slow" takes a while, to show a command going pending. */
   readonly whyNotRenameEmployee: scry.Expr<string | null>;
+  /** SetEmployeeActive: Deactivates or reactivates one employee: what makes a row deletable, and deletable again. */
   readonly canSetEmployeeActive: scry.Expr<boolean>;
+  /** SetEmployeeActive: Deactivates or reactivates one employee: what makes a row deletable, and deletable again. */
   readonly whyNotSetEmployeeActive: scry.Expr<string | null>;
+  /** SetEmployeeStatus: Moves one employee to another status: full-time, part-time or contractor. Payroll has to agree, which takes a while, so a host may hand it to a worker elsewhere rather than handle it in the request. */
   readonly canSetEmployeeStatus: scry.Expr<boolean>;
+  /** SetEmployeeStatus: Moves one employee to another status: full-time, part-time or contractor. Payroll has to agree, which takes a while, so a host may hand it to a worker elsewhere rather than handle it in the request. */
   readonly whyNotSetEmployeeStatus: scry.Expr<string | null>;
 }
 
-/** Employee, as a row comes back from a query that projects nothing. */
+/**
+ * Someone who works here, or did.
+ *
+ * Employee, as a row comes back from a query that projects nothing.
+ */
 export interface EmployeeRow {
   id: number;
   name: string;
   status: Status;
+  /** False once they have left. */
   active: boolean;
+  /** The day they started. */
   created: scry.DateOnly;
   managerId: number | null;
   departmentId: number;
   photo: scry.Attachment;
   password: string;
+  /** DeleteEmployee: Deletes one employee — an inactive one, by the sample's policy. */
   canDeleteEmployee: boolean;
+  /** DeleteEmployee: Deletes one employee — an inactive one, by the sample's policy. */
   whyNotDeleteEmployee: string | null;
+  /** RenameEmployee: Renames one employee. A name containing "slow" takes a while, to show a command going pending. */
   canRenameEmployee: boolean;
+  /** RenameEmployee: Renames one employee. A name containing "slow" takes a while, to show a command going pending. */
   whyNotRenameEmployee: string | null;
+  /** SetEmployeeActive: Deactivates or reactivates one employee: what makes a row deletable, and deletable again. */
   canSetEmployeeActive: boolean;
+  /** SetEmployeeActive: Deactivates or reactivates one employee: what makes a row deletable, and deletable again. */
   whyNotSetEmployeeActive: string | null;
+  /** SetEmployeeStatus: Moves one employee to another status: full-time, part-time or contractor. Payroll has to agree, which takes a while, so a host may hand it to a worker elsewhere rather than handle it in the request. */
   canSetEmployeeStatus: boolean;
+  /** SetEmployeeStatus: Moves one employee to another status: full-time, part-time or contractor. Payroll has to agree, which takes a while, so a host may hand it to a worker elsewhere rather than handle it in the request. */
   whyNotSetEmployeeStatus: string | null;
 }
 
-/** EmployeeSummary, as a query reads it. */
+/**
+ * How many people work in each department.
+ *
+ * EmployeeSummary, as a query reads it.
+ */
 export interface EmployeeSummaryQuery {
   readonly department: scry.Expr<string>;
   readonly headcount: scry.Expr<number>;
 }
 
-/** EmployeeSummary, as a row comes back from a query that projects nothing. */
+/**
+ * How many people work in each department.
+ *
+ * EmployeeSummary, as a row comes back from a query that projects nothing.
+ */
 export interface EmployeeSummaryRow {
   department: string;
   headcount: number;
 }
 
-/** Holiday, as a query reads it. */
+/**
+ * A day the offices are closed.
+ *
+ * Holiday, as a query reads it.
+ */
 export interface HolidayQuery {
   readonly name: scry.Expr<string>;
   readonly date: scry.Expr<scry.DateOnly>;
 }
 
-/** Holiday, as a row comes back from a query that projects nothing. */
+/**
+ * A day the offices are closed.
+ *
+ * Holiday, as a row comes back from a query that projects nothing.
+ */
 export interface HolidayRow {
   name: string;
   date: scry.DateOnly;
 }
 
-/** Order, as a query reads it. */
+/**
+ * Something a customer bought.
+ *
+ * Order, as a query reads it.
+ */
 export interface OrderQuery {
   readonly id: scry.Expr<number>;
+  /** Where it was sold. */
   readonly region: scry.Expr<string>;
+  /** What the customer paid, tax included. */
   readonly amount: scry.Expr<scry.Decimal>;
   readonly tags: scry.Collection<scry.Expr<string>>;
+  /** RepriceOrder: Has one order priced again. */
   readonly canRepriceOrder: scry.Expr<boolean>;
+  /** RepriceOrder: Has one order priced again. */
   readonly whyNotRepriceOrder: scry.Expr<string | null>;
 }
 
-/** Order, as a row comes back from a query that projects nothing. */
+/**
+ * Something a customer bought.
+ *
+ * Order, as a row comes back from a query that projects nothing.
+ */
 export interface OrderRow {
   id: number;
+  /** Where it was sold. */
   region: string;
+  /** What the customer paid, tax included. */
   amount: scry.Decimal;
+  /** RepriceOrder: Has one order priced again. */
   canRepriceOrder: boolean;
+  /** RepriceOrder: Has one order priced again. */
   whyNotRepriceOrder: string | null;
 }
 
@@ -149,17 +223,26 @@ export interface VehicleRow extends AssetRow {
 
 /** Every source a query may start from, by the name a client reads it under. */
 export interface Sources {
+  /** Something the company owns. */
   readonly asset: scry.SourceTypes<AssetQuery, AssetRow>;
   readonly building: scry.SourceTypes<BuildingQuery, BuildingRow>;
   readonly department: scry.SourceTypes<DepartmentQuery, DepartmentRow>;
+  /** Someone who works here, or did. */
   readonly employee: scry.SourceTypes<EmployeeQuery, EmployeeRow>;
+  /** How many people work in each department. */
   readonly employeeSummary: scry.SourceTypes<EmployeeSummaryQuery, EmployeeSummaryRow>;
+  /** A day the offices are closed. */
   readonly holiday: scry.SourceTypes<HolidayQuery, HolidayRow>;
+  /** Something a customer bought. */
   readonly order: scry.SourceTypes<OrderQuery, OrderRow>;
   readonly vehicle: scry.SourceTypes<VehicleQuery, VehicleRow>;
 }
 
-/** What the CreateEmployee command is sent with. */
+/**
+ * Hires an employee, answering with the new row's id.
+ *
+ * What the CreateEmployee command is sent with.
+ */
 export interface CreateEmployeeCommand {
   departmentId: number;
   name: string;
@@ -171,29 +254,49 @@ export interface EmployeeCreated {
   id: number;
 }
 
-/** What the DeleteEmployee command is sent with. */
+/**
+ * Deletes one employee — an inactive one, by the sample's policy.
+ *
+ * What the DeleteEmployee command is sent with.
+ */
 export interface DeleteEmployeeCommand {
   id: number;
 }
 
-/** What the RenameEmployee command is sent with. */
+/**
+ * Renames one employee. A name containing "slow" takes a while, to show a command going pending.
+ *
+ * What the RenameEmployee command is sent with.
+ */
 export interface RenameEmployeeCommand {
   id: number;
   name: string;
 }
 
-/** What the RepriceOrder command is sent with. */
+/**
+ * Has one order priced again.
+ *
+ * What the RepriceOrder command is sent with.
+ */
 export interface RepriceOrderCommand {
   id: number;
 }
 
-/** What the SetEmployeeActive command is sent with. */
+/**
+ * Deactivates or reactivates one employee: what makes a row deletable, and deletable again.
+ *
+ * What the SetEmployeeActive command is sent with.
+ */
 export interface SetEmployeeActiveCommand {
   active: boolean;
   id: number;
 }
 
-/** What the SetEmployeeStatus command is sent with. */
+/**
+ * Moves one employee to another status: full-time, part-time or contractor. Payroll has to agree, which takes a while, so a host may hand it to a worker elsewhere rather than handle it in the request.
+ *
+ * What the SetEmployeeStatus command is sent with.
+ */
 export interface SetEmployeeStatusCommand {
   id: number;
   status: Status;
@@ -201,11 +304,17 @@ export interface SetEmployeeStatusCommand {
 
 /** Every command a client may send, by the name it is sent under. */
 export interface Commands {
+  /** Hires an employee, answering with the new row's id. */
   readonly createEmployee: scry.CommandTypes<CreateEmployeeCommand, EmployeeCreated>;
+  /** Deletes one employee — an inactive one, by the sample's policy. */
   readonly deleteEmployee: scry.CommandTypes<DeleteEmployeeCommand, void>;
+  /** Renames one employee. A name containing "slow" takes a while, to show a command going pending. */
   readonly renameEmployee: scry.CommandTypes<RenameEmployeeCommand, void>;
+  /** Has one order priced again. */
   readonly repriceOrder: scry.CommandTypes<RepriceOrderCommand, void>;
+  /** Deactivates or reactivates one employee: what makes a row deletable, and deletable again. */
   readonly setEmployeeActive: scry.CommandTypes<SetEmployeeActiveCommand, void>;
+  /** Moves one employee to another status: full-time, part-time or contractor. Payroll has to agree, which takes a while, so a host may hand it to a worker elsewhere rather than handle it in the request. */
   readonly setEmployeeStatus: scry.CommandTypes<SetEmployeeStatusCommand, void>;
 }
 

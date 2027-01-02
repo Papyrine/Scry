@@ -27,14 +27,15 @@
   </ItemGroup>
 
   <!-- The description the TypeScript samples generate their clients from, written from the model DLL as
-       this project builds, so no server has to start for it: one run per sample. MaxPageSize is the one
-       option Program.cs sets that a description carries, so it is said again here. -->
+       this project builds, so no server has to start for it: one run per sample. MaxPageSize and
+       DescribeComments are the options Program.cs sets that a description carries, so both are said
+       again here. -->
   <!-- begin-snippet: describeAtBuildTime -->
   <Target Name="WriteScryDescription" AfterTargets="Build">
     <PropertyGroup>
       <ScryDescribe>@(ScryDescribe)</ScryDescribe>
       <ScryModel>$(TargetDir)Sample.Model.dll</ScryModel>
-      <ScryDescribeCommand>dotnet &quot;$(ScryDescribe)&quot; --model &quot;$(ScryModel)&quot; --max-page-size 200</ScryDescribeCommand>
+      <ScryDescribeCommand>dotnet &quot;$(ScryDescribe)&quot; --model &quot;$(ScryModel)&quot; --max-page-size 200 --comments</ScryDescribeCommand>
     </PropertyGroup>
     <ItemGroup>
       <ScryDescription Include="..\Sample.TypeScriptClient\scry.description.json" />
