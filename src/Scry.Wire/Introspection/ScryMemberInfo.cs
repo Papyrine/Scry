@@ -113,4 +113,12 @@ public sealed record ScryMemberInfo(
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Command { get; init; }
+
+    /// <summary>
+    /// What a command's file property takes, where this is one: a property the model declares as
+    /// <c>ScryFile</c>, and a client as <c>ScryUpload</c>. Null on every other member.
+    /// </summary>
+    /// <remarks>Written only where there is one, so a model with no file describes itself as it did before.</remarks>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ScryFileInfo? File { get; init; }
 }

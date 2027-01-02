@@ -976,19 +976,27 @@ public static partial class ScryServiceExtensions
     /// </summary>
     internal static async Task<bool> RequireJson(HttpContext context)
     {
-        if (MediaTypeHeaderValue.TryParse(context.Request.ContentType, out var media) &&
-            media.MediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase))
+        if (IsJson(context.Request.ContentType))
         {
             return true;
         }
 
-        await WriteError(
-            context,
-            StatusCodes.Status415UnsupportedMediaType,
-            "A request body must be sent as application/json.",
-            ScryErrorCode.UnsupportedMedia);
+        await RefuseMedia(context, jsonBodyOnly);
         return false;
     }
+
+    const string jsonBodyOnly = "A request body must be sent as application/json.";
+
+    static bool IsJson(string? contentType) =>
+        MediaTypeHeaderValue.TryParse(contentType, out var media) &&
+        media.MediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase);
+
+    static Task RefuseMedia(HttpContext context, string message) =>
+        WriteError(
+            context,
+            StatusCodes.Status415UnsupportedMediaType,
+            message,
+            ScryErrorCode.UnsupportedMedia);
 
     static Task WriteError(
         HttpContext context,

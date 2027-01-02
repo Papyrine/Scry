@@ -8,7 +8,7 @@
 public class AuditJourneyTests :
     BrowserTests
 {
-    [ClassDataSource<Topology>(Shared = SharedType.PerClass)]
+    [ClassDataSource<ListedTopology>(Shared = SharedType.PerClass)]
     public required Topology Recorded { get; init; }
 
     protected override Topology Running => Recorded;
@@ -20,11 +20,12 @@ public class AuditJourneyTests :
         var burglary = await Recorded.Scalar<int>(
             "SELECT Id FROM Claims WHERE Summary = 'Jewellery and laptop stolen while away' AND ClaimedAmount = 23900");
 
-        // An agent, working for the fraud analyst, reads the claim the screen flagged.
+        // An agent, working for the fraud analyst, reads the claim the screen flagged. With a query
+        // the claim's own page has: these nodes answer no other.
         using (var agent = Topology.Agent(Recorded.Url))
         {
             var asked = new ScryQuery(ScryClient.ForHttp(agent, Routes.Query));
-            await asked.ClaimById(burglary).FirstOrDefaultAsync();
+            await asked.ClaimById(burglary).SingleOrDefaultAsync();
         }
 
         await Recorded.RecordSettled();

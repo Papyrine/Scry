@@ -349,6 +349,15 @@
       "model": "ContractQueryModel",
       "members": [
         {
+          "name": "CanScanContract",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "ScanContract"
+        },
+        {
           "name": "CanSealContract",
           "typeDisplay": "bool",
           "needsNullDefault": false,
@@ -381,6 +390,15 @@
           "isCollection": false
         },
         {
+          "name": "WhyNotScanContract",
+          "typeDisplay": "string?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "ScanContract"
+        },
+        {
           "name": "WhyNotSealContract",
           "typeDisplay": "string?",
           "needsNullDefault": false,
@@ -397,6 +415,8 @@
         "Id",
         "Name",
         "Document",
+        "CanScanContract",
+        "WhyNotScanContract",
         "CanSealContract",
         "WhyNotSealContract"
       ]
@@ -1716,6 +1736,54 @@
       "target": "Notice",
       "keys": [
         "Id"
+      ]
+    },
+    {
+      "name": "ScanContract",
+      "properties": [
+        {
+          "name": "ContractId",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Cover",
+          "typeDisplay": "global::Scry.ScryUpload",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false,
+          "file": {
+            "maxBytes": 100000,
+            "isOptional": true
+          }
+        },
+        {
+          "name": "Note",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Scan",
+          "typeDisplay": "global::Scry.ScryUpload",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false,
+          "file": {
+            "maxBytes": 20000000,
+            "contentTypes": [
+              "application/pdf",
+              "image/*"
+            ]
+          }
+        }
+      ],
+      "target": "Contract",
+      "keys": [
+        "ContractId"
       ]
     },
     {

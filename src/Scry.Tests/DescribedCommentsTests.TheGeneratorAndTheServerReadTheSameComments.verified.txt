@@ -36,6 +36,7 @@ Priced by Price, in a Category, and never below ….
   Reprice: Changes what a Product costs, as Repriced says.,
   Reprice.Id: The product's key.,
   Reprice.Price: The new price. Checked against ….,
+  Reprice.Tag: A picture of the new tag.,
   Repriced: What a product cost before Reprice.,
   Repriced.Before: The price it had.,
   SalesQueryModel: What is sold, by month.,

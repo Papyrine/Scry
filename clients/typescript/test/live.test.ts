@@ -139,7 +139,7 @@ test("a server failing for the moment, or a connection failing, is asked again",
 });
 
 test("a rejection, a denial or a stale client ends the live query for good", async () => {
-  for (const [code, kind] of [["Validation", ScryRequestError], ["Forbidden", ScryRequestError], ["StaleClient", ScryStaleClientError]] as const) {
+  for (const [code, kind] of [["Validation", ScryRequestError], ["UnlistedQuery", ScryRequestError], ["Forbidden", ScryRequestError], ["StaleClient", ScryStaleClientError]] as const) {
     const { live, opened } = scripted([[result("a", "Alice"), error(code)]]);
 
     await assert.rejects(() => collect(live), kind);

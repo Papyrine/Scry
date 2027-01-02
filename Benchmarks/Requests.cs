@@ -125,6 +125,37 @@ public static class Requests
                 new OrderByOp(Member("Region"), Descending: false)
             ]);
 
+    /// <summary>
+    /// <see cref="Filtered"/> with one filter in place of its two, of as many nodes as a server will
+    /// take, or as near to it as whole comparisons come. Each is three nodes, and a fourth to join it to
+    /// the rest, and the projection is four.
+    /// </summary>
+    public static QueryRequest Largest(int nodes) =>
+        QueryRequest.Create(
+            "Account",
+            [
+                new WhereOp(
+                    Or(
+                        [
+                            .. Enumerable
+                                .Range(0, (nodes - 4) / 4)
+                                .Select(_ => new BinaryNode(
+                                    BinaryOp.Equal,
+                                    Member("Id"),
+                                    new ConstNode(_.ToString(System.Globalization.CultureInfo.InvariantCulture), ClrTypeTag.Int32)))
+                        ])),
+                Select("Id", "Name", "Region", "Amount")
+            ]);
+
+    // Halved each time, since a request may be as long as this and not as deep.
+    static Node Or(ReadOnlySpan<Node> nodes) =>
+        nodes.Length == 1
+            ? nodes[0]
+            : new BinaryNode(
+                BinaryOp.OrElse,
+                Or(nodes[..(nodes.Length / 2)]),
+                Or(nodes[(nodes.Length / 2)..]));
+
     static SelectOp Select(params string[] members) =>
         new(new([..members.Select(_ => new ProjectionMember(_, new NodeValue(new MemberNode([_]))))]));
 

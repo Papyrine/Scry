@@ -205,9 +205,12 @@ public static class ScryExplorerExtensions
         {
             // Coded apart even though both are a 400 here: one says the request could not be read,
             // the other that it was read and refused, which is the distinction the code exists for.
-            var code = exception is ScryWireException
-                ? ScryErrorCode.WireFormat
-                : ScryErrorCode.Validation;
+            var code = exception switch
+            {
+                ScryWireException => ScryErrorCode.WireFormat,
+                ScryValidationException {Unlisted: true} => ScryErrorCode.UnlistedQuery,
+                _ => ScryErrorCode.Validation
+            };
             return Results.Json(
                 new ScryError(exception.Message)
                 {

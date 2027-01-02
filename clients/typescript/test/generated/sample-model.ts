@@ -95,6 +95,10 @@ export interface EmployeeQuery {
   readonly canSetEmployeeActive: scry.Expr<boolean>;
   /** SetEmployeeActive: Deactivates or reactivates one employee: what makes a row deletable, and deletable again. */
   readonly whyNotSetEmployeeActive: scry.Expr<string | null>;
+  /** SetEmployeePhoto: Gives one employee a photo. Its bytes follow the command, and are never inside it. */
+  readonly canSetEmployeePhoto: scry.Expr<boolean>;
+  /** SetEmployeePhoto: Gives one employee a photo. Its bytes follow the command, and are never inside it. */
+  readonly whyNotSetEmployeePhoto: scry.Expr<string | null>;
   /** SetEmployeeStatus: Moves one employee to another status: full-time, part-time or contractor. Payroll has to agree, which takes a while, so a host may hand it to a worker elsewhere rather than handle it in the request. */
   readonly canSetEmployeeStatus: scry.Expr<boolean>;
   /** SetEmployeeStatus: Moves one employee to another status: full-time, part-time or contractor. Payroll has to agree, which takes a while, so a host may hand it to a worker elsewhere rather than handle it in the request. */
@@ -130,6 +134,10 @@ export interface EmployeeRow {
   canSetEmployeeActive: boolean;
   /** SetEmployeeActive: Deactivates or reactivates one employee: what makes a row deletable, and deletable again. */
   whyNotSetEmployeeActive: string | null;
+  /** SetEmployeePhoto: Gives one employee a photo. Its bytes follow the command, and are never inside it. */
+  canSetEmployeePhoto: boolean;
+  /** SetEmployeePhoto: Gives one employee a photo. Its bytes follow the command, and are never inside it. */
+  whyNotSetEmployeePhoto: string | null;
   /** SetEmployeeStatus: Moves one employee to another status: full-time, part-time or contractor. Payroll has to agree, which takes a while, so a host may hand it to a worker elsewhere rather than handle it in the request. */
   canSetEmployeeStatus: boolean;
   /** SetEmployeeStatus: Moves one employee to another status: full-time, part-time or contractor. Payroll has to agree, which takes a while, so a host may hand it to a worker elsewhere rather than handle it in the request. */
@@ -293,6 +301,16 @@ export interface SetEmployeeActiveCommand {
 }
 
 /**
+ * Gives one employee a photo. Its bytes follow the command, and are never inside it.
+ *
+ * What the SetEmployeePhoto command is sent with.
+ */
+export interface SetEmployeePhotoCommand {
+  id: number;
+  photo: scry.CommandFile;
+}
+
+/**
  * Moves one employee to another status: full-time, part-time or contractor. Payroll has to agree, which takes a while, so a host may hand it to a worker elsewhere rather than handle it in the request.
  *
  * What the SetEmployeeStatus command is sent with.
@@ -314,6 +332,8 @@ export interface Commands {
   readonly repriceOrder: scry.CommandTypes<RepriceOrderCommand, void>;
   /** Deactivates or reactivates one employee: what makes a row deletable, and deletable again. */
   readonly setEmployeeActive: scry.CommandTypes<SetEmployeeActiveCommand, void>;
+  /** Gives one employee a photo. Its bytes follow the command, and are never inside it. */
+  readonly setEmployeePhoto: scry.CommandTypes<SetEmployeePhotoCommand, void>;
   /** Moves one employee to another status: full-time, part-time or contractor. Payroll has to agree, which takes a while, so a host may hand it to a worker elsewhere rather than handle it in the request. */
   readonly setEmployeeStatus: scry.CommandTypes<SetEmployeeStatusCommand, void>;
 }
@@ -492,6 +512,8 @@ export const schema = {
         "WhyNotRenameEmployee",
         "CanSetEmployeeActive",
         "WhyNotSetEmployeeActive",
+        "CanSetEmployeePhoto",
+        "WhyNotSetEmployeePhoto",
         "CanSetEmployeeStatus",
         "WhyNotSetEmployeeStatus"
       ],
@@ -538,6 +560,17 @@ export const schema = {
             "nullable": false
           },
           "capability": "SetEmployeeActive"
+        },
+        "canSetEmployeePhoto": {
+          "name": "CanSetEmployeePhoto",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "bool"
+            },
+            "nullable": false
+          },
+          "capability": "SetEmployeePhoto"
         },
         "canSetEmployeeStatus": {
           "name": "CanSetEmployeeStatus",
@@ -674,6 +707,17 @@ export const schema = {
             "nullable": true
           },
           "capability": "SetEmployeeActive"
+        },
+        "whyNotSetEmployeePhoto": {
+          "name": "WhyNotSetEmployeePhoto",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": true
+          },
+          "capability": "SetEmployeePhoto"
         },
         "whyNotSetEmployeeStatus": {
           "name": "WhyNotSetEmployeeStatus",
@@ -996,6 +1040,36 @@ export const schema = {
             "value": {
               "scalar": "int"
             },
+            "nullable": false
+          }
+        }
+      }
+    },
+    "setEmployeePhoto": {
+      "name": "SetEmployeePhoto",
+      "target": "Employee",
+      "keys": [
+        "Id"
+      ],
+      "payload": {
+        "id": {
+          "name": "Id",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "int"
+            },
+            "nullable": false
+          }
+        },
+        "photo": {
+          "name": "Photo",
+          "shape": {
+            "kind": "file",
+            "maxBytes": 200000,
+            "contentTypes": [
+              "image/svg+xml"
+            ],
             "nullable": false
           }
         }

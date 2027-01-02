@@ -17,6 +17,19 @@ public sealed class DeleteEmployeePolicy :
 // end-snippet
 
 /// <summary>
+/// Only an active employee is given a photo. Decided by the command alone, so a photo for anyone else is
+/// refused with none of it read.
+/// </summary>
+public sealed class SetEmployeePhotoPolicy :
+    ICommandPolicy<SetEmployeePhoto, Employee>
+{
+    public bool Allow(ScryPolicyContext context) => true;
+
+    public Expression<Func<Employee, bool>> Rows(ScryPolicyContext context) =>
+        _ => _.Active;
+}
+
+/// <summary>
 /// Whether this caller may hire at all: read from the sample's options, where a real app reads the
 /// caller's role off <c>context.Services</c>. What <c>Query.Commands.CanCreateEmployee</c> reports.
 /// </summary>

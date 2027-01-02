@@ -141,6 +141,55 @@ public class ExplorerGuardTests
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.UnsupportedMediaType);
     }
 
+    // Reading a query's SQL is a way in like the rest, so it says nothing of one the server would refuse.
+    [Test]
+    public async Task TheSqlPreviewIsHeldToTheListOfTrustedQueries()
+    {
+        var list = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.json");
+        try
+        {
+            var store = new ScryMemoryUsageStore();
+            QueryRequest asked;
+            await using (var recording = await ScryTestServer.StartAsync(
+                             databaseSuffix: "recording",
+                             configure: _ => _.UseClientUsage(store)))
+            {
+                var query = new ScryQuery(recording.CreateScryClient()).Employee.Select(_ => new {_.Id});
+                await query.ToListAsync();
+                asked = query.ToScryRequest();
+            }
+
+            store.ExportTrusted(list);
+            await using var server = await ScryTestServer.StartAsync(
+                environment: "Development",
+                explorer: _ =>
+                {
+                },
+                databaseSuffix: "trusted",
+                configure: options => options.UseTrustedQueries(_ => _.Load(list)));
+            using var http = server.CreateClient();
+
+            using var refused = await http.PostAsync("/scry/sql", Json());
+            using var known = await http.PostAsync("/scry/sql", Json(asked));
+            var error = JsonSerializer.Deserialize<ScryError>(await refused.Content.ReadAsStringAsync(), ScryJson.Options)!;
+
+            using (Assert.Multiple())
+            {
+                await Assert.That(refused.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+                await Assert.That(error.Code).IsEqualTo(ScryErrorCode.UnlistedQuery);
+                await Assert.That(error.Error).IsEqualTo("This server answers only the queries its clients were built with, and this is not one of them.");
+                await Assert.That(known.StatusCode).IsEqualTo(HttpStatusCode.OK);
+            }
+        }
+        finally
+        {
+            File.Delete(list);
+        }
+    }
+
+    static StringContent Json(QueryRequest request) =>
+        new(ScryJson.Serialize(request), Encoding.UTF8, "application/json");
+
     static StringContent Json()
     {
         var memberNode = new MemberNode(["Name"]);

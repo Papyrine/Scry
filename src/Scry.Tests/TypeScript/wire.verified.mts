@@ -39,6 +39,7 @@ export const ScryCommandProtocol = {
   CapabilitiesRoute: "capabilities",
   MailboxRoute: "command/mailbox",
   AcknowledgeRoute: "command/mailbox/ack",
+  FileHeader: "Scry-File",
 } as const;
 
 export const ScryHubProtocol = {
@@ -345,6 +346,7 @@ export const ScryErrorCode = [
   "InvalidPayload",
   "ReadOnly",
   "InvalidCursor",
+  "UnlistedQuery",
 ] as const;
 export type ScryErrorCode = (typeof ScryErrorCode)[number];
 
@@ -818,6 +820,12 @@ export interface ScryError {
   errors?: CommandError[];
 }
 
+export interface ScryFileInfo {
+  maxBytes: number;
+  contentTypes?: string[];
+  isOptional?: boolean;
+}
+
 export interface ScryIntrospection {
   version: number;
   maxPageSize: number;
@@ -851,6 +859,7 @@ export interface ScryMemberInfo {
   isMasked?: boolean;
   isCapability?: boolean;
   command?: string;
+  file?: ScryFileInfo;
 }
 
 export interface ScryPage<T> {

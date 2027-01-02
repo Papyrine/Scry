@@ -220,7 +220,7 @@ public sealed class ScrySidecarHandler(ScrySidecarStore store, ScrySidecarOption
             if (request.Method == HttpMethod.Post &&
                 request.Content is not null)
             {
-                var sent = ScryJson.DeserializeCommandRequest(await request.Content.ReadAsByteArrayAsync(cancel));
+                var sent = ScryJson.DeserializeCommandRequest(await RequestBody(request.Content, cancel));
                 return new CommandIdentity(sent.Id, sent.Command, Reattach: false);
             }
 
@@ -290,7 +290,7 @@ public sealed class ScrySidecarHandler(ScrySidecarStore store, ScrySidecarOption
                 kind is ScrySidecarKind.Query or ScrySidecarKind.Batch or ScrySidecarKind.Attachment or ScrySidecarKind.Subscription or ScrySidecarKind.Command)
             {
                 // language=json
-                var body = await request.Content.ReadAsByteArrayAsync(cancel);
+                var body = await RequestBody(request.Content, cancel);
                 return entry with
                 {
                     // A live query's request is an ordinary query, so it reads as one.
@@ -306,6 +306,19 @@ public sealed class ScrySidecarHandler(ScrySidecarStore store, ScrySidecarOption
         }
 
         return entry;
+    }
+
+    // A command carrying files is known by its JSON. The files are left alone: reading them here would hold
+    // them in memory whole, and one given as a stream can be read once.
+    [return: Json]
+    static async Task<byte[]> RequestBody(HttpContent content, Cancel cancel)
+    {
+        if (content is UploadContent upload)
+        {
+            return upload.Command;
+        }
+
+        return await content.ReadAsByteArrayAsync(cancel);
     }
 
     static ScrySidecarEntry WithResponse(ScrySidecarEntry entry, HttpResponseMessage response) =>

@@ -7,7 +7,7 @@
     <IsPackable>false</IsPackable>
     <!-- Some of these tests have their model in this assembly, and one is about its comments. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <NoWarn>$(NoWarn);CS1591;CS0419;CS1574;CS1580</NoWarn>
+    <NoWarn>$(NoWarn);CS1591;CS0419;CS1573;CS1574;CS1580</NoWarn>
     <!-- The server model, pointed at by path for the Scry generator. It is also referenced
          normally below because this project hosts the server in-process. -->
     <ScryModelDll>$(MSBuildThisFileDirectory)..\samples\Sample.Model\bin\$(Configuration)\net11.0\Sample.Model.dll</ScryModelDll>

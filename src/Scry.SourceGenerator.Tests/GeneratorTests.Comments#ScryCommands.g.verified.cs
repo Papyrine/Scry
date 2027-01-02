@@ -13,6 +13,9 @@ public sealed class Reprice
     public int Id { get; init; }
     /// <summary>The new price. Checked against ….</summary>
     public decimal Price { get; init; }
+    /// <summary>A picture of the new tag.</summary>
+    [global::Scry.ScryUploadLimit(100000L, "image/png")]
+    public global::Scry.ScryUpload? Tag { get; init; }
 }
 
 /// <summary>What a product cost before Reprice.</summary>

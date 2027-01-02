@@ -1178,7 +1178,7 @@ The file is not read at all. Its member is generated as a `ScryAttachment`, a ha
 // The list said what the file is and carried a handle to it. This is the first time its bytes
 // are asked for, by this row's key, and the server decides again whether this caller is handed
 // them: the handle is no permission, and the answer may have changed since the list was read.
-async Task Open(DocumentRow document)
+async Task Fetch(DocumentRow document, Func<DocumentRow, byte[], Task> use)
 {
     if (opening is not null)
     {
@@ -1198,15 +1198,7 @@ async Task Open(DocumentRow document)
 
         var buffer = new MemoryStream();
         await stream.CopyToAsync(buffer);
-        var bytes = buffer.ToArray();
-        if (document.Kind == DocumentKind.Photo)
-        {
-            await ShownChanged.InvokeAsync(new(document, bytes));
-        }
-        else
-        {
-            await Save(document, bytes);
-        }
+        await use(document, buffer.ToArray());
     }
     catch (ScryRequestException exception) when (exception.StatusCode == HttpStatusCode.NotFound)
     {
@@ -1219,10 +1211,10 @@ async Task Open(DocumentRow document)
     }
 }
 ```
-<sup><a href='/showcase/Brindle.Web/Claims/DocumentsPanel.razor.cs#L28-L72' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOpenDocument' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Web/Claims/DocumentsPanel.razor.cs#L39-L75' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOpenDocument' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A photo is drawn in the page and anything else is handed to the browser to save:
+A file's name hands it to the browser to save. A photo can also be drawn in the page:
 
 <!-- snippet: brindleDocumentPage -->
 <a id='snippet-brindleDocumentPage'></a>
@@ -1274,7 +1266,7 @@ public async Task AReportIsFetchedWhenAskedForAndSavedAsWhatItIs()
     };
 
     var download = await page.RunAndWaitForDownloadAsync(
-        () => page.Locator("[data-testid='documents'] .file:not(:has(img)) [data-testid='file-open']").ClickAsync());
+        () => page.Locator("[data-testid='file-save']", hasText: "assessor-report-2.pdf").ClickAsync());
 
     // One request, for the one file, and the browser saved what came back under its own name.
     string[] expected = [$"POST {Routes.Query}/attachment"];
@@ -1519,7 +1511,7 @@ The check is given the key before the row is read, and is synchronous. `Document
 ### What it does not do
 
 - **Cache.** A fetch carries no tag and is never a `304`: every open is a request, decided afresh. That is the point of it, and the price.
-- **Upload.** Reading only. A file arrives with a command, which is a later stage.
+- **Upload.** Reading only. Scry sends a file with a command ([Files](../../docs/commands.md#files)), and no command here carries one yet.
 - **Stream to the page.** The staff app reads a file whole before drawing or saving it, which suits files of this size. `OpenAsync` returns a stream, and a client with somewhere to put one need not hold the file in memory.
 
 

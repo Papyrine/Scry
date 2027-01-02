@@ -56,16 +56,28 @@ static class ScryMcpTools
         var request = Request.From(services);
         var introspection = request.Processor.Describe(request.Services, request.Recorded, comments: false);
         // An agent that may not write is not told what writing would look like.
-        if (request.Options.Mcp != ScryMcpAccess.ReadWrite)
-        {
-            introspection = introspection with
-            {
-                Commands = []
-            };
-        }
-
-        return Answer(ScryJson.Serialize(introspection));
+        var commands = request.Options.Mcp == ScryMcpAccess.ReadWrite
+            ? WithoutFiles(introspection.Commands)
+            : [];
+        return Answer(
+            ScryJson.Serialize(
+                introspection with
+                {
+                    Commands = commands
+                }));
     }
+
+    // A tool call is JSON, with nowhere for a file to follow it: a command that has to have one is left
+    // out, and one that may go without is described as having none.
+    static IReadOnlyList<ScryCommandInfo> WithoutFiles(IReadOnlyList<ScryCommandInfo> commands) =>
+    [
+        .. commands
+            .Where(_ => _.Properties.All(property => property.File is null or {IsOptional: true}))
+            .Select(_ => _ with
+            {
+                Properties = [.. _.Properties.Where(property => property.File is null)]
+            })
+    ];
 
     static async Task<CallToolResult> Query(
         IServiceProvider services,

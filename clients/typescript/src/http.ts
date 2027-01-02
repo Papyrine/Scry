@@ -10,6 +10,7 @@ import { QueryUrl, ScryBinary, ScryCommandProtocol, ScryLive, ScryStream, WireFo
 import type { QueryRequest } from "./wire.ts";
 import { refused, ScryNotServedError, ScryRequestError, ScryWireError, statusFor, type ServerSaid } from "./errors.ts";
 import { formFor, type Form } from "./request/url.ts";
+import { framed, type UploadPart } from "./commands/upload.ts";
 import { parseJson } from "./response/json.ts";
 import { boundaryOf, isBinary, readMultipart, sections } from "./response/multipart.ts";
 import { refusalIn } from "./response/refusal.ts";
@@ -99,10 +100,10 @@ export function httpTransport(options: HttpOptions): Transport {
     return read(response, server);
   }
 
-  async function post(url: string, body: string, extra: Record<string, string>, signal: AbortSignal | undefined, query?: Headers): Promise<Response> {
+  async function post(url: string, body: string | Blob, extra: Record<string, string>, signal: AbortSignal | undefined, query?: Headers): Promise<Response> {
     return send(url, {
       method: "POST",
-      headers: { ...written(await headers(), query), ...extra, "Content-Type": json },
+      headers: { ...written(await headers(), query), "Content-Type": json, ...extra },
       body,
       ...signalled(signal)
     });
@@ -269,6 +270,17 @@ export function httpTransport(options: HttpOptions): Transport {
       const connection = linked(signal);
       try {
         const response = await post(beside(ScryCommandProtocol.Route), body, { Accept: receiptTypes }, connection.signal);
+        yield* receipts(response, true, connection.signal);
+      } finally {
+        connection.abort();
+      }
+    },
+
+    async *upload(command: string, files: readonly UploadPart[], signal: AbortSignal): AsyncIterable<Answer> {
+      const connection = linked(signal);
+      try {
+        const { contentType, body } = framed(command, files);
+        const response = await post(beside(ScryCommandProtocol.Route), body, { Accept: receiptTypes, "Content-Type": contentType }, connection.signal);
         yield* receipts(response, true, connection.signal);
       } finally {
         connection.abort();

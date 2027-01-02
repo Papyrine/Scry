@@ -107,7 +107,7 @@ See [docs/security.md](docs/security.md) for the full threat model.
 
 ### Writes — commands
 
-Queries never write. Writes are [commands](docs/commands.md). A command is a class in the model marked `[Command]`, generated into the client next to the query models and sent through `Query.Commands`. The server binds the payload into its own class and checks it against the command's policy, row by row for a command that targets a row. It then runs the command's handler in the request, or hands the command to a message bus, and answers with the outcome on the same response: when the handler returns, or streamed when a command on a bus finishes later ([Commands](#commands) below). The command's changes reach every screen through the live queries that read the changed data.
+Queries never write. Writes are [commands](docs/commands.md). A command is a class in the model marked `[Command]`, generated into the client next to the query models and sent through `Query.Commands`. The server binds the payload into its own class and checks it against the command's policy, row by row for a command that targets a row. A command can carry [files](docs/commands.md#files), which are sent after it and read once it has been accepted. The server then runs the command's handler in the request, or hands the command to a message bus, and answers with the outcome on the same response: when the handler returns, or streamed when a command on a bus finishes later ([Commands](#commands) below). The command's changes reach every screen through the live queries that read the changed data.
 
 
 ## Packages
@@ -301,7 +301,7 @@ static async Task<int> Reprice(ScryQuery query, int id)
     }
 }
 ```
-<sup><a href='/samples/Sample.ConsoleClient/Program.cs#L131-L159' title='Snippet source file'>snippet source</a> | <a href='#snippet-consoleCommand' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.ConsoleClient/Program.cs#L137-L165' title='Snippet source file'>snippet source</a> | <a href='#snippet-consoleCommand' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 

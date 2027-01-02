@@ -22,7 +22,7 @@ An application's own tests send most of what its clients do, so their server is 
 ```cs
 options.UseClientUsage(store, _ => _.Release = "2027.1");
 ```
-<sup><a href='/IntegrationTests/ClientUsageTests.cs#L244-L246' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientUsageTestServer' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/IntegrationTests/ClientUsageTests.cs#L303-L305' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientUsageTestServer' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 **Export.** Once every test has run, the store is written to a file that is committed beside the code, such as `contracts/usage.json`:
@@ -41,7 +41,7 @@ options.UseClientUsage(store, _ => _.Release = "2027.1");
 /// </remarks>
 public void Export(string path)
 ```
-<sup><a href='/src/Scry.Server/ScryMemoryUsageStore.cs#L69-L80' title='Snippet source file'>snippet source</a> | <a href='#snippet-usageStoreExport' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/ScryMemoryUsageStore.cs#L79-L90' title='Snippet source file'>snippet source</a> | <a href='#snippet-usageStoreExport' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 **Check.** A test reads the file and compares the report with the one last reviewed. The processor comes from the server's services:
@@ -59,6 +59,8 @@ await Verify(report.ToString());
 The file holds every release, each with the server's [description](introspection.md) of its model. `Release` decides which of them a run replaces, so raising it after shipping is what keeps the release before. A release is dropped by deleting its entry from the file, once its clients are out of support.
 
 The same content is always the same bytes, with a line for each query, condition and member. So a change to what a client sends is a readable difference in a review, and no change is no difference.
+
+This file says what clients were *seen* to send, and [trusted queries](trusted-queries.md#not-from-the-whole-suite-and-not-from-production) have a file of their own, which says what a server may be asked. They are not the same list, and neither is read in place of the other.
 
 
 ## The report
@@ -104,7 +106,7 @@ Accepting a difference in this text is how a break is agreed to. A suite that sh
 
 Each query goes through the validator, and again with each of its filters put back. That finds a source or a member that is gone, and anything else this host or this version of Scry no longer takes, such as `IgnoreQueryFilters()` on a server that stopped allowing it. It also finds [a limit that was tightened](schema-versioning.md#tightening-a-limit), which no stamp shows: the most rows asked for, the longest `Contains` and the largest expression are kept as numbers, and held to `MaxPageSize`, `MaxInValues` and `MaxExpressionNodes`.
 
-A command breaks where its name or a property it sends is gone, where a property it does not send has become `required`, or where the host no longer serves it. An attachment fetch breaks where its source or member is gone.
+A command breaks where its name or a property it sends is gone, where a property it does not send has become `required` (or is a file that can no longer be left out), or where the host no longer serves it. An attachment fetch breaks where its source or member is gone.
 
 
 ### Risks
@@ -118,6 +120,7 @@ A member that the client reads is looked up in the client's description and in t
 | It is an enum, and a value was removed or renumbered. | Always. An equality written in C# sends the enum's number, so a renumbered value filters for another one. |
 | It is an enum, and a value was added. | Where the member is returned. A client cannot read a value it has no name for. |
 | It is a property of a command's payload or result, and its type is different. | Always. |
+| It is [a file](commands.md#files) a command carries, and may be less than it could: a smaller size, or fewer content types. | Always. No stamp shows it, and a client refuses a file by the limits it was generated with. |
 | It is a property of a command's result, and it is gone. | Always. |
 
 A risk is not graded further. Whether an `int` that became a `long` matters depends on the values, which the check does not know.
@@ -193,7 +196,7 @@ public void UseClientUsage(IScryUsageStore store, Action<ScryClientUsageOptions>
 public void UseClientUsage(Func<IServiceProvider, IScryUsageStore> factory, Action<ScryClientUsageOptions>? configure = null) =>
     Usage(configure).StoreFactory = factory;
 ```
-<sup><a href='/src/Scry.Server/ScryOptions.cs#L507-L532' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsClientUsage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/ScryOptions.cs#L515-L540' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsClientUsage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Recorded are the requests the server answered, over every transport: queries, each entry of a [batch](batching.md), [streams](querying.md#streaming-rows), [live queries](live-queries.md), [commands](commands.md) and [attachment](attachments.md) fetches. Each has the day it was first sent, the day it was last sent, and a count. Some things are left out or are not exact:
@@ -279,7 +282,7 @@ var usage = ScryClientUsage.Load(fromTests, fromProduction);
 
 var report = processor.CheckClients(usage, since: new(2026, 12, 1));
 ```
-<sup><a href='/src/Scry.Tests/ClientUsageTests.cs#L833-L837' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientUsageTwoFiles' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/ClientUsageTests.cs#L863-L867' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientUsageTwoFiles' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `Load` takes any number of files:
@@ -297,10 +300,12 @@ var report = processor.CheckClients(usage, since: new(2026, 12, 1));
 /// What one of them has no day for, such as anything a test sends, has none here either, so that no
 /// window leaves it out.
 /// </remarks>
-/// <exception cref="InvalidDataException">A file is not one, or a later version wrote it.</exception>
+/// <exception cref="InvalidDataException">
+/// A file is not one, or a later version wrote it. A list of trusted queries is not one.
+/// </exception>
 public static ScryClientUsage Load(string path, params string[] others)
 ```
-<sup><a href='/src/Scry.Server/ScryClientUsage.cs#L18-L31' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientUsageLoad' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/ScryClientUsage.cs#L18-L33' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientUsageLoad' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 So a window applies to what only the running server saw, and never leaves out what a test sends. A file from production changes each time it is fetched, because its days and counts do. So it is fetched and committed now and then, such as before a release, and not by every build.
@@ -374,7 +379,7 @@ A recorded query is a `QueryRequest` that has lost its values:
 
 Each `Where` is lifted out of the query and split at its `&&`. The query that is left is kept once, and each filter is kept beside it, with the place it came from. A page with ten optional filters is then one query with ten filters, and not the thousand queries its visitors can make of it. The predicate of a terminal, such as `FirstAsync(_ => _.Id == id)`, stays in the query.
 
-A command is kept as its name and the names of the properties sent. An attachment is kept as its source, its member and the names of its keys.
+A command is kept as its name and the names of the properties sent, a [file](commands.md#files) among them by its property's name alone. An attachment is kept as its source, its member and the names of its keys.
 
 
 ## What it does not say

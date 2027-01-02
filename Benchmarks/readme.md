@@ -57,6 +57,13 @@ These arms include no transport and no execution, so their absolute figures are 
 `ClientUsageBenchmarks` measures what recording [client usage](../docs/client-usage.md) adds to a query. `Off` and `On` are the HTTP endpoint answering one row, without and with a store in memory. `Alone` records the same request with nothing around it. What recording costs is read from `Alone`, since the endpoint's own time moves by more than that between one run and the next. The setup refuses to run unless the two endpoints return the same bytes and the request was recorded.
 
 
+## Trusted queries
+
+`TrustedQueryBenchmarks` measures what a list of [trusted queries](../docs/trusted-queries.md) adds to a query, and what refusing one costs. Like the preparation benchmarks, it has no transport and no database, since a lookup is small beside either.
+
+`Off` and `Listed` are one query, on a server with no list and on one whose list it is on, so the difference between them is the lookup. `LargestOff` and `LargestRefused` are one request as large as the limits allow: the same query, with a filter of some four thousand nodes that is not on the list. With no list it is validated and rebound. With one it is refused, and that is the most a caller can have the list do. Every arm is run once in the setup, where the last fails unless it is refused for being on no list.
+
+
 ## The disclosure audit
 
 `DisclosureBenchmarks` measures what the [disclosure audit](../docs/disclosure-audit.md) adds to an answer. All three arms are the HTTP endpoint returning the same wide list, so they share the transport constant and can be compared with each other directly, which the pair at the top cannot.

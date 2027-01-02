@@ -177,6 +177,28 @@ public class ClaimPageTests
     }
 
     [Test]
+    [Arguments("damage-1.png", "image/png")]
+    [Arguments("assessor-report-2.pdf", "application/pdf")]
+    public async Task AFilesNameSavesItWhateverItIs(string name, string type)
+    {
+        var app = await SharedApp.Instance;
+        await using var context = await PageHost.SignedIn("marcus");
+        var page = await Open(context, Stories.Kitchen(app));
+
+        await page.FindAll("[data-testid='file-save']").Single(_ => _.TextContent == name).ClickAsync(new());
+        await page.WaitForStateAsync(
+            () => context.JSInterop.Invocations.Any(_ => _.Identifier == "brindle.save"),
+            TimeSpan.FromSeconds(20));
+
+        var saved = context.JSInterop.Invocations.Single(_ => _.Identifier == "brindle.save");
+        await Assert.That(saved.Arguments[0]).IsEqualTo(name);
+        await Assert.That(saved.Arguments[1]).IsEqualTo(type);
+
+        // A photo is saved too, and not opened in the page.
+        await Assert.That(page.FindAll("[data-testid='photo']")).IsEmpty();
+    }
+
+    [Test]
     public async Task AFileTheCallerIsNoLongerHandedSaysSoAndThePageStays()
     {
         // The list was read while the firm was on the job. By the time somebody opens a photo the

@@ -7,6 +7,7 @@
 import type { CommandInfo, MemberInfo, ValueInfo } from "../runtime/schema.ts";
 import { quote } from "../request/json.ts";
 import { constant, type EnumLookup, type Literal } from "../request/values.ts";
+import { describe } from "./upload.ts";
 
 const numeric: ReadonlySet<string> = new Set(["sbyte", "byte", "short", "ushort", "int", "uint", "long", "ulong", "float", "double", "decimal"]);
 
@@ -54,6 +55,10 @@ function mayBeNull(member: MemberInfo): boolean {
     return true;
   }
 
+  if (shape.kind === "file") {
+    return shape.nullable;
+  }
+
   if (shape.kind !== "value") {
     return false;
   }
@@ -85,6 +90,12 @@ function memberJson(value: unknown, member: MemberInfo, where: string, enums: En
 
       return valueJson(item, shape.value, `${where}[${index}]`, enums);
     }).join(",")}]`;
+  }
+
+  // What is said of it. Its bytes follow the command, in the same request.
+  if (shape.kind === "file") {
+    const file = describe(value, where);
+    return `{"name":${quote(file.name)},"contentType":${quote(file.contentType)},"length":${file.length}}`;
   }
 
   throw new Error(`${where} is a '${shape.kind}', which a payload cannot carry.`);

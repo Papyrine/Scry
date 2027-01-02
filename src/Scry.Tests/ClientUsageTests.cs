@@ -652,6 +652,36 @@ public class ClientUsageTests
         }
     }
 
+    // What one write has taken and not yet stored is nowhere that a reader looks. So a reader that has
+    // the node write first, as the endpoint does, waits for the write the node had begun by itself.
+    [Test]
+    public async Task AWriteWaitsForTheOneBeforeIt()
+    {
+        var store = new Buffered();
+        await using var host = Host(store);
+        var recorder = host.GetRequiredService<UsageRecorder>();
+        var stamp = host.GetRequiredService<ScryProcessor>().SchemaStamp;
+        await recorder.Write(Cancel.None);
+
+        recorder.Record(new(Names(stamp), ScryQueryOutcome.Success, default));
+        store.Held = new();
+        var first = recorder.Write(Cancel.None);
+        var second = recorder.Write(Cancel.None);
+        using (Assert.Multiple())
+        {
+            await Assert.That(second.IsCompleted).IsFalse();
+            await Assert.That(store.Inner.Read().Clients.Single().Shapes).IsEmpty();
+        }
+
+        // One that is given up on while it waits is not a failure, and takes nothing with it.
+        await recorder.Write(new(canceled: true));
+
+        store.Held.SetResult();
+        await second;
+        await Assert.That(store.Inner.Read().Clients.Single().Shapes).Count().IsEqualTo(1);
+        await first;
+    }
+
     // A client of the release before reaches this node while that release is still being served, or a
     // client of the next one before this node is replaced. Each is known once the store has been asked.
     [Test]
@@ -1001,6 +1031,9 @@ public class ClientUsageTests
 
         public bool FailingToMerge { get; set; }
 
+        /// <summary>What a merge waits for, where a test has one take its time.</summary>
+        public TaskCompletionSource? Held { get; set; }
+
         public TaskCompletionSource Merged { get; } = new();
 
         public int Calls { get; private set; }
@@ -1022,6 +1055,11 @@ public class ClientUsageTests
             if (Failing || FailingToMerge)
             {
                 throw new IOException("Down.");
+            }
+
+            if (Held is { } held)
+            {
+                await held.Task;
             }
 
             await Inner.Merge(entries, limits, cancel);

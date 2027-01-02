@@ -5,6 +5,7 @@ public sealed partial class ScryClient :
     IDisposable
 {
     Func<CommandRequest, Cancel, IAsyncEnumerable<CommandReceipt>>? commandTransport;
+    Func<CommandRequest, UploadContent, Cancel, IAsyncEnumerable<CommandReceipt>>? uploadTransport;
     Func<Guid, Cancel, IAsyncEnumerable<CommandReceipt>>? receiptTransport;
     Func<Cancel, Task<CommandCapabilities?>>? capabilitiesTransport;
 
@@ -24,7 +25,8 @@ public sealed partial class ScryClient :
     /// takes.
     /// </summary>
     /// <remarks>
-    /// Counted from the send, whichever way the server handles the command: one it handles in the
+    /// Counted from the send, or, for a command carrying files, from when the last of them has been
+    /// sent. Counted the same whichever way the server handles the command: one it handles in the
     /// request is not answered until its handler returns, and one a dispatcher carries is answered
     /// pending once the server's own sync window passes. Long enough that a command which is merely
     /// slow still reads as synchronous, short enough that a screen is not held up by one that is
@@ -272,7 +274,8 @@ public sealed partial class ScryClient :
     /// accepted. A command whose outcome had not arrived goes on being followed in
     /// <see cref="PendingWork"/>, including one the server had not yet answered at all, which ends
     /// there <see cref="ScryCommandStatus.Failed"/> if the server turns out to have refused it. Already
-    /// cancelled, nothing is sent.
+    /// cancelled, nothing is sent. A command carrying files is different until the last has been sent:
+    /// cancelling stops the sending, and a command whose files did not all arrive fails.
     /// </param>
     /// <remarks>
     /// <para>
@@ -317,12 +320,34 @@ public sealed partial class ScryClient :
                 """);
         }
 
+        var uploads = CommandUploads.Of(command);
+        if (uploads.Count > 0 &&
+            uploadTransport is null)
+        {
+            throw new NotSupportedException(
+                $"""
+                 '{model.Name}' carries a file, which this client's transport does not send.
+                 Files are sent over HTTP: send the command with a client made by ScryClient.ForHttp.
+                 """);
+        }
+
         cancel.ThrowIfCancellationRequested();
         var request = CommandRequest.Create(
             model.Name,
             Guid.NewGuid(),
             JsonSerializer.SerializeToElement(command, type, ScryJson.Options),
             SchemaStamp);
+        if (CommandUploads.Refused(uploads) is { } invalid)
+        {
+            return NotTaken(request, invalid);
+        }
+
+        UploadContent? upload = null;
+        if (uploads.Count > 0)
+        {
+            upload = new(ScryJson.SerializeToUtf8(request), uploads);
+        }
+
         var started = Stopwatch.GetTimestamp();
         var sent = DateTimeOffset.Now;
         var context = SynchronizationContext.Current;
@@ -335,8 +360,19 @@ public sealed partial class ScryClient :
         CommandReceipt first;
         try
         {
-            receipts = transport(request, reading.Token).GetAsyncEnumerator(reading.Token);
+            receipts = (upload is null
+                    ? transport(request, reading.Token)
+                    : uploadTransport!(request, upload, reading.Token))
+                .GetAsyncEnumerator(reading.Token);
             answering = First(receipts);
+            if (upload is not null)
+            {
+                // Waited for apart from the answer, and for as long as it takes: until the files have gone
+                // they are being read from streams the caller holds, and a slow upload is not a slow server.
+                await Task.WhenAny(answering, upload.Sent).WaitAsync(cancel);
+                started = Stopwatch.GetTimestamp();
+            }
+
             if (!await Heard(answering, cancel))
             {
                 // The wait ran out before the server answered at all, as it does where the command is
@@ -353,6 +389,22 @@ public sealed partial class ScryClient :
             }
 
             first = await answering;
+        }
+        catch (OperationCanceledException exception)
+            when (answering is {IsCompleted: false} &&
+                  upload is {Sent.IsCompleted: false} &&
+                  cancel.IsCancellationRequested)
+        {
+            // The caller stopped while its files were still being sent. Unlike a command that has gone,
+            // this one is stopped: a caller handed back control disposes what was being read, and the
+            // server fails a command whose files were cut short.
+            await reading.CancelAsync();
+            await ((Task) answering).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+            await receipts!.DisposeAsync();
+            reading.Dispose();
+            NotSent(request.Id);
+            ReportCommand(request, ScryCommandActivityKind.Failed, attempt: 1, failure: exception);
+            throw;
         }
         catch (OperationCanceledException)
             when (answering is not null &&
@@ -617,6 +669,15 @@ public sealed partial class ScryClient :
         ReportCommand(request, ScryCommandActivityKind.Failed, attempt: 1, failure: exception);
         var body = ScryJson.TryDeserializeError(gone.Body);
         return ScryCommandOutcome.Final(request.Command, request.Id, ScryCommandStatus.Failed, result: null, body?.Error ?? gone.Message, body?.Errors);
+    }
+
+    // Files the server would refuse, refused before anything is sent and as it would have answered: what
+    // was wrong is what a person chose, so it is an outcome, with an error on each property.
+    ScryCommandOutcome NotTaken(CommandRequest request, IReadOnlyList<CommandError> errors)
+    {
+        var message = $"The payload of command '{request.Command}' is not valid: {string.Join(' ', errors.Select(_ => _.Message))}";
+        ReportCommand(request, ScryCommandActivityKind.Failed, attempt: 1, failure: new ArgumentException(message));
+        return ScryCommandOutcome.Final(request.Command, request.Id, ScryCommandStatus.Failed, result: null, message, errors);
     }
 
     // A refusal is thrown as a query's is; this says so first, and says it with the caller's own token
@@ -900,7 +961,10 @@ public sealed partial class ScryClient :
     }
 
     IAsyncEnumerable<CommandReceipt> PostCommandAsync(HttpClient http, [Uri] string endpoint, CommandRequest request, Cancel cancel) =>
-        ReceiptsAsync(http, HttpMethod.Post, endpoint, ScryJson.SerializeToUtf8(request), bareRefusalIsNotServing: true, cancel);
+        ReceiptsAsync(http, HttpMethod.Post, endpoint, JsonBody(ScryJson.SerializeToUtf8(request)), bareRefusalIsNotServing: true, cancel);
+
+    IAsyncEnumerable<CommandReceipt> UploadCommandAsync(HttpClient http, [Uri] string endpoint, UploadContent upload, Cancel cancel) =>
+        ReceiptsAsync(http, HttpMethod.Post, endpoint, upload, bareRefusalIsNotServing: true, cancel);
 
     IAsyncEnumerable<CommandReceipt> GetReceiptAsync(HttpClient http, [Uri] string endpoint, Guid id, Cancel cancel) =>
         ReceiptsAsync(http, HttpMethod.Get, $"{endpoint}/{id:D}", body: null, bareRefusalIsNotServing: false, cancel);
@@ -914,16 +978,14 @@ public sealed partial class ScryClient :
         HttpClient http,
         HttpMethod method,
         [Uri] string endpoint,
-        byte[]? body,
+        HttpContent? body,
         bool bareRefusalIsNotServing,
         [EnumeratorCancellation] Cancel cancel)
     {
-        using var message = new HttpRequestMessage(method, endpoint);
-        if (body is not null)
+        using var message = new HttpRequestMessage(method, endpoint)
         {
-            message.Content = JsonBody(body);
-        }
-
+            Content = body
+        };
         message.Headers.Accept.Add(new("application/json"));
         message.Headers.Accept.Add(new(ScryLive.ContentType));
         message.Options.Set(streamingResponse, true);

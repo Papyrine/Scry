@@ -146,6 +146,7 @@ public static async Task<IReadOnlyList<Asked>> Record(BrindleApp app)
         await step("What a caller may do", () => desk.Scry.RefreshCapabilitiesAsync());
         await step("Reference data: regions", () => desk.Query.Regions().ToListAsync());
         await step("Reference data: cover types", () => desk.Query.CoverTypes().ToListAsync());
+        await step("Reference data: promises", () => desk.Query.Promises().ToListAsync());
         await step("The board", () => desk.Scry.StartBoard(desk.Query, new()));
         await step("The board, searched", () => desk.Scry.StartBoard(desk.Query, new("gale", Stage.All, LossType.Storm)));
         await step("The board, late claims", () => desk.Scry.StartBoard(desk.Query, new(DueBefore: now)));
@@ -160,7 +161,7 @@ public static async Task<IReadOnlyList<Asked>> Record(BrindleApp app)
         await step("Held: the latest", () => First(desk.Query.LatestNow()));
     });
 ```
-<sup><a href='/showcase/Brindle.Tests/Contracts/Corpus.cs#L28-L57' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCorpus' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Contracts/Corpus.cs#L28-L58' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCorpus' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 ### What has been released
@@ -177,10 +178,10 @@ When a release ships, the first change after it:
 
 1. Raises `Releases.Current` by one. The folder below it is frozen from then on.
 1. Raises `ClientReleases.Current` in `Brindle.Server` to match, which is the name this release's clients are listed under. `ContractScenarioTests.EveryReleaseIsKnownToTheServerByItsLabel` fails until this is done. A release that has shipped is known by its folder's `description.json`, which is built into the server.
-1. Runs `Brindle.Tests` and accepts the four files of the new folder, which at that moment differ from the folder below only by their stamp.
+1. Runs `Brindle.Tests` and accepts the four files of the new folder, which at that moment differ from the folder below only by their stamp, and the new section of `trusted.json`.
 1. Runs the portal's tests with `UPDATE=1`, which adds the new release to `test/contract.json`.
 
-A release stops being supported by raising `Releases.Oldest`. Its folder stays as history, and nothing replays it.
+A release stops being supported by raising `Releases.Oldest`. Its folder stays as history, and nothing replays it. Its section is taken out of `trusted.json`.
 
 
 ## The gate
@@ -277,7 +278,7 @@ public static async Task<string?> Replay(Desk desk, Asked asked)
         };
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Contracts/Corpus.cs#L163-L215' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleReplay' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Contracts/Corpus.cs#L183-L235' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleReplay' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A break is then one of two things. It is on that release's `refused.json`, with a reason a reviewer read:
@@ -370,7 +371,7 @@ static ScryMemoryUsageStore Sent()
     return usage;
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Contracts/ClientCheckTests.cs#L45-L92' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClientUsage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Contracts/ClientCheckTests.cs#L60-L107' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClientUsage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Nothing is sent and no database is opened. The report is a snapshot, so a change to the model that an older client would notice is a difference somebody reads:
@@ -406,6 +407,140 @@ not in use
 Its breaks are the two members on v1's `refused.json`, found without the request being sent. The names in use are what [scenario 2](#2-renaming) renamed, so those `[PreviousNames]` entries stay while v1 is supported. The two risks are masked strings: the descriptions kept of v1 and v2 do not say that a mask can hand their clients a null.
 
 The gate stays, since it finds what this cannot: a query the database will not run, and one a policy refuses the person who sent it.
+
+
+### A server that answers nothing else
+
+What every supported release asks is also everything a node has to answer. Scry can hold a server to that, as [trusted queries](../../docs/trusted-queries.md): a list of what its clients ask, looked up with the values taken out, and a refusal for anything that is not on it. The same files make the list:
+
+<!-- snippet: brindleTrustedListTest -->
+<a id='snippet-brindleTrustedListTest'></a>
+```cs
+[Test]
+public async Task TheTrustedListIsWhatEveryReleaseAsks()
+{
+    var changed = Sent().ExportTrusted(Path.Combine(Releases.Folder(), "trusted.json"));
+
+    await Assert.That(changed).IsEqualTo("");
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Contracts/ClientCheckTests.cs#L50-L58' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTrustedListTest' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+It is `showcase/contracts/trusted.json`, with a section for each release. A release that is no longer supported is taken out of it by hand. A node is given it by a setting, `Brindle:TrustedQueries`, which is a path:
+
+<!-- snippet: brindleTrustedList -->
+<a id='snippet-brindleTrustedList'></a>
+```cs
+public static void UseTrustedList(this ScryOptions options, IConfiguration configuration)
+{
+    if (configuration[Setting] is not {Length: > 0} path)
+    {
+        return;
+    }
+
+    options.UseTrustedQueries(_ => _.Load(path));
+
+    // An agent writes queries of its own and none of them is on a list made from Brindle's clients,
+    // so a host that answers only what is listed has nothing to offer one.
+    options.Mcp = ScryMcpAccess.Off;
+}
+```
+<sup><a href='/showcase/Brindle.Server/TrustedList.cs#L15-L29' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTrustedList' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+No scenario but the tests sets it. Brindle has [an agent and a query explorer](agents-and-explorer.md) on the nodes that answer its pages, and both write queries of their own, which no list could hold. Scry has no way yet to say who may do that on a server that enforces a list, so a deployment of Brindle keeps the list off.
+
+The browser tests are where the list is enforced. They drive the real application, so a page that asks for something nobody recorded is refused there first:
+
+<!-- snippet: brindleListedTopology -->
+<a id='snippet-brindleListedTopology'></a>
+```cs
+/// <summary>
+/// The same topology with nodes that answer only the queries Brindle's clients were recorded asking.
+/// What the browser tests drive: a page that asks for anything the list lacks is refused here, before
+/// it is refused to somebody using it.
+/// </summary>
+public class ListedTopology :
+    Topology
+{
+    public override Dictionary<string, string?> Settings(string name)
+    {
+        var settings = base.Settings(name);
+        settings[Brindle.Server.TrustedList.Setting] = Path.Combine(Builds.Showcase, "contracts", "trusted.json");
+        return settings;
+    }
+}
+```
+<sup><a href='/showcase/Brindle.IntegrationTests/Setup/Topology.cs#L338-L354' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleListedTopology' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Not every refusal is an error in a browser's console. One query of a batch is refused inside an answer that succeeded, and a live query is refused over the hub's socket. So each node writes what it was asked that is not on its list to its log, and a browser test fails on a line of it:
+
+<!-- snippet: brindleUnlistedInABrowser -->
+<a id='snippet-brindleUnlistedInABrowser'></a>
+```cs
+// What the nodes were asked since the test began that is not on their list. A query refused over
+// HTTP is an error in the browser's console too. One held open over the hub's socket is not, and
+// the page goes on without it, so the nodes are the only ones who can say. Tests that share a
+// topology run at once: what one of them asked for may be said by another.
+IReadOnlyList<string> Unlisted() =>
+[
+    .. Running
+        .Nodes
+        .SelectMany(_ => _.OutputSince(began).Split(Environment.NewLine))
+        .Where(_ => _.Contains("is not a trusted query", StringComparison.Ordinal))
+        .Select(_ => _.Trim())
+        .Distinct()
+];
+```
+<sup><a href='/showcase/Brindle.IntegrationTests/Setup/BrowserTests.cs#L342-L356' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleUnlistedInABrowser' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+That suite would pass as well over nodes that kept no list. So [`TrustedListTests`](../Brindle.Tests/Contracts/TrustedListTests.cs) asks a server given the same file a question that no page asks, and is refused.
+
+The first run with the list as the releases had left it failed 26 of the 102 browser tests. Behind them were six things the recordings lacked:
+
+| Refused | Why it was not there |
+| --- | --- |
+| The archive, as a page, a count and a live query | Recorded for a claim's page, and not for the board |
+| The board narrowed to a region | Nobody had given that filter a value |
+| The late claims, held open | Recorded for the board's page, and a live query is another query |
+| A search, held open | The same |
+| A claim's page in the portal, and the counts it holds open | The portal's snapshot kept each query without how it ends, and both of these end in one row |
+| A claim read by the agent in a test | The test's own way of ending it, which no page has. The test was changed |
+
+A seventh was found by reading and not by a test: the closed claims, which no browser test opens. So each filter of the board is now given a value, for each way the board is asked:
+
+<!-- snippet: brindleCorpusBoards -->
+<a id='snippet-brindleCorpusBoards'></a>
+```cs
+await As("marcus", async (desk, step) =>
+{
+    // Every filter the board has, with a value. A list of trusted queries knows each by itself,
+    // so these stand for every combination. Each way of asking for a board is another query: a
+    // page and its count, a stream, and one held open.
+    BoardFilter every = new("gale", Stage.Open, LossType.Storm, now, desk.Session.RegionId ?? 1, Channel.Phone);
+    (string Name, BoardFilter Filter)[] boards =
+    [
+        ("every filter", every),
+        ("closed claims", new(Stage: Stage.Closed)),
+        ("the archive", every with {Stage = Stage.Archived})
+    ];
+    foreach (var (name, filter) in boards)
+    {
+        await step($"The board, {name}", () => desk.Scry.StartBoard(desk.Query, filter));
+        await step($"The board, {name}, exported", () => desk.Query.Board(filter).ToAsyncEnumerable().Take(3).ToListAsync().AsTask());
+        await step($"Held: the board, {name}", () => First(desk.Query.BoardNow(filter)));
+    }
+
+    await step("An archived claim's file", () => desk.Scry.ReadClaimFile(desk.Query, archived, ClaimParts.All, archive: true));
+});
+```
+<sup><a href='/showcase/Brindle.Tests/Contracts/Corpus.cs#L63-L85' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleCorpusBoards' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+A released client's recording cannot be made again. What v1 and v2 left out is answered only because v3's clients ask the same, and the sections of a list count together. So the recording of a release is worth checking this way before it ships.
 
 
 ## Changing a released contract

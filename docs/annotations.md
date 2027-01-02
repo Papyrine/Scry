@@ -21,6 +21,7 @@ The model is **default-deny**: a type without any of the opt-in attributes is in
 | [`[Command]`](#command) | class | Declares a command: a write a client sends, bound into this class on the server. |
 | [`[Capability]`](#capability) | class | Declares something a caller may or may not do that is not a command. |
 | [`[CommandIgnore]`](#commandignore) | property | Keeps a command property out of the payload, so the server fills it. |
+| [`[CommandFile]`](#commandfile) | property | Says what a command's file takes: its largest size, and its content types. Required on a `ScryFile`. |
 | [`[PreviousNames("...")]`](#renaming) | class, struct, property, field | Keeps accepting the names a source, member, enum value, command or capability was previously exposed under. |
 
 Three attributes from outside `Scry.Annotations` are read as well: EF Core's `[Keyless]`, which makes a `[Queryable]` type a view ([`[Queryable]`](#queryable)); DataAnnotations' `[Key]`, which names the key an attachment is fetched by and a targeted command carries ([`[Attachment]`](#attachment)); and `[Obsolete]`, which the generator copies onto the client ([`[Obsolete]`](#obsolete)). The server also checks DataAnnotations validation attributes on a command's properties ([Declaring a command](commands.md#declaring-a-command)).
@@ -133,7 +134,7 @@ The members of a base that did not opt in are handled differently. When the base
 
 An override counts as one member, described by its most derived declaration. It carries the attributes of every declaration it overrides, as reflection's inherited-attribute lookup reads them. That includes the declaration on an opted-in base, so a member hidden on the base stays hidden on every type that derives from it. A member that hides another with `new`, virtual or not, overrides nothing. It is a new member and carries none of the attributes of the member it hides. Below an *opted-in* base, however, the derived query model inherits the base's member instead of declaring its own. So hiding a member with one of a different type, such as `new string Code` over the base's `int Code`, is refused at startup, and reported by the generator as `SCRY001`: the client would read the base's type while the server returns the derived type's.
 
-The generator can merge only the declarations in the model assembly. So an override of a member declared in another assembly must repeat any `[QueryIgnore]`, `[Sensitive]`, `[Masked]`, `[Attachment]`, `[QueryableCollection]`, `[Key]` or `[CommandIgnore]` on that declaration. If it does not, the server refuses to start, with an error naming the attribute to repeat. This is refused rather than ignored on purpose: each of these attributes restricts something, and ignoring one would expose what its author meant to hide. The alternative is to hide the member by overriding it with `[QueryIgnore]`; the attributes on the other assembly's declaration are then not read at all.
+The generator can merge only the declarations in the model assembly. So an override of a member declared in another assembly must repeat any `[QueryIgnore]`, `[Sensitive]`, `[Masked]`, `[Attachment]`, `[QueryableCollection]`, `[Key]`, `[CommandIgnore]` or `[CommandFile]` on that declaration. If it does not, the server refuses to start, with an error naming the attribute to repeat. This is refused rather than ignored on purpose: each of these attributes restricts something, and ignoring one would expose what its author meant to hide. The alternative is to hide the member by overriding it with `[QueryIgnore]`; the attributes on the other assembly's declaration are then not read at all.
 
 A generic type cannot opt in itself, because a client cannot name its members until its type parameters are filled in. The generator rejects one (`SCRY018`), and so does the server. The types that derive from it opt in instead.
 
@@ -284,7 +285,7 @@ builder.Entity<Employee>()
     .ComplexProperty(_ => _.Address)
     .ToJson();
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1326-L1330' title='Snippet source file'>snippet source</a> | <a href='#snippet-complexToJson' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1397-L1401' title='Snippet source file'>snippet source</a> | <a href='#snippet-complexToJson' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A complex type is **not a root source**: it produces no property on the generated `ScryQuery` and no server resolver. It can be reached only by navigating into it from an opted-in entity, view or POCO, for example `Employee.Address.City`. Its members follow the same exposure rules as any other type's (`[QueryIgnore]` still hides the `Zip` property), and the path depth is limited by `MaxNavigationDepth`, as for any navigation. Scry does not depend on how EF stores the type, whether as a JSON column or as separate columns: the server rebinds the member path onto EF, which translates it either way.
@@ -312,7 +313,7 @@ builder.Entity<Employee>()
     .ComplexCollection(_ => _.PreviousAddresses)
     .ToJson();
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1332-L1336' title='Snippet source file'>snippet source</a> | <a href='#snippet-complexCollectionToJson' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1403-L1407' title='Snippet source file'>snippet source</a> | <a href='#snippet-complexCollectionToJson' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 To a client, a collection of a complex type looks the same as a collection of a source: the array can be aggregated and flattened exactly like a collection of entities, and the wire request is identical to one over a collection navigation. Because a complex type is never a source, it cannot have a [row policy](policies.md). Attaching one is refused at startup rather than silently ignored, since a policy that cannot run would look like protection it does not give:
@@ -698,7 +699,7 @@ public class EmployeeCreated
 <sup><a href='/samples/Sample.Model/Commands/EmployeeCommands.cs#L3-L44' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandMessages' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Declares a [command](commands.md): a write that the client sends through the generated `Query.Commands` and that the server binds into this class. Its public read-write properties are its payload: scalars, enums, `byte[]`, nullable versions of those, and lists of those. The payload includes properties inherited from a base in the model assembly, generic or not, in the same way as a source's members ([Inheritance](#inheritance)).
+Declares a [command](commands.md): a write that the client sends through the generated `Query.Commands` and that the server binds into this class. Its public read-write properties are its payload: scalars, enums, `byte[]`, nullable versions of those, lists of those, and [files](#commandfile). The payload includes properties inherited from a base in the model assembly, generic or not, in the same way as a source's members ([Inheritance](#inheritance)).
 
 - The type, if given, is the opted-in `[Queryable]` entity the command acts on. A view, a POCO or a complex type has no key to read the row by, so the generator rejects one (`SCRY009`). The command carries the target's key in a property named like the key member or `{Target}{Key}`. The target's query model gets two members computed from the command's policy: a `bool` named `Can{Command}`, and a `string?` named `WhyNot{Command}` that holds the reason when the answer is no.
 - `Name` renames the command on the wire. A renamed command keeps answering to its old name where the class lists it in `[PreviousNames]` ([Renaming](#renaming)).
@@ -735,6 +736,29 @@ A capability class is not a source and not a command, and a type cannot be more 
 ## `[CommandIgnore]`
 
 Keeps a command property out of the payload so that the server can fill it: a client cannot send it, and the generated command class does not include it. A command property with `[QueryIgnore]` instead is refused, since that attribute hides a member of a *source*. An override of a property declared in another assembly must repeat the attribute, as with the source attributes ([Inheritance](#inheritance)).
+
+
+## `[CommandFile]`
+
+<!-- snippet: commandFileMessage -->
+<a id='snippet-commandFileMessage'></a>
+```cs
+/// <summary>Gives one employee a photo. Its bytes follow the command, and are never inside it.</summary>
+[Command(typeof(Employee))]
+public class SetEmployeePhoto
+{
+    public int Id { get; set; }
+
+    [CommandFile(200_000, "image/svg+xml")]
+    public ScryFile Photo { get; set; } = null!;
+}
+```
+<sup><a href='/samples/Sample.Model/Commands/EmployeeCommands.cs#L46-L56' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandFileMessage' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Says what a command's [file](commands.md#files) takes: the most bytes it may have, and then the content types it may be sent as, each as `type/subtype` or `type/*`. With none named, any is taken. It goes on a property of the type `ScryFile`, and every `ScryFile` in a payload has to have one. The generator reports one without the other, a size that is not above zero and a content type that is not one (`SCRY022`), and the server refuses to start for the same reasons.
+
+The generated command's property is a `ScryUpload`, and holds the same limits, so that a client refuses a file the server would. Changing them does not change the [schema stamp](wire-format.md#schema-stamp), since the server always goes by its own. So a client generated before a size was raised goes on refusing the larger files until it is generated again, and is not told it is stale.
 
 
 ## Naming a source
@@ -883,7 +907,7 @@ public class CloseShift
     public int Id { get; set; }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L935-L942' title='Snippet source file'>snippet source</a> | <a href='#snippet-renamedCommand' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1006-L1013' title='Snippet source file'>snippet source</a> | <a href='#snippet-renamedCommand' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A client generated before the rename is then still served in each place it uses the old name:

@@ -155,6 +155,10 @@ static class CommentedSource
                 /// <summary>The new price. Checked against <see cref="Margin"/>.</summary>
                 public decimal Price { get; set; }
 
+                /// <summary>A picture of the new tag.</summary>
+                [CommandFile(100_000, "image/png")]
+                public ScryFile? Tag { get; set; }
+
                 /// <summary>Filled in by the server.</summary>
                 [CommandIgnore]
                 public decimal Margin { get; set; }

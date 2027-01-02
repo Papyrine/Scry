@@ -202,11 +202,33 @@ static partial class ModelDescriber
             .. properties
                 .OrderBy(_ => _.Name, StringComparer.Ordinal)
                 .Select(_ =>
-                    new ScryMemberInfo(_.Name, _.TypeDisplay, NeedsReferenceDefault(_.TypeDisplay) || _.TypeDisplay.StartsWith(list, StringComparison.Ordinal), IsNavigation: false)
+                    new ScryMemberInfo(_.Name, _.TypeDisplay, NeedsReferenceDefault(_.TypeDisplay) || _.File is not null || _.TypeDisplay.StartsWith(list, StringComparison.Ordinal), IsNavigation: false)
                     {
-                        Obsolete = _.Obsolete
+                        Obsolete = _.Obsolete,
+                        File = File(_)
                     })
         ];
+
+    // What a file property takes. Every type taken, where it names none, is left unwritten.
+    static ScryFileInfo? File(PropertyInfo property)
+    {
+        if (property.File is not { } limits)
+        {
+            return null;
+        }
+
+        IReadOnlyList<string>? contentTypes = null;
+        if (limits.ContentTypes.Length > 0)
+        {
+            contentTypes = [.. limits.ContentTypes];
+        }
+
+        return new(limits.MaxBytes)
+        {
+            ContentTypes = contentTypes,
+            IsOptional = property.NullableReference
+        };
+    }
 
     // A non-nullable reference type needs '= null!' in generated code, which the description says.
     static bool NeedsReferenceDefault(string display) =>

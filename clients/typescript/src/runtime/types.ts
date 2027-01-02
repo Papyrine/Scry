@@ -186,6 +186,25 @@ export interface SourceTypes<Q, R> {
   readonly row: R;
 }
 
+/**
+ * What a command says of a file it carries, which is all of the file there is in the command: what a
+ * payload read back holds, as a label's does. A command is sent with an `Upload` in its place.
+ */
+export interface CommandFile {
+  readonly name: string;
+  /** What the file holds, as `type/subtype`. */
+  readonly contentType: string;
+  /** How many bytes it has. Undefined where whoever sent the command did not say. */
+  readonly length?: number;
+}
+
+/**
+ * A file to send with a command: one as a browser hands it over, or a `Blob` and what to call it. Its
+ * content type is the `Blob`'s own, and `application/octet-stream` where it has none. Nothing is read
+ * until the command is sent, and one picked from a disk is then read from there as it goes.
+ */
+export type Upload = File | { readonly name: string; readonly content: Blob };
+
 /** The payload a command is sent with, and the result it completes with (`void` where none). */
 export interface CommandTypes<P, R> {
   readonly payload: P;

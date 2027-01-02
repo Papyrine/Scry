@@ -148,6 +148,11 @@ record struct SourceInfo(
 /// alone, which carries it as the server's does: what the generator emits for one is already in
 /// <see cref="TypeDisplay"/> and <see cref="NullableReference"/>. Out of the stamp on both sides.
 /// </param>
+/// <param name="File">
+/// What a command's file property takes, or null on every other member. The property is emitted as
+/// <c>ScryUpload</c>, which is in <see cref="TypeDisplay"/> and so in the stamp; what it takes is not,
+/// since raising a limit changes nothing a deployed client was generated as.
+/// </param>
 record struct PropertyInfo(
     string Name,
     string TypeDisplay,
@@ -163,7 +168,11 @@ record struct PropertyInfo(
     string? Capability = null,
     bool NullableReference = false,
     string? ContentType = null,
-    bool IsMasked = false);
+    bool IsMasked = false,
+    FileLimits? File = null);
+
+/// <summary>What a command's file property takes, as its <c>[CommandFile]</c> says.</summary>
+sealed record FileLimits(long MaxBytes, EquatableArray<string> ContentTypes);
 
 /// <summary>An enum referenced by a model, re-emitted so the client needs no server reference.</summary>
 /// <summary>

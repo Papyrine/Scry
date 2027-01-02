@@ -167,17 +167,3 @@ export async function readLodgeForm(scry: Client, signal?: AbortSignal) {
   await batch.send(signal);
   return { policies: await policies, regions: await places };
 }
-
-/** Every query above, as the request it sends: what `test/queries.test.ts` holds still. */
-export function everyRequest(scry: Client): Record<string, unknown> {
-  return {
-    myClaims: myClaims(scry).toRequest(),
-    myPolicies: myPolicies(scry).toRequest(),
-    regions: regions(scry).toRequest(),
-    header: header(scry, 7).toRequest(),
-    documents: documents(scry, 7).toRequest(),
-    payments: payments(scry, 7).toRequest(),
-    jobs: jobs(scry, 7).toRequest(),
-    pulse: pulse(scry, 7).toRequest()
-  };
-}

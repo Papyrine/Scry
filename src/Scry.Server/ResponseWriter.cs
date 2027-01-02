@@ -37,6 +37,7 @@ static class ResponseWriter
     static JsonEncodedText denied = JsonEncodedText.Encode(nameof(ScryErrorCode.Forbidden));
     static JsonEncodedText executionFailed = JsonEncodedText.Encode(nameof(ScryErrorCode.ExecutionFailed));
     static JsonEncodedText invalidCursor = JsonEncodedText.Encode(nameof(ScryErrorCode.InvalidCursor));
+    static JsonEncodedText unlistedQuery = JsonEncodedText.Encode(nameof(ScryErrorCode.UnlistedQuery));
 
     /// <summary>Writes the whole list envelope — version, kind, rows, stamp — returning the row count.</summary>
     /// <remarks>
@@ -329,7 +330,7 @@ static class ResponseWriter
             _ => throw new ArgumentOutOfRangeException(nameof(entryStatus), entryStatus, null)
         };
 
-    // The five an entry can carry. A code outside them is a new answer the batch has learned to give
+    // The six an entry can carry. A code outside them is a new answer the batch has learned to give
     // without this learning to write it, which is a mismatch with QueryBatchResult rather than
     // something to encode generically.
     static JsonEncodedText Name(ScryErrorCode entryCode) =>
@@ -340,6 +341,7 @@ static class ResponseWriter
             ScryErrorCode.Forbidden => denied,
             ScryErrorCode.ExecutionFailed => executionFailed,
             ScryErrorCode.InvalidCursor => invalidCursor,
+            ScryErrorCode.UnlistedQuery => unlistedQuery,
             _ => throw new ArgumentOutOfRangeException(nameof(entryCode), entryCode, null)
         };
 }

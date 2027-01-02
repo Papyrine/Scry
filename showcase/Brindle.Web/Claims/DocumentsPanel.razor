@@ -1,4 +1,4 @@
-@* The files on a claim. A photo is looked at here, and anything else is saved. *@
+@* The files on a claim. A file's name saves it. A photo can be looked at here too. *@
 <Panel Title="Documents" Count="Documents.Count" TestId="documents">
     @if (Documents.Count == 0)
     {
@@ -20,7 +20,12 @@
                             @Lucide.FileText.Draw(16)
                         </span>
                     }
-                    <span class="file-name">@document.FileName</span>
+                    <button type="button"
+                            class="file-name file-save"
+                            data-testid="file-save"
+                            aria-disabled="@(opening == document.Id ? "true" : null)"
+                            title="Save this file"
+                            @onclick="() => Fetch(document, Save)">@document.FileName</button>
                     <span class="muted file-kind">@Format.Words(document.Kind)</span>
                     <span class="muted num">@Format.Size(document.Size)</span>
                     <span class="muted">@Format.Day(document.UploadedAt)</span>

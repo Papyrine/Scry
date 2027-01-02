@@ -67,6 +67,35 @@
     }
   },
   {
+    "name": "Reference data: promises",
+    "as": "priya",
+    "kind": "url",
+    "request": {
+      "version": 1,
+      "root": "ServicePromise",
+      "pipeline": [
+        {
+          "$type": "orderBy",
+          "key": {
+            "$type": "member",
+            "path": "Days"
+          },
+          "descending": false
+        },
+        {
+          "$type": "select",
+          "projection": {
+            "members": [
+              "Stage",
+              "Days"
+            ]
+          }
+        }
+      ],
+      "stamp": "gxAxA3iGdntq_zDz"
+    }
+  },
+  {
     "name": "The board",
     "as": "priya",
     "kind": "batchUrl",
@@ -3136,6 +3165,2254 @@
               "count": 6
             }
           ]
+        }
+      ],
+      "stamp": "gxAxA3iGdntq_zDz"
+    }
+  },
+  {
+    "name": "The board, every filter",
+    "as": "marcus",
+    "kind": "batchUrl",
+    "request": {
+      "version": 1,
+      "queries": [
+        {
+          "version": 1,
+          "root": "Claim",
+          "pipeline": [
+            {
+              "$type": "where",
+              "predicate": {
+                "$type": "binary",
+                "op": "OrElse",
+                "left": {
+                  "$type": "binary",
+                  "op": "OrElse",
+                  "left": {
+                    "$type": "binary",
+                    "op": "Equal",
+                    "left": {
+                      "$type": "member",
+                      "path": "Status"
+                    },
+                    "right": {
+                      "$type": "const",
+                      "value": "0",
+                      "tag": "Int32"
+                    }
+                  },
+                  "right": {
+                    "$type": "binary",
+                    "op": "Equal",
+                    "left": {
+                      "$type": "member",
+                      "path": "Status"
+                    },
+                    "right": {
+                      "$type": "const",
+                      "value": "1",
+                      "tag": "Int32"
+                    }
+                  }
+                },
+                "right": {
+                  "$type": "binary",
+                  "op": "Equal",
+                  "left": {
+                    "$type": "member",
+                    "path": "Status"
+                  },
+                  "right": {
+                    "$type": "const",
+                    "value": "2",
+                    "tag": "Int32"
+                  }
+                }
+              }
+            },
+            {
+              "$type": "where",
+              "predicate": {
+                "$type": "binary",
+                "op": "Equal",
+                "left": {
+                  "$type": "member",
+                  "path": "LossType"
+                },
+                "right": {
+                  "$type": "const",
+                  "value": "Storm",
+                  "tag": "Enum"
+                }
+              }
+            },
+            {
+              "$type": "where",
+              "predicate": {
+                "$type": "binary",
+                "op": "LessThan",
+                "left": {
+                  "$type": "member",
+                  "path": "DueAt"
+                },
+                "right": {
+                  "$type": "const",
+                  "value": "2026-06-01T09:00:00.0000000+00:00",
+                  "tag": "String"
+                }
+              }
+            },
+            {
+              "$type": "where",
+              "predicate": {
+                "$type": "binary",
+                "op": "Equal",
+                "left": {
+                  "$type": "member",
+                  "path": "RegionId"
+                },
+                "right": {
+                  "$type": "const",
+                  "value": "1",
+                  "tag": "Int32"
+                }
+              }
+            },
+            {
+              "$type": "where",
+              "predicate": {
+                "$type": "binary",
+                "op": "Equal",
+                "left": {
+                  "$type": "member",
+                  "path": "Channel"
+                },
+                "right": {
+                  "$type": "const",
+                  "value": "Phone",
+                  "tag": "Enum"
+                }
+              }
+            },
+            {
+              "$type": "where",
+              "predicate": {
+                "$type": "binary",
+                "op": "OrElse",
+                "left": {
+                  "$type": "binary",
+                  "op": "OrElse",
+                  "left": {
+                    "$type": "call",
+                    "function": "StringContains",
+                    "target": {
+                      "$type": "member",
+                      "path": "Number"
+                    },
+                    "arguments": [
+                      {
+                        "$type": "const",
+                        "value": "gale",
+                        "tag": "String"
+                      }
+                    ]
+                  },
+                  "right": {
+                    "$type": "call",
+                    "function": "StringContains",
+                    "target": {
+                      "$type": "member",
+                      "path": "Summary"
+                    },
+                    "arguments": [
+                      {
+                        "$type": "const",
+                        "value": "gale",
+                        "tag": "String"
+                      }
+                    ]
+                  }
+                },
+                "right": {
+                  "$type": "call",
+                  "function": "StringContains",
+                  "target": {
+                    "$type": "member",
+                    "path": [
+                      "Policy",
+                      "Policyholder",
+                      "Name"
+                    ]
+                  },
+                  "arguments": [
+                    {
+                      "$type": "const",
+                      "value": "gale",
+                      "tag": "String"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "$type": "orderBy",
+              "key": {
+                "$type": "member",
+                "path": "DueAt"
+              },
+              "descending": false
+            },
+            {
+              "$type": "thenBy",
+              "key": {
+                "$type": "member",
+                "path": "Id"
+              },
+              "descending": false
+            },
+            {
+              "$type": "select",
+              "projection": {
+                "members": [
+                  "Id",
+                  "Number",
+                  "Summary",
+                  "LossType",
+                  "Status",
+                  {
+                    "name": "Customer",
+                    "value": {
+                      "$type": "node",
+                      "node": {
+                        "$type": "member",
+                        "path": [
+                          "Policy",
+                          "Policyholder",
+                          "Name"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "name": "Adjuster",
+                    "value": {
+                      "$type": "node",
+                      "node": {
+                        "$type": "member",
+                        "path": [
+                          "Adjuster",
+                          "Name"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "name": "Region",
+                    "value": {
+                      "$type": "node",
+                      "node": {
+                        "$type": "member",
+                        "path": [
+                          "Region",
+                          "Name"
+                        ]
+                      }
+                    }
+                  },
+                  "LodgedAt",
+                  "DueAt",
+                  "ClaimedAmount"
+                ]
+              }
+            },
+            {
+              "$type": "page",
+              "size": 25
+            }
+          ],
+          "stamp": "gxAxA3iGdntq_zDz"
+        },
+        {
+          "version": 1,
+          "root": "Claim",
+          "pipeline": [
+            {
+              "$type": "where",
+              "predicate": {
+                "$type": "binary",
+                "op": "OrElse",
+                "left": {
+                  "$type": "binary",
+                  "op": "OrElse",
+                  "left": {
+                    "$type": "binary",
+                    "op": "Equal",
+                    "left": {
+                      "$type": "member",
+                      "path": "Status"
+                    },
+                    "right": {
+                      "$type": "const",
+                      "value": "0",
+                      "tag": "Int32"
+                    }
+                  },
+                  "right": {
+                    "$type": "binary",
+                    "op": "Equal",
+                    "left": {
+                      "$type": "member",
+                      "path": "Status"
+                    },
+                    "right": {
+                      "$type": "const",
+                      "value": "1",
+                      "tag": "Int32"
+                    }
+                  }
+                },
+                "right": {
+                  "$type": "binary",
+                  "op": "Equal",
+                  "left": {
+                    "$type": "member",
+                    "path": "Status"
+                  },
+                  "right": {
+                    "$type": "const",
+                    "value": "2",
+                    "tag": "Int32"
+                  }
+                }
+              }
+            },
+            {
+              "$type": "where",
+              "predicate": {
+                "$type": "binary",
+                "op": "Equal",
+                "left": {
+                  "$type": "member",
+                  "path": "LossType"
+                },
+                "right": {
+                  "$type": "const",
+                  "value": "Storm",
+                  "tag": "Enum"
+                }
+              }
+            },
+            {
+              "$type": "where",
+              "predicate": {
+                "$type": "binary",
+                "op": "LessThan",
+                "left": {
+                  "$type": "member",
+                  "path": "DueAt"
+                },
+                "right": {
+                  "$type": "const",
+                  "value": "2026-06-01T09:00:00.0000000+00:00",
+                  "tag": "String"
+                }
+              }
+            },
+            {
+              "$type": "where",
+              "predicate": {
+                "$type": "binary",
+                "op": "Equal",
+                "left": {
+                  "$type": "member",
+                  "path": "RegionId"
+                },
+                "right": {
+                  "$type": "const",
+                  "value": "1",
+                  "tag": "Int32"
+                }
+              }
+            },
+            {
+              "$type": "where",
+              "predicate": {
+                "$type": "binary",
+                "op": "Equal",
+                "left": {
+                  "$type": "member",
+                  "path": "Channel"
+                },
+                "right": {
+                  "$type": "const",
+                  "value": "Phone",
+                  "tag": "Enum"
+                }
+              }
+            },
+            {
+              "$type": "where",
+              "predicate": {
+                "$type": "binary",
+                "op": "OrElse",
+                "left": {
+                  "$type": "binary",
+                  "op": "OrElse",
+                  "left": {
+                    "$type": "call",
+                    "function": "StringContains",
+                    "target": {
+                      "$type": "member",
+                      "path": "Number"
+                    },
+                    "arguments": [
+                      {
+                        "$type": "const",
+                        "value": "gale",
+                        "tag": "String"
+                      }
+                    ]
+                  },
+                  "right": {
+                    "$type": "call",
+                    "function": "StringContains",
+                    "target": {
+                      "$type": "member",
+                      "path": "Summary"
+                    },
+                    "arguments": [
+                      {
+                        "$type": "const",
+                        "value": "gale",
+                        "tag": "String"
+                      }
+                    ]
+                  }
+                },
+                "right": {
+                  "$type": "call",
+                  "function": "StringContains",
+                  "target": {
+                    "$type": "member",
+                    "path": [
+                      "Policy",
+                      "Policyholder",
+                      "Name"
+                    ]
+                  },
+                  "arguments": [
+                    {
+                      "$type": "const",
+                      "value": "gale",
+                      "tag": "String"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "$type": "count"
+            }
+          ],
+          "stamp": "gxAxA3iGdntq_zDz"
+        }
+      ]
+    }
+  },
+  {
+    "name": "The board, every filter, exported",
+    "as": "marcus",
+    "kind": "stream",
+    "request": {
+      "version": 1,
+      "root": "Claim",
+      "pipeline": [
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "binary",
+            "op": "OrElse",
+            "left": {
+              "$type": "binary",
+              "op": "OrElse",
+              "left": {
+                "$type": "binary",
+                "op": "Equal",
+                "left": {
+                  "$type": "member",
+                  "path": "Status"
+                },
+                "right": {
+                  "$type": "const",
+                  "value": "0",
+                  "tag": "Int32"
+                }
+              },
+              "right": {
+                "$type": "binary",
+                "op": "Equal",
+                "left": {
+                  "$type": "member",
+                  "path": "Status"
+                },
+                "right": {
+                  "$type": "const",
+                  "value": "1",
+                  "tag": "Int32"
+                }
+              }
+            },
+            "right": {
+              "$type": "binary",
+              "op": "Equal",
+              "left": {
+                "$type": "member",
+                "path": "Status"
+              },
+              "right": {
+                "$type": "const",
+                "value": "2",
+                "tag": "Int32"
+              }
+            }
+          }
+        },
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "binary",
+            "op": "Equal",
+            "left": {
+              "$type": "member",
+              "path": "LossType"
+            },
+            "right": {
+              "$type": "const",
+              "value": "Storm",
+              "tag": "Enum"
+            }
+          }
+        },
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "binary",
+            "op": "LessThan",
+            "left": {
+              "$type": "member",
+              "path": "DueAt"
+            },
+            "right": {
+              "$type": "const",
+              "value": "2026-06-01T09:00:00.0000000+00:00",
+              "tag": "String"
+            }
+          }
+        },
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "binary",
+            "op": "Equal",
+            "left": {
+              "$type": "member",
+              "path": "RegionId"
+            },
+            "right": {
+              "$type": "const",
+              "value": "1",
+              "tag": "Int32"
+            }
+          }
+        },
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "binary",
+            "op": "Equal",
+            "left": {
+              "$type": "member",
+              "path": "Channel"
+            },
+            "right": {
+              "$type": "const",
+              "value": "Phone",
+              "tag": "Enum"
+            }
+          }
+        },
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "binary",
+            "op": "OrElse",
+            "left": {
+              "$type": "binary",
+              "op": "OrElse",
+              "left": {
+                "$type": "call",
+                "function": "StringContains",
+                "target": {
+                  "$type": "member",
+                  "path": "Number"
+                },
+                "arguments": [
+                  {
+                    "$type": "const",
+                    "value": "gale",
+                    "tag": "String"
+                  }
+                ]
+              },
+              "right": {
+                "$type": "call",
+                "function": "StringContains",
+                "target": {
+                  "$type": "member",
+                  "path": "Summary"
+                },
+                "arguments": [
+                  {
+                    "$type": "const",
+                    "value": "gale",
+                    "tag": "String"
+                  }
+                ]
+              }
+            },
+            "right": {
+              "$type": "call",
+              "function": "StringContains",
+              "target": {
+                "$type": "member",
+                "path": [
+                  "Policy",
+                  "Policyholder",
+                  "Name"
+                ]
+              },
+              "arguments": [
+                {
+                  "$type": "const",
+                  "value": "gale",
+                  "tag": "String"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "$type": "orderBy",
+          "key": {
+            "$type": "member",
+            "path": "DueAt"
+          },
+          "descending": false
+        },
+        {
+          "$type": "thenBy",
+          "key": {
+            "$type": "member",
+            "path": "Id"
+          },
+          "descending": false
+        },
+        {
+          "$type": "select",
+          "projection": {
+            "members": [
+              "Id",
+              "Number",
+              "Summary",
+              "LossType",
+              "Status",
+              {
+                "name": "Customer",
+                "value": {
+                  "$type": "node",
+                  "node": {
+                    "$type": "member",
+                    "path": [
+                      "Policy",
+                      "Policyholder",
+                      "Name"
+                    ]
+                  }
+                }
+              },
+              {
+                "name": "Adjuster",
+                "value": {
+                  "$type": "node",
+                  "node": {
+                    "$type": "member",
+                    "path": [
+                      "Adjuster",
+                      "Name"
+                    ]
+                  }
+                }
+              },
+              {
+                "name": "Region",
+                "value": {
+                  "$type": "node",
+                  "node": {
+                    "$type": "member",
+                    "path": [
+                      "Region",
+                      "Name"
+                    ]
+                  }
+                }
+              },
+              "LodgedAt",
+              "DueAt",
+              "ClaimedAmount"
+            ]
+          }
+        }
+      ],
+      "stamp": "gxAxA3iGdntq_zDz"
+    }
+  },
+  {
+    "name": "Held: the board, every filter",
+    "as": "marcus",
+    "kind": "live",
+    "request": {
+      "version": 1,
+      "root": "Claim",
+      "pipeline": [
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "binary",
+            "op": "OrElse",
+            "left": {
+              "$type": "binary",
+              "op": "OrElse",
+              "left": {
+                "$type": "binary",
+                "op": "Equal",
+                "left": {
+                  "$type": "member",
+                  "path": "Status"
+                },
+                "right": {
+                  "$type": "const",
+                  "value": "0",
+                  "tag": "Int32"
+                }
+              },
+              "right": {
+                "$type": "binary",
+                "op": "Equal",
+                "left": {
+                  "$type": "member",
+                  "path": "Status"
+                },
+                "right": {
+                  "$type": "const",
+                  "value": "1",
+                  "tag": "Int32"
+                }
+              }
+            },
+            "right": {
+              "$type": "binary",
+              "op": "Equal",
+              "left": {
+                "$type": "member",
+                "path": "Status"
+              },
+              "right": {
+                "$type": "const",
+                "value": "2",
+                "tag": "Int32"
+              }
+            }
+          }
+        },
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "binary",
+            "op": "Equal",
+            "left": {
+              "$type": "member",
+              "path": "LossType"
+            },
+            "right": {
+              "$type": "const",
+              "value": "Storm",
+              "tag": "Enum"
+            }
+          }
+        },
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "binary",
+            "op": "LessThan",
+            "left": {
+              "$type": "member",
+              "path": "DueAt"
+            },
+            "right": {
+              "$type": "const",
+              "value": "2026-06-01T09:00:00.0000000+00:00",
+              "tag": "String"
+            }
+          }
+        },
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "binary",
+            "op": "Equal",
+            "left": {
+              "$type": "member",
+              "path": "RegionId"
+            },
+            "right": {
+              "$type": "const",
+              "value": "1",
+              "tag": "Int32"
+            }
+          }
+        },
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "binary",
+            "op": "Equal",
+            "left": {
+              "$type": "member",
+              "path": "Channel"
+            },
+            "right": {
+              "$type": "const",
+              "value": "Phone",
+              "tag": "Enum"
+            }
+          }
+        },
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "binary",
+            "op": "OrElse",
+            "left": {
+              "$type": "binary",
+              "op": "OrElse",
+              "left": {
+                "$type": "call",
+                "function": "StringContains",
+                "target": {
+                  "$type": "member",
+                  "path": "Number"
+                },
+                "arguments": [
+                  {
+                    "$type": "const",
+                    "value": "gale",
+                    "tag": "String"
+                  }
+                ]
+              },
+              "right": {
+                "$type": "call",
+                "function": "StringContains",
+                "target": {
+                  "$type": "member",
+                  "path": "Summary"
+                },
+                "arguments": [
+                  {
+                    "$type": "const",
+                    "value": "gale",
+                    "tag": "String"
+                  }
+                ]
+              }
+            },
+            "right": {
+              "$type": "call",
+              "function": "StringContains",
+              "target": {
+                "$type": "member",
+                "path": [
+                  "Policy",
+                  "Policyholder",
+                  "Name"
+                ]
+              },
+              "arguments": [
+                {
+                  "$type": "const",
+                  "value": "gale",
+                  "tag": "String"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "$type": "orderBy",
+          "key": {
+            "$type": "member",
+            "path": "DueAt"
+          },
+          "descending": false
+        },
+        {
+          "$type": "thenBy",
+          "key": {
+            "$type": "member",
+            "path": "Id"
+          },
+          "descending": false
+        },
+        {
+          "$type": "select",
+          "projection": {
+            "members": [
+              "Id",
+              "Number",
+              "Summary",
+              "LossType",
+              "Status",
+              {
+                "name": "Customer",
+                "value": {
+                  "$type": "node",
+                  "node": {
+                    "$type": "member",
+                    "path": [
+                      "Policy",
+                      "Policyholder",
+                      "Name"
+                    ]
+                  }
+                }
+              },
+              {
+                "name": "Adjuster",
+                "value": {
+                  "$type": "node",
+                  "node": {
+                    "$type": "member",
+                    "path": [
+                      "Adjuster",
+                      "Name"
+                    ]
+                  }
+                }
+              },
+              {
+                "name": "Region",
+                "value": {
+                  "$type": "node",
+                  "node": {
+                    "$type": "member",
+                    "path": [
+                      "Region",
+                      "Name"
+                    ]
+                  }
+                }
+              },
+              "LodgedAt",
+              "DueAt",
+              "ClaimedAmount"
+            ]
+          }
+        },
+        {
+          "$type": "take",
+          "count": 40
+        }
+      ],
+      "stamp": "gxAxA3iGdntq_zDz"
+    }
+  },
+  {
+    "name": "The board, closed claims",
+    "as": "marcus",
+    "kind": "batchUrl",
+    "request": {
+      "version": 1,
+      "queries": [
+        {
+          "version": 1,
+          "root": "Claim",
+          "pipeline": [
+            {
+              "$type": "where",
+              "predicate": {
+                "$type": "binary",
+                "op": "OrElse",
+                "left": {
+                  "$type": "binary",
+                  "op": "OrElse",
+                  "left": {
+                    "$type": "binary",
+                    "op": "Equal",
+                    "left": {
+                      "$type": "member",
+                      "path": "Status"
+                    },
+                    "right": {
+                      "$type": "const",
+                      "value": "3",
+                      "tag": "Int32"
+                    }
+                  },
+                  "right": {
+                    "$type": "binary",
+                    "op": "Equal",
+                    "left": {
+                      "$type": "member",
+                      "path": "Status"
+                    },
+                    "right": {
+                      "$type": "const",
+                      "value": "4",
+                      "tag": "Int32"
+                    }
+                  }
+                },
+                "right": {
+                  "$type": "binary",
+                  "op": "Equal",
+                  "left": {
+                    "$type": "member",
+                    "path": "Status"
+                  },
+                  "right": {
+                    "$type": "const",
+                    "value": "5",
+                    "tag": "Int32"
+                  }
+                }
+              }
+            },
+            {
+              "$type": "orderBy",
+              "key": {
+                "$type": "member",
+                "path": "DueAt"
+              },
+              "descending": false
+            },
+            {
+              "$type": "thenBy",
+              "key": {
+                "$type": "member",
+                "path": "Id"
+              },
+              "descending": false
+            },
+            {
+              "$type": "select",
+              "projection": {
+                "members": [
+                  "Id",
+                  "Number",
+                  "Summary",
+                  "LossType",
+                  "Status",
+                  {
+                    "name": "Customer",
+                    "value": {
+                      "$type": "node",
+                      "node": {
+                        "$type": "member",
+                        "path": [
+                          "Policy",
+                          "Policyholder",
+                          "Name"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "name": "Adjuster",
+                    "value": {
+                      "$type": "node",
+                      "node": {
+                        "$type": "member",
+                        "path": [
+                          "Adjuster",
+                          "Name"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "name": "Region",
+                    "value": {
+                      "$type": "node",
+                      "node": {
+                        "$type": "member",
+                        "path": [
+                          "Region",
+                          "Name"
+                        ]
+                      }
+                    }
+                  },
+                  "LodgedAt",
+                  "DueAt",
+                  "ClaimedAmount"
+                ]
+              }
+            },
+            {
+              "$type": "page",
+              "size": 25
+            }
+          ],
+          "stamp": "gxAxA3iGdntq_zDz"
+        },
+        {
+          "version": 1,
+          "root": "Claim",
+          "pipeline": [
+            {
+              "$type": "where",
+              "predicate": {
+                "$type": "binary",
+                "op": "OrElse",
+                "left": {
+                  "$type": "binary",
+                  "op": "OrElse",
+                  "left": {
+                    "$type": "binary",
+                    "op": "Equal",
+                    "left": {
+                      "$type": "member",
+                      "path": "Status"
+                    },
+                    "right": {
+                      "$type": "const",
+                      "value": "3",
+                      "tag": "Int32"
+                    }
+                  },
+                  "right": {
+                    "$type": "binary",
+                    "op": "Equal",
+                    "left": {
+                      "$type": "member",
+                      "path": "Status"
+                    },
+                    "right": {
+                      "$type": "const",
+                      "value": "4",
+                      "tag": "Int32"
+                    }
+                  }
+                },
+                "right": {
+                  "$type": "binary",
+                  "op": "Equal",
+                  "left": {
+                    "$type": "member",
+                    "path": "Status"
+                  },
+                  "right": {
+                    "$type": "const",
+                    "value": "5",
+                    "tag": "Int32"
+                  }
+                }
+              }
+            },
+            {
+              "$type": "count"
+            }
+          ],
+          "stamp": "gxAxA3iGdntq_zDz"
+        }
+      ]
+    }
+  },
+  {
+    "name": "The board, closed claims, exported",
+    "as": "marcus",
+    "kind": "stream",
+    "request": {
+      "version": 1,
+      "root": "Claim",
+      "pipeline": [
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "binary",
+            "op": "OrElse",
+            "left": {
+              "$type": "binary",
+              "op": "OrElse",
+              "left": {
+                "$type": "binary",
+                "op": "Equal",
+                "left": {
+                  "$type": "member",
+                  "path": "Status"
+                },
+                "right": {
+                  "$type": "const",
+                  "value": "3",
+                  "tag": "Int32"
+                }
+              },
+              "right": {
+                "$type": "binary",
+                "op": "Equal",
+                "left": {
+                  "$type": "member",
+                  "path": "Status"
+                },
+                "right": {
+                  "$type": "const",
+                  "value": "4",
+                  "tag": "Int32"
+                }
+              }
+            },
+            "right": {
+              "$type": "binary",
+              "op": "Equal",
+              "left": {
+                "$type": "member",
+                "path": "Status"
+              },
+              "right": {
+                "$type": "const",
+                "value": "5",
+                "tag": "Int32"
+              }
+            }
+          }
+        },
+        {
+          "$type": "orderBy",
+          "key": {
+            "$type": "member",
+            "path": "DueAt"
+          },
+          "descending": false
+        },
+        {
+          "$type": "thenBy",
+          "key": {
+            "$type": "member",
+            "path": "Id"
+          },
+          "descending": false
+        },
+        {
+          "$type": "select",
+          "projection": {
+            "members": [
+              "Id",
+              "Number",
+              "Summary",
+              "LossType",
+              "Status",
+              {
+                "name": "Customer",
+                "value": {
+                  "$type": "node",
+                  "node": {
+                    "$type": "member",
+                    "path": [
+                      "Policy",
+                      "Policyholder",
+                      "Name"
+                    ]
+                  }
+                }
+              },
+              {
+                "name": "Adjuster",
+                "value": {
+                  "$type": "node",
+                  "node": {
+                    "$type": "member",
+                    "path": [
+                      "Adjuster",
+                      "Name"
+                    ]
+                  }
+                }
+              },
+              {
+                "name": "Region",
+                "value": {
+                  "$type": "node",
+                  "node": {
+                    "$type": "member",
+                    "path": [
+                      "Region",
+                      "Name"
+                    ]
+                  }
+                }
+              },
+              "LodgedAt",
+              "DueAt",
+              "ClaimedAmount"
+            ]
+          }
+        }
+      ],
+      "stamp": "gxAxA3iGdntq_zDz"
+    }
+  },
+  {
+    "name": "Held: the board, closed claims",
+    "as": "marcus",
+    "kind": "live",
+    "request": {
+      "version": 1,
+      "root": "Claim",
+      "pipeline": [
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "binary",
+            "op": "OrElse",
+            "left": {
+              "$type": "binary",
+              "op": "OrElse",
+              "left": {
+                "$type": "binary",
+                "op": "Equal",
+                "left": {
+                  "$type": "member",
+                  "path": "Status"
+                },
+                "right": {
+                  "$type": "const",
+                  "value": "3",
+                  "tag": "Int32"
+                }
+              },
+              "right": {
+                "$type": "binary",
+                "op": "Equal",
+                "left": {
+                  "$type": "member",
+                  "path": "Status"
+                },
+                "right": {
+                  "$type": "const",
+                  "value": "4",
+                  "tag": "Int32"
+                }
+              }
+            },
+            "right": {
+              "$type": "binary",
+              "op": "Equal",
+              "left": {
+                "$type": "member",
+                "path": "Status"
+              },
+              "right": {
+                "$type": "const",
+                "value": "5",
+                "tag": "Int32"
+              }
+            }
+          }
+        },
+        {
+          "$type": "orderBy",
+          "key": {
+            "$type": "member",
+            "path": "DueAt"
+          },
+          "descending": false
+        },
+        {
+          "$type": "thenBy",
+          "key": {
+            "$type": "member",
+            "path": "Id"
+          },
+          "descending": false
+        },
+        {
+          "$type": "select",
+          "projection": {
+            "members": [
+              "Id",
+              "Number",
+              "Summary",
+              "LossType",
+              "Status",
+              {
+                "name": "Customer",
+                "value": {
+                  "$type": "node",
+                  "node": {
+                    "$type": "member",
+                    "path": [
+                      "Policy",
+                      "Policyholder",
+                      "Name"
+                    ]
+                  }
+                }
+              },
+              {
+                "name": "Adjuster",
+                "value": {
+                  "$type": "node",
+                  "node": {
+                    "$type": "member",
+                    "path": [
+                      "Adjuster",
+                      "Name"
+                    ]
+                  }
+                }
+              },
+              {
+                "name": "Region",
+                "value": {
+                  "$type": "node",
+                  "node": {
+                    "$type": "member",
+                    "path": [
+                      "Region",
+                      "Name"
+                    ]
+                  }
+                }
+              },
+              "LodgedAt",
+              "DueAt",
+              "ClaimedAmount"
+            ]
+          }
+        },
+        {
+          "$type": "take",
+          "count": 40
+        }
+      ],
+      "stamp": "gxAxA3iGdntq_zDz"
+    }
+  },
+  {
+    "name": "The board, the archive",
+    "as": "marcus",
+    "kind": "batchUrl",
+    "request": {
+      "version": 1,
+      "queries": [
+        {
+          "version": 1,
+          "root": "Claim",
+          "pipeline": [
+            {
+              "$type": "ignoreQueryFilters"
+            },
+            {
+              "$type": "where",
+              "predicate": {
+                "$type": "member",
+                "path": "Archived"
+              }
+            },
+            {
+              "$type": "where",
+              "predicate": {
+                "$type": "binary",
+                "op": "Equal",
+                "left": {
+                  "$type": "member",
+                  "path": "LossType"
+                },
+                "right": {
+                  "$type": "const",
+                  "value": "Storm",
+                  "tag": "Enum"
+                }
+              }
+            },
+            {
+              "$type": "where",
+              "predicate": {
+                "$type": "binary",
+                "op": "LessThan",
+                "left": {
+                  "$type": "member",
+                  "path": "DueAt"
+                },
+                "right": {
+                  "$type": "const",
+                  "value": "2026-06-01T09:00:00.0000000+00:00",
+                  "tag": "String"
+                }
+              }
+            },
+            {
+              "$type": "where",
+              "predicate": {
+                "$type": "binary",
+                "op": "Equal",
+                "left": {
+                  "$type": "member",
+                  "path": "RegionId"
+                },
+                "right": {
+                  "$type": "const",
+                  "value": "1",
+                  "tag": "Int32"
+                }
+              }
+            },
+            {
+              "$type": "where",
+              "predicate": {
+                "$type": "binary",
+                "op": "Equal",
+                "left": {
+                  "$type": "member",
+                  "path": "Channel"
+                },
+                "right": {
+                  "$type": "const",
+                  "value": "Phone",
+                  "tag": "Enum"
+                }
+              }
+            },
+            {
+              "$type": "where",
+              "predicate": {
+                "$type": "binary",
+                "op": "OrElse",
+                "left": {
+                  "$type": "binary",
+                  "op": "OrElse",
+                  "left": {
+                    "$type": "call",
+                    "function": "StringContains",
+                    "target": {
+                      "$type": "member",
+                      "path": "Number"
+                    },
+                    "arguments": [
+                      {
+                        "$type": "const",
+                        "value": "gale",
+                        "tag": "String"
+                      }
+                    ]
+                  },
+                  "right": {
+                    "$type": "call",
+                    "function": "StringContains",
+                    "target": {
+                      "$type": "member",
+                      "path": "Summary"
+                    },
+                    "arguments": [
+                      {
+                        "$type": "const",
+                        "value": "gale",
+                        "tag": "String"
+                      }
+                    ]
+                  }
+                },
+                "right": {
+                  "$type": "call",
+                  "function": "StringContains",
+                  "target": {
+                    "$type": "member",
+                    "path": [
+                      "Policy",
+                      "Policyholder",
+                      "Name"
+                    ]
+                  },
+                  "arguments": [
+                    {
+                      "$type": "const",
+                      "value": "gale",
+                      "tag": "String"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "$type": "orderBy",
+              "key": {
+                "$type": "member",
+                "path": "DueAt"
+              },
+              "descending": false
+            },
+            {
+              "$type": "thenBy",
+              "key": {
+                "$type": "member",
+                "path": "Id"
+              },
+              "descending": false
+            },
+            {
+              "$type": "select",
+              "projection": {
+                "members": [
+                  "Id",
+                  "Number",
+                  "Summary",
+                  "LossType",
+                  "Status",
+                  {
+                    "name": "Customer",
+                    "value": {
+                      "$type": "node",
+                      "node": {
+                        "$type": "member",
+                        "path": [
+                          "Policy",
+                          "Policyholder",
+                          "Name"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "name": "Adjuster",
+                    "value": {
+                      "$type": "node",
+                      "node": {
+                        "$type": "member",
+                        "path": [
+                          "Adjuster",
+                          "Name"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "name": "Region",
+                    "value": {
+                      "$type": "node",
+                      "node": {
+                        "$type": "member",
+                        "path": [
+                          "Region",
+                          "Name"
+                        ]
+                      }
+                    }
+                  },
+                  "LodgedAt",
+                  "DueAt",
+                  "ClaimedAmount"
+                ]
+              }
+            },
+            {
+              "$type": "page",
+              "size": 25
+            }
+          ],
+          "stamp": "gxAxA3iGdntq_zDz"
+        },
+        {
+          "version": 1,
+          "root": "Claim",
+          "pipeline": [
+            {
+              "$type": "ignoreQueryFilters"
+            },
+            {
+              "$type": "where",
+              "predicate": {
+                "$type": "member",
+                "path": "Archived"
+              }
+            },
+            {
+              "$type": "where",
+              "predicate": {
+                "$type": "binary",
+                "op": "Equal",
+                "left": {
+                  "$type": "member",
+                  "path": "LossType"
+                },
+                "right": {
+                  "$type": "const",
+                  "value": "Storm",
+                  "tag": "Enum"
+                }
+              }
+            },
+            {
+              "$type": "where",
+              "predicate": {
+                "$type": "binary",
+                "op": "LessThan",
+                "left": {
+                  "$type": "member",
+                  "path": "DueAt"
+                },
+                "right": {
+                  "$type": "const",
+                  "value": "2026-06-01T09:00:00.0000000+00:00",
+                  "tag": "String"
+                }
+              }
+            },
+            {
+              "$type": "where",
+              "predicate": {
+                "$type": "binary",
+                "op": "Equal",
+                "left": {
+                  "$type": "member",
+                  "path": "RegionId"
+                },
+                "right": {
+                  "$type": "const",
+                  "value": "1",
+                  "tag": "Int32"
+                }
+              }
+            },
+            {
+              "$type": "where",
+              "predicate": {
+                "$type": "binary",
+                "op": "Equal",
+                "left": {
+                  "$type": "member",
+                  "path": "Channel"
+                },
+                "right": {
+                  "$type": "const",
+                  "value": "Phone",
+                  "tag": "Enum"
+                }
+              }
+            },
+            {
+              "$type": "where",
+              "predicate": {
+                "$type": "binary",
+                "op": "OrElse",
+                "left": {
+                  "$type": "binary",
+                  "op": "OrElse",
+                  "left": {
+                    "$type": "call",
+                    "function": "StringContains",
+                    "target": {
+                      "$type": "member",
+                      "path": "Number"
+                    },
+                    "arguments": [
+                      {
+                        "$type": "const",
+                        "value": "gale",
+                        "tag": "String"
+                      }
+                    ]
+                  },
+                  "right": {
+                    "$type": "call",
+                    "function": "StringContains",
+                    "target": {
+                      "$type": "member",
+                      "path": "Summary"
+                    },
+                    "arguments": [
+                      {
+                        "$type": "const",
+                        "value": "gale",
+                        "tag": "String"
+                      }
+                    ]
+                  }
+                },
+                "right": {
+                  "$type": "call",
+                  "function": "StringContains",
+                  "target": {
+                    "$type": "member",
+                    "path": [
+                      "Policy",
+                      "Policyholder",
+                      "Name"
+                    ]
+                  },
+                  "arguments": [
+                    {
+                      "$type": "const",
+                      "value": "gale",
+                      "tag": "String"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "$type": "count"
+            }
+          ],
+          "stamp": "gxAxA3iGdntq_zDz"
+        }
+      ]
+    }
+  },
+  {
+    "name": "The board, the archive, exported",
+    "as": "marcus",
+    "kind": "stream",
+    "request": {
+      "version": 1,
+      "root": "Claim",
+      "pipeline": [
+        {
+          "$type": "ignoreQueryFilters"
+        },
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "member",
+            "path": "Archived"
+          }
+        },
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "binary",
+            "op": "Equal",
+            "left": {
+              "$type": "member",
+              "path": "LossType"
+            },
+            "right": {
+              "$type": "const",
+              "value": "Storm",
+              "tag": "Enum"
+            }
+          }
+        },
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "binary",
+            "op": "LessThan",
+            "left": {
+              "$type": "member",
+              "path": "DueAt"
+            },
+            "right": {
+              "$type": "const",
+              "value": "2026-06-01T09:00:00.0000000+00:00",
+              "tag": "String"
+            }
+          }
+        },
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "binary",
+            "op": "Equal",
+            "left": {
+              "$type": "member",
+              "path": "RegionId"
+            },
+            "right": {
+              "$type": "const",
+              "value": "1",
+              "tag": "Int32"
+            }
+          }
+        },
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "binary",
+            "op": "Equal",
+            "left": {
+              "$type": "member",
+              "path": "Channel"
+            },
+            "right": {
+              "$type": "const",
+              "value": "Phone",
+              "tag": "Enum"
+            }
+          }
+        },
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "binary",
+            "op": "OrElse",
+            "left": {
+              "$type": "binary",
+              "op": "OrElse",
+              "left": {
+                "$type": "call",
+                "function": "StringContains",
+                "target": {
+                  "$type": "member",
+                  "path": "Number"
+                },
+                "arguments": [
+                  {
+                    "$type": "const",
+                    "value": "gale",
+                    "tag": "String"
+                  }
+                ]
+              },
+              "right": {
+                "$type": "call",
+                "function": "StringContains",
+                "target": {
+                  "$type": "member",
+                  "path": "Summary"
+                },
+                "arguments": [
+                  {
+                    "$type": "const",
+                    "value": "gale",
+                    "tag": "String"
+                  }
+                ]
+              }
+            },
+            "right": {
+              "$type": "call",
+              "function": "StringContains",
+              "target": {
+                "$type": "member",
+                "path": [
+                  "Policy",
+                  "Policyholder",
+                  "Name"
+                ]
+              },
+              "arguments": [
+                {
+                  "$type": "const",
+                  "value": "gale",
+                  "tag": "String"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "$type": "orderBy",
+          "key": {
+            "$type": "member",
+            "path": "DueAt"
+          },
+          "descending": false
+        },
+        {
+          "$type": "thenBy",
+          "key": {
+            "$type": "member",
+            "path": "Id"
+          },
+          "descending": false
+        },
+        {
+          "$type": "select",
+          "projection": {
+            "members": [
+              "Id",
+              "Number",
+              "Summary",
+              "LossType",
+              "Status",
+              {
+                "name": "Customer",
+                "value": {
+                  "$type": "node",
+                  "node": {
+                    "$type": "member",
+                    "path": [
+                      "Policy",
+                      "Policyholder",
+                      "Name"
+                    ]
+                  }
+                }
+              },
+              {
+                "name": "Adjuster",
+                "value": {
+                  "$type": "node",
+                  "node": {
+                    "$type": "member",
+                    "path": [
+                      "Adjuster",
+                      "Name"
+                    ]
+                  }
+                }
+              },
+              {
+                "name": "Region",
+                "value": {
+                  "$type": "node",
+                  "node": {
+                    "$type": "member",
+                    "path": [
+                      "Region",
+                      "Name"
+                    ]
+                  }
+                }
+              },
+              "LodgedAt",
+              "DueAt",
+              "ClaimedAmount"
+            ]
+          }
+        }
+      ],
+      "stamp": "gxAxA3iGdntq_zDz"
+    }
+  },
+  {
+    "name": "Held: the board, the archive",
+    "as": "marcus",
+    "kind": "live",
+    "request": {
+      "version": 1,
+      "root": "Claim",
+      "pipeline": [
+        {
+          "$type": "ignoreQueryFilters"
+        },
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "member",
+            "path": "Archived"
+          }
+        },
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "binary",
+            "op": "Equal",
+            "left": {
+              "$type": "member",
+              "path": "LossType"
+            },
+            "right": {
+              "$type": "const",
+              "value": "Storm",
+              "tag": "Enum"
+            }
+          }
+        },
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "binary",
+            "op": "LessThan",
+            "left": {
+              "$type": "member",
+              "path": "DueAt"
+            },
+            "right": {
+              "$type": "const",
+              "value": "2026-06-01T09:00:00.0000000+00:00",
+              "tag": "String"
+            }
+          }
+        },
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "binary",
+            "op": "Equal",
+            "left": {
+              "$type": "member",
+              "path": "RegionId"
+            },
+            "right": {
+              "$type": "const",
+              "value": "1",
+              "tag": "Int32"
+            }
+          }
+        },
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "binary",
+            "op": "Equal",
+            "left": {
+              "$type": "member",
+              "path": "Channel"
+            },
+            "right": {
+              "$type": "const",
+              "value": "Phone",
+              "tag": "Enum"
+            }
+          }
+        },
+        {
+          "$type": "where",
+          "predicate": {
+            "$type": "binary",
+            "op": "OrElse",
+            "left": {
+              "$type": "binary",
+              "op": "OrElse",
+              "left": {
+                "$type": "call",
+                "function": "StringContains",
+                "target": {
+                  "$type": "member",
+                  "path": "Number"
+                },
+                "arguments": [
+                  {
+                    "$type": "const",
+                    "value": "gale",
+                    "tag": "String"
+                  }
+                ]
+              },
+              "right": {
+                "$type": "call",
+                "function": "StringContains",
+                "target": {
+                  "$type": "member",
+                  "path": "Summary"
+                },
+                "arguments": [
+                  {
+                    "$type": "const",
+                    "value": "gale",
+                    "tag": "String"
+                  }
+                ]
+              }
+            },
+            "right": {
+              "$type": "call",
+              "function": "StringContains",
+              "target": {
+                "$type": "member",
+                "path": [
+                  "Policy",
+                  "Policyholder",
+                  "Name"
+                ]
+              },
+              "arguments": [
+                {
+                  "$type": "const",
+                  "value": "gale",
+                  "tag": "String"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "$type": "orderBy",
+          "key": {
+            "$type": "member",
+            "path": "DueAt"
+          },
+          "descending": false
+        },
+        {
+          "$type": "thenBy",
+          "key": {
+            "$type": "member",
+            "path": "Id"
+          },
+          "descending": false
+        },
+        {
+          "$type": "select",
+          "projection": {
+            "members": [
+              "Id",
+              "Number",
+              "Summary",
+              "LossType",
+              "Status",
+              {
+                "name": "Customer",
+                "value": {
+                  "$type": "node",
+                  "node": {
+                    "$type": "member",
+                    "path": [
+                      "Policy",
+                      "Policyholder",
+                      "Name"
+                    ]
+                  }
+                }
+              },
+              {
+                "name": "Adjuster",
+                "value": {
+                  "$type": "node",
+                  "node": {
+                    "$type": "member",
+                    "path": [
+                      "Adjuster",
+                      "Name"
+                    ]
+                  }
+                }
+              },
+              {
+                "name": "Region",
+                "value": {
+                  "$type": "node",
+                  "node": {
+                    "$type": "member",
+                    "path": [
+                      "Region",
+                      "Name"
+                    ]
+                  }
+                }
+              },
+              "LodgedAt",
+              "DueAt",
+              "ClaimedAmount"
+            ]
+          }
+        },
+        {
+          "$type": "take",
+          "count": 40
         }
       ],
       "stamp": "gxAxA3iGdntq_zDz"

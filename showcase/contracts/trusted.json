@@ -1,0 +1,684 @@
+{
+  "version": 1,
+  "trusted": true,
+  "clients": [
+    {
+      "release": "v1",
+      "queries": [
+        {
+          "sent": {"version":1,"root":"CatastropheEvent","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"DeclaredOn"},"descending":true},{"$type":"select","projection":{"members":["Code","Name",{"name":"Loss","value":{"$type":"node","node":{"$type":"member","path":"LossType"}}},"DeclaredOn",{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":"RegionCode"}}}]}}]}
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"aggregate","function":"Sum","selector":{"$type":"member","path":"Reserve"}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"count"}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"AdjusterId"},"right":{"$type":"const","tag":"Null"}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"LossType"},"right":{"$type":"const","tag":"Enum"}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"LessThan","left":{"$type":"member","path":"DueAt"},"right":{"$type":"const","tag":"String"}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"call","function":"StringContains","target":{"$type":"member","path":"Number"},"arguments":[{"$type":"const","tag":"String"}]},"right":{"$type":"call","function":"StringContains","target":{"$type":"member","path":"Summary"},"arguments":[{"$type":"const","tag":"String"}]}},"right":{"$type":"call","function":"StringContains","target":{"$type":"member","path":["Policy","Policyholder","Name"]},"arguments":[{"$type":"const","tag":"String"}]}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"groupBy","keys":[{"$type":"member","path":"LossType"}]},{"$type":"select","projection":{"members":[{"name":"Loss","value":{"$type":"node","node":{"$type":"member","path":"LossType"}}},{"name":"Claims","value":{"$type":"node","node":{"$type":"aggregate","function":"Count"}}},{"name":"Overdue","value":{"$type":"node","node":{"$type":"aggregate","function":"Count","predicate":{"$type":"binary","op":"LessThan","left":{"$type":"member","path":"DueAt"},"right":{"$type":"const","tag":"String"}}}}},{"name":"Claimed","value":{"$type":"node","node":{"$type":"aggregate","function":"Sum","selector":{"$type":"member","path":"ClaimedAmount"}}}}]}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"groupBy","keys":[{"$type":"member","path":["Region","Code"]},{"$type":"member","path":"LossType"}]},{"$type":"select","projection":{"members":[{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":["Region","Code"]}}},{"name":"Loss","value":{"$type":"node","node":{"$type":"member","path":"LossType"}}},{"name":"Claims","value":{"$type":"node","node":{"$type":"aggregate","function":"Count"}}}]}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"select","projection":{"members":["Id","Number","Summary","LossType","LossDate","Status","LodgedAt","DueAt","ClaimedAmount","Reserve","FraudScore",{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":["Region","Name"]}}},{"name":"Adjuster","value":{"$type":"node","node":{"$type":"member","path":["Adjuster","Name"]}}},"Archived"]}},{"$type":"single","orDefault":true}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"select","projection":{"members":[{"name":"CanAssign","value":{"$type":"node","node":{"$type":"member","path":"CanAssignClaim"}}},{"name":"WhyNotAssign","value":{"$type":"node","node":{"$type":"member","path":"WhyNotAssignClaim"}}},{"name":"CanNote","value":{"$type":"node","node":{"$type":"member","path":"CanAddNote"}}},{"name":"WhyNotNote","value":{"$type":"node","node":{"$type":"member","path":"WhyNotAddNote"}}},{"name":"CanReserve","value":{"$type":"node","node":{"$type":"member","path":"CanSetReserve"}}},{"name":"WhyNotReserve","value":{"$type":"node","node":{"$type":"member","path":"WhyNotSetReserve"}}},{"name":"CanPropose","value":{"$type":"node","node":{"$type":"member","path":"CanProposePayment"}}},{"name":"WhyNotPropose","value":{"$type":"node","node":{"$type":"member","path":"WhyNotProposePayment"}}},{"name":"CanWithdraw","value":{"$type":"node","node":{"$type":"member","path":"CanWithdrawClaim"}}},{"name":"WhyNotWithdraw","value":{"$type":"node","node":{"$type":"member","path":"WhyNotWithdrawClaim"}}},{"name":"CanReopen","value":{"$type":"node","node":{"$type":"member","path":"CanReopenClaim"}}},{"name":"WhyNotReopen","value":{"$type":"node","node":{"$type":"member","path":"WhyNotReopenClaim"}}},{"name":"CanScreen","value":{"$type":"node","node":{"$type":"member","path":"CanScreenClaim"}}},{"name":"WhyNotScreen","value":{"$type":"node","node":{"$type":"member","path":"WhyNotScreenClaim"}}}]}},{"$type":"single","orDefault":true}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"DueAt"},"descending":false},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Number","Summary","LossType","Status",{"name":"Customer","value":{"$type":"node","node":{"$type":"member","path":["Policy","Policyholder","Name"]}}},{"name":"Adjuster","value":{"$type":"node","node":{"$type":"member","path":["Adjuster","Name"]}}},{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":["Region","Name"]}}},"LodgedAt","DueAt","ClaimedAmount"]}},{"$type":"page","size":0}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"LossType"},"right":{"$type":"const","tag":"Enum"}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"LessThan","left":{"$type":"member","path":"DueAt"},"right":{"$type":"const","tag":"String"}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"call","function":"StringContains","target":{"$type":"member","path":"Number"},"arguments":[{"$type":"const","tag":"String"}]},"right":{"$type":"call","function":"StringContains","target":{"$type":"member","path":"Summary"},"arguments":[{"$type":"const","tag":"String"}]}},"right":{"$type":"call","function":"StringContains","target":{"$type":"member","path":["Policy","Policyholder","Name"]},"arguments":[{"$type":"const","tag":"String"}]}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"DueAt"},"descending":false},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Number","Summary","LossType","Status",{"name":"Customer","value":{"$type":"node","node":{"$type":"member","path":["Policy","Policyholder","Name"]}}},{"name":"Adjuster","value":{"$type":"node","node":{"$type":"member","path":["Adjuster","Name"]}}},{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":["Region","Name"]}}},"LodgedAt","DueAt","ClaimedAmount"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"DueAt"},"descending":false},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Number","Summary","LossType","Status",{"name":"Customer","value":{"$type":"node","node":{"$type":"member","path":["Policy","Policyholder","Name"]}}},{"name":"Adjuster","value":{"$type":"node","node":{"$type":"member","path":["Adjuster","Name"]}}},{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":["Region","Name"]}}},"LodgedAt","DueAt","ClaimedAmount"]}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"LodgedAt"},"descending":true},{"$type":"select","projection":{"members":["Id","Number","Status","LossType","LossDate","LodgedAt","Summary",{"name":"Claimed","value":{"$type":"node","node":{"$type":"member","path":"ClaimedAmount"}}}]}}]}
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"select","projection":{"members":["Id","Number","Status","LossType","LossDate","LodgedAt","DueAt","Summary",{"name":"Claimed","value":{"$type":"node","node":{"$type":"member","path":"ClaimedAmount"}}},{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":["Region","Name"]}}},{"name":"Handler","value":{"$type":"node","node":{"$type":"member","path":["Adjuster","Name"]}}},{"name":"Withdrawable","value":{"$type":"node","node":{"$type":"member","path":"CanWithdrawClaim"}}},{"name":"WhyNotWithdrawable","value":{"$type":"node","node":{"$type":"member","path":"WhyNotWithdrawClaim"}}}]}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"select","projection":{"members":["Id","Number","Summary","LossType","LossDate","Status","LodgedAt","DueAt","ClaimedAmount","Reserve","FraudScore",{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":["Region","Name"]}}},{"name":"Adjuster","value":{"$type":"node","node":{"$type":"member","path":["Adjuster","Name"]}}},"Archived"]}},{"$type":"single","orDefault":true}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"select","projection":{"members":["Status","Reserve",{"name":"Adjuster","value":{"$type":"node","node":{"$type":"member","path":["Adjuster","Name"]}}},{"name":"Notes","value":{"$type":"node","node":{"$type":"subquery","path":"Notes","function":"Count"}}},{"name":"Payments","value":{"$type":"node","node":{"$type":"subquery","path":"Payments","function":"Count"}}},{"name":"Proposed","value":{"$type":"node","node":{"$type":"subquery","path":"Payments","function":"Count","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}},{"name":"Approved","value":{"$type":"node","node":{"$type":"subquery","path":"Payments","function":"Count","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}},{"name":"Issued","value":{"$type":"node","node":{"$type":"subquery","path":"Payments","function":"Count","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}},{"name":"Jobs","value":{"$type":"node","node":{"$type":"subquery","path":"Jobs","function":"Count"}}}]}},{"$type":"first","orDefault":true}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"select","projection":{"members":["Status",{"name":"Handler","value":{"$type":"node","node":{"$type":"member","path":["Adjuster","Name"]}}},{"name":"Documents","value":{"$type":"node","node":{"$type":"subquery","path":"Documents","function":"Count"}}},{"name":"Payments","value":{"$type":"node","node":{"$type":"subquery","path":"Payments","function":"Count"}}},{"name":"Issued","value":{"$type":"node","node":{"$type":"subquery","path":"Payments","function":"Count","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Enum"}}}}},{"name":"Jobs","value":{"$type":"node","node":{"$type":"subquery","path":"Jobs","function":"Count"}}},{"name":"Booked","value":{"$type":"node","node":{"$type":"subquery","path":"Jobs","function":"Count","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Enum"}}}}},{"name":"Finished","value":{"$type":"node","node":{"$type":"subquery","path":"Jobs","function":"Count","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Enum"}}}}}]}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"select","projection":{"members":[{"name":"CanAssign","value":{"$type":"node","node":{"$type":"member","path":"CanAssignClaim"}}},{"name":"WhyNotAssign","value":{"$type":"node","node":{"$type":"member","path":"WhyNotAssignClaim"}}},{"name":"CanNote","value":{"$type":"node","node":{"$type":"member","path":"CanAddNote"}}},{"name":"WhyNotNote","value":{"$type":"node","node":{"$type":"member","path":"WhyNotAddNote"}}},{"name":"CanReserve","value":{"$type":"node","node":{"$type":"member","path":"CanSetReserve"}}},{"name":"WhyNotReserve","value":{"$type":"node","node":{"$type":"member","path":"WhyNotSetReserve"}}},{"name":"CanPropose","value":{"$type":"node","node":{"$type":"member","path":"CanProposePayment"}}},{"name":"WhyNotPropose","value":{"$type":"node","node":{"$type":"member","path":"WhyNotProposePayment"}}},{"name":"CanWithdraw","value":{"$type":"node","node":{"$type":"member","path":"CanWithdrawClaim"}}},{"name":"WhyNotWithdraw","value":{"$type":"node","node":{"$type":"member","path":"WhyNotWithdrawClaim"}}},{"name":"CanReopen","value":{"$type":"node","node":{"$type":"member","path":"CanReopenClaim"}}},{"name":"WhyNotReopen","value":{"$type":"node","node":{"$type":"member","path":"WhyNotReopenClaim"}}},{"name":"CanScreen","value":{"$type":"node","node":{"$type":"member","path":"CanScreenClaim"}}},{"name":"WhyNotScreen","value":{"$type":"node","node":{"$type":"member","path":"WhyNotScreenClaim"}}}]}},{"$type":"single","orDefault":true}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"ClaimDocument","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"orderBy","key":{"$type":"member","path":"UploadedAt"},"descending":false},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","FileName","Kind","ContentType","Size","UploadedAt","Thumbnail"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"ClaimDocument","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"UploadedAt"},"descending":false},{"$type":"select","projection":{"members":["Id","FileName","Kind","ContentType","Size","UploadedAt","Thumbnail"]}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"ClaimDocument","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"UploadedAt"},"descending":false},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","FileName","Kind","ContentType","Size","UploadedAt","Thumbnail"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"ClaimNote","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"orderBy","key":{"$type":"member","path":"WrittenAt"},"descending":true},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":true},{"$type":"select","projection":{"members":["Id","WrittenAt",{"name":"Author","value":{"$type":"node","node":{"$type":"member","path":["Author","Name"]}}},"Text","Privileged"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"ClaimNote","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"WrittenAt"},"descending":true},{"$type":"take","count":0},{"$type":"select","projection":{"members":["ClaimId",{"name":"Claim","value":{"$type":"node","node":{"$type":"member","path":["Claim","Number"]}}},{"name":"At","value":{"$type":"node","node":{"$type":"member","path":"WrittenAt"}}},{"name":"What","value":{"$type":"node","node":{"$type":"member","path":"Text"}}}]}},{"$type":"set","kind":"Concat","root":"Payment","projection":{"members":["ClaimId",{"name":"Claim","value":{"$type":"node","node":{"$type":"member","path":["Claim","Number"]}}},{"name":"At","value":{"$type":"node","node":{"$type":"member","path":"ProposedAt"}}},{"name":"What","value":{"$type":"node","node":{"$type":"call","function":"StringConcat","target":{"$type":"const","tag":"String"},"arguments":[{"$type":"member","path":"Payee"}]}}}]},"operandOps":[{"$type":"orderBy","key":{"$type":"member","path":"ProposedAt"},"descending":true},{"$type":"take","count":0}]}]}
+        },
+        {
+          "sent": {"version":1,"root":"ClaimNote","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"WrittenAt"},"descending":true},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":true},{"$type":"select","projection":{"members":["Id","WrittenAt",{"name":"Author","value":{"$type":"node","node":{"$type":"member","path":["Author","Name"]}}},"Text","Privileged"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"CoverType","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Name"},"descending":false},{"$type":"select","projection":{"members":["Id","Code","Name","DefaultExcess","Retired"]}}]}
+        },
+        {
+          "sent": {"version":1,"root":"DeskFreeze","pipeline":[{"$type":"select","projection":{"members":["Reason","StartedBy","StartedAt"]}},{"$type":"first","orDefault":true}]}
+        },
+        {
+          "sent": {"version":1,"root":"Party","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"ofType","type":"Claimant"},{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Name","Phone","Relationship"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Party","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"ofType","type":"ThirdParty"},{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Name","Phone","Insurer","VehicleRegistration"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Party","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"ofType","type":"Witness"},{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Name","Phone","Statement"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Party","pipeline":[{"$type":"ofType","type":"Claimant"},{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Name","Phone","Relationship"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Party","pipeline":[{"$type":"ofType","type":"ThirdParty"},{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Name","Phone","Insurer","VehicleRegistration"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Party","pipeline":[{"$type":"ofType","type":"Witness"},{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Name","Phone","Statement"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Payment","pipeline":[{"$type":"groupBy","keys":[{"$type":"member","path":"Status"}]},{"$type":"select","projection":{"members":["Status",{"name":"Payments","value":{"$type":"node","node":{"$type":"aggregate","function":"Count"}}},{"name":"Amount","value":{"$type":"node","node":{"$type":"aggregate","function":"Sum","selector":{"$type":"member","path":"Amount"}}}}]}}]}
+        },
+        {
+          "sent": {"version":1,"root":"Payment","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"orderBy","key":{"$type":"member","path":"ProposedAt"},"descending":true},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":true},{"$type":"select","projection":{"members":["Id","Amount","Payee","Status",{"name":"ApprovedBy","value":{"$type":"node","node":{"$type":"member","path":["ApprovedBy","Name"]}}},"ProposedAt","IssuedAt","Reference",{"name":"CanApprove","value":{"$type":"node","node":{"$type":"member","path":"CanApprovePayment"}}},{"name":"WhyNotApprove","value":{"$type":"node","node":{"$type":"member","path":"WhyNotApprovePayment"}}},{"name":"CanIssue","value":{"$type":"node","node":{"$type":"member","path":"CanIssuePayment"}}},{"name":"WhyNotIssue","value":{"$type":"node","node":{"$type":"member","path":"WhyNotIssuePayment"}}}]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Payment","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"ProposedAt"},"descending":false},{"$type":"select","projection":{"members":["Id","Amount","Payee","Status","ProposedAt","IssuedAt","Reference"]}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Payment","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"ProposedAt"},"descending":true},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":true},{"$type":"select","projection":{"members":["Id","Amount","Payee","Status",{"name":"ApprovedBy","value":{"$type":"node","node":{"$type":"member","path":["ApprovedBy","Name"]}}},"ProposedAt","IssuedAt","Reference",{"name":"CanApprove","value":{"$type":"node","node":{"$type":"member","path":"CanApprovePayment"}}},{"name":"WhyNotApprove","value":{"$type":"node","node":{"$type":"member","path":"WhyNotApprovePayment"}}},{"name":"CanIssue","value":{"$type":"node","node":{"$type":"member","path":"CanIssuePayment"}}},{"name":"WhyNotIssue","value":{"$type":"node","node":{"$type":"member","path":"WhyNotIssuePayment"}}}]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Policy","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"select","projection":{"members":["Number",{"name":"Cover","value":{"$type":"node","node":{"$type":"member","path":["CoverType","Name"]}}},"SumInsured","Excess"]}},{"$type":"single","orDefault":true}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"subquery","path":"Claims","function":"Any","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Policy","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Number"},"descending":false},{"$type":"select","projection":{"members":["Number",{"name":"Cover","value":{"$type":"node","node":{"$type":"member","path":["CoverType","Name"]}}},"Status","SumInsured","Excess","EndsOn"]}}]}
+        },
+        {
+          "sent": {"version":1,"root":"Policy","pipeline":[{"$type":"select","projection":{"members":["Number",{"name":"Cover","value":{"$type":"node","node":{"$type":"member","path":["CoverType","Name"]}}},"SumInsured","Excess"]}},{"$type":"single","orDefault":true}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"subquery","path":"Claims","function":"Any","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Policyholder","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"join","root":"Policy","kind":"Inner","outerKey":{"$type":"member","path":"Id"},"innerKey":{"$type":"member","path":"PolicyholderId"},"result":[{"name":"Name","side":"Outer","path":"Name"},{"name":"Email","side":"Outer","path":"Email"},{"name":"Phone","side":"Outer","path":"Phone"},{"name":"Street","side":"Outer","path":["Address","Line1"]},{"name":"Town","side":"Outer","path":["Address","Town"]},{"name":"Postcode","side":"Outer","path":["Address","Postcode"]},{"name":"DateOfBirth","side":"Outer","path":"DateOfBirth"},{"name":"BankAccount","side":"Outer","path":"BankAccount"},{"name":"NationalId","side":"Outer","path":"NationalId"}]},{"$type":"single","orDefault":true}]},
+          "conditions": [{"sent":{"at":[1,0],"where":{"$type":"subquery","path":"Claims","function":"Any","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Policyholder","pipeline":[{"$type":"join","root":"Policy","kind":"Inner","outerKey":{"$type":"member","path":"Id"},"innerKey":{"$type":"member","path":"PolicyholderId"},"result":[{"name":"Name","side":"Outer","path":"Name"},{"name":"Email","side":"Outer","path":"Email"},{"name":"Phone","side":"Outer","path":"Phone"},{"name":"Street","side":"Outer","path":["Address","Line1"]},{"name":"Town","side":"Outer","path":["Address","Town"]},{"name":"Postcode","side":"Outer","path":["Address","Postcode"]},{"name":"DateOfBirth","side":"Outer","path":"DateOfBirth"},{"name":"BankAccount","side":"Outer","path":"BankAccount"},{"name":"NationalId","side":"Outer","path":"NationalId"}]},{"$type":"single","orDefault":true}]},
+          "conditions": [{"sent":{"at":[0,0],"where":{"$type":"subquery","path":"Claims","function":"Any","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Region","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Name"},"descending":false},{"$type":"select","projection":{"members":["Id","Code","Name"]}}]}
+        },
+        {
+          "sent": {"version":1,"root":"Region","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Name"},"descending":false},{"$type":"select","projection":{"members":["Id","Name"]}}]}
+        },
+        {
+          "sent": {"version":1,"root":"RegionWorkload","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Region"},"descending":false},{"$type":"select","projection":{"members":["Region","Open","Unassigned","Reserve"]}}]}
+        },
+        {
+          "sent": {"version":1,"root":"RepairJob","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id",{"name":"Firm","value":{"$type":"node","node":{"$type":"member","path":["Supplier","Name"]}}},{"name":"Trade","value":{"$type":"node","node":{"$type":"member","path":["Supplier","Trade"]}}},"Scope","Status","Quote","BookedFor"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"RepairJob","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Scope","Status","BookedFor",{"name":"Firm","value":{"$type":"node","node":{"$type":"member","path":["Supplier","Name"]}}},{"name":"Trade","value":{"$type":"node","node":{"$type":"member","path":["Supplier","Trade"]}}}]}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"RepairJob","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id",{"name":"Firm","value":{"$type":"node","node":{"$type":"member","path":["Supplier","Name"]}}},{"name":"Trade","value":{"$type":"node","node":{"$type":"member","path":["Supplier","Trade"]}}},"Scope","Status","Quote","BookedFor"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"StaffMember","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Name"},"descending":false},{"$type":"select","projection":{"members":["Id","Name",{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":["Region","Name"]}}}]}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Role"},"right":{"$type":"const","tag":"Int32"}}}},{"sent":{"at":[0],"where":{"$type":"member","path":"Active"}}}
+          ]
+        }
+      ]
+    },
+    {
+      "release": "v2",
+      "queries": [
+        {
+          "sent": {"version":1,"root":"CatastropheEvent","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"DeclaredOn"},"descending":true},{"$type":"select","projection":{"members":["Code","Name",{"name":"Loss","value":{"$type":"node","node":{"$type":"member","path":"LossType"}}},"DeclaredOn",{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":"RegionCode"}}}]}}]}
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"aggregate","function":"Sum","selector":{"$type":"member","path":"Reserve"}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"count"}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"AdjusterId"},"right":{"$type":"const","tag":"Null"}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"LossType"},"right":{"$type":"const","tag":"Enum"}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"LessThan","left":{"$type":"member","path":"DueAt"},"right":{"$type":"const","tag":"String"}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"call","function":"StringContains","target":{"$type":"member","path":"Number"},"arguments":[{"$type":"const","tag":"String"}]},"right":{"$type":"call","function":"StringContains","target":{"$type":"member","path":"Summary"},"arguments":[{"$type":"const","tag":"String"}]}},"right":{"$type":"call","function":"StringContains","target":{"$type":"member","path":["Policy","Policyholder","Name"]},"arguments":[{"$type":"const","tag":"String"}]}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"groupBy","keys":[{"$type":"member","path":"LossType"}]},{"$type":"select","projection":{"members":[{"name":"Loss","value":{"$type":"node","node":{"$type":"member","path":"LossType"}}},{"name":"Claims","value":{"$type":"node","node":{"$type":"aggregate","function":"Count"}}},{"name":"Overdue","value":{"$type":"node","node":{"$type":"aggregate","function":"Count","predicate":{"$type":"binary","op":"LessThan","left":{"$type":"member","path":"DueAt"},"right":{"$type":"const","tag":"String"}}}}},{"name":"Claimed","value":{"$type":"node","node":{"$type":"aggregate","function":"Sum","selector":{"$type":"member","path":"ClaimedAmount"}}}}]}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"groupBy","keys":[{"$type":"member","path":["Region","Code"]},{"$type":"member","path":"LossType"}]},{"$type":"select","projection":{"members":[{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":["Region","Code"]}}},{"name":"Loss","value":{"$type":"node","node":{"$type":"member","path":"LossType"}}},{"name":"Claims","value":{"$type":"node","node":{"$type":"aggregate","function":"Count"}}}]}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"select","projection":{"members":["Id","Number","Summary","LossType","LossDate","Status","LodgedAt","DueAt","ClaimedAmount","Reserve","FraudScore",{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":["Region","Name"]}}},{"name":"Adjuster","value":{"$type":"node","node":{"$type":"member","path":["Adjuster","Name"]}}},"Archived"]}},{"$type":"single","orDefault":true}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"select","projection":{"members":[{"name":"CanAssign","value":{"$type":"node","node":{"$type":"member","path":"CanAssignClaim"}}},{"name":"WhyNotAssign","value":{"$type":"node","node":{"$type":"member","path":"WhyNotAssignClaim"}}},{"name":"CanNote","value":{"$type":"node","node":{"$type":"member","path":"CanAddNote"}}},{"name":"WhyNotNote","value":{"$type":"node","node":{"$type":"member","path":"WhyNotAddNote"}}},{"name":"CanReserve","value":{"$type":"node","node":{"$type":"member","path":"CanSetReserve"}}},{"name":"WhyNotReserve","value":{"$type":"node","node":{"$type":"member","path":"WhyNotSetReserve"}}},{"name":"CanPropose","value":{"$type":"node","node":{"$type":"member","path":"CanProposePayment"}}},{"name":"WhyNotPropose","value":{"$type":"node","node":{"$type":"member","path":"WhyNotProposePayment"}}},{"name":"CanWithdraw","value":{"$type":"node","node":{"$type":"member","path":"CanWithdrawClaim"}}},{"name":"WhyNotWithdraw","value":{"$type":"node","node":{"$type":"member","path":"WhyNotWithdrawClaim"}}},{"name":"CanReopen","value":{"$type":"node","node":{"$type":"member","path":"CanReopenClaim"}}},{"name":"WhyNotReopen","value":{"$type":"node","node":{"$type":"member","path":"WhyNotReopenClaim"}}},{"name":"CanScreen","value":{"$type":"node","node":{"$type":"member","path":"CanScreenClaim"}}},{"name":"WhyNotScreen","value":{"$type":"node","node":{"$type":"member","path":"WhyNotScreenClaim"}}}]}},{"$type":"single","orDefault":true}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"DueAt"},"descending":false},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Number","Summary","LossType","Status",{"name":"Customer","value":{"$type":"node","node":{"$type":"member","path":["Policy","Policyholder","Name"]}}},{"name":"Adjuster","value":{"$type":"node","node":{"$type":"member","path":["Adjuster","Name"]}}},{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":["Region","Name"]}}},"LodgedAt","DueAt","ClaimedAmount"]}},{"$type":"page","size":0}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"LossType"},"right":{"$type":"const","tag":"Enum"}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"LessThan","left":{"$type":"member","path":"DueAt"},"right":{"$type":"const","tag":"String"}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"call","function":"StringContains","target":{"$type":"member","path":"Number"},"arguments":[{"$type":"const","tag":"String"}]},"right":{"$type":"call","function":"StringContains","target":{"$type":"member","path":"Summary"},"arguments":[{"$type":"const","tag":"String"}]}},"right":{"$type":"call","function":"StringContains","target":{"$type":"member","path":["Policy","Policyholder","Name"]},"arguments":[{"$type":"const","tag":"String"}]}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"DueAt"},"descending":false},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Number","Summary","LossType","Status",{"name":"Customer","value":{"$type":"node","node":{"$type":"member","path":["Policy","Policyholder","Name"]}}},{"name":"Adjuster","value":{"$type":"node","node":{"$type":"member","path":["Adjuster","Name"]}}},{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":["Region","Name"]}}},"LodgedAt","DueAt","ClaimedAmount"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"DueAt"},"descending":false},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Number","Summary","LossType","Status",{"name":"Customer","value":{"$type":"node","node":{"$type":"member","path":["Policy","Policyholder","Name"]}}},{"name":"Adjuster","value":{"$type":"node","node":{"$type":"member","path":["Adjuster","Name"]}}},{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":["Region","Name"]}}},"LodgedAt","DueAt","ClaimedAmount"]}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"LodgedAt"},"descending":true},{"$type":"select","projection":{"members":["Id","Number","Status","LossType","LossDate","LodgedAt","Summary",{"name":"Claimed","value":{"$type":"node","node":{"$type":"member","path":"ClaimedAmount"}}}]}}]}
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"select","projection":{"members":["Id","Number","Status","LossType","LossDate","LodgedAt","DueAt","Summary",{"name":"Claimed","value":{"$type":"node","node":{"$type":"member","path":"ClaimedAmount"}}},{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":["Region","Name"]}}},{"name":"Handler","value":{"$type":"node","node":{"$type":"member","path":["Adjuster","Name"]}}},{"name":"Withdrawable","value":{"$type":"node","node":{"$type":"member","path":"CanWithdrawClaim"}}},{"name":"WhyNotWithdrawable","value":{"$type":"node","node":{"$type":"member","path":"WhyNotWithdrawClaim"}}}]}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"select","projection":{"members":["Id","Number","Summary","LossType","LossDate","Status","LodgedAt","DueAt","ClaimedAmount","Reserve","FraudScore",{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":["Region","Name"]}}},{"name":"Adjuster","value":{"$type":"node","node":{"$type":"member","path":["Adjuster","Name"]}}},"Archived"]}},{"$type":"single","orDefault":true}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"select","projection":{"members":["Status","Reserve",{"name":"Adjuster","value":{"$type":"node","node":{"$type":"member","path":["Adjuster","Name"]}}},{"name":"Notes","value":{"$type":"node","node":{"$type":"subquery","path":"Notes","function":"Count"}}},{"name":"Payments","value":{"$type":"node","node":{"$type":"subquery","path":"Payments","function":"Count"}}},{"name":"Proposed","value":{"$type":"node","node":{"$type":"subquery","path":"Payments","function":"Count","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}},{"name":"Approved","value":{"$type":"node","node":{"$type":"subquery","path":"Payments","function":"Count","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}},{"name":"Issued","value":{"$type":"node","node":{"$type":"subquery","path":"Payments","function":"Count","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}},{"name":"Jobs","value":{"$type":"node","node":{"$type":"subquery","path":"Jobs","function":"Count"}}}]}},{"$type":"first","orDefault":true}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"select","projection":{"members":["Status",{"name":"Handler","value":{"$type":"node","node":{"$type":"member","path":["Adjuster","Name"]}}},{"name":"Documents","value":{"$type":"node","node":{"$type":"subquery","path":"Documents","function":"Count"}}},{"name":"Payments","value":{"$type":"node","node":{"$type":"subquery","path":"Payments","function":"Count"}}},{"name":"Issued","value":{"$type":"node","node":{"$type":"subquery","path":"Payments","function":"Count","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Enum"}}}}},{"name":"Jobs","value":{"$type":"node","node":{"$type":"subquery","path":"Jobs","function":"Count"}}},{"name":"Booked","value":{"$type":"node","node":{"$type":"subquery","path":"Jobs","function":"Count","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Enum"}}}}},{"name":"Finished","value":{"$type":"node","node":{"$type":"subquery","path":"Jobs","function":"Count","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Enum"}}}}}]}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"select","projection":{"members":[{"name":"CanAssign","value":{"$type":"node","node":{"$type":"member","path":"CanAssignClaim"}}},{"name":"WhyNotAssign","value":{"$type":"node","node":{"$type":"member","path":"WhyNotAssignClaim"}}},{"name":"CanNote","value":{"$type":"node","node":{"$type":"member","path":"CanAddNote"}}},{"name":"WhyNotNote","value":{"$type":"node","node":{"$type":"member","path":"WhyNotAddNote"}}},{"name":"CanReserve","value":{"$type":"node","node":{"$type":"member","path":"CanSetReserve"}}},{"name":"WhyNotReserve","value":{"$type":"node","node":{"$type":"member","path":"WhyNotSetReserve"}}},{"name":"CanPropose","value":{"$type":"node","node":{"$type":"member","path":"CanProposePayment"}}},{"name":"WhyNotPropose","value":{"$type":"node","node":{"$type":"member","path":"WhyNotProposePayment"}}},{"name":"CanWithdraw","value":{"$type":"node","node":{"$type":"member","path":"CanWithdrawClaim"}}},{"name":"WhyNotWithdraw","value":{"$type":"node","node":{"$type":"member","path":"WhyNotWithdrawClaim"}}},{"name":"CanReopen","value":{"$type":"node","node":{"$type":"member","path":"CanReopenClaim"}}},{"name":"WhyNotReopen","value":{"$type":"node","node":{"$type":"member","path":"WhyNotReopenClaim"}}},{"name":"CanScreen","value":{"$type":"node","node":{"$type":"member","path":"CanScreenClaim"}}},{"name":"WhyNotScreen","value":{"$type":"node","node":{"$type":"member","path":"WhyNotScreenClaim"}}}]}},{"$type":"single","orDefault":true}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"ClaimDocument","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"orderBy","key":{"$type":"member","path":"UploadedAt"},"descending":false},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","FileName","Kind","ContentType","Size","UploadedAt","Thumbnail"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"ClaimDocument","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"UploadedAt"},"descending":false},{"$type":"select","projection":{"members":["Id","FileName","Kind","ContentType","Size","UploadedAt","Thumbnail"]}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"ClaimDocument","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"UploadedAt"},"descending":false},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","FileName","Kind","ContentType","Size","UploadedAt","Thumbnail"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"ClaimNote","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"orderBy","key":{"$type":"member","path":"WrittenAt"},"descending":true},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":true},{"$type":"select","projection":{"members":["Id","WrittenAt",{"name":"Author","value":{"$type":"node","node":{"$type":"member","path":["Author","Name"]}}},"Text","Privileged"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"ClaimNote","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"WrittenAt"},"descending":true},{"$type":"take","count":0},{"$type":"select","projection":{"members":["ClaimId",{"name":"Claim","value":{"$type":"node","node":{"$type":"member","path":["Claim","Number"]}}},{"name":"At","value":{"$type":"node","node":{"$type":"member","path":"WrittenAt"}}},{"name":"What","value":{"$type":"node","node":{"$type":"member","path":"Text"}}}]}},{"$type":"set","kind":"Concat","root":"Payment","projection":{"members":["ClaimId",{"name":"Claim","value":{"$type":"node","node":{"$type":"member","path":["Claim","Number"]}}},{"name":"At","value":{"$type":"node","node":{"$type":"member","path":"ProposedAt"}}},{"name":"What","value":{"$type":"node","node":{"$type":"call","function":"StringConcat","target":{"$type":"const","tag":"String"},"arguments":[{"$type":"member","path":"Payee"}]}}}]},"operandOps":[{"$type":"orderBy","key":{"$type":"member","path":"ProposedAt"},"descending":true},{"$type":"take","count":0}]}]}
+        },
+        {
+          "sent": {"version":1,"root":"ClaimNote","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"WrittenAt"},"descending":true},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":true},{"$type":"select","projection":{"members":["Id","WrittenAt",{"name":"Author","value":{"$type":"node","node":{"$type":"member","path":["Author","Name"]}}},"Text","Privileged"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"CoverType","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Name"},"descending":false},{"$type":"select","projection":{"members":["Id","Code","Name","Availability"]}}]}
+        },
+        {
+          "sent": {"version":1,"root":"Freeze","pipeline":[{"$type":"select","projection":{"members":["Reason","StartedBy","StartedAt"]}},{"$type":"first","orDefault":true}]}
+        },
+        {
+          "sent": {"version":1,"root":"Party","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"ofType","type":"Claimant"},{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Name","Phone","Relationship"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Party","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"ofType","type":"ThirdParty"},{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Name","Phone","Insurer","VehicleRegistration"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Party","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"ofType","type":"Witness"},{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Name","Phone","Statement"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Party","pipeline":[{"$type":"ofType","type":"Claimant"},{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Name","Phone","Relationship"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Party","pipeline":[{"$type":"ofType","type":"ThirdParty"},{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Name","Phone","Insurer","VehicleRegistration"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Party","pipeline":[{"$type":"ofType","type":"Witness"},{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Name","Phone","Statement"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Payment","pipeline":[{"$type":"groupBy","keys":[{"$type":"member","path":"Status"}]},{"$type":"select","projection":{"members":["Status",{"name":"Payments","value":{"$type":"node","node":{"$type":"aggregate","function":"Count"}}},{"name":"Amount","value":{"$type":"node","node":{"$type":"aggregate","function":"Sum","selector":{"$type":"member","path":"Amount"}}}}]}}]}
+        },
+        {
+          "sent": {"version":1,"root":"Payment","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"orderBy","key":{"$type":"member","path":"ProposedAt"},"descending":true},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":true},{"$type":"select","projection":{"members":["Id","Amount","Payee","Status",{"name":"ApprovedBy","value":{"$type":"node","node":{"$type":"member","path":["ApprovedBy","Name"]}}},"ProposedAt","IssuedAt","Reference",{"name":"CanApprove","value":{"$type":"node","node":{"$type":"member","path":"CanApprovePayment"}}},{"name":"WhyNotApprove","value":{"$type":"node","node":{"$type":"member","path":"WhyNotApprovePayment"}}},{"name":"CanIssue","value":{"$type":"node","node":{"$type":"member","path":"CanIssuePayment"}}},{"name":"WhyNotIssue","value":{"$type":"node","node":{"$type":"member","path":"WhyNotIssuePayment"}}}]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Payment","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"ProposedAt"},"descending":false},{"$type":"select","projection":{"members":["Id","Amount","Payee","Status","ProposedAt","IssuedAt","Reference"]}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Payment","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"ProposedAt"},"descending":true},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":true},{"$type":"select","projection":{"members":["Id","Amount","Payee","Status",{"name":"ApprovedBy","value":{"$type":"node","node":{"$type":"member","path":["ApprovedBy","Name"]}}},"ProposedAt","IssuedAt","Reference",{"name":"CanApprove","value":{"$type":"node","node":{"$type":"member","path":"CanApprovePayment"}}},{"name":"WhyNotApprove","value":{"$type":"node","node":{"$type":"member","path":"WhyNotApprovePayment"}}},{"name":"CanIssue","value":{"$type":"node","node":{"$type":"member","path":"CanIssuePayment"}}},{"name":"WhyNotIssue","value":{"$type":"node","node":{"$type":"member","path":"WhyNotIssuePayment"}}}]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Policy","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"select","projection":{"members":["Number",{"name":"Cover","value":{"$type":"node","node":{"$type":"member","path":["CoverType","Name"]}}},"SumInsured","Excess"]}},{"$type":"single","orDefault":true}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"subquery","path":"Claims","function":"Any","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Policy","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Number"},"descending":false},{"$type":"select","projection":{"members":["Number",{"name":"Cover","value":{"$type":"node","node":{"$type":"member","path":["CoverType","Name"]}}},"Status","SumInsured","Excess","EndsOn"]}}]}
+        },
+        {
+          "sent": {"version":1,"root":"Policy","pipeline":[{"$type":"select","projection":{"members":["Number",{"name":"Cover","value":{"$type":"node","node":{"$type":"member","path":["CoverType","Name"]}}},"SumInsured","Excess"]}},{"$type":"single","orDefault":true}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"subquery","path":"Claims","function":"Any","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Policyholder","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"join","root":"Policy","kind":"Inner","outerKey":{"$type":"member","path":"Id"},"innerKey":{"$type":"member","path":"PolicyholderId"},"result":[{"name":"Name","side":"Outer","path":"Name"},{"name":"Email","side":"Outer","path":"Email"},{"name":"Phone","side":"Outer","path":"Phone"},{"name":"Street","side":"Outer","path":["Address","Line1"]},{"name":"Town","side":"Outer","path":["Address","Town"]},{"name":"Postcode","side":"Outer","path":["Address","Postcode"]},{"name":"DateOfBirth","side":"Outer","path":"DateOfBirth"},{"name":"BankAccount","side":"Outer","path":"BankAccount"},{"name":"NationalId","side":"Outer","path":"NationalId"}]},{"$type":"single","orDefault":true}]},
+          "conditions": [{"sent":{"at":[1,0],"where":{"$type":"subquery","path":"Claims","function":"Any","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Policyholder","pipeline":[{"$type":"join","root":"Policy","kind":"Inner","outerKey":{"$type":"member","path":"Id"},"innerKey":{"$type":"member","path":"PolicyholderId"},"result":[{"name":"Name","side":"Outer","path":"Name"},{"name":"Email","side":"Outer","path":"Email"},{"name":"Phone","side":"Outer","path":"Phone"},{"name":"Street","side":"Outer","path":["Address","Line1"]},{"name":"Town","side":"Outer","path":["Address","Town"]},{"name":"Postcode","side":"Outer","path":["Address","Postcode"]},{"name":"DateOfBirth","side":"Outer","path":"DateOfBirth"},{"name":"BankAccount","side":"Outer","path":"BankAccount"},{"name":"NationalId","side":"Outer","path":"NationalId"}]},{"$type":"single","orDefault":true}]},
+          "conditions": [{"sent":{"at":[0,0],"where":{"$type":"subquery","path":"Claims","function":"Any","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Region","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Name"},"descending":false},{"$type":"select","projection":{"members":["Id","Code","Name"]}}]}
+        },
+        {
+          "sent": {"version":1,"root":"Region","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Name"},"descending":false},{"$type":"select","projection":{"members":["Id","Name"]}}]}
+        },
+        {
+          "sent": {"version":1,"root":"RegionWorkload","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Region"},"descending":false},{"$type":"select","projection":{"members":["Region","Open","Unassigned","Reserve"]}}]}
+        },
+        {
+          "sent": {"version":1,"root":"RepairJob","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id",{"name":"Firm","value":{"$type":"node","node":{"$type":"member","path":["Supplier","Name"]}}},{"name":"Trade","value":{"$type":"node","node":{"$type":"member","path":["Supplier","Trade"]}}},"Scope","Status","Quote","VisitOn"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"RepairJob","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Scope","Status","VisitOn",{"name":"Firm","value":{"$type":"node","node":{"$type":"member","path":["Supplier","Name"]}}},{"name":"Trade","value":{"$type":"node","node":{"$type":"member","path":["Supplier","Trade"]}}}]}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"RepairJob","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id",{"name":"Firm","value":{"$type":"node","node":{"$type":"member","path":["Supplier","Name"]}}},{"name":"Trade","value":{"$type":"node","node":{"$type":"member","path":["Supplier","Trade"]}}},"Scope","Status","Quote","VisitOn"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"StaffMember","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Name"},"descending":false},{"$type":"select","projection":{"members":["Id","Name",{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":["Region","Name"]}}}]}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Role"},"right":{"$type":"const","tag":"Int32"}}}},{"sent":{"at":[0],"where":{"$type":"member","path":"Active"}}}
+          ]
+        }
+      ]
+    },
+    {
+      "release": "v3",
+      "queries": [
+        {
+          "sent": {"version":1,"root":"CatastropheEvent","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"DeclaredOn"},"descending":true},{"$type":"select","projection":{"members":["Code","Name",{"name":"Loss","value":{"$type":"node","node":{"$type":"member","path":"LossType"}}},"DeclaredOn",{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":"RegionCode"}}}]}}]}
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"aggregate","function":"Sum","selector":{"$type":"member","path":"Reserve"}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"count"}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"AdjusterId"},"right":{"$type":"const","tag":"Null"}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Channel"},"right":{"$type":"const","tag":"Enum"}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"LossType"},"right":{"$type":"const","tag":"Enum"}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"RegionId"},"right":{"$type":"const","tag":"Int32"}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"LessThan","left":{"$type":"member","path":"DueAt"},"right":{"$type":"const","tag":"String"}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"call","function":"StringContains","target":{"$type":"member","path":"Number"},"arguments":[{"$type":"const","tag":"String"}]},"right":{"$type":"call","function":"StringContains","target":{"$type":"member","path":"Summary"},"arguments":[{"$type":"const","tag":"String"}]}},"right":{"$type":"call","function":"StringContains","target":{"$type":"member","path":["Policy","Policyholder","Name"]},"arguments":[{"$type":"const","tag":"String"}]}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"groupBy","keys":[{"$type":"member","path":"LossType"}]},{"$type":"select","projection":{"members":[{"name":"Loss","value":{"$type":"node","node":{"$type":"member","path":"LossType"}}},{"name":"Claims","value":{"$type":"node","node":{"$type":"aggregate","function":"Count"}}},{"name":"Overdue","value":{"$type":"node","node":{"$type":"aggregate","function":"Count","predicate":{"$type":"binary","op":"LessThan","left":{"$type":"member","path":"DueAt"},"right":{"$type":"const","tag":"String"}}}}},{"name":"Claimed","value":{"$type":"node","node":{"$type":"aggregate","function":"Sum","selector":{"$type":"member","path":"ClaimedAmount"}}}}]}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"groupBy","keys":[{"$type":"member","path":["Region","Code"]},{"$type":"member","path":"LossType"}]},{"$type":"select","projection":{"members":[{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":["Region","Code"]}}},{"name":"Loss","value":{"$type":"node","node":{"$type":"member","path":"LossType"}}},{"name":"Claims","value":{"$type":"node","node":{"$type":"aggregate","function":"Count"}}}]}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"count"}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Channel"},"right":{"$type":"const","tag":"Enum"}}}},{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"LossType"},"right":{"$type":"const","tag":"Enum"}}}},{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"RegionId"},"right":{"$type":"const","tag":"Int32"}}}},{"sent":{"at":[1],"where":{"$type":"binary","op":"LessThan","left":{"$type":"member","path":"DueAt"},"right":{"$type":"const","tag":"String"}}}},{"sent":{"at":[1],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"call","function":"StringContains","target":{"$type":"member","path":"Number"},"arguments":[{"$type":"const","tag":"String"}]},"right":{"$type":"call","function":"StringContains","target":{"$type":"member","path":"Summary"},"arguments":[{"$type":"const","tag":"String"}]}},"right":{"$type":"call","function":"StringContains","target":{"$type":"member","path":["Policy","Policyholder","Name"]},"arguments":[{"$type":"const","tag":"String"}]}}}},{"sent":{"at":[1],"where":{"$type":"member","path":"Archived"}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"orderBy","key":{"$type":"member","path":"DueAt"},"descending":false},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Number","Summary","LossType","Status",{"name":"Customer","value":{"$type":"node","node":{"$type":"member","path":["Policy","Policyholder","Name"]}}},{"name":"Adjuster","value":{"$type":"node","node":{"$type":"member","path":["Adjuster","Name"]}}},{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":["Region","Name"]}}},"LodgedAt","DueAt","ClaimedAmount"]}},{"$type":"page","size":0}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Channel"},"right":{"$type":"const","tag":"Enum"}}}},{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"LossType"},"right":{"$type":"const","tag":"Enum"}}}},{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"RegionId"},"right":{"$type":"const","tag":"Int32"}}}},{"sent":{"at":[1],"where":{"$type":"binary","op":"LessThan","left":{"$type":"member","path":"DueAt"},"right":{"$type":"const","tag":"String"}}}},{"sent":{"at":[1],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"call","function":"StringContains","target":{"$type":"member","path":"Number"},"arguments":[{"$type":"const","tag":"String"}]},"right":{"$type":"call","function":"StringContains","target":{"$type":"member","path":"Summary"},"arguments":[{"$type":"const","tag":"String"}]}},"right":{"$type":"call","function":"StringContains","target":{"$type":"member","path":["Policy","Policyholder","Name"]},"arguments":[{"$type":"const","tag":"String"}]}}}},{"sent":{"at":[1],"where":{"$type":"member","path":"Archived"}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"orderBy","key":{"$type":"member","path":"DueAt"},"descending":false},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Number","Summary","LossType","Status",{"name":"Customer","value":{"$type":"node","node":{"$type":"member","path":["Policy","Policyholder","Name"]}}},{"name":"Adjuster","value":{"$type":"node","node":{"$type":"member","path":["Adjuster","Name"]}}},{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":["Region","Name"]}}},"LodgedAt","DueAt","ClaimedAmount"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Channel"},"right":{"$type":"const","tag":"Enum"}}}},{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"LossType"},"right":{"$type":"const","tag":"Enum"}}}},{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"RegionId"},"right":{"$type":"const","tag":"Int32"}}}},{"sent":{"at":[1],"where":{"$type":"binary","op":"LessThan","left":{"$type":"member","path":"DueAt"},"right":{"$type":"const","tag":"String"}}}},{"sent":{"at":[1],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"call","function":"StringContains","target":{"$type":"member","path":"Number"},"arguments":[{"$type":"const","tag":"String"}]},"right":{"$type":"call","function":"StringContains","target":{"$type":"member","path":"Summary"},"arguments":[{"$type":"const","tag":"String"}]}},"right":{"$type":"call","function":"StringContains","target":{"$type":"member","path":["Policy","Policyholder","Name"]},"arguments":[{"$type":"const","tag":"String"}]}}}},{"sent":{"at":[1],"where":{"$type":"member","path":"Archived"}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"orderBy","key":{"$type":"member","path":"DueAt"},"descending":false},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Number","Summary","LossType","Status",{"name":"Customer","value":{"$type":"node","node":{"$type":"member","path":["Policy","Policyholder","Name"]}}},{"name":"Adjuster","value":{"$type":"node","node":{"$type":"member","path":["Adjuster","Name"]}}},{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":["Region","Name"]}}},"LodgedAt","DueAt","ClaimedAmount"]}}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Channel"},"right":{"$type":"const","tag":"Enum"}}}},{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"LossType"},"right":{"$type":"const","tag":"Enum"}}}},{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"RegionId"},"right":{"$type":"const","tag":"Int32"}}}},{"sent":{"at":[1],"where":{"$type":"binary","op":"LessThan","left":{"$type":"member","path":"DueAt"},"right":{"$type":"const","tag":"String"}}}},{"sent":{"at":[1],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"call","function":"StringContains","target":{"$type":"member","path":"Number"},"arguments":[{"$type":"const","tag":"String"}]},"right":{"$type":"call","function":"StringContains","target":{"$type":"member","path":"Summary"},"arguments":[{"$type":"const","tag":"String"}]}},"right":{"$type":"call","function":"StringContains","target":{"$type":"member","path":["Policy","Policyholder","Name"]},"arguments":[{"$type":"const","tag":"String"}]}}}},{"sent":{"at":[1],"where":{"$type":"member","path":"Archived"}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"select","projection":{"members":["Id","Number","Summary","LossType","LossDate","Status","LodgedAt","DueAt","ClaimedAmount","Reserve","FraudScore",{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":["Region","Name"]}}},{"name":"Adjuster","value":{"$type":"node","node":{"$type":"member","path":["Adjuster","Name"]}}},"Archived"]}},{"$type":"single","orDefault":true}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"select","projection":{"members":[{"name":"CanAssign","value":{"$type":"node","node":{"$type":"member","path":"CanAssignClaim"}}},{"name":"WhyNotAssign","value":{"$type":"node","node":{"$type":"member","path":"WhyNotAssignClaim"}}},{"name":"CanNote","value":{"$type":"node","node":{"$type":"member","path":"CanAddNote"}}},{"name":"WhyNotNote","value":{"$type":"node","node":{"$type":"member","path":"WhyNotAddNote"}}},{"name":"CanReserve","value":{"$type":"node","node":{"$type":"member","path":"CanSetReserve"}}},{"name":"WhyNotReserve","value":{"$type":"node","node":{"$type":"member","path":"WhyNotSetReserve"}}},{"name":"CanPropose","value":{"$type":"node","node":{"$type":"member","path":"CanProposePayment"}}},{"name":"WhyNotPropose","value":{"$type":"node","node":{"$type":"member","path":"WhyNotProposePayment"}}},{"name":"CanWithdraw","value":{"$type":"node","node":{"$type":"member","path":"CanWithdrawClaim"}}},{"name":"WhyNotWithdraw","value":{"$type":"node","node":{"$type":"member","path":"WhyNotWithdrawClaim"}}},{"name":"CanReopen","value":{"$type":"node","node":{"$type":"member","path":"CanReopenClaim"}}},{"name":"WhyNotReopen","value":{"$type":"node","node":{"$type":"member","path":"WhyNotReopenClaim"}}},{"name":"CanScreen","value":{"$type":"node","node":{"$type":"member","path":"CanScreenClaim"}}},{"name":"WhyNotScreen","value":{"$type":"node","node":{"$type":"member","path":"WhyNotScreenClaim"}}}]}},{"$type":"single","orDefault":true}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"DueAt"},"descending":false},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Number","Summary","LossType","Status",{"name":"Customer","value":{"$type":"node","node":{"$type":"member","path":["Policy","Policyholder","Name"]}}},{"name":"Adjuster","value":{"$type":"node","node":{"$type":"member","path":["Adjuster","Name"]}}},{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":["Region","Name"]}}},"LodgedAt","DueAt","ClaimedAmount"]}},{"$type":"page","size":0}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Channel"},"right":{"$type":"const","tag":"Enum"}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"LossType"},"right":{"$type":"const","tag":"Enum"}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"RegionId"},"right":{"$type":"const","tag":"Int32"}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"LessThan","left":{"$type":"member","path":"DueAt"},"right":{"$type":"const","tag":"String"}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"call","function":"StringContains","target":{"$type":"member","path":"Number"},"arguments":[{"$type":"const","tag":"String"}]},"right":{"$type":"call","function":"StringContains","target":{"$type":"member","path":"Summary"},"arguments":[{"$type":"const","tag":"String"}]}},"right":{"$type":"call","function":"StringContains","target":{"$type":"member","path":["Policy","Policyholder","Name"]},"arguments":[{"$type":"const","tag":"String"}]}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"DueAt"},"descending":false},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Number","Summary","LossType","Status",{"name":"Customer","value":{"$type":"node","node":{"$type":"member","path":["Policy","Policyholder","Name"]}}},{"name":"Adjuster","value":{"$type":"node","node":{"$type":"member","path":["Adjuster","Name"]}}},{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":["Region","Name"]}}},"LodgedAt","DueAt","ClaimedAmount"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Channel"},"right":{"$type":"const","tag":"Enum"}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"LossType"},"right":{"$type":"const","tag":"Enum"}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"RegionId"},"right":{"$type":"const","tag":"Int32"}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"LessThan","left":{"$type":"member","path":"DueAt"},"right":{"$type":"const","tag":"String"}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"call","function":"StringContains","target":{"$type":"member","path":"Number"},"arguments":[{"$type":"const","tag":"String"}]},"right":{"$type":"call","function":"StringContains","target":{"$type":"member","path":"Summary"},"arguments":[{"$type":"const","tag":"String"}]}},"right":{"$type":"call","function":"StringContains","target":{"$type":"member","path":["Policy","Policyholder","Name"]},"arguments":[{"$type":"const","tag":"String"}]}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"DueAt"},"descending":false},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Number","Summary","LossType","Status",{"name":"Customer","value":{"$type":"node","node":{"$type":"member","path":["Policy","Policyholder","Name"]}}},{"name":"Adjuster","value":{"$type":"node","node":{"$type":"member","path":["Adjuster","Name"]}}},{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":["Region","Name"]}}},"LodgedAt","DueAt","ClaimedAmount"]}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Channel"},"right":{"$type":"const","tag":"Enum"}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"LossType"},"right":{"$type":"const","tag":"Enum"}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"RegionId"},"right":{"$type":"const","tag":"Int32"}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"LessThan","left":{"$type":"member","path":"DueAt"},"right":{"$type":"const","tag":"String"}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"OrElse","left":{"$type":"call","function":"StringContains","target":{"$type":"member","path":"Number"},"arguments":[{"$type":"const","tag":"String"}]},"right":{"$type":"call","function":"StringContains","target":{"$type":"member","path":"Summary"},"arguments":[{"$type":"const","tag":"String"}]}},"right":{"$type":"call","function":"StringContains","target":{"$type":"member","path":["Policy","Policyholder","Name"]},"arguments":[{"$type":"const","tag":"String"}]}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"LodgedAt"},"descending":true},{"$type":"select","projection":{"members":["Id","Number","Status","LossType","LossDate","LodgedAt","Summary",{"name":"Claimed","value":{"$type":"node","node":{"$type":"member","path":"ClaimedAmount"}}}]}}]}
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"select","projection":{"members":["Id","Number","Status","LossType","LossDate","LodgedAt","DueAt","Summary",{"name":"Claimed","value":{"$type":"node","node":{"$type":"member","path":"ClaimedAmount"}}},{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":["Region","Name"]}}},{"name":"Handler","value":{"$type":"node","node":{"$type":"member","path":["Adjuster","Name"]}}},{"name":"Withdrawable","value":{"$type":"node","node":{"$type":"member","path":"CanWithdrawClaim"}}},{"name":"WhyNotWithdrawable","value":{"$type":"node","node":{"$type":"member","path":"WhyNotWithdrawClaim"}}}]}},{"$type":"first","orDefault":true}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"select","projection":{"members":["Id","Number","Summary","LossType","LossDate","Status","LodgedAt","DueAt","ClaimedAmount","Reserve","FraudScore",{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":["Region","Name"]}}},{"name":"Adjuster","value":{"$type":"node","node":{"$type":"member","path":["Adjuster","Name"]}}},"Archived"]}},{"$type":"single","orDefault":true}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"select","projection":{"members":["Status","Reserve",{"name":"Adjuster","value":{"$type":"node","node":{"$type":"member","path":["Adjuster","Name"]}}},{"name":"Notes","value":{"$type":"node","node":{"$type":"subquery","path":"Notes","function":"Count"}}},{"name":"Payments","value":{"$type":"node","node":{"$type":"subquery","path":"Payments","function":"Count"}}},{"name":"Proposed","value":{"$type":"node","node":{"$type":"subquery","path":"Payments","function":"Count","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}},{"name":"Approved","value":{"$type":"node","node":{"$type":"subquery","path":"Payments","function":"Count","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}},{"name":"Issued","value":{"$type":"node","node":{"$type":"subquery","path":"Payments","function":"Count","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Int32"}}}}},{"name":"Jobs","value":{"$type":"node","node":{"$type":"subquery","path":"Jobs","function":"Count"}}}]}},{"$type":"first","orDefault":true}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"select","projection":{"members":["Status",{"name":"Handler","value":{"$type":"node","node":{"$type":"member","path":["Adjuster","Name"]}}},{"name":"Documents","value":{"$type":"node","node":{"$type":"subquery","path":"Documents","function":"Count"}}},{"name":"Payments","value":{"$type":"node","node":{"$type":"subquery","path":"Payments","function":"Count"}}},{"name":"Issued","value":{"$type":"node","node":{"$type":"subquery","path":"Payments","function":"Count","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Enum"}}}}},{"name":"Jobs","value":{"$type":"node","node":{"$type":"subquery","path":"Jobs","function":"Count"}}},{"name":"Booked","value":{"$type":"node","node":{"$type":"subquery","path":"Jobs","function":"Count","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Enum"}}}}},{"name":"Finished","value":{"$type":"node","node":{"$type":"subquery","path":"Jobs","function":"Count","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Status"},"right":{"$type":"const","tag":"Enum"}}}}}]}},{"$type":"first","orDefault":true}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Claim","pipeline":[{"$type":"select","projection":{"members":[{"name":"CanAssign","value":{"$type":"node","node":{"$type":"member","path":"CanAssignClaim"}}},{"name":"WhyNotAssign","value":{"$type":"node","node":{"$type":"member","path":"WhyNotAssignClaim"}}},{"name":"CanNote","value":{"$type":"node","node":{"$type":"member","path":"CanAddNote"}}},{"name":"WhyNotNote","value":{"$type":"node","node":{"$type":"member","path":"WhyNotAddNote"}}},{"name":"CanReserve","value":{"$type":"node","node":{"$type":"member","path":"CanSetReserve"}}},{"name":"WhyNotReserve","value":{"$type":"node","node":{"$type":"member","path":"WhyNotSetReserve"}}},{"name":"CanPropose","value":{"$type":"node","node":{"$type":"member","path":"CanProposePayment"}}},{"name":"WhyNotPropose","value":{"$type":"node","node":{"$type":"member","path":"WhyNotProposePayment"}}},{"name":"CanWithdraw","value":{"$type":"node","node":{"$type":"member","path":"CanWithdrawClaim"}}},{"name":"WhyNotWithdraw","value":{"$type":"node","node":{"$type":"member","path":"WhyNotWithdrawClaim"}}},{"name":"CanReopen","value":{"$type":"node","node":{"$type":"member","path":"CanReopenClaim"}}},{"name":"WhyNotReopen","value":{"$type":"node","node":{"$type":"member","path":"WhyNotReopenClaim"}}},{"name":"CanScreen","value":{"$type":"node","node":{"$type":"member","path":"CanScreenClaim"}}},{"name":"WhyNotScreen","value":{"$type":"node","node":{"$type":"member","path":"WhyNotScreenClaim"}}}]}},{"$type":"single","orDefault":true}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"ClaimDocument","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"orderBy","key":{"$type":"member","path":"UploadedAt"},"descending":false},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","FileName","Kind","ContentType","Size","UploadedAt","Thumbnail"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"ClaimDocument","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"UploadedAt"},"descending":false},{"$type":"select","projection":{"members":["Id","FileName","Kind","ContentType","Size","UploadedAt","Thumbnail"]}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"ClaimDocument","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"UploadedAt"},"descending":false},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","FileName","Kind","ContentType","Size","UploadedAt","Thumbnail"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"ClaimNote","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"orderBy","key":{"$type":"member","path":"WrittenAt"},"descending":true},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":true},{"$type":"select","projection":{"members":["Id","WrittenAt",{"name":"Author","value":{"$type":"node","node":{"$type":"member","path":["Author","Name"]}}},"Text","Privileged"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"ClaimNote","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"WrittenAt"},"descending":true},{"$type":"take","count":0},{"$type":"select","projection":{"members":["ClaimId",{"name":"Claim","value":{"$type":"node","node":{"$type":"member","path":["Claim","Number"]}}},{"name":"At","value":{"$type":"node","node":{"$type":"member","path":"WrittenAt"}}},{"name":"What","value":{"$type":"node","node":{"$type":"member","path":"Text"}}}]}},{"$type":"set","kind":"Concat","root":"Payment","projection":{"members":["ClaimId",{"name":"Claim","value":{"$type":"node","node":{"$type":"member","path":["Claim","Number"]}}},{"name":"At","value":{"$type":"node","node":{"$type":"member","path":"ProposedAt"}}},{"name":"What","value":{"$type":"node","node":{"$type":"call","function":"StringConcat","target":{"$type":"const","tag":"String"},"arguments":[{"$type":"member","path":"Payee"}]}}}]},"operandOps":[{"$type":"orderBy","key":{"$type":"member","path":"ProposedAt"},"descending":true},{"$type":"take","count":0}]}]}
+        },
+        {
+          "sent": {"version":1,"root":"ClaimNote","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"WrittenAt"},"descending":true},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":true},{"$type":"select","projection":{"members":["Id","WrittenAt",{"name":"Author","value":{"$type":"node","node":{"$type":"member","path":["Author","Name"]}}},"Text","Privileged"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"CoverType","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Name"},"descending":false},{"$type":"select","projection":{"members":["Id","Code","Name","Availability"]}}]}
+        },
+        {
+          "sent": {"version":1,"root":"Freeze","pipeline":[{"$type":"select","projection":{"members":["Reason","StartedBy","StartedAt"]}},{"$type":"first","orDefault":true}]}
+        },
+        {
+          "sent": {"version":1,"root":"Party","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"ofType","type":"Claimant"},{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Name","Phone","Relationship"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Party","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"ofType","type":"ThirdParty"},{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Name","Phone","Insurer","VehicleRegistration"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Party","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"ofType","type":"Witness"},{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Name","Phone","Statement"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Party","pipeline":[{"$type":"ofType","type":"Claimant"},{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Name","Phone","Relationship"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Party","pipeline":[{"$type":"ofType","type":"ThirdParty"},{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Name","Phone","Insurer","VehicleRegistration"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Party","pipeline":[{"$type":"ofType","type":"Witness"},{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Name","Phone","Statement"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Payment","pipeline":[{"$type":"groupBy","keys":[{"$type":"member","path":"Status"}]},{"$type":"select","projection":{"members":["Status",{"name":"Payments","value":{"$type":"node","node":{"$type":"aggregate","function":"Count"}}},{"name":"Amount","value":{"$type":"node","node":{"$type":"aggregate","function":"Sum","selector":{"$type":"member","path":"Amount"}}}}]}}]}
+        },
+        {
+          "sent": {"version":1,"root":"Payment","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"orderBy","key":{"$type":"member","path":"ProposedAt"},"descending":true},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":true},{"$type":"select","projection":{"members":["Id","Amount","Payee","Status",{"name":"ApprovedBy","value":{"$type":"node","node":{"$type":"member","path":["ApprovedBy","Name"]}}},"ProposedAt","IssuedAt","Reference",{"name":"CanApprove","value":{"$type":"node","node":{"$type":"member","path":"CanApprovePayment"}}},{"name":"WhyNotApprove","value":{"$type":"node","node":{"$type":"member","path":"WhyNotApprovePayment"}}},{"name":"CanIssue","value":{"$type":"node","node":{"$type":"member","path":"CanIssuePayment"}}},{"name":"WhyNotIssue","value":{"$type":"node","node":{"$type":"member","path":"WhyNotIssuePayment"}}}]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Payment","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"ProposedAt"},"descending":false},{"$type":"select","projection":{"members":["Id","Amount","Payee","Status","ProposedAt","IssuedAt","Reference"]}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Payment","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"ProposedAt"},"descending":true},{"$type":"thenBy","key":{"$type":"member","path":"Id"},"descending":true},{"$type":"select","projection":{"members":["Id","Amount","Payee","Status",{"name":"ApprovedBy","value":{"$type":"node","node":{"$type":"member","path":["ApprovedBy","Name"]}}},"ProposedAt","IssuedAt","Reference",{"name":"CanApprove","value":{"$type":"node","node":{"$type":"member","path":"CanApprovePayment"}}},{"name":"WhyNotApprove","value":{"$type":"node","node":{"$type":"member","path":"WhyNotApprovePayment"}}},{"name":"CanIssue","value":{"$type":"node","node":{"$type":"member","path":"CanIssuePayment"}}},{"name":"WhyNotIssue","value":{"$type":"node","node":{"$type":"member","path":"WhyNotIssuePayment"}}}]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Policy","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"select","projection":{"members":["Number",{"name":"Cover","value":{"$type":"node","node":{"$type":"member","path":["CoverType","Name"]}}},"SumInsured","Excess"]}},{"$type":"single","orDefault":true}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"subquery","path":"Claims","function":"Any","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Policy","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"select","projection":{"members":[{"name":"NationalId","value":{"$type":"node","node":{"$type":"member","path":["Policyholder","NationalId"]}}}]}},{"$type":"single","orDefault":true}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"subquery","path":"Claims","function":"Any","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Policy","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Number"},"descending":false},{"$type":"select","projection":{"members":["Number",{"name":"Cover","value":{"$type":"node","node":{"$type":"member","path":["CoverType","Name"]}}},"Status","SumInsured","Excess","EndsOn"]}}]}
+        },
+        {
+          "sent": {"version":1,"root":"Policy","pipeline":[{"$type":"select","projection":{"members":["Number",{"name":"Cover","value":{"$type":"node","node":{"$type":"member","path":["CoverType","Name"]}}},"SumInsured","Excess"]}},{"$type":"single","orDefault":true}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"subquery","path":"Claims","function":"Any","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Policy","pipeline":[{"$type":"select","projection":{"members":[{"name":"NationalId","value":{"$type":"node","node":{"$type":"member","path":["Policyholder","NationalId"]}}}]}},{"$type":"single","orDefault":true}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"subquery","path":"Claims","function":"Any","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Policyholder","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"join","root":"Policy","kind":"Inner","outerKey":{"$type":"member","path":"Id"},"innerKey":{"$type":"member","path":"PolicyholderId"},"result":[{"name":"Name","side":"Outer","path":"Name"},{"name":"Email","side":"Outer","path":"Email"},{"name":"Phone","side":"Outer","path":"Phone"},{"name":"Street","side":"Outer","path":["Address","Line1"]},{"name":"Town","side":"Outer","path":["Address","Town"]},{"name":"Postcode","side":"Outer","path":["Address","Postcode"]},{"name":"DateOfBirth","side":"Outer","path":"DateOfBirth"},{"name":"BankAccount","side":"Outer","path":"BankAccount"}]},{"$type":"single","orDefault":true}]},
+          "conditions": [{"sent":{"at":[1,0],"where":{"$type":"subquery","path":"Claims","function":"Any","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Policyholder","pipeline":[{"$type":"join","root":"Policy","kind":"Inner","outerKey":{"$type":"member","path":"Id"},"innerKey":{"$type":"member","path":"PolicyholderId"},"result":[{"name":"Name","side":"Outer","path":"Name"},{"name":"Email","side":"Outer","path":"Email"},{"name":"Phone","side":"Outer","path":"Phone"},{"name":"Street","side":"Outer","path":["Address","Line1"]},{"name":"Town","side":"Outer","path":["Address","Town"]},{"name":"Postcode","side":"Outer","path":["Address","Postcode"]},{"name":"DateOfBirth","side":"Outer","path":"DateOfBirth"},{"name":"BankAccount","side":"Outer","path":"BankAccount"}]},{"$type":"single","orDefault":true}]},
+          "conditions": [{"sent":{"at":[0,0],"where":{"$type":"subquery","path":"Claims","function":"Any","predicate":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Id"},"right":{"$type":"const","tag":"Int32"}}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Region","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Name"},"descending":false},{"$type":"select","projection":{"members":["Id","Code","Name"]}}]}
+        },
+        {
+          "sent": {"version":1,"root":"Region","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Name"},"descending":false},{"$type":"select","projection":{"members":["Id","Name"]}}]}
+        },
+        {
+          "sent": {"version":1,"root":"RegionWorkload","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Region"},"descending":false},{"$type":"select","projection":{"members":["Region","Open","Unassigned","Reserve"]}}]}
+        },
+        {
+          "sent": {"version":1,"root":"RepairJob","pipeline":[{"$type":"ignoreQueryFilters"},{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id",{"name":"Firm","value":{"$type":"node","node":{"$type":"member","path":["Supplier","Name"]}}},{"name":"Trade","value":{"$type":"node","node":{"$type":"member","path":["Supplier","Trade"]}}},"Scope","Status","Quote","VisitOn"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[1],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"RepairJob","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id","Scope","Status","VisitOn",{"name":"Firm","value":{"$type":"node","node":{"$type":"member","path":["Supplier","Name"]}}},{"name":"Trade","value":{"$type":"node","node":{"$type":"member","path":["Supplier","Trade"]}}}]}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"RepairJob","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false},{"$type":"select","projection":{"members":["Id",{"name":"Firm","value":{"$type":"node","node":{"$type":"member","path":["Supplier","Name"]}}},{"name":"Trade","value":{"$type":"node","node":{"$type":"member","path":["Supplier","Trade"]}}},"Scope","Status","Quote","VisitOn"]}},{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"ClaimId"},"right":{"$type":"const","tag":"Int32"}}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"ServicePromise","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Days"},"descending":false},{"$type":"select","projection":{"members":["Stage","Days"]}}]}
+        },
+        {
+          "sent": {"version":1,"root":"StaffMember","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Name"},"descending":false},{"$type":"select","projection":{"members":["Id","Name",{"name":"Region","value":{"$type":"node","node":{"$type":"member","path":["Region","Name"]}}}]}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Role"},"right":{"$type":"const","tag":"Int32"}}}},{"sent":{"at":[0],"where":{"$type":"member","path":"Active"}}}
+          ]
+        }
+      ]
+    }
+  ]
+}

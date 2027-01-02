@@ -47,6 +47,20 @@ test("queries collected in a batch are sent as one request, each answered or ref
   assert.match(seen[0]!.sent, /^\{"version":1,"queries":\[\{"version":1,"root":"Employee",/);
 });
 
+test("an entry on no list of trusted queries is refused alone", async () => {
+  const body = recorded.body!.replace('"code":"Validation"', '"code":"UnlistedQuery"');
+  const { scry, seen } = client(() => new Response(body, { headers: recorded.headers }));
+  const batch = createBatch(scry);
+
+  const rows = batch.add(_ => _.employee.where(_ => _.active).orderBy(_ => _.name).select(_ => ({ name: _.name })).toList());
+  const refused = batch.add(_ => _.order.select(_ => ({ region: _.region })).toList());
+  await batch.send();
+
+  assert.equal((await rows).length, 3);
+  await assert.rejects(refused, (error: unknown) => error instanceof ScryRequestError && error.code === "UnlistedQuery" && error.status === 400);
+  assert.equal(seen.length, 1);
+});
+
 // They travel in one URL, so what may not be in one keeps all of them out of it.
 test("a batch with one query reading a sensitive member travels as a body", async () => {
   const { scry, seen } = client(() => new Response(recorded.body, { headers: recorded.headers }));

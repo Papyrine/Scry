@@ -146,6 +146,7 @@ public partial class ScryGenerator :
     static DiagnosticDescriptor commandNotConcrete = new("SCRY017", "A command is not a concrete class", "{0}", "Scry", DiagnosticSeverity.Error, true);
     static DiagnosticDescriptor capabilityTargetNotEntity = new("SCRY020", "A capability's target is not a queryable entity", "{0}", "Scry", DiagnosticSeverity.Error, true);
     static DiagnosticDescriptor invalidCapabilityName = new("SCRY021", "Scry capability name cannot be a C# member name", "{0}", "Scry", DiagnosticSeverity.Error, true);
+    static DiagnosticDescriptor invalidCommandFile = new("SCRY022", "A command's file does not say what it takes", "{0}", "Scry", DiagnosticSeverity.Error, true);
 
     static Dictionary<string, DiagnosticDescriptor> commandProblems = new[]
         {
@@ -159,7 +160,8 @@ public partial class ScryGenerator :
             capabilityCollision,
             commandNotConcrete,
             capabilityTargetNotEntity,
-            invalidCapabilityName
+            invalidCapabilityName,
+            invalidCommandFile
         }
         .ToDictionary(_ => _.Id, StringComparer.Ordinal);
 
@@ -784,8 +786,24 @@ public partial class ScryGenerator :
         {
             builder.Append(Comment(property.Summary, indent: "    "));
             builder.Append(Obsolete(property.Obsolete, indent: "    "));
+            builder.Append(Upload(property.File, indent: "    "));
             builder.AppendLine(Declaration(property));
         }
+    }
+
+    /// <summary>
+    /// The <c>[ScryUploadLimit]</c> line a command's file is preceded by, and empty for everything else:
+    /// what the server takes, so a client can refuse a file before sending it.
+    /// </summary>
+    static string Upload(FileLimits? limits, string indent)
+    {
+        if (limits is null)
+        {
+            return "";
+        }
+
+        var arguments = string.Concat(limits.ContentTypes.Select(_ => $", {Literal(_)}"));
+        return $"{indent}[global::Scry.ScryUploadLimit({limits.MaxBytes.ToString(CultureInfo.InvariantCulture)}L{arguments})]{Environment.NewLine}";
     }
 
     static string EmitQuery(ModelExtract extract)

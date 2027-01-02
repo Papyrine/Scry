@@ -47,6 +47,23 @@ public class CommandHubTests
         await Assert.That((await outcome.Completion.WaitAsync(patience)).Status).IsEqualTo(ScryCommandStatus.Completed);
     }
 
+    // Refused here, before anything is sent: a hub has no way to carry the bytes, and says what does.
+    [Test]
+    public async Task ACommandWithAFileIsNotSentOverAHub()
+    {
+        await using var server = await Server.Start(database);
+
+        var exception = await Assert.ThrowsAsync<NotSupportedException>(
+            () => new ScryQuery(server.Client).Commands.SetEmployeePhoto(
+                new()
+                {
+                    Id = 1,
+                    Photo = ScryUpload.FromBytes("face.svg", "image/svg+xml", [1])
+                }));
+
+        await Assert.That(exception!.Message).Contains("send the command with a client made by ScryClient.ForHttp");
+    }
+
     // Two clients on one connection are two of the caller's clients, as two tabs are: what one sent is
     // listed by the other from the mailbox, completed there, and acknowledged from there.
     [Test]
