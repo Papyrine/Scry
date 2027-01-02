@@ -257,7 +257,7 @@ Paging is governed by these `ScryOptions` settings:
 | `CursorKey` | *(ephemeral)* | The key cursors are sealed with. When unset, a random per-process key is used, so cursors do not survive a restart or work across instances. Set a stable key for a deployment that is scaled out or has to survive restarts. The [ETags](caching.md#what-identifies-a-response) are signed with it too. |
 | `NullOrder` | *(by provider)* | Where the database sorts null, for an ordering over a [nullable key](#nullable-keys). |
 
-`DefaultPageSize` closes a gap where an unbounded page would otherwise get around `MaxPageSize`. A paged result is always a bounded page, and `HasMore` tells the caller whether there is more. Truncation is never silent. (`ToListAsync` is unchanged. It still returns the full authorized set, bounded only by an explicit `Take` and by row policies, so fetching everything stays an explicit choice.)
+`DefaultPageSize` closes a gap where an unbounded page would otherwise get around `MaxPageSize`. A paged result is always a bounded page, and `HasMore` tells the caller whether there is more. Truncation is never silent. (`ToListAsync` is unchanged. It still returns the full authorized set, bounded only by an explicit `Take` and by row policies, so fetching everything stays an explicit choice. A server that sets [`MaxListRows`](server.md#rows-in-a-list) refuses a set larger than that, and paging is how a client reads it.)
 
 > **Note.** `MaxPageSize` bounds the *shape* of one page, not the total cost of walking a large table across many pages. It is not a rate limiter. Cost control is still the job of [row policies](policies.md), ASP.NET Core rate limiting, and a command timeout — see [security.md](security.md#what-scry-does-not-do).
 

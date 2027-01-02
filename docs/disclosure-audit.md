@@ -91,6 +91,8 @@ sequenceDiagram
 
 **Streams.** Rows are held back until their chunk is accepted. When the read ends early (`MaxStreamRows`, a budget refusal, a provider fault), the rows already held are accepted and yielded first, and then the failure is rethrown. So the same rows come before the error marker as with the audit off. Rows are delivered in bursts of one chunk, but their order and content are unchanged.
 
+**Refused lists.** A list past [`MaxListRows`](server.md#rows-in-a-list) is refused after its rows were read. Held whole, none of them was sent, so nothing is recorded. Past `ResponseSpillThreshold`, the record holds the rows that had been sent and is closed as `Truncated`. The row that refused it is never in the record.
+
 Where an answer of each type accepts its record, and the order of a stream's batches, are in [internals](disclosure-audit-internals.md#the-write-ahead-guarantee-in-detail).
 
 

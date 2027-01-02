@@ -52,7 +52,7 @@ Every query records a duration, whatever its outcome, so query counts come from 
 | Value | Meaning |
 | --- | --- |
 | `success` | Validated, executed, every row delivered. An attachment fetch that was refused, or found no row, is a success with no rows. |
-| `rejected` | Refused by validation. Also a stream truncated by `MaxStreamRows`, or a response that reached `MaxResponseBytes`. |
+| `rejected` | Refused by validation. Also a stream truncated by `MaxStreamRows`, a list past `MaxListRows`, or a response that reached `MaxResponseBytes`. |
 | `failed` | Validation passed; execution threw. |
 | `canceled` | A read that ended before it finished: a stream canceled or abandoned by its consumer, or a query or attachment fetch whose caller went away. |
 | `denied` | A [row policy denied a row](policies.md#what-a-denied-row-produces) the query read, and the policy reports denials rather than hiding them; or a [query-filter policy](query-filters.md) refused to lift the filters. |
@@ -201,9 +201,10 @@ MaxPipelineLength: 27 of 32
 What it covers and what it does not:
 
 - **Seven of the nine limits on a request's shape**: `MaxPipelineLength`, `MaxExpressionNodes`, `MaxCorrelatedSubqueries`, `MaxPageSize`, `MaxNavigationDepth`, `MaxProjectionMembers` and `MaxInValues`. The other two, `MaxBatchSize` and `MaxExpressionDepth`, are left out for the reasons below.
+- **`MaxListRows`**, by the rows a list came back with. A page and a stream are not held to it, so they are not measured against it.
 - **Not `MaxBatchSize`.** A batch that stays within it is audited per entry rather than as a batch, so there is no batch entry to report it on.
 - **Not `MaxExpressionDepth`.** The validator compares how many times it recursed, not how deeply the request nests, and only some of its transitions recurse. The only way to mirror that number would be to repeat the shape of that walk. A mirror that drifted would report a comfortable depth while the gate was at its limit, which is worse than reporting nothing.
-- **Each reported count mirrors a rule the validator applies**, and `LimitWatchTests` pins both to the same number: a request at the limit is reported, and the same request one past it is refused.
+- **Each count taken from a request mirrors a rule the validator applies**, and `LimitWatchTests` pins both to the same number: a request at the limit is reported, and the same request one past it is refused.
 - **Nothing is rejected.** Enforcement is unchanged; this only makes the approach visible.
 - **A rejected query is never measured.** It broke a limit rather than approaching one, and measuring it would mean walking a request the gate has already refused.
 - **It costs one extra walk of the request**, paid only when the option is set and an auditor is registered to read the result. If the option is unset, or no auditor is registered, it costs nothing.
