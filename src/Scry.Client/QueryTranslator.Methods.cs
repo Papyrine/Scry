@@ -17,11 +17,19 @@ sealed partial class QueryTranslator
             return ConstantOf(Evaluate(call));
         }
 
+        // Everything NodaTime declares on a value but the equality that == is another spelling of.
+        if (declaring is not null &&
+            NodaTypes.Display(declaring) is not null &&
+            call.Method.Name != "Equals")
+        {
+            throw ComputesOnNodaTime(call.Method.Name, declaring);
+        }
+
         // Reads a value as text, whatever its type. Only the argument-less form: an overload taking a
         // format is refused, since no provider translates it — see the note on StringFrom.
         if (call is {Method.Name: "ToString", Object: { } instance, Arguments.Count: 0})
         {
-            return new CallNode(KnownFunction.StringFrom, TranslateExpr(instance, root), []);
+            return new CallNode(KnownFunction.StringFrom, TranslateText(instance, root), []);
         }
 
         // Convert.ToString is the same read spelled statically — checked before the format refusal
@@ -29,7 +37,7 @@ sealed partial class QueryTranslator
         if (call is {Method.Name: "ToString", Object: null, Arguments: [var toText]} &&
             declaring == typeof(Convert))
         {
-            return new CallNode(KnownFunction.StringFrom, TranslateExpr(toText, root), []);
+            return new CallNode(KnownFunction.StringFrom, TranslateText(toText, root), []);
         }
 
         if (call is {Method.Name: "ToString", Arguments.Count: > 0})

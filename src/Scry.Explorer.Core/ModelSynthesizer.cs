@@ -26,8 +26,15 @@ public static class ModelSynthesizer
             """
             #nullable enable
             #pragma warning disable CS0612, CS0618
-            namespace Scry.Generated;
             """);
+        if (UsesNodaTime(introspection))
+        {
+            // Not the generator's: a client project writes its own usings, and a snippet has nowhere to
+            // write one. Global, so the document the editor completes in has it too.
+            builder.AppendLine("global using global::NodaTime;");
+        }
+
+        builder.AppendLine("namespace Scry.Generated;");
         builder.AppendLine();
 
         foreach (var enumeration in introspection.Enums)
@@ -128,6 +135,15 @@ public static class ModelSynthesizer
 
         return builder.ToString();
     }
+
+    /// <summary>
+    /// Whether a member is typed as one of NodaTime's types, which the synthesized source can then not be
+    /// compiled without.
+    /// </summary>
+    public static bool UsesNodaTime(ScryIntrospection introspection) =>
+        introspection.Types.Any(type =>
+            type.Members.Any(_ =>
+                _.TypeDisplay.Contains("global::NodaTime.", StringComparison.Ordinal)));
 
     // Mirrors ScryGenerator.Declaration: a masked string or byte[] reads as null wherever it is hidden,
     // so it is declared nullable, which its display leaves out.

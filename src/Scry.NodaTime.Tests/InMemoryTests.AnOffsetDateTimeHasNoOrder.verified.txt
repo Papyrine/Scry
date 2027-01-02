@@ -1,0 +1,6 @@
+﻿{
+  ordered: 'OrderBy' over an OffsetDateTime is not supported by a source held in memory: NodaTime gives it no order, since two can be compared by moment or by wall clock. Expose an Instant to order by.,
+  then: 'ThenByDescending' over an OffsetDateTime is not supported by a source held in memory: NodaTime gives it no order, since two can be compared by moment or by wall clock. Expose an Instant to order by.,
+  least: 'Min' over an OffsetDateTime is not supported by a source held in memory: NodaTime gives it no order, since two can be compared by moment or by wall clock. Expose an Instant to order by.,
+  grouped: 'Max' over an OffsetDateTime is not supported by a source held in memory: NodaTime gives it no order, since two can be compared by moment or by wall clock. Expose an Instant to order by.
+}

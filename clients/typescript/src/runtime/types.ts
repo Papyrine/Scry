@@ -174,6 +174,24 @@ export type TimeSpan = Branded<string, "TimeSpan">;
 /** A date and time with its offset: `2026-03-04T05:06:07.1230000+02:00` in a request, the fraction only where there is one in a row. */
 export type DateTimeOffset = Branded<string, "DateTimeOffset">;
 
+// NodaTime's types, each as ISO 8601 text, the same in a request and in a row: seconds always, and a
+// fraction only as long as it needs to be, up to nine digits.
+
+/** NodaTime's Instant, a moment in UTC: `2026-09-03T05:06:07.123Z`. */
+export type Instant = Branded<string, "Instant">;
+
+/** NodaTime's LocalDate: `2026-09-03`. */
+export type LocalDate = Branded<string, "LocalDate">;
+
+/** NodaTime's LocalTime, a time of day: `05:06:07.123`. */
+export type LocalTime = Branded<string, "LocalTime">;
+
+/** NodaTime's LocalDateTime, a wall clock in no zone: `2026-09-03T05:06:07.123`. */
+export type LocalDateTime = Branded<string, "LocalDateTime">;
+
+/** NodaTime's OffsetDateTime: `2026-09-03T05:06:07.123+02:00`, the offset `Z` where it is zero. */
+export type OffsetDateTime = Branded<string, "OffsetDateTime">;
+
 /**
  * A value of a [Flags] enum: its names joined by `, ` as .NET writes them, such as `"Parking, Gym"`.
  * `V` is the enum's names, any combination of which is a value.

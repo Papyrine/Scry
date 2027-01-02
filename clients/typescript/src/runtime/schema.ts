@@ -3,7 +3,7 @@
 // projects nothing projects. Generated from the server's introspection and keyed by the TypeScript
 // names, so a member is found by the name a query was written with.
 
-/** A scalar, by the C# keyword introspection spells it with. */
+/** A scalar, by the C# keyword or type introspection spells it with. */
 export type Scalar =
   | "bool"
   | "char"
@@ -25,7 +25,12 @@ export type Scalar =
   | "TimeOnly"
   | "DateTimeOffset"
   | "TimeSpan"
-  | "Guid";
+  | "Guid"
+  | "Instant"
+  | "LocalDate"
+  | "LocalTime"
+  | "LocalDateTime"
+  | "OffsetDateTime";
 
 /** What a single value is: a scalar, or an enum named in `ScrySchema.enums`. */
 export type ValueInfo =

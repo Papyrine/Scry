@@ -1,0 +1,13 @@
+﻿{
+  part: 'Year' over a NodaTime 'LocalDate' is not supported by Scry: a query compares, orders, groups and returns one as it is. Compare it with a range, as _.Day >= from && _.Day < to, or compute on the value after the query returns.,
+  nestedPart: 'Date' over a NodaTime 'LocalDateTime' is not supported by Scry: a query compares, orders, groups and returns one as it is. Compare it with a range, as _.Day >= from && _.Day < to, or compute on the value after the query returns.,
+  nullablePart: 'ToUnixTimeSeconds' over a NodaTime 'Instant' is not supported by Scry: a query compares, orders, groups and returns one as it is. Compare it with a range, as _.Day >= from && _.Day < to, or compute on the value after the query returns.,
+  method: 'PlusDays' over a NodaTime 'LocalDate' is not supported by Scry: a query compares, orders, groups and returns one as it is. Compare it with a range, as _.Day >= from && _.Day < to, or compute on the value after the query returns.,
+  methodTakingTheMember: 'Period.Between' is client-side code, which cannot be carried on the wire — the callable set is closed. Evaluate it before the query, or apply it to the rows after they return.,
+  arithmetic: 'Add' over a NodaTime 'Instant' is not supported by Scry: a query compares, orders, groups and returns one as it is. Compare it with a range, as _.Day >= from && _.Day < to, or compute on the value after the query returns.,
+  difference: 'Subtract' over a NodaTime 'Instant' is not supported by Scry: a query compares, orders, groups and returns one as it is. Compare it with a range, as _.Day >= from && _.Day < to, or compute on the value after the query returns.,
+  text: 'ToString' over a NodaTime 'LocalDate' is not supported by Scry: a query compares, orders, groups and returns one as it is. Compare it with a range, as _.Day >= from && _.Day < to, or compute on the value after the query returns.,
+  joined: 'ToString' over a NodaTime 'LocalDate' is not supported by Scry: a query compares, orders, groups and returns one as it is. Compare it with a range, as _.Day >= from && _.Day < to, or compute on the value after the query returns.,
+  anotherCalendar: A LocalDate in the Badi calendar cannot be carried: its text would be read as a day of the ISO calendar. Call WithCalendar(CalendarSystem.Iso) first.,
+  anOffsetWithSeconds: An OffsetDateTime whose offset is not a whole number of minutes cannot be carried: neither ISO 8601 nor a database column has room for the seconds.
+}

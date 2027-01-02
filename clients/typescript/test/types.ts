@@ -22,6 +22,7 @@ import type {
   VehicleQuery,
   VehicleRow
 } from "./generated/test-model.ts";
+import type { FlightQuery, FlightRow, Sources as Airport } from "./generated/noda-time-model.ts";
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
 type Holds<T extends true> = T;
@@ -77,7 +78,7 @@ export type Attachments = [
 // The pipeline's grammar, held by the types: what the server would refuse does not compile.
 
 import { QueryClient, QueryObserver } from "@tanstack/query-core";
-import { eq, resultOf } from "../src/index.ts";
+import { eq, resultOf, year } from "../src/index.ts";
 import { scryQuery } from "../src/tanstack.ts";
 import type { CommandOutcome, LiveQuery, Page, Scry, ScryCommands } from "../src/index.ts";
 
@@ -106,6 +107,27 @@ client.order.where(_ => _.amount > 5);
 
 // @ts-expect-error A constant of another type than the member's.
 client.employee.where(_ => eq(_.active, 5));
+
+// A NodaTime value is compared, and nothing reads a part of it. Each has a type of its own, so a value
+// read from one member is not one of another's.
+
+declare const airport: Scry<Airport>;
+declare const departure: FlightRow;
+
+airport.flight.where(_ => eq(_.booked, new Date()));
+airport.flight.where(_ => eq(_.day, departure.day));
+
+// @ts-expect-error No function reads the year of a LocalDate.
+airport.flight.select(_ => ({ year: year(_.day) }));
+
+// @ts-expect-error A JavaScript Date is a moment, and not a day.
+airport.flight.where(_ => eq(_.day, new Date()));
+
+export type NodaTimeRows = [
+  Holds<Equal<FlightQuery["landed"], scry.Expr<scry.Instant | null>>>,
+  Holds<Equal<FlightRow["crewCalled"], scry.LocalTime | null>>,
+  Holds<Equal<FlightRow["scheduled"], scry.OffsetDateTime>>
+];
 
 // What each query returns, inferred from what it was written with.
 

@@ -1,0 +1,102 @@
+﻿[
+  {
+    "name": "an instant, to the second",
+    "request": "{\"version\":1,\"root\":\"Flight\",\"pipeline\":[{\"$type\":\"where\",\"predicate\":{\"$type\":\"binary\",\"op\":\"Equal\",\"left\":{\"$type\":\"member\",\"path\":\"Booked\"},\"right\":{\"$type\":\"const\",\"value\":\"2026-01-02T03:04:05Z\",\"tag\":\"String\"}}},{\"$type\":\"orderBy\",\"key\":{\"$type\":\"member\",\"path\":\"Id\"},\"descending\":false},{\"$type\":\"select\",\"projection\":{\"members\":[\"Id\"]}}],\"stamp\":\"wlyG8NLF_1R7j9k7\"}",
+    "response": "{\"version\":1,\"kind\":\"List\",\"payload\":[{\"id\":9},{\"id\":18}]}"
+  },
+  {
+    "name": "an instant, with a fraction",
+    "request": "{\"version\":1,\"root\":\"Flight\",\"pipeline\":[{\"$type\":\"where\",\"predicate\":{\"$type\":\"binary\",\"op\":\"GreaterThanOrEqual\",\"left\":{\"$type\":\"member\",\"path\":\"Booked\"},\"right\":{\"$type\":\"const\",\"value\":\"2026-01-02T03:04:05.0000005Z\",\"tag\":\"String\"}}},{\"$type\":\"orderBy\",\"key\":{\"$type\":\"member\",\"path\":\"Id\"},\"descending\":false},{\"$type\":\"select\",\"projection\":{\"members\":[\"Id\"]}}],\"stamp\":\"wlyG8NLF_1R7j9k7\"}",
+    "response": "{\"version\":1,\"kind\":\"List\",\"payload\":[{\"id\":1},{\"id\":2},{\"id\":3},{\"id\":7},{\"id\":8},{\"id\":11},{\"id\":12},{\"id\":13},{\"id\":14},{\"id\":16},{\"id\":17},{\"id\":22},{\"id\":23},{\"id\":24}]}"
+  },
+  {
+    "name": "a date",
+    "request": "{\"version\":1,\"root\":\"Flight\",\"pipeline\":[{\"$type\":\"where\",\"predicate\":{\"$type\":\"binary\",\"op\":\"LessThan\",\"left\":{\"$type\":\"member\",\"path\":\"Day\"},\"right\":{\"$type\":\"const\",\"value\":\"2026-03-02\",\"tag\":\"String\"}}},{\"$type\":\"orderBy\",\"key\":{\"$type\":\"member\",\"path\":\"Id\"},\"descending\":false},{\"$type\":\"select\",\"projection\":{\"members\":[\"Id\"]}}],\"stamp\":\"wlyG8NLF_1R7j9k7\"}",
+    "response": "{\"version\":1,\"kind\":\"List\",\"payload\":[{\"id\":1},{\"id\":9},{\"id\":17},{\"id\":18}]}"
+  },
+  {
+    "name": "a time",
+    "request": "{\"version\":1,\"root\":\"Flight\",\"pipeline\":[{\"$type\":\"where\",\"predicate\":{\"$type\":\"binary\",\"op\":\"LessThanOrEqual\",\"left\":{\"$type\":\"member\",\"path\":\"Boards\"},\"right\":{\"$type\":\"const\",\"value\":\"06:30:00\",\"tag\":\"String\"}}},{\"$type\":\"orderBy\",\"key\":{\"$type\":\"member\",\"path\":\"Id\"},\"descending\":false},{\"$type\":\"select\",\"projection\":{\"members\":[\"Id\"]}}],\"stamp\":\"wlyG8NLF_1R7j9k7\"}",
+    "response": "{\"version\":1,\"kind\":\"List\",\"payload\":[{\"id\":1},{\"id\":5},{\"id\":6},{\"id\":10},{\"id\":11},{\"id\":15},{\"id\":16},{\"id\":20},{\"id\":21}]}"
+  },
+  {
+    "name": "a time, with a fraction",
+    "request": "{\"version\":1,\"root\":\"Flight\",\"pipeline\":[{\"$type\":\"where\",\"predicate\":{\"$type\":\"binary\",\"op\":\"NotEqual\",\"left\":{\"$type\":\"member\",\"path\":\"Boards\"},\"right\":{\"$type\":\"const\",\"value\":\"06:30:00.25\",\"tag\":\"String\"}}},{\"$type\":\"orderBy\",\"key\":{\"$type\":\"member\",\"path\":\"Id\"},\"descending\":false},{\"$type\":\"select\",\"projection\":{\"members\":[\"Id\"]}}],\"stamp\":\"wlyG8NLF_1R7j9k7\"}",
+    "response": "{\"version\":1,\"kind\":\"List\",\"payload\":[{\"id\":1},{\"id\":2},{\"id\":3},{\"id\":4},{\"id\":5},{\"id\":6},{\"id\":7},{\"id\":8},{\"id\":9},{\"id\":10},{\"id\":11},{\"id\":12},{\"id\":13},{\"id\":14},{\"id\":15},{\"id\":16},{\"id\":17},{\"id\":18},{\"id\":19},{\"id\":20},{\"id\":21},{\"id\":22},{\"id\":23},{\"id\":24}]}"
+  },
+  {
+    "name": "a date and time",
+    "request": "{\"version\":1,\"root\":\"Flight\",\"pipeline\":[{\"$type\":\"where\",\"predicate\":{\"$type\":\"binary\",\"op\":\"GreaterThan\",\"left\":{\"$type\":\"member\",\"path\":\"Departs\"},\"right\":{\"$type\":\"const\",\"value\":\"2026-03-05T23:59:59\",\"tag\":\"String\"}}},{\"$type\":\"orderBy\",\"key\":{\"$type\":\"member\",\"path\":\"Id\"},\"descending\":false},{\"$type\":\"select\",\"projection\":{\"members\":[\"Id\"]}}],\"stamp\":\"wlyG8NLF_1R7j9k7\"}",
+    "response": "{\"version\":1,\"kind\":\"List\",\"payload\":[{\"id\":7},{\"id\":8},{\"id\":16},{\"id\":24}]}"
+  },
+  {
+    "name": "an offset ahead",
+    "request": "{\"version\":1,\"root\":\"Flight\",\"pipeline\":[{\"$type\":\"where\",\"predicate\":{\"$type\":\"binary\",\"op\":\"Equal\",\"left\":{\"$type\":\"member\",\"path\":\"Scheduled\"},\"right\":{\"$type\":\"const\",\"value\":\"2026-03-01T16:30:00\\u002B09:30\",\"tag\":\"String\"}}},{\"$type\":\"orderBy\",\"key\":{\"$type\":\"member\",\"path\":\"Id\"},\"descending\":false},{\"$type\":\"select\",\"projection\":{\"members\":[\"Id\"]}}],\"stamp\":\"wlyG8NLF_1R7j9k7\"}",
+    "response": "{\"version\":1,\"kind\":\"List\",\"payload\":[{\"id\":1}]}"
+  },
+  {
+    "name": "an offset behind",
+    "request": "{\"version\":1,\"root\":\"Flight\",\"pipeline\":[{\"$type\":\"where\",\"predicate\":{\"$type\":\"binary\",\"op\":\"Equal\",\"left\":{\"$type\":\"member\",\"path\":\"Scheduled\"},\"right\":{\"$type\":\"const\",\"value\":\"2026-03-01T03:30:00-03:30\",\"tag\":\"String\"}}},{\"$type\":\"orderBy\",\"key\":{\"$type\":\"member\",\"path\":\"Id\"},\"descending\":false},{\"$type\":\"select\",\"projection\":{\"members\":[\"Id\"]}}],\"stamp\":\"wlyG8NLF_1R7j9k7\"}",
+    "response": "{\"version\":1,\"kind\":\"List\",\"payload\":[{\"id\":1}]}"
+  },
+  {
+    "name": "an offset of zero",
+    "request": "{\"version\":1,\"root\":\"Flight\",\"pipeline\":[{\"$type\":\"where\",\"predicate\":{\"$type\":\"binary\",\"op\":\"Equal\",\"left\":{\"$type\":\"member\",\"path\":\"Scheduled\"},\"right\":{\"$type\":\"const\",\"value\":\"2026-03-01T07:00:00Z\",\"tag\":\"String\"}}},{\"$type\":\"orderBy\",\"key\":{\"$type\":\"member\",\"path\":\"Id\"},\"descending\":false},{\"$type\":\"select\",\"projection\":{\"members\":[\"Id\"]}}],\"stamp\":\"wlyG8NLF_1R7j9k7\"}",
+    "response": "{\"version\":1,\"kind\":\"List\",\"payload\":[{\"id\":1}]}"
+  },
+  {
+    "name": "a nullable member",
+    "request": "{\"version\":1,\"root\":\"Flight\",\"pipeline\":[{\"$type\":\"where\",\"predicate\":{\"$type\":\"binary\",\"op\":\"GreaterThan\",\"left\":{\"$type\":\"member\",\"path\":\"Landed\"},\"right\":{\"$type\":\"const\",\"value\":\"2026-01-02T03:04:05Z\",\"tag\":\"String\"}}},{\"$type\":\"orderBy\",\"key\":{\"$type\":\"member\",\"path\":\"Id\"},\"descending\":false},{\"$type\":\"select\",\"projection\":{\"members\":[\"Id\"]}}],\"stamp\":\"wlyG8NLF_1R7j9k7\"}",
+    "response": "{\"version\":1,\"kind\":\"List\",\"payload\":[{\"id\":1},{\"id\":2},{\"id\":4},{\"id\":5},{\"id\":7},{\"id\":8},{\"id\":10},{\"id\":11},{\"id\":13},{\"id\":14},{\"id\":16},{\"id\":17},{\"id\":19},{\"id\":20},{\"id\":21},{\"id\":22},{\"id\":23},{\"id\":24}]}"
+  },
+  {
+    "name": "a null",
+    "request": "{\"version\":1,\"root\":\"Flight\",\"pipeline\":[{\"$type\":\"where\",\"predicate\":{\"$type\":\"binary\",\"op\":\"Equal\",\"left\":{\"$type\":\"member\",\"path\":\"Landed\"},\"right\":{\"$type\":\"const\",\"tag\":\"Null\"}}},{\"$type\":\"orderBy\",\"key\":{\"$type\":\"member\",\"path\":\"Id\"},\"descending\":false},{\"$type\":\"select\",\"projection\":{\"members\":[\"Id\"]}}],\"stamp\":\"wlyG8NLF_1R7j9k7\"}",
+    "response": "{\"version\":1,\"kind\":\"List\",\"payload\":[{\"id\":3},{\"id\":6},{\"id\":9},{\"id\":12},{\"id\":15},{\"id\":18}]}"
+  },
+  {
+    "name": "a list",
+    "request": "{\"version\":1,\"root\":\"Flight\",\"pipeline\":[{\"$type\":\"where\",\"predicate\":{\"$type\":\"call\",\"function\":\"In\",\"target\":{\"$type\":\"member\",\"path\":\"Day\"},\"arguments\":[{\"$type\":\"const\",\"value\":\"2026-03-01\",\"tag\":\"String\"},{\"$type\":\"const\",\"value\":\"2026-03-02\",\"tag\":\"String\"}]}},{\"$type\":\"orderBy\",\"key\":{\"$type\":\"member\",\"path\":\"Id\"},\"descending\":false},{\"$type\":\"select\",\"projection\":{\"members\":[\"Id\"]}}],\"stamp\":\"wlyG8NLF_1R7j9k7\"}",
+    "response": "{\"version\":1,\"kind\":\"List\",\"payload\":[{\"id\":1},{\"id\":2},{\"id\":9},{\"id\":10},{\"id\":11},{\"id\":17},{\"id\":18},{\"id\":19}]}"
+  },
+  {
+    "name": "a list with a null",
+    "request": "{\"version\":1,\"root\":\"Flight\",\"pipeline\":[{\"$type\":\"where\",\"predicate\":{\"$type\":\"call\",\"function\":\"In\",\"target\":{\"$type\":\"member\",\"path\":\"Landed\"},\"arguments\":[{\"$type\":\"const\",\"tag\":\"Null\"},{\"$type\":\"const\",\"value\":\"2026-03-06T07:20:00.0000002Z\",\"tag\":\"String\"}]}},{\"$type\":\"orderBy\",\"key\":{\"$type\":\"member\",\"path\":\"Id\"},\"descending\":false},{\"$type\":\"select\",\"projection\":{\"members\":[\"Id\"]}}],\"stamp\":\"wlyG8NLF_1R7j9k7\"}",
+    "response": "{\"version\":1,\"kind\":\"List\",\"payload\":[{\"id\":3},{\"id\":6},{\"id\":7},{\"id\":9},{\"id\":12},{\"id\":15},{\"id\":18}]}"
+  },
+  {
+    "name": "a fallback",
+    "request": "{\"version\":1,\"root\":\"Flight\",\"pipeline\":[{\"$type\":\"orderBy\",\"key\":{\"$type\":\"member\",\"path\":\"Id\"},\"descending\":false},{\"$type\":\"take\",\"count\":3},{\"$type\":\"select\",\"projection\":{\"members\":[{\"name\":\"At\",\"value\":{\"$type\":\"node\",\"node\":{\"$type\":\"binary\",\"op\":\"Coalesce\",\"left\":{\"$type\":\"member\",\"path\":\"Landed\"},\"right\":{\"$type\":\"const\",\"value\":\"2026-01-02T03:04:05Z\",\"tag\":\"String\"}}}}]}}],\"stamp\":\"wlyG8NLF_1R7j9k7\"}",
+    "response": "{\"version\":1,\"kind\":\"List\",\"payload\":[{\"at\":\"2026-03-01T07:00:00Z\"},{\"at\":\"2026-03-02T07:20:00.0000003Z\"},{\"at\":\"2026-01-02T03:04:05Z\"}]}"
+  },
+  {
+    "name": "a choice",
+    "request": "{\"version\":1,\"root\":\"Flight\",\"pipeline\":[{\"$type\":\"orderBy\",\"key\":{\"$type\":\"member\",\"path\":\"Id\"},\"descending\":false},{\"$type\":\"take\",\"count\":3},{\"$type\":\"select\",\"projection\":{\"members\":[{\"name\":\"Capped\",\"value\":{\"$type\":\"node\",\"node\":{\"$type\":\"conditional\",\"test\":{\"$type\":\"binary\",\"op\":\"LessThan\",\"left\":{\"$type\":\"member\",\"path\":\"Boards\"},\"right\":{\"$type\":\"const\",\"value\":\"06:30:00\",\"tag\":\"String\"}},\"ifTrue\":{\"$type\":\"const\",\"value\":\"06:30:00\",\"tag\":\"String\"},\"ifFalse\":{\"$type\":\"member\",\"path\":\"Boards\"}}}}]}}],\"stamp\":\"wlyG8NLF_1R7j9k7\"}",
+    "response": "{\"version\":1,\"kind\":\"List\",\"payload\":[{\"capped\":\"06:30:00\"},{\"capped\":\"06:40:00.0000001\"},{\"capped\":\"07:00:00\"}]}"
+  },
+  {
+    "name": "a group",
+    "request": "{\"version\":1,\"root\":\"Flight\",\"pipeline\":[{\"$type\":\"groupBy\",\"keys\":[{\"$type\":\"member\",\"path\":\"GateId\"}]},{\"$type\":\"select\",\"projection\":{\"members\":[{\"name\":\"Gate\",\"value\":{\"$type\":\"node\",\"node\":{\"$type\":\"member\",\"path\":\"GateId\"}}},{\"name\":\"First\",\"value\":{\"$type\":\"node\",\"node\":{\"$type\":\"aggregate\",\"function\":\"Min\",\"selector\":{\"$type\":\"member\",\"path\":\"Day\"}}}},{\"name\":\"Last\",\"value\":{\"$type\":\"node\",\"node\":{\"$type\":\"aggregate\",\"function\":\"Max\",\"selector\":{\"$type\":\"member\",\"path\":\"Landed\"}}}}]}}],\"stamp\":\"wlyG8NLF_1R7j9k7\"}",
+    "response": "{\"version\":1,\"kind\":\"List\",\"payload\":[{\"gate\":1,\"first\":\"2026-03-01\",\"last\":\"2026-03-04T07:40:00.0000001Z\"},{\"gate\":2,\"first\":\"2026-03-03\",\"last\":\"2026-03-06T08:00:00.0000002Z\"},{\"gate\":3,\"first\":\"2026-03-02\",\"last\":\"2026-03-05T08:00:00.0000002Z\"}]}"
+  },
+  {
+    "name": "a page",
+    "request": "{\"version\":1,\"root\":\"Flight\",\"pipeline\":[{\"$type\":\"orderBy\",\"key\":{\"$type\":\"member\",\"path\":\"Day\"},\"descending\":false},{\"$type\":\"thenBy\",\"key\":{\"$type\":\"member\",\"path\":\"Booked\"},\"descending\":true},{\"$type\":\"select\",\"projection\":{\"members\":[\"Id\",\"Day\",\"Booked\"]}},{\"$type\":\"page\",\"size\":2}],\"stamp\":\"wlyG8NLF_1R7j9k7\"}",
+    "response": "{\"version\":1,\"kind\":\"Page\",\"payload\":{\"items\":[{\"id\":1,\"day\":\"2026-03-01\",\"booked\":\"2026-01-02T03:04:05.0000006Z\"},{\"id\":17,\"day\":\"2026-03-01\",\"booked\":\"2026-01-02T03:04:05.0000006Z\"}],\"hasMore\":true,\"cursor\":\"{cursor}\"}}"
+  },
+  {
+    "name": "the greatest",
+    "request": "{\"version\":1,\"root\":\"Flight\",\"pipeline\":[{\"$type\":\"aggregate\",\"function\":\"Max\",\"selector\":{\"$type\":\"member\",\"path\":\"Booked\"}}],\"stamp\":\"wlyG8NLF_1R7j9k7\"}",
+    "response": "{\"version\":1,\"kind\":\"Scalar\",\"payload\":\"2026-01-02T03:04:05.0000011Z\"}"
+  },
+  {
+    "name": "whole rows",
+    "request": "{\"version\":1,\"root\":\"Flight\",\"pipeline\":[{\"$type\":\"where\",\"predicate\":{\"$type\":\"binary\",\"op\":\"LessThan\",\"left\":{\"$type\":\"member\",\"path\":\"Id\"},\"right\":{\"$type\":\"const\",\"value\":\"3\",\"tag\":\"Int32\"}}},{\"$type\":\"orderBy\",\"key\":{\"$type\":\"member\",\"path\":\"Id\"},\"descending\":false},{\"$type\":\"select\",\"projection\":{\"members\":[\"Id\",\"Number\",\"Day\",\"Boards\",\"Departs\",\"Scheduled\",\"Booked\",\"Landed\",\"CrewCalled\",\"GateId\",\"CanRescheduleFlight\",\"WhyNotRescheduleFlight\"]}}],\"stamp\":\"wlyG8NLF_1R7j9k7\"}",
+    "response": "{\"version\":1,\"kind\":\"List\",\"payload\":[{\"id\":1,\"number\":\"SC018\",\"day\":\"2026-03-01\",\"boards\":\"06:20:00\",\"departs\":\"2026-03-01T07:00:00\",\"scheduled\":\"2026-03-01T07:00:00Z\",\"booked\":\"2026-01-02T03:04:05.0000006Z\",\"landed\":\"2026-03-01T07:00:00Z\",\"crewCalled\":\"04:20:00\",\"gateId\":1,\"canRescheduleFlight\":true,\"whyNotRescheduleFlight\":null},{\"id\":2,\"number\":\"SC011\",\"day\":\"2026-03-02\",\"boards\":\"06:40:00.0000001\",\"departs\":\"2026-03-02T07:20:00.0000001\",\"scheduled\":\"2026-03-02T07:20:00.0000001\\u002B02:30\",\"booked\":\"2026-01-02T03:04:05.0000007Z\",\"landed\":\"2026-03-02T07:20:00.0000003Z\",\"crewCalled\":null,\"gateId\":3,\"canRescheduleFlight\":true,\"whyNotRescheduleFlight\":null}]}"
+  },
+  {
+    "name": "nanoseconds, in memory",
+    "request": "{\"version\":1,\"root\":\"Reading\",\"pipeline\":[{\"$type\":\"where\",\"predicate\":{\"$type\":\"binary\",\"op\":\"Equal\",\"left\":{\"$type\":\"member\",\"path\":\"At\"},\"right\":{\"$type\":\"const\",\"value\":\"2026-01-02T03:04:05.000000007Z\",\"tag\":\"String\"}}},{\"$type\":\"select\",\"projection\":{\"members\":[\"Id\",\"At\",\"Day\",\"Local\"]}}],\"stamp\":\"wlyG8NLF_1R7j9k7\"}",
+    "response": "{\"version\":1,\"kind\":\"List\",\"payload\":[{\"id\":1,\"at\":\"2026-01-02T03:04:05.000000007Z\",\"day\":\"2026-03-02\",\"local\":\"2026-01-02T04:04:05.000000001\\u002B01:00\"}]}"
+  }
+]

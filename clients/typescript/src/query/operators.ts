@@ -18,6 +18,11 @@ export type Plain<T> =
   T extends scry.TimeOnly ? scry.TimeOnly | string :
   T extends scry.TimeSpan ? scry.TimeSpan | string :
   T extends scry.DateTimeOffset ? scry.DateTimeOffset | string | Date :
+  T extends scry.Instant ? scry.Instant | string | Date :
+  T extends scry.LocalDate ? scry.LocalDate | string :
+  T extends scry.LocalTime ? scry.LocalTime | string :
+  T extends scry.LocalDateTime ? scry.LocalDateTime | string :
+  T extends scry.OffsetDateTime ? scry.OffsetDateTime | string :
   T extends scry.Flags<infer V> ? scry.Flags<V> | V | readonly V[] :
   T extends bigint ? bigint | number :
   T extends number ? number | bigint :
@@ -39,6 +44,23 @@ function binary(op: BinaryOp, left: Expression, right: Expression, typed: Typed)
     typed,
     scopeOf(left, right),
     left.sensitive || right.sensitive);
+}
+
+const nodaTime: ReadonlySet<Scalar> = new Set<Scalar>(["Instant", "LocalDate", "LocalTime", "LocalDateTime", "OffsetDateTime"]);
+
+/**
+ * An expression something is computed from, which a NodaTime value is not: a query compares, orders,
+ * groups and returns one as it is. The server refuses the rest, and the C# client before it, so it is
+ * said here, where the query is written.
+ */
+export function whole(value: Expression, what: string): Expression {
+  if (value.value !== undefined &&
+      "scalar" in value.value &&
+      nodaTime.has(value.value.scalar)) {
+    throw new Error(`${what} over a NodaTime ${value.value.scalar} is not supported: a query compares, orders, groups and returns one as it is. Compare it with a range, or compute on the value after the query returns.`);
+  }
+
+  return value;
 }
 
 // The two sides of an operator, a constant typed by the expression beside it.
@@ -259,9 +281,9 @@ export function cond<T>(test: Condition, ifTrue: scry.Expr<T> | Plain<NonNullabl
  */
 export function concat(first: scry.Expr<unknown> | string, ...rest: [scry.Expr<unknown> | string | number | bigint | boolean, ...(scry.Expr<unknown> | string | number | bigint | boolean)[]]): scry.Expr<string> {
   const scope = scopeOf(first, ...rest);
-  let joined = operand(first, undefined, "argument", scope);
+  let joined = whole(operand(first, undefined, "argument", scope), "concat");
   for (const next of rest) {
-    const part = operand(next, undefined, "argument", scope);
+    const part = whole(operand(next, undefined, "argument", scope), "concat");
     joined = new Expression(
       { $type: "call", function: "StringConcat", target: joined.node, arguments: [part.node] },
       { value: { scalar: "string" }, nullable: false },

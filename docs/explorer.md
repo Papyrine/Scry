@@ -300,6 +300,8 @@ Every asset is served with an `ETag` from its content hash and `Cache-Control: n
 
 **Assets are embedded compressed with Brotli.** They come to 20 MB, and to 69 MB decompressed. A browser that accepts Brotli is sent them as they are embedded, and any other client is sent them decompressed. Browsers accept Brotli over HTTPS, and most accept it from `localhost`. Over plain HTTP from another machine they do not, so the first visit to an explorer opened that way downloads the larger size. To avoid that, serve it over HTTPS, or add ASP.NET Core's response compression to the host: it compresses the decompressed assets for a browser that accepts gzip, and leaves the Brotli ones as they are.
 
+**[NodaTime](nodatime.md) is downloaded only where it is used.** A query over a model with a NodaTime member is compiled against NodaTime, which is 166 KB more. The page asks for it once the server has described such a member, and never otherwise.
+
 An explorer that cannot start says why on its loading screen, with a link that opens a new issue on Scry's GitHub repository. The issue is filled in with the error, the explorer's version and the browser, and leaves out the server's address. Nothing is sent to GitHub until the link is followed, and nothing is filed until the issue is submitted.
 
 The page is served with a `Content-Security-Policy`. Only the page carries it, and it also covers the assets the page loads. Every source it allows is the explorer's own origin, plus only what the page cannot run without:

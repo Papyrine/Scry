@@ -17,6 +17,7 @@ Type-safe, serializable LINQ from a client to a server-side EF Core model. This 
 | Page | What it is for |
 | --- | --- |
 | [Annotations](annotations.md) | Every allow-list attribute: which types, members and collections are queryable, and the attributes for sensitive and masked members, binary members, row policies, commands and capabilities. |
+| [NodaTime](nodatime.md) | Members of NodaTime's types: setting them up, what a query may do with one, storing them, precision, and the types left out. |
 | [Source generator](source-generator.md) | How the client reads the model DLL by path, the MSBuild wiring, what is generated, the diagnostics, and troubleshooting. |
 | [The model as a package](model-package.md) | A model shipped as a NuGet package: the client's package reference, one version on both sides, `ModelAssembly`, and what the package must contain. |
 | [Schema versioning](schema-versioning.md) | The wire version and the schema stamp, and how a deployed client generated against an older model is detected. |

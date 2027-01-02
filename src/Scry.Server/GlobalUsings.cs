@@ -1,6 +1,7 @@
 ﻿global using System.Buffers;
 global using System.Buffers.Binary;
 global using System.Buffers.Text;
+global using System.ComponentModel;
 global using System.Diagnostics;
 global using System.Diagnostics.Metrics;
 global using System.Globalization;

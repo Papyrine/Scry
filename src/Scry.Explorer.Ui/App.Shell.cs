@@ -440,7 +440,9 @@ public partial class App
             introspection = ScryJson.DeserializeIntrospection(json);
 
             // Fetched at boot only after the schema, so a boot whose schema fetch failed has none yet.
-            scryReferences ??= await SnippetExecutor.FetchReferencesAsync(Http);
+            // Fetched again otherwise, since the schema now may name types the one before it did not.
+            // What the browser already has costs it a revalidation.
+            scryReferences = await SnippetExecutor.FetchReferencesAsync(Http, introspection);
             var replaced = workspace;
             workspace = RoslynWorkspace.Create(ModelSynthesizer.Synthesize(introspection), scryReferences, new(introspection));
             replaced?.Dispose();

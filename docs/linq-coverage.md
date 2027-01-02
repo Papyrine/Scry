@@ -78,6 +78,7 @@ There is nothing for Scry to design here: the layers underneath do not support t
 
 These were considered and rejected, for reasons that still hold.
 
+- **The parts and the arithmetic of a [NodaTime](nodatime.md) value**: `LocalDate.Year`, `PlusDays`, one `Instant` less another. SQL Server's plugin translates some of them and PostgreSQL's others, and under a value converter none translates, so a query that passes validation would fail on one server and not on the next. Comparing, ordering, grouping and `Min` and `Max` work on all three, and a range does what `.Year` is mostly wanted for.
 - `Cast<T>` is not [`OfType<T>`](querying.md#narrowing-to-a-derived-type) under another name. `OfType` **filters**: a row that is not a `T` is left out. `Cast` **asserts**: every row must already be a `T`, and one that is not is an error rather than an omission.
 
   EF does implement that assertion, but in the *materializer*, as a check that runs while a row is turned into an entity. A Scry query never gets that far. It always ends in a projection to a shaped row, so no entity is ever constructed and the check never runs.

@@ -6,7 +6,7 @@ import type { KnownFunction } from "../wire.ts";
 import type { Scalar, ValueInfo } from "../runtime/schema.ts";
 import type * as scry from "../runtime/types.ts";
 import { Expression, operand, type Typed } from "./expression.ts";
-import type { Operand, Plain } from "./operators.ts";
+import { whole, type Operand, type Plain } from "./operators.ts";
 
 type Argument = ValueInfo | "target";
 
@@ -23,7 +23,7 @@ function expression(value: unknown, what: string): Expression {
 }
 
 function call(function_: KnownFunction, target: unknown, args: readonly [unknown, Argument][], result: (target: Expression) => Typed): Expression {
-  const on = expression(target, function_);
+  const on = whole(expression(target, function_), function_);
   const nodes = args.map(([value, type]) => {
     let typed: Typed = on;
     if (type !== "target") {

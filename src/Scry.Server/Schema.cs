@@ -645,7 +645,7 @@ sealed partial class Schema
             // byte[] has no ScalarKeyword counterpart; the metadata side reaches it via SignatureDecoder's
             // GetSZArrayType -> BytesDecoded, since arrays are not NamedDecoded.
             "System.Byte[]" => "byte[]",
-            _ => BclEnumDisplay(type) ?? type.Name
+            _ => BclEnumDisplay(type) ?? NodaTypes.Display(type) ?? type.Name
         };
 
     /// <summary>
@@ -2263,7 +2263,8 @@ sealed partial class Schema
                underlying == typeof(DateTimeOffset) ||
                underlying == typeof(TimeSpan) ||
                underlying == typeof(Guid) ||
-               underlying == typeof(byte[]);
+               underlying == typeof(byte[]) ||
+               NodaTypes.Contains(underlying);
     }
 
     // The set a context holds for an entity type, read through a static so it can be closed over the

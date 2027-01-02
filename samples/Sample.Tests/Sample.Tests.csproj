@@ -26,6 +26,7 @@
     <PackageReference Include="Verify.Playwright" />
     <PackageReference Include="Verify.Http" />
     <PackageReference Include="DiffEngine" />
+    <PackageReference Include="NodaTime" />
     <!-- Reference the whole app: builds the server (which the Playwright test launches) and
          exposes the generated ScryQuery + Index page (which the bUnit tests render). -->
     <ProjectReference Include="..\Sample.WebServer\Sample.WebServer.csproj" />

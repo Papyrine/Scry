@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <!--
+    The model Scry.NodaTime.Tests generates its client from: a project of its own because the generator
+    reads a built DLL. It takes NodaTime and EF and no more, as an application's model would.
+  -->
+  <ItemGroup>
+    <PackageReference Include="NodaTime" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="ProjectDefaults" PrivateAssets="all" />
+    <ProjectReference Include="..\Scry.Annotations\Scry.Annotations.csproj" />
+  </ItemGroup>
+</Project>

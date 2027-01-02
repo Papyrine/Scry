@@ -1364,6 +1364,12 @@ static partial class MetadataModelReader
                 when BclEnums.Display(reference.FullName) is { } bclEnum:
                 return new("", nullable ? $"{bclEnum}?" : bclEnum, NeedsNullDefault: false);
 
+            // A NodaTime type, which a client takes from NodaTime's own package. Only a reference into
+            // that assembly qualifies. Mirrors Schema.IsScalar and Schema.ScalarDisplay.
+            case NamedDecoded {IsDefinition: false} reference
+                when NodaDisplay(reader, reference) is { } noda:
+                return new("", nullable ? $"{noda}?" : noda, NeedsNullDefault: false);
+
             case NamedDecoded navigation
                 when modelByFullName.TryGetValue(navigation.FullName, out var modelName):
                 // Reference navigation to another queryable type: nullable, no initializer.
@@ -1921,6 +1927,23 @@ static partial class MetadataModelReader
             PrimitiveTypeCode.String => "string",
             _ => null
         };
+
+    static string? NodaDisplay(MetadataReader reader, NamedDecoded type)
+    {
+        if (type.Handle.Kind != HandleKind.TypeReference)
+        {
+            return null;
+        }
+
+        var reference = reader.GetTypeReference((TypeReferenceHandle) type.Handle);
+        if (reference.ResolutionScope.Kind != HandleKind.AssemblyReference)
+        {
+            return null;
+        }
+
+        var assembly = reader.GetAssemblyReference((AssemblyReferenceHandle) reference.ResolutionScope);
+        return NodaTypes.Display(reader.GetString(reference.Namespace), reader.GetString(reference.Name), reader.GetString(assembly.Name));
+    }
 
     static string? ScalarKeyword(string fullName) =>
         fullName switch

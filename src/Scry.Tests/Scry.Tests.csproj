@@ -21,6 +21,8 @@
     <!-- For PageSqlTests alone, which reads back the SQL a page is asked for with in a database that
          sorts its nulls last. No server is reached. -->
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <!-- For NodaTimeModelTests alone, whose compiled models reference it. -->
+    <PackageReference Include="NodaTime" />
     <PackageReference Include="ProjectDefaults" PrivateAssets="all" />
     <!-- Merges snippets from source into the markdown under /docs. Building this project
          regenerates /readme.md and /docs/*.md from their .source.md counterparts. -->

@@ -15,6 +15,9 @@
     <Compile Include="..\Shared\CSharpIdentifier.cs" Link="CSharpIdentifier.cs" />
     <Compile Include="..\Shared\CollectionShapes.cs" Link="CollectionShapes.cs" />
     <Compile Include="..\Shared\BclEnums.cs" Link="BclEnums.cs" />
+    <Compile Include="..\Shared\NodaTypes.cs" Link="NodaTypes.cs" />
+    <Compile Include="..\Shared\NodaText.cs" Link="NodaText.cs" />
+    <Compile Include="..\Shared\NodaConverterFactory.cs" Link="NodaConverterFactory.cs" />
     <Compile Include="..\Shared\EnumOrder.cs" Link="EnumOrder.cs" />
     <Compile Include="..\Shared\CommandFileRules.cs" Link="CommandFileRules.cs" />
   </ItemGroup>

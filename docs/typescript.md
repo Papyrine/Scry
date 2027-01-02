@@ -229,6 +229,7 @@ The file also contains every enum the model uses (a `[Flags]` enum as `Flags`), 
 | `decimal` | `Decimal`, as invariant text |
 | `Guid` | `Guid`, as text |
 | `DateTime`, `DateOnly`, `TimeOnly`, `TimeSpan`, `DateTimeOffset` | Each as its round-trip text. A `DateTime` is a wall-clock time rather than an instant, so it is not a JavaScript `Date`. |
+| [NodaTime](nodatime.md)'s `Instant`, `LocalDate`, `LocalTime`, `LocalDateTime`, `OffsetDateTime` | Each as its ISO 8601 text, to the nanosecond. A constant for an `Instant` can also be a `Date`. |
 | `byte[]` | `Uint8Array` |
 | `[Attachment] byte[]` | `AttachmentMember` in a query, `Attachment` in a row |
 | `ScryFile`, on a command | `Upload`: the browser's `File`, or `{ name, content }` with a `Blob` ([Files](#files)) |

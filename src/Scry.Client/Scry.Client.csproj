@@ -31,6 +31,10 @@
          had no way to know about. -->
     <Compile Include="..\Shared\SensitiveWalk.cs" Link="SensitiveWalk.cs" />
     <Compile Include="..\Shared\CommandFileRules.cs" Link="CommandFileRules.cs" />
+    <!-- How the NodaTime types a member may have travel. Shared as source because Scry.Wire, which
+         reads them out of an answer, adds nothing public for it, and the client writes them too. -->
+    <Compile Include="..\Shared\NodaTypes.cs" Link="NodaTypes.cs" />
+    <Compile Include="..\Shared\NodaText.cs" Link="NodaText.cs" />
     <PackageReference Include="Microsoft.AspNetCore.Components.Web" />
     <PackageReference Include="HttpMultipart" PrivateAssets="all" />
     <PackageReference Include="Polyfill" PrivateAssets="all" />

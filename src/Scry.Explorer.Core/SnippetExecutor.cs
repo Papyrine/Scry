@@ -18,6 +18,9 @@ public sealed class SnippetExecutor
     IReadOnlyList<MetadataReference> references;
     string generatedSource;
 
+    // What a snippet can name beside what every one can, as the synthesized source has it for the editor.
+    string imports;
+
     // The models, compiled once for the schema this executor was created for: the reference a
     // snippet compiles against, and the assembly it runs against. A run used to re-parse, re-bind,
     // and re-emit the whole model alongside its snippet, and load the result into the default
@@ -32,10 +35,11 @@ public sealed class SnippetExecutor
     // Snippets are named apart: a context refuses a second assembly under a name it already holds.
     int runs;
 
-    SnippetExecutor(IReadOnlyList<MetadataReference> references, string generatedSource)
+    SnippetExecutor(IReadOnlyList<MetadataReference> references, string generatedSource, string imports)
     {
         this.references = references;
         this.generatedSource = generatedSource;
+        this.imports = imports;
         model = new(EmitModel);
     }
 
@@ -52,24 +56,45 @@ public sealed class SnippetExecutor
     /// _framework as metadata references. Shared by the executor (to compile snippets against the real
     /// client/wire types) and by the Roslyn workspace (so terminal operators resolve for completion).
     /// </summary>
-    public static async Task<IReadOnlyList<MetadataReference>> FetchReferencesAsync(HttpClient http)
+    /// <remarks>
+    /// NodaTime too, where the description names one of its types and only there. The page does not start
+    /// with it, so it is also loaded here, for the snippets that make a value of one. It goes into the
+    /// default context, as the framework's own lazy loading has it, which is where a snippet's other
+    /// references are found.
+    /// </remarks>
+    public static async Task<IReadOnlyList<MetadataReference>> FetchReferencesAsync(HttpClient http, ScryIntrospection introspection)
     {
         var references = new List<MetadataReference>();
         foreach (var assembly in (string[])["Scry.Client", "Scry.Wire"])
         {
-            var bytes = await http.GetByteArrayAsync($"_framework/{assembly}.dll");
-            references.Add(MetadataReference.CreateFromImage(bytes));
+            references.Add(MetadataReference.CreateFromImage(await Fetch(http, assembly)));
+        }
+
+        if (ModelSynthesizer.UsesNodaTime(introspection))
+        {
+            var image = await Fetch(http, nodaTime);
+            references.Add(MetadataReference.CreateFromImage(image));
+            if (!AssemblyLoadContext.Default.Assemblies.Any(_ => _.GetName().Name == nodaTime))
+            {
+                AssemblyLoadContext.Default.LoadFromStream(new MemoryStream(image));
+            }
         }
 
         return references;
     }
+
+    const string nodaTime = "NodaTime";
+
+    static Task<byte[]> Fetch(HttpClient http, string assembly) =>
+        http.GetByteArrayAsync($"_framework/{assembly}.dll");
 
     public static SnippetExecutor Create(
         ScryIntrospection introspection,
         IReadOnlyList<MetadataReference> scryReferences) =>
         new(
             [.. Net110.References.All, .. scryReferences],
-            ModelSynthesizer.Synthesize(introspection, executable: true));
+            ModelSynthesizer.Synthesize(introspection, executable: true),
+            ModelSynthesizer.UsesNodaTime(introspection) ? "using NodaTime;" : "");
 
     public QueryRequest Translate(string snippet)
     {
@@ -88,7 +113,7 @@ public sealed class SnippetExecutor
         // a few lines, and the models it reads are exactly what they were on the last run.
         var compilation = CSharpCompilation.Create(
             $"ScrySnippet{Interlocked.Increment(ref runs)}",
-            [CSharpSyntaxTree.ParseText(Wrap(layout.Preamble, rewritten))],
+            [CSharpSyntaxTree.ParseText(Wrap(imports, layout.Preamble, rewritten))],
             [.. references, model.Value],
             options);
 
@@ -380,7 +405,7 @@ public sealed class SnippetExecutor
     // runner cannot reach the translator that reads its lambda, and a CountOp shapes the pipeline before
     // it as every terminal with a lambda does. The lambda is handed back as an expression tree, typed by
     // a helper that takes the element type from the queryable and the result from the lambda.
-    static string Wrap(string preamble, Rewritten rewritten)
+    static string Wrap(string imports, string preamble, Rewritten rewritten)
     {
         var terminal = rewritten.Terminal ?? "";
         var lambda = "";
@@ -396,6 +421,7 @@ public sealed class SnippetExecutor
                  using System.Collections.Generic;
                  using Scry;
                  using Scry.Generated;
+                 {{imports}}
                  namespace Scry;
                  using Scry.Linq;
                  public static class Runner

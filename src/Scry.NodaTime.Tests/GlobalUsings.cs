@@ -1,0 +1,16 @@
+global using System.Linq.Expressions;
+global using System.Net;
+global using System.Net.Http.Json;
+global using System.Text;
+global using System.Text.Json;
+global using EfLocalDb;
+global using Microsoft.AspNetCore.Builder;
+global using Microsoft.AspNetCore.Hosting;
+global using Microsoft.AspNetCore.TestHost;
+global using Microsoft.Extensions.DependencyInjection;
+global using NodaTime;
+global using NodaTime.Text;
+global using Scry;
+global using Scry.Linq;
+global using TUnit.Assertions.Enums;
+global using TUnit.Core.Interfaces;

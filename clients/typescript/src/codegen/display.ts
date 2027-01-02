@@ -1,9 +1,9 @@
 // Reads a member's type display: the exact C# the generator emits for it, which is how introspection
 // says what a member is. The grammar is closed, mirroring Schema.ScalarShape and Schema.DescribeShape on
-// the server: a keyword or a qualified BCL type, an enum, a query model, a list of one of those, the
-// attachment handle, or a command's file, each but the last two optionally followed by '?'. Anything else
-// is refused
-// rather than read as something near it, so a server that grows a new spelling fails generation loudly.
+// the server: a keyword, a qualified BCL type or one of NodaTime's, an enum, a query model, a list of one
+// of those, the attachment handle, or a command's file, each but the last two optionally followed by '?'.
+// Anything else is refused rather than read as something near it, so a server that grows a new spelling fails
+// generation loudly.
 
 import type { Scalar, ValueInfo } from "../runtime/schema.ts";
 
@@ -36,7 +36,13 @@ const scalars: ReadonlyMap<string, Scalar> = new Map<string, Scalar>([
   ["global::System.TimeOnly", "TimeOnly"],
   ["global::System.DateTimeOffset", "DateTimeOffset"],
   ["global::System.TimeSpan", "TimeSpan"],
-  ["global::System.Guid", "Guid"]
+  ["global::System.Guid", "Guid"],
+  // Mirrors NodaTypes.
+  ["global::NodaTime.Instant", "Instant"],
+  ["global::NodaTime.LocalDate", "LocalDate"],
+  ["global::NodaTime.LocalTime", "LocalTime"],
+  ["global::NodaTime.LocalDateTime", "LocalDateTime"],
+  ["global::NodaTime.OffsetDateTime", "OffsetDateTime"]
 ]);
 
 const list = "global::System.Collections.Generic.IReadOnlyList<";

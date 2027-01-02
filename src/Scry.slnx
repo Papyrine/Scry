@@ -39,5 +39,7 @@
   <Project Path="Scry.Server.Disclosure.Tests/Scry.Server.Disclosure.Tests.csproj" />
   <Project Path="Scry.Server.Commands.Tests/Scry.Server.Commands.Tests.csproj" />
   <Project Path="Scry.Server.Usage.Tests/Scry.Server.Usage.Tests.csproj" />
+  <Project Path="Scry.NodaTime.Tests.Model/Scry.NodaTime.Tests.Model.csproj" />
+  <Project Path="Scry.NodaTime.Tests/Scry.NodaTime.Tests.csproj" />
   <Project Path="Scry.Explorer.Tests/Scry.Explorer.Tests.csproj" />
 </Solution>

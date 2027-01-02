@@ -1,0 +1,349 @@
+﻿{
+  "version": 2,
+  "maxPageSize": 100,
+  "sources": [
+    {
+      "name": "ClosedDay",
+      "kind": "Entity",
+      "model": "ClosedDayQueryModel"
+    },
+    {
+      "name": "Flight",
+      "kind": "Entity",
+      "model": "FlightQueryModel"
+    },
+    {
+      "name": "Gate",
+      "kind": "Entity",
+      "model": "GateQueryModel"
+    },
+    {
+      "name": "Reading",
+      "kind": "Poco",
+      "model": "ReadingQueryModel"
+    }
+  ],
+  "types": [
+    {
+      "model": "ClosedDayQueryModel",
+      "members": [
+        {
+          "name": "Day",
+          "typeDisplay": "global::NodaTime.LocalDate",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Notice",
+          "typeDisplay": "global::Scry.ScryAttachment",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false,
+          "isAttachment": true
+        },
+        {
+          "name": "Reason",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "keys": [
+        "Day"
+      ],
+      "declared": [
+        "Day",
+        "Reason",
+        "Notice"
+      ]
+    },
+    {
+      "model": "FlightQueryModel",
+      "members": [
+        {
+          "name": "Boards",
+          "typeDisplay": "global::NodaTime.LocalTime",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Booked",
+          "typeDisplay": "global::NodaTime.Instant",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "CanRescheduleFlight",
+          "typeDisplay": "bool",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "RescheduleFlight"
+        },
+        {
+          "name": "CrewCalled",
+          "typeDisplay": "global::NodaTime.LocalTime?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isMasked": true
+        },
+        {
+          "name": "Day",
+          "typeDisplay": "global::NodaTime.LocalDate",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Departs",
+          "typeDisplay": "global::NodaTime.LocalDateTime",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Gate",
+          "typeDisplay": "GateQueryModel?",
+          "needsNullDefault": false,
+          "isNavigation": true,
+          "isCollection": false
+        },
+        {
+          "name": "GateId",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Landed",
+          "typeDisplay": "global::NodaTime.Instant?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Number",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Scheduled",
+          "typeDisplay": "global::NodaTime.OffsetDateTime",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "WhyNotRescheduleFlight",
+          "typeDisplay": "string?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false,
+          "isCapability": true,
+          "command": "RescheduleFlight"
+        }
+      ],
+      "declared": [
+        "Id",
+        "Number",
+        "Day",
+        "Boards",
+        "Departs",
+        "Scheduled",
+        "Booked",
+        "Landed",
+        "CrewCalled",
+        "GateId",
+        "Gate",
+        "CanRescheduleFlight",
+        "WhyNotRescheduleFlight"
+      ]
+    },
+    {
+      "model": "GateQueryModel",
+      "members": [
+        {
+          "name": "Flights",
+          "typeDisplay": "global::System.Collections.Generic.IReadOnlyList\u003CFlightQueryModel\u003E",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": true
+        },
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Inspected",
+          "typeDisplay": "global::NodaTime.LocalDate?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Name",
+          "typeDisplay": "string",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "declared": [
+        "Id",
+        "Name",
+        "Inspected",
+        "Flights"
+      ]
+    },
+    {
+      "model": "ReadingQueryModel",
+      "members": [
+        {
+          "name": "At",
+          "typeDisplay": "global::NodaTime.Instant",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Checks",
+          "typeDisplay": "global::System.Collections.Generic.IReadOnlyList\u003Cglobal::NodaTime.LocalTime\u003E",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": true
+        },
+        {
+          "name": "Day",
+          "typeDisplay": "global::NodaTime.LocalDate",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Local",
+          "typeDisplay": "global::NodaTime.OffsetDateTime",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "declared": [
+        "Id",
+        "At",
+        "Day",
+        "Local",
+        "Checks"
+      ]
+    }
+  ],
+  "enums": [],
+  "commands": [
+    {
+      "name": "RescheduleFlight",
+      "properties": [
+        {
+          "name": "Boards",
+          "typeDisplay": "global::NodaTime.LocalTime?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Departs",
+          "typeDisplay": "global::NodaTime.LocalDateTime",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Id",
+          "typeDisplay": "int",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Reminders",
+          "typeDisplay": "global::System.Collections.Generic.IReadOnlyList\u003Cglobal::NodaTime.Instant\u003E",
+          "needsNullDefault": true,
+          "isNavigation": false,
+          "isCollection": false
+        },
+        {
+          "name": "Scheduled",
+          "typeDisplay": "global::NodaTime.OffsetDateTime?",
+          "needsNullDefault": false,
+          "isNavigation": false,
+          "isCollection": false
+        }
+      ],
+      "target": "Flight",
+      "keys": [
+        "Id"
+      ],
+      "result": {
+        "name": "Rescheduled",
+        "properties": [
+          {
+            "name": "Day",
+            "typeDisplay": "global::NodaTime.LocalDate",
+            "needsNullDefault": false,
+            "isNavigation": false,
+            "isCollection": false
+          },
+          {
+            "name": "Departs",
+            "typeDisplay": "global::NodaTime.LocalDateTime",
+            "needsNullDefault": false,
+            "isNavigation": false,
+            "isCollection": false
+          },
+          {
+            "name": "LastReminder",
+            "typeDisplay": "global::NodaTime.Instant?",
+            "needsNullDefault": false,
+            "isNavigation": false,
+            "isCollection": false
+          },
+          {
+            "name": "Scheduled",
+            "typeDisplay": "global::NodaTime.OffsetDateTime",
+            "needsNullDefault": false,
+            "isNavigation": false,
+            "isCollection": false
+          }
+        ]
+      }
+    }
+  ],
+  "queryEndpoint": "/api/query",
+  "queryUrlLimit": 4096,
+  "sqlPreview": false,
+  "schemaStamp": "wlyG8NLF_1R7j9k7"
+}

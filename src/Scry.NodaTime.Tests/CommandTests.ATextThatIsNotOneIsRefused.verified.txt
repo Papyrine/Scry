@@ -1,0 +1,4 @@
+﻿{
+  StatusCode: BadRequest,
+  error: The payload of command 'RescheduleFlight' is not valid at '$.departs'.
+}

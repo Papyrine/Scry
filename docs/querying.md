@@ -435,6 +435,8 @@ So `DateTime.Now` and `DateTime.Today` mean what they would in an in-process que
 
 All of this is evaluated on the **client**, at translation time: `DateTime.UtcNow` is the browser's or the process's clock, not the database's. Nothing on the wire reads the server's clock.
 
+A model can also use [NodaTime](nodatime.md)'s `Instant`, `LocalDate`, `LocalTime`, `LocalDateTime` and `OffsetDateTime`, and the types then say which of these a value is. Each is sent as ISO 8601 text, to the nanosecond.
+
 
 ### Set membership
 
@@ -624,7 +626,7 @@ A method call travels as a [`call` node](wire-format.md#call) naming one functio
 
 `DayOfWeek` is one of the functions whose SQL the server builds itself, instead of handing the provider a CLR expression to translate. SQL Server has no deterministic day-of-week function. `DATEPART(weekday, …)` depends on `@@DATEFIRST`, a session setting, so the same row can give different results on two connections, and that is why EF refuses to translate `DateTime.DayOfWeek` at all. Scry sends the function on the wire and builds the arithmetic on the server: whole days since a fixed Monday, modulo seven, numbered the same way as `System.DayOfWeek`. The result depends only on the date. On a provider whose deterministic date arithmetic has not been verified, the query is refused rather than answered approximately.
 
-The date functions apply to `DateTime`, `DateOnly`, `DateTimeOffset` and `TimeOnly`, and an optional member is unwrapped before the part is read. Only the parts a type actually has are available: reading the `Hour` of a `DateOnly` is rejected. The trim functions map only the overloads that trim whitespace; the `params char[]` forms have no SQL equivalent.
+The date functions apply to `DateTime`, `DateOnly`, `DateTimeOffset` and `TimeOnly`, and an optional member is unwrapped before the part is read. Only the parts a type actually has are available: reading the `Hour` of a `DateOnly` is rejected. No function applies to a [NodaTime](nodatime.md#what-it-may-not) member, which is compared with a range instead. The trim functions map only the overloads that trim whitespace; the `params char[]` forms have no SQL equivalent.
 
 An **elapsed time**, either a `TimeSpan` member or a date's `TimeOfDay`, has its own set of parts. Their names are plural, which distinguishes them from a date's: `Hours` rather than `Hour`.
 

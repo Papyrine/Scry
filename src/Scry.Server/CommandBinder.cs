@@ -38,6 +38,7 @@ sealed class CommandBinder
         // declared spelling alone: the built-in reader matches a name whatever its case, which would
         // make "gym" a second spelling of Gym where the wire has one.
         options.Converters.Add(new ExactEnumConverterFactory());
+        options.Converters.Add(new NodaConverterFactory());
         options.Converters.Add(new FileConverter());
     }
 

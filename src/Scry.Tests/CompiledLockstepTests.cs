@@ -445,7 +445,11 @@ public class CompiledLockstepTests
         await Assert.That(described.Types.Single().Members.Select(_ => _.Name)).IsEquivalentTo(["Id"], CollectionOrdering.Matching);
     }
 
-    static async Task<ScryIntrospection> Agree(string model)
+    /// <summary>
+    /// Holds every reader of a model to one answer over it: the generator, the server, and the
+    /// description written at build time. Hands back that description.
+    /// </summary>
+    internal static async Task<ScryIntrospection> Agree(string model, Action<ScryOptions>? configure = null)
     {
         var (assembly, image) = CompiledModel.Compile(
             $"""
@@ -454,6 +458,7 @@ public class CompiledLockstepTests
               public sealed class Context : DbContext;
               """);
         var options = new ScryOptions(assembly.GetType("Context")!);
+        configure?.Invoke(options);
         var schema = Schema.Build(options);
 
         // The generator reads a model from disk, never from a loaded assembly.
@@ -468,6 +473,7 @@ public class CompiledLockstepTests
             {
                 await Assert.That(extract.Error).IsNull();
                 await Assert.That(ModelStamp.Compute(extract)).IsEqualTo(schema.Stamp);
+                await Assert.That(ScryJson.Serialize(ModelDescriber.Describe(extract, described.MaxPageSize, described.QueryUrlLimit))).IsEqualTo(ScryJson.Serialize(described));
             }
 
             await LockstepTests.AgreeOnEveryMember(extract, described);

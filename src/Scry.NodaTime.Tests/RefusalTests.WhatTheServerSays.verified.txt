@@ -1,0 +1,14 @@
+﻿{
+  part: 'DateYear' is not supported over a NodaTime 'LocalDate', which is compared, ordered, grouped and returned as it is. Compare it with a range, or compute on the value after the query returns.,
+  arithmetic: 'Add' is not supported over a NodaTime 'LocalDate', which is compared, ordered, grouped and returned as it is. Compare it with a range, or compute on the value after the query returns.,
+  text: 'the first of May' is not a valid LocalDate value.,
+  anotherForm: '01/05/2026' is not a valid LocalDate value.,
+  aMomentForADay: '2026-05-01T00:00:00Z' is not a valid LocalDate value.,
+  aNumberForAMoment: '1767323045' is not a valid Instant value.,
+  aTimeWithoutAnOffset: '2026-05-01T00:00:00' is not a valid OffsetDateTime value.,
+  anOffsetWithSeconds: '2026-05-01T00:00:00+01:00:01' is not a valid OffsetDateTime value.,
+  tooFine: '2026-05-01T00:00:00.00000001Z' is finer than 100 nanoseconds, or outside the years 1 to 9999. No database column holds such a value, so comparing with it would leave out rows or return ones it should not. Round it first.,
+  tenDigits: '2026-05-01T00:00:00.0000000001Z' is not a valid Instant value.,
+  tooOld: '-0044-03-15' is finer than 100 nanoseconds, or outside the years 1 to 9999. No database column holds such a value, so comparing with it would leave out rows or return ones it should not. Round it first.,
+  anOffsetDateTimeByOrder: 'GreaterThan' is not defined for 'OffsetDateTime' and 'OffsetDateTime': The binary operator GreaterThan is not defined for the types 'NodaTime.OffsetDateTime' and 'NodaTime.OffsetDateTime'.
+}

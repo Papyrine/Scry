@@ -740,7 +740,39 @@ partial class QueryRenderer
             return $"new DateTimeOffset({offset.Ticks.ToString(CultureInfo.InvariantCulture)}L, new TimeSpan({offset.Offset.Ticks.ToString(CultureInfo.InvariantCulture)}L))";
         }
 
+        if (type is not null &&
+            NodaTypes.Contains(type))
+        {
+            return RenderNodaTime(type, text);
+        }
+
         return CSharpLiteral.String(text);
+    }
+
+    // The pattern that reads the type's text, which is exact to the nanosecond where a constructor would
+    // need the value taken apart. Checked first, as the temporal types above are: what is written has to
+    // be captured as the text it was read from.
+    static string RenderNodaTime(Type type, string text)
+    {
+        try
+        {
+            if (NodaText.Write(NodaText.Read(text, type)) != text)
+            {
+                throw Refuse(RenderRefusal.UnsupportedShape);
+            }
+        }
+        catch (FormatException)
+        {
+            throw Refuse(RenderRefusal.UnsupportedShape);
+        }
+
+        var pattern = type.Name switch
+        {
+            "LocalDate" => "Iso",
+            "OffsetDateTime" => "Rfc3339",
+            _ => "ExtendedIso"
+        };
+        return $"NodaTime.Text.{type.Name}Pattern.{pattern}.Parse({CSharpLiteral.String(text)}).Value";
     }
 
     // An integer constant of a type ValueTag writes as text, spelled as the literal that captures to

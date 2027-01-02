@@ -427,6 +427,8 @@ An `enum` from the model that an exposed member, a command's payload or a comman
 - **Some values have two names.** `Redirect` and `Found` are both 302, as are `Ambiguous` and `MultipleChoices` (300), `Moved` and `MovedPermanently` (301), `RedirectMethod` and `SeeOther` (303), and `RedirectKeepVerb` and `TemporaryRedirect` (307). A query can use either name and gets the same rows, but a result contains whichever name the runtime gives the value, which is not necessarily the one the row was written with.
 - **It grows.** New runtimes add codes (.NET 5 added `EarlyHints` and `MisdirectedRequest`, among others). Values are returned by name, so a client on a runtime that lacks a code the server returns cannot read that row. A client and server released together, as Scry assumes, run on the same runtime. The case to watch is a client pinned to an older runtime.
 
+Five types of [NodaTime](nodatime.md) are scalars as well: `Instant`, `LocalDate`, `LocalTime`, `LocalDateTime` and `OffsetDateTime`. They are known by name, as the BCL enums are, and a query compares and returns one without taking it apart.
+
 Scalars can be used in predicates, ordering keys, group keys, aggregate selectors, and projection leaves.
 
 
@@ -496,6 +498,7 @@ An `enum` element type is re-emitted to clients like any other exposed enum, eve
 - **Collections without `[QueryableCollection]`**, whatever their element type.
 - **Collections whose element is neither an opted-in type nor a scalar.** A `List<T>` of a plain POCO stays invisible even with `[QueryableCollection]`.
 - **Complex types that are not themselves opted in.** Adding `[QueryableComplex]` to the target type makes it traversable.
+- **A type outside the [scalars](#scalars)**, such as `object`, a spatial type, or one of NodaTime's [outside the five](nodatime.md#types-left-out).
 - **Write-only or non-public properties, indexers, and fields.**
 - **What the generator could not read**: a member inherited from a base in another assembly (generic or not), an enum declared in another assembly (other than the [BCL enums](#scalars) every client already has), an attribute that only another assembly's declaration of an overridden member carries, or a collection type outside the set above. Each is refused at startup, with an error naming the member, rather than exposed to a client that would then report itself stale.
 
