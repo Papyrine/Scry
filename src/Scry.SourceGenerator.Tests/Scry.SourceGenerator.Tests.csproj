@@ -12,6 +12,8 @@
     <PackageReference Include="Verify.TUnit" />
     <PackageReference Include="Verify.SourceGenerators" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <!-- For GeneratorTests.NodaTime alone, whose model references it. -->
+    <PackageReference Include="NodaTime" />
     <PackageReference Include="ProjectDefaults" PrivateAssets="all" />
     <PackageReference Include="DiffEngine" />
     <ProjectReference Include="..\Scry.SourceGenerator\Scry.SourceGenerator.csproj" />

@@ -1,0 +1,49 @@
+﻿-- a range
+-- @Value='Sunday, 01 March 2026' (DbType = Date)
+-- @Value1='Monday, 02 March 2026' (DbType = Date)
+SELECT f."Id"
+FROM "Flights" AS f
+WHERE f."Day" >= @Value AND f."Day" < @Value1
+
+-- each type
+-- @Value='2026-01-02T03:04:05Z' (DbType = DateTime)
+-- @Value1='09:00:00' (DbType = Time)
+-- @Value2='03/01/2026 00:00:00' (DbType = DateTime2)
+-- @Value3='2026-01-02T03:04:05Z' (DbType = DateTime)
+SELECT f."Id"
+FROM "Flights" AS f
+WHERE f."Booked" > @Value AND f."Boards" < @Value1 AND f."Departs" <> @Value2 AND f."Scheduled" = @Value3
+
+-- a list
+-- @Value={ 'Sunday, 01 March 2026', 'Monday, 02 March 2026' } (DbType = Object)
+SELECT f."Id"
+FROM "Flights" AS f
+WHERE f."Day" = ANY (@Value)
+
+-- a fallback
+-- @Value='2026-01-02T03:04:05Z' (DbType = DateTime)
+-- @Value1='2026-01-02T03:04:05Z' (DbType = DateTime)
+SELECT f."Id"
+FROM "Flights" AS f
+WHERE COALESCE(f."Landed", @Value) > @Value1
+
+-- a masked member
+-- @Value='1'
+-- @Value1='05:00:00' (Nullable = true) (DbType = Time)
+SELECT f."Id"
+FROM "Flights" AS f
+WHERE CASE
+    WHEN f."GateId" = @Value THEN f."CrewCalled"
+END > @Value1
+
+-- groups
+SELECT f."Day", min(f."Booked"), max(f."Landed")
+FROM "Flights" AS f
+GROUP BY f."Day"
+
+-- an ordering
+-- @Value='5'
+SELECT f."Id"
+FROM "Flights" AS f
+ORDER BY f."Landed", f."Scheduled" DESC
+LIMIT @Value

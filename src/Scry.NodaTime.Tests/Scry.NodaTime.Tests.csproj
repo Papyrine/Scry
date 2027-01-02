@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <ScryModelDll>$(MSBuildThisFileDirectory)..\Scry.NodaTime.Tests.Model\bin\$(Configuration)\net11.0\Scry.NodaTime.Tests.Model.dll</ScryModelDll>
+  </PropertyGroup>
+  <!--
+    A model with NodaTime members, end to end: a client generated from its DLL, over HTTP to a server, to
+    a real SQL Server LocalDB with NodaTime columns. A project of its own so that the NodaTime packages
+    stay out of every other suite, and so that its Scry.Generated collides with no other.
+  -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="TUnit" />
+    <PackageReference Include="Verify.TUnit" />
+    <PackageReference Include="DiffEngine" />
+    <PackageReference Include="ProjectDefaults" PrivateAssets="all" />
+    <PackageReference Include="EfLocalDb" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
+    <PackageReference Include="SimplerSoftware.EntityFrameworkCore.SqlServer.NodaTime" />
+    <!-- For NodaTimeSqlTests alone, which reads back the SQL a query becomes on PostgreSQL. No server
+         is reached. -->
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL.NodaTime" />
+    <ProjectReference Include="..\Scry.Server\Scry.Server.csproj" />
+    <ProjectReference Include="..\Scry.Client\Scry.Client.csproj" />
+    <ProjectReference Include="..\Scry.NodaTime.Tests.Model\Scry.NodaTime.Tests.Model.csproj" />
+  </ItemGroup>
+
+  <!-- The generator, wired as IntegrationTests wires it. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Scry.SourceGenerator\Scry.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <CompilerVisibleProperty Include="ScryModelDll" />
+    <CompilerVisibleProperty Include="ScryModelStamp" />
+  </ItemGroup>
+
+  <!-- Resolved against the project before the compiler sees it, as the shipped targets do. -->
+  <PropertyGroup>
+    <ScryModelDll>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(ScryModelDll)'))</ScryModelDll>
+  </PropertyGroup>
+
+  <Target Name="ComputeScryStamp"
+          AfterTargets="ResolveProjectReferences"
+          BeforeTargets="GenerateMSBuildEditorConfigFile;CoreCompile"
+          Condition="Exists('$(ScryModelDll)')">
+    <GetFileHash Files="$(ScryModelDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="ScryModelStamp" />
+    </GetFileHash>
+  </Target>
+</Project>

@@ -1,0 +1,55 @@
+﻿-- a range
+DECLARE @Value date = '2026-03-01';
+DECLARE @Value1 date = '2026-03-02';
+
+SELECT [f].[Id]
+FROM [Flights] AS [f]
+WHERE [f].[Day] >= @Value AND [f].[Day] < @Value1
+
+-- each type
+DECLARE @Value datetime2 = '2026-01-02T03:04:05.0000000Z';
+DECLARE @Value1 time = '09:00:00';
+DECLARE @Value2 datetime2 = '2026-03-01T00:00:00.0000000';
+DECLARE @Value3 datetimeoffset = '2026-01-02T03:04:05.0000000+00:00';
+
+SELECT [f].[Id]
+FROM [Flights] AS [f]
+WHERE [f].[Booked] > @Value AND [f].[Boards] < @Value1 AND [f].[Departs] <> @Value2 AND [f].[Scheduled] = @Value3
+
+-- a list
+DECLARE @Value1 date = '2026-03-01';
+DECLARE @Value2 date = '2026-03-02';
+
+SELECT [f].[Id]
+FROM [Flights] AS [f]
+WHERE [f].[Day] IN (@Value1, @Value2)
+
+-- a fallback
+DECLARE @Value datetime2 = '2026-01-02T03:04:05.0000000Z';
+DECLARE @Value1 datetime2 = '2026-01-02T03:04:05.0000000Z';
+
+SELECT [f].[Id]
+FROM [Flights] AS [f]
+WHERE ISNULL([f].[Landed], @Value) > @Value1
+
+-- a masked member
+DECLARE @Value int = 1;
+DECLARE @Value1 time = '05:00:00';
+
+SELECT [f].[Id]
+FROM [Flights] AS [f]
+WHERE CASE
+    WHEN [f].[GateId] = @Value THEN [f].[CrewCalled]
+END > @Value1
+
+-- groups
+SELECT [f].[Day], MIN([f].[Booked]), MAX([f].[Landed])
+FROM [Flights] AS [f]
+GROUP BY [f].[Day]
+
+-- an ordering
+DECLARE @Value int = 5;
+
+SELECT TOP(@Value) [f].[Id]
+FROM [Flights] AS [f]
+ORDER BY [f].[Landed], [f].[Scheduled] DESC
