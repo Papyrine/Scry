@@ -69,6 +69,30 @@ public class McpTests
         }
     }
 
+    // To an agent a comment is text that arrived with a tool's answer, and an option that says people may
+    // read them in the explorer does not say that it may.
+    [Test]
+    public async Task AnAgentIsToldNoCommentsWhateverTheOptionSays()
+    {
+        const string comment = "A targeted command: refused outright for mallory";
+        await using var server = await Server.Start(
+            database,
+            ScryMcpAccess.ReadWrite,
+            _ => _.DescribeComments = true);
+        await using var client = await server.Connect();
+
+        var told = Text(await client.CallToolAsync("describe_schema"));
+
+        using (Assert.Multiple())
+        {
+            // The server does have them to tell.
+            await Assert.That(server.Describe()).Contains(comment);
+            await Assert.That(told).Contains("RenameLedger");
+            await Assert.That(told).DoesNotContain(comment);
+            await Assert.That(told).DoesNotContain("\"summary\"");
+        }
+    }
+
     [Test]
     public async Task AnAgentConnectsAndAsks()
     {
@@ -482,6 +506,10 @@ public class McpTests
                 throw;
             }
         }
+
+        /// <summary>The server's own description of its model.</summary>
+        public string Describe() =>
+            ScryJson.Serialize(app.Services.GetRequiredService<ScryProcessor>().Describe());
 
         public HttpClient Http(string? user = null)
         {

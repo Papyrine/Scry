@@ -9,7 +9,7 @@
 /// Mirrors <c>Schema.DescribeSurface</c> member for member, in the same orders and with the same
 /// spellings; <c>ModelDescriptionTests</c> compares the two byte for byte over the test model.
 /// </remarks>
-static class ModelDescriber
+static partial class ModelDescriber
 {
     const string list = "global::System.Collections.Generic.IReadOnlyList<";
     const string queryModel = "QueryModel";
@@ -29,7 +29,22 @@ static class ModelDescriber
         return problems;
     }
 
-    public static ScryIntrospection Describe(ModelExtract extract, int maxPageSize, int queryUrlLimit)
+    /// <summary>
+    /// The server's description of the model, with the model's comments where they are asked for, as
+    /// <c>ScryOptions.DescribeComments</c> asks the server for them.
+    /// </summary>
+    public static ScryIntrospection Describe(ModelExtract extract, int maxPageSize, int queryUrlLimit, bool comments = false)
+    {
+        var description = DescribeSurface(extract, maxPageSize, queryUrlLimit);
+        if (!comments)
+        {
+            return description;
+        }
+
+        return WithComments(description, extract);
+    }
+
+    static ScryIntrospection DescribeSurface(ModelExtract extract, int maxPageSize, int queryUrlLimit)
     {
         var types = extract.Sources
             .OrderBy(ClrName, StringComparer.Ordinal)

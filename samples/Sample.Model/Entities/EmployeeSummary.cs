@@ -1,7 +1,8 @@
 ﻿namespace Sample.Model;
 
 // begin-snippet: queryableView
-/// <summary>A keyless EF Core entity mapped to a database view.</summary>
+/// <summary>How many people work in each department.</summary>
+/// <remarks>A keyless EF Core entity mapped to a database view.</remarks>
 [QueryableView]
 public class EmployeeSummary
 {

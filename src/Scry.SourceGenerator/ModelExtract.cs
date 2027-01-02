@@ -40,7 +40,8 @@ record struct CapabilityInfo(
     string Name,
     string ClrName,
     string? Target,
-    string? Obsolete);
+    string? Obsolete,
+    string? Summary = null);
 
 /// <summary>
 /// A command a client may send: its wire name, its class's simple name, the payload properties, and for
@@ -57,10 +58,11 @@ record struct CommandInfo(
     EquatableArray<string> Keys,
     EquatableArray<PropertyInfo> Properties,
     string? ResultName,
-    string? Obsolete);
+    string? Obsolete,
+    string? Summary = null);
 
 /// <summary>A class a command answers with, by the name it is emitted as.</summary>
-record struct ResultInfo(string Name, EquatableArray<PropertyInfo> Properties);
+record struct ResultInfo(string Name, EquatableArray<PropertyInfo> Properties, string? Summary = null);
 
 /// <summary>A misdeclared command, as the diagnostic it is reported as and the text that fills it.</summary>
 record struct CommandProblem(string Id, string Message);
@@ -91,7 +93,8 @@ record struct SourceInfo(
     string? Obsolete = null,
     string ClrName = "",
     EquatableArray<string> Keys = default,
-    bool IsSensitive = false);
+    bool IsSensitive = false,
+    string? Summary = null);
 
 /// <summary>An allow-listed property and the C# type the client DTO should expose.</summary>
 /// <param name="IsNavigation">
@@ -157,6 +160,7 @@ record struct PropertyInfo(
     bool IsNavigation = false,
     bool IsCollection = false,
     string? Obsolete = null,
+    string? Summary = null,
     bool IsAttachment = false,
     bool HasBinaryTransfer = false,
     bool IsKey = false,
@@ -183,7 +187,9 @@ record struct EnumInfo(
     bool IsFlags,
     EquatableArray<string> Members,
     EquatableArray<string> Values,
-    string FullName);
+    string FullName,
+    string? Summary = null,
+    EquatableArray<string> Summaries = default);
 
 enum SourceKind
 {

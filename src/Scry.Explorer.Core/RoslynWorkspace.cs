@@ -98,10 +98,14 @@ public sealed class RoslynWorkspace :
     AdhocWorkspace workspace;
     DocumentId editorDocumentId;
 
-    RoslynWorkspace(AdhocWorkspace workspace, DocumentId editorDocumentId)
+    // Null where the server described no comments, which is when nothing is looked up for one.
+    SchemaIndex? comments;
+
+    RoslynWorkspace(AdhocWorkspace workspace, DocumentId editorDocumentId, SchemaIndex? comments)
     {
         this.workspace = workspace;
         this.editorDocumentId = editorDocumentId;
+        this.comments = comments;
     }
 
     /// <param name="generatedSource">
@@ -111,7 +115,11 @@ public sealed class RoslynWorkspace :
     /// Scry.Client + Scry.Wire metadata references, so the terminal operators (extension methods on
     /// <see cref="IQueryable{T}"/>) resolve for completion and diagnostics.
     /// </param>
-    public static RoslynWorkspace Create(string generatedSource, IReadOnlyList<MetadataReference> scryReferences)
+    /// <param name="schema">
+    /// The description the models were synthesized from, whose comments hover and completion show. Null to
+    /// show none.
+    /// </param>
+    public static RoslynWorkspace Create(string generatedSource, IReadOnlyList<MetadataReference> scryReferences, SchemaIndex? schema = null)
     {
         var workspace = new AdhocWorkspace(host.Value);
 
@@ -129,7 +137,7 @@ public sealed class RoslynWorkspace :
         workspace.AddDocument(project.Id, "Generated.cs", SourceText.From(generatedSource));
         var editor = workspace.AddDocument(project.Id, "Editor.cs", SourceText.From(Splice.Of("").Text));
 
-        return new(workspace, editor.Id);
+        return new(workspace, editor.Id, schema is {HasSummaries: true} ? schema : null);
     }
 
     /// <summary>
@@ -181,9 +189,86 @@ public sealed class RoslynWorkspace :
             start--;
         }
 
+        var summarize = await Summaries(document, splice.ToDocument(start));
         return completions.ItemsList
-            .Select(_ => new ScryCompletion(_.DisplayText, _.Tags.FirstOrDefault() ?? "", start, caret))
+            .Select(_ => new ScryCompletion(_.DisplayText, _.Tags.FirstOrDefault() ?? "", start, caret, summarize(_)))
             .ToList();
+    }
+
+    /// <summary>
+    /// What the model says of each completion, by its name among the members of what stands before the
+    /// dot, or among the model's types where nothing does.
+    /// </summary>
+    /// <remarks>
+    /// By name because a completion does not say which symbol it is for, and the service's own way to
+    /// describe one is a request of its own for each.
+    /// </remarks>
+    async Task<Func<CompletionItem, string?>> Summaries(Document document, int position)
+    {
+        if (comments is null)
+        {
+            return _ => null;
+        }
+
+        var root = await document.GetSyntaxRootAsync();
+        var token = root!.FindToken(position - 1);
+        if (!token.IsKind(SyntaxKind.DotToken))
+        {
+            return item => item.Tags.Any(_ => _ is WellKnownTags.Class or WellKnownTags.Enum) ? comments.Summary(Unescaped(item)) : null;
+        }
+
+        var model = await document.GetSemanticModelAsync();
+        if (Before(token) is not { } expression ||
+            (model.GetTypeInfo(expression).Type ?? model.GetSymbolInfo(expression).Symbol as ITypeSymbol) is not { } type)
+        {
+            return _ => null;
+        }
+
+        return item =>
+        {
+            for (var current = type; current is not null && IsSynthesized(current); current = current.BaseType)
+            {
+                if (comments.Summary(current.Name, Unescaped(item)) is { } summary)
+                {
+                    return summary;
+                }
+            }
+
+            return null;
+        };
+    }
+
+    // What the dot is after: the left of an access, or for '?.' the left of the whole conditional.
+    static ExpressionSyntax? Before(SyntaxToken dot) =>
+        dot.Parent switch
+        {
+            MemberAccessExpressionSyntax access => access.Expression,
+            MemberBindingExpressionSyntax binding => binding.FirstAncestorOrSelf<ConditionalAccessExpressionSyntax>()?.Expression,
+            _ => null
+        };
+
+    // A member named with a keyword is offered as '@class', and described as 'class'.
+    static string Unescaped(CompletionItem item) =>
+        item.DisplayText.TrimStart('@');
+
+    // A name alone could be any type's, so only what was made from the description is asked about.
+    static bool IsSynthesized(ISymbol symbol) =>
+        symbol.ContainingNamespace is {Name: "Generated", ContainingNamespace: {Name: "Scry", ContainingNamespace.IsGlobalNamespace: true}};
+
+    string? Summary(ISymbol symbol)
+    {
+        if (comments is null ||
+            !IsSynthesized(symbol))
+        {
+            return null;
+        }
+
+        if (symbol is ITypeSymbol)
+        {
+            return comments.Summary(symbol.Name);
+        }
+
+        return symbol.ContainingType is { } type ? comments.Summary(type.Name, symbol.Name) : null;
     }
 
     /// <summary>Returns errors/warnings within the user's code (offsets in <paramref name="code"/> coordinates).</summary>
@@ -277,7 +362,8 @@ public sealed class RoslynWorkspace :
         return new(
             symbol.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat),
             splice.ToSnippet(token.SpanStart),
-            splice.ToSnippet(token.Span.End));
+            splice.ToSnippet(token.Span.End),
+            Summary(symbol));
     }
 
     public void Dispose() =>

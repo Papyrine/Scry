@@ -18,13 +18,15 @@ public sealed record SchemaMatch(string Model, string? Member);
 /// </summary>
 /// <remarks>
 /// The explorer already compiles this contract into C# through <see cref="ModelSynthesizer"/>; this is
-/// the same contract read for display instead. It carries no descriptions because the contract does
-/// not — a Scry member has a name, a type and a handful of flags, and that is the whole of what a
-/// server publishes about it.
+/// the same contract read for display instead. What the model's comments say is here and not in that
+/// source: it is text a server sent, so it is shown as text and is never compiled.
 /// </remarks>
 public sealed class SchemaIndex
 {
     const string listPrefix = "global::System.Collections.Generic.IReadOnlyList<";
+
+    // The class ModelSynthesizer declares a source on.
+    const string queryRoot = "ScryQuery";
 
     Dictionary<string, ScryTypeInfo> types;
     Dictionary<string, ScryEnumInfo> enums;
@@ -85,6 +87,10 @@ public sealed class SchemaIndex
         {
             sourcesByModel.TryAdd(source.Model, source);
         }
+
+        HasSummaries =
+            introspection.Types.Any(_ => _.Summary is not null || _.Members.Any(member => Summary(member) is not null)) ||
+            introspection.Enums.Any(_ => _.Summary is not null || _.Summaries is not null);
     }
 
     public ScryTypeInfo? Type(string model) =>
@@ -92,6 +98,77 @@ public sealed class SchemaIndex
 
     public ScryEnumInfo? Enum(string name) =>
         enums.GetValueOrDefault(name);
+
+    /// <summary>
+    /// Whether the server described any of the model's comments, which is its host's choice, and which
+    /// says whether there is anything to look one up for.
+    /// </summary>
+    public bool HasSummaries { get; }
+
+    /// <summary>What the model says of a query model or an enum, or null where it says nothing.</summary>
+    public string? Summary(string name) =>
+        Type(name)?.Summary ?? Enum(name)?.Summary;
+
+    /// <summary>
+    /// What the model says of a member of a query model or of the query root, or of a value of an enum.
+    /// Null where it says nothing, and where the type declares no such member itself.
+    /// </summary>
+    public string? Summary(string type, string member)
+    {
+        // A source is a member of the root, and what there is to say of it is said of its rows.
+        if (type == queryRoot)
+        {
+            return Introspection.Sources.FirstOrDefault(_ => _.Name == member) is { } source
+                ? Summary(source.Model)
+                : null;
+        }
+
+        if (Type(type)?.Members.FirstOrDefault(_ => _.Name == member) is { } declared)
+        {
+            return Summary(declared);
+        }
+
+        return Enum(type) is { } enumeration ? Summary(enumeration, member) : null;
+    }
+
+    /// <summary>
+    /// What the model says of a member. A capability is declared by nothing in the model, so what is said
+    /// of one is the command or capability it answers for.
+    /// </summary>
+    public string? Summary(ScryMemberInfo member)
+    {
+        if (!member.IsCapability)
+        {
+            return member.Summary;
+        }
+
+        if (member.Command is { } name &&
+            (Command(name)?.Summary ?? Capability(name)?.Summary) is { } summary)
+        {
+            return $"{name}: {summary}";
+        }
+
+        return null;
+    }
+
+    /// <summary>What the model says of one of an enum's values, or null where it says nothing.</summary>
+    public static string? Summary(ScryEnumInfo enumeration, string value)
+    {
+        if (enumeration.Summaries is not { } summaries)
+        {
+            return null;
+        }
+
+        var index = Array.IndexOf([.. enumeration.Values], value);
+        if (index < 0 ||
+            index >= summaries.Count ||
+            summaries[index].Length == 0)
+        {
+            return null;
+        }
+
+        return summaries[index];
+    }
 
     /// <summary>The source this model is queryable as, or null when it is only reachable as a navigation.</summary>
     public ScrySourceInfo? SourceFor(string model) =>

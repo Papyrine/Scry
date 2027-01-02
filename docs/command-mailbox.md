@@ -87,7 +87,7 @@ public void UseCommandMailbox(
     mailbox.Services = services;
 }
 ```
-<sup><a href='/src/Scry.Server/ScryOptions.cs#L461-L507' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsCommandMailbox' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/ScryOptions.cs#L481-L527' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsCommandMailbox' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `UseCommandMailbox()` keeps the mailbox in the process's memory, which is enough for one node: an outcome then reaches the caller's other tabs and devices, and is lost when the process restarts. `Sample.WebServer` keeps one this way, for the command its stand-in payroll worker carries:
@@ -106,7 +106,7 @@ _.AddDispatcher<Payroll>();
 // default, so nothing here names one: see DemoSignIn.
 _.UseCommandMailbox();
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L121-L132' title='Snippet source file'>snippet source</a> | <a href='#snippet-sampleWebCommandMailbox' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L125-L136' title='Snippet source file'>snippet source</a> | <a href='#snippet-sampleWebCommandMailbox' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A deployment of several nodes, or one that has to keep outcomes across a restart, needs a store they share. [Scry.Server.Commands.SqlServer](https://nuget.org/packages/Scry.Server.Commands.SqlServer/) keeps it in SQL Server, as `Sample.NServiceBusServer` does, and [Scry.Server.Commands.PostgreSql](https://nuget.org/packages/Scry.Server.Commands.PostgreSql/) keeps it in PostgreSQL ([The PostgreSQL store](#the-postgresql-store)):

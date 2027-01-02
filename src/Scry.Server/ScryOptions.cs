@@ -147,6 +147,26 @@ public sealed class ScryOptions(Type contextType)
     /// </remarks>
     public int QueryUrlLimit { get; set; } = QueryUrl.MaxLength;
 
+    // begin-snippet: scryOptionsDescribeComments
+    /// <summary>
+    /// Whether the description of the model carries its documentation comments: the summary the model's
+    /// source has on each type and member a client can see. Off by default.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// They are read from the documentation file the compiler writes beside the model's assembly, which
+    /// the model's project asks for with <c>GenerateDocumentationFile</c>. With no such file there is
+    /// nothing to carry, and nothing fails.
+    /// </para>
+    /// <para>
+    /// Off because a description is served to whoever the host lets read it, and a comment is written for
+    /// whoever can read the source. What the model hides is never described, and a comment's reference to
+    /// it is written as an ellipsis, but what the comment says in words is sent as it is.
+    /// </para>
+    /// </remarks>
+    public bool DescribeComments { get; set; }
+    // end-snippet
+
     /// <summary>
     /// Reports a query that used at least this fraction of a limit — <c>0.8</c> for eight tenths —
     /// to every registered <see cref="IScryAuditor"/>, as

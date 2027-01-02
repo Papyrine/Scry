@@ -132,7 +132,7 @@ Then run it after the model compiles, from a target in the server's project:
 </Target>
 ```
 
-A fresh clone, or a CI job, runs `dotnet tool restore` before it builds. `Sample.WebServer`, in this repository, runs the tool's project instead of an installed tool, and writes one description into each TypeScript sample's folder, passing `--max-page-size 200` because its `Program.cs` sets `MaxPageSize` to 200 ([`Sample.WebServer.csproj`](../samples/Sample.WebServer/Sample.WebServer.csproj)).
+A fresh clone, or a CI job, runs `dotnet tool restore` before it builds. `Sample.WebServer`, in this repository, runs the tool's project instead of an installed tool, and writes one description into each TypeScript sample's folder, passing `--max-page-size 200` and `--comments` because its `Program.cs` sets `MaxPageSize` to 200 and turns `DescribeComments` on ([`Sample.WebServer.csproj`](../samples/Sample.WebServer/Sample.WebServer.csproj)).
 
 `Scry.Describe` reads the model DLL with the source generator's reader, without loading it, and stamps it the way the generator does. The result is the same description the server gives of the same model, which `ModelDescriptionTests` checks byte for byte. It writes the file only when the description has changed, to a temporary file that is then moved into place, so a file watcher fires only on a real change and never sees a half-written file. The step fails with an explanation if the model is missing, exposes nothing a client could use, or would be rejected by the generator.
 
@@ -142,6 +142,7 @@ A fresh clone, or a CI job, runs `dotnet tool restore` before it builds. `Sample
 | `--output` | Where to write the description. |
 | `--max-page-size` | The server's `ScryOptions.MaxPageSize`, if it sets one. |
 | `--query-url-limit` | The server's `ScryOptions.QueryUrlLimit`, if it sets one. |
+| `--comments` | Write the model's [comments](#comments) too, from the XML file beside the model assembly: what the server does with `ScryOptions.DescribeComments`. |
 
 The tool's version has to match the server's Scry packages, because the description carries the schema stamp the server compares every request with.
 
@@ -236,6 +237,12 @@ The file also contains every enum the model uses (a `[Flags]` enum as `Flags`), 
 | A [masked](masking.md) `string` or `byte[]` | `string \| null` or `Uint8Array \| null`, since it reads as null where it is hidden |
 
 Introspection does not say whether any other `string` or `byte[]` member can be null, so none is typed as nullable. The C# client's generated models follow the same rule. A nullable value in a command payload can be omitted.
+
+### Comments
+
+Where the description carries the model's documentation comments, they are written as JSDoc on what is generated, so an editor shows them on hover and in completion: on each interface and its members, on each source, and on each command, capability and result. An enum's values are listed in the enum's own comment, since an editor shows nothing for one element of an array. A `can…` or `whyNot…` member says what its command or capability is for.
+
+A description carries them only where it was asked to: from a server with [`DescribeComments`](server.md#describing-the-models-comments) on, or from `scry-describe --comments`. They are in the types alone. The `schema` object, which is what reaches a browser, never has them.
 
 
 ## Connecting

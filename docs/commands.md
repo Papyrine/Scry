@@ -207,7 +207,7 @@ public int MaxCommandBytes { get; set; } = 64 * 1024;
 /// </summary>
 public long MaxCommandFileBytes { get; set; } = 30_000_000;
 ```
-<sup><a href='/src/Scry.Server/ScryOptions.cs#L282-L345' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsCommands' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/ScryOptions.cs#L302-L365' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsCommands' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
