@@ -24,6 +24,24 @@ public class CommandErrorTests
         }
     }
 
+    // The same refusal where it is the class that says what is wrong with itself. What each kind of rule
+    // is asked, and when, is CommandRuleTests'.
+    [Test]
+    public async Task ACommandThatFindsItselfInvalidIsRefused()
+    {
+        await using var host = await CommandHost.Start("CommandErrorsSelf");
+
+        var exception = await Assert.ThrowsExactlyAsync<ScryValidationException>(() => host.Send("CreateShift", new {name = "Late", day = "2026-03-05", perks = new[] {"Gym", "Gym"}}));
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(exception!.Errors!.Single()).IsEqualTo(new("A perk is listed once.") {Member = "Perks"});
+            await Assert.That(ErrorCodes.Classify(exception)).IsEqualTo(ScryErrorCode.InvalidPayload);
+            await Assert.That(host.Audited.Single().Outcome).IsEqualTo(ScryQueryOutcome.Rejected);
+            await Assert.That(host.Script.Seen).IsEmpty();
+        }
+    }
+
     // Every validator is asked and every error it finds is told at once, each about its member, an
     // element of a list, or the command as a whole; nothing is accepted.
     [Test]

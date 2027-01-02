@@ -18,8 +18,9 @@ public static class ScryFluentValidationExtensions
     /// </summary>
     /// <remarks>
     /// The validator is resolved from the request's services where it is registered there, and
-    /// constructed with them otherwise, so its constructor may take what the container holds. Only a
-    /// failure of <see cref="Severity.Error"/> refuses the command.
+    /// constructed with them otherwise, so its constructor may take what the container holds. Every rule
+    /// runs, those inside a <c>RuleSet</c> included. Only a failure of <see cref="Severity.Error"/>
+    /// refuses the command.
     /// </remarks>
     public static void AddFluentValidator<TCommand, TValidator>(this ScryOptions options)
         where TCommand : class

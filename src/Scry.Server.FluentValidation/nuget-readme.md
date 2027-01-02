@@ -32,7 +32,8 @@ builder.Services.AddScry<SampleContext>(
 
 - A failure from `RuleFor(_ => _.Day)` is about the member `Day`, one from `RuleForEach(_ => _.Perks)` about one element of `Perks`, and one from `RuleFor(_ => _)` about the command as a whole.
 - The validator runs after the command's policies and before anything is accepted, so a caller who may not send the command learns nothing from its rules. Any failure of severity `Error` refuses the command with a `400` coded `InvalidPayload`.
+- Every rule runs, those inside a `RuleSet` included.
 - A rule that reads the database asks for the request it is validating for with `context.Scry()`, inside `MustAsync` or `CustomAsync`.
 - The validator is resolved from the request's services where it is registered there, and constructed with them otherwise.
 
-[Saying what was wrong](https://github.com/WebScry/Scry/blob/main/docs/command-policies.md#saying-what-was-wrong) covers the rest, and what [ExtendedFluentValidation](https://github.com/SimonCropp/ExtendedFluentValidation) adds as a base class.
+[Command policies](https://github.com/WebScry/Scry/blob/main/docs/command-policies.md#fluentvalidation) covers the rest, and what [ExtendedFluentValidation](https://github.com/SimonCropp/ExtendedFluentValidation) adds as a base class.

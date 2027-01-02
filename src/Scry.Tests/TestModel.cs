@@ -1056,13 +1056,23 @@ public sealed class ReviewerPolicy :
 /// <summary>An untargeted command answering with a result, carrying an enum list and a date.</summary>
 // begin-snippet: commandDataAnnotations
 [Command(Result = typeof(ShiftCreated), Policy = typeof(CreateShiftPolicy))]
-public class CreateShift
+public class CreateShift :
+    IValidatableObject
 {
     [StringLength(40, MinimumLength = 1)]
     public string Name { get; set; } = "";
 
     public Date Day { get; set; }
     public List<Perks> Perks { get; set; } = [];
+
+    // Asked once every attribute has passed.
+    public IEnumerable<ValidationResult> Validate(ValidationContext context)
+    {
+        if (Perks.Distinct().Count() < Perks.Count)
+        {
+            yield return new("A perk is listed once.", [nameof(Perks)]);
+        }
+    }
 }
 // end-snippet
 

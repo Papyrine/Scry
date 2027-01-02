@@ -568,7 +568,7 @@ public sealed partial class ScryProcessor
                 throw new ScryPermissionException(Shown(refused.Reason ?? options.DefaultRefusal));
             }
 
-            var command = binder.Bind(meta, request.Payload);
+            var command = await binder.Bind(meta, request.Payload, cancel);
             IReadOnlyList<object> keys = [];
             if (meta.Target is not null)
             {

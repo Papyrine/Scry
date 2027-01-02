@@ -15,6 +15,7 @@ sealed class CommandBinder
     JsonSerializerOptions options;
     Dictionary<Type, CommandMeta> byType;
     ConcurrentDictionary<Type, List<PropertyInfo>> nonNullElements = new();
+    ConcurrentDictionary<Type, ValidationAttribute[]> classAttributes = new();
 
     public CommandBinder(IEnumerable<CommandMeta> commands)
     {
@@ -75,7 +76,7 @@ sealed class CommandBinder
     }
 
     /// <summary>Binds a payload into a new instance of the command's class, or refuses it.</summary>
-    public object Bind(CommandMeta meta, JsonElement payload)
+    public async ValueTask<object> Bind(CommandMeta meta, JsonElement payload, Cancel cancel)
     {
         if (payload.ValueKind != JsonValueKind.Object)
         {
@@ -102,7 +103,7 @@ sealed class CommandBinder
         }
 
         RefuseNullElements(meta, command);
-        Validate(meta, command);
+        await Validate(meta, command, cancel);
         return command;
     }
 
@@ -182,29 +183,16 @@ sealed class CommandBinder
         return properties;
     }
 
-    // The class's own rules — [Required], [Range], [StringLength] — over what the client set. A property
-    // behind [CommandIgnore] is the server's to fill after this, so it is not asked.
-    // Each broken rule is an error about the property it is on, so a form can show it beside that field;
-    // the refusal's message says them all, for a client that shows only that.
-    static void Validate(CommandMeta meta, object command)
+    // The class's own rules over what the client set, in the order the framework asks them: those on its
+    // properties, and, where every property is valid, those about the class as a whole. A rule about
+    // several properties is written expecting each of them to be valid by itself.
+    // The refusal's message says every error, for a client that shows only that.
+    async ValueTask Validate(CommandMeta meta, object command, Cancel cancel)
     {
-        var errors = new List<CommandError>();
-        foreach (var property in meta.Payload)
+        var errors = await PropertyErrors(meta, command, cancel);
+        if (errors.Count == 0)
         {
-            var results = new List<ValidationResult>();
-            var context = new ValidationContext(command)
-            {
-                MemberName = property.Name
-            };
-            Validator.TryValidateProperty(property.GetValue(command), context, results);
-            foreach (var result in results)
-            {
-                errors.Add(
-                    new(result.ErrorMessage ?? $"'{property.Name}' is not valid.")
-                    {
-                        Member = property.Name
-                    });
-            }
+            errors = await ClassErrors(meta, command, cancel);
         }
 
         if (CommandErrors.Checked(meta, errors, "A DataAnnotations rule") is not { } invalid)
@@ -216,6 +204,108 @@ sealed class CommandBinder
         {
             Errors = invalid
         };
+    }
+
+    // [Required], [Range], [StringLength]: each broken rule is an error about the property it is on, so a
+    // form can show it beside that field. A property behind [CommandIgnore] is the server's to fill after
+    // this, so it is not asked.
+    static async ValueTask<List<CommandError>> PropertyErrors(CommandMeta meta, object command, Cancel cancel)
+    {
+        var errors = new List<CommandError>();
+        foreach (var property in meta.Payload)
+        {
+            var results = new List<ValidationResult>();
+            var context = new ValidationContext(command)
+            {
+                MemberName = property.Name
+            };
+            await Validator.TryValidatePropertyAsync(property.GetValue(command), context, results, cancel);
+            foreach (var result in results)
+            {
+                errors.Add(
+                    new(result.ErrorMessage ?? $"'{property.Name}' is not valid.")
+                    {
+                        Member = property.Name
+                    });
+            }
+        }
+
+        return errors;
+    }
+
+    // The attributes on the class, and, where they pass, what the class says of itself. Not the
+    // framework's TryValidateObject, which would ask every property again, those the server fills included.
+    async ValueTask<List<CommandError>> ClassErrors(CommandMeta meta, object command, Cancel cancel)
+    {
+        // Under the name the client knows it by, since an attribute's message may say it.
+        // No services: this runs before the target is found and the payload policy asked, where a rule
+        // reading the database could tell a caller something it is about to be refused.
+        var context = new ValidationContext(command)
+        {
+            DisplayName = meta.Name
+        };
+        var results = new List<ValidationResult>();
+        var attributes = classAttributes.GetOrAdd(meta.ClrType, _ => [.. _.GetCustomAttributes<ValidationAttribute>(inherit: true)]);
+        await Validator.TryValidateValueAsync(command, context, results, attributes, cancel);
+
+        if (results.Count == 0)
+        {
+            // The asynchronous form first: such a class has the synchronous one too, which may only throw.
+            if (command is IAsyncValidatableObject asynchronous)
+            {
+                await foreach (var result in asynchronous.ValidateAsync(context, cancel))
+                {
+                    results.Add(result);
+                }
+            }
+            else if (command is IValidatableObject validatable)
+            {
+                // The framework takes a null for nothing found, whatever the annotation says.
+                results.AddRange(validatable.Validate(context) ?? []);
+            }
+        }
+
+        // ValidationResult.Success is null, and a class may answer with it.
+        return results
+            .Where(_ => _ != ValidationResult.Success)
+            .SelectMany(Errors)
+            .ToList();
+    }
+
+    // One error beside each member the result names, or about the command as a whole where it names none.
+    static IEnumerable<CommandError> Errors(ValidationResult result)
+    {
+        var names = result.MemberNames.ToList();
+        if (names.Count == 0)
+        {
+            yield return new(result.ErrorMessage ?? "The command is not valid.");
+            yield break;
+        }
+
+        foreach (var name in names)
+        {
+            var (member, index) = Element(name);
+            yield return new(result.ErrorMessage ?? $"'{name}' is not valid.")
+            {
+                Member = member,
+                Index = index
+            };
+        }
+    }
+
+    // Items[2], which is how a result names one element of a list. Any other spelling is taken as the
+    // member's name, and is refused as the server's mistake where the payload has no such member.
+    static (string Member, int? Index) Element(string name)
+    {
+        var open = name.IndexOf('[');
+        if (open > 0 &&
+            name[^1] == ']' &&
+            int.TryParse(name.AsSpan(open + 1, name.Length - open - 2), NumberStyles.None, CultureInfo.InvariantCulture, out var index))
+        {
+            return (name[..open], index);
+        }
+
+        return (name, null);
     }
 
     /// <summary>

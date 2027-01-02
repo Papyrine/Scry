@@ -85,6 +85,19 @@ public class FluentValidationTests
             .IsEquivalentTo([((string?) "Day", "Nothing is worked that day.")], CollectionOrdering.Matching);
     }
 
+    // FluentValidation runs a rule inside a set only for a caller that names the set, and no caller here
+    // could: so each is run, those of an included validator too, and none is skipped with nothing said.
+    [Test]
+    public async Task RulesInsideARuleSetAreRun()
+    {
+        await using var host = await CommandHost.Start("FluentRuleSets", _ => _.AddFluentValidator<CreateShift, RuleSetRules>());
+
+        var exception = await Assert.ThrowsExactlyAsync<ScryValidationException>(() => host.Send("CreateShift", new {name = "Late", day = "2026-03-05"}));
+
+        await Assert.That(exception!.Errors!.Select(_ => _.Message))
+            .IsEquivalentTo(["Outside a set.", "Inside a set.", "Inside another.", "Included, inside a set."], CollectionOrdering.Matching);
+    }
+
     // A warning is FluentValidation's way to say something without failing: it refuses nothing here.
     [Test]
     public async Task AWarningDoesNotRefuseTheCommand()
@@ -189,6 +202,25 @@ public sealed class ClosedDayRules :
         RuleFor(_ => _.Day)
             .NotEqual(closed.Day)
             .WithMessage("Nothing is worked that day.");
+}
+
+public sealed class RuleSetRules :
+    AbstractValidator<CreateShift>
+{
+    public RuleSetRules()
+    {
+        RuleFor(_ => _.Name).Must(_ => false).WithMessage("Outside a set.");
+        RuleSet("Booking", () => RuleFor(_ => _.Name).Must(_ => false).WithMessage("Inside a set."));
+        RuleSet("Rostering", () => RuleFor(_ => _.Day).Must(_ => false).WithMessage("Inside another."));
+        Include(new IncludedRuleSetRules());
+    }
+}
+
+public sealed class IncludedRuleSetRules :
+    AbstractValidator<CreateShift>
+{
+    public IncludedRuleSetRules() =>
+        RuleSet("Booking", () => RuleFor(_ => _.Day).Must(_ => false).WithMessage("Included, inside a set."));
 }
 
 public sealed class WarningRules :

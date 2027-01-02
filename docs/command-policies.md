@@ -264,7 +264,7 @@ public sealed class CreateShiftPolicy :
     }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1110-L1129' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandPayloadPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1120-L1139' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandPayloadPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It returns `null` to allow the command, or a reason to refuse it. A refusal is a `403` carrying the reason, audited as a denial. The command is registered the same way as any other policy, and one policy type may implement this alongside `ICommandPolicy` or `ICommandReasons`. `options.AddCommandPayloadPolicy<TCommand, TPolicy>()` attaches a policy that implements only this.
@@ -299,27 +299,46 @@ public sealed record CommandError(string Message)
 <sup><a href='/src/Scry.Wire/CommandError.cs#L14-L29' title='Snippet source file'>snippet source</a> | <a href='#snippet-wireCommandError' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Errors come from three places.
+Errors come from three places: the command class's [DataAnnotations](#dataannotations), its [validators](#validators), which can be written with [FluentValidation](#fluentvalidation), and its [handler](#handlers).
 
-**The command class's DataAnnotations.** Each rule the payload breaks is an error about the property the rule is on:
+### DataAnnotations
+
+A command class can carry its own rules: attributes on its properties, attributes on the class, and an `IValidatableObject` of its own:
 
 <!-- snippet: commandDataAnnotations -->
 <a id='snippet-commandDataAnnotations'></a>
 ```cs
 [Command(Result = typeof(ShiftCreated), Policy = typeof(CreateShiftPolicy))]
-public class CreateShift
+public class CreateShift :
+    IValidatableObject
 {
     [StringLength(40, MinimumLength = 1)]
     public string Name { get; set; } = "";
 
     public Date Day { get; set; }
     public List<Perks> Perks { get; set; } = [];
+
+    // Asked once every attribute has passed.
+    public IEnumerable<ValidationResult> Validate(ValidationContext context)
+    {
+        if (Perks.Distinct().Count() < Perks.Count)
+        {
+            yield return new("A perk is listed once.", [nameof(Perks)]);
+        }
+    }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1057-L1067' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandDataAnnotations' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1057-L1077' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandDataAnnotations' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-**Validators.** A rule the attributes cannot say, such as a day already full, goes in an `ICommandValidator<TCommand>`:
+- A rule on a property is an error about that property. A property behind `[CommandIgnore]` is not asked, since the server fills it later.
+- Where every property is valid, the attributes on the class are asked, and where those pass, `IValidatableObject`. The error is about each member the `ValidationResult` names, with `Perks[1]` naming one element of a list, or about the command as a whole where it names none. A name that is not in the payload is a mistake in the server, and fails the request.
+- The asynchronous forms, `AsyncValidationAttribute` and `IAsyncValidatableObject`, are awaited.
+- These rules are given no services. They are asked before the command's target is found and before its payload policy (step 7 of [the order](#the-order-of-the-checks)), so a rule that reads the database goes in a [validator](#validators).
+
+### Validators
+
+A rule the attributes cannot say, such as a day already full, goes in an `ICommandValidator<TCommand>`:
 
 <!-- snippet: commandValidatorInterface -->
 <a id='snippet-commandValidatorInterface'></a>
@@ -366,7 +385,7 @@ public sealed class CreateShiftValidator :
     }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1073-L1104' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandValidator' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1083-L1114' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandValidator' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `errors.Add` names a member by expression, so a rename in the model is a compile error. It takes an index for an element of a list member, or no member for an error about the command as a whole. A host registers validators with `AddCommandValidator`, as many per command as it likes:
@@ -376,14 +395,16 @@ public sealed class CreateShiftValidator :
 ```cs
 options => options.AddCommandValidator<CreateShift, CreateShiftValidator>()
 ```
-<sup><a href='/src/Scry.Tests/CommandErrorTests.cs#L34-L36' title='Snippet source file'>snippet source</a> | <a href='#snippet-addCommandValidator' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/CommandErrorTests.cs#L52-L54' title='Snippet source file'>snippet source</a> | <a href='#snippet-addCommandValidator' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A validator is asked after the [payload policy](#deciding-from-the-payload) (step 10 of [the order](#the-order-of-the-checks)), so it never tells a refused caller whether a name is taken. Every validator is asked, in the order registered, and the sender hears every error any of them found. It is resolved from the request's services where registered, and constructed otherwise. On a [message bus](commands.md#over-a-message-bus) it runs at the edge, before the command is dispatched.
 
 DataAnnotations failures and validator errors both refuse the command before anything runs: a `400` with the code `InvalidPayload`, whose `error` says every error in one message and whose `errors` lists them.
 
-**FluentValidation.** The rules can be written as a [FluentValidation](https://docs.fluentvalidation.net) validator instead. The `Scry.Server.FluentValidation` package runs one where a command validator runs, and tells each failure as the same command error:
+### FluentValidation
+
+A command's rules can be written as a [FluentValidation](https://docs.fluentvalidation.net) validator instead. The `Scry.Server.FluentValidation` package runs one where a command validator runs, and tells each failure as the same command error:
 
 <!-- snippet: fluentValidator -->
 <a id='snippet-fluentValidator'></a>
@@ -419,7 +440,7 @@ public sealed class CreateShiftRules :
     }
 }
 ```
-<sup><a href='/src/Scry.Tests/FluentValidationTests.cs#L150-L181' title='Snippet source file'>snippet source</a> | <a href='#snippet-fluentValidator' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/FluentValidationTests.cs#L163-L194' title='Snippet source file'>snippet source</a> | <a href='#snippet-fluentValidator' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It is registered with `AddFluentValidator`, on its own or beside validators of the other kind:
@@ -443,6 +464,7 @@ How a failure becomes an error:
 - A rule that reads the database asks for the request with `context.Scry()`, inside `MustAsync` or `CustomAsync`. It returns the `ScryPolicyContext` a policy is handed: `Db`, `Services` and the request's headers. A rule about several members that puts its failure beside one of them names it: `context.AddFailure(nameof(CreateShift.Day), "...")`.
 - The validator is resolved from the request's services where it is registered there, and constructed with them otherwise, so its constructor can take a clock or a repository either way.
 - The validator is always run asynchronously, so asynchronous rules need nothing more.
+- Every rule runs, those inside a `RuleSet` included. FluentValidation by itself runs a set only for a caller that names it, and the sender of a command has no way to.
 - Only a failure of severity `Error` refuses the command. A `Warning` or an `Info` is dropped.
 - Property names stay as FluentValidation writes them by default. A failure under a name the command class does not declare (a global `PropertyNameResolver` that writes camel case, or an `OverridePropertyName`) is a mistake in the server and fails the request, since an error put beside a guessed field is one the sender cannot act on.
 - A null where the payload declares a value never reaches a validator of either kind: binding refuses it first, as a `400` coded `Validation`. So a `NotNull()` on a property the class declares non-nullable never fires.
@@ -456,7 +478,9 @@ public sealed class CreateShiftRules :
 
 What that adds for a payload is that a string cannot be empty or white space, a `Guid` cannot be empty, and a date cannot be its minimum value (and, where the host turns it on, that a list cannot be empty). Its rule that a non-nullable property is required is the one binding has already enforced.
 
-**Handlers.** A handler that finds something wrong once it is running fails the command with the same errors, through `ScryCommandErrors<TCommand>` and `ThrowIfAny`:
+### Handlers
+
+A handler that finds something wrong once it is running fails the command with the same errors, through `ScryCommandErrors<TCommand>` and `ThrowIfAny`:
 
 <!-- snippet: handlerCommandErrors -->
 <a id='snippet-handlerCommandErrors'></a>
@@ -466,7 +490,7 @@ errors.Add(_ => _.Name, "That name is kept for the night roster.");
 errors.Add("Shifts are booked through the rota this week.");
 errors.ThrowIfAny();
 ```
-<sup><a href='/src/Scry.Tests/CommandErrorTests.cs#L136-L141' title='Snippet source file'>snippet source</a> | <a href='#snippet-handlerCommandErrors' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/CommandErrorTests.cs#L154-L159' title='Snippet source file'>snippet source</a> | <a href='#snippet-handlerCommandErrors' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `ThrowIfAny` throws a `ScryCommandException` carrying the errors, whose message is the errors' own messages unless one is given. `new ScryCommandException(message, errors)` does the same directly. The command fails, and its receipt carries the errors beside `error`. A worker on a [message bus](commands.md#over-a-message-bus) cannot report errors: a handler that throws there is retried as far as the bus is set to retry, and one that exhausts its retries fails with the fixed message.
