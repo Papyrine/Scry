@@ -471,7 +471,7 @@ public class AttachmentTests
         }
     }
 
-    sealed class RefusingHandler(
+    internal sealed class RefusingHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
         ILoggerFactory logger,
         UrlEncoder encoder) :

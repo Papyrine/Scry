@@ -27,6 +27,7 @@
     <!-- The command mailbox's SQL Server and PostgreSQL stores, for two nodes reading one mailbox over HTTP. -->
     <ProjectReference Include="..\src\Scry.Server.Commands.SqlServer\Scry.Server.Commands.SqlServer.csproj" />
     <ProjectReference Include="..\src\Scry.Server.Commands.PostgreSql\Scry.Server.Commands.PostgreSql.csproj" />
+    <ProjectReference Include="..\src\Scry.Server.Usage.SqlServer\Scry.Server.Usage.SqlServer.csproj" />
     <ProjectReference Include="..\samples\Sample.Model\Sample.Model.csproj" />
     <!-- The sample's command handlers, which CommandRoundTripTests hosts as every sample server does. -->
     <ProjectReference Include="..\samples\Sample.CommandHandlers\Sample.CommandHandlers.csproj" />

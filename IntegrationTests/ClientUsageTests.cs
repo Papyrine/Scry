@@ -40,7 +40,7 @@ public class ClientUsageTests
 
         await AssertRecorded(
             app,
-            store,
+            store.Read(),
             [
                 .. asked,
                 """Attachment {"source":"Employee","member":"Photo","keys":["Id"]}, 1 time""",
@@ -66,7 +66,7 @@ public class ClientUsageTests
 
         await Ask(ScrySignalRClient.Create(connection));
 
-        await AssertRecorded(app, store, asked);
+        await AssertRecorded(app, store.Read(), asked);
     }
 
     // What an agent or a script sends carries no stamp, and says nothing of any client.
@@ -85,6 +85,87 @@ public class ClientUsageTests
 
         response.EnsureSuccessStatusCode();
         await Assert.That(store.Read().Clients.Single().Shapes).IsEmpty();
+    }
+
+    // Two nodes that write to one database. The one that is asked writes what it has before it answers,
+    // and has from the other what that one last wrote.
+    [Test]
+    public async Task TheFileOfADeploymentIsWhatEveryNodeOfItWasSent()
+    {
+        var connectionString = database.ConnectionString;
+
+        void Recorded(ScryOptions options)
+        {
+            // begin-snippet: clientUsageSqlServer
+            options.UseSqlServerClientUsage(
+                connectionString,
+                _ => _.Schema = "usage",
+                _ => _.Release = "2027.1");
+            // end-snippet
+        }
+
+        await using var first = await Start(Recorded);
+        await using (var second = await Start(Recorded))
+        {
+            await Ask(ScryClient.ForHttp(second.GetTestClient(), "/api/query"));
+
+            // What it has gathered is written as it stops.
+            await second.StopAsync();
+        }
+
+        await Ask(ScryClient.ForHttp(first.GetTestClient(), "/api/query"));
+        using var http = first.GetTestClient();
+        using var response = await http.GetAsync("/ops/usage");
+
+        response.EnsureSuccessStatusCode();
+        using (Assert.Multiple())
+        {
+            await Assert.That(response.Content.Headers.ContentType!.MediaType).IsEqualTo("application/json");
+            await Assert.That(response.Headers.CacheControl!.NoStore).IsTrue();
+        }
+
+        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.json");
+        try
+        {
+            await File.WriteAllBytesAsync(path, await response.Content.ReadAsByteArrayAsync());
+            await AssertRecorded(
+                first,
+                ScryClientUsage.Load(path),
+                [
+                    "Query Department, 2 times",
+                    "Query Employee, 6 times, 2 conditions",
+                    "Query Holiday, 2 times",
+                    "Query Order, 0 times"
+                ]);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    // It describes the model, so it is behind whatever the host puts in front of it. Where usage is off
+    // there is no such address, as there is none for a host that never asked for one.
+    [Test]
+    public async Task TheFileIsBehindTheHostsGuard()
+    {
+        await using var guarded = await Start(
+            _ => _.UseClientUsage(),
+            _ => _.RequireAuthorization());
+        await using var off = await Start(
+            _ =>
+            {
+            },
+            _ => _.RequireAuthorization());
+
+        using var refused = await guarded.GetTestClient().GetAsync("/ops/usage");
+        using var missing = await off.GetTestClient().GetAsync("/ops/usage");
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(refused.StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
+            await Assert.That(missing.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
+        }
     }
 
     // Everything a page might do. The first is asked twice with different values, and again in a batch
@@ -129,11 +210,11 @@ public class ClientUsageTests
         "Query Order, 0 times"
     ];
 
-    static async Task AssertRecorded(WebApplication app, ScryMemoryUsageStore store, string[] expected)
+    static async Task AssertRecorded(WebApplication app, ScryClientUsage usage, string[] expected)
     {
         var processor = app.Services.GetRequiredService<ScryProcessor>();
-        var client = store.Read().Clients.Single();
-        var report = processor.CheckClients(store.Read());
+        var client = usage.Clients.Single();
+        var report = processor.CheckClients(usage);
 
         using (Assert.Multiple())
         {
@@ -157,7 +238,15 @@ public class ClientUsageTests
         return $"{shape.Kind} {what}, {times}{conditions}";
     }
 
-    static async Task<WebApplication> Start(ScryMemoryUsageStore store)
+    static Task<WebApplication> Start(ScryMemoryUsageStore store) =>
+        Start(options =>
+        {
+            // begin-snippet: clientUsageTestServer
+            options.UseClientUsage(store, _ => _.Release = "2027.1");
+            // end-snippet
+        });
+
+    static async Task<WebApplication> Start(Action<ScryOptions> configure, Action<IEndpointConventionBuilder>? guard = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
@@ -165,11 +254,14 @@ public class ClientUsageTests
         builder.Services.AddSignalR();
         builder.Services.AddDbContext<SampleContext>(_ => _.UseSqlServer(database.ConnectionString));
 
+        builder.Services.AddAuthorization();
+        builder.Services
+            .AddAuthentication("Test")
+            .AddScheme<AuthenticationSchemeOptions, AttachmentTests.RefusingHandler>("Test", _ => { });
+
         builder.Services.AddScry<SampleContext>(options =>
         {
-            // begin-snippet: clientUsageTestServer
-            options.UseClientUsage(store, _ => _.Release = "2027.1");
-            // end-snippet
+            configure(options);
             options.AddPocoSource(_ => Sample.Model.Holiday.Seed());
             options.AddAttachmentPolicy<Sample.Model.Department, AllowAttachmentPolicy>();
             options.AddAttachmentPolicy<Sample.Model.Employee, AllowPhotoAttachmentPolicy>();
@@ -179,6 +271,8 @@ public class ClientUsageTests
         var app = builder.Build();
         app.MapScry("/api/query");
         app.MapScryHub("/hub");
+        var usage = app.MapScryClientUsage("/ops/usage");
+        guard?.Invoke(usage);
         await app.StartAsync();
         return app;
     }
