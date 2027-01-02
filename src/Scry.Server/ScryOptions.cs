@@ -647,7 +647,8 @@ public sealed class ScryOptions(Type contextType)
     /// past <see cref="ResponseSpillThreshold"/> has committed its status, so it is truncated, exactly
     /// as any failure part-way through it is. A stream ends with an error marker, as one reaching
     /// <see cref="MaxStreamRows"/> does. A batch counts what its entries carry, not the envelope around
-    /// them, and refuses the entry that would cross it as its own result, answering the rest.
+    /// them, and refuses the entry that would cross it as its own result, answering the rest. However it
+    /// ends, the query is cancelled, so the database sends little more than had been read by then.
     /// </para>
     /// <para>
     /// It bounds what accumulates, not the size of one value: the database hands a column over whole,

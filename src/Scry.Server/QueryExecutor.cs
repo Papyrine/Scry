@@ -12,13 +12,16 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
     /// and streaming it differ only in how the rows are pulled, so both go through one pipeline walk.
     /// <paramref name="MaxRows"/> is how many of a list's rows may be read before the query is refused,
     /// where <see cref="Capped"/> has asked the database for one more than that.
+    /// <paramref name="Asked"/> is the most rows the database was asked for, where <see cref="OneMore"/>
+    /// has said, so that what has read them all knows there are none behind them.
     /// </summary>
     internal readonly record struct RowSet(
         IQueryable Rows,
         ProjectionPlan Plan,
         bool Deduplicated,
         BinaryPartCollector? Binary = null,
-        int? MaxRows = null);
+        int? MaxRows = null,
+        int? Asked = null);
 
     /// <summary>
     /// A page's rows, already read, plus what the envelope around them says. Read rather than unread
@@ -336,9 +339,14 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
     /// result server-side and never blocks a request thread on the database. An in-memory source (a
     /// POCO one) has nothing to await and is read directly.
     /// </summary>
+    /// <remarks>
+    /// Rows are given up on part way where an answer reaches its size limit, and where whoever is reading
+    /// stops. Every read of them is through here, so here is where the database is told:
+    /// see <see cref="GiveUp"/>.
+    /// </remarks>
     public static IAsyncEnumerable<object> Enumerate(RowSet set, Cancel cancel)
     {
-        var rows = enumerators.GetOrAdd(set.Rows.ElementType, Enumerator)(set.Rows, cancel);
+        var rows = enumerators.GetOrAdd(set.Rows.ElementType, Enumerator)(set.Rows, set.Asked, cancel);
         if (set.MaxRows is { } limit)
         {
             return Limited(rows, limit);
@@ -372,23 +380,47 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
     // casts inside, since a delegate cannot bind an IQueryable argument to an IQueryable<T> parameter.
     // Bounded, because the element type is one the request chose: a deduplicated projection closes a
     // row type over whatever member types it names.
-    static BoundedTypeCache<Func<IQueryable, Cancel, IAsyncEnumerable<object>>> enumerators = new(1024);
+    static BoundedTypeCache<Func<IQueryable, int?, Cancel, IAsyncEnumerable<object>>> enumerators = new(1024);
 
     static MethodInfo enumerateTyped = typeof(QueryExecutor)
         .GetMethod(nameof(EnumerateTyped), BindingFlags.NonPublic | BindingFlags.Static)!;
 
-    static Func<IQueryable, Cancel, IAsyncEnumerable<object>> Enumerator(Type element) =>
+    static Func<IQueryable, int?, Cancel, IAsyncEnumerable<object>> Enumerator(Type element) =>
         QueryComposition.Close(enumerateTyped, element)
-            .CreateDelegate<Func<IQueryable, Cancel, IAsyncEnumerable<object>>>();
+            .CreateDelegate<Func<IQueryable, int?, Cancel, IAsyncEnumerable<object>>>();
 
-    static async IAsyncEnumerable<object> EnumerateTyped<T>(IQueryable untyped, [EnumeratorCancellation] Cancel cancel)
+    static async IAsyncEnumerable<object> EnumerateTyped<T>(IQueryable untyped, int? asked, [EnumeratorCancellation] Cancel cancel)
     {
         var rows = (IQueryable<T>)untyped;
         if (rows is IAsyncEnumerable<T> asynchronous)
         {
-            await foreach (var row in asynchronous.WithCancellation(cancel))
+            using var reading = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            var enumerator = asynchronous.GetAsyncEnumerator(reading.Token);
+
+            // Left true by a caller that took a row and never came back for the next. A read that ended or
+            // failed has nothing more to be sent, and nor has one at the last row it was asked for, which
+            // is where a row limit refuses it.
+            var unread = false;
+            var count = 0;
+            try
             {
-                yield return row!;
+                while (await enumerator.MoveNextAsync())
+                {
+                    unread = ++count != asked;
+                    yield return enumerator.Current!;
+                    unread = false;
+                }
+            }
+            finally
+            {
+                if (unread)
+                {
+                    await GiveUp(enumerator, reading);
+                }
+                else
+                {
+                    await enumerator.DisposeAsync();
+                }
             }
 
             yield break;
@@ -398,6 +430,40 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         {
             cancel.ThrowIfCancellationRequested();
             yield return row!;
+        }
+    }
+
+    // The most rows a driver is asked for after it has been told to stop. PostgreSQL's hands out what it
+    // already holds before it looks at the token, which is 8 KB of rows, and so never this many. One that
+    // does not look at all is closed after them, as it would have been without being asked.
+    const int heldRows = 1000;
+
+    /// <summary>
+    /// Ends a read that has rows still to come, as it is ended where the caller leaves: its token is
+    /// cancelled and it is asked for the next row, which is when a driver looks at the token and tells the
+    /// database to stop.
+    /// </summary>
+    /// <remarks>
+    /// Closing the reader alone is not enough. Both SQL Server's client and PostgreSQL's read what is left
+    /// of the answer before they close it, so a response refused at its first thousand rows would wait for
+    /// the rest of the table, with a thread held for it on SQL Server.
+    /// </remarks>
+    static async ValueTask GiveUp<T>(IAsyncEnumerator<T> rows, CancellationTokenSource reading)
+    {
+        try
+        {
+            await using (rows)
+            {
+                await reading.CancelAsync();
+                for (var i = 0; i < heldRows && await rows.MoveNextAsync(); i++)
+                {
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // The database saying that it stopped. Why the read was given up on is on its way to the
+            // caller already, and this would replace it.
         }
     }
 
@@ -1065,8 +1131,8 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Asked of the database as well as counted here, since a query that is given up on part way is
-    /// still sent to its end: SQL Server's client reads what is left of an answer before it closes it.
+    /// Asked of the database as well as counted here, so that it plans for no more rows than that and
+    /// stops of its own accord, whatever its driver does with a read that is given up on.
     /// </para>
     /// <para>
     /// Applied to what the walk made rather than within it. Every list and every stream ends as one
@@ -1096,7 +1162,8 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
 
         return set with
         {
-            Rows = ApplyPaging(rows, "Take", limit + 1)
+            Rows = ApplyPaging(rows, "Take", limit + 1),
+            Asked = limit + 1
         };
     }
 

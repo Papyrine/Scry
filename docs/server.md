@@ -192,6 +192,8 @@ A result carrying binary transfer values is always held whole, whatever the thre
 - **A stream** ends with an error marker, as it does when it reaches `MaxStreamRows`.
 - **A batch** counts the size of its entries, not the envelope around them. The entry that would cross the limit is refused, as that entry's own result. The entries before it are still answered, and the budget it would have used remains available to the entries after it.
 
+However the response ends, its query is cancelled, so the database sends little more than had been read by then, though it may have read and sorted a whole table to find the first row. A query is cancelled the same way when its client leaves or stops reading, and when a live query outgrows its own limit.
+
 It limits the total that accumulates, not the size of a single value: the database returns a column whole, so a single value is already in memory before it can be measured. It applies to the HTTP endpoints, the SignalR hub and MCP. A live query's answer is limited by [`MaxSubscriptionBytes`](#limits) instead. The `ScryProcessor` overloads that return a result as objects leave serializing it to their caller.
 
 
