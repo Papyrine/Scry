@@ -114,7 +114,7 @@
       "Scry-Wire-Version": "1",
       "Scry-Url-Limit": "4096"
     },
-    "body": "{\"version\":1,\"commands\":[\"CloseShift\",\"CreateShift\",\"RenameShift\",\"RestoreNotice\",\"SealContract\",\"ShutShift\",\"SubmitReport\",\"ThawRota\"],\"stamp\":\"{stamp}\",\"refused\":[{\"command\":\"Pin\",\"reason\":\"Only an archivist may pin a board.\"},{\"command\":\"ViewArchive\",\"reason\":\"Only an archivist may view the archive.\"}]}"
+    "body": "{\"version\":1,\"commands\":[\"CloseShift\",\"CreateShift\",\"RenameShift\",\"RestoreNotice\",\"ScanContract\",\"SealContract\",\"ShutShift\",\"SubmitReport\",\"ThawRota\"],\"stamp\":\"{stamp}\",\"refused\":[{\"command\":\"Pin\",\"reason\":\"Only an archivist may pin a board.\"},{\"command\":\"ViewArchive\",\"reason\":\"Only an archivist may view the archive.\"}]}"
   },
   {
     "name": "A command its policy refuses against the row, with why",
@@ -143,7 +143,7 @@
       "Scry-Wire-Version": "1",
       "Scry-Url-Limit": "4096"
     },
-    "body": "{\"version\":1,\"commands\":[\"CreateShift\",\"RenameShift\",\"RestoreNotice\",\"SubmitReport\",\"ThawRota\"],\"stamp\":\"{stamp}\",\"refused\":[{\"command\":\"CloseShift\",\"reason\":\"Shifts are closed by the rota today.\"},{\"command\":\"Pin\",\"reason\":\"Only an archivist may pin a board.\"},{\"command\":\"SealContract\",\"reason\":\"Not permitted.\"},{\"command\":\"ShutShift\",\"reason\":\"Shifts are closed by the rota today.\"},{\"command\":\"ViewArchive\",\"reason\":\"Only an archivist may view the archive.\"}]}"
+    "body": "{\"version\":1,\"commands\":[\"CreateShift\",\"RenameShift\",\"RestoreNotice\",\"SubmitReport\",\"ThawRota\"],\"stamp\":\"{stamp}\",\"refused\":[{\"command\":\"CloseShift\",\"reason\":\"Shifts are closed by the rota today.\"},{\"command\":\"Pin\",\"reason\":\"Only an archivist may pin a board.\"},{\"command\":\"ScanContract\",\"reason\":\"Not permitted.\"},{\"command\":\"SealContract\",\"reason\":\"Not permitted.\"},{\"command\":\"ShutShift\",\"reason\":\"Shifts are closed by the rota today.\"},{\"command\":\"ViewArchive\",\"reason\":\"Only an archivist may view the archive.\"}]}"
   },
   {
     "name": "A command whose payload breaks its rules",
@@ -202,6 +202,36 @@
       "Scry-Wire-Version": "1",
       "Scry-Url-Limit": "4096"
     },
-    "body": "{\"version\":1,\"commands\":[\"ThawRota\"],\"stamp\":\"{stamp}\",\"refused\":[{\"command\":\"CloseShift\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"CreateShift\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"Pin\",\"reason\":\"Only an archivist may pin a board.\"},{\"command\":\"RenameShift\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"RestoreNotice\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"SealContract\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"ShutShift\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"SubmitReport\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"ViewArchive\",\"reason\":\"Only an archivist may view the archive.\"}],\"readOnly\":\"The rota is frozen while it is published.\"}"
+    "body": "{\"version\":1,\"commands\":[\"ThawRota\"],\"stamp\":\"{stamp}\",\"refused\":[{\"command\":\"CloseShift\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"CreateShift\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"Pin\",\"reason\":\"Only an archivist may pin a board.\"},{\"command\":\"RenameShift\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"RestoreNotice\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"ScanContract\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"SealContract\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"ShutShift\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"SubmitReport\",\"reason\":\"The rota is frozen while it is published.\"},{\"command\":\"ViewArchive\",\"reason\":\"Only an archivist may view the archive.\"}],\"readOnly\":\"The rota is frozen while it is published.\"}"
+  },
+  {
+    "name": "A command carrying two files",
+    "method": "POST",
+    "path": "/api/query/command",
+    "requestBody": "--{boundary}\r\nContent-Type: application/json\r\n\r\n{\"version\":1,\"command\":\"ScanContract\",\"id\":\"00000000-0000-0000-0000-000000000010\",\"payload\":{\"contractId\":1,\"cover\":{\"name\":\"cover \\u00E9.txt\",\"contentType\":\"text/plain\",\"length\":7},\"note\":\"Signed\",\"scan\":{\"name\":\"lease.pdf\",\"contentType\":\"application/pdf\",\"length\":12}}}\r\n--{boundary}\r\nContent-Type: application/octet-stream\r\nScry-File: cover\r\n\r\nCover\r\n\r\n--{boundary}\r\nContent-Type: application/octet-stream\r\nScry-File: scan\r\n\r\n%PDF-1.7\r\n--\r\n--{boundary}--\r\n",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "Scry-Schema-Stamp": "{stamp}",
+      "Scry-Wire-Version": "1",
+      "Scry-Url-Limit": "4096"
+    },
+    "body": "{\"version\":1,\"id\":\"00000000-0000-0000-0000-000000000010\",\"status\":\"Completed\",\"stamp\":\"{stamp}\"}"
+  },
+  {
+    "name": "A command whose file is not of a type it takes",
+    "method": "POST",
+    "path": "/api/query/command",
+    "requestBody": "--{boundary}\r\nContent-Type: application/json\r\n\r\n{\"version\":1,\"command\":\"ScanContract\",\"id\":\"00000000-0000-0000-0000-000000000011\",\"payload\":{\"contractId\":1,\"scan\":{\"name\":\"lease.zip\",\"contentType\":\"application/zip\",\"length\":3}}}\r\n--{boundary}\r\nContent-Type: application/octet-stream\r\nScry-File: scan\r\n\r\nzip\r\n--{boundary}--\r\n",
+    "status": 400,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Scry-Schema-Stamp": "{stamp}",
+      "Scry-Wire-Version": "1",
+      "Scry-Url-Limit": "4096"
+    },
+    "body": "{\"error\":\"The payload of command \\u0027ScanContract\\u0027 is not valid: The file \\u0027Scan\\u0027 has to be application/pdf or image/*.\",\"code\":\"InvalidPayload\",\"errors\":[{\"message\":\"The file \\u0027Scan\\u0027 has to be application/pdf or image/*.\",\"member\":\"Scan\"}]}"
   }
 ]

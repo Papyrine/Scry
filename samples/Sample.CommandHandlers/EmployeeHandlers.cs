@@ -68,6 +68,53 @@ public sealed class SetEmployeeStatusHandler(SampleContext data) :
     }
 }
 
+// begin-snippet: commandFileHandler
+/// <summary>
+/// Stores an employee's photo. The file is read from the request as this reads it, so it comes this far
+/// only once the command has been accepted.
+/// </summary>
+public sealed class SetEmployeePhotoHandler(SampleContext data) :
+    ICommandHandler<SetEmployeePhoto>
+{
+    public async Task Handle(SetEmployeePhoto command, ScryCommandContext context, Cancel cancel)
+    {
+        // Held whole because the column takes an array. A handler that writes to a disk or to blob
+        // storage copies to there instead, and then a file is never in memory.
+        using var content = new MemoryStream();
+        await using (var photo = await command.Photo.OpenAsync(cancel))
+        {
+            await photo.CopyToAsync(content, cancel);
+        }
+
+        // The content type was the sender's word for it. This is what the file is.
+        if (!IsDrawing(content))
+        {
+            var errors = new ScryCommandErrors<SetEmployeePhoto>();
+            errors.Add(_ => _.Photo, "This is not an SVG image.");
+            errors.ThrowIfAny();
+        }
+
+        var employee = await data.Employees.SingleAsync(_ => _.Id == command.Id, cancel);
+        employee.Photo = content.ToArray();
+    }
+
+    static bool IsDrawing(MemoryStream content)
+    {
+        content.Position = 0;
+        try
+        {
+            using var reader = XmlReader.Create(content);
+            return reader.MoveToContent() == XmlNodeType.Element &&
+                   reader is {LocalName: "svg", NamespaceURI: "http://www.w3.org/2000/svg"};
+        }
+        catch (XmlException)
+        {
+            return false;
+        }
+    }
+}
+// end-snippet
+
 /// <summary>Hires an employee, saving to learn the new row's id, which is what it answers with.</summary>
 public sealed class CreateEmployeeHandler(SampleContext data) :
     ICommandHandler<CreateEmployee, EmployeeCreated>

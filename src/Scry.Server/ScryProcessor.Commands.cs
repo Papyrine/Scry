@@ -9,7 +9,32 @@ public sealed partial class ScryProcessor
     {
         tracker = new(options, schema.Stamp, Finished);
         binder = new(schema.Commands);
+        MaxCommandBodyBytes = LargestBody();
         InitializeMailbox();
+    }
+
+    /// <summary>
+    /// The largest body a command and its files could need, or null where no command takes a file: the
+    /// command, the files of the one that takes most, and the framing between them.
+    /// </summary>
+    internal long? MaxCommandBodyBytes { get; private set; }
+
+    // What a body may spend on its boundaries and the headers of its parts. Each part's headers are
+    // bounded by the reader at a quarter of this, and are some hundred bytes as the clients write them.
+    const int framingBytes = 64 * 1024;
+
+    long? LargestBody()
+    {
+        var files = schema.Commands
+            .Where(_ => _.Files.Count > 0)
+            .Select(_ => _.Files.Sum(file => file.MaxBytes))
+            .ToList();
+        if (files.Count == 0)
+        {
+            return null;
+        }
+
+        return files.Max() + options.MaxCommandBytes + framingBytes;
     }
 
     /// <summary>How many commands are in flight on this processor: accepted and not yet finished.</summary>
@@ -69,7 +94,7 @@ public sealed partial class ScryProcessor
         IHeaderDictionary requestHeaders,
         string? caller = null,
         Cancel cancel = default) =>
-        Send(request, data, services, requestHeaders, caller, cancel);
+        Send(request, data, services, requestHeaders, caller, files: null, cancel);
 
     /// <summary>
     /// The same, resolving the context the target is read through from <paramref name="services"/>,
@@ -82,7 +107,20 @@ public sealed partial class ScryProcessor
         IHeaderDictionary requestHeaders,
         string? caller = null,
         Cancel cancel = default) =>
-        Send(request, data: null, services, requestHeaders, caller, cancel);
+        Send(request, data: null, services, requestHeaders, caller, files: null, cancel);
+
+    /// <summary>
+    /// The same, with the files that follow the command in the request that sent it. A transport with
+    /// no way to carry one sends through the others, and a command describing a file is refused there.
+    /// </summary>
+    internal IAsyncEnumerable<CommandReceipt> SendCommand(
+        CommandRequest request,
+        IServiceProvider services,
+        IHeaderDictionary requestHeaders,
+        string? caller,
+        CommandFiles? files,
+        Cancel cancel) =>
+        Send(request, data: null, services, requestHeaders, caller, files, cancel);
 
     async IAsyncEnumerable<CommandReceipt> Send(
         CommandRequest request,
@@ -90,6 +128,7 @@ public sealed partial class ScryProcessor
         IServiceProvider services,
         IHeaderDictionary requestHeaders,
         string? caller,
+        CommandFiles? files,
         [EnumeratorCancellation] Cancel cancel)
     {
         var started = Stopwatch.GetTimestamp();
@@ -97,7 +136,7 @@ public sealed partial class ScryProcessor
         CommandRecord record;
         try
         {
-            record = await Accept(request, data, services, requestHeaders, caller, cancel);
+            record = await Accept(request, data, services, requestHeaders, caller, files, cancel);
         }
         catch (Exception exception)
         {
@@ -504,6 +543,7 @@ public sealed partial class ScryProcessor
         IServiceProvider services,
         IHeaderDictionary requestHeaders,
         string? caller,
+        CommandFiles? files,
         Cancel cancel)
     {
         if (options.MaxPendingCommands <= 0)
@@ -513,7 +553,7 @@ public sealed partial class ScryProcessor
 
         await using var transaction = await CommandTransactionScope.Begin(options, services, cancel);
         data ??= (DbContext) services.GetRequiredService(options.ContextType);
-        return await Admit(request, data, services, requestHeaders, caller, transaction, cancel);
+        return await Admit(request, data, services, requestHeaders, caller, files, transaction, cancel);
     }
 
     // Read, bound, authorized, its target found, accepted and handed on. Throws for every refusal, which
@@ -524,6 +564,7 @@ public sealed partial class ScryProcessor
         IServiceProvider services,
         IHeaderDictionary requestHeaders,
         string? caller,
+        CommandFiles? files,
         CommandTransactionScope? transaction,
         Cancel cancel)
     {
@@ -568,7 +609,7 @@ public sealed partial class ScryProcessor
                 throw new ScryPermissionException(Shown(refused.Reason ?? options.DefaultRefusal));
             }
 
-            var command = await binder.Bind(meta, request.Payload, cancel);
+            var command = await binder.Bind(meta, request.Payload, files, cancel);
             IReadOnlyList<object> keys = [];
             if (meta.Target is not null)
             {
@@ -658,7 +699,7 @@ public sealed partial class ScryProcessor
             var envelope = new CommandEnvelope(request.Id, meta.Name, meta.ClrType, command, caller, meta.Target?.Name, keys, meta.Result);
             try
             {
-                await Dispatch(meta, envelope, carrier, services, transaction, cancel);
+                await Dispatch(meta, envelope, carrier, services, files, transaction, cancel);
             }
             catch (Exception exception)
             {
@@ -741,15 +782,16 @@ public sealed partial class ScryProcessor
         return null;
     }
 
-    async Task Dispatch(CommandMeta meta, CommandEnvelope envelope, ICommandDispatcher? carrier, IServiceProvider services, CommandTransactionScope? transaction, Cancel cancel)
+    async Task Dispatch(CommandMeta meta, CommandEnvelope envelope, ICommandDispatcher? carrier, IServiceProvider services, CommandFiles? files, CommandTransactionScope? transaction, Cancel cancel)
     {
         var stopping = Stopping(services);
         if (carrier is null)
         {
-            await Handle(meta, envelope, services, transaction, stopping, cancel);
+            await Handle(meta, envelope, services, files, transaction, stopping, cancel);
             return;
         }
 
+        // No command with a file has a carrier: EnsureCommandsDispatchable refuses to start with one.
         await carrier.Dispatch(envelope, stopping);
 
         // Handed on: what a dispatcher sent through the host's transaction goes once it commits,
@@ -769,13 +811,30 @@ public sealed partial class ScryProcessor
     //
     // The request's token alone stops the handler. The application stopping does not: a request in
     // flight is drained like any other, and it is the host ending that request which stops it.
-    async Task Handle(CommandMeta meta, CommandEnvelope envelope, IServiceProvider services, CommandTransactionScope? transaction, Cancel stopping, Cancel cancel)
+    //
+    // Its files are read by the handler and by nothing before it. One that did not arrive whole fails
+    // the command whatever the handler made of it: a handler that caught the failure, or a library that
+    // threw one of its own for it, is answered with the file's.
+    async Task Handle(CommandMeta meta, CommandEnvelope envelope, IServiceProvider services, CommandFiles? files, CommandTransactionScope? transaction, Cancel stopping, Cancel cancel)
     {
         JsonElement? result;
         ScryCommandContext context;
         try
         {
-            (result, context) = await RunHandler(meta, envelope, services, cancel);
+            files?.Attach();
+            try
+            {
+                (result, context) = await RunHandler(meta, envelope, services, files, cancel);
+            }
+            catch (Exception)
+            {
+                files?.ThrowIfFailed();
+                throw;
+            }
+            finally
+            {
+                files?.End();
+            }
 
             // Not the caller's to stop, as the save before it is not: the handler has finished, and a
             // commit cancelled as it lands may have landed, which would leave a command reported failed
@@ -819,9 +878,9 @@ public sealed partial class ScryProcessor
             Cancel.None);
     }
 
-    // Runs the command's handler with the context it writes through, saves what it left unsaved, and
-    // answers its result as JSON with the context it was handed.
-    async Task<(JsonElement? Result, ScryCommandContext Context)> RunHandler(CommandMeta meta, CommandEnvelope envelope, IServiceProvider provider, Cancel cancel)
+    // Runs the command's handler with the context it writes through, sees that its files arrived whole,
+    // saves what it left unsaved, and answers its result as JSON with the context it was handed.
+    async Task<(JsonElement? Result, ScryCommandContext Context)> RunHandler(CommandMeta meta, CommandEnvelope envelope, IServiceProvider provider, CommandFiles? files, Cancel cancel)
     {
         var db = (DbContext) (provider.GetService(options.ContextType) ??
                               throw new($"Command '{meta.Name}' is handled in-process, which needs a service provider to resolve its handler and its context from, and none was given."));
@@ -830,6 +889,11 @@ public sealed partial class ScryProcessor
         var handler = provider.GetService(invoker.HandlerType) ??
                       throw new($"No {HandlerName(meta)} is registered for command '{meta.Name}'.");
         var result = await invoker.Invoke(handler, envelope.Command, context, cancel);
+        if (files is not null)
+        {
+            await files.Finish(cancel);
+        }
+
         if (context.SaveChanges &&
             db.ChangeTracker.HasChanges())
         {
@@ -1010,6 +1074,12 @@ public sealed partial class ScryProcessor
             if (claiming.Count > 1)
             {
                 throw new($"Command '{command.Name}' is claimed by {string.Join(" and ", claiming.Select(_ => _.GetType().Name))}. A command goes one way: tell all but one of them to leave it.");
+            }
+
+            if (claiming is [var carrier] &&
+                command.Files is [var file, ..])
+            {
+                throw new($"Command '{command.Name}' carries the file '{file.Property.Name}' and is claimed by {carrier.GetType().Name}, which has no way to carry one: a file is read off the request that sends it, which is over by the time a worker runs. Tell the dispatcher to leave the command, and register an {HandlerName(command)} to handle it in the request.");
             }
 
             if (claiming.Count == 1 ||

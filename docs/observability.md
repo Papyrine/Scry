@@ -33,6 +33,7 @@ Each query gets one activity, named `scry.query {source}`. It spans validation t
 | `scry.rows` | Rows delivered, when the result is rows. |
 | `scry.stale_client` | `true` when a rejection was attributed to a stale client ([schema versioning](schema-versioning.md)). |
 | `scry.subscription` | `true` on a run made for a [live query](live-queries.md); absent otherwise. |
+| `scry.unlisted` | `refused` or `reported`, on a query that is not on the host's list of [trusted queries](trusted-queries.md); absent otherwise. |
 | `error.type` | The exception type, on a rejected, denied or failed query. A canceled one has no exception, so no `error.type`. |
 
 Every outcome but `success` also sets the activity's status to error, with the message the audit entry's `Error` holds.
@@ -44,7 +45,7 @@ A [batch](batching.md) adds one `scry.batch` span, tagged `scry.batch.size`, wit
 
 | Instrument | Type | Unit | Tags |
 | --- | --- | --- | --- |
-| `scry.server.query.duration` | histogram | `s` | `scry.source`, `scry.outcome`, `scry.result_kind` (as on the activity), `scry.subscription` (live-query runs only), `error.type` (rejected, denied and failed) |
+| `scry.server.query.duration` | histogram | `s` | `scry.source`, `scry.outcome`, `scry.result_kind` (as on the activity), `scry.subscription` (live-query runs only), `scry.unlisted` (queries not on a list of [trusted queries](trusted-queries.md) only), `error.type` (rejected, denied and failed) |
 | `scry.server.query.rows` | histogram | `{row}` | `scry.source`, `scry.result_kind` |
 
 Every query records a duration, whatever its outcome, so query counts come from the duration histogram's count. That count also includes attachment fetches (`scry.result_kind` `attachment`), batches refused whole and bodies that did not deserialize, each told apart by a tag below. The rows histogram records only successful queries. Its bucket boundaries are 1, 10, 100, 1,000, 10,000 and 100,000 rows, so a query that returned no rows shares the first bucket with one that returned one; [Attachments](attachments.md#observability) shows how withheld fetches are counted all the same. `scry.source` is the root source name as on the activity, `(batch)` for a batch refused whole, and `(malformed)` for a body that did not deserialize. `scry.outcome` is one of:
@@ -60,7 +61,7 @@ Every query records a duration, whatever its outcome, so query counts come from 
 
 `denied` is counted separately from `rejected` because nothing about the query was wrong: it requested rows this caller is not allowed to have. It is also the mode that reveals those rows exist, so its rate is worth watching. A caller driving it up is mapping what it cannot see.
 
-The signal worth alerting on is a `rejected` rate that deployments do not explain. A generated client cannot produce an invalid request, so each rejection comes either from a stale client or from a request written by hand. Stale clients are benign: they are marked by `scry.stale_client` and a `staleClient` audit entry, and are expected to spike right after a model change ships. A request written by hand is probing. `malformed` is the same signal one layer earlier.
+The signal worth alerting on is a `rejected` rate that deployments do not explain. A generated client cannot produce an invalid request, so each rejection comes either from a stale client or from a request written by hand. Stale clients are benign: they are marked by `scry.stale_client` and a `staleClient` audit entry, and are expected to spike right after a model change ships. A request written by hand is probing. `malformed` is the same signal one layer earlier. Where the server keeps a list of [trusted queries](trusted-queries.md), `scry.unlisted` is the sharper one: `refused` on a current client is a screen the list lacks, or somebody asking what no client does.
 
 A batch rejected as a whole (more entries than `MaxBatchSize`, or a wire version the server does not support) runs no entries. So it records one `rejected` duration of its own under the source `(batch)`, and its `scry.batch` span is marked the way an entry's would have been.
 
@@ -111,6 +112,22 @@ When the [disclosure audit](disclosure-audit.md) is on, every response waits unt
 The first measures what the audit adds to each response. Its `refused` count is responses that were never sent, which makes it an alert rather than a statistic. The other two belong to a [journal](disclosure-audit.md#a-local-journal): the bytes waiting in it that the store behind it has not yet accepted, and how often that store has refused. A backlog that keeps rising without falling means the store cannot be reached. The backlog stops at the journal's byte budget, and beyond that, responses fail.
 
 
+### Client usage
+
+Where a server records [what its clients send](client-usage.md), it counts requests by the client version that sent them:
+
+| Instrument | Type | Unit | Tags |
+| --- | --- | --- | --- |
+| `scry.server.usage.requests` | counter | `{request}` | `scry.client`, `scry.outcome`, `scry.subscription` (live-query runs only, `true`) |
+| `scry.server.usage.failures` | counter | `{failure}` | `scry.operation` (`record`, `describe` or `merge`), `error.type` |
+
+`scry.client` is the release the client was built for, or its schema stamp where that release was given no name. It is `(unknown)` for a stamp that no server writing to the store has served: a client older than the record, or a stamp that was made up. So a caller cannot add values to the tag. A refused request is counted, and its outcome says so. A request with no stamp is not, since it is from no client version.
+
+A batch is counted by its entries, and a batch refused as a whole is counted once. A command that was answered pending is counted when it finishes. A request answered `304` is not counted, because it is answered before the query is read.
+
+A failure to record never fails a request, so it shows only in the second instrument. `record` is a request that could not be recorded. `describe` and `merge` are calls to the store: saving the server's description of its model, and writing what was recorded. Each is made again at the next write, so one failure loses nothing.
+
+
 ## The audit hook
 
 For a per-query record with the full request, a level of detail that metrics deliberately leave out, register an `IScryAuditor`:
@@ -151,6 +168,8 @@ Every registered auditor is called once per query with a `ScryAuditEntry`. A que
 | `Error` | The rejection or failure message; null on success. For a `Failed` outcome it is the real exception message, where the client saw the fixed `500`. |
 | `ApproachedLimits` | The limits the query came within `LimitWatchFraction` of; see [Watching the limits](#watching-the-limits). Null unless that option is set, and for a rejected query. |
 | `StaleClient` | Whether a rejection was attributed to a stale client rather than an invalid query. A rejection without it is the one worth watching. |
+| `Unlisted` | `Refused` or `Reported`, where the query is not on the host's list of [trusted queries](trusted-queries.md). Null for one that is, and where no list is kept. Under `ReportOnly` the query was then looked at as any other, so `Outcome` says how it ended. |
+| `UnlistedReason` | What about it was unknown: its shape, or which of its filters, spelled as the list's file spells them and with no value. The caller is never told. |
 | `Sensitive` | Whether `Request` compares a constant against a `[Sensitive]` member, for an auditor that forwards entries somewhere such a value must not go to redact or drop on. |
 | `Disclosure` | The [disclosure audit](disclosure-audit.md)'s event for this answer. Null where the audit is off or nothing was sent: a refused or failed query, or a live-query run whose answer had not changed. |
 

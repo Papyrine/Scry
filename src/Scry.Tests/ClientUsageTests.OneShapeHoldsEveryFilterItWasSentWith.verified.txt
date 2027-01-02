@@ -1,0 +1,15 @@
+﻿[
+  {
+    Shape: {"version":1,"root":"Order","pipeline":[{"$type":"join","root":"Order","kind":"Inner","outerKey":{"$type":"member","path":"Region"},"innerKey":{"$type":"member","path":"Region"},"result":[{"name":"Region","side":"Outer","path":"Region"},{"name":"Amount","side":"Inner","path":"Amount"}]},{"$type":"take","count":0}]},
+    Rows: 20,
+    InValues: 3,
+    Nodes: 14,
+    Count: 3,
+    Conditions: [
+      1: {"at":[0],"where":{"$type":"binary","op":"GreaterThan","left":{"$type":"member","path":"Amount"},"right":{"$type":"const","tag":"Decimal"}}},
+      2: {"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Region"},"right":{"$type":"const","tag":"String"}}},
+      1: {"at":[0],"where":{"$type":"binary","op":"OrElse","left":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Region"},"right":{"$type":"const","tag":"String"}},"right":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Grade"},"right":{"$type":"const","tag":"Int32"}}}},
+      1: {"at":[0,0],"where":{"$type":"call","function":"In","target":{"$type":"member","path":"Code"},"arguments":[{"$type":"const","tag":"String"}]}}
+    ]
+  }
+]

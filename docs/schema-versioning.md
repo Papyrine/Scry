@@ -205,6 +205,8 @@ The generic `catch` stays: a failure without the stale marker is an ordinary err
 
 The sections above cover the changes a deployed client survives or is told about. This section covers the opposite: the changes that are **not** bridged, and why each is excluded by design rather than by omission. None of them is a bug to be fixed later. In each case the alternative was worse.
 
+Which of them matter depends on what the clients still deployed ask for. [Client usage](client-usage.md) records that, and a test then reports the clients a change would break, or leave misreading an answer, before it ships.
+
 Each entry below starts with the **direction** in which the change causes trouble: filtering a query (the request), or materializing rows (the response). Several changes affect both, and the two halves do not always behave alike. A representation change is caught in the response and missed in the request.
 
 

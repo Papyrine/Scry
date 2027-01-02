@@ -1,7 +1,7 @@
 // Settings, from the command line, the environment or appsettings.json, in that order:
 //   ConnectionStrings:Brindle        the claims database. LocalDB where nothing says otherwise.
-//   ConnectionStrings:messages       the database queues and the command mailbox are kept in. Created,
-//                                    with their tables, where it is named.
+//   ConnectionStrings:messages       the database queues, the command mailbox and what clients send are
+//                                    kept in. Created, with their tables, where it is named.
 //   ConnectionStrings:BrindleRecord  the disclosure record's database. Created, with its tables, where it is named.
 //   Brindle:Seed                     Demo (the default), Tests, Benchmarks, or None.
 //   Brindle:Reset                    true drops the claims database first. LocalDB only: for a demo
@@ -57,7 +57,7 @@ if (configuration.GetConnectionString(BrindleMessaging.ConnectionName) is { } me
 {
     await Migrate.EnsureExists(messages);
     await MessageStore.EnsureCreated(messages);
-    logger.LogInformation("The messages database is there, with its queues and the mailbox");
+    logger.LogInformation("The messages database is there, with its queues, the mailbox and what clients send");
 }
 
 if (configuration.GetConnectionString(BrindleDatabase.RecordConnectionName) is { } record)

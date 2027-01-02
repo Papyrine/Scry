@@ -48,7 +48,7 @@ app.MapScryMcp("/mcp");
 <sup><a href='/samples/Sample.WebServer/Program.cs#L192-L194' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScryMcpSample' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`AddScryMcp` registers a stateless MCP server: each tool call is an HTTP request of its own, answered in that request's scope ([Who is asking](#who-is-asking)). `MapScryMcp` runs the same startup checks as `MapScry`, as well as the `ReadWrite` check in the table above. Authorization goes on what it returns, and applies to every tool.
+`AddScryMcp` registers a stateless MCP server: each tool call is an HTTP request of its own, answered in that request's scope ([Who is asking](#who-is-asking)). `MapScryMcp` runs the same startup checks as `MapScry`, as well as the `ReadWrite` check in the table above and one more: it refuses to start on a server that enforces a list of [trusted queries](trusted-queries.md#where-it-is-checked), since an agent writes its own queries and every one would be refused. Under `ReportOnly` they are answered, and reported. Authorization goes on what it returns, and applies to every tool.
 
 Each tool call takes this path. From `ScryProcessor` on, it is the path a request to `MapScry` takes, so the same validation, allow-list, row policies, limits and audit apply:
 
@@ -193,7 +193,7 @@ Ask the agent a question the data can answer, such as *"Which active employees a
 
 | Tool | Access | Does |
 | --- | --- | --- |
-| `describe_schema` | `Read` | Returns the [introspection](introspection.md) document: sources, types and members, enums, capabilities and, under `ReadWrite`, commands. Under `Read` the commands are left out entirely, so an agent that cannot write is not shown what a write would look like. The `Can{Command}` and `WhyNot{Command}` members stay on their targets, because a read-only agent can query them like any other member. |
+| `describe_schema` | `Read` | Returns the [introspection](introspection.md) document: sources, types and members, enums, capabilities and, under `ReadWrite`, commands. Under `Read` the commands are left out entirely, so an agent that cannot write is not shown what a write would look like. A command that has to carry a [file](commands.md#files) is left out too, since a tool call has no way to send one, and a file that may be left out is not listed on its command. The `Can{Command}` and `WhyNot{Command}` members stay on their targets, because a read-only agent can query them like any other member. |
 | `query` | `Read` | Takes `root` (a source name) and `pipeline` (the operators, written as in the [wire format](wire-format.md)). Returns the query's response: `kind`, `payload`, `stamp`, and `multiple` where a `single` matched more than one row ([Response](wire-format.md#response)). |
 | `send_command` | `ReadWrite` | Takes `command` and `payload`. Returns the command's receipt: `Completed` with its `result`, `Failed` with its `error`, or `Pending` with the `id` to check on later. |
 | `command_receipt` | `ReadWrite` | Takes that `id` and returns the receipt in its current state. Only the caller that sent the command gets an answer. |

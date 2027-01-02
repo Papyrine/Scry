@@ -48,6 +48,9 @@ A misconfiguration fails the startup, not the first request that meets it. Each 
 | Caching | A source whose rows depend on the caller, or a query-filter policy, on a server with `QueryFreshness` set and no `CacheScope` ([When `CacheScope` is required](caching.md#when-cachescope-is-required)). | `MapScry` |
 | Disclosure audit | A negative `StreamChunkBytes` or `RememberedQueries`, an `AddressKey` shorter than 16 bytes, or a blank `Node`. | `AddScry` |
 | | A source with nothing to name its rows by, and a key or version member left out of the record ([Keys and versions](disclosure-audit.md#keys-and-versions)). | `EnsureReady` |
+| Client usage | A [limit](client-usage.md#limits) below one, a `Retention` under a day, or a `WriteInterval` of zero or less. | `AddScry` |
+| Trusted queries | `UseTrustedQueries` naming no list. A [list](trusted-queries.md#turning-it-on) that is missing, cannot be read, holds no query, is not a list of trusted queries, or holds a release recorded with something left out. | `AddScry` |
+| | MCP, while the list is enforced ([With MCP](mcp.md#turning-it-on)). | `MapScryMcp` |
 
 
 ## Mapping the endpoint
@@ -126,7 +129,8 @@ A limit bounds the work one request can ask for. The per-query limits are checke
 | **Commands** | | | |
 | `MaxPendingCommands` | [Commands](commands.md#turning-commands-on) accepted and not yet finished. One past it is refused with a `503`. Zero maps no command route. | 0 | 0 or more |
 | `MaxPendingCommandsPerCaller` | Commands one caller may have in flight. One past it is refused with a `429`. | 20 | 1 or more |
-| `MaxCommandBytes` | The largest command body read. A larger one is refused with a `413`. | 65,536 (64 KB) | 1 or more |
+| `MaxCommandBytes` | The largest command body read, its files apart. A larger one is refused with a `413`. | 65,536 (64 KB) | 1 or more |
+| `MaxCommandFileBytes` | The most one command's [files](commands.md#limits-on-files) may come to together. A model whose `[CommandFile]`s add up to more refuses to start. | 30,000,000 | 1 or more |
 | **Cached row policies** | | | |
 | `MaxCachedPolicyKeys` | Rows a [cached row policy](policies.md#cost-and-shape) may allow one caller. Every allowed key is sent with each query, so past it the query fails rather than slows. | null (no limit) | Not checked |
 | `MaxCachedPolicyRows` | Undecided rows one refresh of a cached row policy may read and decide. Past it the refresh is refused after counting, without reading the rows. | null (no limit) | Not checked |
@@ -443,7 +447,7 @@ Every public member of `ScryOptions`, and the extension methods other packages a
 
 | Member | Does | Documented in |
 | --- | --- | --- |
-| `MaxPendingCommands`, `MaxPendingCommandsPerCaller`, `MaxCommandBytes` | Bound commands. Zero `MaxPendingCommands`, the default, maps no command route. | [Turning commands on](commands.md#turning-commands-on), [Limits](#limits) |
+| `MaxPendingCommands`, `MaxPendingCommandsPerCaller`, `MaxCommandBytes`, `MaxCommandFileBytes` | Bound commands. Zero `MaxPendingCommands`, the default, maps no command route. | [Turning commands on](commands.md#turning-commands-on), [Limits](#limits) |
 | `CommandSyncWindow` | How long a command a dispatcher carries is waited for before it is answered as pending. One second by default. A command with an in-process handler is answered when the handler returns. | [A command that takes longer](commands.md#a-command-that-takes-longer) |
 | `CommandRetention` | How long a finished command's outcome is kept for a caller asking again. A command still pending after twelve times this is failed. Five minutes by default. | [Turning commands on](commands.md#turning-commands-on) |
 | `DefaultRefusal` | What a refusal reads as where the policy that refused gave no reason. `"Not permitted."` by default. | [Command policies](command-policies.md) |
@@ -455,12 +459,16 @@ Every public member of `ScryOptions`, and the extension methods other packages a
 | `UseCommandTransaction<TTransaction>()` | Runs every command inside an `ICommandTransaction` of the host's: begun before the request's context is first resolved, committed before the command is answered, and rolled back where anything failed. | [A transaction around a command](commands.md#a-transaction-around-a-command) |
 | `AddDispatcher<TDispatcher>()`, `AddDispatcher<TDispatcher>(factory)` | Adds an `ICommandDispatcher`, which hands commands on to another bus or queue. Dispatchers are asked in the order added, and the first that claims a command carries it; a command none claims goes to its in-process handler. The factory form registers the dispatcher as a singleton. | [Dispatching to another bus](commands.md#dispatching-to-another-bus) |
 
-### Disclosure audit and MCP
+### Disclosure audit, client usage, trusted queries and MCP
 
 | Member | Does | Documented in |
 | --- | --- | --- |
 | `UseDisclosureAudit(sink, configure)`, and overloads taking a sink factory and services for it | Turns the disclosure audit on: every answer is recorded with the sink before it is sent, and an answer the sink does not accept is not sent. | [Disclosure audit](disclosure-audit.md) |
 | `Disclosure` | The audit's settings, set by `UseDisclosureAudit`. Null where the audit is off. | [Disclosure audit](disclosure-audit.md) |
+| `UseClientUsage(configure)`, and overloads taking a store or a factory for one | Records what each client version sends, with its values taken out, for `ScryProcessor.CheckClients` to check a changed model against. Off unless called. | [Client usage](client-usage.md) |
+| `ClientUsage` | Its settings, set by `UseClientUsage`. Null where it is off. | [Client usage](client-usage.md) |
+| `UseTrustedQueries(configure)` | Answers only the queries on the lists `Load` names, and refuses every other, or only reports it where `ReportOnly` is set. Off unless called. | [Trusted queries](trusted-queries.md) |
+| `TrustedQueries` | Its settings, set by `UseTrustedQueries`. Null where it is off. | [Trusted queries](trusted-queries.md) |
 | `Mcp` | What an AI agent may do over MCP: `Off` (the default, which maps nothing), `Read` or `ReadWrite`. | [MCP](mcp.md#turning-it-on) |
 
 ### From other packages
@@ -472,3 +480,4 @@ Every public member of `ScryOptions`, and the extension methods other packages a
 | `UseRedisBackplane`, `UseMessagePipeBackplane`, `UseNServiceBusBackplane` | Scry.Server.Redis, Scry.Server.MessagePipe, Scry.Server.NServiceBus | A backplane over that transport. | [More than one server](live-queries.md#more-than-one-server) |
 | `UseNServiceBusCommands`, `UseMassTransitCommands`, `UseRebusCommands`, `UseWolverineCommands` | Scry.Server.NServiceBus, Scry.Server.MassTransit, Scry.Server.Rebus, Scry.Server.Wolverine | Carries commands over that bus. | [NServiceBus](commands-nservicebus.md), [MassTransit](commands-masstransit.md), [Rebus](commands-rebus.md), [Wolverine](commands-wolverine.md) |
 | `UseSqlServerDisclosureAudit(connectionString, store, configure)` | Scry.Server.Disclosure.SqlServer | The disclosure audit, with its record kept in SQL Server. | [Disclosure audit](disclosure-audit.md) |
+| `UseSqlServerClientUsage(connectionString, store, configure)` | Scry.Server.Usage.SqlServer | Client usage, kept in SQL Server for every node to write to. | [Client usage](client-usage.md#in-sql-server) |

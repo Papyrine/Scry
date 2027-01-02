@@ -286,6 +286,20 @@ test("commands write what the live table then shows, and a slow one waits in pen
   await row(slow).waitFor({ timeout: 30_000 });
   await page.locator("#pending li[data-status='completed']").waitFor();
 
+  // A photo is sent after its command, and what is not one is said to be, in the server's words.
+  const id = await row(slow).getAttribute("data-id");
+  const photo = async (name: string, mimeType: string, content: string) => {
+    await page.locator("#photo-id").fill(id!);
+    await page.locator("#photo-file").setInputFiles({ name, mimeType, buffer: Buffer.from(content) });
+    await page.locator("#photo-submit").click();
+  };
+  await photo("face.svg", "image/svg+xml", "<svg xmlns='http://www.w3.org/2000/svg'/>");
+  await page.getByText(`Employee ${id} has a new photo.`).waitFor();
+  await photo("face.svg", "image/svg+xml", "<html/>");
+  await page.getByText("This is not an SVG image.").waitFor();
+  await photo("face.png", "image/png", "png");
+  await page.getByText("The file 'Photo' has to be image/svg+xml.").waitFor();
+
   // Deactivating enables Delete as the next answer arrives, and deleting removes the row.
   await row(slow).locator(".toggle").click();
   await page.waitForFunction(name => [...document.querySelectorAll("#employees tbody tr")]

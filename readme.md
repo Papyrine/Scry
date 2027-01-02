@@ -107,7 +107,7 @@ See [docs/security.md](docs/security.md) for the full threat model.
 
 ### Writes — commands
 
-Queries never write. Writes are [commands](docs/commands.md). A command is a class in the model marked `[Command]`, generated into the client next to the query models and sent through `Query.Commands`. The server binds the payload into its own class and checks it against the command's policy, row by row for a command that targets a row. It then runs the command's handler in the request, or hands the command to a message bus, and answers with the outcome on the same response: when the handler returns, or streamed when a command on a bus finishes later ([Commands](#commands) below). The command's changes reach every screen through the live queries that read the changed data.
+Queries never write. Writes are [commands](docs/commands.md). A command is a class in the model marked `[Command]`, generated into the client next to the query models and sent through `Query.Commands`. The server binds the payload into its own class and checks it against the command's policy, row by row for a command that targets a row. A command can carry [files](docs/commands.md#files), which are sent after it and read once it has been accepted. The server then runs the command's handler in the request, or hands the command to a message bus, and answers with the outcome on the same response: when the handler returns, or streamed when a command on a bus finishes later ([Commands](#commands) below). The command's changes reach every screen through the live queries that read the changed data.
 
 
 ## Packages
@@ -138,6 +138,7 @@ Every package below is on nuget.org except `scry-client`, which is on npm. Keep 
 | [Scry.Server.Commands.PostgreSql](https://nuget.org/packages/Scry.Server.Commands.PostgreSql/) | Opt-in: keeps the same [command mailbox](/docs/command-mailbox.md#the-postgresql-store) in PostgreSQL. |
 | [Scry.Server.Disclosure.SqlServer](https://nuget.org/packages/Scry.Server.Disclosure.SqlServer/) | Opt-in: stores the [disclosure audit](/docs/disclosure-audit.md), a record of everything the server sent to each caller, in SQL Server. |
 | [Scry.Server.Disclosure.Explorer](https://nuget.org/packages/Scry.Server.Disclosure.Explorer/) | Opt-in: a browser explorer over that record, for anyone who has to find out who saw what. |
+| [Scry.Server.Usage.SqlServer](https://nuget.org/packages/Scry.Server.Usage.SqlServer/) | Opt-in: keeps [client usage](/docs/client-usage.md), what each deployed client version has sent, in SQL Server, for every node to write to. |
 
 The [source generator](/src/Scry.SourceGenerator) is not published on its own. It is packed inside `Scry.Client` as an analyzer, so a client project references `Scry.Client` alone.
 
@@ -293,7 +294,7 @@ static async Task<int> Reprice(ScryQuery query, int id)
     }
 }
 ```
-<sup><a href='/samples/Sample.ConsoleClient/Program.cs#L131-L159' title='Snippet source file'>snippet source</a> | <a href='#snippet-consoleCommand' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.ConsoleClient/Program.cs#L137-L165' title='Snippet source file'>snippet source</a> | <a href='#snippet-consoleCommand' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 

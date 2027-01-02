@@ -43,7 +43,21 @@ public static class ScryMcpExtensions
         }
 
         EnsureCommandsServed(options);
+        EnsureQueriesAnswered(options);
         return endpoints.MapMcp(pattern);
+    }
+
+    // An agent writes its own queries, and a server holding to a list of its clients' answers none of
+    // them. Nothing says yet which callers may ask what is on no list.
+    static void EnsureQueriesAnswered(ScryOptions options)
+    {
+        if (options.TrustedQueries is not {ReportOnly: false})
+        {
+            return;
+        }
+
+        throw new InvalidOperationException(
+            $"ScryOptions.{nameof(ScryOptions.Mcp)} is {options.Mcp}, but this server answers only the queries {nameof(ScryOptions.UseTrustedQueries)} lists, and an agent's are its own: every one would be refused. Serve agents from a host that keeps no list, or set {nameof(ScryTrustedQueryOptions)}.{nameof(ScryTrustedQueryOptions.ReportOnly)}.");
     }
 
     // An agent told it may write, by a server that would refuse every write, is a host misconfigured.
@@ -75,15 +89,6 @@ public static class ScryMcpExtensions
             {
                 options.ToolCollection.Add(tool);
             }
-        }
-    }
-
-    // What an unmapped route answers conventions with: nothing to apply them to.
-    sealed class NoEndpoints :
-        IEndpointConventionBuilder
-    {
-        public void Add(Action<EndpointBuilder> convention)
-        {
         }
     }
 }

@@ -47,7 +47,7 @@ static class QueryEtag
             return false;
         }
 
-        var etag = Etag(ServerKey.For(options), processor.SchemaStamp, token, query, options.CacheScope?.Invoke(context));
+        var etag = Etag(ServerKey.For(options), processor.SchemaStamp, token, query, options.CacheScope?.Invoke(context), processor.TrustedHash);
 
         // Told that its copy is still current only once that has been recorded, where the disclosure
         // audit is on. Where it cannot be — nothing is remembered of the query — the query is
@@ -133,10 +133,19 @@ static class QueryEtag
     // answered 304 for a query never decoded, validated or policy-checked — recorded, with the
     // disclosure audit on, as confirmed to a caller who never received it. The key is the cursor
     // key, so a farm that shares one shares its tags. The freshness token and the scope go in under
-    // the signature only: neither is the caller's to read.
-    internal static string Etag(byte[] key, string schemaStamp, string freshness, string query, string? scope)
+    // the signature only: neither is the caller's to read. What is on the host's list of trusted
+    // queries goes in with them, where there is one: a tag from before the list changed would otherwise
+    // go on confirming a query that was taken off it, which is never decoded to be looked up.
+    internal static string Etag(byte[] key, string schemaStamp, string freshness, string query, string? scope, string? trusted = null)
     {
-        var builder = new StringBuilder("scry-etag-v1\n")
+        var builder = new StringBuilder("scry-etag-v1");
+        if (trusted is not null)
+        {
+            builder.Append("-trusted\n").Append(trusted);
+        }
+
+        builder
+            .Append('\n')
             .Append(freshness).Append('\n')
             .Append(query).Append('\n');
         if (scope is not null)

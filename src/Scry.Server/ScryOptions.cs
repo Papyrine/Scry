@@ -305,6 +305,14 @@ public sealed class ScryOptions(Type contextType)
     /// with a <c>413</c> before it is read, and one sending more is refused once it passes the limit.
     /// </summary>
     public int MaxCommandBytes { get; set; } = 64 * 1024;
+
+    /// <summary>
+    /// The most one command's files may come to together, in bytes, apart from the command itself, which
+    /// <see cref="MaxCommandBytes"/> bounds. Default 30,000,000, which is what a web server takes in one
+    /// request unless told otherwise. Each file is held to its own <see cref="CommandFileAttribute"/>, and
+    /// a model whose files could come to more than this is refused at startup.
+    /// </summary>
+    public long MaxCommandFileBytes { get; set; } = 30_000_000;
     // end-snippet
 
     /// <summary>
@@ -476,6 +484,85 @@ public sealed class ScryOptions(Type contextType)
         mailbox.Validate();
         CommandMailbox = mailbox;
         return mailbox;
+    }
+
+    /// <summary>
+    /// Client usage's settings, or null where the server does not record what its clients send. Set by
+    /// <see cref="UseClientUsage(Action{ScryClientUsageOptions}?)"/>.
+    /// </summary>
+    public ScryClientUsageOptions? ClientUsage { get; private set; }
+
+    // begin-snippet: scryOptionsClientUsage
+    /// <summary>
+    /// Records what each client version sends: every query, command and attachment fetch answered, with
+    /// its values taken out. <see cref="ScryProcessor.CheckClients"/> then says which of those clients a
+    /// changed model would break. Kept in this process's memory: see the overloads for another store.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A client version is a schema stamp, which every generated client sends already. What is kept of a
+    /// request is its names and its structure: never a value, and never who asked.
+    /// </para>
+    /// <para>
+    /// It refuses nothing, and a failure to record never fails a request.
+    /// </para>
+    /// </remarks>
+    public void UseClientUsage(Action<ScryClientUsageOptions>? configure = null) =>
+        Usage(configure);
+
+    /// <summary>The same, kept in <paramref name="store"/>.</summary>
+    public void UseClientUsage(IScryUsageStore store, Action<ScryClientUsageOptions>? configure = null) =>
+        Usage(configure).Store = store;
+
+    /// <summary>The same, for a store built from the host's services: a connection, a path from configuration.</summary>
+    public void UseClientUsage(Func<IServiceProvider, IScryUsageStore> factory, Action<ScryClientUsageOptions>? configure = null) =>
+        Usage(configure).StoreFactory = factory;
+    // end-snippet
+
+    ScryClientUsageOptions Usage(Action<ScryClientUsageOptions>? configure)
+    {
+        var usage = new ScryClientUsageOptions();
+        configure?.Invoke(usage);
+        usage.Validate();
+        ClientUsage = usage;
+        return usage;
+    }
+
+    /// <summary>
+    /// The settings for trusted queries, or null where the server answers any query the model and the
+    /// limits allow. Set by <see cref="UseTrustedQueries"/>.
+    /// </summary>
+    public ScryTrustedQueryOptions? TrustedQueries { get; private set; }
+
+    // begin-snippet: scryOptionsTrustedQueries
+    /// <summary>
+    /// Answers only the queries this server's own clients were built to ask, as the lists
+    /// <see cref="ScryTrustedQueryOptions.Load"/> names say, and refuses every other as
+    /// <see cref="ScryErrorCode.UnlistedQuery"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A query is looked up by what it asks, with its values taken out: the source, the members it
+    /// filters, orders and returns by, and the filters themselves, each by itself. So a listed query may
+    /// be sent with any value, and with any of its filters left out. Which rows a caller may have is a
+    /// row policy's to say, before and after this alike.
+    /// </para>
+    /// <para>
+    /// It narrows what may be asked and widens nothing. A listed query still meets the allow-list, the
+    /// limits, the policies and the masks.
+    /// </para>
+    /// <para>
+    /// Commands and attachments are not looked up. Each is one of a fixed set already, with a policy of
+    /// its own.
+    /// </para>
+    /// </remarks>
+    public void UseTrustedQueries(Action<ScryTrustedQueryOptions> configure)
+        // end-snippet
+    {
+        var trusted = new ScryTrustedQueryOptions();
+        configure(trusted);
+        trusted.Validate();
+        TrustedQueries = trusted;
     }
 
     internal Type? CommandTransaction { get; private set; }

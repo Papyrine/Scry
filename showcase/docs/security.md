@@ -604,6 +604,8 @@ The same holds for an ordering and for a sum, and `MaskTests` asks for each. The
 | The photos of a job, as the firm that has finished it | 404, though the firm still lists them |
 | A query that is allowed and fails in the database | 500, with nothing of the database in it |
 
+Each of these is a query the server was willing to read. A server can also refuse every query its own clients do not ask, which Brindle's browser tests hold it to and no deployment of it does: see [a server that answers nothing else](contracts.md#a-server-that-answers-nothing-else).
+
 Cached answers are scoped to the caller, `CacheScope`, so an answer for one person is never handed to the next to sign in. The tag on an answer is made from who asked, so the next person to sign in on the same browser is confirmed nothing either: see [whose answer it is](queries.md#whose-answer-it-is).
 
 ### A failure

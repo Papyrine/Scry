@@ -325,11 +325,12 @@ public async Task ThePrivacyOfficerAsksWhoWasSentAClaim()
     var burglary = await Recorded.Scalar<int>(
         "SELECT Id FROM Claims WHERE Summary = 'Jewellery and laptop stolen while away' AND ClaimedAmount = 23900");
 
-    // An agent, working for the fraud analyst, reads the claim the screen flagged.
+    // An agent, working for the fraud analyst, reads the claim the screen flagged. With a query
+    // the claim's own page has: these nodes answer no other.
     using (var agent = Topology.Agent(Recorded.Url))
     {
         var asked = new ScryQuery(ScryClient.ForHttp(agent, Routes.Query));
-        await asked.ClaimById(burglary).FirstOrDefaultAsync();
+        await asked.ClaimById(burglary).SingleOrDefaultAsync();
     }
 
     await Recorded.RecordSettled();
@@ -351,7 +352,7 @@ public async Task ThePrivacyOfficerAsksWhoWasSentAClaim()
     await Assertions.Expect(answer).ToContainTextAsync("claims-assistant");
 }
 ```
-<sup><a href='/showcase/Brindle.IntegrationTests/Browser/AuditJourneyTests.cs#L16-L48' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAuditInTheBrowser' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.IntegrationTests/Browser/AuditJourneyTests.cs#L16-L49' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleAuditInTheBrowser' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Three questions are asked of it: who received a row, what a caller received between two dates, and whether a caller was ever sent a member. Each answer opens to the response as it was sent. Every question asked is itself written to the record before it is answered, so the record also says who has been reading the record.

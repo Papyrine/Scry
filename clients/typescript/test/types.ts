@@ -210,6 +210,16 @@ commands.send.renameShift({ name: "Night" });
 // @ts-expect-error A member the command does not have.
 commands.send.sealContract({ contractId: 1, sealedBy: "me" });
 
+// A file is given as a File, or a Blob and a name, and one that may be left out is.
+commands.send.scanContract({ contractId: 1, note: "", scan: new File([], "lease.pdf") });
+commands.send.scanContract({ contractId: 1, note: "", scan: { name: "lease.pdf", content: new Blob() }, cover: null });
+
+// @ts-expect-error A Blob with nothing to call it.
+commands.send.scanContract({ contractId: 1, note: "", scan: new Blob() });
+
+// @ts-expect-error A file the command needs is missing.
+commands.send.scanContract({ contractId: 1, note: "" });
+
 // @ts-expect-error A command the model does not declare.
 commands.send.deleteShift({ id: 1 });
 

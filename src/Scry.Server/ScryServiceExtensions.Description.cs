@@ -35,24 +35,6 @@ public static partial class ScryServiceExtensions
         // What the explorer serves, less what only it knows: the endpoint it sends to, and whether it
         // offers SQL. Neither is part of the surface a client is generated from.
         var bytes = Encoding.UTF8.GetBytes(ScryJson.Serialize(processor.Describe()));
-        var full = Path.GetFullPath(path, environment.ContentRootPath);
-        if (File.Exists(full) &&
-            File.ReadAllBytes(full).AsSpan().SequenceEqual(bytes))
-        {
-            return;
-        }
-
-        var directory = Path.GetDirectoryName(full)!;
-        Directory.CreateDirectory(directory);
-        var writing = Path.Combine(directory, $".{Path.GetFileName(full)}.{Guid.NewGuid():N}.tmp");
-        try
-        {
-            File.WriteAllBytes(writing, bytes);
-            File.Move(writing, full, overwrite: true);
-        }
-        finally
-        {
-            File.Delete(writing);
-        }
+        ChangedFile.Write(Path.GetFullPath(path, environment.ContentRootPath), bytes);
     }
 }

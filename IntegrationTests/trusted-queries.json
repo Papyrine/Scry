@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "trusted": true,
+  "clients": [
+    {
+      "release": "2027.1",
+      "queries": [
+        {
+          "sent": {"version":1,"root":"Department","pipeline":[{"$type":"count"}]}
+        },
+        {
+          "sent": {"version":1,"root":"Employee","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Name"},"descending":false},{"$type":"select","projection":{"members":["Name"]}}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"call","function":"StringContains","target":{"$type":"member","path":"Name"},"arguments":[{"$type":"const","tag":"String"}]}}}
+          ]
+        },
+        {
+          "sent": {"version":1,"root":"Holiday","pipeline":[{"$type":"select","projection":{"members":["Name"]}}]}
+        },
+        {
+          "sent": {"version":1,"root":"Order","pipeline":[{"$type":"count"}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Region"},"right":{"$type":"const","tag":"String"}}}}
+          ]
+        }
+      ]
+    }
+  ]
+}

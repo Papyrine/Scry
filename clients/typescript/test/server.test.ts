@@ -204,6 +204,29 @@ test("a command whose payload breaks its rules is a failed outcome naming the fi
   assert.deepEqual(outcome.status === "Failed" && outcome.errors.map(_ => _.member), ["name"]);
 });
 
+test("a file is sent after its command, refused in the server's words where it is not what it says, and read back as it was", { skip }, async () => {
+  const scry = await client();
+  const commands = createCommands<Commands>(scry);
+  const { id } = resultOf(await commands.send.createEmployee({ name: "Photographed", departmentId: 1, status: "FullTime" }));
+  const drawing = `<svg xmlns="http://www.w3.org/2000/svg"><!--${"x".repeat(150_000)}--></svg>`;
+
+  const taken = await commands.send.setEmployeePhoto({ id, photo: new File([drawing], "face.svg", { type: "image/svg+xml" }) });
+  const refused = await commands.send.setEmployeePhoto({ id, photo: new File(["<html/>"], "face.svg", { type: "image/svg+xml" }) });
+
+  assert.equal(taken.status, "Completed");
+  assert.deepEqual(refused.status === "Failed" && refused.errors, [{ message: "This is not an SVG image.", member: "photo" }]);
+  const { photo } = await scry.employee.where(_ => eq(_.id, id)).select(_ => ({ id: _.id, photo: _.photo })).single();
+  const stored = await (await photo.open())!.bytes();
+  assert.equal(new TextDecoder().decode(stored), drawing);
+
+  await commands.send.setEmployeeActive({ id, active: false });
+
+  // Inactive, the employee is one the command's policy refuses, as one who is not there.
+  const hidden = await commands.send.setEmployeePhoto({ id, photo: new File([drawing], "face.svg", { type: "image/svg+xml" }) });
+  assert.equal(hidden.status, "Failed");
+  resultOf(await commands.send.deleteEmployee({ id }));
+});
+
 test("a slow command goes pending, and its outcome follows", { skip, timeout: 60_000 }, async () => {
   const scry = await client();
   const commands = createCommands<Commands>(scry, { wait: 500 });

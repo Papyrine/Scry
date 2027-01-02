@@ -794,6 +794,29 @@ A client sends a [command](commands.md) by `POST`ing a `CommandRequest` to `…/
 | `payload` | The command's properties, camel-cased. |
 | `stamp` | Optional. The client's schema stamp, read to attribute a rejection or a failure to a stale client and never as an authorization input. |
 
+**With files.** A command carrying [files](commands.md#files) is sent as `multipart/mixed`: the `CommandRequest` as the first part, then each file's bytes as a part of its own. In the payload, each file is what the sender says of it, a `name`, a `contentType` and, where it is known, a `length`:
+
+```
+POST {pattern}/command HTTP/1.1
+Content-Type: multipart/mixed; boundary=scry3f1c0a…
+
+--scry3f1c0a…
+Content-Type: application/json
+
+{"version":1,"command":"SetEmployeePhoto","id":"8c5b3f0e-6a0c-4b8e-9f4e-2d7f1c0b9a31","payload":{"id":3,"photo":{"name":"ann.svg","contentType":"image/svg+xml","length":1832}},"stamp":"WsQ9hxzDNvqFuufg"}
+--scry3f1c0a…
+Content-Type: application/octet-stream
+Scry-File: photo
+
+…1832 bytes…
+--scry3f1c0a…--
+```
+
+- Each file's part is `application/octet-stream`, and its `Scry-File` header is the payload member that describes it. What the file is, is said in the payload alone.
+- The parts are in ordinal order of the command class's property names, one for each file the payload describes. A file that was left out has no part.
+- A command has one form. One that describes no file is sent as `application/json`, and either form in the other's place is a `400`.
+- The server answers as soon as it can, which for a refusal is before it has read the files. A part that is missing, out of its order, cut short, or not the length it was said to be is found after the command was accepted, so it is a `Failed` receipt and not a status.
+
 The command is identified by `id` from then on: its receipts carry it, a client uses it to request the command again, and the audit trail records it. A duplicate `id` is refused. The server binds `payload` into the server's own class.
 
 The response is a `CommandReceipt`:
@@ -1012,14 +1035,15 @@ The same `code` travels where there is no status of its own: in a batch entry's 
 | `400` | `WireFormat` | Every endpoint that reads a request | The request cannot be read: malformed JSON, a `q` that does not decode, an unknown `$type`, a `$type` that is not first, an enum name the enum does not declare, a member the vocabulary does not name, a property named twice, or a required member that is missing. Never attributed to a stale client. |
 | `400` | `Validation` | Query, stream, batch, live query, attachment, command | The request was read and refused: a member or source outside the allow-list, a limit, an unsupported version, a rule on this page, an unknown or unavailable command, a duplicate command `id`, or a command payload that does not bind. Can carry `requiresBody`. |
 | `400` | `InvalidCursor` | Query, batch | A [paging cursor](paging.md#handling-a-rejected-cursor) the server will not resume from: altered, sealed with a key this node does not hold, issued for another ordering, or sent with a query that cannot be resumed by cursor. The remedy is the first page again, which is why it is not `Validation`. |
-| `400` | `InvalidPayload` | `…/command` | The payload breaks the command's DataAnnotations or a registered validator. `errors` lists each one. |
+| `400` | `UnlistedQuery` | Query, stream, batch, live query | The server answers only the queries its clients were built with, and this is not one of them ([Trusted queries](trusted-queries.md)). The message is the same whatever was unknown about the query. |
+| `400` | `InvalidPayload` | `…/command` | The payload describes a file the command does not take, or breaks the command's DataAnnotations or a registered validator. `errors` lists each one. |
 | `403` | `Forbidden` | Query, stream, batch, live query, command | A policy refused: a [row policy](policies.md) set to `Error` denied rows, a [query-filter policy](query-filters.md) refused to lift the filters, or a command's caller-wide or payload policy refused the command. |
 | `404` | `NotFound` | `…/command`, `…/command/{id}` | The command's target is absent, hidden, or refused by its row policy, all answered alike; or the id is not one this node holds for this caller. |
 | `404` | — | `…/attachment` | Refused, absent, or hidden by a policy, all answered alike. Empty body. |
 | `409` | `Refused` | `…/command` | A target the caller can read, refused by a policy that says why. `error` is the reason. |
 | `409` | `ReadOnly` | `…/command` | The host's read-only policy says the server takes no commands right now. `error` is the reason, the same for every caller. |
-| `413` | `PayloadTooLarge` | `…/command` | The body is larger than `MaxCommandBytes` (64 KiB by default): `A command body may be at most N bytes.` The server stops reading at the limit, so nothing of the body is bound. |
-| `415` | `UnsupportedMedia` | Every `POST` and `QUERY` | The body is not declared `application/json`: `A request body must be sent as application/json.` |
+| `413` | `PayloadTooLarge` | `…/command` | The body is larger than `MaxCommandBytes` (64 KiB by default): `A command body may be at most N bytes.` The server stops reading at the limit, so nothing of the body is bound. With files, `MaxCommandBytes` holds for the first part, and a `Content-Length` past what any command of the model could need is answered the same way. |
+| `415` | `UnsupportedMedia` | Every `POST` and `QUERY` | The body is not declared `application/json`: `A request body must be sent as application/json.` Where a command of the model carries files, `…/command` takes `multipart/mixed` too. |
 | `429` | `SubscriptionLimit` | `…/subscribe` | This caller already holds as many live queries as it may. `Retry-After: 5`. |
 | `429` | `CommandLimit` | `…/command` | This caller already has as many commands in flight as it may. `Retry-After: 1`. Nothing ran. |
 | `500` | `ExecutionFailed` | Query, stream, batch, live query | `Query execution failed.` The query passed validation and failed while executing, or the host's freshness source failed while checking a `304`. |
@@ -1028,7 +1052,7 @@ The same `code` travels where there is no status of its own: in a batch entry's 
 | `503` | `SubscriptionLimit` | `…/subscribe` | The server already holds as many live queries as it allows. `Retry-After: 5`. |
 | `503` | `CommandLimit` | `…/command` | The server already has as many commands in flight as it allows. `Retry-After: 1`. Nothing ran. |
 
-When the request's [schema stamp](#schema-stamp) differs from the server's, a `400` or `500` that would have carried `Validation`, `InvalidCursor` or `ExecutionFailed` carries `StaleClient` **instead**: the failure is attributed to a client generated against another model surface, and the client's remedy (regenerate, or reload) is the same either way. Two `500`s are exceptions and always say `ExecutionFailed`: a batch envelope's own, and a `GET`'s when checking for a `304` fails, since both fail before the request's stamp is read. A `WireFormat` failure is never attributed this way, because a request that cannot be read carries no usable stamp, and a payload that broke a command's own rules stays `InvalidPayload`, because its remedy is what the errors say.
+When the request's [schema stamp](#schema-stamp) differs from the server's, a `400` or `500` that would have carried `Validation`, `InvalidCursor`, `UnlistedQuery` or `ExecutionFailed` carries `StaleClient` **instead**: the failure is attributed to a client generated against another model surface, and the client's remedy (regenerate, or reload) is the same either way. Two `500`s are exceptions and always say `ExecutionFailed`: a batch envelope's own, and a `GET`'s when checking for a `304` fails, since both fail before the request's stamp is read. A `WireFormat` failure is never attributed this way, because a request that cannot be read carries no usable stamp, and a payload that broke a command's own rules stays `InvalidPayload`, because its remedy is what the errors say.
 
 A code is a name, and a server may come to send one a deployed client was built before. A client reads a code it does not know as `Unknown`, in an error body and in a batch entry alike, and goes by the status, so a new code never costs a client the rest of an answer.
 
@@ -1041,7 +1065,8 @@ Some statuses come from the host rather than from Scry, and carry no `ScryError`
 
 | Header | Direction | Where | Meaning |
 | --- | --- | --- | --- |
-| `Content-Type: application/json` | Request | Every `POST` and `QUERY` | Required. Anything else is a `415`. |
+| `Content-Type: application/json` | Request | Every `POST` and `QUERY` | Required. Anything else is a `415`, but for a command carrying files, which is `multipart/mixed; boundary=…`. |
+| `Scry-File` | Request, on a part | Each file's part of a [command carrying files](#commands) | The payload member that describes the file. |
 | `Content-Type` | Response | Every response with a body | `application/json` for an answer, a receipt, the capabilities document or an error; `application/x-ndjson` for a [stream](#streamed-results); `text/event-stream` for a live query or a pending command; `multipart/mixed; boundary=…` for an answer or a stream with [binary parts](#binary-transfer); the attachment's own media type for an attachment. |
 | `Content-Length` | Response | A query or batch answer that fits under `ResponseSpillThreshold`, and an attachment's `200` | Left out where the answer is sent as it is written ([Response](#response)). |
 | `Scry-Schema-Stamp` | Response | Every response from these endpoints, refusals included | The server's [schema stamp](#schema-stamp). |

@@ -177,7 +177,7 @@ The cost is one endpoint, one DTO, one test and one deploy per screen, and it la
 
 With Scry the number of endpoints stops growing, but in exchange the surface has to be reasoned about as a whole rather than one endpoint at a time. Reviewing the allow-list replaces reading a controller, which is what the [review checklist](security.md#review-checklist) is for.
 
-This comparison is **not** either/or. Scry's queries never write, and its [commands](commands.md) cover writes that are messages: a class with a handler, a policy and an outcome. Anything that does not fit that shape, such as a file upload, a webhook, or a workflow with its own protocol, stays an ordinary endpoint. The realistic end state is Scry for reads and most writes, with hand-written endpoints for the rest.
+This comparison is **not** either/or. Scry's queries never write, and its [commands](commands.md) cover writes that are messages: a class with a handler, a policy and an outcome. A command can carry [files](commands.md#files). Anything that does not fit that shape, such as a webhook, an upload that has to be resumed, or a workflow with its own protocol, stays an ordinary endpoint. The realistic end state is Scry for reads and most writes, with hand-written endpoints for the rest.
 
 
 ## gRPC and contract-first RPC
@@ -234,7 +234,7 @@ For a TypeScript front end, the two are real alternatives, and the back end deci
 
 Scry does not have to be a server's only API. `MapScry` maps its routes next to whatever else the host serves, and Scry reads the same `DbContext` as the rest of the server, so these combinations work:
 
-- **Hand-written endpoints** for what Scry does not cover, such as uploads, webhooks and workflows with their own protocol. See [Hand-written endpoints](#hand-written-endpoints-web-api-minimal-apis-bff).
+- **Hand-written endpoints** for what Scry does not cover, such as webhooks, resumable uploads and workflows with their own protocol. See [Hand-written endpoints](#hand-written-endpoints-web-api-minimal-apis-bff).
 - **GraphQL or OData for other consumers.** A public API for third parties can run beside Scry, which serves the team's own clients. The public API keeps its stable contract, and the team's clients keep compiled queries and the [schema stamp](schema-versioning.md).
 - **gRPC or SignalR as the transport.** A gRPC or SignalR method can carry a Scry request in place of the HTTP endpoint. See [gRPC and contract-first RPC](#grpc-and-contract-first-rpc).
 - **Pages rendered on the server.** MVC, Razor Pages or Blazor Server pages in the same host can query the `DbContext` directly, while a WebAssembly, desktop or TypeScript client queries through Scry.
@@ -248,7 +248,7 @@ Some options do not combine well with Scry. Hasura, PostgREST and Supabase query
 
 - **The API is a public contract**, or serves consumers on a release cycle the team does not control. A generated client is bound to the surface it was generated against. That coupling is deliberate, not an oversight.
 - **A client is neither .NET nor TypeScript.** Those are the two generated clients. Writing wire requests by hand in another language does not count as a third.
-- **Writes need more than a message.** Scry's writes are [commands](commands.md): a flat payload of scalars, `byte[]` values and lists of them, one handler, an outcome. Writes that need uploads, nested documents, or a transaction across several writes belong in ordinary endpoints. Use those alongside Scry.
+- **Writes need more than a message.** Scry's writes are [commands](commands.md): a flat payload of scalars, `byte[]` values, lists of them and [files](commands.md#files), one handler, an outcome. Writes that need nested documents, an upload that can be resumed, or a transaction across several writes belong in ordinary endpoints. Use those alongside Scry.
 - **The read model is not EF Core.** Non-EF data can be exposed as a [`[QueryablePoco]` source](server.md#poco-sources), but the pipeline then runs in memory over the supplied sequence. That is fine for lookup tables, but not for a primary data path.
 - **The query shapes are few and stable.** Four endpoints that rarely change are not a problem worth a query engine.
 - **The queries need operators Scry does not carry.** The vocabulary is closed. It covers most of what EF Core translates, including joins, set operations, grouping, subqueries and collection aggregates, but it is a fixed set rather than arbitrary LINQ, and it grows one audited addition at a time. Check [LINQ coverage](linq-coverage.md) against real queries before committing.

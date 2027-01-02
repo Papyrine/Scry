@@ -85,6 +85,7 @@ public class CommandInRequestTests
                 host.Script.Steps.Enqueue("context");
                 return host.Database.NewDbContext();
             })
+            .AddScoped<ICommandHandler<ScanContract>, ScanContractHandler>()
             .AddScoped<ICommandHandler<RenameShift>, RenameShiftHandler>();
         builder.Services.AddScry<TestContext>(_ =>
         {
@@ -432,7 +433,7 @@ public class CommandInRequestTests
         ICommandDispatcher
     {
         public bool CanDispatch(Type commandType) =>
-            true;
+            commandType != typeof(ScanContract);
 
         public Task Dispatch(CommandEnvelope envelope, Cancel cancel)
         {
@@ -441,13 +442,14 @@ public class CommandInRequestTests
         }
     }
 
-    // Every command of the test model but the one the test sends, which a host with commands on must
-    // route somewhere to start.
+    // Every command of the test model but the one the test sends, and the one carrying files, which no
+    // dispatcher may claim: a host with commands on must route each somewhere to start.
     sealed class ClaimsAllButRename :
         ICommandDispatcher
     {
         public bool CanDispatch(Type commandType) =>
-            commandType != typeof(RenameShift);
+            commandType != typeof(RenameShift) &&
+            commandType != typeof(ScanContract);
 
         public Task Dispatch(CommandEnvelope envelope, Cancel cancel) =>
             Task.CompletedTask;

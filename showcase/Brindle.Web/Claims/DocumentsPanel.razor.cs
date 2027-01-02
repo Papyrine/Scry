@@ -25,11 +25,22 @@ public partial class DocumentsPanel
     [Parameter]
     public EventCallback<ShownFile?> ShownChanged { get; set; }
 
+    // What the button at the end of a row does: a photo is looked at here, and anything else is saved.
+    Task Open(DocumentRow document)
+    {
+        if (document.Kind == DocumentKind.Photo)
+        {
+            return Fetch(document, Show);
+        }
+
+        return Fetch(document, Save);
+    }
+
     // begin-snippet: brindleOpenDocument
     // The list said what the file is and carried a handle to it. This is the first time its bytes
     // are asked for, by this row's key, and the server decides again whether this caller is handed
     // them: the handle is no permission, and the answer may have changed since the list was read.
-    async Task Open(DocumentRow document)
+    async Task Fetch(DocumentRow document, Func<DocumentRow, byte[], Task> use)
     {
         if (opening is not null)
         {
@@ -49,15 +60,7 @@ public partial class DocumentsPanel
 
             var buffer = new MemoryStream();
             await stream.CopyToAsync(buffer);
-            var bytes = buffer.ToArray();
-            if (document.Kind == DocumentKind.Photo)
-            {
-                await ShownChanged.InvokeAsync(new(document, bytes));
-            }
-            else
-            {
-                await Save(document, bytes);
-            }
+            await use(document, buffer.ToArray());
         }
         catch (ScryRequestException exception) when (exception.StatusCode == HttpStatusCode.NotFound)
         {
@@ -70,6 +73,9 @@ public partial class DocumentsPanel
         }
     }
     // end-snippet
+
+    Task Show(DocumentRow document, byte[] bytes) =>
+        ShownChanged.InvokeAsync(new(document, bytes));
 
     async Task Save(DocumentRow document, byte[] bytes)
     {

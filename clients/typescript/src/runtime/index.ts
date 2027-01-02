@@ -15,6 +15,8 @@ export type {
   Flags,
   SourceTypes,
   CommandTypes,
+  CommandFile,
+  Upload,
   CapabilityType,
   CollectionProjection,
   Shape,

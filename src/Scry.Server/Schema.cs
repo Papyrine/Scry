@@ -43,6 +43,33 @@ sealed partial class Schema
         types.TryGetValue(type, out meta);
 
     /// <summary>
+    /// The attachment member of a source, for a fetch carrying <paramref name="keyCount"/> key values.
+    /// Refused where there is no such member, or its rows are found by a different number of values.
+    /// </summary>
+    public (ScrySource Source, TypeMeta Type, Member Member) ResolveAttachment(string root, string name, int keyCount)
+    {
+        if (!TryGetSource(root, out var source))
+        {
+            throw new ScryValidationException($"Unknown source '{root}'.");
+        }
+
+        if (!TryGetType(source.ClrType, out var meta) ||
+            !meta.TryGetMember(name, out var member) ||
+            member.Kind != MemberKind.Attachment)
+        {
+            throw new ScryValidationException($"'{name}' is not an attachment member of '{root}'.");
+        }
+
+        var keys = meta.AttachmentKeys!;
+        if (keys.Count != keyCount)
+        {
+            throw new ScryValidationException($"'{root}' is keyed by {keys.Count} value(s); the request carried {keyCount}.");
+        }
+
+        return (source, meta, member);
+    }
+
+    /// <summary>
     /// The source for <paramref name="type"/> where it carries a row policy. A navigation into such a
     /// type is rewritten to read through that policy (see <see cref="NavigationPolicy"/>) rather than
     /// straight off the owner, which is what keeps a policy that filters a source from being walked
@@ -66,6 +93,9 @@ sealed partial class Schema
 
     /// <summary>Every source, for the startup check that each of its policies can be constructed.</summary>
     internal IEnumerable<ScrySource> Sources => sources.Values;
+
+    /// <summary>Every name a source used to have that it still answers to, with the source.</summary>
+    internal IEnumerable<KeyValuePair<string, ScrySource>> SourcePreviousNames => sourcePreviousNames;
 
     /// <summary>
     /// How a type is named to a client: a source's wire name, or the model name introspection
@@ -1375,6 +1405,7 @@ sealed partial class Schema
         AtLeast(options.MaxPendingCommands, 0, nameof(options.MaxPendingCommands), "Zero maps no command route.");
         AtLeast(options.MaxPendingCommandsPerCaller, 1, nameof(options.MaxPendingCommandsPerCaller), "It is how many commands one caller may have in flight.");
         AtLeast(options.MaxCommandBytes, 1, nameof(options.MaxCommandBytes), "It is the largest command body read.");
+        AtLeast(options.MaxCommandFileBytes, 1, nameof(options.MaxCommandFileBytes), "It is the most one command's files may come to together.");
         if (options.CommandSyncWindow < TimeSpan.Zero)
         {
             throw new($"ScryOptions.{nameof(options.CommandSyncWindow)} must not be negative. Zero answers every command as pending.");
@@ -1414,7 +1445,7 @@ sealed partial class Schema
         }
     }
 
-    static void AtLeast(int value, int least, string option, string what)
+    static void AtLeast(long value, int least, string option, string what)
     {
         if (value < least)
         {

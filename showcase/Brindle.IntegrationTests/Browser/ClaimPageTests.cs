@@ -96,7 +96,7 @@ public class ClaimPageTests :
         };
 
         var download = await page.RunAndWaitForDownloadAsync(
-            () => page.Locator("[data-testid='documents'] .file:not(:has(img)) [data-testid='file-open']").ClickAsync());
+            () => page.Locator("[data-testid='file-save']", hasText: "assessor-report-2.pdf").ClickAsync());
 
         // One request, for the one file, and the browser saved what came back under its own name.
         string[] expected = [$"POST {Routes.Query}/attachment"];

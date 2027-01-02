@@ -67,6 +67,7 @@ public class EmployeeCreated
 - `IgnoreQueryFilters = true` finds a targeted command's row past the model's query filters, for a restore whose row a soft-delete filter hides. Only the filters the host lets queries lift are lifted. See [Restoring a row](query-filters.md#restoring-a-row).
 - `[CommandIgnore]` excludes a property from the payload, so the server can fill it.
 - A payload property can be a scalar, an enum declared in the model, one of the [BCL enums](annotations.md#scalars) every client has, `byte[]`, a nullable of any of these, or a list of any of these. [DataAnnotations](command-policies.md#dataannotations), on a property or on the class, and the class's own `IValidatableObject` are checked before anything runs.
+- A property of the type `ScryFile` is a file, sent after the command rather than inside it. See [Files](#files).
 - The payload includes properties inherited from a base class in the model assembly, including a generic one. A property inherited from a base class in another assembly is rejected at startup, as it is for a source ([Inheritance](annotations.md#inheritance)).
 
 An existing message class becomes a command when it is annotated. The sample's `RepriceOrder` was already a message shared by two [NServiceBus](commands-nservicebus.md) endpoints, and adding `[Command(typeof(Order))]` was the only change it needed. The model still references nothing but `Scry.Annotations`.
@@ -98,6 +99,7 @@ public static IServiceCollection AddSampleCommandHandlers(this IServiceCollectio
     services.AddScoped<ICommandHandler<RenameEmployee>, RenameEmployeeHandler>();
     services.AddScoped<ICommandHandler<SetEmployeeActive>, SetEmployeeActiveHandler>();
     services.AddScoped<ICommandHandler<SetEmployeeStatus>, SetEmployeeStatusHandler>();
+    services.AddScoped<ICommandHandler<SetEmployeePhoto>, SetEmployeePhotoHandler>();
     services.AddScoped<ICommandHandler<CreateEmployee, EmployeeCreated>, CreateEmployeeHandler>();
     services.AddScoped<ICommandHandler<RepriceOrder>, RepriceOrderHandler>();
 
@@ -118,11 +120,12 @@ public static ScryOptions UseSampleCommands(this ScryOptions options)
     options.CommandSyncWindow = TimeSpan.FromSeconds(1);
     options.AddCommandPolicy<DeleteEmployee, DeleteEmployeePolicy>();
     options.AddCommandPolicy<CreateEmployee, CreateEmployeePolicy>();
+    options.AddCommandPolicy<SetEmployeePhoto, SetEmployeePhotoPolicy>();
     options.AddFluentValidator<CreateEmployee, CreateEmployeeValidator>();
     return options;
 }
 ```
-<sup><a href='/samples/Sample.CommandHandlers/SampleCommands.cs#L22-L59' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandRegistration' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.CommandHandlers/SampleCommands.cs#L22-L61' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandRegistration' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The policies and the validator it adds are described in [Command policies](command-policies.md).
@@ -196,8 +199,16 @@ public TimeSpan CommandRetention { get; set; } = TimeSpan.FromMinutes(5);
 /// with a <c>413</c> before it is read, and one sending more is refused once it passes the limit.
 /// </summary>
 public int MaxCommandBytes { get; set; } = 64 * 1024;
+
+/// <summary>
+/// The most one command's files may come to together, in bytes, apart from the command itself, which
+/// <see cref="MaxCommandBytes"/> bounds. Default 30,000,000, which is what a web server takes in one
+/// request unless told otherwise. Each file is held to its own <see cref="CommandFileAttribute"/>, and
+/// a model whose files could come to more than this is refused at startup.
+/// </summary>
+public long MaxCommandFileBytes { get; set; } = 30_000_000;
 ```
-<sup><a href='/src/Scry.Server/ScryOptions.cs#L253-L308' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsCommands' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/ScryOptions.cs#L253-L316' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsCommands' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -282,7 +293,7 @@ Each save a handler makes is its own, so a handler that saved and then failed, o
 ```cs
 _.UseCommandTransaction<ContextTransaction>();
 ```
-<sup><a href='/src/Scry.Tests/CommandInRequestTests.cs#L311-L313' title='Snippet source file'>snippet source</a> | <a href='#snippet-useCommandTransaction' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/CommandInRequestTests.cs#L312-L314' title='Snippet source file'>snippet source</a> | <a href='#snippet-useCommandTransaction' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The transaction is the host's to write:
@@ -332,7 +343,7 @@ sealed class ContextTransaction(TestContext data) :
     }
 }
 ```
-<sup><a href='/src/Scry.Tests/CommandInRequestTests.cs#L487-L513' title='Snippet source file'>snippet source</a> | <a href='#snippet-contextTransaction' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/CommandInRequestTests.cs#L489-L515' title='Snippet source file'>snippet source</a> | <a href='#snippet-contextTransaction' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 For each command sent, the server constructs one from the request's services, and then:
@@ -390,7 +401,8 @@ A [transaction around the command](#a-transaction-around-a-command) is a differe
 /// accepted. A command whose outcome had not arrived goes on being followed in
 /// <see cref="PendingWork"/>, including one the server had not yet answered at all, which ends
 /// there <see cref="ScryCommandStatus.Failed"/> if the server turns out to have refused it. Already
-/// cancelled, nothing is sent.
+/// cancelled, nothing is sent. A command carrying files is different until the last has been sent:
+/// cancelling stops the sending, and a command whose files did not all arrive fails.
 /// </param>
 /// <remarks>
 /// <para>
@@ -418,7 +430,7 @@ public async Task<ScryCommandOutcome<TResult>> SendCommandAsync<TCommand, TResul
     where TCommand : class =>
     ScryCommandOutcome<TResult>.From(await SendCommand(command, cancel));
 ```
-<sup><a href='/src/Scry.Client/ScryClient.Commands.cs#L263-L302' title='Snippet source file'>snippet source</a> | <a href='#snippet-sendCommandApi' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Client/ScryClient.Commands.cs#L265-L305' title='Snippet source file'>snippet source</a> | <a href='#snippet-sendCommandApi' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 With the generated facade, sending a command is a method call:
@@ -700,6 +712,218 @@ services.AddScryCommandLabels(_ => _.Add<SetEmployeeStatus>(_ => $"Set 'Employee
 A client created without a container adds labels to its `CommandLabels` property instead. For a command the client sent, the label is made from the command object it sent. For a command listed from [the mailbox](command-mailbox.md#following-the-mailbox-from-a-client), it is made from the payload the server kept, read into the generated class, so every tab shows the same label. A label that throws, or a payload the client cannot read, falls back to the default.
 
 
+## Files
+
+A command can carry files. Each is a property of the type `ScryFile`, with a `[CommandFile]` saying how large the file may be and which content types it may have:
+
+<!-- snippet: commandFileMessage -->
+<a id='snippet-commandFileMessage'></a>
+```cs
+/// <summary>Gives one employee a photo. Its bytes follow the command, and are never inside it.</summary>
+[Command(typeof(Employee))]
+public class SetEmployeePhoto
+{
+    public int Id { get; set; }
+
+    [CommandFile(200_000, "image/svg+xml")]
+    public ScryFile Photo { get; set; } = null!;
+}
+```
+<sup><a href='/samples/Sample.Model/Commands/EmployeeCommands.cs#L46-L56' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandFileMessage' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+- The size is in bytes, and is required. A `ScryFile` with no `[CommandFile]` stops the server from starting.
+- The content types are optional. With none named, any is taken, and `image/*` takes every image type.
+- A `ScryFile` that is not nullable has to be sent. A `ScryFile?` may be left out.
+- A command may carry several files, each as a property of its own. A list of files is refused at startup.
+
+A small file can also be a `byte[]` property, which is part of the command's JSON. The two differ in what they cost and in what sees the bytes:
+
+| | `byte[]` | `ScryFile` |
+| --- | --- | --- |
+| Sent | Inside the command's JSON, as base64 | After the command, as it is |
+| Largest size | `MaxCommandBytes` (64 KB by default), shared with the rest of the command | Its own, from `[CommandFile]` |
+| In the server's memory | Whole | 16 KB at a time |
+| In [the mailbox](command-mailbox.md) and the [audit trail](observability.md) | The bytes | The file's name, content type and length |
+| Seen by a payload policy, a validator or a rule on the command's class | The bytes | The file's name, content type and length |
+| Over SignalR, MCP or a message bus | Yes | No. It is sent over HTTP and handled in the request. |
+
+### Handling a file
+
+`OpenAsync` gives the handler the file's bytes as a stream, read from the request as they arrive:
+
+<!-- snippet: commandFileHandler -->
+<a id='snippet-commandFileHandler'></a>
+```cs
+/// <summary>
+/// Stores an employee's photo. The file is read from the request as this reads it, so it comes this far
+/// only once the command has been accepted.
+/// </summary>
+public sealed class SetEmployeePhotoHandler(SampleContext data) :
+    ICommandHandler<SetEmployeePhoto>
+{
+    public async Task Handle(SetEmployeePhoto command, ScryCommandContext context, Cancel cancel)
+    {
+        // Held whole because the column takes an array. A handler that writes to a disk or to blob
+        // storage copies to there instead, and then a file is never in memory.
+        using var content = new MemoryStream();
+        await using (var photo = await command.Photo.OpenAsync(cancel))
+        {
+            await photo.CopyToAsync(content, cancel);
+        }
+
+        // The content type was the sender's word for it. This is what the file is.
+        if (!IsDrawing(content))
+        {
+            var errors = new ScryCommandErrors<SetEmployeePhoto>();
+            errors.Add(_ => _.Photo, "This is not an SVG image.");
+            errors.ThrowIfAny();
+        }
+
+        var employee = await data.Employees.SingleAsync(_ => _.Id == command.Id, cancel);
+        employee.Photo = content.ToArray();
+    }
+
+    static bool IsDrawing(MemoryStream content)
+    {
+        content.Position = 0;
+        try
+        {
+            using var reader = XmlReader.Create(content);
+            return reader.MoveToContent() == XmlNodeType.Element &&
+                   reader is {LocalName: "svg", NamespaceURI: "http://www.w3.org/2000/svg"};
+        }
+        catch (XmlException)
+        {
+            return false;
+        }
+    }
+}
+```
+<sup><a href='/samples/Sample.CommandHandlers/EmployeeHandlers.cs#L71-L116' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandFileHandler' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Everything a command can be refused for is decided before a file is read: a caller who may not send the command, a row that is gone, a file that says it is too large. For a refused command, Scry reads at most one 16 KB buffer of the file.
+
+- **A file is read once, and only by the handler.** A second `OpenAsync` throws, and so does one in a policy, in a validator, or in a rule on the command's class. A handler that has to read a file twice copies it somewhere first.
+- **Several files are read in the order of their properties' names.** Opening one passes over those before it, which can then not be opened.
+- **The stream is asynchronous only.** A synchronous read throws, since it would hold a thread for as long as the sender takes.
+- **A file the handler does not read is no fault.** What is left of it is read and dropped once the handler returns.
+
+**A command completes only where every file arrived whole.** The stream ends where the file did, and throws where the sender stopped early, sent more or fewer bytes than it said, or passed the limit. The command then fails with an error on the file's property, even where the handler caught the exception or never read the file. What the handler left for the server to save is not saved, and [a transaction around the command](#a-transaction-around-a-command) is rolled back. Two things are left to the handler:
+
+- **A save of its own.** A handler that calls `SaveChangesAsync` before it has read its files to the end has saved, unless the host has a transaction around every command.
+- **Anything written outside the database.** Half a blob in a store is the handler's to remove, as it is for any other failure.
+
+A handler is tested without a server by giving it a `ScryFile` of the test's making, whose constructor takes the name, the content type, the length and what opens the bytes.
+
+### Sending a file
+
+The generated command has a `ScryUpload` where the server's class has a `ScryFile`. It is made from a path, an array (`FromBytes`) or a stream (`FromStream`):
+
+<!-- snippet: consoleCommandFile -->
+<a id='snippet-consoleCommandFile'></a>
+```cs
+static async Task<int> SetPhoto(ScryQuery query, int id, string path)
+{
+    var outcome = await query.Commands
+        .SetEmployeePhoto(
+            new()
+            {
+                Id = id,
+                Photo = ScryUpload.FromFile(path, "image/svg+xml")
+            });
+    if (outcome.Status == ScryCommandStatus.Completed)
+    {
+        Console.WriteLine($"Employee {id} has a new photo.");
+        return 0;
+    }
+
+    // Too large, not an image, or not an image the handler could read: an error on the Photo property.
+    await Console.Error.WriteLineAsync(outcome.Error);
+    return 1;
+}
+```
+<sup><a href='/samples/Sample.ConsoleClient/Program.cs#L167-L187' title='Snippet source file'>snippet source</a> | <a href='#snippet-consoleCommandFile' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+A Blazor page gives it what the browser says of the chosen file, and what opens it:
+
+<!-- snippet: commandFileSend -->
+<a id='snippet-commandFileSend'></a>
+```cs
+async Task<string?> Send(IBrowserFile chosen)
+{
+    var outcome = await Query.Commands
+        .SetEmployeePhoto(
+            new()
+            {
+                Id = id,
+
+                // Opened once the command is sent, so a file that would be refused is never read.
+                Photo = new(
+                    chosen.Name,
+                    chosen.ContentType,
+                    chosen.Size,
+                    _ => new(chosen.OpenReadStream(chosen.Size, _)))
+            });
+    return outcome.Status switch
+    {
+        ScryCommandStatus.Completed => "The photo was saved.",
+        ScryCommandStatus.Pending => "The photo is taking a while. It is in pending work.",
+        _ => outcome.Error
+    };
+}
+```
+<sup><a href='/samples/Sample.WebClient/Pages/Photo.razor.cs#L52-L75' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandFileSend' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+A [TypeScript client](typescript.md#files) takes the browser's own `File`.
+
+- **A file the server would refuse is refused before anything is sent.** The generated class holds each file's limits, so a file that is too large or of another type gives a `Failed` outcome at once, with an error on the property (`Errors`) as the server would have answered.
+- **`CommandWait` is counted from when the files have been sent,** since a slow upload is not a slow server. The TypeScript client cannot tell when that is, and counts from the start.
+- **Cancelling stops a file that is still being sent,** and the server then fails the command. That differs from a command with no file, which goes on once it has been sent. A stream given to `FromStream` is being read until the send returns, so it is disposed after that and not before.
+- **Only a client over HTTP sends files.** One made by `ScrySignalRClient` throws a `NotSupportedException`. An app that holds its live queries over the hub sends its files with a second client, made by `ScryClient.ForHttp`.
+- **In Blazor WebAssembly the browser's `HttpClient` holds the whole request in memory,** unless the app turns request streaming on (`SetBrowserRequestStreamingEnabled`), which needs HTTP/2 and a browser that supports it.
+
+### What is said of a file
+
+A file's name, content type and length are the sender's word, and the server treats them so:
+
+- **The length** may be left out. One over the limit is refused, and any other is what the bytes are held to as they arrive.
+- **The content type** is compared with the types the property takes. It says nothing of what the bytes are, so a handler that minds looks at them, as the one above does.
+- **The name** is refused unless it is one name of at most 255 characters, with no `/` or `\`, no control character, and none of the characters that reverse the direction of text (which can make an `.exe` read as a `.jpg`). A name that passes is safe to show. It is not safe to store a file under, since names such as `CON` and `a:b` pass: give a stored file a name of the server's making.
+
+An error about a file names the property, and never repeats what was sent.
+
+The name is kept wherever the payload is, in the mailbox and the audit trail. A file's name can be personal, as any other value in a payload can.
+
+### Limits on files
+
+| What | Bounded by | Past it |
+| --- | --- | --- |
+| The command itself | `MaxCommandBytes`, as for any command | `413`, `PayloadTooLarge` |
+| One file, by the length it says it has | Its `[CommandFile]` | `400`, `InvalidPayload`, with an error on the property |
+| One file, as it arrives | The same number | A `Failed` outcome, with an error on the property |
+| All of one command's files together | `MaxCommandFileBytes` (30,000,000 by default), against what the model's `[CommandFile]`s add up to | The server does not start |
+| The whole request, by the length it says it has | The command of the model that could need the most | `413`, `PayloadTooLarge` |
+
+`MaxCommandFileBytes` is the host's side of the limit: a model says what a file may be, and a host what it takes. Its default is Kestrel's own limit for a request. Where a host raises it, Scry raises Kestrel's limit for a command with files and for nothing else. A `RequestSizeLimit` the host put on Scry's endpoints is never raised, and a limit in IIS or a proxy is the host's to raise.
+
+**Lowering a limit leaves older clients with the old one.** A client refuses a file by the limits it was generated with, and a `[CommandFile]` is no part of the schema stamp, so a client generated before the change goes on sending what the server now refuses. [Client usage](client-usage.md#risks) says which client versions that is.
+
+**A slow upload holds a place.** A command counts against `MaxPendingCommands` from when it is accepted, and so while its files arrive, and a transaction around it is open for as long. A host that expects slow connections raises the first. A handler that copies the file out and then opens a transaction of its own holds one only briefly.
+
+**A file waits while a check does.** A policy, a validator or a rule on the command's class may take its time, and nothing of the file is read until all of them have answered. What the sender has sent by then is in Kestrel's own buffer, which holds 1 MB for each connection (`MaxRequestBufferSize`), and the rest stays with the sender. The wait does not count as a slow upload, so Kestrel does not drop the connection for it. Two things follow for a check that waits for long:
+
+- **It holds the connection, and the transaction around the command where there is one, and no place under `MaxPendingCommands`,** which a command takes only once it is accepted. A check that calls something slow needs a time limit of its own.
+- **It may not hear that the sender has gone.** Its `CancellationToken` is cancelled where the whole request fits in that buffer. With more still to come, Kestrel finds out only when the file is read. The command then fails as one whose file was cut short, and nothing it left to be saved is kept.
+
+**A refusal during a long upload can be lost.** Over HTTP/1.1 a client may go on sending a file after the server has refused the command. Kestrel reads on for about five seconds and then closes the connection, so a sender still busy by then sees a broken connection (`HttpRequestException` in .NET) in place of the reason. With .NET's `HttpClient` and a 20 MB file on one machine, an upload of one second was told the refusal and one of twelve seconds was not. The commonest refusals, a file's size and type, are made by the client before it sends, and `Can{Command}` says beforehand whether the caller is allowed.
+
+**No bus carries a file yet.** A file is read from the request that sends it, which is over by the time a worker runs. So a command with a file that a [dispatcher](#over-a-message-bus) claims stops the server from starting. A handler can store the file and then send a message of its own naming where it is.
+
+
 ## Seeing what a command wrote
 
 The screen that sent a command sees what it wrote the same way every other screen does: through a live query.
@@ -902,7 +1126,8 @@ What happens next is the same as for an in-process handler. A command whose repo
 - An error names only a member the sender set, or none. One naming anything else fails the command with the fixed message. A validator is asked only once the caller is allowed to send the payload, so it cannot be used to learn whether a name is taken.
 - Capabilities are advisory. They decide what a screen enables, never what the server accepts.
 - Commands are off by default, and when they are off no command route is mapped. Only the capabilities route stays, and only where the model declares a capability.
-- Over HTTP, a command needs a JSON content type, which a cross-site form cannot declare. A write over a SignalR hub has no such protection. [Writes over a hub](live-queries.md#writes-over-a-hub) says what a hub that authenticates by cookie needs, and how a policy reads the caller on a hub call.
+- A file is the sender's word and a stream of bytes: its name is not a path, its content type is not what it holds, and only its size is checked against what arrived. See [What is said of a file](#what-is-said-of-a-file).
+- Over HTTP, a command is sent as `application/json`, or as `multipart/mixed` where it carries files. A cross-site form can declare neither, and `multipart/form-data`, which it can, is refused. A write over a SignalR hub has no such protection. [Writes over a hub](live-queries.md#writes-over-a-hub) says what a hub that authenticates by cookie needs, and how a policy reads the caller on a hub call.
 
 See [Security](security.md#commands) for the full security model.
 
@@ -910,6 +1135,7 @@ See [Security](security.md#commands) for the full security model.
 ## What it does not do
 
 - No transaction spans two commands, and nothing orders commands carried over a bus.
+- [Files](#files) are not stored, scanned or resumed. Each reaches the handler as a stream, and a connection lost part way fails the command.
 - Nothing runs in the server once the request that sent a command has ended. An in-process handler is as long-lived as its request, and work that has to outlast one, or survive a restart, goes to a [message bus](#over-a-message-bus).
 - The client neither retries a refused command nor queues one while offline. The caller decides what to do about a refusal.
 - Nothing makes a command run exactly once. One sent again after an answer that did not say whether it ran, or delivered again by a bus, reaches its handler twice: see [Idempotent handlers](#idempotent-handlers).

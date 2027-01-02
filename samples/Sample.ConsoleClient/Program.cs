@@ -7,6 +7,7 @@ class Program
     /// <c>--live</c> watches the orders instead of printing the tables and exiting.
     /// <c>--reprice &lt;id&gt;</c> sends the <c>RepriceOrder</c> command and prints its outcome — the
     /// write to make in one terminal while another runs <c>--live</c>.
+    /// <c>--photo &lt;id&gt; &lt;file&gt;</c> sends an SVG file as an employee's photo.
     /// <c>--server &lt;url&gt;</c> points at a server other than Sample.WebServer — one of the
     /// backplane samples.
     /// <c>--as &lt;name&gt;</c> names the caller, to a server that takes its callers' word for it:
@@ -51,6 +52,11 @@ class Program
             if (Value(args, "--reprice") is { } id)
             {
                 return await Reprice(query, int.Parse(id, CultureInfo.InvariantCulture));
+            }
+
+            if (Value(args, "--photo") is { } employee)
+            {
+                return await SetPhoto(query, int.Parse(employee, CultureInfo.InvariantCulture), args[Array.IndexOf(args, "--photo") + 2]);
             }
 
             await ShowActiveEmployees(query);
@@ -155,6 +161,28 @@ class Program
                 await Console.Error.WriteLineAsync($"Whether order {id} was repriced is unknown: {outcome.Error}");
                 return 1;
         }
+    }
+    // end-snippet
+
+    // begin-snippet: consoleCommandFile
+    static async Task<int> SetPhoto(ScryQuery query, int id, string path)
+    {
+        var outcome = await query.Commands
+            .SetEmployeePhoto(
+                new()
+                {
+                    Id = id,
+                    Photo = ScryUpload.FromFile(path, "image/svg+xml")
+                });
+        if (outcome.Status == ScryCommandStatus.Completed)
+        {
+            Console.WriteLine($"Employee {id} has a new photo.");
+            return 0;
+        }
+
+        // Too large, not an image, or not an image the handler could read: an error on the Photo property.
+        await Console.Error.WriteLineAsync(outcome.Error);
+        return 1;
     }
     // end-snippet
 
