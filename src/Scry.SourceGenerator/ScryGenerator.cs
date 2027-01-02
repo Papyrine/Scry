@@ -6,7 +6,7 @@
 /// assembly is read as metadata only — never referenced, loaded, or executed.
 /// </summary>
 [Generator]
-public class ScryGenerator :
+public partial class ScryGenerator :
     IIncrementalGenerator
 {
     const string generatedNamespace = "Scry.Generated";
@@ -469,8 +469,7 @@ public class ScryGenerator :
         var builder = Header();
         builder.AppendLine(
             $$"""
-            /// <summary>Client query model for the '{{source.SourceName}}' {{descriptor}}.</summary>
-            {{Obsolete(source.Obsolete)}}{{Sensitive(source.IsSensitive)}}{{attribute}}public class {{source.ModelName}}{{inherits}}
+            {{Described(source.Summary, $"Client query model for the '{source.SourceName}' {descriptor}.")}}{{Obsolete(source.Obsolete)}}{{Sensitive(source.IsSensitive)}}{{attribute}}public class {{source.ModelName}}{{inherits}}
             {
             """);
         foreach (var property in source.Properties)
@@ -481,8 +480,10 @@ public class ScryGenerator :
                     ? $"Whether this caller may send '{command}' against this row, as the server's policy for it decides."
                     : $"Why this caller may not send '{command}' against this row, as the server's policy for it says: null where it may.";
                 builder.AppendLine($"    /// <summary>{summary}</summary>");
+                builder.Append(About(SummaryOf(command, extract), indent: "    "));
             }
 
+            builder.Append(Comment(property.Summary, indent: "    "));
             builder.Append(Obsolete(property.Obsolete, indent: "    "));
             builder.Append(Sensitive(property.IsSensitive, indent: "    "));
             builder.AppendLine(Declaration(property));
@@ -601,6 +602,8 @@ public class ScryGenerator :
         var builder = Header();
         foreach (var enumeration in enums)
         {
+            builder.Append(Comment(enumeration.Summary));
+
             // Values, the underlying type and [Flags] are carried across so a member means on the
             // client exactly what it means on the server — a combined flag travels by name, and the
             // name it resolves to is decided by these.
@@ -616,6 +619,11 @@ public class ScryGenerator :
             var values = enumeration.Values.ToList();
             for (var i = 0; i < members.Count; i++)
             {
+                if (enumeration.Summaries.Length > 0)
+                {
+                    builder.Append(Comment(enumeration.Summaries[i], indent: "    "));
+                }
+
                 builder.AppendLine($"    {CSharpIdentifier.Escape(members[i])} = {values[i]},");
             }
 
@@ -636,7 +644,7 @@ public class ScryGenerator :
         var builder = Header();
         foreach (var command in extract.Commands)
         {
-            builder.AppendLine($"/// <summary>The '{command.Name}' command, sent through <c>ScryCommands</c>.</summary>");
+            builder.Append(Described(command.Summary, $"The '{command.Name}' command, sent through <c>ScryCommands</c>."));
             builder.Append(Obsolete(command.Obsolete));
             builder.AppendLine($"[global::Scry.ScryCommand({CommandArguments(command)})]");
             builder.AppendLine($"public sealed class {command.Name}");
@@ -648,7 +656,7 @@ public class ScryGenerator :
 
         foreach (var result in extract.Results)
         {
-            builder.AppendLine($"/// <summary>What a command answers with: '{result.Name}'.</summary>");
+            builder.Append(Described(result.Summary, $"What a command answers with: '{result.Name}'."));
             builder.AppendLine($"public sealed class {result.Name}");
             builder.AppendLine("{");
             AppendValueProperties(builder, result.Properties);
@@ -672,7 +680,7 @@ public class ScryGenerator :
             // bare name is the method.
             var type = $"global::Scry.Generated.{command.Name}";
             builder.AppendLine();
-            builder.AppendLine($"    /// <summary>Sends '{command.Name}', answering with its outcome.</summary>");
+            builder.Append(Described(command.Summary, $"Sends '{command.Name}', answering with its outcome.", indent: "    "));
             builder.Append(Obsolete(command.Obsolete, indent: "    "));
             if (command.ResultName is { } resultName)
             {
@@ -696,6 +704,7 @@ public class ScryGenerator :
                     """);
             }
 
+            var about = About(command.Summary, indent: "    ");
             builder.AppendLine();
             builder.AppendLine(
                 $"""
@@ -703,20 +712,20 @@ public class ScryGenerator :
                     /// Whether this caller may send '{command.Name}' at all, as the server last said. Advisory:
                     /// the server decides again on every command. False until the server has answered.
                     /// </summary>
-                    public bool Can{command.Name} => client.Can({Literal(command.Name)});
+                {about}    public bool Can{command.Name} => client.Can({Literal(command.Name)});
 
                     /// <summary>
                     /// Why this caller may not send '{command.Name}' at all, as the server last said: null where it
                     /// may, and until the server has answered.
                     /// </summary>
-                    public string? WhyNot{command.Name} => client.WhyNot({Literal(command.Name)});
+                {about}    public string? WhyNot{command.Name} => client.WhyNot({Literal(command.Name)});
                 """);
         }
 
         // A capability sends nothing, so has no method: only what the server said about the caller.
         foreach (var capability in extract.Capabilities)
         {
-            var obsolete = Obsolete(capability.Obsolete, indent: "    ");
+            var obsolete = About(capability.Summary, indent: "    ") + Obsolete(capability.Obsolete, indent: "    ");
             builder.AppendLine();
             builder.AppendLine(
                 $"""
@@ -773,6 +782,7 @@ public class ScryGenerator :
     {
         foreach (var property in properties)
         {
+            builder.Append(Comment(property.Summary, indent: "    "));
             builder.Append(Obsolete(property.Obsolete, indent: "    "));
             builder.AppendLine(Declaration(property));
         }
@@ -828,6 +838,7 @@ public class ScryGenerator :
             var members = string.Join(", ", ScalarMembers(source, extract).Select(Literal));
 
             builder.AppendLine();
+            builder.Append(Comment(source.Summary, indent: "    "));
             // The entry point is where a query against a deprecated source starts, so it carries the
             // deprecation too — a client writing 'Query.Employee' sees it without traversing a member.
             builder.Append(Obsolete(source.Obsolete, indent: "    "));
