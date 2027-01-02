@@ -5,6 +5,14 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
+  <!-- begin-snippet: modelDocumentationFile -->
+  <PropertyGroup>
+    <!-- Writes the model's comments beside its DLL, where the generator and the server read them. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Without this, every public member that has no comment is a warning. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+  <!-- end-snippet -->
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />

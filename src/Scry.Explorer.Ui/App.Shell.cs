@@ -444,7 +444,7 @@ public partial class App
             // What the browser already has costs it a revalidation.
             scryReferences = await SnippetExecutor.FetchReferencesAsync(Http, introspection);
             var replaced = workspace;
-            workspace = RoslynWorkspace.Create(ModelSynthesizer.Synthesize(introspection), scryReferences);
+            workspace = RoslynWorkspace.Create(ModelSynthesizer.Synthesize(introspection), scryReferences, new(introspection));
             replaced?.Dispose();
             await workspace.WarmAsync();
             executor = null;

@@ -233,6 +233,13 @@
     color: var(--text);
 }
 
+/* The model's own words, a line to each paragraph of them. */
+.schema-summary {
+    margin: 0.4rem 0 0;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
 .schema-members {
     width: 100%;
     margin-top: 0.6rem;

@@ -21,4 +21,18 @@ public sealed record ScryEnumInfo(string Name, IReadOnlyList<string> Values)
 
     /// <summary>The C# keyword of the underlying integral type — <c>int</c> unless declared otherwise.</summary>
     public string Underlying { get; init; } = "int";
+
+    /// <summary>
+    /// What the model's documentation comment says of the enum, in the same form as
+    /// <see cref="ScryMemberInfo.Summary"/>. Written only where there is text.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Summary { get; init; }
+
+    /// <summary>
+    /// What the model's documentation comments say of the members, positionally matching
+    /// <see cref="Values"/>, and empty for one that has none. Null where none has, and then not written.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Summaries { get; init; }
 }

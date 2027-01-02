@@ -422,7 +422,7 @@ public partial class App
             introspection = ScryJson.DeserializeIntrospection(json);
             await AdoptOpening();
             scryReferences = await SnippetExecutor.FetchReferencesAsync(Http, introspection);
-            workspace = RoslynWorkspace.Create(ModelSynthesizer.Synthesize(introspection), scryReferences);
+            workspace = RoslynWorkspace.Create(ModelSynthesizer.Synthesize(introspection), scryReferences, new(introspection));
             await workspace.WarmAsync();
             await TryRegister();
         }
@@ -895,6 +895,8 @@ public partial class App
                     LabelAsString = item.Label,
                     Kind = MapKind(item.Kind),
                     InsertText = item.Label,
+                    // A string, which Monaco shows as it is, where an object would be read as markdown.
+                    DocumentationAsString = item.Summary,
                     RangeAsObject = ToRange(text, item.ReplaceStart, item.ReplaceEnd)
                 }).ToList()
             };
@@ -922,9 +924,15 @@ public partial class App
                 return null!;
             }
 
+            List<MarkdownString> contents = [new() { Value = hover.Text }];
+            if (hover.Summary is { } summary)
+            {
+                contents.Add(new() { Value = MarkdownText.Escape(summary) });
+            }
+
             return new()
             {
-                Contents = [new() { Value = hover.Text }],
+                Contents = [.. contents],
                 Range = ToRange(text, hover.Start, hover.End)
             };
         }

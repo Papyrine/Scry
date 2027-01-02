@@ -149,7 +149,7 @@ jobs:
           dotnet tool install Scry.Describe --version $version --tool-path $tools --add-source nugets
           if ($LASTEXITCODE -ne 0) { throw "Scry.Describe $version did not install." }
           $written = Join-Path $env:RUNNER_TEMP scry.description.json
-          & (Join-Path $tools scry-describe.exe) --model samples/Sample.WebServer/bin/Release/net11.0/Sample.Model.dll --max-page-size 200 --output $written
+          & (Join-Path $tools scry-describe.exe) --model samples/Sample.WebServer/bin/Release/net11.0/Sample.Model.dll --max-page-size 200 --comments --output $written
           if ($LASTEXITCODE -ne 0) { throw "scry-describe failed." }
           if ((Get-FileHash $written).Hash -ne (Get-FileHash samples/Sample.TypeScriptClient/scry.description.json).Hash) {
             throw "The packed tool wrote another description than the one the server's build wrote."

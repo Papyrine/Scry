@@ -65,6 +65,21 @@ builder.Services.AddScry<StoreContext>(_ =>
 If the assembly has nothing opted in, the server refuses to start and names the assembly it read, rather than serving a model with no sources ([Server](server.md#registration)).
 
 
+## Comments
+
+The model's [comments](source-generator.md#comments) travel in the package, where the model's project has `GenerateDocumentationFile` on: `dotnet pack` puts `Model.xml` beside `Model.dll`, in `lib/{framework}`, which is where the generator looks. A package made from a `.nuspec` has to list the file itself. The client needs nothing, since `ExcludeAssets="all"` leaves the file in the package's folder along with the DLL.
+
+Where the client is built with `NUGET_XMLDOC_MODE` set to `skip`, as the .NET SDK's container images set it, restore leaves XML files out of every package, and the client is generated without comments. Set it to `none` for that build.
+
+A server that [sends comments](server.md#describing-the-models-comments) reads them beside the assembly it runs, and a build does not copy a package's XML files there unless it is told to:
+
+```xml
+<PropertyGroup>
+  <CopyDocumentationFilesFromPackages>true</CopyDocumentationFilesFromPackages>
+</PropertyGroup>
+```
+
+
 ## What the package has to hold
 
 A client is generated from one assembly, the DLL that `ScryModelDll` names. At startup, the server refuses anything that a client generated from that assembly alone could never see ([Not exposed](annotations.md#not-exposed)). So the package's own assembly must contain:

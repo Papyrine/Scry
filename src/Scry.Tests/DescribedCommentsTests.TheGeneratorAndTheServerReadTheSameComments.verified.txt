@@ -1,0 +1,52 @@
+﻿{
+  BundleQueryModel:
+Something for sale.
+Priced by Price, in a Category, and never below ….
+- Listed: Shown to everyone.
+- Withdrawn: see Status.Withdrawn.,
+  BundleQueryModel.Crate: Where … keeps it, by shelf.,
+  BundleQueryModel.Saving: null,
+  CategoryQueryModel: A heading products are filed under, by Product.Title.,
+  CategoryQueryModel.Id: null,
+  CategoryQueryModel.Name: The heading, as it is printed.,
+  NestedQueryModel: Declared inside another type.,
+  NestedQueryModel.Id: null,
+  NestedQueryModel.Name: The same as any other.,
+  ProductQueryModel:
+Something for sale.
+Priced by Price, in a Category, and never below ….
+- Listed: Shown to everyone.
+- Withdrawn: see Status.Withdrawn.,
+  ProductQueryModel.Blank: null,
+  ProductQueryModel.CanReprice: null,
+  ProductQueryModel.CanSeeWithdrawn: null,
+  ProductQueryModel.Category: What it is filed under.,
+  ProductQueryModel.Id: The key of the row, a ….,
+  ProductQueryModel.Location: Where … keeps it, by shelf.,
+  ProductQueryModel.Note: Anything else there is to say.,
+  ProductQueryModel.Price: What it costs, before tax.,
+  ProductQueryModel.Remarked: null,
+  ProductQueryModel.Size: How big it is.,
+  ProductQueryModel.Status: The Status it is in, or null; since DateOnly.MinValue.,
+  ProductQueryModel.Title: What the row may be called by.,
+  ProductQueryModel.Undocumented: null,
+  ProductQueryModel.WhyNotReprice: null,
+  ProductQueryModel.WhyNotSeeWithdrawn: null,
+  ProductQueryModel.Written: Written by the Written of Product; see why and https://example.com/how.,
+  Reprice: Changes what a Product costs, as Repriced says.,
+  Reprice.Id: The product's key.,
+  Reprice.Price: The new price. Checked against ….,
+  Reprice.Tag: A picture of the new tag.,
+  Repriced: What a product cost before Reprice.,
+  Repriced.Before: The price it had.,
+  SalesQueryModel: What is sold, by month.,
+  SalesQueryModel.Count: How many.,
+  SalesQueryModel.Month: The month, as a number.,
+  SeeWithdrawn: Seeing what is withdrawn.,
+  SizeQueryModel: How big something is.,
+  SizeQueryModel.Width: In millimetres.,
+  Status: The state a product is in.,
+  Status.Held: ,
+  Status.Listed: For sale.,
+  Status.Withdrawn: No longer for sale: once Listed, for Products.
+}

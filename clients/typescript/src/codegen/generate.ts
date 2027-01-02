@@ -132,6 +132,7 @@ class Generator {
     for (const name of named) {
       const described = this.#enumNamed(name);
       this.#declare(name, `the enum '${name}'`);
+      lines.push(...this.#enumDocs(name));
       lines.push(`export const ${name} = [`);
       for (const value of described.info.values) {
         lines.push(`  ${JSON.stringify(value)},`);
@@ -145,6 +146,28 @@ class Generator {
     return lines.join("\n");
   }
 
+  // An editor shows nothing for an element of an array, so what the model says of each value is listed
+  // on the array.
+  #enumDocs(name: string): string[] {
+    const info = this.#description.enums.find(_ => _.name === name);
+    const values = (info?.values ?? []).flatMap((value, index) => {
+      const summary = paragraphs(info?.summaries?.[index]).join(" ");
+      return summary.length === 0 ? [] : [`- ${value}: ${summary}`];
+    });
+    return described([...paragraphs(info?.summary), ...values].join("\n"), undefined, undefined);
+  }
+
+  // What the model says of a member. Nothing in it declares a capability, so what is said of one is the
+  // command or the capability it answers for. Mirrors SchemaIndex.Summary.
+  #said(member: ScryMemberInfo): string | undefined {
+    if (!(member.isCapability ?? false)) {
+      return member.summary;
+    }
+
+    const answered = [...this.#description.commands, ...this.#description.capabilities ?? []].find(_ => _.name === member.command);
+    return answered?.summary === undefined ? undefined : `${answered.name}: ${answered.summary}`;
+  }
+
   #writeModels(): string {
     const lines: string[] = [];
     for (const type of this.#description.types) {
@@ -154,7 +177,7 @@ class Generator {
       this.#checkNames(type);
 
       const extending = this.#extending(type);
-      lines.push(...docs(`${stem}, as a query reads it.`, type.obsolete));
+      lines.push(...described(type.summary, `${stem}, as a query reads it.`, type.obsolete));
       lines.push(`export interface ${stem}Query${extending("Query")} {`);
       for (const member of declaredOrder(type, type.members)) {
         const display = this.#display(type, member);
@@ -163,19 +186,19 @@ class Generator {
           continue;
         }
 
-        lines.push(...docs(undefined, member.obsolete).map(_ => `  ${_}`));
+        lines.push(...described(this.#said(member), undefined, member.obsolete).map(_ => `  ${_}`));
         lines.push(`  readonly ${camelCase(member.name)}: ${spelling};`);
       }
 
       lines.push("}");
       lines.push("");
 
-      lines.push(...docs(`${stem}, as a row comes back from a query that projects nothing.`, type.obsolete));
+      lines.push(...described(type.summary, `${stem}, as a row comes back from a query that projects nothing.`, type.obsolete));
       lines.push(`export interface ${stem}Row${extending("Row")} {`);
       for (const member of declaredOrder(type, type.members.filter(_ => isScalar(_) || (_.isAttachment ?? false)))) {
         const display = this.#display(type, member);
         if (display.kind === "attachment") {
-          lines.push(...docs(undefined, member.obsolete).map(_ => `  ${_}`));
+          lines.push(...described(this.#said(member), undefined, member.obsolete).map(_ => `  ${_}`));
           lines.push(`  ${camelCase(member.name)}: scry.Attachment;`);
           continue;
         }
@@ -184,7 +207,7 @@ class Generator {
           throw new Error(`'${type.model}.${member.name}' is a scalar to introspection but its display, '${member.typeDisplay}', is not a value.`);
         }
 
-        lines.push(...docs(undefined, member.obsolete).map(_ => `  ${_}`));
+        lines.push(...described(this.#said(member), undefined, member.obsolete).map(_ => `  ${_}`));
         lines.push(`  ${camelCase(member.name)}: ${this.#valueSpelling(display.value, display.nullable)};`);
       }
 
@@ -205,8 +228,9 @@ class Generator {
       }
 
       names.add(name);
-      const stem = stemOf(this.#typeOf(source.model, `the source '${source.name}'`).model);
-      lines.push(...docs(undefined, source.obsolete).map(_ => `  ${_}`));
+      const type = this.#typeOf(source.model, `the source '${source.name}'`);
+      const stem = stemOf(type.model);
+      lines.push(...described(type.summary, undefined, source.obsolete).map(_ => `  ${_}`));
       lines.push(`  readonly ${name}: scry.SourceTypes<${stem}Query, ${stem}Row>;`);
     }
 
@@ -221,7 +245,7 @@ class Generator {
     for (const command of this.#description.commands) {
       const payload = `${command.name}Command`;
       this.#declare(payload, `the payload of the command '${command.name}'`);
-      lines.push(...docs(`What the ${command.name} command is sent with.`, command.obsolete));
+      lines.push(...described(command.summary, `What the ${command.name} command is sent with.`, command.obsolete));
       lines.push(`export interface ${payload} {`);
       lines.push(...this.#plainMembers(command.name, command.properties, true));
       lines.push("}");
@@ -231,21 +255,21 @@ class Generator {
       if (command.result !== undefined) {
         result = command.result.name;
         this.#declare(result, `the result of the command '${command.name}'`);
-        lines.push(`/** What the ${command.name} command completes with. */`);
+        lines.push(...described(command.result.summary, `What the ${command.name} command completes with.`, undefined));
         lines.push(`export interface ${result} {`);
         lines.push(...this.#plainMembers(command.result.name, command.result.properties, false));
         lines.push("}");
         lines.push("");
       }
 
-      entries.push(...docs(undefined, command.obsolete).map(_ => `  ${_}`));
+      entries.push(...described(command.summary, undefined, command.obsolete).map(_ => `  ${_}`));
       entries.push(`  readonly ${camelCase(command.name)}: scry.CommandTypes<${payload}, ${result}>;`);
     }
 
     // A capability shares the commands' names, and is read with can and whyNot as they are: so it is
     // listed beside them, typed as nothing that can be sent.
     for (const capability of this.#description.capabilities ?? []) {
-      entries.push(...docs(undefined, capability.obsolete).map(_ => `  ${_}`));
+      entries.push(...described(capability.summary, undefined, capability.obsolete).map(_ => `  ${_}`));
       entries.push(`  readonly ${camelCase(capability.name)}: scry.CapabilityType;`);
     }
 
@@ -274,7 +298,7 @@ class Generator {
         optional = "?";
       }
 
-      lines.push(...docs(undefined, member.obsolete).map(_ => `  ${_}`));
+      lines.push(...described(this.#said(member), undefined, member.obsolete).map(_ => `  ${_}`));
       lines.push(`  ${camelCase(member.name)}${optional}: ${this.#plainSpelling(`${owner}.${member.name}`, member, display)};`);
     }
 
@@ -657,13 +681,38 @@ function parenthesized(spelling: string): string {
   return spelling;
 }
 
-// A doc comment for what is described, deprecating it where the model does.
-function docs(summary: string | undefined, obsolete: string | undefined): string[] {
-  const lines: string[] = [];
-  if (summary !== undefined) {
-    lines.push(summary);
+// What the model's own comment says of something, and then what the generator says of it. Where the model
+// says nothing, or its server does not describe its comments, the generator's words alone.
+function described(summary: string | undefined, generated: string | undefined, obsolete: string | undefined): string[] {
+  const said = paragraphs(summary);
+  if (generated !== undefined) {
+    said.push(generated);
   }
 
+  // An empty line between two paragraphs, which is what makes them two to an editor, and none between
+  // the items of a list.
+  const lines = said.flatMap((line, index) =>
+    index === 0 || (line.startsWith("- ") && said[index - 1]?.startsWith("- ")) ? [line] : ["", line]);
+  return docs(lines, obsolete);
+}
+
+// A comment is text a server sent, and is written into a file that is compiled. Nothing in it ends the
+// comment, which docs sees to, or begins a tag: an '@' after a space would be one, and '@deprecated'
+// would strike through what it is on. Invisible characters that reorder a line are left out.
+function paragraphs(summary: string | undefined): string[] {
+  return (summary ?? "")
+    .split("\n")
+    .map(_ => _
+      .replaceAll(/[\u202a-\u202e\u2066-\u2069\ufeff]/g, "")
+      .replaceAll(/[\s\p{Cc}]+/gu, " ")
+      .replaceAll("@", "\\@")
+      .trim())
+    .filter(_ => _.length > 0);
+}
+
+// A doc comment for what is described, deprecating it where the model does.
+function docs(summary: readonly string[], obsolete: string | undefined): string[] {
+  const lines = [...summary];
   if (obsolete !== undefined) {
     lines.push(`@deprecated${obsolete.length === 0 ? "" : ` ${obsolete}`}`);
   }
@@ -677,7 +726,7 @@ function docs(summary: string | undefined, obsolete: string | undefined): string
     return [`/** ${safe[0]} */`];
   }
 
-  return ["/**", ...safe.map(_ => ` * ${_}`), " */"];
+  return ["/**", ...safe.map(_ => ` * ${_}`.trimEnd()), " */"];
 }
 
 function optional<K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } {

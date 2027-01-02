@@ -54,7 +54,7 @@ static class ScryMcpTools
     static CallToolResult DescribeSchema(IServiceProvider services)
     {
         var request = Request.From(services);
-        var introspection = request.Processor.Describe(request.Services, request.Recorded);
+        var introspection = request.Processor.Describe(request.Services, request.Recorded, comments: false);
         // An agent that may not write is not told what writing would look like.
         var commands = request.Options.Mcp == ScryMcpAccess.ReadWrite
             ? WithoutFiles(introspection.Commands)

@@ -5,7 +5,7 @@
     what it answers with. The first two spans share a line so that no text sits between them, as none
     did when this was a fragment of the schema pane.
 *@
-<span class="schema-command" data-testid="schema-command">@Command.Name</span><span class="muted mono">(@Payload)</span>
+<span class="schema-command" data-testid="schema-command" title="@Command.Summary">@Command.Name</span><span class="muted mono">(@Payload)</span>
 @if (Command.Target is not null)
 {
     <span class="muted"> on @Command.Target</span>
