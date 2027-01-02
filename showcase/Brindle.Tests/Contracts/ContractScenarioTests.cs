@@ -32,24 +32,60 @@ public class ContractScenarioTests
         await Assert.That(desk.Scry.SchemaStale).IsTrue();
         await Assert.That(drift!.ClientStamp).IsEqualTo(Releases.Stamp(1));
 
-        // The node counted it, by release: the figure that says when the first release's clients
-        // have gone, and what they read can go too.
-        var asking = app.Services.GetRequiredService<ClientReleases>().Asked;
-        await Assert.That(asking.ContainsKey("v1")).IsTrue();
+        // What it asked was kept under its release: what says when the first release's clients
+        // have gone, and until then which of what they read can go.
+        var kept = await app.Services.GetRequiredService<IScryUsageStore>().Read(Cancel.None);
+        var first = kept.Clients.Single(_ => _.Release == "v1");
+        await Assert.That(first.Shapes.Any(_ => _.Shape.Contains("\"root\":\"Region\""))).IsTrue();
+    }
+    // end-snippet
+
+    // begin-snippet: brindleUsageFile
+    [Test]
+    public async Task WhatADeploymentWasSentIsAFileForWhoeverRunsTheDesk()
+    {
+        var app = await scenarios.Value;
+        var desk = await app.As("priya");
+        desk.Scry.SchemaStamp = Releases.Stamp(2);
+        await Scry.Linq.ScryQueryableExtensions.ToListAsync(desk.Query.Regions());
+
+        // Sam runs operations. An adjuster is refused it, and so is anybody not signed in.
+        var operations = await app.As("sam");
+        var path = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllBytesAsync(path, await operations.Http.GetByteArrayAsync(ApiHost.UsageRoute));
+            var usage = ScryClientUsage.Load(path);
+
+            // The same check as the files kept of each release are put through, over what was sent.
+            var report = app.Services.GetRequiredService<ScryProcessor>().CheckClients(usage);
+            await Assert.That(report.Clients).Contains("v2");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+
+        using var refused = await desk.Http.GetAsync(ApiHost.UsageRoute);
+        using var anonymous = app.Anonymous();
+        using var unknown = await anonymous.GetAsync(ApiHost.UsageRoute);
+        await Assert.That(refused.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
+        await Assert.That(unknown.StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
     }
     // end-snippet
 
     [Test]
-    public async Task EveryReleaseTheServerKnowsByItsStampIsOneKeptInContracts()
+    public async Task EveryReleaseIsKnownToTheServerByItsLabel()
     {
-        // The table a node names releases from is written by hand when one ships. This holds it to
-        // the descriptions kept, in both directions.
-        var kept = Enumerable
-            .Range(1, Releases.Current - 1)
-            .ToDictionary(Releases.Stamp, _ => $"v{_}");
+        var app = await scenarios.Value;
 
-        await Assert.That(ClientReleases.Released.OrderBy(_ => _.Value).Select(_ => $"{_.Value} {_.Key}"))
-            .IsEquivalentTo(kept.OrderBy(_ => _.Value).Select(_ => $"{_.Value} {_.Key}"));
+        var known = await app.Services.GetRequiredService<IScryUsageStore>().Read(Cancel.None);
+
+        await Assert.That(known.Clients.Select(_ => $"{_.Release} {_.Stamp}"))
+            .IsEquivalentTo(Enumerable.Range(1, Releases.Current).Select(_ => $"v{_} {Releases.Stamp(_)}"));
+
+        // Raised with the contract's own when a release is cut.
+        await Assert.That(ClientReleases.Current).IsEqualTo($"v{Releases.Current}");
     }
 
     // begin-snippet: brindleRenameTest

@@ -42,11 +42,6 @@ public static class BrindleServer
         // And a line for everything asked, for whoever is watching the host run.
         services.AddSingleton<IScryAuditor, RequestLog>();
 
-        // And a count of who is asking by the release their client was built from, which is what
-        // says when something an old release reads can go.
-        services.AddSingleton<ClientReleases>();
-        services.AddSingleton<IScryAuditor>(_ => _.GetRequiredService<ClientReleases>());
-
         // Read here and not inside the options: a node that cannot page with the others should
         // refuse to start, and say why, before it has registered anything.
         var key = SharedKey.Read(builder.Configuration, builder.Environment);
@@ -60,6 +55,7 @@ public static class BrindleServer
                 _.UseBrindleCommands(builder.Configuration);
                 _.CursorKey = key;
                 _.UseBrindleRecord(builder.Configuration, builder.Environment);
+                _.UseBrindleClientUsage(builder.Configuration);
                 scry?.Invoke(_);
             });
 

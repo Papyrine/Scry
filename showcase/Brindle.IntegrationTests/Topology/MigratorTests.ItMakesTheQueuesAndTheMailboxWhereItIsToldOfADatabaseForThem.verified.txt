@@ -1,4 +1,7 @@
 ﻿scry.Commands
+scry.UsageClients
+scry.UsageConditions
+scry.UsageShapes
 wolverine.wolverine_agent_restrictions
 wolverine.wolverine_control_queue
 wolverine.wolverine_dead_letter_history
