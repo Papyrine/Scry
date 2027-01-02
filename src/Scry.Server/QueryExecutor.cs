@@ -10,12 +10,15 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
     /// A list result that has not been read yet: the row source, how to shape each row, and whether
     /// the rows arrive as <see cref="DistinctRow"/> records rather than shaped arrays. Materializing it
     /// and streaming it differ only in how the rows are pulled, so both go through one pipeline walk.
+    /// <paramref name="MaxRows"/> is how many of them may be read before the query is refused, where
+    /// <see cref="Capped"/> has asked the database for one more than that.
     /// </summary>
     internal readonly record struct RowSet(
         IQueryable Rows,
         ProjectionPlan Plan,
         bool Deduplicated,
-        BinaryPartCollector? Binary = null);
+        BinaryPartCollector? Binary = null,
+        int? MaxRows = null);
 
     /// <summary>
     /// A page's rows, already read, plus what the envelope around them says. Read rather than unread
@@ -59,11 +62,16 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
             return Envelope(Disclosed(page.Finish(page.Rows.ToList()), capture));
         }
 
-        var set = plan.Rows!.Value;
+        var set = Capped(request, plan.Rows!.Value);
         capture?.Begin(ScryDisclosureKind.List);
         var shaped = new List<Dictionary<string, object?>>();
         foreach (var row in set.Rows)
         {
+            if (shaped.Count == set.MaxRows)
+            {
+                throw TooManyRows(shaped.Count);
+            }
+
             shaped.Add(ShapeRow(row!, set, capture));
         }
 
@@ -90,7 +98,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
             return Envelope(Disclosed(page.Finish(await Execution.ReadAsync(page.Rows, cancel)), capture));
         }
 
-        var set = plan.Rows!.Value;
+        var set = Capped(request, plan.Rows!.Value);
         capture?.Begin(ScryDisclosureKind.List);
         var shaped = new List<Dictionary<string, object?>>();
         await foreach (var row in Enumerate(set, cancel))
@@ -262,7 +270,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
                 await ResponseWriter.WritePageAsync(output, spill, paged, stamp, aliases, capture, cancel));
         }
 
-        var rowSet = plan.Rows!.Value;
+        var rowSet = Capped(request, plan.Rows!.Value);
         spill?.AllowSpill(rowSet.Plan.BinarySlots is null);
         capture?.Begin(ScryDisclosureKind.List);
         return (
@@ -284,7 +292,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
     /// Prepares a list-shaped query for streaming. Everything a request can be rejected for has already
     /// happened by the time this returns — validation runs to completion before anything is rebound —
     /// so a caller that has a <see cref="RowSet"/> in hand can commit to a success status before
-    /// writing a row.
+    /// writing a row. Not <see cref="Capped"/>: <see cref="ScryOptions.MaxStreamRows"/> is a stream's limit.
     /// </summary>
     public RowSet Stream(QueryRequest request, DbContext db, CallScope scope)
     {
@@ -323,8 +331,35 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
     /// result server-side and never blocks a request thread on the database. An in-memory source (a
     /// POCO one) has nothing to await and is read directly.
     /// </summary>
-    public static IAsyncEnumerable<object> Enumerate(RowSet set, Cancel cancel) =>
-        enumerators.GetOrAdd(set.Rows.ElementType, Enumerator)(set.Rows, cancel);
+    public static IAsyncEnumerable<object> Enumerate(RowSet set, Cancel cancel)
+    {
+        var rows = enumerators.GetOrAdd(set.Rows.ElementType, Enumerator)(set.Rows, cancel);
+        if (set.MaxRows is { } limit)
+        {
+            return Limited(rows, limit);
+        }
+
+        return rows;
+    }
+
+    // Thrown in place of the row past the limit, so that row is never written and never recorded as
+    // sent. The query asked for no more than that one, so there is nothing left behind it to read.
+    static async IAsyncEnumerable<object> Limited(IAsyncEnumerable<object> rows, int limit)
+    {
+        var count = 0;
+        await foreach (var row in rows)
+        {
+            if (count++ == limit)
+            {
+                throw TooManyRows(limit);
+            }
+
+            yield return row;
+        }
+    }
+
+    static ScryValidationException TooManyRows(int limit) =>
+        new($"The query returned more than the maximum of {limit} rows in one list. Ask for fewer rows, or page it.");
 
     // One closed enumerator per element type, held as a delegate rather than a MethodInfo: a list or a
     // stream reads its rows through here once per request, and a reflective invoke would box the
@@ -381,9 +416,15 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
     /// run. A terminal folds the rows to a value the database has to be asked for, so a request
     /// carrying one is refused rather than run: a preview that executed would not be one.
     /// </summary>
-    public RowSet Build(QueryRequest request, DbContext db, CallScope scope) =>
-        Walk(request, db, scope, buildOnly: true).Rows ??
+    public RowSet Build(QueryRequest request, DbContext db, CallScope scope)
+    {
+        if (Walk(request, db, scope, buildOnly: true).Rows is { } rows)
+        {
+            return Capped(request, rows);
+        }
+
         throw new ScryValidationException("The query produced no rows to read SQL from.");
+    }
 
     /// <summary>
     /// What one request resolved to, short of running it: the probes to ask first, in the order the
@@ -993,7 +1034,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
     // answer — none, one, or more than one — so the rows are ordered by a constant, which a relational
     // provider writes as no particular order. A Skip before it is ordered already, and is kept in a
     // subquery of its own.
-    static Expression InNoOrder(Expression rows, Type type) =>
+    static MethodCallExpression InNoOrder(Expression rows, Type type) =>
         QueryComposition.Call(
             "OrderBy",
             [type, typeof(int)],
@@ -1002,6 +1043,83 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
 
     static Plan Lists(List<DeniedRowProbe> probes, RowSet rows) =>
         new(probes, null, null, rows);
+
+    /// <summary>
+    /// A list held to <see cref="ScryOptions.MaxListRows"/>, where that is set: the database is asked for
+    /// one row past it, and that row arriving is what refuses the query. Unchanged where it is not set,
+    /// and where the query's own <c>Take</c> already keeps it inside.
+    /// </summary>
+    /// <remarks>
+    /// Applied to what the walk made rather than within it. Every list ends as one <see cref="RowSet"/>,
+    /// whatever its rows were joined, grouped or deduplicated from, so its rows are counted in one place,
+    /// and what reads the same walk as a stream is left alone. A projected collection is one value of its
+    /// row, so its elements are not counted.
+    /// </remarks>
+    RowSet Capped(QueryRequest request, RowSet set)
+    {
+        // The largest number there is refuses nothing, and has no number past it to ask for
+        if (options.MaxListRows is not { } limit ||
+            limit == int.MaxValue ||
+            MostRows(request.Pipeline) <= limit)
+        {
+            return set;
+        }
+
+        // In memory the rows are in the order they are held in, and ordering them would read them all.
+        var rows = set.Rows;
+        if (rows is not EnumerableQuery &&
+            !IsOrdered(rows.Expression))
+        {
+            rows = QueryComposition.Compose(rows, InNoOrder(rows.Expression, rows.ElementType));
+        }
+
+        return set with
+        {
+            Rows = ApplyPaging(rows, "Take", limit + 1),
+            MaxRows = limit
+        };
+    }
+
+    // The most rows the query's own Take leaves it, or null where nothing in it says. An operator not
+    // named here is taken to add rows, so one the wire gains is capped until somebody has said that it
+    // cannot.
+    static int? MostRows(IReadOnlyList<QueryOp> pipeline)
+    {
+        int? most = null;
+        foreach (var op in pipeline)
+        {
+            most = op switch
+            {
+                TakeOp take => Math.Min(take.Count, most ?? take.Count),
+                WhereOp or OfTypeOp or OrderByOp or ThenByOp or ReverseOp or SkipOp or SelectOp or GroupByOp or DistinctOp or IgnoreQueryFiltersOp => most,
+                _ => null
+            };
+        }
+
+        return most;
+    }
+
+    // Whether a query's rows are in an order already, a row policy's included. Ordering them again would
+    // replace it. What combines rows or folds them together leaves them in none, whatever they were in.
+    static bool IsOrdered(Expression rows)
+    {
+        while (rows is MethodCallExpression {Arguments: [var source, ..]} call)
+        {
+            if (call.Type.IsAssignableTo(typeof(IOrderedQueryable)))
+            {
+                return true;
+            }
+
+            if (call.Method.Name is "GroupBy" or "Distinct" or "Union" or "Concat" or "Intersect" or "Except")
+            {
+                return false;
+            }
+
+            rows = source;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Resolves the joined source and combines it with the outer query. The inner source goes through

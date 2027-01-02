@@ -181,6 +181,69 @@ public class LimitWatchTests
         Assert.ThrowsExactly<ScryValidationException>(() => processor.Execute(Select(3), context));
     }
 
+    // Of the answer rather than the request, so what is reported is how many rows there were
+    [Test]
+    public async Task ReportsAListAtItsLimit()
+    {
+        var auditor = new RecordingAuditor();
+        await using var provider = Services(auditor);
+
+        await using var context = TestContext.CreateSeeded();
+        Watching(1, _ => _.MaxListRows = 4).Execute(Select(1), context, provider);
+
+        await Verify(auditor.Entries.Single().ApproachedLimits)
+            .Snapshot(
+                """
+                [
+                  {
+                    Limit: MaxListRows,
+                    Used: 4,
+                    Maximum: 4
+                  }
+                ]
+                """);
+    }
+
+    [Test]
+    public async Task RefusesAListPastTheSameLimit()
+    {
+        var auditor = new RecordingAuditor();
+        await using var provider = Services(auditor);
+        var processor = Watching(1, _ => _.MaxListRows = 3);
+
+        await using var context = TestContext.CreateSeeded();
+        Assert.ThrowsExactly<ScryValidationException>(() => processor.Execute(Select(1), context, provider));
+
+        var entry = auditor.Entries.Single();
+        using (Assert.Multiple())
+        {
+            await Assert.That(entry.Outcome).IsEqualTo(ScryQueryOutcome.Rejected);
+            await Assert.That(entry.ApproachedLimits).IsNull();
+        }
+    }
+
+    // Neither is held to the limit, so neither can have come near it
+    [Test]
+    public async Task APageAndAStreamAreNotLists()
+    {
+        var auditor = new RecordingAuditor();
+        await using var provider = Services(auditor);
+        var processor = Watching(0.5, _ => _.MaxListRows = 4);
+        var page = QueryRequest.Create("Employee", [new OrderByOp(new MemberNode(["Name"]), Descending: false), new PageOp(4)]);
+
+        await using var context = TestContext.CreateSeeded();
+        processor.Execute(page, context, provider);
+        await foreach (var _ in processor.Stream(Select(1), context, provider).Rows)
+        {
+        }
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(auditor.Entries.Select(_ => _.Rows)).IsEquivalentTo(new int?[] {4, 4});
+            await Assert.That(auditor.Entries.Where(_ => _.ApproachedLimits is not null)).IsEmpty();
+        }
+    }
+
     [Test]
     [Arguments(0d)]
     [Arguments(1.5d)]

@@ -688,8 +688,8 @@ sealed class DisclosureCapture(
         abandoned = ScryDisclosureOutcome.Canceled;
 
     /// <summary>
-    /// Says the call was refused part way — its answer outgrew the byte budget after some of it had
-    /// been handed on — for the close a disposal may yet owe: truncated, as a stream cut short is.
+    /// Says the call was refused part way — its answer outgrew a limit after some of it had been handed
+    /// on — for the close a disposal may yet owe: truncated, as a stream cut short is.
     /// </summary>
     public void Cut() =>
         abandoned = ScryDisclosureOutcome.Truncated;

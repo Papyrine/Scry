@@ -79,16 +79,43 @@ public sealed class ScryOptions(Type contextType)
     public int MaxBatchSize { get; set; } = 20;
 
     /// <summary>
+    /// Maximum number of rows a query answered with a list may return, or null — the default — for no
+    /// limit. A query with more is refused rather than cut to fit, since a shortened list reads as a
+    /// complete one.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <see cref="MaxPageSize"/> bounds what a query asks for, and one that asks for no count — no
+    /// <c>Take</c>, no page — passes it and returns every row its policies allow. This bounds what
+    /// comes back. The database is asked for one row past the limit and no more, and that row arriving
+    /// is what refuses the query. A query whose own <c>Take</c> already keeps it inside is sent as it
+    /// always was.
+    /// </para>
+    /// <para>
+    /// It counts the rows of the list, over every transport and in each run of a live query: the groups
+    /// of a grouped query, the pairs of a join, and not the elements of a collection a row projects. It
+    /// does not apply to a page, which <see cref="MaxPageSize"/> bounds, or to an answer of one value or
+    /// one row. Nor does it apply to a stream: set <see cref="MaxStreamRows"/> as well, or what this
+    /// refuses as a list is still there to be streamed.
+    /// </para>
+    /// <para>
+    /// Refused is a <c>400</c> saying so, or a batch entry's own result. A list already past
+    /// <see cref="ResponseSpillThreshold"/> has committed its status, so it is truncated, exactly as
+    /// one reaching <see cref="MaxResponseBytes"/> is.
+    /// </para>
+    /// </remarks>
+    public int? MaxListRows { get; set; }
+
+    /// <summary>
     /// Maximum number of rows a streamed query may return, or null — the default — for no limit.
     /// </summary>
     /// <remarks>
-    /// Null matches <c>ToListAsync</c>, which has never been bounded either: <see cref="MaxPageSize"/>
-    /// caps <c>Take</c> and a page, not an unbounded enumeration. Nor is streaming the safer of the two
-    /// server-side any longer — a list that outgrows <see cref="ResponseSpillThreshold"/> is written out
-    /// as it is read, so neither holds its rows. What both hold is a connection and a response open for
-    /// as long as the client reads, which is the reason to offer a bound at all. A stream that
-    /// reaches the limit ends with an error marker rather than a short result, so a client cannot
-    /// mistake truncation for the end of the data.
+    /// The same bound <see cref="MaxListRows"/> is on a list, and apart from it: a host that sets one has
+    /// left the other way of asking for the same rows open. Neither form holds its rows here — a list
+    /// that outgrows <see cref="ResponseSpillThreshold"/> is written out as it is read — but both hold a
+    /// connection and a response open for as long as the client reads, which is the reason to offer a
+    /// bound at all. A stream that reaches the limit ends with an error marker rather than a short
+    /// result, so a client cannot mistake truncation for the end of the data.
     /// </remarks>
     public int? MaxStreamRows { get; set; }
 
@@ -135,7 +162,8 @@ public sealed class ScryOptions(Type contextType)
     /// It covers <see cref="MaxPipelineLength" />, <see cref="MaxExpressionNodes" />,
     /// <see cref="MaxCorrelatedSubqueries" />, <see cref="MaxPageSize" />,
     /// <see cref="MaxNavigationDepth" />, <see cref="MaxProjectionMembers" /> and
-    /// <see cref="MaxInValues" />. Two are left out. <see cref="MaxBatchSize" />, because a batch that
+    /// <see cref="MaxInValues" />, and <see cref="MaxListRows" /> by the rows a list came back with.
+    /// Two are left out. <see cref="MaxBatchSize" />, because a batch that
     /// stays inside it is audited per entry rather than as a batch, so there is no entry of its own to
     /// report it on. And <see cref="MaxExpressionDepth" />, because what the validator compares is how
     /// many times it recursed rather than how deeply the request nests — a number this could only

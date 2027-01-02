@@ -237,6 +237,139 @@ public class ResponseSpillTests
         }
     }
 
+    // A list at its limit is the answer it would be with none, whether or not it is held whole.
+    [Test]
+    [Arguments(3)]
+    [Arguments(600)]
+    public async Task AListAtItsRowLimitIsAnsweredWhole(int rows)
+    {
+        await using var app = await Start(64 * 1024, () => Wide(rows), maxListRows: rows);
+        await using var unlimited = await Start(64 * 1024, () => Wide(rows));
+        using var http = app.GetTestClient();
+
+        await Assert.That(await Post(http, listRequest)).IsEqualTo(Direct(unlimited, listRequest));
+    }
+
+    // One row over, and nothing has gone out, so it is a status with a body saying why.
+    [Test]
+    public async Task AListPastItsRowLimitBeforeTheWatermarkIsRefused()
+    {
+        await using var app = await Start(64 * 1024, () => Wide(4), maxListRows: 3);
+        using var http = app.GetTestClient();
+
+        using var response = await Send(http, listRequest);
+        var error = ScryJson.TryDeserializeError(await response.Content.ReadAsStringAsync());
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+            await Assert.That(error?.Code).IsEqualTo(ScryErrorCode.Validation);
+            await Assert.That(error?.Error).IsEqualTo(tooManyRows);
+            await Assert.That(response.Headers.ETag).IsNull();
+        }
+    }
+
+    /// <summary>
+    /// Past the threshold the limit can only truncate, as any failure there does. One row over is the
+    /// closest a truncated list comes to being the whole of one: every row it may hold has been read, and
+    /// all that is missing is the end.
+    /// </summary>
+    [Test]
+    public async Task AListPastItsRowLimitAfterTheWatermarkIsTruncated()
+    {
+        await using var app = await Start(1024, () => Wide(601), maxListRows: 600);
+        using var http = app.GetTestClient();
+
+        using var response = await Send(http, listRequest, HttpCompletionOption.ResponseHeadersRead);
+
+        // Read as it arrives, since how it ends is that the rest of it does not
+        var received = new MemoryStream();
+        var broken = false;
+        try
+        {
+            await (await response.Content.ReadAsStreamAsync()).CopyToAsync(received);
+        }
+        catch (Exception)
+        {
+            broken = true;
+        }
+
+        var body = Encoding.UTF8.GetString(received.ToArray());
+        using (Assert.Multiple())
+        {
+            await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+            await Assert.That(broken).IsTrue().Because("the connection has to say the response did not end");
+            await Assert.That(body).StartsWith("{\"version\":1,\"kind\":\"List\",\"payload\":[");
+            await Assert.That(body).DoesNotContain("]").Because("the list is never closed");
+            await Assert.That(body).DoesNotContain(new DateOnly(2030, 1, 1).AddDays(600).ToString("yyyy-MM-dd")).Because("the row past the limit is not sent");
+        }
+    }
+
+    /// <summary>
+    /// The client's side of the same answer, over a socket: what it is handed is a failure and never the
+    /// rows that had arrived.
+    /// </summary>
+    [Test]
+    public async Task ATruncatedListIsNeverHandedToAClientAsAWholeOne()
+    {
+        await using var app = await Start(1024, () => Wide(601), maxListRows: 600, overSocket: true);
+        using var http = new HttpClient();
+        http.BaseAddress = new(app.Urls.Single());
+        var query = new ScryQuery(ScryClient.ForHttp(http, "/api/query"));
+
+        List<HolidayQueryModel>? rows = null;
+        var exception = await Assert.ThrowsAsync<Exception>(async () => rows = await query.Holiday.ToListAsync());
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(rows).IsNull();
+            await Assert.That(exception).IsTypeOf<HttpIOException>();
+        }
+    }
+
+    // Each entry has a limit of its own, and one that is past it is refused alone. An entry is held whole
+    // whatever the batch around it is doing, so it is never a truncated one.
+    [Test]
+    [Arguments(64 * 1024)]
+    [Arguments(64)]
+    public async Task ABatchRefusesTheListPastItsRowLimitAndAnswersTheRest(int threshold)
+    {
+        await using var app = await Start(threshold, () => Wide(4), maxListRows: 3);
+        using var http = app.GetTestClient();
+        const string few =
+            """
+            {"version":1,"root":"Holiday","pipeline":[
+              {"$type":"orderBy","key":{"$type":"member","path":"Date"},"descending":false},
+              {"$type":"take","count":3},
+              {"$type":"select","projection":{"members":["Date"]}}]}
+            """;
+
+        var body = await Post(http, $$"""{"version":1,"queries":[{{few}},{{listRequest}},{{few}}]}""", "/api/query/batch");
+
+        var results = ScryJson.DeserializeBatchResponse(body).Results;
+        using (Assert.Multiple())
+        {
+            await Assert.That(results.Select(_ => _.Response?.Payload.GetArrayLength())).IsEquivalentTo(new int?[] {3, null, 3}, CollectionOrdering.Matching);
+            await Assert.That(results[1].Error).IsEqualTo(tooManyRows);
+            await Assert.That(results[1].Code).IsEqualTo(ScryErrorCode.Validation);
+        }
+    }
+
+    // A stream has a limit of its own, and holds nothing of what it sends.
+    [Test]
+    public async Task AStreamIsNotHeldToTheRowLimitOfAList()
+    {
+        await using var app = await Start(64 * 1024, () => Wide(10), maxListRows: 3);
+        using var http = app.GetTestClient();
+
+        var lines = (await Post(http, listRequest, "/api/query/stream")).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+        // The marker each end of it
+        await Assert.That(lines.Length).IsEqualTo(12);
+    }
+
+    const string tooManyRows = "The query returned more than the maximum of 3 rows in one list. Ask for fewer rows, or page it.";
+
     static async Task<string> Post(HttpClient http, string request, string path = "/api/query")
     {
         using var response = await Send(http, request, path: path);
@@ -282,16 +415,30 @@ public class ResponseSpillTests
 
     // A server per test, because the threshold is fixed at startup and so is the source that fails.
     // The connection string is never opened: every query here reads the poco source.
-    static async Task<WebApplication> Start(int threshold, Func<IEnumerable<Sample.Model.Holiday>> rows, int? maxResponseBytes = null)
+    static async Task<WebApplication> Start(
+        int threshold,
+        Func<IEnumerable<Sample.Model.Holiday>> rows,
+        int? maxResponseBytes = null,
+        int? maxListRows = null,
+        bool overSocket = false)
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        if (overSocket)
+        {
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+        }
+        else
+        {
+            builder.WebHost.UseTestServer();
+        }
+
         builder.Services.AddDbContext<SampleContext>(
             _ => _.UseSqlServer("Server=(localdb)\\ScryUnused;Database=ScryUnused"));
         builder.Services.AddScry<SampleContext>(options =>
         {
             options.ResponseSpillThreshold = threshold;
             options.MaxResponseBytes = maxResponseBytes;
+            options.MaxListRows = maxListRows;
             options.AddPocoSource(_ => rows());
             // Department.Handbook is an [Attachment], and startup refuses a source whose attachment
             // nothing authorizes. No test here fetches it, so an allow-all satisfies the check.

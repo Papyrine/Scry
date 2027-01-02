@@ -1,7 +1,7 @@
 /// <summary>
-/// Measures how close an accepted request came to the limits counted for a request as a whole, so
-/// <see cref="ScryOptions.LimitWatchFraction" /> can report the near misses a rejection-only limit
-/// leaves no trace of.
+/// Measures how close an accepted request came to the limits counted for a request as a whole, and its
+/// answer to the one counted for a list, so <see cref="ScryOptions.LimitWatchFraction" /> can report the
+/// near misses a rejection-only limit leaves no trace of.
 /// </summary>
 /// <remarks>
 /// Deliberately separate from the validator. The gate refuses a request before it walks one, and
@@ -18,7 +18,10 @@
 /// </remarks>
 static class LimitWatch
 {
-    public static IReadOnlyList<ApproachedLimit>? Measure(QueryRequest request, ScryOptions options)
+    /// <param name="request">The request that was answered.</param>
+    /// <param name="listed">The rows it was answered with, where that answer was a list. Null otherwise.</param>
+    /// <param name="options">The limits.</param>
+    public static IReadOnlyList<ApproachedLimit>? Measure(QueryRequest request, int? listed, ScryOptions options)
     {
         if (options.LimitWatchFraction is not { } fraction)
         {
@@ -39,6 +42,13 @@ static class LimitWatch
         if (Rows(request.Pipeline) is { } rows)
         {
             Add(ref approached, fraction, nameof(ScryOptions.MaxPageSize), rows, options.MaxPageSize);
+        }
+
+        // Of the answer rather than the request, which says nothing of how many rows there are.
+        if (listed is { } count &&
+            options.MaxListRows is { } maxListRows)
+        {
+            Add(ref approached, fraction, nameof(ScryOptions.MaxListRows), count, maxListRows);
         }
 
         return approached;

@@ -382,6 +382,43 @@ public class SignalRTests
         }
     }
 
+    // The same for the rows a list may hold, but for a stream, which has a limit of its own.
+    [Test]
+    public async Task TheListRowLimitAppliesOverTheHub()
+    {
+        await using var server = await Server.Start(database, _ => _.MaxListRows = 3);
+        var names = server.Query.Employee
+            .OrderBy(_ => _.Name)
+            .Select(_ => new NameRow(_.Name));
+
+        var single = (await Assert.ThrowsExactlyAsync<ScryRequestException>(() => names.ToListAsync()))!;
+
+        var batch = server.Client.Batch();
+        var few = names.Take(3).InBatch(batch).ToListAsync();
+        var entry = names.InBatch(batch).ToListAsync();
+        await batch.SendAsync();
+        var batched = (await Assert.ThrowsExactlyAsync<ScryRequestException>(() => entry))!;
+
+        await using var live = names.Live().GetAsyncEnumerator();
+        var watched = (await Assert.ThrowsExactlyAsync<ScryRequestException>(async () => await live.MoveNextAsync()))!;
+
+        var streamed = 0;
+        await foreach (var _ in names.ToAsyncEnumerable())
+        {
+            streamed++;
+        }
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(single.Body).Contains("more than the maximum of 3 rows");
+            await Assert.That(single.Code).IsEqualTo(ScryErrorCode.Validation);
+            await Assert.That(await few).Count().IsEqualTo(3);
+            await Assert.That(batched.Body).Contains("more than the maximum of 3 rows");
+            await Assert.That(watched.Body).Contains("more than the maximum of 3 rows");
+            await Assert.That(streamed).IsGreaterThan(3);
+        }
+    }
+
     // Stopping the enumeration stops the hub's stream, which ends the subscription and gives its
     // place back. The second one waits for that, asking again under the default policy.
     [Test]

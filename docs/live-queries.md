@@ -748,7 +748,7 @@ public Func<IServiceProvider, Cancel, ValueTask<string?>>? ChangeProbe { get; se
 /// <summary>How often <see cref="ChangeProbe"/> is asked. Default one second.</summary>
 public TimeSpan ChangeProbeInterval { get; set; } = TimeSpan.FromSeconds(1);
 ```
-<sup><a href='/src/Scry.Server/ScryOptions.cs#L152-L251' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsSubscriptions' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/ScryOptions.cs#L180-L279' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsSubscriptions' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The processor enforces these limits, not the endpoint, so they also apply over a hub or any other transport. SignalR itself does not limit how many streams one client starts. `SubscriptionHeartbeat` is the exception: the HTTP endpoint sends heartbeats on its own connections, and a hub relies on SignalR's keep-alive. `SubscriptionLifetime` is applied by the HTTP endpoint and the hub alike ([Over SignalR instead of HTTP](#over-signalr-instead-of-http)).

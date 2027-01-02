@@ -247,6 +247,64 @@ public class DisclosureFailClosedTests
         }
     }
 
+    // A list past its row limit is refused once its rows are read, by when each has been written to the
+    // record's buffer. None of them was sent, so none is on record.
+    [Test]
+    public async Task AListPastItsRowLimitRecordsNothing()
+    {
+        var (processor, store) = Disclosures.Audited(_ => _.MaxListRows = 2);
+
+        await Assert.ThrowsExactlyAsync<ScryValidationException>(() => Disclosures.Buffered(processor, Disclosures.Names()));
+        Assert.ThrowsExactly<ScryValidationException>(() => Disclosures.Direct(processor, Disclosures.Names()));
+
+        using (Assert.Multiple())
+        {
+            await Assert.That((await store.Status()).Events).IsEqualTo(0);
+            await Assert.That(store.ContentCount).IsEqualTo(0);
+        }
+    }
+
+    // The same once some of it has left. Of three rows the first had left, the second was held still and
+    // never did, and the third is the one that refused it: the record holds the first, and says that it
+    // was cut short.
+    [Test]
+    public async Task AListCutShortByItsRowLimitRecordsWhatLeft()
+    {
+        var (processor, store) = Disclosures.Audited(_ => _.MaxListRows = 2);
+        var body = new MemoryStream();
+        var context = new DefaultHttpContext
+        {
+            Response =
+            {
+                Body = body
+            }
+        };
+
+        await using var data = TestContext.CreateSeeded();
+        using var spill = new ResponseSpill(context, threshold: 48);
+        await Assert.ThrowsExactlyAsync<ScryValidationException>(
+            async () => await processor.TryExecuteBufferedAsync(
+                Disclosures.Names(),
+                data,
+                EmptyServiceProvider.Instance,
+                new HeaderDictionary(),
+                new HeaderDictionary(),
+                spill.Output,
+                spill));
+
+        var sent = Encoding.UTF8.GetString(body.ToArray());
+        var id = (await Disclosures.Events(store)).Single().Event.Id;
+        var recorded = (await store.Reconstruct(id))!;
+        var names = recorded.Units.Select(_ => Encoding.UTF8.GetString(_.Content.Bytes.Span));
+        using (Assert.Multiple())
+        {
+            await Assert.That(sent).EndsWith("""[{"name":"Aaron"}""");
+            await Assert.That(names).IsEquivalentTo(["""{"name":"Aaron"}"""]);
+            await Assert.That(recorded.Close!.Outcome).IsEqualTo(ScryDisclosureOutcome.Truncated);
+            await Assert.That(recorded.Close.Units).IsEqualTo(1);
+        }
+    }
+
     // A response too large to hold is sent as it is written. Every stretch that leaves has its rows on
     // record first: each time the body is written to, the rows it has been handed so far are checked
     // against what the sink had accepted by then.

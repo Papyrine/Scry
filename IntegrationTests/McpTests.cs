@@ -215,6 +215,24 @@ public class McpTests
         }
     }
 
+    // Said so that the agent can ask again for less, and not that it was handed all there is.
+    [Test]
+    public async Task AListPastItsRowLimitIsAValidationError()
+    {
+        await using var server = await Server.Start(database, ScryMcpAccess.Read, _ => _.MaxListRows = 2);
+        await using var client = await server.Connect();
+
+        var result = await Query(client, "Ledger", """[{"$type":"select","projection":{"members":["Id"]}}]""");
+        var error = Error(result);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(result.IsError).IsTrue();
+            await Assert.That(error.Code).IsEqualTo(ScryErrorCode.Validation);
+            await Assert.That(error.Error).IsEqualTo("The query returned more than the maximum of 2 rows in one list. Ask for fewer rows, or page it.");
+        }
+    }
+
     [Test]
     public async Task ACommandIsAnsweredWithItsReceipt()
     {

@@ -390,6 +390,35 @@ public class SubscriptionHttpTests
         await Assert.That(await live.Ended()).IsTrue();
     }
 
+    // Past it at the first run is a status, and past it at a later one is the end of the stream.
+    [Test]
+    public async Task ALiveListPastItsRowLimitIsRefusedWhicheverRunFindsIt()
+    {
+        await using var server = await Server.Start(database, _ => _.MaxListRows = 2);
+        await server.AddOrder("OverRows", 1m);
+        await server.AddOrder("OverRows", 2m);
+        await using var live = await LiveStream.Open(server.Http, Amounts("OverRows"));
+        var first = await live.Next();
+
+        await server.AddOrder("OverRows", 3m);
+        var last = await live.Next();
+        var ended = await live.Ended();
+
+        using var content = Json(Amounts("OverRows"));
+        using var response = await server.Http.PostAsync("/api/query/subscribe", content);
+
+        var error = ScryJson.TryDeserializeError(last.Data);
+        using (Assert.Multiple())
+        {
+            await Assert.That(Rows(first)).IsEquivalentTo([1m, 2m], CollectionOrdering.Matching);
+            await Assert.That(last.EventType).IsEqualTo(ScryLive.Error);
+            await Assert.That(error?.Code).IsEqualTo(ScryErrorCode.Validation);
+            await Assert.That(error?.Error).Contains("more than the maximum of 2 rows");
+            await Assert.That(ended).IsTrue();
+            await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+        }
+    }
+
     // Projecting a [Sensitive] member marks the response no-store on every run, and the headers of a
     // response already under way refuse the write. Later runs are handed headers of their own.
     [Test]
