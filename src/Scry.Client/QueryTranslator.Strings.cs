@@ -79,7 +79,7 @@ sealed partial class QueryTranslator
                 return new CallNode(KnownFunction.StringReplace, Target(), [Argument(0), Argument(1)]);
 
             case "Concat":
-                return ConcatChain([.. ConcatArguments(call).Select(_ => TranslateExpr(_, root))]);
+                return ConcatChain([.. ConcatArguments(call).Select(_ => TranslateText(_, root))]);
 
             // An interpolated string lowers to string.Format inside an expression tree, which no
             // provider translates. Plain holes carry no formatting, so they mean the same as a
@@ -184,7 +184,7 @@ sealed partial class QueryTranslator
                 literal.Clear();
             }
 
-            parts.Add(TranslateExpr(arguments[index], root));
+            parts.Add(TranslateText(arguments[index], root));
             i = close;
         }
 

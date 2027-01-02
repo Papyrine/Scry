@@ -21,7 +21,27 @@ sealed partial class QueryTranslator
                underlying == typeof(DateTimeOffset) ||
                underlying == typeof(TimeSpan) ||
                underlying == typeof(Guid) ||
-               underlying == typeof(byte[]);
+               underlying == typeof(byte[]) ||
+               NodaTypes.Contains(underlying);
+    }
+
+    // Mirrors the server, which refuses every function over a NodaTime value: whether one runs depends
+    // on the provider and on how the column is mapped, and a query's author can know neither.
+    static NotSupportedException ComputesOnNodaTime(string operation, Type type) =>
+        new($"'{operation}' over a NodaTime '{type.Name}' is not supported by Scry: a query compares, orders, groups and returns one as it is. Compare it with a range, as _.Day >= from && _.Day < to, or compute on the value after the query returns.");
+
+    // An operand about to be read as text, which a database would spell its own way and not as NodaTime
+    // does. A value from outside the row is the client's to spell, and is a constant by then.
+    Node TranslateText(Expression expression, ParameterExpression root)
+    {
+        if (Boxed(expression) is var type &&
+            NodaTypes.Contains(type) &&
+            ReferencesParameter(expression, root))
+        {
+            throw ComputesOnNodaTime(nameof(ToString), type);
+        }
+
+        return TranslateExpr(expression, root);
     }
 
     // Whether the expression is an optional value, whose Value and HasValue members are carried as the

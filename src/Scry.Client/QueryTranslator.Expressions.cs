@@ -61,8 +61,8 @@ sealed partial class QueryTranslator
                     when method.DeclaringType == typeof(string):
                     return new CallNode(
                         KnownFunction.StringConcat,
-                        TranslateExpr(concat.Left, root),
-                        [TranslateExpr(concat.Right, root)]);
+                        TranslateText(concat.Left, root),
+                        [TranslateText(concat.Right, root)]);
 
                 // A comparison's operands are peeled of what C# lowered them through; every other
                 // binary's are translated as written, since a conversion in arithmetic is one the
@@ -72,6 +72,10 @@ sealed partial class QueryTranslator
                         MapBinary(binary.NodeType),
                         TranslateExpr(Comparand(binary.Left), root),
                         TranslateExpr(Comparand(binary.Right), root));
+
+                case BinaryExpression {Method.DeclaringType: { } declaring} computed
+                    when NodaTypes.Display(declaring) is not null:
+                    throw ComputesOnNodaTime(computed.NodeType.ToString(), declaring);
 
                 case BinaryExpression binary:
                     return new BinaryNode(MapBinary(binary.NodeType), TranslateExpr(binary.Left, root), TranslateExpr(binary.Right, root));
@@ -146,6 +150,12 @@ sealed partial class QueryTranslator
                     when member.Type == typeof(ScryAttachment) && IsRooted(member, root):
                     throw new NotSupportedException(
                         $"Attachment '{member.Member.Name}' is not a value: no query reads it, so it cannot be filtered, ordered, or computed on. Fetch it from the row with OpenAsync instead.");
+
+                // A part of a NodaTime value. Carried as a path it would read as a member the server
+                // does not know, and say nothing of why.
+                case MemberExpression {Expression: { } whole} part
+                    when NodaTypes.Display(whole.Type) is not null && ReferencesParameter(part, root):
+                    throw ComputesOnNodaTime(part.Member.Name, whole.Type);
 
                 case MemberExpression member when IsRooted(member, root):
                     return new MemberNode(MemberPath(member));

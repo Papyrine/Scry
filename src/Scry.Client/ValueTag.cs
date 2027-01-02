@@ -43,6 +43,9 @@ static class ValueTag
             Time time => (time.ToString("o", culture), ClrTypeTag.String),
             Guid guid => (guid.ToString(), ClrTypeTag.Guid),
             byte[] bytes => (Convert.ToBase64String(bytes), ClrTypeTag.Bytes),
+            // No tag for these either. Their default spelling is for a person to read: it drops what is
+            // below the second, and names the day of the week.
+            _ when NodaTypes.Contains(value.GetType()) => (NodaText.Write(value), ClrTypeTag.String),
             _ => (Convert.ToString(value, culture) ?? "", ClrTypeTag.String)
         };
     }

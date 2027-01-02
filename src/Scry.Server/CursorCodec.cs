@@ -265,6 +265,9 @@ static class CursorCodec
             Guid guid => (guid.ToString(), ClrTypeTag.Guid),
             byte[] bytes => (Convert.ToBase64String(bytes), ClrTypeTag.Bytes),
             Enum enumeration => (enumeration.ToString("D"), ClrTypeTag.Enum),
+            // To the nanosecond, whatever the column holds: a key is carried back as it was read, or the
+            // next page would skip a row or show one again.
+            _ when NodaTypes.Contains(value.GetType()) => (NodaText.Write(value), ClrTypeTag.String),
             _ => (Convert.ToString(value, culture), ClrTypeTag.String)
         };
     }

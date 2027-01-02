@@ -645,7 +645,7 @@ sealed partial class Schema
             // byte[] has no ScalarKeyword counterpart; the metadata side reaches it via SignatureDecoder's
             // GetSZArrayType -> BytesDecoded, since arrays are not NamedDecoded.
             "System.Byte[]" => "byte[]",
-            _ => BclEnumDisplay(type) ?? type.Name
+            _ => BclEnumDisplay(type) ?? NodaTypes.Display(type) ?? type.Name
         };
 
     /// <summary>
@@ -847,6 +847,8 @@ sealed partial class Schema
 
         // Pass 2d: the policy behind each masked member, which needs every type's members and keys.
         BuildMasks(schema, options);
+
+        EnsureNodaTimeAllowed(schema, options);
 
         // A model read from the wrong assembly finds nothing to refuse, and would start serving an empty
         // schema: every query an unknown source, every client stale. The usual cause is annotated types
@@ -2262,7 +2264,8 @@ sealed partial class Schema
                underlying == typeof(DateTimeOffset) ||
                underlying == typeof(TimeSpan) ||
                underlying == typeof(Guid) ||
-               underlying == typeof(byte[]);
+               underlying == typeof(byte[]) ||
+               NodaTypes.Contains(underlying);
     }
 
     // The set a context holds for an entity type, read through a static so it can be closed over the

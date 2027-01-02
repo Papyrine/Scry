@@ -40,6 +40,9 @@ public static class ScryJson
         // Same shape of addition for binary: byte-identical to the built-in base64 handling except
         // when a payload read hits a multipart placeholder — see DeserializePayload.
         options.Converters.Add(new BinaryConverter());
+        // The NodaTime types a member may have, as their ISO text. It answers for those types alone, so
+        // every other value reads and writes as it did.
+        options.Converters.Add(new NodaConverterFactory());
         // A null element of a wire array — a pipeline entry, a group key, a call argument — is refused
         // here, where a null member already is; RespectNullableAnnotations does not reach elements.
         options.Converters.Add(new NonNullElementsConverterFactory());

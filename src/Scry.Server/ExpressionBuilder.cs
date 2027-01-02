@@ -519,7 +519,7 @@ sealed class ExpressionBuilder(
             value.Tag == ClrTypeTag.Null ||
             !underlying.IsEnum)
         {
-            return BuildConstant(value, key);
+            return BuildConstant(value, key, row: null);
         }
 
         object parsed;
@@ -1321,7 +1321,7 @@ sealed class ExpressionBuilder(
                     BuildAggregate(aggregate, (ParameterExpression)row, row.Type.GetGenericArguments()[1]),
                 MemberNode member => BuildMemberAccess(row, member.Path),
                 ElementNode => BuildElement(row),
-                ConstNode constant => BuildConstant(constant, expected),
+                ConstNode constant => BuildConstant(constant, expected, row),
                 BinaryNode binary => BuildBinary(binary, row),
                 UnaryNode unary => BuildUnary(unary, row),
                 CallNode call => BuildCall(call, row),
@@ -1657,10 +1657,13 @@ sealed class ExpressionBuilder(
 
         // The first branch built decides the type the other is built against. A bare null has no
         // type to decide with — built first it would read as text and mismatch a number on the other
-        // side — so when the true branch is one, the false branch goes first.
+        // side — so when the true branch is one, the false branch goes first. So it does where the true
+        // branch is a constant that travels as text, which a TimeOnly and a NodaTime value do as much as
+        // a string, unless the false branch is a constant too and could say no more.
         Expression ifTrue;
         Expression ifFalse;
-        if (conditional.IfTrue is ConstNode {Tag: ClrTypeTag.Null})
+        if (conditional.IfTrue is ConstNode {Tag: ClrTypeTag.Null} ||
+            conditional is {IfTrue: ConstNode {Tag: ClrTypeTag.String}, IfFalse: not ConstNode})
         {
             ifFalse = Build(conditional.IfFalse, row, null);
             ifTrue = Build(conditional.IfTrue, row, ifFalse.Type);
@@ -1918,17 +1921,19 @@ sealed class ExpressionBuilder(
                 right = Build(binary.Right, row, Widest(left.Type, binary.Right));
             }
 
+            EnsureNotNodaTime(left.Type, binary.Op.ToString());
+            EnsureNotNodaTime(right.Type, binary.Op.ToString());
             Promote(ref left, ref right);
         }
         else if (binary is {Left: ConstNode leftConstant, Right: not ConstNode})
         {
             right = Build(binary.Right, row, null);
-            left = BuildComparand(leftConstant, right.Type);
+            left = BuildComparand(leftConstant, right.Type, row);
         }
         else if (binary is {Left: not ConstNode, Right: ConstNode rightConstant})
         {
             left = Build(binary.Left, row, null);
-            right = BuildComparand(rightConstant, left.Type);
+            right = BuildComparand(rightConstant, left.Type, row);
         }
         else
         {
@@ -1993,24 +1998,24 @@ sealed class ExpressionBuilder(
     /// double is not the double the literal spelled. The CLR type is the tag's from the closed set,
     /// never the text's, and a tag that is not a number's is read at the member's type as before.
     /// </remarks>
-    Expression BuildComparand(ConstNode constant, Type other)
+    Expression BuildComparand(ConstNode constant, Type other, Expression row)
     {
         var value = Nullable.GetUnderlyingType(other) ?? other;
         var own = TagToType(constant.Tag);
         if (!IsNumeric(value) ||
             !IsNumeric(own))
         {
-            return BuildConstant(constant, other);
+            return BuildConstant(constant, other, row);
         }
 
         if (IsIntegral(value)
                 ? Fits(constant.Value, value)
                 : Widest(other, constant) == other)
         {
-            return BuildConstant(constant, other);
+            return BuildConstant(constant, other, row);
         }
 
-        return BuildConstant(constant, own);
+        return BuildConstant(constant, own, row);
     }
 
     // Whether a constant's text reads as the integral type without loss: a fraction does not, nor a
@@ -2067,6 +2072,10 @@ sealed class ExpressionBuilder(
     Expression BuildCall(CallNode call, Expression row)
     {
         var target = Build(call.Target, row, null);
+        if (call.Function != KnownFunction.In)
+        {
+            EnsureNotNodaTime(target.Type, call.Function.ToString());
+        }
 
         try
         {
@@ -2182,7 +2191,7 @@ sealed class ExpressionBuilder(
                     ? Double1("Log", target)
                     : Double2("Log", target, call, row),
 
-                KnownFunction.In => BuildIn(call, target),
+                KnownFunction.In => BuildIn(call, target, row),
 
                 _ => throw new ScryValidationException($"Unsupported function '{call.Function}'.")
             };
@@ -2619,7 +2628,7 @@ sealed class ExpressionBuilder(
     /// collection parameter, not statement text — so one cached plan serves every list a client
     /// sends, whatever its values.
     /// </summary>
-    MethodCallExpression BuildIn(CallNode call, Expression target)
+    MethodCallExpression BuildIn(CallNode call, Expression target, Expression row)
     {
         var elementType = target.Type;
         var underlying = Nullable.GetUnderlyingType(elementType);
@@ -2631,7 +2640,9 @@ sealed class ExpressionBuilder(
             if (constant.Value is not null &&
                 constant.Tag != ClrTypeTag.Null)
             {
-                values.Add(ParseValue(constant.Value, underlying ?? elementType));
+                var value = ParseValue(constant.Value, underlying ?? elementType);
+                EnsureFitsAColumn(value, constant.Value, row);
+                values.Add(value);
             }
             else if (underlying is not null ||
                      !elementType.IsValueType)
@@ -2884,7 +2895,44 @@ sealed class ExpressionBuilder(
             return expression;
         }
 
+        EnsureNotNodaTime(expression.Type, nameof(KnownFunction.StringConcat));
         return Expression.Convert(expression, typeof(object));
+    }
+
+    // A NodaTime value is compared and never taken apart or computed on. What a provider makes of one of
+    // its members or methods differs by provider, and under a value converter it is a fault. TemporalProperty
+    // finds a member by its name on whatever type it is given, so without this a request could still ask.
+    static void EnsureNotNodaTime(Type type, string operation)
+    {
+        if (NodaTypes.Contains(type))
+        {
+            var name = (Nullable.GetUnderlyingType(type) ?? type).Name;
+            throw new ScryValidationException($"'{operation}' is not supported over a NodaTime '{name}', which is compared, ordered, grouped and returned as it is. Compare it with a range, or compute on the value after the query returns.");
+        }
+    }
+
+    // Held against a database alone: a source in memory compares to the nanosecond, as the same LINQ would.
+    void EnsureFitsAColumn(object value, string text, Expression row)
+    {
+        if (NodaTypes.Contains(value.GetType()) &&
+            !InMemory(row) &&
+            !NodaText.FitsAColumn(value))
+        {
+            throw new ScryValidationException($"'{text}' is finer than 100 nanoseconds, or outside the years 1 to 9999. No database column holds such a value, so comparing with it would leave out rows or return ones it should not. Round it first.");
+        }
+    }
+
+    /// <summary>
+    /// Refuses to order values in memory that NodaTime gives no order, where a database has one of its
+    /// own for the column. Left to run, LINQ would fault on the first two it compared.
+    /// </summary>
+    public static void EnsureOrderedInMemory(Type type, string operation)
+    {
+        if (NodaTypes.Contains(type) &&
+            !NodaTypes.IsOrdered(type))
+        {
+            throw new ScryValidationException($"'{operation}' over an OffsetDateTime is not supported by a source held in memory: NodaTime gives it no order, since two can be compared by moment or by wall clock. Expose an Instant to order by.");
+        }
     }
 
     static Expression ConvertTo(Expression expression, Type target)
@@ -2897,7 +2945,8 @@ sealed class ExpressionBuilder(
         return Expression.Convert(expression, target);
     }
 
-    Expression BuildConstant(ConstNode constant, Type? expected)
+    // The row is what the constant stands beside, or null for one this server read off a row itself.
+    Expression BuildConstant(ConstNode constant, Type? expected, Expression? row)
     {
         var target = expected ?? TagToType(constant.Tag);
         var underlying = Nullable.GetUnderlyingType(target) ?? target;
@@ -2916,6 +2965,11 @@ sealed class ExpressionBuilder(
         }
 
         var parsed = ParseValue(constant.Value, underlying);
+        if (row is not null)
+        {
+            EnsureFitsAColumn(parsed, constant.Value, row);
+        }
+
         return Parameterization.Parameterize(parsed, underlying);
     }
 
@@ -3072,6 +3126,11 @@ sealed class ExpressionBuilder(
     // default comparer is the current culture's, which answers per request.
     static MethodCallExpression BareMinOrMax(string name, Expression values, Type value, bool inMemory)
     {
+        if (inMemory)
+        {
+            EnsureOrderedInMemory(value, name);
+        }
+
         if (inMemory &&
             value == typeof(string))
         {
@@ -3083,6 +3142,11 @@ sealed class ExpressionBuilder(
 
     static MethodCallExpression MinOrMax(string name, Type element, Expression source, LambdaExpression selector, bool inMemory)
     {
+        if (inMemory)
+        {
+            EnsureOrderedInMemory(selector.ReturnType, name);
+        }
+
         if (inMemory &&
             selector.ReturnType == typeof(string))
         {
@@ -3569,6 +3633,11 @@ sealed class ExpressionBuilder(
         if (underlying == typeof(byte[]))
         {
             return Convert.FromBase64String(value);
+        }
+
+        if (NodaTypes.Contains(underlying))
+        {
+            return NodaText.Read(value, underlying);
         }
 
         return Convert.ChangeType(value, underlying, culture);

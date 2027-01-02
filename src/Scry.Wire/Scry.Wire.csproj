@@ -6,6 +6,10 @@
     <IsTrimmable>true</IsTrimmable>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The NodaTime types a member may have, known by name so that nothing here references NodaTime. -->
+    <Compile Include="..\Shared\NodaTypes.cs" Link="NodaTypes.cs" />
+    <Compile Include="..\Shared\NodaText.cs" Link="NodaText.cs" />
+    <Compile Include="..\Shared\NodaConverterFactory.cs" Link="NodaConverterFactory.cs" />
     <PackageReference Include="Polyfill" PrivateAssets="all" />
     <PackageReference Include="ProjectDefaults" PrivateAssets="all" />
     <None Include="nuget-readme.md" Pack="true" PackagePath="\" />

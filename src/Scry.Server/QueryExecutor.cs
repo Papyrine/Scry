@@ -1161,6 +1161,11 @@ sealed class QueryExecutor(Schema schema, ScryOptions options, TrustedQueries? t
         // Min/Max are generic in the value type; Sum/Average have one overload per numeric type.
         var call = QueryComposition.Fold(name, aggregate.Function is AggregateFn.Min or AggregateFn.Max, values);
 
+        if (values is EnumerableQuery)
+        {
+            ExpressionBuilder.EnsureOrderedInMemory(values.ElementType, name);
+        }
+
         // Text over an in-memory source compares ordinally, as its ordering does.
         if (aggregate.Function is AggregateFn.Min or AggregateFn.Max &&
             values.ElementType == typeof(string) &&
@@ -1735,6 +1740,10 @@ sealed class QueryExecutor(Schema schema, ScryOptions options, TrustedQueries? t
     static IQueryable ApplyOrder(IQueryable query, LambdaExpression keySelector, bool descending, bool then)
     {
         var method = (then ? "ThenBy" : "OrderBy") + (descending ? "Descending" : "");
+        if (query is EnumerableQuery)
+        {
+            ExpressionBuilder.EnsureOrderedInMemory(keySelector.ReturnType, method);
+        }
 
         // Text over an in-memory source is ordered ordinally, as it is compared there: the default
         // comparer is the current culture's, so the same request would otherwise be ordered per
