@@ -187,6 +187,7 @@ public sealed partial class ScryClient
         attachmentTransport = (request, cancel) => PostAttachmentAsync(http, attachment, request, cancel);
         liveTransport = (request, call, lastEventId, session, cancel) => LiveAsync(http, live, request, call, lastEventId, session, cancel);
         commandTransport = (request, cancel) => PostCommandAsync(http, command, request, cancel);
+        uploadTransport = (_, upload, cancel) => UploadCommandAsync(http, command, upload, cancel);
         receiptTransport = (id, cancel) => GetReceiptAsync(http, command, id, cancel);
         capabilitiesTransport = cancel => GetCapabilitiesAsync(http, capabilities, cancel);
         mailboxTransport = _ => GetMailboxAsync(http, $"{root}/{ScryCommandProtocol.MailboxRoute}", _);

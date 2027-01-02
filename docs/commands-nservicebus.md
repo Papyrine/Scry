@@ -69,6 +69,35 @@ The server sends each claimed command through its `IMessageSession`, so the endp
 The worker replies to the endpoint that sent the command, and that reply has to reach the node that sent it, because only that node holds the command. So each node is an endpoint of its own, as the change backplane also requires, or calls `MakeInstanceUniquelyAddressable`. A uniquely addressable node has a queue of its own beside the endpoint's shared one, and the server asks for each reply there (`RouteReplyToThisInstance`). Nodes that share a name without either share one queue, so a reply can be taken by a node that did not send the command, which drops it, and the command fails with `No completion was received.` once twelve times `CommandRetention` has passed. A send-only endpoint receives no replies, so a server that sends commands cannot use one.
 
 
+## Bytes the queue has no room for
+
+A command may carry a `byte[]` inside it, as base64, within `MaxCommandBytes`. Where that has been raised past what the queue takes in one message (256 KB on Azure Service Bus's standard tier), the command fails as it is sent. NServiceBus's own [claim check](https://docs.particular.net/nservicebus/messaging/claimcheck/) keeps such a property apart from its message, and works with a command of Scry's as it is, since what is sent is the object the command was bound into. The `NServiceBus.ClaimCheck` package is added to the server and to the worker, and both are told which properties it takes:
+
+<!-- snippet: nServiceBusClaimCheck -->
+<a id='snippet-nServiceBusClaimCheck'></a>
+```cs
+static void KeepBytesApart(EndpointConfiguration endpoint, string folder)
+{
+    endpoint
+        .UseClaimCheck<FileShareClaimCheck, SystemJsonClaimCheckSerializer>()
+        .BasePath(folder);
+    endpoint
+        .Conventions()
+        .DefiningClaimCheckPropertiesAs(_ => _.PropertyType == typeof(byte[]));
+}
+```
+<sup><a href='/src/Scry.Backplane.Tests/NServiceBusCommandTests.ClaimCheck.cs#L61-L71' title='Snippet source file'>snippet source</a> | <a href='#snippet-nServiceBusClaimCheck' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The worker's handler then finds the property filled in, as it would without. Three things stay as they were:
+
+- **The property is a `byte[]`.** `ClaimCheckProperty<T>` is not a value, and a command that has one stops the server from starting.
+- **The bytes are still held whole**, by the server as it binds the command and by the worker as it reads the message, and the command mailbox still keeps them with the rest of the payload.
+- **Nothing takes them away afterwards.** The file share the package writes to is not cleaned up by it.
+
+A file is better sent as [one that follows the command](commands.md#files), which is read as it arrives and is never in the payload. No bus carries one yet, so a command with a file is handled in the request that sent it.
+
+
 ## On the worker
 
 `UseScryCommands` makes the worker's endpoint reply to each command a Scry server sent. The sample's worker also reports what it saved, with `UseScryChanges`:
@@ -157,7 +186,7 @@ public sealed class WeighParcelHandler :
     }
 }
 ```
-<sup><a href='/src/Scry.Backplane.Tests/NServiceBusCommandTests.cs#L445-L460' title='Snippet source file'>snippet source</a> | <a href='#snippet-nServiceBusResult' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Backplane.Tests/NServiceBusCommandTests.cs#L464-L479' title='Snippet source file'>snippet source</a> | <a href='#snippet-nServiceBusResult' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The worker replies once the handlers have finished, through the message's own context. So the reply is sent only if the handler's work was kept (with the outbox, after the transaction commits), and only once for a message that was retried. On a worker that also uses `UseScryChanges`, the reply and the `ScryChanged` event are sent together. When a message exhausts recoverability and moves to the error queue, the worker reports its command as failed.

@@ -27,6 +27,12 @@ sealed class CommandMeta(string name, Type clrType)
     /// </summary>
     public IReadOnlyList<PropertyInfo> Payload { get; init; } = [];
 
+    /// <summary>
+    /// The payload properties that are files, in the order their bytes follow the command: ordinal by
+    /// property name. Empty for a command carrying none.
+    /// </summary>
+    public IReadOnlyList<CommandFileMeta> Files { get; init; } = [];
+
     /// <summary>The class a handler answers with, or null for a command answering with its outcome alone.</summary>
     public Type? Result { get; init; }
 
@@ -71,4 +77,21 @@ sealed class CommandMeta(string name, Type clrType)
     /// Such a command reads as denied everywhere: its capability is false and sending it is refused.
     /// </summary>
     public bool Available { get; set; } = true;
+}
+
+/// <summary>A file a command carries, as the model declares it: the property and what it takes.</summary>
+/// <param name="Property">The property holding the file.</param>
+/// <param name="Name">What the payload calls the property, which is what names the file's bytes too.</param>
+/// <param name="MaxBytes">The most bytes the file may be.</param>
+/// <param name="ContentTypes">The content types taken. Empty where any is.</param>
+/// <param name="IsOptional">Whether the command may be sent without the file.</param>
+sealed record CommandFileMeta(
+    PropertyInfo Property,
+    string Name,
+    long MaxBytes,
+    IReadOnlyList<string> ContentTypes,
+    bool IsOptional)
+{
+    public ScryFile? Of(object command) =>
+        (ScryFile?) Property.GetValue(command);
 }

@@ -14,6 +14,7 @@
     <Compile Include="..\Shared\CollectionShapes.cs" Link="CollectionShapes.cs" />
     <Compile Include="..\Shared\BclEnums.cs" Link="BclEnums.cs" />
     <Compile Include="..\Shared\EnumOrder.cs" Link="EnumOrder.cs" />
+    <Compile Include="..\Shared\CommandFileRules.cs" Link="CommandFileRules.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- The buffer writer, the multipart framing and the cursor codec are each exercised through the

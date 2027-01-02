@@ -79,6 +79,7 @@ public class LockstepTests
                 await Assert.That(generated.Target).IsEqualTo(command.Target).Because(command.Name);
                 await Assert.That(generated.Keys).IsEquivalentTo(command.Keys ?? [], CollectionOrdering.Matching).Because(command.Name);
                 await Assert.That(generated.Properties.Select(_ => $"{_.Name} {_.TypeDisplay}{Deprecation(_.Obsolete)}").Order(StringComparer.Ordinal)).IsEquivalentTo(command.Properties.Select(_ => $"{_.Name} {_.TypeDisplay}{Deprecation(_.Obsolete)}").Order(StringComparer.Ordinal), CollectionOrdering.Matching).Because(command.Name);
+                await Assert.That(generated.Properties.Select(_ => $"{_.Name} {FileOf(_)}").Order(StringComparer.Ordinal)).IsEquivalentTo(command.Properties.Select(_ => $"{_.Name} {FileOf(_)}").Order(StringComparer.Ordinal), CollectionOrdering.Matching).Because(command.Name);
                 await Assert.That(generated.ResultName).IsEqualTo(command.Result?.Name).Because(command.Name);
                 await Assert.That(generated.Obsolete).IsEqualTo(command.Obsolete).Because(command.Name);
             }
@@ -89,6 +90,28 @@ public class LockstepTests
             var generated = extract.Results.Single(_ => _.Name == result.Name);
             await Assert.That(generated.Properties.Select(_ => $"{_.Name} {_.TypeDisplay}{Deprecation(_.Obsolete)}").Order(StringComparer.Ordinal)).IsEquivalentTo(result.Properties.Select(_ => $"{_.Name} {_.TypeDisplay}{Deprecation(_.Obsolete)}").Order(StringComparer.Ordinal), CollectionOrdering.Matching).Because(result.Name);
         }
+    }
+
+    // What a file property takes, out of the stamp and compared for the same reason: a client refuses a
+    // file by what the generator read, and the server by what it read.
+    static string FileOf(PropertyInfo property)
+    {
+        if (property.File is { } file)
+        {
+            return $"at most {file.MaxBytes} of '{string.Join(',', file.ContentTypes)}', optional {property.NullableReference}";
+        }
+
+        return "no file";
+    }
+
+    static string FileOf(ScryMemberInfo member)
+    {
+        if (member.File is { } file)
+        {
+            return $"at most {file.MaxBytes} of '{string.Join(',', file.ContentTypes ?? [])}', optional {file.IsOptional}";
+        }
+
+        return "no file";
     }
 
     // What the server refuses of a command, each of which the generator reports as a diagnostic. Plain
@@ -122,7 +145,21 @@ public class LockstepTests
     {
         var exception = Assert.ThrowsExactly<Exception>(() => Schema.CommandPayload(typeof(ForeignEnumCommand), typeof(LockstepTests).Assembly));
 
-        await Assert.That(exception.Message).IsEqualTo("'ForeignEnumCommand.Comparison' is a 'StringComparison', which a command cannot carry. A payload property is a scalar, an enum declared in the model, a byte[], a nullable of those, or a list of them; anything the server fills itself belongs behind [CommandIgnore].");
+        await Assert.That(exception.Message).IsEqualTo("'ForeignEnumCommand.Comparison' is a 'StringComparison', which a command cannot carry. A payload property is a scalar, an enum declared in the model, a byte[], a nullable of those, a list of them, or one ScryFile; anything the server fills itself belongs behind [CommandIgnore].");
+    }
+
+    // In the words the generator reports as SCRY022, which are one text linked into both.
+    [Test]
+    [Arguments(typeof(UnlimitedFileCommand), "'UnlimitedFileCommand.Scan' is a ScryFile with no [CommandFile], so nothing says how large a file it takes.")]
+    [Arguments(typeof(LimitedStringCommand), "'LimitedStringCommand.Name' carries [CommandFile] but is not a ScryFile.")]
+    [Arguments(typeof(EmptyFileCommand), "'EmptyFileCommand.Scan' takes a file of at most 0 bytes.")]
+    [Arguments(typeof(MistypedFileCommand), "'MistypedFileCommand.Scan' takes 'pdf', which is not a content type.")]
+    [Arguments(typeof(ListOfFilesCommand), "'ListOfFilesCommand.Scans' is a 'List`1', which a command cannot carry.")]
+    public async Task RefusesAFileThatDoesNotSayWhatItTakes(Type command, string message)
+    {
+        var exception = Assert.ThrowsExactly<Exception>(() => Schema.CommandPayload(command, typeof(LockstepTests).Assembly));
+
+        await Assert.That(exception.Message).StartsWith(message);
     }
 
     // A BCL enum is on every client already, so a payload may carry one — as a value, a nullable, or a
@@ -341,6 +378,34 @@ public class LockstepTests
     class ObjectCommand
     {
         public object? Anything { get; set; }
+    }
+
+    class UnlimitedFileCommand
+    {
+        public ScryFile Scan { get; set; } = null!;
+    }
+
+    class LimitedStringCommand
+    {
+        [CommandFile(10)]
+        public string Name { get; set; } = "";
+    }
+
+    class EmptyFileCommand
+    {
+        [CommandFile(0)]
+        public ScryFile Scan { get; set; } = null!;
+    }
+
+    class MistypedFileCommand
+    {
+        [CommandFile(10, "image/*", "pdf")]
+        public ScryFile Scan { get; set; } = null!;
+    }
+
+    class ListOfFilesCommand
+    {
+        public List<ScryFile> Scans { get; set; } = [];
     }
 
     class ForeignEnumCommand

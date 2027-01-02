@@ -12,7 +12,8 @@ public partial class TypeScriptFixtureTests
     /// same command asked for again by its id, an id nobody sent, the capabilities read, a command its
     /// policy refuses against the row with a reason, the capabilities read by a caller the policies
     /// refuse outright, a payload breaking the command's own rules, a command that failed saying what was
-    /// wrong, member by member, and a command and the capabilities read while the server is read-only.
+    /// wrong, member by member, a command and the capabilities read while the server is read-only, and a
+    /// command carrying two files, and one whose file is not of a type it takes.
     /// </summary>
     /// <remarks>
     /// Each command is sent under an id fixed here, so a receipt's id is the request's and nothing is
@@ -86,6 +87,42 @@ public partial class TypeScriptFixtureTests
             var readOnlyCapabilities = await Send(http, "What a caller may send while the server is read-only", HttpMethod.Get, "/api/query/capabilities", null);
             script.Frozen = null;
 
+            // language=json
+            var scanned = Command(
+                "ScanContract",
+                10,
+                new
+                {
+                    contractId = 1,
+                    cover = new
+                    {
+                        name = "cover é.txt",
+                        contentType = "text/plain",
+                        length = 7
+                    },
+                    note = "Signed",
+                    scan = new
+                    {
+                        name = "lease.pdf",
+                        contentType = "application/pdf",
+                        length = 12
+                    }
+                });
+            // language=json
+            var mistyped = Command(
+                "ScanContract",
+                11,
+                new
+                {
+                    contractId = 1,
+                    scan = new
+                    {
+                        name = "lease.zip",
+                        contentType = "application/zip",
+                        length = 3
+                    }
+                });
+
             Exchange[] exchanges =
             [
                 answeredAtOnce,
@@ -101,7 +138,18 @@ public partial class TypeScriptFixtureTests
                 await Send(http, "A command whose payload breaks its rules", HttpMethod.Post, "/api/query/command", invalid),
                 failedSaying,
                 readOnly,
-                readOnlyCapabilities
+                readOnlyCapabilities,
+                await SendFiles(
+                    http,
+                    "A command carrying two files",
+                    scanned,
+                    ("cover", "Cover\r\n"u8.ToArray()),
+                    ("scan", "%PDF-1.7\r\n--"u8.ToArray())),
+                await SendFiles(
+                    http,
+                    "A command whose file is not of a type it takes",
+                    mistyped,
+                    ("scan", "zip"u8.ToArray()))
             ];
 
             var json = Document(writer =>
@@ -124,6 +172,23 @@ public partial class TypeScriptFixtureTests
             await app.StopAsync();
             await app.DisposeAsync();
         }
+    }
+
+    // Framed by the C# client, so what is recorded is what another client has to write: every byte of it
+    // but the boundary, which is random and replaced here as a response's is.
+    static async Task<Exchange> SendFiles(HttpClient http, string name, [Json] string command, params (string Key, byte[] Content)[] files)
+    {
+        // language=uri
+        const string path = "/api/query/command";
+        using var content = new UploadContent(
+            Encoding.UTF8.GetBytes(command),
+            [.. files.Select(_ => new CommandUploads.Upload(_.Key, _.Key, Limit: null, ScryUpload.FromBytes(_.Key, "", _.Content)))]);
+        var boundary = content.Headers.ContentType!.Parameters.Single(_ => _.Name == "boundary").Value!;
+        // Kept where every other request has its JSON, which is what this begins with.
+        // language=json
+        var sent = (await content.ReadAsStringAsync()).Replace(boundary, "{boundary}");
+        using var response = await http.PostAsync(path, content);
+        return Exchange.From(name, HttpMethod.Post, path, sent, response, await response.Content.ReadAsByteArrayAsync());
     }
 
     static async Task<Exchange> Shut(HttpClient http, FixtureCommandScript script, string name)
@@ -156,6 +221,7 @@ public partial class TypeScriptFixtureTests
             .AddSingleton(script)
             .AddSingleton<FixtureWorker>()
             .AddScoped<ICommandHandler<Seal>, FixtureSealHandler>()
+            .AddScoped<ICommandHandler<ScanContract>, FixtureScanContractHandler>()
             .AddScoped<ICommandHandler<RenameShift>, FixtureRenameShiftHandler>()
             .AddScoped<ICommandHandler<CloseShift>, FixtureCloseShiftHandler>()
             .AddScoped<ICommandHandler<RestoreNotice>, FixtureRestoreNoticeHandler>()
@@ -276,6 +342,14 @@ sealed class FixtureSealHandler(FixtureCommandScript script) :
     ICommandHandler<Seal>
 {
     public Task Handle(Seal command, ScryCommandContext context, Cancel cancel) =>
+        script.Run();
+}
+
+// Reads neither file, which the server then reads for it: the command completes once both have arrived.
+sealed class FixtureScanContractHandler(FixtureCommandScript script) :
+    ICommandHandler<ScanContract>
+{
+    public Task Handle(ScanContract command, ScryCommandContext context, Cancel cancel) =>
         script.Run();
 }
 

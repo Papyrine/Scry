@@ -22,6 +22,7 @@ import { refused, ScryRequestError, ScryStaleClientError, ScryWireError, statusF
 import { isObject, refusalIn } from "../response/refusal.ts";
 import { backoff, LiveQuery, type RetryPolicy } from "./live.ts";
 import type * as scry from "../runtime/types.ts";
+import type { UploadPart } from "../commands/upload.ts";
 import { ScryStream, WireFormat } from "../wire.ts";
 import { AttachmentReference, Collection, Expression, Grouping, Scope, groupKey, refuseAttachment, row, type GroupKey, type Side } from "./expression.ts";
 import { AttachmentHandle } from "./attachment.ts";
@@ -113,6 +114,12 @@ export interface Transport {
    * once, and otherwise the pending receipt, then the outcome. Ends early where the connection did.
    */
   command?(json: string, signal: AbortSignal): AsyncIterable<Answer>;
+  /**
+   * A serialized CommandRequest describing files, and the files themselves, answered as `command` is.
+   * Absent from a transport that cannot carry one, and a command with a file is then refused before
+   * anything is sent.
+   */
+  upload?(json: string, files: readonly UploadPart[], signal: AbortSignal): AsyncIterable<Answer>;
   /** A command already sent, asked for again by its id, answered as `command` is. */
   receipt?(id: string, signal: AbortSignal): AsyncIterable<Answer>;
   /** The commands this caller may send, or nothing where the server serves none. */

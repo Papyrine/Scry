@@ -253,6 +253,8 @@ function read(state: RowState, name: string): unknown {
       return new Collection(state.scope, path, { value: shape.value, nullable: shape.nullable }, sensitive);
     case "attachment":
       return new AttachmentReference(state.scope, state.model, name, member.name, state.path);
+    case "file":
+      throw new Error(`'${name}' is a file, which a command is sent with and no query reads.`);
   }
 }
 

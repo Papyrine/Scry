@@ -26,6 +26,7 @@ SCRY018 | Scry | Error | A generic type opts in
 SCRY019 | Scry | Error | A generated type name cannot be a C# type name
 SCRY020 | Scry | Error | A capability's target is not a queryable entity
 SCRY021 | Scry | Error | Scry capability name cannot be a C# member name
+SCRY022 | Scry | Error | A command's file does not say what it takes
 SCRY100 | Scry | Warning | LINQ operator is not supported by Scry
 SCRY101 | Scry | Warning | Cast is not supported by Scry
 SCRY102 | Scry | Warning | SelectMany with a result selector is not supported by Scry
