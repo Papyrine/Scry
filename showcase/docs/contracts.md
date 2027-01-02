@@ -9,7 +9,7 @@ This page covers where the contract comes from, how a change to it is reviewed, 
 | [Where it comes from](#where-it-comes-from) | The model, read twice |
 | [The contract is approved](#the-contract-is-approved) | A change to it is a diff somebody reads |
 | [Releases](#releases) | A folder for each, and what is in it |
-| [The gate](#the-gate) | Every released client is still answered |
+| [The gate](#the-gate) | Every released client is still answered, and what one may misread |
 | [Changing a released contract](#changing-a-released-contract) | The ten scenarios |
 | [The order of a deployment](#the-order-of-a-deployment) | What is replaced first, and why |
 | [What else moves with the contract](#what-else-moves-with-the-contract) | The rest of a change |
@@ -295,6 +295,117 @@ The portal's requests are replayed the same way by `EveryReleasedPortalIsStillAn
 The gate says a request is answered, not that the answer is the same. What each answer holds is the business of the tests of the feature it belongs to, and of the scenarios below.
 
 It runs in `Brindle.Tests`, so it runs on every push and pull request that touches the showcase or the library under it ([`showcase.yml`](../../.github/workflows/showcase.yml)). That second trigger is the point of [scenario 10](#10-upgrading-scry).
+
+
+### What an older client may misread
+
+The gate finds a request that is refused. It does not find one that is answered and means something else to the client that reads it, and it does not say which old names are still asked for. Scry's [client usage check](../../docs/client-usage.md) does, from the same files:
+
+<!-- snippet: brindleClientCheck -->
+<a id='snippet-brindleClientCheck'></a>
+```cs
+[Test]
+public async Task WhatThisReleaseMeansForTheClientsStillOut()
+{
+    var app = await SharedApp.Instance;
+    var processor = app.Services.GetRequiredService<ScryProcessor>();
+
+    var report = processor.CheckClients(Sent().Read());
+
+    await Verify(report.ToString());
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Contracts/ClientCheckTests.cs#L13-L24' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClientCheck' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+It is given each release's description and requests:
+
+<!-- snippet: brindleClientUsage -->
+<a id='snippet-brindleClientUsage'></a>
+```cs
+/// <summary>What every supported release's clients send, from the files kept of each.</summary>
+static ScryMemoryUsageStore Sent()
+{
+    var usage = new ScryMemoryUsageStore();
+    foreach (var release in Releases.Supported())
+    {
+        var description = ScryJson.DeserializeIntrospection(Releases.Read(release, "description.json"));
+        usage.AddClient(description, $"v{release}");
+
+        foreach (var asked in Corpus.Read(Releases.Read(release, "requests.json")))
+        {
+            // What a caller may do is asked with no body, so there is nothing in it to check.
+            if (asked.Request?.ToJsonString() is not { } request)
+            {
+                continue;
+            }
+
+            switch (asked.Kind)
+            {
+                case "command":
+                    usage.Add(ScryJson.DeserializeCommandRequest(request));
+                    break;
+
+                case "batch" or "batchUrl":
+                    foreach (var query in ScryJson.DeserializeBatchRequest(request).Queries)
+                    {
+                        usage.Add(query);
+                    }
+
+                    break;
+
+                default:
+                    usage.Add(ScryJson.DeserializeRequest(request));
+                    break;
+            }
+        }
+
+        foreach (var (_, request) in JsonNode.Parse(Releases.Read(release, "portal.json"))!.AsObject())
+        {
+            // The portal's snapshot leaves its stamp out, and it was built from this release's.
+            usage.Add(ScryJson.DeserializeRequest(request!.ToJsonString()) with {Stamp = description.SchemaStamp});
+        }
+    }
+
+    return usage;
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Contracts/ClientCheckTests.cs#L45-L92' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClientUsage' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Nothing is sent and no database is opened. The report is a snapshot, so a change to the model that an older client would notice is a difference somebody reads:
+
+<!-- snippet: ClientCheckTests.WhatThisReleaseMeansForTheClientsStillOut.verified.txt -->
+<a id='snippet-ClientCheckTests.WhatThisReleaseMeansForTheClientsStillOut.verified.txt'></a>
+```txt
+clients
+  v1
+  v2
+  v3
+breaks
+  v1
+    CoverType: Property 'DefaultExcess' is not allow-listed on 'CoverType'.
+    CoverType: Property 'Retired' is not allow-listed on 'CoverType'.
+risks
+  v1
+    Policyholder.BankAccount: is masked, so can be null
+    Policyholder.NationalId: is masked, so can be null
+  v2
+    Policyholder.BankAccount: is masked, so can be null
+    Policyholder.NationalId: is masked, so can be null
+in use
+  v1
+    DeskFreeze, a previous name of Freeze
+    DocumentKind.Report, a previous name of AssessorReport
+    RepairJob.BookedFor, a previous name of VisitOn
+not in use
+```
+<sup><a href='/showcase/Brindle.Tests/Contracts/ClientCheckTests.WhatThisReleaseMeansForTheClientsStillOut.verified.txt#L1-L21' title='Snippet source file'>snippet source</a> | <a href='#snippet-ClientCheckTests.WhatThisReleaseMeansForTheClientsStillOut.verified.txt' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Its breaks are the two members on v1's `refused.json`, found without the request being sent. The names in use are what [scenario 2](#2-renaming) renamed, so those `[PreviousNames]` entries stay while v1 is supported. The two risks are masked strings: the descriptions kept of v1 and v2 do not say that a mask can hand their clients a null.
+
+The gate stays, since it finds what this cannot: a query the database will not run, and one a policy refuses the person who sent it.
 
 
 ## Changing a released contract
