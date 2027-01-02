@@ -88,6 +88,7 @@ public partial class TypeScriptFixtureTests
             .AddSingleton(script)
             .AddSingleton<FixtureWorker>()
             .AddScoped<ICommandHandler<Seal>, FixtureSealHandler>()
+            .AddScoped<ICommandHandler<ScanContract>, FixtureScanContractHandler>()
             .AddScoped<ICommandHandler<RenameShift>, FixtureRenameShiftHandler>()
             .AddScoped<ICommandHandler<CloseShift>, FixtureCloseShiftHandler>()
             .AddScoped<ICommandHandler<RestoreNotice>, FixtureRestoreNoticeHandler>()

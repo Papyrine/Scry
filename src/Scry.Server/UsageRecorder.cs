@@ -34,6 +34,8 @@ sealed class UsageRecorder :
     UsageTable table;
     bool buffered;
 
+    SemaphoreSlim writing = new(1, 1);
+
     ScryIntrospection description;
     bool described;
     volatile bool sawUnknown;
@@ -178,7 +180,33 @@ sealed class UsageRecorder :
     /// Writes what has gathered to the store, and has the store forget what is too old. Never throws:
     /// what could not be written is kept for the next time.
     /// </summary>
+    /// <remarks>
+    /// One at a time. What a write has taken and not yet stored is nowhere that a reader looks, so one who
+    /// has this node write before reading waits for the write it had already begun.
+    /// </remarks>
     public async Task Write(Cancel cancel)
+    {
+        try
+        {
+            await writing.WaitAsync(cancel);
+        }
+        catch (OperationCanceledException)
+        {
+            // Given up on before it took anything.
+            return;
+        }
+
+        try
+        {
+            await WriteGathered(cancel);
+        }
+        finally
+        {
+            writing.Release();
+        }
+    }
+
+    async Task WriteGathered(Cancel cancel)
     {
         try
         {

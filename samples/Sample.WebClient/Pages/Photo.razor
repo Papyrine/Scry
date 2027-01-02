@@ -1,0 +1,34 @@
+@page "/commands/photo"
+
+<PageTitle>Scry Sample — Sending a file</PageTitle>
+
+<h1>Sending a file with a command</h1>
+<p><a href="/commands">← Commands</a> · <a href="/scry">Explorer</a></p>
+<p>
+    The photo is sent after the command rather than inside it. The server decides everything it can from
+    the command, whether this employee may have a photo and whether the file is one it takes, before it
+    reads any of the file. What is too large, or not an SVG, is refused here in the server's words and
+    never sent.
+</p>
+
+<!-- begin-snippet: commandFileMarkup -->
+<form id="photo" data-ready="@Ready" @onsubmit="Submit">
+    <label>
+        Employee
+        <select id="photo-employee" @bind="id">
+            @foreach (var employee in employees)
+            {
+                <option value="@employee.Id">@employee.Name</option>
+            }
+        </select>
+    </label>
+    <InputFile id="photo-file" accept="image/svg+xml" aria-label="Photo" OnChange="_ => file = _.File"/>
+    <button id="photo-submit" type="submit" disabled="@(file is null)">Set photo</button>
+</form>
+<!-- end-snippet -->
+
+<p class="command-status" data-testid="command-status" role="status">@status</p>
+@if (face is not null)
+{
+    <img src="@face" alt="The employee's photo" width="64" height="64" data-testid="face"/>
+}

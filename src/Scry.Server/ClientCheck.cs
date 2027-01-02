@@ -276,6 +276,7 @@ sealed class ClientCheck(Schema schema, ScryOptions options, CommandBinder binde
                 Payload(now, name) is { } after)
             {
                 Compare(client, $"{meta.Name}.{after.Name}", before, after, Use.Sent);
+                CompareFile(client, $"{meta.Name}.{after.Name}", before.File, after.File);
             }
         }
 
@@ -291,6 +292,33 @@ sealed class ClientCheck(Schema schema, ScryOptions options, CommandBinder binde
             risks.Add(client, $"{meta.Name}'s result, {before.Name}: is no longer returned");
         }
     }
+
+    // A client refuses a file by the limits it was generated with, and no stamp says they have moved. So
+    // it goes on sending what today's server refuses, which depends on a file nothing here knows of.
+    void CompareFile(Client client, string member, ScryFileInfo? before, ScryFileInfo? after)
+    {
+        if (before is null ||
+            after is null)
+        {
+            return;
+        }
+
+        if (after.MaxBytes < before.MaxBytes)
+        {
+            risks.Add(client, $"{member}: took up to {before.MaxBytes} bytes, takes up to {after.MaxBytes}");
+        }
+
+        var taken = after.ContentTypes ?? [];
+        if (taken.Count > 0 &&
+            (before.ContentTypes is not { } were ||
+             were.Any(_ => !CommandFileRules.Takes(taken, _))))
+        {
+            risks.Add(client, $"{member}: took {Types(before)}, takes {Types(after)}");
+        }
+    }
+
+    static string Types(ScryFileInfo file) =>
+        file.ContentTypes is { } types ? string.Join(" or ", types) : "any type";
 
     static ScryMemberInfo? Payload(ScryCommandInfo command, string name) =>
         command.Properties.FirstOrDefault(_ => JsonNamingPolicy.CamelCase.ConvertName(_.Name) == name);

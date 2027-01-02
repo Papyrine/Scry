@@ -42,6 +42,7 @@ export type {
   Senders,
   UnknownOutcome
 } from "./commands/commands.ts";
+export type { UploadPart } from "./commands/upload.ts";
 export { ScryNotServedError, ScryPermissionError, ScryRequestError, ScryStaleClientError, ScryWireError } from "./errors.ts";
 export {
   add,

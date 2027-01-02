@@ -229,6 +229,7 @@ The file also contains every enum the model uses (a `[Flags]` enum as `Flags`), 
 | `DateTime`, `DateOnly`, `TimeOnly`, `TimeSpan`, `DateTimeOffset` | Each as its round-trip text. A `DateTime` is a wall-clock time rather than an instant, so it is not a JavaScript `Date`. |
 | `byte[]` | `Uint8Array` |
 | `[Attachment] byte[]` | `AttachmentMember` in a query, `Attachment` in a row |
+| `ScryFile`, on a command | `Upload`: the browser's `File`, or `{ name, content }` with a `Blob` ([Files](#files)) |
 | An enum | A union of its names |
 | `T?` | `T \| null` |
 | A [masked](masking.md) `string` or `byte[]` | `string \| null` or `Uint8Array \| null`, since it reads as null where it is hidden |
@@ -784,6 +785,35 @@ Some refusals arrive as a `Failed` outcome rather than as a thrown error:
 | The server is [read-only](command-policies.md#a-server-that-takes-no-commands) | `409`, `ReadOnly` | The reason, in `error`. The client then asks again what the caller may send. |
 
 Each entry in `errors` has a `message`. Where the error is about one value, it also has the payload `member`, named by the key it is written with (`name`), and the `index` of a list element. See [Saying what was wrong](command-policies.md#saying-what-was-wrong). `commands.readOnly` says why the server takes no commands, for a banner, and is `undefined` while it takes them.
+
+
+### Files
+
+A command's [file](commands.md#files) is set to the `File` a file box gives:
+
+<!-- snippet: typescriptCommandFile -->
+<a id='snippet-typescriptCommandFile'></a>
+```ts
+// The file box's own File is what is sent: the browser reads it from the disk as it goes.
+async function setPhoto(): Promise<void> {
+  const id = document.querySelector<HTMLInputElement>("#photo-id")!.valueAsNumber;
+  const [photo] = document.querySelector<HTMLInputElement>("#photo-file")!.files!;
+  if (photo === undefined) {
+    status("Choose a file first.");
+    return;
+  }
+
+  await send(() => commands.send.setEmployeePhoto({ id, photo }), `Employee ${id} has a new photo.`);
+}
+```
+<sup><a href='/samples/Sample.TypeScriptWeb/src/commands.ts#L157-L169' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptCommandFile' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+A file from anywhere else is an object of a `name` and a `Blob`, as in `{ name: "ann.svg", content: new Blob([drawing], { type: "image/svg+xml" }) }`. The blob's `type` is sent as the content type, without any parameters, and `application/octet-stream` where it has none.
+
+The file goes after the command in the same request, and the browser reads it from where it is as it sends it. A file that is larger than the command takes, or of another type, is refused before anything is sent: the outcome is `Failed`, with an entry in `errors` naming the property. `wait` is counted from the start, so a long upload can be reported as `Pending` while it is still being sent. Aborting stops the waiting and not the sending, as for any command.
+
+A transport of the application's own adds `upload(json, files, signal)` to carry them. `httpTransport` has it.
 
 
 ### The command mailbox

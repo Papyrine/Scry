@@ -148,7 +148,7 @@ public class CommandRuleTests
         {
             Payload = Schema.CommandPayload(type, type.Assembly)
         };
-        return await new CommandBinder([meta]).Bind(meta, JsonSerializer.SerializeToElement(payload, ScryJson.Options), cancel);
+        return await new CommandBinder([meta]).Bind(meta, JsonSerializer.SerializeToElement(payload, ScryJson.Options), null, cancel);
     }
 
     [EndsAfterItStarts]

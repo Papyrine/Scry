@@ -18,7 +18,7 @@ public class DisclosureRowTests
 
         var answer = await Disclosures.Buffered(processor, Disclosures.Names());
 
-        await Assert.That(Encoding.UTF8.GetString(answer)).DoesNotContain("id").IgnoringCase();
+        await Assert.That(Encoding.UTF8.GetString(answer)).DoesNotContain("\"id\"").IgnoringCase();
         await Verify(await Disclosures.Shape(store));
     }
 

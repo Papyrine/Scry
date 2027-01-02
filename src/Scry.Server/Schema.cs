@@ -1405,6 +1405,7 @@ sealed partial class Schema
         AtLeast(options.MaxPendingCommands, 0, nameof(options.MaxPendingCommands), "Zero maps no command route.");
         AtLeast(options.MaxPendingCommandsPerCaller, 1, nameof(options.MaxPendingCommandsPerCaller), "It is how many commands one caller may have in flight.");
         AtLeast(options.MaxCommandBytes, 1, nameof(options.MaxCommandBytes), "It is the largest command body read.");
+        AtLeast(options.MaxCommandFileBytes, 1, nameof(options.MaxCommandFileBytes), "It is the most one command's files may come to together.");
         if (options.CommandSyncWindow < TimeSpan.Zero)
         {
             throw new($"ScryOptions.{nameof(options.CommandSyncWindow)} must not be negative. Zero answers every command as pending.");
@@ -1444,7 +1445,7 @@ sealed partial class Schema
         }
     }
 
-    static void AtLeast(int value, int least, string option, string what)
+    static void AtLeast(long value, int least, string option, string what)
     {
         if (value < least)
         {
