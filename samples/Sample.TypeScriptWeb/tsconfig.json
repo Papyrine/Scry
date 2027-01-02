@@ -4,6 +4,7 @@
     "module": "esnext",
     "moduleResolution": "bundler",
     "lib": ["esnext", "dom", "dom.iterable"],
+    "jsx": "react-jsx",
     "types": ["node", "vite/client"],
     "strict": true,
     "exactOptionalPropertyTypes": true,

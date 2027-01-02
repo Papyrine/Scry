@@ -1,7 +1,7 @@
 # Packs Sample.Model into ./feed, for Sample.ModelPackageClient to restore as a consumer of a published
 # model package would.
 #
-# The version is derived from what the package is made of: the model DLL, the project and central
+# The version is derived from what the package is made of: the model DLL and its comments, the project and central
 # versions its dependencies come from, and this script. The global packages folder never replaces a
 # version it already holds, so a fixed version would go on serving the first package ever packed, while
 # a version per content adds an entry only when the package actually changes.
@@ -22,8 +22,10 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $dll = Join-Path $root "samples/Sample.Model/bin/$Configuration/net11.0/Sample.Model.dll"
+# The model's comments, which the package carries beside the DLL and an edit to which need not change it.
+$documentation = [System.IO.Path]::ChangeExtension($dll, '.xml')
 $central = Join-Path $root 'samples/Directory.Packages.props'
-$hashes = ($dll, $model, $central, $PSCommandPath | ForEach-Object { (Get-FileHash $_ -Algorithm SHA256).Hash }) -join ''
+$hashes = ($dll, $documentation, $model, $central, $PSCommandPath | ForEach-Object { (Get-FileHash $_ -Algorithm SHA256).Hash }) -join ''
 $stream = [System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes($hashes))
 $hash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash.Substring(0, 12).ToLowerInvariant()
 

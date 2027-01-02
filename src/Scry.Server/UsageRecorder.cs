@@ -51,8 +51,9 @@ sealed class UsageRecorder :
         limits = settings.Limits;
 
         // Less what is this server's and not its model's, so that the same model is the same bytes
-        // whatever environment it was described in.
-        description = processor.Describe() with
+        // whatever environment it was described in. Without its comments, whatever the option says: one
+        // is kept for each stamp, which a comment never moves.
+        description = processor.DescribeSurface() with
         {
             SqlPreview = false
         };

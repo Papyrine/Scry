@@ -5,6 +5,9 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
+    <!-- Some of these tests have their model in this assembly, and one is about its comments. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS0419;CS1573;CS1574;CS1580</NoWarn>
     <!-- The server model, pointed at by path for the Scry generator. It is also referenced
          normally below because this project hosts the server in-process. -->
     <ScryModelDll>$(MSBuildThisFileDirectory)..\samples\Sample.Model\bin\$(Configuration)\net11.0\Sample.Model.dll</ScryModelDll>
@@ -55,8 +58,20 @@
           AfterTargets="ResolveProjectReferences"
           BeforeTargets="GenerateMSBuildEditorConfigFile;CoreCompile"
           Condition="Exists('$(ScryModelDll)')">
-    <GetFileHash Files="$(ScryModelDll)" Algorithm="SHA256">
-      <Output TaskParameter="Hash" PropertyName="ScryModelStamp" />
+    <!-- The model's comments are in a file beside it, where it has any: hashed too, since an edit to one
+         can leave the DLL as it was. -->
+    <PropertyGroup>
+      <ScryModelDocumentation>$([System.IO.Path]::ChangeExtension('$(ScryModelDll)', '.xml'))</ScryModelDocumentation>
+    </PropertyGroup>
+    <ItemGroup>
+      <ScryModelFile Include="$(ScryModelDll)" />
+      <ScryModelFile Include="$(ScryModelDocumentation)" Condition="Exists('$(ScryModelDocumentation)')" />
+    </ItemGroup>
+    <GetFileHash Files="@(ScryModelFile)" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="ScryModelHash" />
     </GetFileHash>
+    <PropertyGroup>
+      <ScryModelStamp>@(ScryModelHash->'%(FileHash)', '-')</ScryModelStamp>
+    </PropertyGroup>
   </Target>
 </Project>

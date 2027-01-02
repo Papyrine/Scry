@@ -24,7 +24,7 @@ _.MaxSubscriptions = 100;
 // change marker for what it cannot see: a bulk update, another node, a script.
 _.UseDeltaChanges<SampleContext>();
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L106-L114' title='Snippet source file'>snippet source</a> | <a href='#snippet-liveQueryRegistration' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L110-L118' title='Snippet source file'>snippet source</a> | <a href='#snippet-liveQueryRegistration' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The route is `POST {pattern}/subscribe`. `MapScry` maps it alongside the other routes, so the authorization convention that protects a query also protects the stream of its answers. The second line is optional: it is the [change probe](#what-tells-a-live-query-to-run-again), from `Scry.Server.Delta`. The other options are in [What it costs](#what-it-costs-and-what-bounds-it).
@@ -387,7 +387,7 @@ app.MapPost(
         return Results.NoContent();
     });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L237-L250' title='Snippet source file'>snippet source</a> | <a href='#snippet-changesNotify' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L241-L254' title='Snippet source file'>snippet source</a> | <a href='#snippet-changesNotify' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Invalidating a [cached policy](policies.md) also reports a change. No row was written, but the set of rows a caller may see is part of a live query's result.
@@ -542,7 +542,7 @@ The server registers SignalR and maps the hub:
 // For MapScryHub. Scry.Server.SignalR needs nothing registered beyond SignalR itself.
 services.AddSignalR();
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L142-L145' title='Snippet source file'>snippet source</a> | <a href='#snippet-addSignalRSample' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L146-L149' title='Snippet source file'>snippet source</a> | <a href='#snippet-addSignalRSample' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: mapScryHubSample -->
@@ -550,7 +550,7 @@ services.AddSignalR();
 ```cs
 app.MapScryHub("/api/query-hub");
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L186-L188' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScryHubSample' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L190-L192' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScryHubSample' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `MapScryHub` needs `AddScry` and `AddSignalR`, and may be mapped beside `MapScry` or instead of it. Authorization goes on what it returns, or on a hub derived from `ScryHub` and mapped with `MapScryHub<THub>(pattern)`. The client creates its `ScryClient` over the hub connection:
@@ -748,7 +748,7 @@ public Func<IServiceProvider, Cancel, ValueTask<string?>>? ChangeProbe { get; se
 /// <summary>How often <see cref="ChangeProbe"/> is asked. Default one second.</summary>
 public TimeSpan ChangeProbeInterval { get; set; } = TimeSpan.FromSeconds(1);
 ```
-<sup><a href='/src/Scry.Server/ScryOptions.cs#L152-L251' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsSubscriptions' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/ScryOptions.cs#L172-L271' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsSubscriptions' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The processor enforces these limits, not the endpoint, so they also apply over a hub or any other transport. SignalR itself does not limit how many streams one client starts. `SubscriptionHeartbeat` is the exception: the HTTP endpoint sends heartbeats on its own connections, and a hub relies on SignalR's keep-alive. `SubscriptionLifetime` is applied by the HTTP endpoint and the hub alike ([Over SignalR instead of HTTP](#over-signalr-instead-of-http)).

@@ -7,6 +7,7 @@ import { ScryRequestError, ScryStaleClientError, ScryWireError, refused, statusF
 import { parseJson } from "../response/json.ts";
 import { isObject, refusalIn } from "../response/refusal.ts";
 import type { LiveEvent } from "./query.ts";
+import type { QueryRequest } from "../wire.ts";
 
 /** What a retry policy is told: how many times in a row asking has failed, and why the last did. */
 export interface RetryContext {
@@ -43,12 +44,16 @@ export class LiveQuery<T> implements AsyncIterable<T> {
   readonly #retry: RetryPolicy;
   readonly #signal: AbortSignal | undefined;
 
+  /** @internal What each connection asks for. */
+  readonly request: QueryRequest | undefined;
+
   /** `signal` ends it for good, every connection it holds closed. */
-  constructor(open: Opener, read: Reader<T>, retry: RetryPolicy, signal?: AbortSignal) {
+  constructor(open: Opener, read: Reader<T>, retry: RetryPolicy, signal?: AbortSignal, request?: QueryRequest) {
     this.#open = open;
     this.#read = read;
     this.#retry = retry;
     this.#signal = signal;
+    this.request = request;
   }
 
   /**
@@ -57,6 +62,11 @@ export class LiveQuery<T> implements AsyncIterable<T> {
    */
   [Symbol.asyncIterator](): AsyncIterator<T> {
     return this.#until(this.#signal ?? new AbortController().signal);
+  }
+
+  /** @internal Every answer, as a loop has them, until this signal aborts or the live query's own does. */
+  until(signal: AbortSignal): AsyncIterableIterator<T> {
+    return this.#until(this.#signal === undefined ? signal : AbortSignal.any([this.#signal, signal]));
   }
 
   async *#until(signal: AbortSignal): AsyncGenerator<T> {
@@ -204,9 +214,11 @@ function refusedBy(data: string): Error {
   return refused(statusFor(refusal.code), refusal, {});
 }
 
-// What a later attempt could get past: the server busy or failing for the moment, something in the way
-// answering as it does while the server behind it restarts, or the connection itself failing.
-function worthAskingAgain(error: unknown): boolean {
+/**
+ * @internal What a later attempt could get past: the server busy or failing for the moment, something in
+ * the way answering as it does while the server behind it restarts, or the connection itself failing.
+ */
+export function worthAskingAgain(error: unknown): boolean {
   if (error instanceof ScryRequestError) {
     if (error.code === "ExecutionFailed" ||
         error.code === "SubscriptionLimit") {

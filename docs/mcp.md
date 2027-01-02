@@ -24,7 +24,7 @@ Turning it on takes three lines. The sample sets the access in its Scry options:
 // says what an agent may do.
 _.Mcp = ScryMcpAccess.ReadWrite;
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L134-L138' title='Snippet source file'>snippet source</a> | <a href='#snippet-mcpAccessSample' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L138-L142' title='Snippet source file'>snippet source</a> | <a href='#snippet-mcpAccessSample' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It registers the MCP server beside `AddScry`:
@@ -35,7 +35,7 @@ It registers the MCP server beside `AddScry`:
 // For MapScryMcp.
 services.AddScryMcp();
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L147-L150' title='Snippet source file'>snippet source</a> | <a href='#snippet-addScryMcpSample' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L151-L154' title='Snippet source file'>snippet source</a> | <a href='#snippet-addScryMcpSample' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 And it maps the endpoint at `/mcp`:
@@ -45,7 +45,7 @@ And it maps the endpoint at `/mcp`:
 ```cs
 app.MapScryMcp("/mcp");
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L192-L194' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScryMcpSample' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L196-L198' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScryMcpSample' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `AddScryMcp` registers a stateless MCP server: each tool call is an HTTP request of its own, answered in that request's scope ([Who is asking](#who-is-asking)). `MapScryMcp` runs the same startup checks as `MapScry`, as well as the `ReadWrite` check in the table above and one more: it refuses to start on a server that enforces a list of [trusted queries](trusted-queries.md#where-it-is-checked), since an agent writes its own queries and every one would be refused. Under `ReportOnly` they are answered, and reported. Authorization goes on what it returns, and applies to every tool.
@@ -178,7 +178,7 @@ var answer = await client.CallToolAsync(
         ["pipeline"] = JsonDocument.Parse("""[{"$type":"count"}]""").RootElement
     });
 ```
-<sup><a href='/IntegrationTests/McpTests.cs#L84-L103' title='Snippet source file'>snippet source</a> | <a href='#snippet-mcpClientConnect' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/IntegrationTests/McpTests.cs#L108-L127' title='Snippet source file'>snippet source</a> | <a href='#snippet-mcpClientConnect' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 ### Checking it works
@@ -274,3 +274,4 @@ MCP's own authorization is OAuth with bearer tokens, described in the specificat
 - **Live queries, streams, batches, attachments.** An agent sends a question and reads one answer. `take` or `page` limits how much comes back, and a count above `MaxPageSize` is refused. A query with neither returns every row its policies allow, so set [`MaxResponseBytes`](server.md#response-size) to cap the size of any one answer.
 - **C#.** The [explorer](explorer.md) compiles LINQ in the browser. The MCP transport accepts only the JSON AST, because compiling an agent's snippet on the server would run code of the agent's choosing in the server's process, before any check. See [Security](security.md#ai-agents-over-mcp).
 - **Anything beyond the allow-list.** An agent sees only what `describe_schema` lists, filtered by the same row policies as its user.
+- **The model's comments.** `describe_schema` leaves them out, whatever [`DescribeComments`](server.md#describing-the-models-comments) says. That option is about what people read, and to an agent a comment is text it may act on.

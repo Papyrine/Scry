@@ -58,9 +58,21 @@ Everything else is supplied by the `buildTransitive/Scry.Client.targets` file th
         AfterTargets="ResolveProjectReferences"
         BeforeTargets="GenerateMSBuildEditorConfigFile;CoreCompile"
         Condition="'$(ScryModelDll)' != '' and Exists('$(ScryModelDll)')">
-  <GetFileHash Files="$(ScryModelDll)" Algorithm="SHA256">
-    <Output TaskParameter="Hash" PropertyName="ScryModelStamp" />
+  <!-- The model's comments are in a file beside it, where it has any: hashed too, since an edit to one
+       can leave the DLL as it was. -->
+  <PropertyGroup>
+    <ScryModelDocumentation>$([System.IO.Path]::ChangeExtension('$(ScryModelDll)', '.xml'))</ScryModelDocumentation>
+  </PropertyGroup>
+  <ItemGroup>
+    <ScryModelFile Include="$(ScryModelDll)" />
+    <ScryModelFile Include="$(ScryModelDocumentation)" Condition="Exists('$(ScryModelDocumentation)')" />
+  </ItemGroup>
+  <GetFileHash Files="@(ScryModelFile)" Algorithm="SHA256">
+    <Output TaskParameter="Items" ItemName="ScryModelHash" />
   </GetFileHash>
+  <PropertyGroup>
+    <ScryModelStamp>@(ScryModelHash->'%(FileHash)', '-')</ScryModelStamp>
+  </PropertyGroup>
 </Target>
 
 <Target Name="EnsureScryModel"
@@ -73,7 +85,7 @@ Pkg property that generates (see obj/*.nuget.g.props).
 See https://github.com/WebScry/Scry/blob/main/docs/model-package.md" />
 </Target>
 ```
-<sup><a href='/src/Scry.Client/buildTransitive/Scry.Client.targets#L13-L46' title='Snippet source file'>snippet source</a> | <a href='#snippet-buildTransitiveProps' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Client/buildTransitive/Scry.Client.targets#L13-L58' title='Snippet source file'>snippet source</a> | <a href='#snippet-buildTransitiveProps' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -81,7 +93,7 @@ See https://github.com/WebScry/Scry/blob/main/docs/model-package.md" />
 
 Two different hashes appear on this page, and they answer different questions:
 
-- The **DLL hash** is the SHA-256 of the model DLL's bytes. The `ComputeScryStamp` target computes it on every build and passes it to the generator as the `ScryModelStamp` property. It decides whether the generator reads the model again.
+- The **DLL hash** is the SHA-256 of the model DLL's bytes, followed by that of the [XML file](#comments) beside it where there is one. The `ComputeScryStamp` target computes it on every build and passes it to the generator as the `ScryModelStamp` property. It decides whether the generator reads the model again.
 - The **schema stamp** is a hash of the queryable surface: the sources, members, enums, commands and capabilities a client can name. The generator writes it into the generated code as `ScryQuery.SchemaStamp`, and the client sends it with every request so the server can tell a client generated against another model ([Schema versioning](schema-versioning.md)).
 
 A rebuild of the model that changes nothing a client can name changes the DLL hash and leaves the schema stamp as it was.
@@ -90,18 +102,20 @@ The DLL hash exists because Roslyn's incremental pipeline can only see inputs th
 
 So the hash is exposed as a second compiler-visible property, and the generator combines the path and the DLL hash into one pipeline input. The model is re-read when the DLL's contents or its path change, and not otherwise.
 
-The extracted model is then compared structurally (via `EquatableArray<T>`). A change to the model assembly that leaves the *queryable surface* untouched, such as an unrelated method or a private field, does not trigger regeneration downstream.
+The model's comments are in a file of their own, and an edit to one need not change the DLL: it does only through the checksum of the PDB, where the build makes one. So that file is hashed as well.
+
+The extracted model is then compared structurally (via `EquatableArray<T>`). A change to the model assembly that leaves the *queryable surface* and its comments untouched, such as an unrelated method, a private field or a comment on a hidden member, does not trigger regeneration downstream.
 
 So there are two checks between a model build and a regenerated client: the DLL hash and a structural comparison. Only a change that passes both re-emits code:
 
 ```mermaid
 flowchart TD
-    A[Model project builds first<br/>ReferenceOutputAssembly=false] --> B[ComputeScryStamp<br/>hashes the DLL, SHA-256]
+    A[Model project builds first<br/>ReferenceOutputAssembly=false] --> B[ComputeScryStamp<br/>hashes the DLL, and the XML<br/>beside it, SHA-256]
     B --> C[path + DLL hash<br/>= one Roslyn pipeline input]
     C --> D{Path or DLL hash changed<br/>since the generator last ran?}
     D -- No --> Z[Keep the generated code<br/>the DLL is not read]
     D -- Yes --> E[Re-read metadata,<br/>extract queryable surface]
-    E --> F{Queryable surface changed?<br/>EquatableArray compare}
+    E --> F{Queryable surface, or a<br/>comment on it, changed?<br/>EquatableArray compare}
     F -- No --> Y[Keep the generated code<br/>the DLL was read,<br/>nothing is emitted]
     F -- Yes --> G[Regenerate client code]
 ```
@@ -131,12 +145,24 @@ A project that references the Scry projects directly (as the sample and integrat
         AfterTargets="ResolveProjectReferences"
         BeforeTargets="GenerateMSBuildEditorConfigFile;CoreCompile"
         Condition="Exists('$(ScryModelDll)')">
-  <GetFileHash Files="$(ScryModelDll)" Algorithm="SHA256">
-    <Output TaskParameter="Hash" PropertyName="ScryModelStamp" />
+  <!-- The model's comments are in a file beside it, where it has any: hashed too, since an edit to one
+       can leave the DLL as it was. -->
+  <PropertyGroup>
+    <ScryModelDocumentation>$([System.IO.Path]::ChangeExtension('$(ScryModelDll)', '.xml'))</ScryModelDocumentation>
+  </PropertyGroup>
+  <ItemGroup>
+    <ScryModelFile Include="$(ScryModelDll)" />
+    <ScryModelFile Include="$(ScryModelDocumentation)" Condition="Exists('$(ScryModelDocumentation)')" />
+  </ItemGroup>
+  <GetFileHash Files="@(ScryModelFile)" Algorithm="SHA256">
+    <Output TaskParameter="Items" ItemName="ScryModelHash" />
   </GetFileHash>
+  <PropertyGroup>
+    <ScryModelStamp>@(ScryModelHash->'%(FileHash)', '-')</ScryModelStamp>
+  </PropertyGroup>
 </Target>
 ```
-<sup><a href='/samples/Sample.WebClient/Sample.WebClient.csproj#L29-L51' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientGeneratorWiring' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebClient/Sample.WebClient.csproj#L29-L63' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientGeneratorWiring' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -285,6 +311,103 @@ services.AddScoped<ScryQuery>();
 A model that declares a [command](commands.md) or a [capability](capabilities.md) also gets `ScryCommands.g.cs`. It holds one class per command, named as the command and carrying its payload's properties, one class per result, and the `ScryCommands` facade, which `ScryQuery` exposes as `Query.Commands`. The facade has a method per command, which sends it and answers with its outcome, and a `Can{Name}` and `WhyNot{Name}` property per command and capability, which say whether this caller may send it, or has it, at all.
 
 Each targeted command or capability also adds a `bool Can{Name}` and a `string? WhyNot{Name}` member to its target's query model. A query reads them like any other member, and the server computes them for each row from the policy.
+
+
+## Comments
+
+A documentation comment in the model is written on what is generated from it, so an editor shows a client's author what the model's author wrote. It needs one setting, in the model's project:
+
+<!-- snippet: modelDocumentationFile -->
+<a id='snippet-modelDocumentationFile'></a>
+```csproj
+<PropertyGroup>
+  <!-- Writes the model's comments beside its DLL, where the generator and the server read them. -->
+  <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  <!-- Without this, every public member that has no comment is a warning. -->
+  <NoWarn>$(NoWarn);CS1591</NoWarn>
+</PropertyGroup>
+```
+<sup><a href='/samples/Sample.Model/Sample.Model.csproj#L8-L15' title='Snippet source file'>snippet source</a> | <a href='#snippet-modelDocumentationFile' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+`GenerateDocumentationFile` has the compiler write `Model.xml` beside `Model.dll`, and that is the file the generator reads. Nothing is needed in the client. With no such file, what is generated is exactly what it would be without this feature.
+
+Given this in the model:
+
+```cs
+/// <summary>Something a customer bought.</summary>
+[Queryable]
+public class Order
+{
+    public int Id { get; set; }
+
+    /// <summary>What the customer paid, tax included.</summary>
+    public decimal Amount { get; set; }
+}
+```
+
+the client gets this:
+
+```cs
+/// <summary>Something a customer bought.</summary>
+/// <remarks>Client query model for the 'Order' entity source.</remarks>
+[global::Scry.ScryModel("Order", "Id", "Amount")]
+public class OrderQueryModel
+{
+    public int Id { get; init; }
+    /// <summary>What the customer paid, tax included.</summary>
+    public decimal Amount { get; init; }
+}
+```
+
+A comment is carried from each opted-in type and each member of it a client can see, from an enum and its values, and from a [command](commands.md) or a [capability](capabilities.md), its properties and its result:
+
+| In the model, a comment on | In the client, it is the summary of |
+| --- | --- |
+| A `[Queryable]`, `[QueryableView]` or `[QueryablePoco]` type | Its query model, and its entry point on `ScryQuery` |
+| A `[QueryableComplex]` type | Its query model |
+| A member | The same member. One declared on a base that did not opt in is on every query model that shows it. |
+| An enum, and its values | The same enum, and its values |
+| A command or its result, and their properties | The same class and properties, and the command's send method |
+| A command or a capability | Nothing: it is in the *remarks* of `Can{Name}` and `WhyNot{Name}`, whose own summaries say what they answer |
+
+Where the generator has a summary of its own to write, the model's comes first and the generator's moves to the remarks.
+
+The same comments reach the [explorer](explorer.md) and the [TypeScript client](typescript.md) only from a server that is told to send them, with [`DescribeComments`](server.md#describing-the-models-comments).
+
+
+### What is carried
+
+Only `<summary>`, as plain text. `<remarks>` is left where it is, since that is where a model's author explains a type to the people who maintain it. Within a summary:
+
+| In the comment | In the client |
+| --- | --- |
+| Text, `<c>`, `<code>`, and any element not listed here | Its text, with each run of whitespace one space |
+| `<para>`, `<br/>` | A new paragraph |
+| `<list>` | A paragraph for each item, starting `- ` |
+| `<see langword="null"/>` | `null` |
+| `<see href="…">label</see>` | The label, or the address where there is none |
+| `<see cref="…"/>`, `<paramref name="…"/>` | The name of what it refers to, or `…` where a client cannot see that |
+| `<inheritdoc/>` | The comment of the member it overrides, or of the interface member it implements |
+
+A member that overrides another, or implements an interface's, and has no comment of its own takes that one's too, as an editor does. A type with no comment takes nobody's, unless it has an `<inheritdoc/>` and derives from a type a client can also see.
+
+**A reference to something hidden loses its name.** `<see cref="Employee.Salary"/>`, where `Salary` is `[QueryIgnore]`, is written as `…`, and so is one to a type that is not opted in and one the compiler could not resolve. A name a client can see is written as the client knows it. Words are not checked: a comment that says in so many words what a hidden column holds tells the client that. Comments are written into the client's source, so read them as something published ([Security](security.md#1-default-deny-allow-list)).
+
+A comment is never in the schema stamp. Correcting one reaches a client at its next build, and no deployed client is told that it is stale.
+
+
+### When no comment shows
+
+Nothing warns when comments are missing, since a client works as well without them. Check, in this order:
+
+1. **Is `Model.xml` beside the DLL that `ScryModelDll` names?** It has the DLL's name, in the DLL's folder. Without it, `GenerateDocumentationFile` is off in the model's project, or only the DLL was copied from where it was built.
+2. **Is the comment in that file?** The compiler leaves out a comment that is not well-formed XML, such as one with a bare `<` or `&`, and says so with warning `CS1570` in the model's build.
+3. **Is it a `<summary>`?** Nothing else is carried.
+4. **Did the model come from a package?** Restoring with `NUGET_XMLDOC_MODE=skip`, which the .NET SDK's container images set, leaves every package's XML files out. See [The model as a package](model-package.md#comments).
+5. **Is it on the explorer, or on a TypeScript model?** Those are told by the server, which sends no comments until it is [asked to](server.md#describing-the-models-comments).
+
+A file that cannot be read as XML is taken as no file at all.
 
 
 ## Type mapping

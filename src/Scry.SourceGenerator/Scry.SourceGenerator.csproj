@@ -38,6 +38,9 @@
          where it is pinned against KnownFunction and against the translator that enforces it at
          runtime — the analyzer would otherwise drift into rejecting queries the client can carry. -->
     <Compile Include="..\Shared\SupportedLinq.cs" Link="SupportedLinq.cs" />
+    <!-- The model's own comments, which the two sides have to carry as the same text. -->
+    <Compile Include="..\Shared\DocSummaries.cs" Link="DocSummaries.cs" />
+    <Compile Include="..\Shared\DocText.cs" Link="DocText.cs" />
     <PackageReference Include="Polyfill" PrivateAssets="all" />
     <PackageReference Include="ProjectDefaults" PrivateAssets="all" />
     <!-- Each build is compiled against the compiler its package folder names, not the central
