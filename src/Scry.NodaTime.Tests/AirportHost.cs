@@ -39,7 +39,6 @@ public abstract class AirportHost :
 
     protected static void Configure(ScryOptions options)
     {
-        options.UseNodaTime();
         options.MaxPageSize = 100;
         options.MaxPendingCommands = 10;
         options.ModelAssembly = typeof(AirportContext).Assembly;

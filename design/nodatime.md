@@ -1,6 +1,6 @@
 # NodaTime
 
-**Status: the first of [four stages](#stages) is built, 2 January 2027.** [NodaTime](../docs/nodatime.md) documents it. Stages 2 to 4 are not built: the parts of a value, more types, and precision by column. Every decision marked *recommended* was taken that way and built, and [can still be changed](#decided). Where building it departed from this page, the page was changed, and [what building it changed](#what-building-it-changed) lists each.
+**Status: the first of [four stages](#stages) is built, 2 January 2027.** [NodaTime](../docs/nodatime.md) documents it. Stages 2 to 4 are not built: the parts of a value, more types, and precision by column. Every decision marked *recommended* was taken that way and built, but for [one](#exposed-with-nothing-said), and [can still be changed](#decided). Where building it departed from this page, the page was changed, and [what building it changed](#what-building-it-changed) lists each.
 
 
 ## The problem
@@ -24,7 +24,7 @@ The set of scalar types Scry exposes [is closed](../docs/annotations.md#scalars)
 | What a query may do | Compare, order, `Contains`, group, `Distinct`, `Min`, `Max`, page by cursor, project, coalesce and choose. |
 | What it may not | Read a part (`.Year`), call a method (`PlusDays`) or do arithmetic. |
 | Precision | Nothing is rounded. A constant finer than any column holds is refused. |
-| Default | Off. A host says `options.UseNodaTime()`, and a model with such a member refuses to start without it. |
+| Default | Exposed, as any other scalar is. `[QueryIgnore]` hides a member. |
 
 
 ## Recognizing the types
@@ -43,7 +43,7 @@ None of these needs a reference to NodaTime. One shared file lists the five name
 
 Writing a value needs no reference either. Every one of the five is `IFormattable`, so a NodaTime pattern in Scry's source and the invariant culture give the text. Reading one uses the type's own `TypeConverter`, which each declares by attribute.
 
-**What a package would add.** `Scry.Server.FluentValidation` and `Scry.Server.Delta` are packages because each calls another library's API. This work calls none. A `Scry.NodaTime` package could only have held the switch that turns it on, and a client would have needed a second one. So the switch is a method on `ScryOptions`, and a client needs the NodaTime package alone, since its generated code names NodaTime's types.
+**What a package would add.** `Scry.Server.FluentValidation` and `Scry.Server.Delta` are packages because each calls another library's API. This work calls none, and has nothing for a host to turn on, so a `Scry.NodaTime` package would have been empty. A client needs the NodaTime package alone, since its generated code names NodaTime's types.
 
 
 ## Which types
@@ -166,15 +166,13 @@ Three rules keep a row from being skipped or repeated:
 What people want of `.Year` is mostly a range, and a range works: `_.Due >= new LocalDate(2026, 1, 1) && _.Due < new LocalDate(2027, 1, 1)`. It can use an index too, which `.Year` cannot.
 
 
-## Off until the host says so
+## Exposed with nothing said
 
-*Recommended.* `options.UseNodaTime()` is needed, and without it a model with such a member refuses to start and names it.
+*Recommended otherwise, and changed.* A member of one of the five types is exposed because its class is opted in, as a `DateTime` member is. `[QueryIgnore]` hides it, and `[CommandIgnore]` keeps a command's property out of the payload.
 
-The reason is an upgrade. A `LocalDate DateOfBirth` on a `[Queryable]` type is hidden today, and the documentation says so. A package update that exposed it would publish a date of birth that somebody had been told was not published. `[QueryIgnore]` is how a member is hidden on purpose, and nobody writes it on a member that is hidden already.
+This page first asked for an option, `options.UseNodaTime()`, without which a model with such a member refused to start. It was built, and taken out again before it was released. Its reason was an upgrade: a `LocalDate DateOfBirth` on a `[Queryable]` class is hidden in a release that does not know the type, and a package update would publish it. There is no application yet with a member it was told was hidden, and every new one would have paid a line for it.
 
-So the host is told once, at startup, and has two ways out: the option, or `[QueryIgnore]` on the members that were meant to stay hidden. The generator cannot see the option, and does not need to, since a server without it does not start.
-
-Exposing them with no option was the alternative. It is one line less for a new application, and it breaks the promise above for an old one.
+The question comes back for any type Scry learns later, once there are applications to upgrade. It is then better answered once, for every type, than with an option for each.
 
 
 ## The readers that must agree
@@ -242,7 +240,7 @@ What it does leave behind is small and reusable: one table with a name, an assem
 - The set is closed in the same place as before: a request names no type, and the server makes one only from its own schema.
 - Text is parsed by NodaTime's parser with a fixed pattern. It is bounded by the request's size, as any constant.
 - No type is loaded by a name from a request. The converter's name comes from an attribute on a type the model already uses.
-- A hidden member stays hidden through an upgrade, by [the option](#off-until-the-host-says-so).
+- A member that a model already had is exposed by the upgrade that brings this, unless `[QueryIgnore]` hides it. [Above](#exposed-with-nothing-said) says why that is accepted now.
 - Every function over such a value is refused before it reaches EF Core, so that a request cannot pick one the provider fails on.
 
 
@@ -261,7 +259,8 @@ What it does leave behind is small and reusable: one table with a name, an assem
 - **An offset with seconds** was not thought of.
 - **No diagnostic for a client without the NodaTime package.** The generated file fails to compile, and names NodaTime where it does. The generator could look the package up and say so, and that is worth doing if it proves to puzzle people.
 - **The MCP grammar gained no line**, for the reason in [the table](#everything-else-a-scalar-touches).
-- **The tests are a project of their own** under `src`, and not in `IntegrationTests`. A model with such members needs a host that turns them on, and the plugins are then referenced by one test project alone.
+- **The option that turned it on was taken out**, for the reason [above](#exposed-with-nothing-said).
+- **The tests are a project of their own** under `src`, and not in `IntegrationTests`, so that the plugins are referenced by one test project alone.
 - **The explorer's page needed a list of what to fetch**, since a snippet is compiled against assemblies fetched once, before the server has described itself. They are now fetched after.
 
 
@@ -279,10 +278,10 @@ What it does leave behind is small and reusable: one table with a name, an assem
 
 ## Decided
 
-These are the author's recommendations. Each was built that way, so each can still be changed.
+The first was changed after it was built. The rest are the author's recommendations, built that way, and can still be changed.
 
-1. **Off until the host says so?** Taken: yes. It costs a new application one line, and saves an old one from publishing a member it was told was hidden.
-2. **A package?** Taken: no. It would have held one method.
+1. **Off until the host says so?** Taken: no. It was built that way first, and taken out, since there is no application yet with a member it was told was hidden.
+2. **A package?** Taken: no. It would have held nothing.
 3. **Which types?** Taken: the five. `OffsetDateTime` is the one that could have gone the other way, since its equality is the database's and not NodaTime's. A `DateTimeOffset` member is in the same position and has been exposed from the start.
 4. **Refuse a constant finer than 100 nanoseconds, or round it?** Taken: refuse. Rounding is right only when the side is chosen by the operator, which is stage 4.
 5. **No parts of a value?** Taken: none at first. It is the first thing that will be asked for, and the one that depends on the provider.

@@ -848,8 +848,6 @@ sealed partial class Schema
         // Pass 2d: the policy behind each masked member, which needs every type's members and keys.
         BuildMasks(schema, options);
 
-        EnsureNodaTimeAllowed(schema, options);
-
         // A model read from the wrong assembly finds nothing to refuse, and would start serving an empty
         // schema: every query an unknown source, every client stale. The usual cause is annotated types
         // shipped apart from the context, which reads as this rather than as a model with no opt-ins.

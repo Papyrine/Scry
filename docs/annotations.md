@@ -403,7 +403,6 @@ An exposed member can still be refused at startup:
 - A member that hides an opted-in base's member with `new` has to keep its type. The generator reports this as `SCRY001` ([Inheritance](#inheritance)).
 - A [`[Masked]`](#masked) member needs a mask policy, and cannot be a key, an attachment or a complex member.
 - A collection is refused when its element's row policy is set to refuse being read through a collection ([Collections](#collections)).
-- A member of a [NodaTime](nodatime.md) type needs `UseNodaTime()` on the server's options.
 
 
 ### Scalars
@@ -419,7 +418,7 @@ An `enum` from the model that an exposed member, a command's payload or a comman
 - **Some values have two names.** `Redirect` and `Found` are both 302, as are `Ambiguous` and `MultipleChoices` (300), `Moved` and `MovedPermanently` (301), `RedirectMethod` and `SeeOther` (303), and `RedirectKeepVerb` and `TemporaryRedirect` (307). A query can use either name and gets the same rows, but a result contains whichever name the runtime gives the value, which is not necessarily the one the row was written with.
 - **It grows.** New runtimes add codes (.NET 5 added `EarlyHints` and `MisdirectedRequest`, among others). Values are returned by name, so a client on a runtime that lacks a code the server returns cannot read that row. A client and server released together, as Scry assumes, run on the same runtime. The case to watch is a client pinned to an older runtime.
 
-Five types of [NodaTime](nodatime.md) are scalars as well, where the host turns them on with `UseNodaTime()`: `Instant`, `LocalDate`, `LocalTime`, `LocalDateTime` and `OffsetDateTime`. They are known by name, as the BCL enums are, and a query compares and returns one without taking it apart.
+Five types of [NodaTime](nodatime.md) are scalars as well: `Instant`, `LocalDate`, `LocalTime`, `LocalDateTime` and `OffsetDateTime`. They are known by name, as the BCL enums are, and a query compares and returns one without taking it apart.
 
 Scalars can be used in predicates, ordering keys, group keys, aggregate selectors, and projection leaves.
 

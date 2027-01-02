@@ -394,7 +394,6 @@ Every public member of `ScryOptions`, and the extension methods other packages a
 | `ModelAssembly` | The assembly read for opted-in types and commands. The context's own assembly by default. | [The model as a package](model-package.md#the-server) |
 | `AllowUnmappedSources` | Lets `MapScry` start with an opted-in entity or view type the context does not map; a query naming it is refused as an unknown source. Off by default. | [Registration](#registration) |
 | `AddPocoSource<T>(items)`, `AddPocoSource<T>(factory)` | Supplies the rows of a `[QueryablePoco]` type: a fixed collection, or a factory given the request's services. | [POCO sources](#poco-sources) |
-| `UseNodaTime()` | Exposes the model's members of five NodaTime types. Without it a model that has one does not start. | [NodaTime](nodatime.md#turning-it-on) |
 | `ProbePoliciedNavigations` | Whether startup translates each navigation into a row-policied source once, to prove the policy composes there. On by default. | [The startup probe](policies.md#the-startup-probe) |
 
 ### Policies

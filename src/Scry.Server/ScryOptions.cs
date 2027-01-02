@@ -1001,21 +1001,6 @@ public sealed class ScryOptions(Type contextType)
         }
     }
 
-    internal bool NodaTime { get; private set; }
-
-    /// <summary>
-    /// Exposes the members of the model, and of its commands, typed as one of NodaTime's <c>Instant</c>,
-    /// <c>LocalDate</c>, <c>LocalTime</c>, <c>LocalDateTime</c> and <c>OffsetDateTime</c>. Without this a
-    /// model that has one does not start.
-    /// </summary>
-    /// <remarks>
-    /// Asked for rather than assumed, because a release before Scry knew these types left such a member
-    /// out of every client. One that no client may read takes <c>[QueryIgnore]</c>, as any other does.
-    /// How a value is stored is EF's to know: a NodaTime plugin of the provider, or a value converter.
-    /// </remarks>
-    public void UseNodaTime() =>
-        NodaTime = true;
-
     internal QueryFilterAllowance? QueryFilters { get; private set; }
 
     /// <summary>

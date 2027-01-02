@@ -24,27 +24,14 @@ public class Flight
 Scry has no package for this, and its own packages do not reference NodaTime. They recognize the five types by name, so an application that does not use NodaTime gets nothing new.
 
 
-## Turning it on
+## Setting it up
 
-The server has to be told:
+Scry has nothing to turn on. A NodaTime member is exposed as any other scalar is, and one that no client may read is hidden with [`[QueryIgnore]`](annotations.md#queryignore). A command's property is kept out of the payload with `[CommandIgnore]`.
 
-```cs
-services.AddScry<AirportContext>(
-    _ =>
-    {
-        _.UseNodaTime();
-    });
-```
+Two things outside Scry have to know the types:
 
-A model with a NodaTime member does not start without it:
-
-> 'Flight.Day' is a NodaTime type, which Scry would now send to clients. Call UseNodaTime() on ScryOptions to expose NodaTime members, or mark with [QueryIgnore] each one no client may read.
-
-Earlier releases left such a member out of every client, so a model can hold one that was never meant to be published. An upgrade that began to answer with it would publish it without a word. So each member is either exposed by the option or hidden with [`[QueryIgnore]`](annotations.md#queryignore). A command's property is kept out of the payload with `[CommandIgnore]`.
-
-The client's project needs a reference to the `NodaTime` package, since the generated code names its types. Without one the generated file does not compile (`CS0400`). Nothing else is set up on the client.
-
-EF Core has to know how to store the types too, which is [the provider's part](#the-database) and not Scry's.
+- **The client's project** needs a reference to the `NodaTime` package, since the generated code names its types. Without one the generated file does not compile (`CS0400`).
+- **EF Core** has to know how to store them, which is [the provider's part](#the-database).
 
 
 ## What a query may do
@@ -191,7 +178,7 @@ A [command](commands.md) can carry the five types in its payload and its result,
 | `YearMonth`, `AnnualDate` | No provider has a column for them. |
 | `OffsetDate`, `OffsetTime` | No order and no column. |
 
-A member of one of these types is [not exposed](annotations.md#not-exposed), with or without `UseNodaTime`. A command's property of one is refused, as a property of any other unknown type is.
+A member of one of these types is [not exposed](annotations.md#not-exposed). A command's property of one is refused, as a property of any other unknown type is.
 
 
 ## TypeScript and the explorer

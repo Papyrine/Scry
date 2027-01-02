@@ -80,7 +80,6 @@ public class NodaTimeExplorerTests :
         builder.Services.AddScry<NoDatabase>(
             options =>
             {
-                options.UseNodaTime();
                 options.ModelAssembly = typeof(Sounding).Assembly;
                 options.AddPocoSource(
                     Enumerable.Range(1, 4)

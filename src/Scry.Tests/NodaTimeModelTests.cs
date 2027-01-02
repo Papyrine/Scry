@@ -88,8 +88,7 @@ public class NodaTimeModelTests
               {
                   public System.Linq.Expressions.Expression<Func<A, bool>> Visible(ScryPolicyContext context) => _ => true;
               }
-              """,
-            _ => _.UseNodaTime());
+              """);
 
         var members = described.Types
             .Single()
@@ -135,11 +134,7 @@ public class NodaTimeModelTests
                 public List<NodaTime.Instant> Sent { get; set; } = [];
             }
             """,
-            _ =>
-            {
-                _.UseNodaTime();
-                _.MaxPendingCommands = 1;
-            });
+            _ => _.MaxPendingCommands = 1);
 
         var payload = described.Commands!
             .Single()
@@ -177,50 +172,14 @@ public class NodaTimeModelTests
         await Assert.That(described.Types.Single().Members.Select(_ => _.Name)).IsEquivalentTo(["Id"]);
     }
 
-    // A release that did not know these types left such a member out of every client, so an upgrade that
-    // began to send one would publish what nobody decided to.
-    [Test]
-    [Arguments(
-        "[Queryable] public class A { public int Id { get; set; } public NodaTime.LocalDate Born { get; set; } }",
-        "'A.Born' is a NodaTime type, which Scry would now send to clients. Call UseNodaTime() on ScryOptions to expose NodaTime members, or mark with [QueryIgnore] each one no client may read.",
-        DisplayName = "a member")]
-    [Arguments(
-        "[Queryable] public class A { public int Id { get; set; } public NodaTime.LocalDate? Born { get; set; } [QueryableCollection] public List<NodaTime.Instant> Seen { get; set; } = []; }",
-        "'A.Born', 'A.Seen' are each a NodaTime type, which Scry would now send to clients. Call UseNodaTime() on ScryOptions to expose NodaTime members, or mark with [QueryIgnore] each one no client may read.",
-        DisplayName = "several, an optional one and a collection")]
-    [Arguments(
-        "[Queryable] public class A { public int Id { get; set; } } [Command] public class Wake { public NodaTime.Instant At { get; set; } }",
-        "'Wake.At' is a NodaTime type, which a command carries only where the host says so. Call UseNodaTime() on ScryOptions, or keep the property out of the payload with [CommandIgnore].",
-        DisplayName = "a command's payload")]
-    public async Task AHostThatHasNotSaidSoDoesNotStart(string model, string message)
-    {
-        var refused = Assert.Throws<Exception>(() => Build(model));
-
-        using (Assert.Multiple())
-        {
-            await Assert.That(refused.Message).IsEqualTo(message);
-            await Assert.That(Build(model, _ => _.UseNodaTime())).IsNotNull();
-        }
-    }
-
-    [Test]
-    public async Task AMemberLeftOutNeedsNothingSaid() =>
-        await Assert.That(
-                Build(
-                    """
-                    [Queryable] public class A { public int Id { get; set; } [QueryIgnore] public NodaTime.LocalDate Born { get; set; } }
-                    [Command] public class Wake { public int Id { get; set; } [CommandIgnore] public NodaTime.Instant At { get; set; } }
-                    """))
-            .IsNotNull();
-
     // Not exposed on a source is silent, as any type Scry does not know is. In a payload it would be a
-    // value lost on the way, so it is refused on both sides, whatever the host has said.
+    // value lost on the way, so it is refused on both sides.
     [Test]
     public async Task ACommandCarryingATypeOutsideTheSetIsRefused()
     {
         const string model = "[Queryable] public class A { public int Id { get; set; } } [Command] public class Delay { public NodaTime.Period By { get; set; } = NodaTime.Period.Zero; }";
 
-        var refused = Assert.Throws<Exception>(() => Build(model, _ => _.UseNodaTime()));
+        var refused = Assert.Throws<Exception>(() => Build(model));
         var (assembly, image) = CompiledModel.Compile(model);
         var path = Path.Combine(Path.GetTempPath(), $"{assembly.GetName().Name}.dll");
         await File.WriteAllBytesAsync(path, image);
@@ -260,11 +219,9 @@ public class NodaTimeModelTests
         }
     }
 
-    static Schema Build(string model, Action<ScryOptions>? configure = null)
+    static Schema Build(string model)
     {
         var (assembly, _) = CompiledModel.Compile($"{model} public sealed class Context : DbContext;");
-        var options = new ScryOptions(assembly.GetType("Context")!);
-        configure?.Invoke(options);
-        return Schema.Build(options);
+        return Schema.Build(new(assembly.GetType("Context")!));
     }
 }

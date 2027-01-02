@@ -19,7 +19,6 @@ public class NodaTimeSqlTests
         await using var context = Context(route);
         var processor = ScryProcessor.Create<AirportContext>(options =>
         {
-            options.UseNodaTime();
             options.MaxPendingCommands = 1;
             options.AddPocoSource(_ => Seed.Readings);
             options.AddMaskPolicy<Flight, FirstGate>(_ => _.CrewCalled);
