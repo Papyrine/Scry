@@ -1,6 +1,6 @@
 ﻿/// <param name="Target">
-/// The path to the attachment member in the projected object — one segment for a flat projection, two
-/// for one nested into a navigation.
+/// The path to the attachment member in the projected object: one segment for a flat projection, and one
+/// more for each object it is nested in.
 /// </param>
 /// <param name="Root">The name of the source the attachment is fetched from.</param>
 /// <param name="Member">The attachment member on that source's row.</param>

@@ -2173,21 +2173,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options, TrustedQueries? t
         for (var i = 0; i < plan.Shape.Count; i++)
         {
             var path = plan.Shape[i];
-            var node = root;
-            for (var segment = 0; segment < path.Count - 1; segment++)
-            {
-                if (node.TryGetValue(path[segment], out var existing) &&
-                    existing is Dictionary<string, object?> childExisting)
-                {
-                    node = childExisting;
-                }
-                else
-                {
-                    var child = new Dictionary<string, object?>(StringComparer.Ordinal);
-                    node[path[segment]] = child;
-                    node = child;
-                }
-            }
+            var node = Owner(root, path);
 
             // A binary slot's value leaves as a part and a placeholder holds its position; serialized
             // through ScryJson the placeholder's bytes match the fast writer's hand-written form.
@@ -2199,11 +2185,11 @@ sealed class QueryExecutor(Schema schema, ScryOptions options, TrustedQueries? t
                 continue;
             }
 
-            // A collection of rows holds one object array per element, named by the plan.
-            if (plan.Elements?[i] is { } names &&
+            // A collection of rows holds one object array per element, shaped by the plan.
+            if (plan.Elements?[i] is { } shape &&
                 row[i] is IEnumerable<object?[]> elements)
             {
-                node[path[^1]] = elements.Select(_ => Element(names, _)).ToList();
+                node[path[^1]] = elements.Select(_ => Element(shape, _)).ToList();
                 continue;
             }
 
@@ -2213,14 +2199,38 @@ sealed class QueryExecutor(Schema schema, ScryOptions options, TrustedQueries? t
         return root;
     }
 
-    static Dictionary<string, object?> Element(IReadOnlyList<string> names, object?[] values)
+    static Dictionary<string, object?> Element(ElementShape shape, object?[] values)
     {
         var element = new Dictionary<string, object?>(StringComparer.Ordinal);
-        for (var i = 0; i < names.Count; i++)
+        for (var i = 0; i < shape.Count; i++)
         {
-            element[names[i]] = values[i];
+            var path = shape[i];
+            Owner(element, path)[path[^1]] = values[i];
         }
 
         return element;
+    }
+
+    // The object a value belongs to: the one it is rooted at, or the one nested inside it that the
+    // value's path leads to, made where no value has led there yet.
+    static Dictionary<string, object?> Owner(Dictionary<string, object?> root, IReadOnlyList<string> path)
+    {
+        var node = root;
+        for (var segment = 0; segment < path.Count - 1; segment++)
+        {
+            if (node.TryGetValue(path[segment], out var existing) &&
+                existing is Dictionary<string, object?> childExisting)
+            {
+                node = childExisting;
+            }
+            else
+            {
+                var child = new Dictionary<string, object?>(StringComparer.Ordinal);
+                node[path[segment]] = child;
+                node = child;
+            }
+        }
+
+        return node;
     }
 }

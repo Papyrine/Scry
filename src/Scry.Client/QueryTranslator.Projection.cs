@@ -109,12 +109,7 @@ sealed partial class QueryTranslator
             return collection;
         }
 
-        // A member whose value is itself a constructed object is a nested projection into a navigation
-        // (e.g. Department = new DepartmentInfo(_.Department.Name)), producing a nested result object.
-        // One that reads nothing from the row is not a projection at all — it is a constructed constant
-        // such as new DateTime(2026, 1, 1), and falls through to be evaluated as one.
-        if (expression is NewExpression or MemberInitExpression &&
-            ReferencesParameter(expression, parameter))
+        if (IsNested(expression, parameter))
         {
             return TranslateNested(expression, parameter, target);
         }
@@ -122,19 +117,44 @@ sealed partial class QueryTranslator
         return new NodeValue(TranslateExpr(expression, parameter));
     }
 
-    NestedValue TranslateNested(Expression expression, ParameterExpression parameter, IReadOnlyList<string> target)
+    // A member whose value is itself a constructed object is a nested projection into a navigation
+    // (e.g. Department = new DepartmentInfo(_.Department.Name)), producing a nested result object.
+    // One that reads nothing from the row is not a projection at all — it is a constructed constant
+    // such as new DateTime(2026, 1, 1), and is evaluated as one.
+    static bool IsNested(Expression expression, ParameterExpression parameter) =>
+        expression is NewExpression or MemberInitExpression &&
+        ReferencesParameter(expression, parameter);
+
+    /// <summary>
+    /// Translates an object constructed inside a row, or inside another such object, into the navigation
+    /// it reads and what it reads of it. Its path is read from <paramref name="parameter"/>, whatever it
+    /// is nested in: an object holding it rebases it along with everything else it holds.
+    /// </summary>
+    /// <param name="expression">The object's construction.</param>
+    /// <param name="parameter">The row it is read from.</param>
+    /// <param name="target">Where it sits in the projected object.</param>
+    /// <param name="collection">
+    /// The path of the projected collection whose element <paramref name="parameter"/> is, or null where
+    /// it is the query's own row.
+    /// </param>
+    NestedValue TranslateNested(
+        Expression expression,
+        ParameterExpression parameter,
+        IReadOnlyList<string> target,
+        IReadOnlyList<string>? collection = null)
     {
-        var members = new List<(string Name, Node Value)>();
+        var members = new List<ProjectionMember>();
         foreach (var (name, value) in NestedMembers(expression))
         {
             // An attachment nested inside a projected object reads the same full path it would at the
             // top level, so only where its handle lands differs.
-            if (TryAttachment(value, parameter, grouped: false, [..target, name], prefix: []))
+            if (collection is null &&
+                TryAttachment(value, parameter, grouped: false, [..target, name], prefix: []))
             {
                 continue;
             }
 
-            members.Add((name, TranslateExpr(value, parameter)));
+            members.Add(new(name, NestedMember(name, value, parameter, [..target, name], collection)));
         }
 
         if (members.Count == 0)
@@ -144,26 +164,82 @@ sealed partial class QueryTranslator
 
         // The navigation a nested object descends into is inferred from the member paths it reads —
         // which may sit anywhere inside an expression, not only at its root, so they are collected from
-        // the whole tree and then stripped back off it.
+        // the whole tree and then stripped back off it. An object inside it counts by the navigation it
+        // reads, as a member does by its path, and so is always a navigation further on.
         var paths = new List<IReadOnlyList<string>>();
-        foreach (var (_, value) in members)
+        foreach (var member in members)
         {
-            CollectPaths(value, paths);
+            switch (member.Value)
+            {
+                case NodeValue value:
+                    CollectPaths(value.Node, paths);
+                    break;
+                case NestedValue nested:
+                    paths.Add(nested.Path);
+                    break;
+            }
         }
 
         var prefix = CommonNavigationPrefix(paths);
         if (prefix.Count == 0)
         {
             throw new NotSupportedException(
-                "A nested projection must read from a single navigation property (every member sharing, e.g., _.Department).");
+                "A nested projection must read from a single navigation property (every member sharing, e.g., _.Department), and an object inside it from a navigation of that one (e.g., _.Department.Company).");
         }
 
-        var projected = members
-            .Select(_ => new ProjectionMember(_.Name, new NodeValue(StripPrefix(_.Value, prefix.Count))))
-            .ToList();
-
-        return new(prefix, new(projected));
+        return new(prefix, new([.. members.Select(_ => Rebased(_, prefix.Count))]));
     }
+
+    // What an object inside a row holds: a value, or an object again. Never a list, which a row holds
+    // at its top level alone — the server refuses one anywhere else, and a list is refused here by name
+    // rather than as the client-side ToList that would otherwise be found in it.
+    ProjectionValue NestedMember(
+        string name,
+        Expression value,
+        ParameterExpression parameter,
+        IReadOnlyList<string> target,
+        IReadOnlyList<string>? collection)
+    {
+        if (IsNested(value, parameter))
+        {
+            return TranslateNested(value, parameter, target, collection);
+        }
+
+        if (TryCollection(value, parameter) is not null)
+        {
+            if (collection is null)
+            {
+                throw new NotSupportedException(
+                    $"'{name}' returns a collection inside a nested object. A collection can only be projected at the top level of a projection.");
+            }
+
+            throw new NotSupportedException(
+                $"'{name}' returns a collection inside an element of '{string.Join('.', collection)}'. An element of a projected collection is a value or an object of values, and cannot hold another collection.");
+        }
+
+        var node = TranslateExpr(value, parameter);
+        if (collection is not null)
+        {
+            Correlated(node, collection);
+        }
+
+        return new NodeValue(node);
+    }
+
+    // A member of a nested object, read from the navigation the object descends into.
+    static ProjectionMember Rebased(ProjectionMember member, int prefix) =>
+        member with
+        {
+            Value = member.Value switch
+            {
+                NodeValue value => new NodeValue(StripPrefix(value.Node, prefix)),
+                NestedValue nested => nested with
+                {
+                    Path = [.. nested.Path.Skip(prefix)]
+                },
+                var other => other
+            }
+        };
 
     static IEnumerable<(string Name, Expression Value)> NestedMembers(Expression expression)
     {

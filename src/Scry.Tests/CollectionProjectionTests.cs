@@ -1,7 +1,8 @@
 /// <summary>
-/// A collection navigation may be returned as a list inside a row — one value or one flat object of
-/// values per element — where every other question about it folds it to a scalar. One level only:
-/// nothing inside the list may be an object, a subquery or another collection.
+/// A collection navigation may be returned as a list inside a row — one value or one object of values
+/// per element — where every other question about it folds it to a scalar. One level of list only:
+/// nothing inside it may be a subquery or another collection. An object inside an element is
+/// <see cref="NestedObjectTests"/>'.
 /// </summary>
 public class CollectionProjectionTests
 {
@@ -13,8 +14,6 @@ public class CollectionProjectionTests
     record LinesRow(string Region, List<LineRow> Lines);
 
     record LineCountRow(string Sku, int Siblings);
-
-    record NestedLineRow(string Sku, LineRow Again);
 
     record OrderCard(string Region, OrderLines Lines);
 
@@ -130,24 +129,6 @@ public class CollectionProjectionTests
     }
 
     [Test]
-    public async Task AnObjectInsideAnElementIsRefusedByTheClient()
-    {
-        await using var context = TestContext.CreateSeeded();
-        var client = ClientFor(context);
-
-        var exception = Assert.Throws<NotSupportedException>(() =>
-            client.Source<Order>("Order")
-                .Select(_ => new
-                {
-                    _.Region,
-                    Lines = _.Lines.Select(l => new NestedLineRow(l.Sku, new(l.Sku, l.Price))).ToList()
-                })
-                .ToScryRequest());
-
-        await Assert.That(exception.Message).Contains("nests an object inside a projected collection");
-    }
-
-    [Test]
     public async Task ASubqueryInsideAnElementIsRefusedByTheClient()
     {
         await using var context = TestContext.CreateSeeded();
@@ -179,15 +160,15 @@ public class CollectionProjectionTests
         await Assert.That(exception.Message).Contains("needs a Select");
     }
 
-    // The client refuses the shape before it is sent, as client-side code inside a nested object; the
-    // server refuses the same shape arriving on the wire, by position.
+    // The client refuses the shape before it is sent, and the server refuses the same shape arriving on
+    // the wire, each by where the collection is.
     [Test]
     public async Task ACollectionInsideANestedObjectIsRefused()
     {
         await using var context = TestContext.CreateSeeded();
         var client = ClientFor(context);
 
-        Assert.Throws<NotSupportedException>(() =>
+        var written = Assert.Throws<NotSupportedException>(() =>
             client.Source<Order>("Order")
                 .Select(_ => new OrderCard(_.Region, new(_.Lines.Select(l => l.Sku).ToList())))
                 .ToScryRequest());
@@ -205,7 +186,11 @@ public class CollectionProjectionTests
             ]);
 
         var exception = Assert.Throws<ScryValidationException>(() => SharedProcessor.Instance.Execute(request, context));
-        await Assert.That(exception.Message).Contains("top level");
+        using (Assert.Multiple())
+        {
+            await Assert.That(written.Message).Contains("top level");
+            await Assert.That(exception.Message).Contains("top level");
+        }
     }
 
     [Test]

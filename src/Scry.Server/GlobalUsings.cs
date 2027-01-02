@@ -33,3 +33,6 @@ global using Microsoft.Win32.SafeHandles;
 // [Json] is StringSyntaxAttributeAnalyzer's shortcut attribute. Without the alias it is ambiguous with
 // System.Text.Json.Serialization's JsonAttribute, imported above.
 global using JsonAttribute = StringSyntaxAttributeAnalyzer.JsonAttribute;
+// Where each value of one element of a projected collection of rows lies in the object the element
+// becomes, as ProjectionPlan.Shape says for a row: one path of names per value, in order.
+global using ElementShape = System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<string>>;
