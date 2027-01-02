@@ -403,12 +403,16 @@ public static void Map(WebApplication app)
             _.EnableSqlPreview = ExplorerOffered;
         });
 
+    // What each release's clients have sent, as a file to check a changed model against. It
+    // describes the whole contract, so it is for whoever runs the desk.
+    app.MapScryClientUsage(UsageRoute).RequireAuthorization(_ => _.RequireAssertion(OpsAdmin));
+
     // What a query would run, for the Lens. A demonstration's endpoint, mapped only where
     // the host's configuration asks for it.
     app.MapBrindleLens();
 }
 ```
-<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L21-L87' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApiHost' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L24-L96' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApiHost' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A call over a hub has no request of its own, so the policies cannot find their caller where they find it for HTTP. A hub filter tells each call's services who the connection belongs to, and from there on a policy cannot tell which way a query came:

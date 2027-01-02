@@ -1,6 +1,6 @@
 # Client usage
 
-**Status: stage 1 is built, 2 January 2027.** That is the recorded form, recording, the in-memory store, the file, the check and a benchmark, with the check running in Brindle's tests. [Client usage](../docs/client-usage.md) documents it for users. Stages 2 and 3 are still a proposal, and what belongs to them is marked below.
+**Status: stages 1 and 2 are built, 2 January 2027.** The first is the recorded form, recording, the in-memory store, the file, the check and a benchmark, with the check running in Brindle's tests. The second is recording in production: the SQL Server store, the endpoint that gives its file, and the metric by client version, with Brindle moved onto all three. [Client usage](../docs/client-usage.md) documents it for users. [Stage 3](#stages) is still a proposal.
 
 Where building it showed the design to be wrong or short, the page now says what was built, and [What building it changed](#what-building-it-changed) lists the differences.
 
@@ -26,7 +26,7 @@ Nitro's answer is a client registry: each client's operations are uploaded when 
 | Client version | The schema stamp every generated client's request already carries. No wire change, and nothing to add to a client. |
 | What is kept | The query with its values removed, and its filters kept apart from the rest. Never a value, and never who asked. |
 | The check | A test in the application's own suite, against the real validator. No service, and no access to production from CI. |
-| Between the two | One JSON file, committed beside the code, written by a test run or exported from a running server. |
+| Between the two | A JSON file, written by a test run and committed beside the code. A second from a running server, in the same format, and both are read as one. |
 | Standing | Evidence for a person. It refuses nothing at run time, and a failure to record never fails a request. |
 | Default | Off. |
 
@@ -86,7 +86,7 @@ options.UseClientUsage(_ => _.Release = "2027.1");
 - **Where.** In an `IScryAuditor` that Scry registers itself. An auditor is called once per query, with the whole request, on every transport, and once per entry of a batch.
 - **Which queries.** Those the server answered: a `Success`, and a stream its reader stopped early, which is `Canceled` with a row count. A refused query is a mistake or a probe, and the audit trail has it already.
 - **Which clients.** Those whose stamp the store knows. A server saves its own [description](../docs/introspection.md) under its stamp when it starts, so every version served since this was turned on is known. A request with no stamp, from an agent or written by hand, is not a deployed client. An unknown stamp is counted and nothing more.
-- **When it is written.** Entries gather in memory and are merged into the store every few minutes, and when the host stops. A crash loses those minutes. The in-memory store is the exception: it is written to as each request is answered, so that a test can read it at once.
+- **When it is written.** Entries gather in memory and are merged into the store every few minutes, and when the host stops. A crash loses those minutes. A server with nothing to merge leaves the store alone, but for once a day to forget what is too old, so that a database that pauses when it is idle can. The in-memory store is the exception: it is written to as each request is answered, so that a test can read it at once.
 - **Never in the way.** An auditor that throws fails the request. This one does not throw: a failure is counted in a metric.
 
 Each entry has the day it was first seen, the day it was last seen, and a count. Days are enough, and a finer time would say more about people than about clients.
@@ -116,10 +116,10 @@ Past a limit an entry is dropped, and the client is marked incomplete in the sto
 
 ### Stores
 
-`IScryUsageStore` has three members: save a description, merge entries, and read everything. Merging keeps the earliest first day, the latest last day, the largest numbers and the sum of the counts, so nodes can write in any order. Saving a description answers with every stamp the store knows, so that telling a known client from an unknown one never needs a read of everything.
+`IScryUsageStore` has three members: save a description, merge entries, and read everything. Merging keeps the earliest first day, the latest last day, the largest numbers and the sum of the counts, so nodes can write in any order. Saving a description answers with every stamp the store knows and its label, so that telling a known client from an unknown one, and naming it in a metric, never needs a read of everything.
 
 - **In memory**, in `Scry.Server`. For a test run, and for one node that exports.
-- **SQL Server**, in `Scry.Server.Usage.SqlServer`. Three tables: descriptions, shapes, conditions. Stage 2.
+- **SQL Server**, in `Scry.Server.Usage.SqlServer`. Three tables: descriptions, shapes, conditions. One node writes at a time, under an application lock.
 
 The SQL Server store belongs in a database of its own, or one that no [freshness source](../docs/caching.md#the-freshness-source) watches. Delta reads the whole database's position, so each merge into the application's database would cost every client its next `304`.
 
@@ -129,11 +129,11 @@ The SQL Server store belongs in a database of its own, or one that no [freshness
 The file is written in one of two ways:
 
 - **By a test run.** The suite's server uses the in-memory store, and `store.Export(path)` writes what the tests sent.
-- **From a running server.** `app.MapScryClientUsage("/ops/usage").RequireAuthorization("Ops")` answers with the same file. It is not mapped unless asked for. Stage 2.
+- **From a running server.** `app.MapScryClientUsage("/ops/usage").RequireAuthorization("Ops")` answers with the same file. It is not mapped unless asked for, and maps nothing on a host that records nothing.
 
 A test run's export leaves out days and counts. They would say when the tests ran, and change the committed file each time they did. An entry with no day is never left out for being old. An export after running some of a suite takes the place of what the rest of it sends, so it is for a whole run.
 
-Both are to merge into one file: tests cover the screen nobody opened this year, and production covers the filter no test thought of. How the second is merged with the first is for stage 2, since a test run replaces its own release whole. Until then a running server's record is a file of its own, through `ScryClientUsage.Save`. The file carries each client's description, about 50 KB for Brindle.
+Tests cover the screen nobody opened this year, and production covers the filter no test thought of, so the check wants both. They stay two files, and `ScryClientUsage.Load(fromTests, fromProduction)` reads them as one. In one file a test run would have to replace its release whole and leave alone what production added to it, and nothing says which entry came from where. What a test sends has no day, and still has none once the two are read together, so a window never leaves it out. Each file carries every client's description, about 50 KB for Brindle.
 
 A test run replaces what the file has for its own `Release` and leaves every other release alone. So the release being built follows the code, a model change in progress leaves no trail of stamps behind, and raising `Release` after shipping is what freezes the one before. That is how Brindle's release folders work now.
 
@@ -224,7 +224,7 @@ The alternative is a walk of its own, as `SensitiveWalk` is. That one answers co
 - **No caller.** Nothing here says who asked. The disclosure audit does that, and is a different thing with different readers.
 - **Names are the client's.** The names a projection gives its results are chosen by the client, so text of its choosing can reach the store, within the size limit. The report prints the model's names and not these, except that a break carries the validator's message, and that quotes the name asked for. Anything that reads the file treats it as untrusted.
 - **The stamp is a claim.** A caller can send any known stamp with any permitted query, and so make a member look used. That can hold up a cleanup, and never cause a break to be missed unless it fills a limit, which marks the client incomplete. This is why the report is evidence and not a gate that decides alone.
-- **The export describes the model.** It goes behind a guard, as the explorer does.
+- **The export describes the model.** It goes behind a guard, as the explorer does. The guard is the host's: nothing here knows who runs its operations.
 
 
 ## Cost
@@ -239,7 +239,7 @@ Off, it is one null check as the server starts: no auditor is registered. On, ea
 Each stage is useful without the next.
 
 1. **The check, fed by tests. Built.** The shape format, recording with its limits, the in-memory store, the file, `CheckClients`, and the benchmark. Brindle runs it beside its own replay, over the same files: [it finds what the replay finds](#what-brindle-showed), and what the replay cannot.
-2. **Recording in production.** The SQL Server store, the export endpoint and how its file is merged with a test run's, and a metric of requests by client version, which replaces Brindle's own counter.
+2. **Recording in production. Built.** The SQL Server store, the export endpoint and how its file is read with a test run's, and a metric of requests by client version, which replaced Brindle's own counter.
 3. **Trusted queries**, as a design of its own. A server that answers only known shapes needs this format: a known shape, with any of its known conditions. That is what makes a trusted list workable for a screen with optional filters.
 
 
@@ -268,6 +268,16 @@ So neither takes the place of the other. The check needs no sign-in, no database
 - **Capabilities are never seen in use**, only known to a client or not. Recording the capabilities request would not help, since it names none.
 - **A break's message quotes the client.** The design said the report prints the model's names alone.
 
+And the second stage:
+
+- **Two files, and not one merged file**, for the reason [above](#getting-it-out).
+- **`SaveDescription` answers with labels too**, so that the metric can name a client by its release.
+- **The metric counts what was refused.** The record leaves a refusal out, and the metric is asked another question: whether a release's clients are still there.
+- **An unknown stamp is a value of that metric's tag**, in place of a counter of its own.
+- **The limits are decided in SQL over narrow rows.** Carrying each entry's text through the statement that decides what fits took three client versions at their limits past the minute a statement is given. Deciding on keys and sizes alone, and fetching the text of what fits, writes the same three in about nine seconds the first time and in under two after that.
+- **Past a size limit the SQL Server store stops at the first new entry that does not fit**, and the in-memory one goes on to look for a smaller one. Both mark the client incomplete.
+- **Known releases can be given to a store.** Brindle's migrator saves the description of every release it has kept, so that a database newer than they are still knows their clients.
+
 
 ## Alternatives
 
@@ -279,14 +289,11 @@ So neither takes the place of the other. The check needs no sign-in, no database
 | Keep enum values, since the model declares them | It would say exactly which removed value is still asked for. It also ends the rule that no value is kept. Revisit if "a value was removed" proves too vague. |
 | Compare two descriptions, with no recording | Worth having, and `scry-describe` could do it. It reports every change, used or not, which is the noise this is meant to end. |
 | A hosted registry | A service to run, for clients the same team ships. |
+| A PostgreSQL store | Nobody has asked for one. The interface is three methods, and the tests both stores are held to are written once. |
 
 
 ## Decided
 
 - **A break changes a snapshot.** A host that wants a failure asserts that `Breaks` is empty.
 - **The explorer's queries count.** They carry the server's own stamp, so a person exploring looks like a current client. They can only add to what the current version is seen to use.
-
-
-## To decide
-
-**Is the first stage enough on its own?** It needs no store and no production change, and covers what a team's tests cover. The second stage is for installed apps and cleaning up old names.
+- **The first stage was not enough on its own.** It covers what a team's tests cover. Installed apps, and taking old names away, need what production was sent.

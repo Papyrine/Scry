@@ -113,14 +113,18 @@ The first measures what the audit adds to each response. Its `refused` count is 
 
 ### Client usage
 
-Where a server records [what its clients send](client-usage.md), a failure to record never fails a request, so it shows only here:
+Where a server records [what its clients send](client-usage.md), it counts requests by the client version that sent them:
 
 | Instrument | Type | Unit | Tags |
 | --- | --- | --- | --- |
+| `scry.server.usage.requests` | counter | `{request}` | `scry.client`, `scry.outcome`, `scry.subscription` (live-query runs only, `true`) |
 | `scry.server.usage.failures` | counter | `{failure}` | `scry.operation` (`record`, `describe` or `merge`), `error.type` |
-| `scry.server.usage.unknown` | counter | `{request}` | |
 
-`record` is a request that could not be recorded. `describe` and `merge` are calls to the store: saving the server's description of its model, and writing what was recorded. Each is made again at the next write, so one failure loses nothing. The second instrument counts requests whose stamp no server writing to the store has served: clients older than the record, or a stamp that was made up.
+`scry.client` is the release the client was built for, or its schema stamp where that release was given no name. It is `(unknown)` for a stamp that no server writing to the store has served: a client older than the record, or a stamp that was made up. So a caller cannot add values to the tag. A refused request is counted, and its outcome says so. A request with no stamp is not, since it is from no client version.
+
+A batch is counted by its entries, and a batch refused as a whole is counted once. A command that was answered pending is counted when it finishes. A request answered `304` is not counted, because it is answered before the query is read.
+
+A failure to record never fails a request, so it shows only in the second instrument. `record` is a request that could not be recorded. `describe` and `merge` are calls to the store: saving the server's description of its model, and writing what was recorded. Each is made again at the next write, so one failure loses nothing.
 
 
 ## The audit hook

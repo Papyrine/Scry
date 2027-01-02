@@ -30,7 +30,7 @@ schemes.AddCookie(
         _.CookieManager = new TabCookies();
     });
 ```
-<sup><a href='/showcase/Brindle.Server/BrindleServer.cs#L90-L104' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSignInSchemes' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/BrindleServer.cs#L86-L100' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSignInSchemes' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: brindleAgentKeys -->
@@ -134,7 +134,7 @@ app.MapScryExplorer(
         _.EnableSqlPreview = ExplorerOffered;
     });
 ```
-<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L65-L81' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMapAgents' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L68-L84' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMapAgents' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 An agent is offered three tools: one that describes what can be asked, one that asks, and one that says what its person may do. None of them writes. The server takes commands from people, and an agent connected to it is not told that there are any.

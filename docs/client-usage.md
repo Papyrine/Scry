@@ -22,7 +22,7 @@ An application's own tests send most of what its clients do, so their server is 
 ```cs
 options.UseClientUsage(store, _ => _.Release = "2027.1");
 ```
-<sup><a href='/IntegrationTests/ClientUsageTests.cs#L170-L172' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientUsageTestServer' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/IntegrationTests/ClientUsageTests.cs#L244-L246' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientUsageTestServer' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 **Export.** Once every test has run, the store is written to a file that is committed beside the code, such as `contracts/usage.json`:
@@ -202,12 +202,118 @@ Recorded are the requests the server answered, over every transport: queries, ea
 | --- | --- |
 | A refused request | Not recorded. It is a mistake or a probe, and the [audit trail](observability.md#the-audit-hook) has it. |
 | A request with no stamp | Not recorded. It was written by hand or by an agent, and is not a deployed client. |
-| A stamp that no server writing to the store has served | Counted in [a metric](observability.md#client-usage), and nothing more. |
+| A stamp that no server writing to the store has served | Counted in [the metric](#who-is-still-out-there) as `(unknown)`, and nothing more. |
 | A live query | Each run moves the last day, and not the count. |
 | A `304` | Not seen, since it is answered before the query is read. A query is answered in full after each change to the data, so the last day falls behind only while nothing is written. |
 | The [explorer](explorer.md) | Recorded as the current version, since its requests carry the server's own stamp. |
 
-With no store given, the record is in the process's memory. `ScryMemoryUsageStore.Read()` gives it, and `Save(path)` on what that returns writes the same file with its days and counts. It is lost when the process ends, so a store that lasts is for the host to supply:
+With no store given, the record is in the process's memory, and is lost when the process ends.
+
+
+### In SQL Server
+
+The `Scry.Server.Usage.SqlServer` package keeps the record in a database that every node of a deployment writes to:
+
+<!-- snippet: clientUsageSqlServer -->
+<a id='snippet-clientUsageSqlServer'></a>
+```cs
+options.UseSqlServerClientUsage(
+    connectionString,
+    _ => _.Schema = "usage",
+    _ => _.Release = "2027.1");
+```
+<sup><a href='/IntegrationTests/ClientUsageTests.cs#L99-L104' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientUsageSqlServer' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+| Setting | Default | |
+| --- | --- | --- |
+| `Schema` | `scry` | The schema of its three tables, `UsageClients`, `UsageShapes` and `UsageConditions`. |
+| `CreateTables` | `true` | Whether the server creates them when it first writes. With it off, a migration runs the statements in the store's `Script` property, or calls `EnsureCreatedAsync`. |
+| `CommandTimeout` | One minute | How long one statement may take. No request waits on any of them. |
+
+It is written to in the background, every `WriteInterval` and as the host stops. Nodes write one at a time, under an application lock, and in any order. A failure is counted in [a metric](observability.md#client-usage), and what was not written is kept for the next time. A process that is killed loses what it had not written, which is five minutes of requests by default.
+
+The tables belong in a database of their own, or in one that no [freshness source](caching.md#the-freshness-source) watches. Delta reads the position of the whole database, so a write to the application's own would cost every client its next `304`. A server that nobody is asking anything of writes as it starts, and after that once a day, so a database that pauses when it is idle still does.
+
+To remove a client version that is out of support, delete its row from `UsageClients`. Its queries go with it.
+
+
+### Getting it out
+
+<!-- snippet: mapClientUsage -->
+<a id='snippet-mapClientUsage'></a>
+```cs
+/// <summary>
+/// Maps a <c>GET</c> at <paramref name="pattern"/> that answers with everything the usage store
+/// holds, as the file <see cref="ScryClientUsage.Load"/> reads: what client versions have sent a
+/// running server, for a test to check a changed model against. Where
+/// <see cref="ScryOptions.ClientUsage"/> is off it maps nothing.
+/// </summary>
+/// <remarks>
+/// The file describes the model, and nothing here asks who is calling. So authorization goes on what
+/// this returns. What this server has recorded is written to the store first. What another node has
+/// is there from the last time it wrote.
+/// </remarks>
+public static IEndpointConventionBuilder MapScryClientUsage(this IEndpointRouteBuilder endpoints, [Syntax("Route")] string pattern)
+```
+<sup><a href='/src/Scry.Server/ScryServiceExtensions.ClientUsage.cs#L5-L18' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapClientUsage' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The file holds the server's model and what its clients ask for, so it goes behind a guard:
+
+```cs
+app.MapScryClientUsage("/ops/client-usage").RequireAuthorization("Operations");
+```
+
+It has the format of a test run's file, with the days and counts. A server whose record is in memory answers with what it was sent itself. `Save(path)` writes the same file from code, on what the store's `Read` returns.
+
+
+### With a test run's file
+
+The two sources see different things. Tests cover the screen that nobody opened this year, and a running server covers the filter that no test thought of. Each is a file of its own, because a test run replaces everything its file has for the release being built. Both are then checked as one:
+
+<!-- snippet: clientUsageTwoFiles -->
+<a id='snippet-clientUsageTwoFiles'></a>
+```cs
+var usage = ScryClientUsage.Load(fromTests, fromProduction);
+
+var report = processor.CheckClients(usage, since: new(2026, 12, 1));
+```
+<sup><a href='/src/Scry.Tests/ClientUsageTests.cs#L833-L837' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientUsageTwoFiles' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+`Load` takes any number of files:
+
+<!-- snippet: clientUsageLoad -->
+<a id='snippet-clientUsageLoad'></a>
+```cs
+/// <summary>
+/// Reads the file that <see cref="Save"/>, <see cref="ScryMemoryUsageStore.Export"/> or
+/// <see cref="ScryServiceExtensions.MapScryClientUsage"/> wrote, and any others, as one: what a test
+/// run exported, and what a running server did.
+/// </summary>
+/// <remarks>
+/// A client version that is in several of them is one client, which sent what each of them says.
+/// What one of them has no day for, such as anything a test sends, has none here either, so that no
+/// window leaves it out.
+/// </remarks>
+/// <exception cref="InvalidDataException">A file is not one, or a later version wrote it.</exception>
+public static ScryClientUsage Load(string path, params string[] others)
+```
+<sup><a href='/src/Scry.Server/ScryClientUsage.cs#L18-L31' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientUsageLoad' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+So a window applies to what only the running server saw, and never leaves out what a test sends. A file from production changes each time it is fetched, because its days and counts do. So it is fetched and committed now and then, such as before a release, and not by every build.
+
+
+### Who is still out there
+
+`scry.server.usage.requests` counts requests by the release that sent them: the figure to watch for the last client of an old one. [Observability](observability.md#client-usage) has its tags.
+
+It says that a release is still in use, and the record says what that release uses. An obsolete member can go before its release does, once the report no longer has it in use.
+
+
+### Another store
 
 <!-- snippet: usageStoreInterface -->
 <a id='snippet-usageStoreInterface'></a>
@@ -216,14 +322,15 @@ public interface IScryUsageStore
 {
     /// <summary>
     /// Keeps a server's description of itself under its stamp, with the label it was served under, and
-    /// returns the stamp of every description kept. A stamp already kept stays as it is.
+    /// returns the stamp of every description kept with its label. A stamp already kept stays as it is.
     /// </summary>
-    Task<IReadOnlyCollection<string>> SaveDescription(ScryIntrospection description, string? release, Cancel cancel);
+    Task<IReadOnlyDictionary<string, string?>> SaveDescription(ScryIntrospection description, string? release, Cancel cancel);
 
     /// <summary>
     /// Adds to what is kept: the earliest first day, the latest last day, the largest numbers and the
     /// sum of the counts, so that nodes can write in any order. Then forgets what is older than
-    /// <see cref="ScryUsageLimits.KeepFrom"/>.
+    /// <see cref="ScryUsageLimits.KeepFrom"/>. There is one entry to a stamp and one shape to a query,
+    /// and an entry whose stamp is not kept is left out.
     /// </summary>
     Task Merge(IReadOnlyList<ScryUsageEntries> entries, ScryUsageLimits limits, Cancel cancel);
 
@@ -231,12 +338,10 @@ public interface IScryUsageStore
     Task<ScryClientUsage> Read(Cancel cancel);
 }
 ```
-<sup><a href='/src/Scry.Server/IScryUsageStore.cs#L12-L31' title='Snippet source file'>snippet source</a> | <a href='#snippet-usageStoreInterface' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/IScryUsageStore.cs#L12-L32' title='Snippet source file'>snippet source</a> | <a href='#snippet-usageStoreInterface' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Such a store is written to in the background, every `WriteInterval` and as the host stops, and never while a request waits. A failure is counted, and what was not written is kept for the next time. Several nodes can write to one store in any order.
-
-A store belongs in a database of its own, or in one that no [freshness source](caching.md#the-freshness-source) watches. Delta reads the position of the whole database, so a write to the application's own would cost every client its next `304`.
+A store is given to `UseClientUsage`, and is called as the SQL Server one is: in the background, and never while a request waits.
 
 
 ### Limits
@@ -288,4 +393,4 @@ A command is kept as its name and the names of the properties sent. An attachmen
 - **No caller.** Nothing says who asked. The [disclosure audit](disclosure-audit.md) is the record for that.
 - **Some names are the client's.** A projection names its own results, so text of a client's choosing can reach the file, within the limits. The report prints the model's names and not these, except that the message of a break quotes the name that was asked for. Anything that reads the file treats it as untrusted.
 - **The stamp is a claim.** A caller can send any known stamp with any query the allow-list permits, and so make a name look used. That can hold up a removal. It cannot hide a break unless it fills a limit, and that marks the client incomplete. So the report is evidence for a person, and not a gate that decides alone.
-- **The file describes the model.** It holds what [introspection](introspection.md) would answer, and belongs where the code is.
+- **The file describes the model.** It holds what [introspection](introspection.md) would answer, and belongs where the code is. `MapScryClientUsage` asks nothing of who is calling, so the host has to.

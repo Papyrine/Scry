@@ -12,7 +12,7 @@ flowchart LR
     audit["Brindle.Audit<br/>the record, read back"]
     migrator["Brindle.Migrator<br/>runs first, then exits"]
     db[("SQL Server<br/>claims database")]
-    messages[("SQL Server<br/>queues and the mailbox")]
+    messages[("SQL Server<br/>queues, the mailbox<br/>and client usage")]
     record[("SQL Server<br/>the record of what was sent")]
 
     browser --> gateway
@@ -262,12 +262,16 @@ public static void Map(WebApplication app)
             _.EnableSqlPreview = ExplorerOffered;
         });
 
+    // What each release's clients have sent, as a file to check a changed model against. It
+    // describes the whole contract, so it is for whoever runs the desk.
+    app.MapScryClientUsage(UsageRoute).RequireAuthorization(_ => _.RequireAssertion(OpsAdmin));
+
     // What a query would run, for the Lens. A demonstration's endpoint, mapped only where
     // the host's configuration asks for it.
     app.MapBrindleLens();
 }
 ```
-<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L21-L87' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApiHost' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L24-L96' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleApiHost' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It is a class and not a `Program.cs` so that [the tests](scenario-tests.md) host the same startup on a test server, with nothing about it restated.
@@ -462,7 +466,6 @@ public static IHostApplicationBuilder AddBrindleTelemetry(this IHostApplicationB
         .WithMetrics(
             _ => _
                 .AddMeter(ScryInstrumentation.MeterName)
-                .AddMeter(ClientReleases.MeterName)
                 .AddMeter("Microsoft.AspNetCore.Hosting")
                 .AddMeter("Microsoft.AspNetCore.Server.Kestrel")
                 .AddMeter("Wolverine:" + service))
@@ -470,7 +473,7 @@ public static IHostApplicationBuilder AddBrindleTelemetry(this IHostApplicationB
     return builder;
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Telemetry.cs#L11-L49' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTelemetry' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Telemetry.cs#L11-L48' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleTelemetry' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Scry's spans and instruments are named in [its observability page](/docs/observability.md). The log carries two kinds of line from Scry's auditors: every failure with the database's own message, which the client is never sent, and at Information a line for everything asked. Neither holds a request's content. What was sent is [the record's](audit.md) to keep.
@@ -483,7 +486,7 @@ Every setting is read through .NET configuration, so each can be an environment 
 | Setting | Read by | Default |
 | --- | --- | --- |
 | `ConnectionStrings:Brindle` | API, migrator | LocalDB, a database named `Brindle` |
-| `ConnectionStrings:messages` | API, worker, migrator | None. The queues and the mailbox, with `Messaging:Transport` set to `SqlServer` |
+| `ConnectionStrings:messages` | API, worker, migrator | None. The queues, the mailbox and [what each release's clients send](contracts.md#4-removing), with `Messaging:Transport` set to `SqlServer` |
 | `ConnectionStrings:BrindleRecord` | API, audit host, migrator | None. The record's database, which the migrator creates with its tables. Outside Development a node refuses to start without it |
 | `Record:Store` | API | `SqlServer` where the connection string above is set. `Memory` for a test |
 | `Record:Journal` | API | None. A folder for a journal in front of the record's store |

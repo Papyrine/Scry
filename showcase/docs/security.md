@@ -180,7 +180,7 @@ schemes.AddCookie(
         _.CookieManager = new TabCookies();
     });
 ```
-<sup><a href='/showcase/Brindle.Server/BrindleServer.cs#L90-L104' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSignInSchemes' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/BrindleServer.cs#L86-L100' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSignInSchemes' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `brindle-session` is whoever last chose who to be, on the sign-in page or from the menu. It answers for a request that names nobody: the operations tool's, and an address with no name in it. The staff app then puts the name in the address, so that a reload, a bookmark or a copied address is the same person whatever other tabs do.

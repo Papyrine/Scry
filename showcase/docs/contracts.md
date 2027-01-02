@@ -176,7 +176,7 @@ public static async Task<IReadOnlyList<Asked>> Record(BrindleApp app)
 When a release ships, the first change after it:
 
 1. Raises `Releases.Current` by one. The folder below it is frozen from then on.
-1. Adds the shipped release's stamp to `ClientReleases.Released` in `Brindle.Server`, so that nodes count its clients by name. `ContractScenarioTests.EveryReleaseTheServerKnowsByItsStampIsOneKeptInContracts` fails until this is done.
+1. Raises `ClientReleases.Current` in `Brindle.Server` to match, which is the name this release's clients are listed under. `ContractScenarioTests.EveryReleaseIsKnownToTheServerByItsLabel` fails until this is done. A release that has shipped is known by its folder's `description.json`, which is built into the server.
 1. Runs `Brindle.Tests` and accepts the four files of the new folder, which at that moment differ from the folder below only by their stamp.
 1. Runs the portal's tests with `UPDATE=1`, which adds the new release to `test/contract.json`.
 
@@ -447,13 +447,14 @@ public async Task AClientOfTheFirstReleaseIsAnsweredAndLearnsItIsBehind()
     await Assert.That(desk.Scry.SchemaStale).IsTrue();
     await Assert.That(drift!.ClientStamp).IsEqualTo(Releases.Stamp(1));
 
-    // The node counted it, by release: the figure that says when the first release's clients
-    // have gone, and what they read can go too.
-    var asking = app.Services.GetRequiredService<ClientReleases>().Asked;
-    await Assert.That(asking.ContainsKey("v1")).IsTrue();
+    // What it asked was kept under its release: what says when the first release's clients
+    // have gone, and until then which of what they read can go.
+    var kept = await app.Services.GetRequiredService<IScryUsageStore>().Read(Cancel.None);
+    var first = kept.Clients.Single(_ => _.Release == "v1");
+    await Assert.That(first.Shapes.Any(_ => _.Shape.Contains("\"root\":\"Region\""))).IsTrue();
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Contracts/ContractScenarioTests.cs#L15-L40' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBehindTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Contracts/ContractScenarioTests.cs#L15-L41' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleBehindTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The staff app says so across the top of every page and offers a reload. It does not reload by itself: a person may be halfway through a form, and what is on screen still works.
@@ -555,7 +556,7 @@ public async Task WhatWasRenamedIsStillAnsweredToByItsOldName()
           """);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Contracts/ContractScenarioTests.cs#L55-L88' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRenameTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Contracts/ContractScenarioTests.cs#L91-L124' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRenameTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 What comes back differs by kind, and [the snapshot](../Brindle.Tests/Contracts/ContractScenarioTests.WhatWasRenamedIsStillAnsweredToByItsOldName.verified.txt) shows each:
@@ -598,7 +599,7 @@ public async Task AClaimLodgedByTheFirstReleaseArrivedByPhone()
     await Assert.That(newest.Channel).IsEqualTo(Channel.Phone);
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Contracts/ContractScenarioTests.cs#L90-L110' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOptionalMemberTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Contracts/ContractScenarioTests.cs#L126-L146' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleOptionalMemberTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 **Renaming the class.** A command's name is what a client sends, what the mailbox keeps an outcome under and what the record lists. Renaming the class need not rename the command, and here it did not: the name is pinned and the class renamed behind it, which changes nothing a client was built with:
@@ -630,72 +631,147 @@ public bool Retired { get; set; }
 
 `[Obsolete]` is advice. It is not in the stamp and the server still answers. The generator copies it onto the client's member, so every query that still reads it is a compiler warning in the client's own build, with the message, and `Brindle.Client` builds with warnings as errors. The description carries it too, which is how the portal's generated model marks it `@deprecated`.
 
-**Wait until nobody asks.** A node cannot tell from a request that a member is obsolete; what it can tell is which release wrote the request. Every node counts requests by the release of the client that sent them:
+**Wait until nobody asks.** Every node records what the clients of each release send it, with every value taken out ([client usage](../../docs/client-usage.md#on-a-running-server)). The record is in the database the queues are in. The migrator makes its tables, and names every release there has been:
 
 <!-- snippet: brindleClientReleases -->
 <a id='snippet-brindleClientReleases'></a>
 ```cs
-sealed partial class ClientReleases(ILogger<ClientReleases> log, IServiceProvider services) :
-    IScryAuditor
+public static void UseBrindleClientUsage(this ScryOptions options, IConfiguration configuration)
 {
-    public const string MeterName = "Brindle.Contract";
-
-    /// <summary>
-    /// The stamp of every contract released before the one this node serves. A line is added when
-    /// a release ships, and a test holds each to the description kept in <c>contracts/</c>.
-    /// </summary>
-    public static IReadOnlyDictionary<string, string> Released { get; } = new Dictionary<string, string>
+    if (BrindleMessaging.InMemory(configuration))
     {
-        ["QdHjUGNYKqEfmzLb"] = "v1",
-        ["ufnqBIAlOP6PmCFk"] = "v2"
-    };
-
-    static readonly Meter meter = new(MeterName);
-    static readonly Counter<long> requests = meter.CreateCounter<long>(
-        "brindle.clients.requests",
-        description: "Requests, by the contract release of the client that sent them.");
-
-    readonly ConcurrentDictionary<string, long> asked = new();
-    string? serving;
-
-    /// <summary>How many requests this node has had from each release since it started.</summary>
-    public IReadOnlyDictionary<string, long> Asked => asked;
-
-    public void Record(ScryAuditEntry entry)
-    {
-        var stamp = entry switch
+        var store = new ScryMemoryUsageStore();
+        foreach (var (release, description) in Released())
         {
-            {Request: { } request} => request.Stamp,
-            {Batch.Queries: [var first, ..]} => first.Stamp,
-            {Command: { } command} => command.Stamp,
-            _ => null
-        };
-        if (stamp is null)
-        {
-            // Written by hand, or by an agent: no generated client, so no release.
-            return;
+            store.AddClient(description, release);
         }
 
-        // Resolved on first use. The processor is built with its auditors, so it cannot be handed
-        // to one.
-        serving ??= services.GetRequiredService<ScryProcessor>().SchemaStamp;
-        var release = stamp == serving ? "current" : Released.GetValueOrDefault(stamp, "unknown");
-        requests.Add(1, new KeyValuePair<string, object?>("release", release));
-        if (asked.AddOrUpdate(release, 1, (_, count) => count + 1) == 1 &&
-            release != "current")
-        {
-            Behind(log, release, stamp);
-        }
+        options.UseClientUsage(store, Labelled);
+        return;
     }
 
-    [LoggerMessage(LogLevel.Information, "A client built against contract {Release} (stamp {Stamp}) is asking this node")]
-    static partial void Behind(ILogger log, string release, string stamp);
+    // Beside the mailbox and not the claims: it is written every few minutes, and a write to the
+    // claims database costs every client its next 304. The migrator made the tables.
+    options.UseSqlServerClientUsage(
+        BrindleMessaging.Connection(configuration),
+        _ => _.CreateTables = false,
+        Labelled);
+}
+
+static void Labelled(ScryClientUsageOptions usage) =>
+    usage.Release = Current;
+
+/// <summary>
+/// Makes the tables, and makes known every release there has been. A server describes its own as it
+/// starts, so this is for a database that is newer than they are.
+/// </summary>
+public static async Task EnsureCreated(string connection, Cancel cancel = default)
+{
+    var store = new ScrySqlServerUsageStore(
+        new()
+        {
+            ConnectionString = connection
+        });
+    await store.EnsureCreatedAsync(cancel);
+    foreach (var (release, description) in Released())
+    {
+        await store.SaveDescription(description, release, cancel);
+    }
 }
 ```
-<sup><a href='/showcase/Brindle.Server/ClientReleases.cs#L11-L68' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClientReleases' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/ClientReleases.cs#L19-L62' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleClientReleases' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The counter `brindle.clients.requests`, tagged `release`, is exported with the rest of the telemetry. The member can go when the line for the last release that read it has been at nought for longer than a browser tab stays open.
+Operations can fetch it as a file:
+
+<!-- snippet: brindleUsageRoute -->
+<a id='snippet-brindleUsageRoute'></a>
+```cs
+// What each release's clients have sent, as a file to check a changed model against. It
+// describes the whole contract, so it is for whoever runs the desk.
+app.MapScryClientUsage(UsageRoute).RequireAuthorization(_ => _.RequireAssertion(OpsAdmin));
+```
+<sup><a href='/showcase/Brindle.Api/ApiHost.cs#L86-L90' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleUsageRoute' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The check that reads the files kept of each release reads this one too, and says which releases still ask for what is marked obsolete:
+
+<!-- snippet: brindleUsageFile -->
+<a id='snippet-brindleUsageFile'></a>
+```cs
+[Test]
+public async Task WhatADeploymentWasSentIsAFileForWhoeverRunsTheDesk()
+{
+    var app = await scenarios.Value;
+    var desk = await app.As("priya");
+    desk.Scry.SchemaStamp = Releases.Stamp(2);
+    await Scry.Linq.ScryQueryableExtensions.ToListAsync(desk.Query.Regions());
+
+    // Sam runs operations. An adjuster is refused it, and so is anybody not signed in.
+    var operations = await app.As("sam");
+    var path = Path.GetTempFileName();
+    try
+    {
+        await File.WriteAllBytesAsync(path, await operations.Http.GetByteArrayAsync(ApiHost.UsageRoute));
+        var usage = ScryClientUsage.Load(path);
+
+        // The same check as the files kept of each release are put through, over what was sent.
+        var report = app.Services.GetRequiredService<ScryProcessor>().CheckClients(usage);
+        await Assert.That(report.Clients).Contains("v2");
+    }
+    finally
+    {
+        File.Delete(path);
+    }
+
+    using var refused = await desk.Http.GetAsync(ApiHost.UsageRoute);
+    using var anonymous = app.Anonymous();
+    using var unknown = await anonymous.GetAsync(ApiHost.UsageRoute);
+    await Assert.That(refused.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
+    await Assert.That(unknown.StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
+}
+```
+<sup><a href='/showcase/Brindle.Tests/Contracts/ContractScenarioTests.cs#L43-L75' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleUsageFile' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+So the member can go once no release has asked for it for longer than a browser tab stays open, which `CheckClients` takes as a day to look back to. That can be well before the release itself has gone. The files in `contracts/` cannot say it: they hold what a release is able to ask, and this holds what its clients did.
+
+What one node was sent is in the file another gives:
+
+<!-- snippet: brindleUsageAcrossNodes -->
+<a id='snippet-brindleUsageAcrossNodes'></a>
+```cs
+[Test]
+public async Task WhatOneNodeWasSentIsInTheFileTheOtherGives()
+{
+    // A page somebody has had open since the first release, on a node it went to directly.
+    var old = await Topology.As("priya", Topology.Nodes[0].Url);
+    old.Scry.SchemaStamp = Stamp("v1");
+    await old.Query.Region.Where(_ => _.Name != "a place no region is called").CountAsync();
+
+    // A node keeps what it was sent for a few minutes before writing it down, and writes it at
+    // once when it is asked for the file.
+    var first = await Topology.As("sam", Topology.Nodes[0].Url);
+    await first.Http.GetByteArrayAsync("api/client-usage");
+
+    // The other node was never asked that query, and gives it all the same.
+    var second = await Topology.As("sam", Topology.Nodes[1].Url);
+    var file = await second.Http.GetStringAsync("api/client-usage");
+    await Assert.That(second.Answers.Nodes.Distinct()).IsEquivalentTo(["node-b"]);
+
+    // Under the release that sent it, by the name the migrator gave that release's stamp.
+    var released = Read(file).Clients.Single(_ => _.Release == "v1");
+    var asked = released.Shapes.SelectMany(_ => _.Conditions).Select(_ => _.Condition);
+    await Assert.That(asked.Any(_ => _.Contains("NotEqual"))).IsTrue();
+
+    // The query, and not what it asked about: a value is not kept, whoever sent it.
+    await Assert.That(file).DoesNotContain("a place no region is called");
+}
+```
+<sup><a href='/showcase/Brindle.IntegrationTests/Topology/ClientUsageNodeTests.cs#L10-L37' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleUsageAcrossNodes' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Whether a release itself has gone is for the counter `scry.server.usage.requests` to say. It is tagged `scry.client` with the release, and is exported with the rest of the telemetry. Once its line for a release stays at nought, `Releases.Oldest` can be raised past it.
 
 **Take it out.** In v3:
 
@@ -761,7 +837,7 @@ public async Task AClientThatStillAsksForWhatWasRemovedIsToldItIsStale()
     await Assert.That(plain["code"]!.GetValue<string>()).IsEqualTo(nameof(ScryErrorCode.Validation));
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Contracts/ContractScenarioTests.cs#L135-L164' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRemovedTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Contracts/ContractScenarioTests.cs#L171-L200' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleRemovedTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A generated client raises that refusal as `ScryStaleClientException`, apart from an ordinary failed query, so a page can say "reload" where it would otherwise say "something went wrong".
@@ -824,7 +900,7 @@ public async Task AMessageQueuedUnderAClasssOldNameIsStillRead()
     await Assert.That(arguments[1]).IsEqualTo(typeof(MoveCaseload));
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Contracts/ContractScenarioTests.cs#L112-L133' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleQueuedMessageTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Contracts/ContractScenarioTests.cs#L148-L169' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleQueuedMessageTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Scry's `[Command(Name = ...)]` cannot do this part. The name on the queue is the bus's business, and the bus has to be told.
@@ -1016,7 +1092,7 @@ public async Task AClientNewerThanTheNodeItReachesIsRefused()
     await Assert.That(await Corpus.Replay(desk, lodge)).IsNotNull();
 }
 ```
-<sup><a href='/showcase/Brindle.Tests/Contracts/ContractScenarioTests.cs#L166-L194' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMixedFleetTest' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Tests/Contracts/ContractScenarioTests.cs#L202-L230' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMixedFleetTest' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The node cannot tell a client ahead of it from one behind. It sees a stamp that is not its own and a member it does not have, and says "stale client". The person is offered a reload that changes nothing.
