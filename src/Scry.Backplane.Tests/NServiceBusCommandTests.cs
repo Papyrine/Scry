@@ -9,7 +9,7 @@
 /// The server's commands are untargeted, so its context is never opened: its model is all it is for.
 /// </remarks>
 [NotInParallel]
-public class NServiceBusCommandTests
+public partial class NServiceBusCommandTests
 {
     const string workerName = "ScryTests.CommandWorker";
 
@@ -190,12 +190,13 @@ public class NServiceBusCommandTests
     sealed class Worker(IHost host) :
         IAsyncDisposable
     {
-        public static async Task<Worker> Start(string storage)
+        public static async Task<Worker> Start(string storage, string name = workerName, Action<EndpointConfiguration>? configure = null)
         {
             var builder = Host.CreateApplicationBuilder();
             builder.Logging.ClearProviders();
             builder.Services.AddScryNServiceBusBackplane();
-            var endpoint = Endpoint(workerName, storage);
+            var endpoint = Endpoint(name, storage);
+            configure?.Invoke(endpoint);
             endpoint.UseScryChanges();
             endpoint.UseScryCommands();
             builder.Services.AddNServiceBusEndpoint(endpoint);
@@ -225,7 +226,8 @@ public class NServiceBusCommandTests
             TimeSpan? window = null,
             Action<BusCommands>? claims = null,
             bool second = false,
-            string? instance = null)
+            string? instance = null,
+            Action<EndpointConfiguration>? configure = null)
         {
             var builder = Host.CreateApplicationBuilder();
             builder.Logging.ClearProviders();
@@ -252,6 +254,7 @@ public class NServiceBusCommandTests
             builder.Services.AddScoped<ICommandHandler<LocalChore>, LocalChoreHandler>();
 
             var endpoint = Endpoint(name, storage);
+            configure?.Invoke(endpoint);
             if (instance is not null)
             {
                 endpoint.MakeInstanceUniquelyAddressable(instance);
@@ -271,17 +274,32 @@ public class NServiceBusCommandTests
         public async Task<List<CommandReceipt>> Send(string command, object payload, Guid? id = null, string? caller = null)
         {
             await using var scope = host.Services.CreateAsyncScope();
-            var services = scope.ServiceProvider;
-            var request = CommandRequest.Create(command, id ?? Guid.NewGuid(), JsonSerializer.SerializeToElement(payload, ScryJson.Options));
             List<CommandReceipt> receipts = [];
             using var patience = new CancelSource(TimeSpan.FromSeconds(60));
-            await foreach (var receipt in Processor.SendCommand(request, services.GetRequiredService<BusContext>(), services, new Microsoft.AspNetCore.Http.HeaderDictionary(), caller, patience.Token))
+            await foreach (var receipt in Receipts(scope.ServiceProvider, command, payload, id, caller, patience.Token))
             {
                 receipts.Add(receipt);
             }
 
             return receipts;
         }
+
+        /// <summary>The first receipt alone, for a command that nothing will finish.</summary>
+        public async Task<CommandReceipt> First(string command, object payload)
+        {
+            await using var scope = host.Services.CreateAsyncScope();
+            using var patience = new CancelSource(TimeSpan.FromSeconds(60));
+            return await Receipts(scope.ServiceProvider, command, payload, id: null, caller: null, patience.Token).FirstAsync(patience.Token);
+        }
+
+        IAsyncEnumerable<CommandReceipt> Receipts(IServiceProvider services, string command, object payload, Guid? id, string? caller, Cancel cancel) =>
+            Processor.SendCommand(
+                CommandRequest.Create(command, id ?? Guid.NewGuid(), JsonSerializer.SerializeToElement(payload, ScryJson.Options)),
+                services.GetRequiredService<BusContext>(),
+                services,
+                new Microsoft.AspNetCore.Http.HeaderDictionary(),
+                caller,
+                cancel);
 
         /// <summary>The rows the completed receipt of a command was recorded as carrying, as <c>Source[key] via route</c>.</summary>
         public async Task<List<string>> ResultRows(Guid id)
@@ -333,6 +351,7 @@ public class NServiceBusCommandTests
         routing.RouteToEndpoint(typeof(ShipParcel), workerName);
         routing.RouteToEndpoint(typeof(WeighParcel), workerName);
         routing.RouteToEndpoint(typeof(NamedChore), workerName);
+        routing.RouteToEndpoint(typeof(StorePhoto), claimCheckWorkerName);
         endpoint
             .Conventions()
             .DefiningCommandsAs(_ => _ == typeof(NamedChore));
