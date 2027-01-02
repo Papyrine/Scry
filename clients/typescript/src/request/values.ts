@@ -138,6 +138,18 @@ function scalar(value: Exclude<Literal, null>, type: Scalar, position: Position)
       return [timeSpan(value), "String"];
     case "Guid":
       return [guid(value), "Guid"];
+    // NodaTime's, in the form NodaText writes: a tag of its own would be a name an older server does
+    // not know, and the member says what the text is.
+    case "Instant":
+      return [instant(value), "String"];
+    case "LocalDate":
+      return [localDate(value), "String"];
+    case "LocalTime":
+      return [localTime(value), "String"];
+    case "LocalDateTime":
+      return [localDateTime(value), "String"];
+    case "OffsetDateTime":
+      return [offsetDateTime(value), "String"];
     case "bytes":
       if (!(value instanceof Uint8Array)) {
         throw mismatch(value, type);
@@ -484,6 +496,100 @@ function timeSpan(value: Exclude<Literal, null>): string {
   }
 
   return written;
+}
+
+// A date, a time of day, or both, and what follows them. NodaTime counts nanoseconds, so a fraction may
+// be two digits longer than .NET's own.
+const isoPattern = /^(?:(\d{4}-\d{2}-\d{2})(?:T|$))?(?:(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?)?(Z|[+-]\d{2}:\d{2})?$/;
+
+interface Iso {
+  readonly date: string | undefined;
+  /** The time of day, the seconds always written and no zero left at the end of a fraction. */
+  readonly time: string | undefined;
+  readonly offset: string | undefined;
+}
+
+function iso(value: Exclude<Literal, null>, type: Scalar): Iso | undefined {
+  const parts = isoPattern.exec(text(value, type));
+  if (parts === null) {
+    return undefined;
+  }
+
+  const [, date, hour, minute, second, fraction, offset] = parts;
+  if (hour === undefined) {
+    return { date, time: undefined, offset };
+  }
+
+  let time = `${hour}:${minute}:${second ?? "00"}`;
+  const digits = (fraction ?? "").replace(/0+$/, "");
+  if (digits.length > 0) {
+    time += `.${digits}`;
+  }
+
+  return { date, time, offset };
+}
+
+function instant(value: Exclude<Literal, null>): string {
+  if (value instanceof Date) {
+    return instant(value.toISOString());
+  }
+
+  const { date, time, offset } = iso(value, "Instant") ?? {};
+  if (date === undefined ||
+      time === undefined ||
+      offset !== "Z") {
+    throw new Error(`'${String(value)}' is not an instant: write it in UTC, as 2026-09-03T05:06:07.123Z.`);
+  }
+
+  return `${date}T${time}Z`;
+}
+
+function localDate(value: Exclude<Literal, null>): string {
+  const { date, time, offset } = iso(value, "LocalDate") ?? {};
+  if (date === undefined ||
+      time !== undefined ||
+      offset !== undefined) {
+    throw new Error(`'${String(value)}' is not a date: write it as 2026-09-03.`);
+  }
+
+  return date;
+}
+
+function localTime(value: Exclude<Literal, null>): string {
+  const { date, time, offset } = iso(value, "LocalTime") ?? {};
+  if (date !== undefined ||
+      time === undefined ||
+      offset !== undefined) {
+    throw new Error(`'${String(value)}' is not a time of day: write it as 05:06:07.123.`);
+  }
+
+  return time;
+}
+
+function localDateTime(value: Exclude<Literal, null>): string {
+  const { date, time, offset } = iso(value, "LocalDateTime") ?? {};
+  if (date === undefined ||
+      offset !== undefined) {
+    throw new Error(`'${String(value)}' is not a local date and time: write it as 2026-09-03T05:06:07.123, with no offset.`);
+  }
+
+  return `${date}T${time ?? "00:00:00"}`;
+}
+
+// The offset is part of the value and is kept, with a zero one written Z as NodaTime writes it.
+function offsetDateTime(value: Exclude<Literal, null>): string {
+  const { date, time, offset } = iso(value, "OffsetDateTime") ?? {};
+  if (date === undefined ||
+      time === undefined ||
+      offset === undefined) {
+    throw new Error(`'${String(value)}' is not a date and time with an offset: write it as 2026-09-03T05:06:07.123+02:00.`);
+  }
+
+  if (offset.slice(1) === "00:00") {
+    return `${date}T${time}Z`;
+  }
+
+  return `${date}T${time}${offset}`;
 }
 
 const guidPattern = /^\{?([0-9a-f]{8})-?([0-9a-f]{4})-?([0-9a-f]{4})-?([0-9a-f]{4})-?([0-9a-f]{12})\}?$/i;

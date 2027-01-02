@@ -91,6 +91,31 @@ test("an elapsed time is written as TimeSpan writes it, the fraction only where 
   assert.deepEqual(spelled("-00:00:00.0000001", { scalar: "TimeSpan" }), ["-00:00:00.0000001", "String"]);
 });
 
+// As NodaTime's own patterns print each, a fraction only as long as it needs to be.
+test("a NodaTime value is written in its ISO form, whatever part of it was written", () => {
+  assert.deepEqual(spelled(new Date(Date.UTC(2026, 8, 3, 5, 6, 7, 120)), { scalar: "Instant" }), ["2026-09-03T05:06:07.12Z", "String"]);
+  assert.deepEqual(spelled("2026-09-03T05:06Z", { scalar: "Instant" }), ["2026-09-03T05:06:00Z", "String"]);
+  assert.deepEqual(spelled("2026-09-03T05:06:07.123456789Z", { scalar: "Instant" }), ["2026-09-03T05:06:07.123456789Z", "String"]);
+  assert.deepEqual(spelled("2026-09-03", { scalar: "LocalDate" }), ["2026-09-03", "String"]);
+  assert.deepEqual(spelled("05:06", { scalar: "LocalTime" }), ["05:06:00", "String"]);
+  assert.deepEqual(spelled("05:06:07.100", { scalar: "LocalTime" }), ["05:06:07.1", "String"]);
+  assert.deepEqual(spelled("2026-09-03", { scalar: "LocalDateTime" }), ["2026-09-03T00:00:00", "String"]);
+  assert.deepEqual(spelled("2026-09-03T05:06:07+02:00", { scalar: "OffsetDateTime" }), ["2026-09-03T05:06:07+02:00", "String"]);
+  assert.deepEqual(spelled("2026-09-03T05:06:07-00:00", { scalar: "OffsetDateTime" }), ["2026-09-03T05:06:07Z", "String"]);
+});
+
+test("a NodaTime value of another kind than the member's is refused rather than sent", () => {
+  assert.throws(() => spelled("2026-09-03T05:06:07+02:00", { scalar: "Instant" }), /not an instant: write it in UTC/);
+  assert.throws(() => spelled("2026-09-03", { scalar: "Instant" }), /not an instant/);
+  assert.throws(() => spelled("2026-09-03T05:06:07", { scalar: "LocalDate" }), /not a date/);
+  assert.throws(() => spelled(new Date(0), { scalar: "LocalDate" }), /not a value of a member typed 'LocalDate'/);
+  assert.throws(() => spelled("2026-09-03T05:06", { scalar: "LocalTime" }), /not a time of day/);
+  assert.throws(() => spelled("2026-09-03T05:06:07Z", { scalar: "LocalDateTime" }), /with no offset/);
+  assert.throws(() => spelled("2026-09-03T05:06:07", { scalar: "OffsetDateTime" }), /with an offset/);
+  assert.throws(() => spelled("05:06:07.1234567891", { scalar: "LocalTime" }), /not a time of day/);
+  assert.throws(() => spelled("", { scalar: "LocalDate" }), /not a date/);
+});
+
 test("a Guid is written in lowercase, without braces", () => {
   assert.deepEqual(spelled("{5F2B8A3C-1D4E-4F60-9A7B-8C9D0E1F2A3B}", { scalar: "Guid" }), ["5f2b8a3c-1d4e-4f60-9a7b-8c9d0e1f2a3b", "Guid"]);
 });

@@ -54,7 +54,12 @@ const scalarTypes: Readonly<Record<Scalar, string>> = {
   TimeOnly: "scry.TimeOnly",
   DateTimeOffset: "scry.DateTimeOffset",
   TimeSpan: "scry.TimeSpan",
-  Guid: "scry.Guid"
+  Guid: "scry.Guid",
+  Instant: "scry.Instant",
+  LocalDate: "scry.LocalDate",
+  LocalTime: "scry.LocalTime",
+  LocalDateTime: "scry.LocalDateTime",
+  OffsetDateTime: "scry.OffsetDateTime"
 };
 
 interface DescribedEnum {

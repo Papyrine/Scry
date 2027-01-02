@@ -14,6 +14,15 @@ test("a keyword and a qualified BCL type are scalars", () => {
   assert.deepEqual(parseDisplay("byte[]", known), { kind: "value", value: { scalar: "bytes" }, nullable: false });
 });
 
+test("five of NodaTime's types are scalars, and the rest are not known", () => {
+  for (const scalar of ["Instant", "LocalDate", "LocalTime", "LocalDateTime", "OffsetDateTime"] as const) {
+    assert.deepEqual(parseDisplay(`global::NodaTime.${scalar}?`, known), { kind: "value", value: { scalar }, nullable: true });
+  }
+
+  assert.throws(() => parseDisplay("global::NodaTime.Period", known), /not one this generator knows/);
+  assert.throws(() => parseDisplay("Instant", known), /not one this generator knows/);
+});
+
 test("an enum is found by its display, a model's own or the base class library's", () => {
   assert.deepEqual(parseDisplay("Status?", known), { kind: "value", value: { enum: "Status" }, nullable: true });
   assert.deepEqual(parseDisplay("global::System.DayOfWeek", known), { kind: "value", value: { enum: "DayOfWeek" }, nullable: false });
