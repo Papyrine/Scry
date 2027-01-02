@@ -295,7 +295,7 @@ public async Task AWorkerStartsAsADeploymentRunsIt()
 
 ## The messages database
 
-Queues and the mailbox are in a database of their own, named by the `messages` connection string, and not in the claims database. A queue that is a table is written to every few seconds whether or not there is work. Every host has [`UseDeltaFreshness`](queries.md) on, which answers a query `304` until the claims database's log moves; a queue in that database would cost every client every cached answer, all day.
+Queues and the mailbox are in a database of their own, named by the `messages` connection string, and not in the claims database. A queue that is a table is written to every few seconds whether or not there is work. Every host has [`UseDeltaFreshness`](queries.md) on, which answers a query `304` until the claims database's log moves; a queue in that database would cost every client every cached answer, all day. [What each release's clients send](contracts.md#4-removing) is written to every few minutes, so it is here for the same reason.
 
 The migrator makes it, and everything in it:
 
@@ -311,6 +311,9 @@ public static async Task EnsureCreated(string connection, Cancel cancel = defaul
             ConnectionString = connection
         });
     await mailbox.EnsureCreatedAsync(cancel);
+
+    // And so does the one that keeps what clients send.
+    await ClientReleases.EnsureCreated(connection, cancel);
 
     // Wolverine makes its own as it starts. So it is started, with both queues named and
     // nothing listening, and stopped again.
@@ -340,7 +343,7 @@ public static async Task EnsureCreated(string connection, Cancel cancel = defaul
     await host.StopAsync(cancel);
 }
 ```
-<sup><a href='/showcase/Brindle.Server/Messaging/MessageStore.cs#L13-L51' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMessageStore' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/Messaging/MessageStore.cs#L14-L55' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleMessageStore' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: brindleMessagesMigrated -->

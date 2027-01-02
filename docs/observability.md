@@ -111,6 +111,22 @@ When the [disclosure audit](disclosure-audit.md) is on, every response waits unt
 The first measures what the audit adds to each response. Its `refused` count is responses that were never sent, which makes it an alert rather than a statistic. The other two belong to a [journal](disclosure-audit.md#a-local-journal): the bytes waiting in it that the store behind it has not yet accepted, and how often that store has refused. A backlog that keeps rising without falling means the store cannot be reached. The backlog stops at the journal's byte budget, and beyond that, responses fail.
 
 
+### Client usage
+
+Where a server records [what its clients send](client-usage.md), it counts requests by the client version that sent them:
+
+| Instrument | Type | Unit | Tags |
+| --- | --- | --- | --- |
+| `scry.server.usage.requests` | counter | `{request}` | `scry.client`, `scry.outcome`, `scry.subscription` (live-query runs only, `true`) |
+| `scry.server.usage.failures` | counter | `{failure}` | `scry.operation` (`record`, `describe` or `merge`), `error.type` |
+
+`scry.client` is the release the client was built for, or its schema stamp where that release was given no name. It is `(unknown)` for a stamp that no server writing to the store has served: a client older than the record, or a stamp that was made up. So a caller cannot add values to the tag. A refused request is counted, and its outcome says so. A request with no stamp is not, since it is from no client version.
+
+A batch is counted by its entries, and a batch refused as a whole is counted once. A command that was answered pending is counted when it finishes. A request answered `304` is not counted, because it is answered before the query is read.
+
+A failure to record never fails a request, so it shows only in the second instrument. `record` is a request that could not be recorded. `describe` and `merge` are calls to the store: saving the server's description of its model, and writing what was recorded. Each is made again at the next write, so one failure loses nothing.
+
+
 ## The audit hook
 
 For a per-query record with the full request, a level of detail that metrics deliberately leave out, register an `IScryAuditor`:

@@ -3,8 +3,15 @@
 /// allow-listed or exceeds a resource limit — independent of whatever code the client was generated
 /// against. Runs before any expression is rebound or executed.
 /// </summary>
+/// <param name="schema">The allow-list.</param>
+/// <param name="options">The limits.</param>
+/// <param name="uses">
+/// Told each source and member a request names, as it is found. Null where a query is being answered,
+/// which is every use but the check of what deployed clients still send. It is told and never asked, so
+/// nothing it does changes what is allowed.
+/// </param>
 [SuppressMessage("Performance", "CA1822:Mark members as static")]
-sealed class QueryValidator(Schema schema, ScryOptions options)
+sealed class QueryValidator(Schema schema, ScryOptions options, SurfaceUses? uses = null)
 {
     public ScrySource Validate(QueryRequest request)
     {
@@ -18,6 +25,8 @@ sealed class QueryValidator(Schema schema, ScryOptions options)
         {
             throw Reject($"Unknown source '{request.Root}'.");
         }
+
+        uses?.Source(request.Root, source);
 
         if (request.Pipeline.Count > options.MaxPipelineLength)
         {
@@ -937,6 +946,8 @@ sealed class QueryValidator(Schema schema, ScryOptions options)
             throw Reject($"Unknown source '{set.Root}'.");
         }
 
+        uses?.Source(set.Root, other);
+
         // The combined rows are materialized as a row with one property per member, which is what lets
         // a provider compare them at all — so the same flat, bounded shape a Distinct needs applies.
         EnsureRowShaped(projection, "A set operation", "");
@@ -1081,6 +1092,8 @@ sealed class QueryValidator(Schema schema, ScryOptions options)
             throw Reject($"Unknown source '{narrowed.Type}'.");
         }
 
+        uses?.Source(narrowed.Type, derived);
+
         var target = derived.ClrType;
         if (target == rootType)
         {
@@ -1135,6 +1148,7 @@ sealed class QueryValidator(Schema schema, ScryOptions options)
             throw Reject($"Unknown source '{join.Root}'.");
         }
 
+        uses?.Source(join.Root, inner);
         var innerType = inner.ClrType;
 
         ValidateJoinKeys(join, outerType, innerType);
@@ -1296,6 +1310,8 @@ sealed class QueryValidator(Schema schema, ScryOptions options)
         {
             throw Reject($"Unknown source '{inSource.Root}'.");
         }
+
+        uses?.Source(inSource.Root, inner);
 
         // The value reads the row being tested, so a subquery there costs what it would anywhere else
         // on that row and is allowed; the subquery's own expressions are guarded when it is validated.
@@ -1649,6 +1665,7 @@ sealed class QueryValidator(Schema schema, ScryOptions options)
                 throw Reject($"'{path[i]}' on '{schema.WireName(currentType)}' is an attachment. Its value is fetched through the attachment endpoint, not read by a query.");
             }
 
+            uses?.Member(path, i, meta, member);
             var isLast = i == path.Count - 1;
             if (!isLast)
             {

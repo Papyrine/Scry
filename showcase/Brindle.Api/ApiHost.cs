@@ -15,6 +15,9 @@ public static class ApiHost
     /// <summary>Where an agent connects, over MCP.</summary>
     public const string McpRoute = "/api/mcp";
 
+    /// <summary>Where what each release's clients have sent can be fetched.</summary>
+    public const string UsageRoute = "/api/client-usage";
+
     /// <summary>Where the query explorer is, on a host that serves it.</summary>
     public const string ExplorerRoute = "/api/explorer";
 
@@ -80,11 +83,21 @@ public static class ApiHost
             });
         // end-snippet
 
+        // begin-snippet: brindleUsageRoute
+        // What each release's clients have sent, as a file to check a changed model against. It
+        // describes the whole contract, so it is for whoever runs the desk.
+        app.MapScryClientUsage(UsageRoute).RequireAuthorization(_ => _.RequireAssertion(OpsAdmin));
+        // end-snippet
+
         // What a query would run, for the Lens. A demonstration's endpoint, mapped only where
         // the host's configuration asks for it.
         app.MapBrindleLens();
     }
     // end-snippet
+
+    static bool OpsAdmin(AuthorizationHandlerContext context) =>
+        context.Resource is HttpContext request &&
+        request.RequestServices.GetRequiredService<CurrentCaller>().Value.Is(StaffRole.OpsAdmin);
 
     static bool ExplorerOffered(HttpContext context)
     {

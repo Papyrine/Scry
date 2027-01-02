@@ -15,6 +15,7 @@
     <ProjectReference Include="..\..\src\Scry.Server.Wolverine\Scry.Server.Wolverine.csproj" />
     <ProjectReference Include="..\..\src\Scry.Server.Commands.SqlServer\Scry.Server.Commands.SqlServer.csproj" />
     <ProjectReference Include="..\..\src\Scry.Server.Disclosure.SqlServer\Scry.Server.Disclosure.SqlServer.csproj" />
+    <ProjectReference Include="..\..\src\Scry.Server.Usage.SqlServer\Scry.Server.Usage.SqlServer.csproj" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
     <PackageReference Include="WolverineFx.SqlServer" />
@@ -26,6 +27,8 @@
     <PackageReference Include="WolverineFx.RuntimeCompilation" />
     <!-- What a desk anyone can reach refuses to have written on it. See Public/PublicText.cs. -->
     <EmbeddedResource Include="Public\words.txt" LogicalName="Brindle.Server.Public.words.txt" />
+    <!-- What the server of each release said of itself, each under its folder's name. See ClientReleases.cs. -->
+    <EmbeddedResource Include="..\contracts\*\description.json" LogicalName="Brindle.Server.Contracts.$([System.IO.Path]::GetFileName($([System.IO.Path]::GetDirectoryName('%(FullPath)'))))" />
     <!-- The policies are internal, and the tests exercise each one on its own. -->
     <InternalsVisibleTo Include="Brindle.Tests" />
   </ItemGroup>

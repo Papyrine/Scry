@@ -77,13 +77,4 @@ public static class ScryMcpExtensions
             }
         }
     }
-
-    // What an unmapped route answers conventions with: nothing to apply them to.
-    sealed class NoEndpoints :
-        IEndpointConventionBuilder
-    {
-        public void Add(Action<EndpointBuilder> convention)
-        {
-        }
-    }
 }

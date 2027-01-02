@@ -68,6 +68,7 @@ Type-safe, serializable LINQ from a client to a server-side EF Core model. This 
 | --- | --- |
 | [Caching and 304](caching.md) | Answering a repeated query with `304 Not Modified`, the freshness sources (Delta among them), and `CacheScope`. |
 | [Observability](observability.md) | The traces, metrics and per-query audit hook the server emits. |
+| [Client usage](client-usage.md) | Which deployed clients a model change would break, and which old names can go: recording what each client version sends, and a test that checks it against the model. |
 | [Performance](performance.md) | Measured costs of preparing requests, writing and reading responses, and the disclosure audit, and how to re-run the benchmarks. |
 | [Disclosure audit](disclosure-audit.md) | A record of everything the server sent to each caller: turning it on, what it changes, the stores, retention, erasure, and the explorer that reads the record back. |
 
@@ -134,6 +135,7 @@ Every package below is on nuget.org except `scry-client`, which is on npm. Keep 
 | [Scry.Server.Commands.PostgreSql](https://nuget.org/packages/Scry.Server.Commands.PostgreSql/) | Opt-in: keeps the same [command mailbox](/docs/command-mailbox.md#the-postgresql-store) in PostgreSQL. |
 | [Scry.Server.Disclosure.SqlServer](https://nuget.org/packages/Scry.Server.Disclosure.SqlServer/) | Opt-in: stores the [disclosure audit](/docs/disclosure-audit.md), a record of everything the server sent to each caller, in SQL Server. |
 | [Scry.Server.Disclosure.Explorer](https://nuget.org/packages/Scry.Server.Disclosure.Explorer/) | Opt-in: a browser explorer over that record, for anyone who has to find out who saw what. |
+| [Scry.Server.Usage.SqlServer](https://nuget.org/packages/Scry.Server.Usage.SqlServer/) | Opt-in: keeps [client usage](/docs/client-usage.md), what each deployed client version has sent, in SQL Server, for every node to write to. |
 
 The [source generator](/src/Scry.SourceGenerator) is not published on its own. It is packed inside `Scry.Client` as an analyzer, so a client project references `Scry.Client` alone.
 
@@ -142,7 +144,7 @@ Every package puts its public types in the `Scry` namespace, except the generate
 
 ## Requirements
 
-- .NET 11 (`net11.0`) for `Scry.Server` and every other server package: `Scry.Server.Explorer`, `Scry.Server.Delta`, `Scry.Server.SignalR`, `Scry.Server.Mcp`, the backplane and bus packages, `Scry.Server.Disclosure.SqlServer` and `Scry.Server.Disclosure.Explorer`.
+- .NET 11 (`net11.0`) for `Scry.Server` and every other server package: `Scry.Server.Explorer`, `Scry.Server.Delta`, `Scry.Server.SignalR`, `Scry.Server.Mcp`, the backplane and bus packages, `Scry.Server.Disclosure.SqlServer`, `Scry.Server.Disclosure.Explorer` and `Scry.Server.Usage.SqlServer`.
 - `Scry.Wire` and `Scry.Client` target both `net10.0` and `net11.0`. `Scry.Client.SignalR` targets `net11.0`.
 - `Scry.Annotations` targets `net11.0`, so a model project that references it must target `net11.0` or later.
 - `Scry.Describe` is a .NET tool built for `net11.0`, and rolls forward to a later major runtime.

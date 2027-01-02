@@ -39,7 +39,6 @@ public static class Telemetry
             .WithMetrics(
                 _ => _
                     .AddMeter(ScryInstrumentation.MeterName)
-                    .AddMeter(ClientReleases.MeterName)
                     .AddMeter("Microsoft.AspNetCore.Hosting")
                     .AddMeter("Microsoft.AspNetCore.Server.Kestrel")
                     .AddMeter("Wolverine:" + service))

@@ -27,6 +27,7 @@
   <Project Path="Scry.Server.Disclosure.Explorer/Scry.Server.Disclosure.Explorer.csproj" />
   <Project Path="Scry.Server.Commands.SqlServer/Scry.Server.Commands.SqlServer.csproj" />
   <Project Path="Scry.Server.Commands.PostgreSql/Scry.Server.Commands.PostgreSql.csproj" />
+  <Project Path="Scry.Server.Usage.SqlServer/Scry.Server.Usage.SqlServer.csproj" />
     <Project Path="Scry.Server.Explorer/Scry.Server.Explorer.csproj" />
   <Project Path="Scry.Explorer.Core/Scry.Explorer.Core.csproj" />
   <Project Path="Scry.SourceGenerator/Scry.SourceGenerator.csproj" />
@@ -37,5 +38,6 @@
   <Project Path="Scry.Server.Bus.Tests/Scry.Server.Bus.Tests.csproj" />
   <Project Path="Scry.Server.Disclosure.Tests/Scry.Server.Disclosure.Tests.csproj" />
   <Project Path="Scry.Server.Commands.Tests/Scry.Server.Commands.Tests.csproj" />
+  <Project Path="Scry.Server.Usage.Tests/Scry.Server.Usage.Tests.csproj" />
   <Project Path="Scry.Explorer.Tests/Scry.Explorer.Tests.csproj" />
 </Solution>

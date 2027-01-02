@@ -900,7 +900,7 @@ The server's own default projection is still used for a request that names no me
 
 If a name still cannot be resolved, because the value was renamed without a `[PreviousNames]` entry or was removed, the client throws `ScryStaleClientException` rather than a bare `JsonException`, so the failure names its cause. The fix is to regenerate the client, or reload the deployed app.
 
-Entries are meant to be **pruned** once deployed clients have been updated. Keeping them forever builds up exactly the compatibility debt that the one-surface-at-a-time design avoids.
+Entries are meant to be **pruned** once deployed clients have been updated. Keeping them forever builds up exactly the compatibility debt that the one-surface-at-a-time design avoids. [Client usage](client-usage.md#what-can-be-taken-away) reports which of them a client still asks for.
 
 Once pruned, treat a retired name as **retired for good**, and do not reuse it for something else. Every other mistake here shows up as an error: an unknown name causes a rejected query or a `ScryStaleClientException`. Reuse is the one mistake that produces *no error at all*. A client old enough to still send the retired name gets whatever now has that name, and a reused enum value name maps an old client's row to the wrong member, with no error anywhere. The startup checks cannot catch this, because by then nothing records that the name ever meant something else.
 

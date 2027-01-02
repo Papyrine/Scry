@@ -1,0 +1,21 @@
+﻿clients
+  v1
+  v2
+  v3
+breaks
+  v1
+    CoverType: Property 'DefaultExcess' is not allow-listed on 'CoverType'.
+    CoverType: Property 'Retired' is not allow-listed on 'CoverType'.
+risks
+  v1
+    Policyholder.BankAccount: is masked, so can be null
+    Policyholder.NationalId: is masked, so can be null
+  v2
+    Policyholder.BankAccount: is masked, so can be null
+    Policyholder.NationalId: is masked, so can be null
+in use
+  v1
+    DeskFreeze, a previous name of Freeze
+    DocumentKind.Report, a previous name of AssessorReport
+    RepairJob.BookedFor, a previous name of VisitOn
+not in use

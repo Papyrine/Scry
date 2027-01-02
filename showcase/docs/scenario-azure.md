@@ -323,7 +323,7 @@ static void ServiceBus(WolverineOptions options, IConfiguration configuration, b
 <sup><a href='/showcase/Brindle.Server/Messaging/BrindleMessaging.cs#L173-L207' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleServiceBus' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The messages database stays. Wolverine's outbox is in it, and so is the mailbox a command's outcome waits in for whoever sent it. Both are written to only when a command is sent, so the database rests when the desk does.
+The messages database stays. Wolverine's outbox is in it, and so is the mailbox a command's outcome waits in for whoever sent it. Both are written to only when a command is sent. What each release's clients send is kept there too, and is written to every few minutes while somebody is asking something. So the database rests when the desk does.
 
 A report the worker sends while no API replica is running waits in `done`. The next request anyone makes starts a replica, which reads it. Nothing is lost, and whoever sent the command is told how it ended the next time they open the app, which is what the mailbox is for.
 
@@ -934,5 +934,6 @@ What worked as it was written: the build on Linux, `aspire deploy` and the names
 - **A visit after an hour asleep.** A stopped gateway took 44 seconds over its first answer, and a stopped audit host about as long, each with its databases awake. A database paused for the hour has to resume as well, and Cloudflare gives up at 100 seconds with no answer. The staff app's first page comes from the gateway alone, so it is the first thing asked of a node that would be given up on.
 - **A held command the worker carries.** One held in its request has been: a command asked to wait five seconds was answered in five, and the same command without the wait in a twentieth of one. That the wait also travels on a message over Service Bus has not been seen, since the tests carry theirs in SQL Server.
 - **Two nodes at once.** Nothing has yet made Azure start a second API replica, so a change reaching a query held on the other replica has only been seen locally.
+- **Client usage.** The build that keeps [what each release's clients send](contracts.md#4-removing) is newer than the one deployed, so no file has yet been fetched from a deployment.
 - **Narrower roles.** Aspire makes every host's identity `db_owner` of the databases it references; a deployment that matters narrows that, as [Database](database.md) describes.
 - **A month's bill.** The costs above are from the price pages. No month has yet ended.
