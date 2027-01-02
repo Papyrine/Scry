@@ -712,7 +712,7 @@ sealed class PlanShapeWriter
             case byte[] bytes:
                 capture.WriteDigest(json, bytes);
                 break;
-            case IList<byte[]?> list:
+            case IEnumerable<byte[]?> list:
                 json.WriteStartArray();
                 foreach (var item in list)
                 {

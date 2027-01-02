@@ -47,8 +47,9 @@ sealed class ProjectionPlan(
         field ??= PlanShapeWriter.Get(Shape, BinarySlots, Elements);
 
     /// <summary>
-    /// Whether any written slot could hold a <c>byte[]</c>, which the disclosure audit records by
-    /// digest where the wire carries the value. Read only where that audit is on.
+    /// Whether any written slot could hold a <c>byte[]</c>, itself or inside a list, which the
+    /// disclosure audit records by digest where the wire carries the value. Read only where that audit
+    /// is on.
     /// </summary>
     /// <remarks>
     /// Wider than <see cref="BinarySlots"/>, which marks only the paths ending at a
@@ -181,7 +182,7 @@ sealed class ProjectionPlan(
         {
             for (var slot = 0; slot < written && slot < array.Expressions.Count; slot++)
             {
-                if (MayBeBytes(Unboxed(array.Expressions[slot])))
+                if (MayHoldBytes(Unboxed(array.Expressions[slot])))
                 {
                     return true;
                 }
@@ -201,35 +202,35 @@ sealed class ProjectionPlan(
         return true;
     }
 
-    static Type Unboxed(Expression leaf)
+    static Expression Unboxed(Expression leaf)
     {
         if (leaf is UnaryExpression {NodeType: ExpressionType.Convert} boxed &&
             boxed.Type == typeof(object))
         {
-            return boxed.Operand.Type;
+            return boxed.Operand;
         }
 
-        return leaf.Type;
+        return leaf;
+    }
+
+    static bool MayHoldBytes(Expression leaf)
+    {
+        // A projected collection of rows, as the builder writes one. Its type says only that an element
+        // is an object array, so what an element selects is asked leaf by leaf, as the row was.
+        if (leaf is MethodCallExpression {Arguments: [MethodCallExpression {Arguments: [_, LambdaExpression {Body: NewArrayExpression element}]}]})
+        {
+            return ReadsBytes(element, element.Expressions.Count);
+        }
+
+        return MayBeBytes(leaf.Type);
     }
 
     // Anything a byte[] could be standing behind: its own type, and object or an interface it has. A
-    // projected collection may hold one wherever its element may.
-    static bool MayBeBytes(Type type)
-    {
-        while (true)
-        {
-            if (type.IsAssignableFrom(typeof(byte[])))
-            {
-                return true;
-            }
-
-            if (!type.IsGenericType ||
-                type.GetGenericTypeDefinition() != typeof(List<>))
-            {
-                return false;
-            }
-
-            type = type.GetGenericArguments()[0];
-        }
-    }
+    // collection may hold one wherever its element may, whichever type it is declared as, and one of
+    // object arrays may hold anything.
+    static bool MayBeBytes(Type type) =>
+        type.IsAssignableFrom(typeof(byte[])) ||
+        (Schema.CollectionElement(type) is { } element &&
+         (element == typeof(object[]) ||
+          element.IsAssignableFrom(typeof(byte[]))));
 }

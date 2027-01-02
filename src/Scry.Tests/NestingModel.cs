@@ -20,6 +20,16 @@ sealed class NestingModel(ScryProcessor processor, SqlDatabase<TestContext> data
 
             [QueryableCollection]
             public List<Crate> Crates { get; set; } = [];
+
+            // Binary values in a column of their own, declared each way a list of them can be.
+            [QueryableCollection]
+            public List<byte[]> Scans { get; set; } = [];
+
+            [QueryableCollection]
+            public byte[][] Stamps { get; set; } = [];
+
+            [QueryableCollection]
+            public IReadOnlyList<byte[]> Prints { get; set; } = [];
         }
 
         [Queryable]
@@ -145,6 +155,9 @@ sealed class NestingModel(ScryProcessor processor, SqlDatabase<TestContext> data
                     {
                         Id = 1,
                         Name = "North",
+                        Scans = [[11, 12], [13]],
+                        Stamps = [[21, 22], [23]],
+                        Prints = [[31, 32], [33]],
                         Crates =
                         [
                             new Crate { Id = 1, Code = "C1", Bay = "A", Label = [1, 2, 3], Size = new() { Height = 10, Width = 20 }, Carrier = swift, Broker = hale, Inspector = ines },
@@ -206,6 +219,9 @@ sealed class NestingModel(ScryProcessor processor, SqlDatabase<TestContext> data
         public int Id { get; init; }
         public string Name { get; init; } = null!;
         public IReadOnlyList<CrateModel> Crates { get; init; } = null!;
+        public IReadOnlyList<byte[]> Scans { get; init; } = null!;
+        public IReadOnlyList<byte[]> Stamps { get; init; } = null!;
+        public IReadOnlyList<byte[]> Prints { get; init; } = null!;
     }
 
     public class CrateModel
