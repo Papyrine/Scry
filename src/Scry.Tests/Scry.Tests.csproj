@@ -3,11 +3,17 @@
     <TargetFramework>net11.0</TargetFramework>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
+    <!-- The model this project declares is described with its comments in DescribedCommentsTests, and
+         they are read from this file. A test project writes none unless told to. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- What is said wrongly in a comment, which is not checked in a project that writes no file, as this one was. -->
+    <NoWarn>$(NoWarn);CS0419;CS1573;CS1574;CS1580</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <!-- The snapshot scrubbers, shared with Sample.Tests: they keep the same unrelated churn out of
          both projects' verified files, and two copies would eventually stop agreeing on what churn is. -->
     <Compile Include="..\Shared\SnapshotScrubbers.cs" Link="SnapshotScrubbers.cs" />
+    <Compile Include="..\Shared\CommentedSource.cs" Link="CommentedSource.cs" />
     <PackageReference Include="TUnit" />
     <PackageReference Include="Verify.TUnit" />
     <PackageReference Include="NaughtyStrings" />

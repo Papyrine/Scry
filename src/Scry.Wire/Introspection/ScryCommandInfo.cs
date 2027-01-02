@@ -28,4 +28,11 @@ public sealed record ScryCommandInfo(string Name, IReadOnlyList<ScryMemberInfo> 
     /// <see cref="ScryMemberInfo.Obsolete"/>.
     /// </summary>
     public string? Obsolete { get; init; }
+
+    /// <summary>
+    /// What the model's documentation comment says of the command, in the same form as
+    /// <see cref="ScryMemberInfo.Summary"/>. Written only where there is text.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Summary { get; init; }
 }

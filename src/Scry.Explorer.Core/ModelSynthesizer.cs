@@ -5,6 +5,10 @@
 /// the re-emitted enums, one query-model class per type, and a <c>ScryQuery</c> facade exposing each
 /// source as <see cref="IQueryable{T}"/>. Compiled in-browser so Roslyn can complete against it.
 /// </summary>
+/// <remarks>
+/// Less the model's comments, which the generator writes and this does not: nobody reads this source,
+/// and the editor asks <see cref="SchemaIndex"/> for them.
+/// </remarks>
 public static class ModelSynthesizer
 {
     /// <param name="introspection">The allow-listed surface the server published.</param>

@@ -1,11 +1,12 @@
 namespace Sample.Model;
 
-/// <summary>
-/// Asks whichever endpoint handles it to reprice one order: a message the two NServiceBus sample
+/// <summary>Has one order priced again.</summary>
+/// <remarks>
+/// <para>
+/// Asks whichever endpoint handles it to reprice the order: a message the two NServiceBus sample
 /// endpoints already shared, exposed to clients as a command by annotating it. Here because every end
 /// needs the one type, and this is the assembly they already share.
-/// </summary>
-/// <remarks>
+/// </para>
 /// <para>
 /// The existing-message case: the class was a bus message before it was a command, and becoming one
 /// took an attribute and nothing else. It does not reference NServiceBus — the endpoints recognise it

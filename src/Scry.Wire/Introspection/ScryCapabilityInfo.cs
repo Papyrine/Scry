@@ -15,4 +15,11 @@ public sealed record ScryCapabilityInfo(string Name)
     /// <see cref="ScryMemberInfo.Obsolete"/>.
     /// </summary>
     public string? Obsolete { get; init; }
+
+    /// <summary>
+    /// What the model's documentation comment says of the capability, in the same form as
+    /// <see cref="ScryMemberInfo.Summary"/>. Written only where there is text.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Summary { get; init; }
 }

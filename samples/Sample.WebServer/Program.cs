@@ -77,6 +77,10 @@
                 _.AddAttachmentPolicy<Employee, PhotoPolicy>();
                 _.MaxPageSize = 200;
 
+                // What the model's comments say, in the explorer and in the TypeScript samples. Off
+                // unless asked for, since whoever may read the description then reads them too.
+                _.DescribeComments = true;
+
                 // begin-snippet: addCachedPolicy
                 // A row policy too slow to run per row in SQL: it runs in C#, and the server remembers
                 // what it answered. Revision tells it which rows changed and need deciding again.
