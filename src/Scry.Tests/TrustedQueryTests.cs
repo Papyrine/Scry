@@ -207,6 +207,36 @@ public class TrustedQueryTests
         }
     }
 
+    // Asked for once, as a test that makes the list would, and then read to its end and back. Which way
+    // a page goes is in its cursor, which no list holds.
+    [Test]
+    public async Task APageIsAnsweredWhicheverWayItGoes()
+    {
+        using var directory = new TemporaryFolder();
+        Save(directory.File, [Orders.OrderBy(_ => _.Id).ToScryRequest(new PageOp())]);
+        var processor = Processor(_ => _.Load(directory.File));
+        await using var context = TestContext.CreateSeeded();
+        var paged = new ScryClient((request, _) => Task.FromResult(processor.Execute(request, context)))
+            .Source<Order>("Order")
+            .OrderBy(_ => _.Id);
+
+        List<ScryPage<Order>> pages = [await paged.ToPageAsync(1)];
+        while (pages[^1].Cursor is { } cursor)
+        {
+            pages.Add(await paged.ToPageAsync(1, cursor));
+        }
+
+        await Assert.That(pages.Count).IsGreaterThan(2);
+        var back = pages[^1];
+        for (var i = pages.Count - 2; i >= 0; i--)
+        {
+            back = await paged.ToPageAsync(1, back.Previous);
+            await Assert.That(back.Items.Single().Id).IsEqualTo(pages[i].Items.Single().Id);
+        }
+
+        await Assert.That(back.Previous).IsNull();
+    }
+
     // A filter of a join's inner side and one of a set operand are theirs: known there and nowhere else,
     // and so is one inside another filter.
     [Test]
