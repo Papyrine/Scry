@@ -1,7 +1,8 @@
 namespace Sample.Model;
 
 // begin-snippet: queryablePoco
-/// <summary>A POCO that is not part of the persisted model.</summary>
+/// <summary>A day the offices are closed.</summary>
+/// <remarks>A POCO that is not part of the persisted model.</remarks>
 [QueryablePoco]
 public class Holiday
 {

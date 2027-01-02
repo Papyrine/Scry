@@ -1,11 +1,16 @@
 ﻿namespace Sample.Model;
 
 // begin-snippet: queryableOrder
+/// <summary>Something a customer bought.</summary>
 [Queryable]
 public class Order
 {
     public int Id { get; set; }
+
+    /// <summary>Where it was sold.</summary>
     public string Region { get; set; } = "";
+
+    /// <summary>What the customer paid, tax included.</summary>
     public decimal Amount { get; set; }
 
     // A collection of values, which EF stores as a JSON column. Present in the sample so the round-trip
