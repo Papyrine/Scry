@@ -188,6 +188,10 @@ resource api 'Microsoft.App/containerApps@2025-10-02-preview' = {
               value: 'true'
             }
             {
+              name: 'Brindle__Explorer'
+              value: 'true'
+            }
+            {
               name: 'AZURE_CLIENT_ID'
               value: api_identity_outputs_clientid
             }
