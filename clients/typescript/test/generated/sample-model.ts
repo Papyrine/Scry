@@ -69,6 +69,8 @@ export interface EmployeeQuery {
   readonly whyNotRenameEmployee: scry.Expr<string | null>;
   readonly canSetEmployeeActive: scry.Expr<boolean>;
   readonly whyNotSetEmployeeActive: scry.Expr<string | null>;
+  readonly canSetEmployeePhoto: scry.Expr<boolean>;
+  readonly whyNotSetEmployeePhoto: scry.Expr<string | null>;
   readonly canSetEmployeeStatus: scry.Expr<boolean>;
   readonly whyNotSetEmployeeStatus: scry.Expr<string | null>;
 }
@@ -90,6 +92,8 @@ export interface EmployeeRow {
   whyNotRenameEmployee: string | null;
   canSetEmployeeActive: boolean;
   whyNotSetEmployeeActive: string | null;
+  canSetEmployeePhoto: boolean;
+  whyNotSetEmployeePhoto: string | null;
   canSetEmployeeStatus: boolean;
   whyNotSetEmployeeStatus: string | null;
 }
@@ -193,6 +197,12 @@ export interface SetEmployeeActiveCommand {
   id: number;
 }
 
+/** What the SetEmployeePhoto command is sent with. */
+export interface SetEmployeePhotoCommand {
+  id: number;
+  photo: scry.CommandFile;
+}
+
 /** What the SetEmployeeStatus command is sent with. */
 export interface SetEmployeeStatusCommand {
   id: number;
@@ -206,6 +216,7 @@ export interface Commands {
   readonly renameEmployee: scry.CommandTypes<RenameEmployeeCommand, void>;
   readonly repriceOrder: scry.CommandTypes<RepriceOrderCommand, void>;
   readonly setEmployeeActive: scry.CommandTypes<SetEmployeeActiveCommand, void>;
+  readonly setEmployeePhoto: scry.CommandTypes<SetEmployeePhotoCommand, void>;
   readonly setEmployeeStatus: scry.CommandTypes<SetEmployeeStatusCommand, void>;
 }
 
@@ -383,6 +394,8 @@ export const schema = {
         "WhyNotRenameEmployee",
         "CanSetEmployeeActive",
         "WhyNotSetEmployeeActive",
+        "CanSetEmployeePhoto",
+        "WhyNotSetEmployeePhoto",
         "CanSetEmployeeStatus",
         "WhyNotSetEmployeeStatus"
       ],
@@ -429,6 +442,17 @@ export const schema = {
             "nullable": false
           },
           "capability": "SetEmployeeActive"
+        },
+        "canSetEmployeePhoto": {
+          "name": "CanSetEmployeePhoto",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "bool"
+            },
+            "nullable": false
+          },
+          "capability": "SetEmployeePhoto"
         },
         "canSetEmployeeStatus": {
           "name": "CanSetEmployeeStatus",
@@ -565,6 +589,17 @@ export const schema = {
             "nullable": true
           },
           "capability": "SetEmployeeActive"
+        },
+        "whyNotSetEmployeePhoto": {
+          "name": "WhyNotSetEmployeePhoto",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": true
+          },
+          "capability": "SetEmployeePhoto"
         },
         "whyNotSetEmployeeStatus": {
           "name": "WhyNotSetEmployeeStatus",
@@ -887,6 +922,36 @@ export const schema = {
             "value": {
               "scalar": "int"
             },
+            "nullable": false
+          }
+        }
+      }
+    },
+    "setEmployeePhoto": {
+      "name": "SetEmployeePhoto",
+      "target": "Employee",
+      "keys": [
+        "Id"
+      ],
+      "payload": {
+        "id": {
+          "name": "Id",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "int"
+            },
+            "nullable": false
+          }
+        },
+        "photo": {
+          "name": "Photo",
+          "shape": {
+            "kind": "file",
+            "maxBytes": 200000,
+            "contentTypes": [
+              "image/svg+xml"
+            ],
             "nullable": false
           }
         }

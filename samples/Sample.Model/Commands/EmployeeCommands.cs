@@ -43,6 +43,18 @@ public class EmployeeCreated
 }
 // end-snippet
 
+// begin-snippet: commandFileMessage
+/// <summary>Gives one employee a photo. Its bytes follow the command, and are never inside it.</summary>
+[Command(typeof(Employee))]
+public class SetEmployeePhoto
+{
+    public int Id { get; set; }
+
+    [CommandFile(200_000, "image/svg+xml")]
+    public ScryFile Photo { get; set; } = null!;
+}
+// end-snippet
+
 /// <summary>
 /// Moves one employee to another status: full-time, part-time or contractor. Payroll has to agree,
 /// which takes a while, so a host may hand it to a worker elsewhere rather than handle it in the request.
