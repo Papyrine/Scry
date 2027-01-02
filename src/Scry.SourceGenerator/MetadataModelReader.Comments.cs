@@ -32,46 +32,46 @@ static partial class MetadataModelReader
         {
             Sources = new(
                 [
-                    .. extract.Sources.Select(source =>
-                        source with
+                    .. extract.Sources.Select(_ =>
+                        _ with
                         {
-                            Summary = summaries.Of(DocKind.Model, source.ModelName),
-                            Properties = Described(source.Properties, summaries, DocKind.Model, source.ModelName)
+                            Summary = summaries.Of(DocKind.Model, _.ModelName),
+                            Properties = Described(_.Properties, summaries, DocKind.Model, _.ModelName)
                         })
                 ]),
             Enums = new(
                 [
-                    .. extract.Enums.Select(enumeration =>
-                        enumeration with
+                    .. extract.Enums.Select(_ =>
+                        _ with
                         {
-                            Summary = summaries.Of(DocKind.Enum, enumeration.Name),
-                            Summaries = new([.. summaries.Of(DocKind.Enum, enumeration.Name, enumeration.Members) ?? []])
+                            Summary = summaries.Of(DocKind.Enum, _.Name),
+                            Summaries = new([.. summaries.Of(DocKind.Enum, _.Name, _.Members) ?? []])
                         })
                 ]),
             Commands = new(
                 [
-                    .. extract.Commands.Select(command =>
-                        command with
+                    .. extract.Commands.Select(_ =>
+                        _ with
                         {
-                            Summary = summaries.Of(DocKind.Command, command.Name),
-                            Properties = Described(command.Properties, summaries, DocKind.Command, command.Name)
+                            Summary = summaries.Of(DocKind.Command, _.Name),
+                            Properties = Described(_.Properties, summaries, DocKind.Command, _.Name)
                         })
                 ]),
             Results = new(
                 [
-                    .. extract.Results.Select(result =>
-                        result with
+                    .. extract.Results.Select(_ =>
+                        _ with
                         {
-                            Summary = summaries.Of(DocKind.Result, result.Name),
-                            Properties = Described(result.Properties, summaries, DocKind.Result, result.Name)
+                            Summary = summaries.Of(DocKind.Result, _.Name),
+                            Properties = Described(_.Properties, summaries, DocKind.Result, _.Name)
                         })
                 ]),
             Capabilities = new(
                 [
-                    .. extract.Capabilities.Select(capability =>
-                        capability with
+                    .. extract.Capabilities.Select(_ =>
+                        _ with
                         {
-                            Summary = summaries.Of(DocKind.Capability, capability.Name)
+                            Summary = summaries.Of(DocKind.Capability, _.Name)
                         })
                 ])
         };
@@ -82,10 +82,10 @@ static partial class MetadataModelReader
     static EquatableArray<PropertyInfo> Described(EquatableArray<PropertyInfo> properties, DocSummaries summaries, DocKind kind, string name) =>
         new(
         [
-            .. properties.Select(property =>
-                property.Capability is null
-                    ? property with {Summary = summaries.Of(kind, name, property.Name)}
-                    : property)
+            .. properties.Select(_ =>
+                _.Capability is null
+                    ? _ with {Summary = summaries.Of(kind, name, _.Name)}
+                    : _)
         ]);
 
     // Everything in the extract, and nothing else: what was hidden, or misdeclared, is not in it.

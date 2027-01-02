@@ -79,7 +79,7 @@ public partial class SchemaPane
     static string? Said(ScryEnumInfo info)
     {
         var lines = info.Values
-            .Select(value => (value, summary: SchemaIndex.Summary(info, value)))
+            .Select(_ => (value: _, summary: SchemaIndex.Summary(info, _)))
             .Where(_ => _.summary is not null)
             .Select(_ => $"{_.value}: {_.summary}")
             .Prepend(info.Summary)

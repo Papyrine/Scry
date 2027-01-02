@@ -16,27 +16,27 @@ static partial class ModelDescriber
         {
             Types =
             [
-                .. description.Types.Select(type => type with
+                .. description.Types.Select(_ => _ with
                 {
-                    Summary = sources[type.Model].Summary,
-                    Members = Described(type.Members, sources[type.Model].Properties)
+                    Summary = sources[_.Model].Summary,
+                    Members = Described(_.Members, sources[_.Model].Properties)
                 })
             ],
             Enums =
             [
-                .. description.Enums.Select(enumeration => enumeration with
+                .. description.Enums.Select(_ => _ with
                 {
-                    Summary = enums[enumeration.Name].Summary,
-                    Summaries = Summaries(enumeration, enums[enumeration.Name])
+                    Summary = enums[_.Name].Summary,
+                    Summaries = Summaries(_, enums[_.Name])
                 })
             ],
             Commands =
             [
-                .. description.Commands.Select(command => command with
+                .. description.Commands.Select(_ => _ with
                 {
-                    Summary = commands[command.Name].Summary,
-                    Properties = Described(command.Properties, commands[command.Name].Properties),
-                    Result = command.Result is { } result
+                    Summary = commands[_.Name].Summary,
+                    Properties = Described(_.Properties, commands[_.Name].Properties),
+                    Result = _.Result is { } result
                         ? result with
                         {
                             Summary = results[result.Name].Summary,
@@ -48,9 +48,9 @@ static partial class ModelDescriber
             Capabilities = description.Capabilities is { } described
                 ?
                 [
-                    .. described.Select(capability => capability with
+                    .. described.Select(_ => _ with
                     {
-                        Summary = capabilities[capability.Name].Summary
+                        Summary = capabilities[_.Name].Summary
                     })
                 ]
                 : null
@@ -62,7 +62,7 @@ static partial class ModelDescriber
         var summaries = properties.ToDictionary(_ => _.Name, _ => _.Summary, StringComparer.Ordinal);
         return
         [
-            .. members.Select(member => member with {Summary = summaries[member.Name]})
+            .. members.Select(_ => _ with {Summary = summaries[_.Name]})
         ];
     }
 

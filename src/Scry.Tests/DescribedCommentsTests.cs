@@ -206,22 +206,22 @@ public class DescribedCommentsTests
     static ScryIntrospection Less(ScryIntrospection description) =>
         description with
         {
-            Types = [.. description.Types.Select(type => type with {Summary = null, Members = Less(type.Members)})],
-            Enums = [.. description.Enums.Select(enumeration => enumeration with {Summary = null, Summaries = null})],
+            Types = [.. description.Types.Select(_ => _ with {Summary = null, Members = Less(_.Members)})],
+            Enums = [.. description.Enums.Select(_ => _ with {Summary = null, Summaries = null})],
             Commands =
             [
-                .. description.Commands.Select(command => command with
+                .. description.Commands.Select(_ => _ with
                 {
                     Summary = null,
-                    Properties = Less(command.Properties),
-                    Result = command.Result is null ? null : command.Result with {Summary = null, Properties = Less(command.Result.Properties)}
+                    Properties = Less(_.Properties),
+                    Result = _.Result is null ? null : _.Result with {Summary = null, Properties = Less(_.Result.Properties)}
                 })
             ],
             Capabilities = description.Capabilities?.Select(capability => capability with {Summary = null}).ToList()
         };
 
     static List<ScryMemberInfo> Less(IReadOnlyList<ScryMemberInfo> members) =>
-        [.. members.Select(member => member with {Summary = null})];
+        [.. members.Select(_ => _ with {Summary = null})];
 
     // Each thing described, and what is said of it.
     static SortedDictionary<string, string?> Said(ScryIntrospection description)

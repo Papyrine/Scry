@@ -148,9 +148,9 @@ public class ModelCommentTests
         var plain = new SchemaIndex(
             introspection with
             {
-                Types = [.. introspection.Types.Select(type => type with {Summary = null, Members = [.. type.Members.Select(member => member with {Summary = null})]})],
-                Enums = [.. introspection.Enums.Select(enumeration => enumeration with {Summary = null, Summaries = null})],
-                Commands = [.. introspection.Commands.Select(command => command with {Summary = null})]
+                Types = [.. introspection.Types.Select(_ => _ with {Summary = null, Members = [.. _.Members.Select(member => member with {Summary = null})]})],
+                Enums = [.. introspection.Enums.Select(_ => _ with {Summary = null, Summaries = null})],
+                Commands = [.. introspection.Commands.Select(_ => _ with {Summary = null})]
             });
         using var without = RoslynWorkspace.Create(ModelSynthesizer.Synthesize(plain.Introspection), scryReferences, plain);
 
@@ -173,8 +173,8 @@ public class ModelCommentTests
         const string hostile = "*/ }\u2028public class Injected { }";
         var description = introspection with
         {
-            Types = [.. introspection.Types.Select(type => type with {Summary = hostile, Members = [.. type.Members.Select(member => member with {Summary = hostile})]})],
-            Enums = [.. introspection.Enums.Select(enumeration => enumeration with {Summary = hostile, Summaries = [hostile, hostile]})]
+            Types = [.. introspection.Types.Select(_ => _ with {Summary = hostile, Members = [.. _.Members.Select(member => member with {Summary = hostile})]})],
+            Enums = [.. introspection.Enums.Select(_ => _ with {Summary = hostile, Summaries = [hostile, hostile]})]
         };
 
         using (Assert.Multiple())

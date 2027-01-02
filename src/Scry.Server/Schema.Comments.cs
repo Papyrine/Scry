@@ -32,27 +32,27 @@ sealed partial class Schema
         {
             Types =
             [
-                .. description.Types.Select(type => type with
+                .. description.Types.Select(_ => _ with
                 {
-                    Summary = summaries.Of(DocKind.Model, type.Model),
-                    Members = Described(type.Members, summaries, DocKind.Model, type.Model)
+                    Summary = summaries.Of(DocKind.Model, _.Model),
+                    Members = Described(_.Members, summaries, DocKind.Model, _.Model)
                 })
             ],
             Enums =
             [
-                .. description.Enums.Select(enumeration => enumeration with
+                .. description.Enums.Select(_ => _ with
                 {
-                    Summary = summaries.Of(DocKind.Enum, enumeration.Name),
-                    Summaries = summaries.Of(DocKind.Enum, enumeration.Name, enumeration.Values)
+                    Summary = summaries.Of(DocKind.Enum, _.Name),
+                    Summaries = summaries.Of(DocKind.Enum, _.Name, _.Values)
                 })
             ],
             Commands =
             [
-                .. description.Commands.Select(command => command with
+                .. description.Commands.Select(_ => _ with
                 {
-                    Summary = summaries.Of(DocKind.Command, command.Name),
-                    Properties = Described(command.Properties, summaries, DocKind.Command, command.Name),
-                    Result = command.Result is { } result
+                    Summary = summaries.Of(DocKind.Command, _.Name),
+                    Properties = Described(_.Properties, summaries, DocKind.Command, _.Name),
+                    Result = _.Result is { } result
                         ? result with
                         {
                             Summary = summaries.Of(DocKind.Result, result.Name),
@@ -64,9 +64,9 @@ sealed partial class Schema
             Capabilities = description.Capabilities is { } described
                 ?
                 [
-                    .. described.Select(capability => capability with
+                    .. described.Select(_ => _ with
                     {
-                        Summary = summaries.Of(DocKind.Capability, capability.Name)
+                        Summary = summaries.Of(DocKind.Capability, _.Name)
                     })
                 ]
                 : null
@@ -76,10 +76,10 @@ sealed partial class Schema
     // capability's, which a reader of the description finds there.
     static IReadOnlyList<ScryMemberInfo> Described(IReadOnlyList<ScryMemberInfo> members, DocSummaries summaries, DocKind kind, string name) =>
     [
-        .. members.Select(member =>
-            member.IsCapability
-                ? member
-                : member with {Summary = summaries.Of(kind, name, member.Name)})
+        .. members.Select(_ =>
+            _.IsCapability
+                ? _
+                : _ with {Summary = summaries.Of(kind, name, _.Name)})
     ];
 
     // Everything described, and nothing else. Must stay in lockstep with MetadataModelReader.Subjects,
