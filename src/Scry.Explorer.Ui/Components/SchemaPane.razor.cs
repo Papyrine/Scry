@@ -74,6 +74,25 @@ public partial class SchemaPane
     static string Values(ScryEnumInfo info) =>
         string.Join(", ", info.Values);
 
+    // The enum's own comment, then each value's that has one: the values are listed beside the name with
+    // no room for more. Null, and so no tooltip, where there is nothing to say.
+    static string? Said(ScryEnumInfo info)
+    {
+        var lines = info.Values
+            .Select(value => (value, summary: SchemaIndex.Summary(info, value)))
+            .Where(_ => _.summary is not null)
+            .Select(_ => $"{_.value}: {_.summary}")
+            .Prepend(info.Summary)
+            .Where(_ => _ is not null)
+            .ToList();
+        if (lines.Count == 0)
+        {
+            return null;
+        }
+
+        return string.Join('\n', lines);
+    }
+
     string UrlLimit
     {
         get

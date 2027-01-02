@@ -3,9 +3,8 @@
 /// could be read as anything but text. The one place it is written back out as C#.
 /// </summary>
 /// <remarks>
-/// Compiled into the source generator, which writes comments into a client, and into the explorer, which
-/// writes them into the model it compiles in the browser. The explorer's come from a description it was
-/// sent, so what is written is cleaned here and not trusted to have been.
+/// Compiled into the source generator, which writes comments into a client, and into the server, which
+/// describes them. The explorer shows what it is sent as text and writes none of it as source.
 /// </remarks>
 static class DocText
 {

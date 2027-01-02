@@ -1,10 +1,10 @@
 @namespace Scry
 
 @*
-    The queryable surface, as the server publishes it. This is a schema browser rather than a
-    documentation explorer: the introspection contract carries a member's name, its type and a handful
-    of flags, and nothing else — there are no descriptions to render, because a Scry server publishes
-    none.
+    The queryable surface, as the server publishes it. This is a schema browser before it is a
+    documentation explorer: what the model's comments say, where the host describes them, is under the
+    heading of an open type and on the name of everything else, so that a list stays one a reader can
+    run down.
 *@
 <div class="schema-pane" data-testid="schema-pane">
     <div class="pane-toolbar">
@@ -50,6 +50,7 @@
                     {
                         <li>
                             <button type="button" class="schema-link" data-testid="schema-source"
+                                    title="@Index.Summary(source.Model)"
                                     @onclick="() => Go(source.Model)">@source.Name</button>
                             @if (source.Obsolete is not null)
                             {
@@ -88,7 +89,7 @@
                     @foreach (var enumInfo in Enums)
                     {
                         <li>
-                            <span class="schema-enum">@enumInfo.Name</span>
+                            <span class="schema-enum" title="@Said(enumInfo)">@enumInfo.Name</span>
                             <span class="muted">@Values(enumInfo)</span>
                         </li>
                     }
@@ -130,6 +131,11 @@
                 }
             </div>
 
+            @if (type.Summary is not null)
+            {
+                <p class="schema-summary" data-testid="schema-summary">@type.Summary</p>
+            }
+
             @if (type.Obsolete is not null)
             {
                 <p class="badge badge-obsolete">obsolete — @type.Obsolete</p>
@@ -165,7 +171,7 @@
                 @foreach (var (member, reference, declaringModel) in Members(current))
                 {
                     <tr data-testid="schema-member">
-                        <td>@member.Name</td>
+                        <td title="@Index.Summary(member)">@member.Name</td>
                         <td>
                             @if (reference.LinkTarget is { } target)
                             {
