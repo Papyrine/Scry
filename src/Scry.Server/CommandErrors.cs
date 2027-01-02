@@ -53,9 +53,12 @@ static class CommandErrors
     public static string Refusal(CommandMeta meta, IReadOnlyList<CommandError> errors) =>
         $"The payload of command '{meta.Name}' is not valid: {Joined(errors)}";
 
-    /// <summary>The errors' messages, one after another.</summary>
+    /// <summary>
+    /// The errors' messages, one after another, each said once: a rule about two members is an error
+    /// beside each of them, and the message names neither.
+    /// </summary>
     public static string Joined(IEnumerable<CommandError> errors) =>
-        string.Join(' ', errors.Select(_ => _.Message));
+        string.Join(' ', errors.Select(_ => _.Message).Distinct());
 
     static string Shown(string message)
     {

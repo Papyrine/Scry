@@ -16,13 +16,11 @@ sealed class FluentCommandValidator<TCommand, TValidator> :
     {
         var validator = context.Services.GetService<TValidator>() ??
                         ActivatorUtilities.CreateInstance<TValidator>(context.Services);
-        var validation = new ValidationContext<TCommand>(command)
-        {
-            RootContextData =
-            {
-                [ScryFluentValidationExtensions.ContextKey] = context
-            }
-        };
+
+        // Every rule set: a plain context runs only the rules outside one, so a rule inside one would be
+        // skipped with nothing said, and nothing here could say which set a command was meant for.
+        var validation = ValidationContext<TCommand>.CreateWithOptions(command, _ => _.IncludeAllRuleSets());
+        validation.RootContextData[ScryFluentValidationExtensions.ContextKey] = context;
 
         // Asynchronously whatever the rules are: a validator with one asynchronous rule refuses to be
         // run any other way, and one with none loses nothing by it.
