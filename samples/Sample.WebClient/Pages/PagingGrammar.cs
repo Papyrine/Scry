@@ -31,4 +31,20 @@ public static class PagingGrammar
         }
         // end-snippet
     }
+
+    public static async Task AndBack(ScryQuery query, ScryPage<EmployeeQueryModel> page)
+    {
+        // begin-snippet: pagingBack
+        // The page before — the same query again, under the same ordering, with this page's Previous.
+        // Its rows are in the order the query asks for, as every page's are.
+        if (page.Previous is not null)
+        {
+            var before = await query.Employee
+                .Where(_ => _.Active)
+                .OrderBy(_ => _.Created)
+                .ThenBy(_ => _.Id)
+                .ToPageAsync(20, page.Previous);
+        }
+        // end-snippet
+    }
 }

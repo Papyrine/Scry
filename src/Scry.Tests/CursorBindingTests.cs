@@ -146,7 +146,7 @@ public class CursorBindingTests
     // The stamp the executor would mint for Employee ordered by Name: the client's key, then the
     // primary key it appends as the tiebreaker.
     static string EmployeeByNameOrder() =>
-        CursorCodec.OrderStamp("Employee", [], [(new MemberNode(["Name"]), false), (new MemberNode(["Id"]), false)]);
+        CursorCodec.OrderStamp("Employee", [], [new(new MemberNode(["Name"]), false), new(new MemberNode(["Id"]), false)], back: false);
 
     static ScryProcessor Keyed(byte[]? key) =>
         ScryProcessor.Create<TestContext>(options =>
@@ -188,6 +188,27 @@ public class CursorBindingTests
         catch (ScryValidationException)
         {
             // Also acceptable: the value is refused rather than seeked.
+        }
+    }
+
+    // Written by the server as it was before a page could be read backward: Aaron's name and key, in
+    // the order of the names. A client holds one across an upgrade, and its URL is one a cache may
+    // hold an answer to, so this server both resumes it and mints the very same bytes.
+    const string releasedCursor = "3tgxyFE0k60ZjrdMuxrGcNTJgg7Fsw9LC4UNchrVkFPgZ2np-a1iMu9ETxbwvvUW45wwzFlrDIAckW58ZSMflcgcZk1GeRbOQ4yq_i7YGdzDGvwittmtGixNJK3zvds3z3XoTpaySlDnCB586cwKQu-3YFUjJIr5aLWdsLKj";
+
+    [Test]
+    public async Task ACursorIssuedBeforeThereWasAWayBackStillResumes()
+    {
+        await using var context = TestContext.CreateSeeded();
+        var aaron = context.Employees.Single(_ => _.Name == "Aaron").Id.ToString(CultureInfo.InvariantCulture);
+
+        var minted = CursorCodec.Encode([("Aaron", ClrTypeTag.String), (aaron, ClrTypeTag.Int32)], EmployeeByNameOrder(), sharedKey, repeatable: true);
+        var page = Keyed(sharedKey).Execute(QueryRequest.Create("Employee", [byName, new PageOp(Size: 1, releasedCursor)]), context).Payload;
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(minted).IsEqualTo(releasedCursor);
+            await Assert.That(page.GetProperty("items")[0].GetProperty("name").GetString()).IsEqualTo("Alice");
         }
     }
 
@@ -281,10 +302,11 @@ public class CursorBindingTests
             var first = await CursorFor(context, "Invoice", ordering);
             var second = await CursorFor(context, "Invoice", ordering);
 
-            // Each still resumes the page it came from.
+            // Each still resumes the page it came from: its rows, since the cursor leading back from
+            // it is a new one each time as well.
             await Assert.That(second).IsNotEqualTo(first);
-            await Assert.That(Page(context, "Invoice", first, ordering).GetRawText())
-                .IsEqualTo(Page(context, "Invoice", second, ordering).GetRawText());
+            await Assert.That(Page(context, "Invoice", first, ordering).GetProperty("items").GetRawText())
+                .IsEqualTo(Page(context, "Invoice", second, ordering).GetProperty("items").GetRawText());
         }
     }
 

@@ -8,7 +8,8 @@
 <p>
     Employees fetched with <code>ToPageAsync(pageSize, cursor)</code>. Each page returns an opaque
     <code>Cursor</code>; Next hands it back so the server seeks straight past the last row rather than
-    counting an offset. Forward-only — that is the nature of a cursor.
+    counting an offset. Previous hands back the page's <code>Previous</code>, and the server seeks the
+    other way from its first row.
 </p>
 
 @if (error is not null)
@@ -35,6 +36,7 @@ else
     </table>
 
     <p>
+        <button disabled="@(page.Previous is null)" @onclick="Previous">← Previous</button>
         <button disabled="@(!page.HasMore)" @onclick="Next">Next →</button>
         <button @onclick="StartOver">Start over</button>
     </p>

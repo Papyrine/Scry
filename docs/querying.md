@@ -270,7 +270,7 @@ var sum = await client.Source<Order>("Order")
 
 `SumAsync` and `AverageAsync` have one overload per numeric type, as in `System.Linq`, because the value the server computes has its own type: an average over integers returns a `double`. `MinAsync`/`MaxAsync` return the selected type, and return the default when there are no rows. To tell "no rows" apart from a real zero, select a nullable: `MinAsync(_ => (decimal?)_.Amount)`.
 
-`ToPageAsync` returns a bounded [page](paging.md): `Items`, `HasMore`, and a `Cursor`. Without a `pageSize`, the server's `DefaultPageSize` applies, capped at `MaxPageSize`. A `pageSize` above `MaxPageSize` is rejected. Move through the pages by **offset** (`Skip`, below) or by **keyset**, passing the previous page's `Cursor` back to seek past it:
+`ToPageAsync` returns a bounded [page](paging.md): `Items`, `HasMore`, a `Cursor` and a `Previous`. Without a `pageSize`, the server's `DefaultPageSize` applies, capped at `MaxPageSize`. A `pageSize` above `MaxPageSize` is rejected. Move through the pages by **offset** (`Skip`, below) or by **keyset**, passing a page's `Cursor` back to seek past it, or its `Previous` to seek before it:
 
 <!-- snippet: clientPaging -->
 <a id='snippet-clientPaging'></a>
@@ -286,23 +286,24 @@ page = await Query.Employee
 <sup><a href='/samples/Sample.WebClient/Pages/Paging.razor.cs#L26-L34' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientPaging' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Or resume from a cursor:
+Or resume from a cursor, where `from` is the `Cursor` or the `Previous` of the page on screen:
 
 <!-- snippet: clientCursorPaging -->
 <a id='snippet-clientCursorPaging'></a>
 ```cs
-// Keyset paging: pass the previous page's opaque Cursor to resume exactly past its last row.
-// The query must be ordered; the server seeks (WHERE Name > … ORDER BY Name, Id) instead of
-// counting an offset, so it stays fast and stable as rows are added or removed.
+// Keyset paging: pass a page's opaque Cursor to resume exactly past its last row, or its
+// Previous to go back from its first. The query must be ordered; the server seeks (WHERE
+// Name > … ORDER BY Name, Id) instead of counting an offset, so it stays fast and stable as
+// rows are added or removed.
 page = await Query.Employee
     .OrderBy(_ => _.Name)
     .Select(_ => new EmployeeRow(_.Name, _.Status, _.Department!.Name))
     .ToPageAsync(pageSize, from);
 ```
-<sup><a href='/samples/Sample.WebClient/Pages/KeysetPaging.razor.cs#L21-L29' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientCursorPaging' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebClient/Pages/KeysetPaging.razor.cs#L19-L28' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientCursorPaging' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Every page needs an ordering, and an unordered query is refused. Keyset paging also needs that ordering to be [seek-safe](paging.md#the-seek-safe-rule); otherwise `Cursor` is null and paging falls back to offset. The [sample](sample.md) shows both an offset page and a cursor page.
+Every page needs an ordering, and an unordered query is refused. Keyset paging also needs that ordering to be [seek-safe](paging.md#the-seek-safe-rule); otherwise `Cursor` and `Previous` are null and paging falls back to offset. The [sample](sample.md) shows both an offset page and a cursor page.
 
 The collection-shaping terminals (`ToArrayAsync`, `ToHashSetAsync`, `ToDictionaryAsync`, `ToLookupAsync`) all send the same **list** request as `ToListAsync`, then reshape the returned rows in memory. Their key and element selectors and their comparers run on the client, over the materialised result, and are not part of the query.
 

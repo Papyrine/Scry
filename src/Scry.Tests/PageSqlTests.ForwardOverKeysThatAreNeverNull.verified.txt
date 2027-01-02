@@ -1,0 +1,56 @@
+﻿SELECT TOP(@Value) [e].[Id], [e].[Name]
+FROM [Employees] AS [e]
+ORDER BY [e].[Name], [e].[Id]
+
+SELECT TOP(@Value3) [e].[Id], [e].[Name]
+FROM [Employees] AS [e]
+WHERE [e].[Name] > @Value OR ([e].[Name] = @Value1 AND [e].[Id] > @Value2)
+ORDER BY [e].[Name], [e].[Id]
+
+SELECT TOP(@Value) [e].[Id], [e].[Name]
+FROM [Employees] AS [e]
+ORDER BY [e].[Name] DESC, [e].[Id]
+
+SELECT TOP(@Value3) [e].[Id], [e].[Name]
+FROM [Employees] AS [e]
+WHERE [e].[Name] < @Value OR ([e].[Name] = @Value1 AND [e].[Id] > @Value2)
+ORDER BY [e].[Name] DESC, [e].[Id]
+
+SELECT TOP(@Value) [e].[Id], [e].[Active], [e].[Name]
+FROM [Employees] AS [e]
+ORDER BY [e].[Active] DESC, [e].[Name], [e].[Id]
+
+SELECT TOP(@Value6) [e].[Id], [e].[Active], [e].[Name]
+FROM [Employees] AS [e]
+WHERE [e].[Active] < @Value OR ([e].[Active] = @Value1 AND [e].[Name] > @Value2) OR ([e].[Active] = @Value3 AND [e].[Name] = @Value4 AND [e].[Id] > @Value5)
+ORDER BY [e].[Active] DESC, [e].[Name], [e].[Id]
+
+SELECT TOP(@Value) [e].[Id], [e].[Status], [e].[DepartmentId]
+FROM [Employees] AS [e]
+ORDER BY [e].[Status], [e].[DepartmentId] DESC, [e].[Id]
+
+SELECT TOP(@Value6) [e].[Id], [e].[Status], [e].[DepartmentId]
+FROM [Employees] AS [e]
+WHERE [e].[Status] > @Value OR ([e].[Status] = @Value1 AND [e].[DepartmentId] < @Value2) OR ([e].[Status] = @Value3 AND [e].[DepartmentId] = @Value4 AND [e].[Id] > @Value5)
+ORDER BY [e].[Status], [e].[DepartmentId] DESC, [e].[Id]
+
+SELECT TOP(@Value) [t].[Id], [t].[Token]
+FROM [Tickets] AS [t]
+WHERE [t].[IsOpen] = CAST(1 AS bit)
+ORDER BY [t].[Token], [t].[Id]
+
+SELECT TOP(@Value3) [t].[Id], [t].[Token]
+FROM [Tickets] AS [t]
+WHERE [t].[IsOpen] = CAST(1 AS bit) AND ([t].[Token] > @Value OR ([t].[Token] = @Value1 AND [t].[Id] > @Value2))
+ORDER BY [t].[Token], [t].[Id]
+
+SELECT TOP(@Value) [m].[Id], [m].[Name]
+FROM [Fleets] AS [f]
+INNER JOIN [Machines] AS [m] ON [f].[Id] = [m].[FleetId]
+ORDER BY [m].[Name], [m].[Id]
+
+SELECT TOP(@Value3) [m].[Id], [m].[Name]
+FROM [Fleets] AS [f]
+INNER JOIN [Machines] AS [m] ON [f].[Id] = [m].[FleetId]
+WHERE [m].[Name] > @Value OR ([m].[Name] = @Value1 AND [m].[Id] > @Value2)
+ORDER BY [m].[Name], [m].[Id]

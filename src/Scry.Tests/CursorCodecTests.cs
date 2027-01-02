@@ -214,20 +214,31 @@ public class CursorCodecTests
     [Test]
     public async Task StampsAnOrderingByItsKeysAndDirections()
     {
-        var byName = CursorCodec.OrderStamp("Employee", [], [(new MemberNode(["Name"]), false)]);
+        static string Stamp(string source, IReadOnlyList<string> shape, IReadOnlyList<SeekKey> keys, bool back = false) =>
+            CursorCodec.OrderStamp(source, shape, keys, back);
+
+        static SeekKey Key(string member, bool descending = false, ScryNullOrder? nulls = null) =>
+            new(new MemberNode([member]), descending, nulls);
+
+        var byName = Stamp("Employee", [], [Key("Name")]);
 
         using (Assert.Multiple())
         {
-            await Assert.That(CursorCodec.OrderStamp("Employee", [], [(new MemberNode(["Name"]), false)])).IsEqualTo(byName);
+            await Assert.That(Stamp("Employee", [], [Key("Name")])).IsEqualTo(byName);
             // Every way a cursor could be applied to an ordering it was not issued for stamps apart.
-            await Assert.That(CursorCodec.OrderStamp("Employee", [], [(new MemberNode(["Name"]), true)])).IsNotEqualTo(byName);
-            await Assert.That(CursorCodec.OrderStamp("Employee", [], [(new MemberNode(["Id"]), false)])).IsNotEqualTo(byName);
-            await Assert.That(CursorCodec.OrderStamp("Order", [], [(new MemberNode(["Name"]), false)])).IsNotEqualTo(byName);
+            await Assert.That(Stamp("Employee", [], [Key("Name", descending: true)])).IsNotEqualTo(byName);
+            await Assert.That(Stamp("Employee", [], [Key("Id")])).IsNotEqualTo(byName);
+            await Assert.That(Stamp("Order", [], [Key("Name")])).IsNotEqualTo(byName);
             // The rows the keys are read off: a flatten or a narrowing changes them without changing
             // a key's spelling.
-            await Assert.That(CursorCodec.OrderStamp("Employee", ["flatten Reports"], [(new MemberNode(["Name"]), false)])).IsNotEqualTo(byName);
-            await Assert.That(CursorCodec.OrderStamp("Employee", ["narrow Manager"], [(new MemberNode(["Name"]), false)])).IsNotEqualTo(byName);
-            await Assert.That(CursorCodec.OrderStamp("Employee", [], [(new MemberNode(["Name"]), false), (new MemberNode(["Id"]), false)])).IsNotEqualTo(byName);
+            await Assert.That(Stamp("Employee", ["flatten Reports"], [Key("Name")])).IsNotEqualTo(byName);
+            await Assert.That(Stamp("Employee", ["narrow Manager"], [Key("Name")])).IsNotEqualTo(byName);
+            await Assert.That(Stamp("Employee", [], [Key("Name"), Key("Id")])).IsNotEqualTo(byName);
+            // The same order read the other way, and one whose nulls sort elsewhere.
+            await Assert.That(Stamp("Employee", [], [Key("Name")], back: true)).IsNotEqualTo(byName);
+            await Assert.That(Stamp("Employee", [], [Key("Name", nulls: ScryNullOrder.First)])).IsNotEqualTo(byName);
+            await Assert.That(Stamp("Employee", [], [Key("Name", nulls: ScryNullOrder.First)]))
+                .IsNotEqualTo(Stamp("Employee", [], [Key("Name", nulls: ScryNullOrder.Last)]));
         }
     }
 
@@ -237,15 +248,15 @@ public class CursorCodecTests
     public async Task StampsAnOrderingTooLongForTheStackBuffer()
     {
         var keys = Enumerable.Range(0, 100)
-            .Select(_ => (Key: (Node) new MemberNode([new string('m', 40) + _]), Descending: _ % 2 == 0))
+            .Select(_ => new SeekKey(new MemberNode([new string('m', 40) + _]), Descending: _ % 2 == 0))
             .ToArray();
 
-        var stamp = CursorCodec.OrderStamp("Employee", [], keys);
+        var stamp = CursorCodec.OrderStamp("Employee", [], keys, back: false);
 
         using (Assert.Multiple())
         {
             await Assert.That(stamp).Length().IsEqualTo(16);
-            await Assert.That(CursorCodec.OrderStamp("Employee", [], keys)).IsEqualTo(stamp);
+            await Assert.That(CursorCodec.OrderStamp("Employee", [], keys, back: false)).IsEqualTo(stamp);
         }
     }
 }

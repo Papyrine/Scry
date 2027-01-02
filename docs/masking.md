@@ -143,7 +143,7 @@ So is a marking or registration that cannot take effect:
 
 ## What masking changes
 
-- **Paging.** A page ordered by a masked member is paged by offset, with no [cursor](paging.md#the-seek-safe-rule): the member reads as null wherever it is hidden, whatever its column says, so it is no total order to seek past.
+- **Paging.** A page ordered by a masked member is paged by offset, with no [cursor](paging.md#the-seek-safe-rule): the member reads as null wherever it is hidden, whatever its column says, so two callers can see two orders, and one caller two before and after a grant.
 - **Caching.** What a query reads of a masked member depends on who asked, and its URL does not say who that was. Any source that can reach one makes [`CacheScope`](caching.md#when-cachescope-is-required) required where `QueryFreshness` is set.
 - **The disclosure audit.** The [record](disclosure-audit.md) holds what was sent, so a hidden value is recorded as the null the caller received. A row reached through a masked navigation is named only on the rows where it was shown.
 - **Indexes.** A filter on a masked member filters on the `CASE` that reads it, which an index on the column cannot serve. Filter on a member that is not masked where the plan matters.

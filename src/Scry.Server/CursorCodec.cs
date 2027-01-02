@@ -1,17 +1,18 @@
 /// <summary>
 /// Encodes and decodes opaque, sealed keyset paging cursors. A cursor carries the ordering-key values
-/// of a page's last row as tagged constants; the server turns them back into a seek predicate. It is
+/// of a page's last row, or of its first where it leads back, as tagged constants; the server turns
+/// them back into a seek predicate. It is
 /// sealed with authenticated encryption (AES-GCM under a key derived from <c>CursorKey</c>),
 /// which enforces the opaque-cursor contract two ways: a tampered or garbage token is refused early,
 /// and the key values — which can be a <c>[Sensitive]</c> member's — never travel in the clear through
-/// the URL of the next page. It is not an authorization control: a decoded cursor is re-validated and
+/// the URL of the page asked for. It is not an authorization control: a decoded cursor is re-validated and
 /// policy-filtered like any other predicate. Shape: <c>base64url(nonce || ciphertext || tag)</c>, the
 /// nonce made from the payload unless an ordering key is <c>[Sensitive]</c>.
 /// </summary>
 static class CursorCodec
 {
-    // The signed payload: the tagged ordering-key values of a page's last row, plus a stamp of the
-    // ordering they were read in — see OrderStamp.
+    // The signed payload: the tagged ordering-key values of the row the page asked for starts past,
+    // plus a stamp of the ordering they were read in and the way it is read — see OrderStamp.
     sealed record Payload(IReadOnlyList<CursorValue> Keys, string Order);
 
     sealed record CursorValue(string? Value, ClrTypeTag Tag);
@@ -19,7 +20,7 @@ static class CursorCodec
     const int nonceSize = 12;
     const int tagSize = 16;
 
-    /// <summary>Seals the ordering-key values of a page's last row, and the ordering they were read in.</summary>
+    /// <summary>Seals the ordering-key values of a page's row, and the ordering they were read in.</summary>
     /// <param name="keys">The values, as <see cref="TagValue"/> spells them.</param>
     /// <param name="order">The ordering's <see cref="OrderStamp"/>.</param>
     /// <param name="signingKey">The server's key.</param>
@@ -98,11 +99,22 @@ static class CursorCodec
     /// its ordering, not to withstand one forging a cursor.
     /// </para>
     /// </remarks>
-    public static string OrderStamp(string source, IReadOnlyList<string> shape, IReadOnlyList<(Node Key, bool Descending)> keys)
+    /// <param name="source">The source's name.</param>
+    /// <param name="shape">The steps that changed what the rows are, in order.</param>
+    /// <param name="keys">The ordering's keys, the tiebreaker among them.</param>
+    /// <param name="back">
+    /// Whether the cursor is for the page before rather than the one after. In the stamp rather than
+    /// beside it in the payload, where a server released before there was a way back would skip a member
+    /// it does not know, seek forward, and answer a wrong page; here it finds that the stamp is not its
+    /// ordering's, and refuses.
+    /// </param>
+    public static string OrderStamp(string source, IReadOnlyList<string> shape, IReadOnlyList<SeekKey> keys, bool back)
     {
         var builder = new StringBuilder();
         // Versions the canonical form, so a future change to what is stamped cannot silently match a
-        // cursor minted under the old form.
+        // cursor minted under the old form. What was added for a nullable key and for a way back is
+        // written only where there is one, so a forward cursor over keys that are never null, which is
+        // every cursor issued before either, still stamps as it did.
         builder.Append("scry-order-v2\n");
         builder.Append(source).Append('\n');
         foreach (var step in shape)
@@ -110,13 +122,26 @@ static class CursorCodec
             builder.Append(step).Append('\n');
         }
 
-        foreach (var (key, descending) in keys)
+        foreach (var (key, descending, nulls) in keys)
         {
             // Every seek key is a single-segment member (PlanSeek admits nothing else); anything that
             // is not stamps as its node kind, which differs from any member path and so still parts
             // two orderings that are not the same.
             builder.Append(key is MemberNode member ? string.Join('.', member.Path) : key.GetType().Name);
-            builder.Append(descending ? " desc\n" : " asc\n");
+            builder.Append(descending ? " desc" : " asc");
+            // Where a key's nulls sort is part of the order, and so is whether there can be any: a null
+            // held for a key that has since been made required would be compared with, and match nothing.
+            builder.Append(nulls switch
+            {
+                ScryNullOrder.First => " nulls first\n",
+                ScryNullOrder.Last => " nulls last\n",
+                _ => "\n"
+            });
+        }
+
+        if (back)
+        {
+            builder.Append("back\n");
         }
 
         // Encoded into a stack buffer rather than a byte[] of its own: the canonical form is a source

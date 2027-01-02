@@ -1,0 +1,15 @@
+﻿SELECT TOP(@Value3) [e].[Id], [e].[Name]
+FROM [Employees] AS [e]
+WHERE [e].[Name] < @Value OR ([e].[Name] = @Value1 AND [e].[Id] < @Value2)
+ORDER BY [e].[Name] DESC, [e].[Id] DESC
+
+SELECT TOP(@Value6) [e].[Id], [e].[Status], [e].[DepartmentId]
+FROM [Employees] AS [e]
+WHERE [e].[Status] < @Value OR ([e].[Status] = @Value1 AND [e].[DepartmentId] > @Value2) OR ([e].[Status] = @Value3 AND [e].[DepartmentId] = @Value4 AND [e].[Id] < @Value5)
+ORDER BY [e].[Status] DESC, [e].[DepartmentId], [e].[Id] DESC
+
+SELECT TOP(@Value3) [m].[Id], [m].[Name]
+FROM [Fleets] AS [f]
+INNER JOIN [Machines] AS [m] ON [f].[Id] = [m].[FleetId]
+WHERE [m].[Name] < @Value OR ([m].[Name] = @Value1 AND [m].[Id] < @Value2)
+ORDER BY [m].[Name] DESC, [m].[Id] DESC

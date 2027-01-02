@@ -4,7 +4,7 @@ namespace Scry;
 /// A serialized query result. <see cref="Payload"/> is a JSON array of projected rows for
 /// <see cref="ResultKind.List"/>, a single projected object for <see cref="ResultKind.Single"/>,
 /// a scalar for <see cref="ResultKind.Scalar"/>, or a <see cref="ScryPage{T}"/> envelope
-/// (<c>items</c> + <c>hasMore</c> + <c>cursor</c>) for <see cref="ResultKind.Page"/>.
+/// (<c>items</c> + <c>hasMore</c> + <c>cursor</c> + <c>previous</c>) for <see cref="ResultKind.Page"/>.
 /// </summary>
 /// <remarks>
 /// The member order is pinned rather than left to declaration order: these members are written in

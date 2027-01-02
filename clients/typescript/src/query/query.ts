@@ -150,11 +150,18 @@ export interface ScryOptions {
   readonly retry?: RetryPolicy;
 }
 
-/** A page of rows, and what resumes after it. */
+/** A page of rows, in the order the query asks for, and what the pages either side of it are asked for with. */
 export interface Page<R> {
   readonly items: R[];
   readonly hasMore: boolean;
+  /** Asks for the page after this one. Absent on the last page, and on one that is paged by offset. */
   readonly cursor?: string;
+  /**
+   * Asks for the page before this one, in the same place as `cursor`. Absent on the first page, on an
+   * empty one, and wherever a page carries no cursor of either kind; a server released before a page
+   * could be read backward sends none at all.
+   */
+  readonly previous?: string;
 }
 
 /** What a terminal is sent with. */
@@ -191,7 +198,10 @@ export interface Final<R> {
   any(options?: QueryOptions): Promise<boolean>;
   /** A page of the server's size. */
   page(options?: QueryOptions): Promise<Page<R>>;
-  /** A page of `size` rows, or the server's size where it is undefined: the first, or the one after `cursor`. */
+  /**
+   * A page of `size` rows, or the server's size where it is undefined: the first, or the one a page's
+   * `cursor` or `previous` asks for, under the same ordering.
+   */
   page(size: number | undefined, options?: QueryOptions): Promise<Page<R>>;
   page(size: number | undefined, cursor: string | undefined, options?: QueryOptions): Promise<Page<R>>;
   /** The rows as they arrive, rather than once the last of them has. */
@@ -967,7 +977,8 @@ class Query {
       members: [
         { key: "items", wire: "Items", plan: { kind: "array", element: rows } },
         { key: "hasMore", wire: "HasMore", plan: valuePlan({ scalar: "bool" }) },
-        { key: "cursor", wire: "Cursor", plan: valuePlan({ scalar: "string" }), optional: true }
+        { key: "cursor", wire: "Cursor", plan: valuePlan({ scalar: "string" }), optional: true },
+        { key: "previous", wire: "Previous", plan: valuePlan({ scalar: "string" }), optional: true }
       ]
     }), options);
   }

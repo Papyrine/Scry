@@ -11,8 +11,8 @@
       <h1>Keyset paging</h1>
       <p>
         Employees with <code>page(size, cursor)</code>. Each page returns an opaque cursor, and Next
-        hands it back, so the server seeks past the last row rather than counting an offset. A cursor
-        goes forward only.
+        hands it back, so the server seeks past the last row rather than counting an offset. Previous
+        hands back the page's <code>previous</code>, which seeks the other way from its first row.
       </p>
 
       <table id="employees" data-testid="employees">
@@ -20,6 +20,7 @@
         <tbody></tbody>
       </table>
       <p>
+        <button id="previous" disabled>Previous</button>
         <button id="next" disabled>Next</button>
         <button id="start-over">Start over</button>
       </p>

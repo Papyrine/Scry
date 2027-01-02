@@ -141,7 +141,7 @@ Each pipeline entry is an object whose `$type` names the operator:
 | `first` / `single` | `orDefault: bool`, optional `predicate: Node` | Terminal, single. |
 | `last` | `orDefault: bool`, optional `predicate: Node` | Terminal, single. Needs an ordering before it. |
 | `aggregate` | `function`, `selector: Node` | Terminal, scalar. Folds the whole sequence with `Sum`, `Average`, `Min` or `Max`. Comes before any `groupBy` or `select`. |
-| `page` | `size: int?`, `cursor: string?` | Terminal, page. A bounded page of rows. Needs an ordering before it. A null `size` uses `DefaultPageSize`, capped at `MaxPageSize`, and a `size` above `MaxPageSize` is rejected. `cursor` resumes after a previous page (keyset). See [Paging](paging.md). |
+| `page` | `size: int?`, `cursor: string?` | Terminal, page. A bounded page of rows. Needs an ordering before it. A null `size` uses `DefaultPageSize`, capped at `MaxPageSize`, and a `size` above `MaxPageSize` is rejected. `cursor` resumes from another page (keyset): after it with that page's `cursor`, before it with its `previous`. See [Paging](paging.md). |
 | `ignoreQueryFilters` | — | Reads past the model's query filters, for the whole query. First in the pipeline, at most once, and never in a side pipeline. Refused unless the host allows it, and as a 403 for a caller its policy refuses. See [Query filters](query-filters.md). |
 
 A pipeline has at most one terminal, and nothing can follow it. A pipeline that ends without one returns its rows as a `List`.
@@ -603,7 +603,7 @@ A projection must have at least one member. Outside a grouped select, a `node` v
 | `List` | An array of projected row objects. |
 | `Single` | One projected row object, or `null` where no row matched, and where a `single` matched more than one. |
 | `Scalar` | A bare value (`int` for `count`, `bool` for `any`). |
-| `Page` | A `ScryPage` envelope: `{ items: [...], hasMore: bool, cursor: string }`. `cursor` is written only for a seek-safe page, and omitted otherwise. See [Paging](paging.md). |
+| `Page` | A `ScryPage` envelope: `{ items: [...], hasMore: bool, cursor: string, previous: string }`. `cursor` and `previous` lead to the pages after and before this one. Each is written only for a seek-safe page that has such a page beside it, and omitted otherwise. See [Paging](paging.md). |
 
 The client checks that `kind` matches the terminal it sent and throws `ScryWireException` if it does not.
 

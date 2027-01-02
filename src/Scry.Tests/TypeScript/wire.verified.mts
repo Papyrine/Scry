@@ -852,6 +852,7 @@ export interface ScryPage<T> {
   items: T[];
   hasMore: boolean;
   cursor?: string;
+  previous?: string;
 }
 
 export interface ScryResultInfo {

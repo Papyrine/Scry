@@ -23,6 +23,7 @@ static class ResponseWriter
     static JsonEncodedText items = JsonEncodedText.Encode("items");
     static JsonEncodedText hasMore = JsonEncodedText.Encode("hasMore");
     static JsonEncodedText cursor = JsonEncodedText.Encode("cursor");
+    static JsonEncodedText previous = JsonEncodedText.Encode("previous");
     static JsonEncodedText results = JsonEncodedText.Encode("results");
     static JsonEncodedText response = JsonEncodedText.Encode("response");
     static JsonEncodedText error = JsonEncodedText.Encode("error");
@@ -98,11 +99,11 @@ static class ResponseWriter
     /// <see cref="ScryPage{T}"/> shape around the rows — returning the row count.
     /// </summary>
     /// <remarks>
-    /// The member order and the omitted null cursor are <see cref="ScryPage{T}"/>'s own, as
-    /// <c>ScryJson.Options</c> renders it: <c>items</c>, <c>hasMore</c>, then <c>cursor</c> only when
-    /// there is one (<c>DefaultIgnoreCondition</c> is <c>WhenWritingNull</c>). The rows themselves go
-    /// through the same shape writer a list's do, so a page and a list of the same projection are
-    /// written by the same code.
+    /// The member order and the omitted null cursors are <see cref="ScryPage{T}"/>'s own, as
+    /// <c>ScryJson.Options</c> renders it: <c>items</c>, <c>hasMore</c>, then <c>cursor</c> and
+    /// <c>previous</c>, each only when there is one (<c>DefaultIgnoreCondition</c> is
+    /// <c>WhenWritingNull</c>). The rows themselves go through the same shape writer a list's do, so a
+    /// page and a list of the same projection are written by the same code.
     /// </remarks>
     public static async ValueTask<int> WritePageAsync(
         IBufferWriter<byte> output,
@@ -143,6 +144,11 @@ static class ResponseWriter
         if (set.Cursor is { } resume)
         {
             json.WriteString(cursor, resume);
+        }
+
+        if (set.Previous is { } before)
+        {
+            json.WriteString(previous, before);
         }
 
         json.WriteEndObject();

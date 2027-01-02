@@ -165,7 +165,7 @@ public partial class DisclosureTests
 
     // A list walked again from its top asks for the same URLs as the first time, its first page having
     // come back with the same cursor, so a later page is told that the copy held is still current as
-    // the first one is.
+    // the first one is. So is a page gone back to, whose cursor is a page's own in the same way.
     [Test]
     public async Task ALaterPageReachedAgainIsConfirmed()
     {
@@ -174,16 +174,21 @@ public partial class DisclosureTests
         using var first = await server.Get(DepartmentPage(cursor: null));
         var cursor = await Cursor(first);
         using var second = await server.Get(DepartmentPage(cursor));
+        using var back = await server.Get(DepartmentPage(await Cursor(second, "previous")));
 
         using var firstAgain = await server.Get(DepartmentPage(cursor: null), first.Headers.ETag!.ToString());
         using var unheld = await server.Get(DepartmentPage(cursor: null));
         using var secondAgain = await server.Get(DepartmentPage(await Cursor(unheld)), second.Headers.ETag!.ToString());
+        using var secondUnheld = await server.Get(DepartmentPage(cursor));
+        using var backAgain = await server.Get(DepartmentPage(await Cursor(secondUnheld, "previous")), back.Headers.ETag!.ToString());
 
         using (Assert.Multiple())
         {
             await Assert.That(second.StatusCode).IsEqualTo(HttpStatusCode.OK);
+            await Assert.That(back.StatusCode).IsEqualTo(HttpStatusCode.OK);
             await Assert.That(firstAgain.StatusCode).IsEqualTo(HttpStatusCode.NotModified);
             await Assert.That(secondAgain.StatusCode).IsEqualTo(HttpStatusCode.NotModified);
+            await Assert.That(backAgain.StatusCode).IsEqualTo(HttpStatusCode.NotModified);
         }
     }
 
@@ -335,9 +340,9 @@ public partial class DisclosureTests
                     new PageOp(Size: 1, cursor)
                 ]));
 
-    static async Task<string> Cursor(HttpResponseMessage response)
+    static async Task<string> Cursor(HttpResponseMessage response, string way = "cursor")
     {
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        return body.RootElement.GetProperty("payload").GetProperty("cursor").GetString()!;
+        return body.RootElement.GetProperty("payload").GetProperty(way).GetString()!;
     }
 }

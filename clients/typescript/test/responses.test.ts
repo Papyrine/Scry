@@ -84,6 +84,19 @@ test("a page carries its rows, whether there are more, and the cursor to ask for
   assert.equal(page.items.length, 2);
   assert.equal(page.hasMore, true);
   assert.equal(typeof page.cursor, "string");
+  // The first page, as every page from a server that cannot go back is: nothing leads to one before.
+  assert.ok(!("previous" in page));
+});
+
+test("a page with one before it carries the cursor to ask for that with", async () => {
+  const label = `_ => _.Source<Employee>("Employee").OrderBy(_ => _.Name).Select(_ => new NameRow(_.Name)).ToPageAsync(2)`;
+  const response = JSON.parse(answered.find(_ => _.csharp === label)!.response) as { payload: { previous?: string } };
+  response.payload.previous = "back";
+  answer = JSON.stringify(response);
+
+  const page = await cases[label]!() as { previous?: string };
+
+  assert.equal(page.previous, "back");
 });
 
 test("an enum is read by name, the day of the week as .NET names it", async () => {

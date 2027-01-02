@@ -143,12 +143,21 @@ test("offset paging moves a page at a time, and says where there is no more", { 
   assert.deepEqual(tab.errors, []);
 });
 
-test("keyset paging resumes from the cursor, and starts over", { skip, timeout: 120_000 }, async () => {
+test("keyset paging resumes from the cursor, goes back, and starts over", { skip, timeout: 120_000 }, async () => {
   await using tab = await open("/keyset.html");
   const { page } = tab;
   const names = () => texts(page, "#employees tbody td:first-child");
 
   await page.waitForFunction(() => !document.querySelector<HTMLButtonElement>("#next")!.disabled);
+  assert.deepEqual(await names(), ["Aaron", "Alice"]);
+  assert.equal(await page.locator("#previous").isDisabled(), true);
+
+  await page.locator("#next").click();
+  await page.waitForFunction(() => document.querySelector<HTMLButtonElement>("#next")!.disabled);
+  assert.deepEqual(await names(), ["Bob", "Carol"]);
+
+  await page.locator("#previous").click();
+  await page.waitForFunction(() => document.querySelector<HTMLButtonElement>("#previous")!.disabled);
   assert.deepEqual(await names(), ["Aaron", "Alice"]);
 
   await page.locator("#next").click();

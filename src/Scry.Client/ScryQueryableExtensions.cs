@@ -334,23 +334,25 @@ public static partial class ScryQueryableExtensions
 
     /// <summary>
     /// Executes the query and returns a bounded page using the server's default page size, plus
-    /// whether further rows exist and the cursor the next page resumes from. The query must be ordered.
+    /// whether further rows exist and the cursors the pages either side of it are asked for with. The
+    /// query must be ordered.
     /// </summary>
     public static Task<ScryPage<T>> ToPageAsync<T>(this IQueryable<T> source, Cancel cancel = default) =>
         Page(source, new(Size: null), cancel);
 
     /// <summary>
     /// Executes the query and returns a page of at most <paramref name="pageSize"/> rows, plus whether
-    /// further rows exist and the cursor the next page resumes from. A size above the server's
-    /// <c>MaxPageSize</c> is refused. The query must be ordered.
+    /// further rows exist and the cursors the pages either side of it are asked for with. A size above
+    /// the server's <c>MaxPageSize</c> is refused. The query must be ordered.
     /// </summary>
     public static Task<ScryPage<T>> ToPageAsync<T>(this IQueryable<T> source, int pageSize, Cancel cancel = default) =>
         Page(source, new(pageSize), cancel);
 
     /// <summary>
     /// Executes the query and returns a page of at most <paramref name="pageSize"/> rows, resuming from
-    /// <paramref name="cursor"/> (keyset paging). Pass the <see cref="ScryPage{T}.Cursor"/> from the
-    /// previous page; a null cursor starts from the beginning. The query must be ordered.
+    /// <paramref name="cursor"/> (keyset paging). Pass a page's <see cref="ScryPage{T}.Cursor"/> for the
+    /// page after it, or its <see cref="ScryPage{T}.Previous"/> for the page before; a null cursor starts
+    /// from the beginning. The query must be ordered, and ordered the same way for every page.
     /// </summary>
     public static Task<ScryPage<T>> ToPageAsync<T>(this IQueryable<T> source, int pageSize, string? cursor, Cancel cancel = default) =>
         Page(source, new(pageSize, cursor), cancel);

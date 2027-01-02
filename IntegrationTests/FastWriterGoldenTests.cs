@@ -157,8 +157,8 @@ public class FastWriterGoldenTests
                 "Name"]}},
               {"$type":"page","size":100}]}
             """);
-        // A poco source is never seek-safe, so a page of one carries no cursor even when a further
-        // page exists — the same omission arrived at down a different path.
+        // This poco has no key to part its rows with, so a page of it carries no cursor even when a
+        // further page exists — the same omission arrived at down a different path.
         yield return (
             "page envelope over a poco source",
             """

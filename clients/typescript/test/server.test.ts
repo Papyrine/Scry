@@ -86,6 +86,9 @@ test("scalars, a grouping and a page", { skip }, async () => {
     assert.equal(typeof first.cursor, "string");
     const next = await scry.employee.orderBy(_ => _.id).select(_ => ({ id: _.id })).page(2, first.cursor);
     assert.ok(next.items.every(_ => _.id > first.items.at(-1)!.id));
+
+    const back = await scry.employee.orderBy(_ => _.id).select(_ => ({ id: _.id })).page(2, next.previous);
+    assert.deepEqual(back, first);
   }
 });
 

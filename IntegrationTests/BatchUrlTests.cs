@@ -128,6 +128,43 @@ public class BatchUrlTests
         }
     }
 
+    // A page is asked for by a cursor another page gave, and that is the same cursor each time, so a
+    // page after and a page before are each one URL and can each be told that they still stand.
+    [Test]
+    public async Task APageIsNotModifiedEitherWay()
+    {
+        await using var server = await Server.Start();
+
+        var first = await Payload(server, cursor: null);
+        var second = await Payload(server, Cursor(first, "cursor"));
+
+        using var after = await server.Get([Page(Cursor(first, "cursor"))]);
+        using var before = await server.Get([Page(Cursor(second, "previous"))]);
+        using var afterAgain = await server.Get([Page(Cursor(await Payload(server, cursor: null), "cursor"))], after.Headers.ETag);
+        using var beforeAgain = await server.Get([Page(Cursor(await Payload(server, Cursor(first, "cursor")), "previous"))], before.Headers.ETag);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(before.StatusCode).IsEqualTo(HttpStatusCode.OK);
+            await Assert.That(before.Headers.ETag).IsNotEqualTo(after.Headers.ETag);
+            await Assert.That(afterAgain.StatusCode).IsEqualTo(HttpStatusCode.NotModified);
+            await Assert.That(beforeAgain.StatusCode).IsEqualTo(HttpStatusCode.NotModified);
+        }
+
+        static QueryRequest Page(string? cursor) =>
+            QueryRequest.Create("Employee", [new OrderByOp(new MemberNode(["Name"]), Descending: false), new SelectOp(new([new("Name", new NodeValue(new MemberNode(["Name"])))])), new PageOp(Size: 2, cursor)]);
+
+        static async Task<JsonElement> Payload(Server server, string? cursor)
+        {
+            using var response = await server.Get([Page(cursor)]);
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+            return body.GetProperty("results")[0].GetProperty("response").GetProperty("payload");
+        }
+
+        static string Cursor(JsonElement payload, string way) =>
+            payload.GetProperty(way).GetString()!;
+    }
+
     // The tag is of these queries in this order, and stands for no others: not one of them alone, and
     // not the same ones the other way about.
     [Test]

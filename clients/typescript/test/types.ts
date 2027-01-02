@@ -163,6 +163,8 @@ void projected.liveCount(_ => _.count);
 // @ts-expect-error A signal is an AbortSignal.
 void client.employee.toList({ signal: true });
 
+const pagedBefore = (page: Page<EmployeeRow>) => client.employee.page(10, page.previous);
+
 // @ts-expect-error A cursor follows a size, even one left to the server.
 void client.employee.page("eyJrIjpbXX0.c2ln", { signal });
 
@@ -174,6 +176,7 @@ export type Cancellable = [
   Holds<Equal<typeof pagedAtTheServersSize, Promise<Page<EmployeeRow>>>>,
   Holds<Equal<typeof pagedBySize, Promise<Page<EmployeeRow>>>>,
   Holds<Equal<typeof pagedAfter, Promise<Page<EmployeeRow>>>>,
+  Holds<Equal<ReturnType<typeof pagedBefore>, Promise<Page<EmployeeRow>>>>,
   Holds<Equal<typeof streamed, AsyncIterable<EmployeeRow>>>,
   Holds<Equal<typeof projectedFirst, Promise<{ region: string; tags: string[]; lines: { sku: string }[]; count: number; department: { name: string } }>>>,
   Holds<Equal<typeof watched, LiveQuery<EmployeeRow[]>>>,

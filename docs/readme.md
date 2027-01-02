@@ -29,7 +29,7 @@ Type-safe, serializable LINQ from a client to a server-side EF Core model. This 
 | [Client hosts](clients.md) | Getting a `ScryClient` in Blazor WebAssembly, WPF, Windows Forms, a console tool or a service: registration, lifetime, namespaces, and what differs by host. |
 | [Writing queries](querying.md) | The LINQ a client can send: operators, expressions, functions, projections, grouping, joins, terminals and errors. |
 | [LINQ coverage](linq-coverage.md) | Scry's surface against what EF Core can translate: what is supported, and why the rest is not. |
-| [Paging](paging.md) | `ToPageAsync`, offset paging, and keyset paging with sealed cursors. |
+| [Paging](paging.md) | `ToPageAsync`, offset paging, and keyset paging, forward and back, with sealed cursors. |
 | [Batching](batching.md) | Several queries sent as one request, and what stays per entry. |
 | [Attachments](attachments.md) | `[Attachment]`: a binary member that no query returns, fetched on demand by row key under a check of its own. |
 | [TypeScript](typescript.md) | The TypeScript client: generated from the server's description, and sending the same request bytes as the C# client. |
