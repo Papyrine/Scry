@@ -199,7 +199,23 @@ public async Task AClaimsPageIsOneRoundTripAndOneHeldQuery()
 <sup><a href='/showcase/Brindle.IntegrationTests/Browser/PortalTests.cs#L86-L105' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalRoundTrips' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A request written in TypeScript is the request the C# client writes for the same query, byte for byte. The portal's own tests hold every query it makes to a snapshot of those bytes (`test/requests.json`), so a change to one is reviewed as a change to what is asked of the server.
+A request written in TypeScript is the request the C# client writes for the same query, byte for byte. The portal's own tests hold every query it makes to a snapshot of those bytes (`test/requests.json`), so a change to one is reviewed as a change to what is asked of the server. Each is asked as its page asks it, over a transport that keeps what it is given and answers nobody:
+
+<!-- snippet: brindlePortalAsked -->
+<a id='snippet-brindlePortalAsked'></a>
+```ts
+const pages: Record<string, (scry: Client, signal: AbortSignal) => Promise<unknown>> = {
+  "The claims, held": (scry, signal) => first(myClaims(scry).live({ signal })),
+  "The policies": scry => myPolicies(scry).toList(),
+  "A claim's page": scry => readClaimFile(scry, 7),
+  "A claim, held": (scry, signal) => first(pulse(scry, 7).liveFirstOrDefault({ signal })),
+  "The lodge form": scry => readLodgeForm(scry)
+};
+```
+<sup><a href='/showcase/brindle-portal/test/queries.test.ts#L19-L27' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindlePortalAsked' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+`toRequest()` would be shorter, and leaves out how a query ends. One row, a list and an answer held open are different requests, and a server that answers [nothing but what its clients were recorded asking](contracts.md#a-server-that-answers-nothing-else) tells them apart.
 
 
 ## Pages that stay current

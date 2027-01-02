@@ -130,6 +130,46 @@ _ => _.Source<Employee>("Employee").Select(_ => new EmployeeCard(_.Name, new(_.D
   ]
 }
 
+_ => _.Source<Employee>("Employee").Select(_ => new {_.Name, Manager = new {_.Manager!.Name, Department = new {_.Manager.Department!.Name}}}).ToListAsync()
+{
+  "version": 1,
+  "root": "Employee",
+  "pipeline": [
+    {
+      "$type": "select",
+      "projection": {
+        "members": [
+          "Name",
+          {
+            "name": "Manager",
+            "value": {
+              "$type": "nested",
+              "path": "Manager",
+              "projection": {
+                "members": [
+                  "Name",
+                  {
+                    "name": "Department",
+                    "value": {
+                      "$type": "nested",
+                      "path": "Department",
+                      "projection": {
+                        "members": [
+                          "Name"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
+
 _ => _.Source<Employee>("Employee").Select(_ => new {_.Name, _.Address.City, _.Address.Country}).ToListAsync()
 {
   "version": 1,
@@ -406,6 +446,65 @@ _ => _.Source<Order>("Order").Select(_ => new {_.Region, Prices = _.Lines.Select
                   "value": "2",
                   "tag": "Decimal"
                 }
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
+
+_ => _.Source<Order>("Order").Select(_ => new {_.Region, Lines = _.Lines.Select(l => new {l.Sku, Order = new {l.Order!.Code, Large = l.Order.Amount > 100m}}).ToList()}).ToListAsync()
+{
+  "version": 1,
+  "root": "Order",
+  "pipeline": [
+    {
+      "$type": "select",
+      "projection": {
+        "members": [
+          "Region",
+          {
+            "name": "Lines",
+            "value": {
+              "$type": "collection",
+              "path": "Lines",
+              "projection": {
+                "members": [
+                  "Sku",
+                  {
+                    "name": "Order",
+                    "value": {
+                      "$type": "nested",
+                      "path": "Order",
+                      "projection": {
+                        "members": [
+                          "Code",
+                          {
+                            "name": "Large",
+                            "value": {
+                              "$type": "node",
+                              "node": {
+                                "$type": "binary",
+                                "op": "GreaterThan",
+                                "left": {
+                                  "$type": "member",
+                                  "path": "Amount"
+                                },
+                                "right": {
+                                  "$type": "const",
+                                  "value": "100",
+                                  "tag": "Decimal"
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
               }
             }
           }

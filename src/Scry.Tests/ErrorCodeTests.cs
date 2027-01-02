@@ -11,6 +11,7 @@ public class ErrorCodeTests
     [Arguments(ScryErrorCode.UnsupportedMedia)]
     [Arguments(ScryErrorCode.ExecutionFailed)]
     [Arguments(ScryErrorCode.InvalidCursor)]
+    [Arguments(ScryErrorCode.UnlistedQuery)]
     public async Task ACodeWithNoRemedyOfItsOwnKeepsTheRequestException(ScryErrorCode code)
     {
         var client = StubbedClient(_ => Failure(HttpStatusCode.BadRequest, "nope", code));

@@ -87,7 +87,7 @@ public void UseCommandMailbox(
     mailbox.Services = services;
 }
 ```
-<sup><a href='/src/Scry.Server/ScryOptions.cs#L453-L499' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsCommandMailbox' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/ScryOptions.cs#L461-L507' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsCommandMailbox' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `UseCommandMailbox()` keeps the mailbox in the process's memory, which is enough for one node: an outcome then reaches the caller's other tabs and devices, and is lost when the process restarts. `Sample.WebServer` keeps one this way, for the command its stand-in payroll worker carries:
@@ -241,7 +241,7 @@ static async Task<int> WatchMailbox(string server, HttpClient http)
     return 0;
 }
 ```
-<sup><a href='/samples/Sample.ConsoleClient/Program.cs#L165-L206' title='Snippet source file'>snippet source</a> | <a href='#snippet-consoleMailbox' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.ConsoleClient/Program.cs#L193-L234' title='Snippet source file'>snippet source</a> | <a href='#snippet-consoleMailbox' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `FollowMailboxAsync()` opens one connection, kept open and opened again under `Reconnect` until the client is disposed, and completes once the mailbox has been read for the first time. It throws `NotSupportedException` where the server keeps no mailbox, and `ScryPermissionException` where the caller has no name.

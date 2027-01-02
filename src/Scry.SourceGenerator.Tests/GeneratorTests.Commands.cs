@@ -74,6 +74,31 @@ public partial class GeneratorTests
     public Task Commands() =>
         VerifyGenerated(commandModel);
 
+    // A model of its own, so that the snapshot above goes on saying what a model with no file
+    // generates, its stamp included.
+    [Test]
+    public Task CommandFiles() =>
+        VerifyGenerated(
+            """
+            using Scry;
+
+            namespace Sample.Model;
+
+            [Queryable]
+            public class Employee
+            {
+                public int Id { get; set; }
+            }
+
+            [Command(typeof(Employee))]
+            public class AttachContract
+            {
+                public int Id { get; set; }
+                [CommandFile(5_000_000, "application/pdf", "image/*")] public ScryFile Contract { get; set; } = null!;
+                [CommandFile(100)] public ScryFile? Cover { get; set; }
+            }
+            """);
+
     // The key may be named after the key member or prefixed with the entity's name, as EF's own
     // convention for a foreign key would spell it.
     [Test]
@@ -463,6 +488,35 @@ public partial class GeneratorTests
         "SCRY017",
         "[Command] public class Touch { public Touch(int id) => Id = id; public int Id { get; set; } }",
         "'Touch' carries [Command] but is not a concrete class with a public parameterless constructor.")]
+    [Arguments(
+        "SCRY022",
+        "[Command] public class Touch { public ScryFile Scan { get; set; } = null!; }",
+        "'Touch.Scan' is a ScryFile with no [CommandFile], so nothing says how large a file it takes.")]
+    [Arguments(
+        "SCRY022",
+        "[Command] public class Touch { [CommandFile(10)] public byte[] Scan { get; set; } = []; }",
+        "'Touch.Scan' carries [CommandFile] but is not a ScryFile.")]
+    [Arguments(
+        "SCRY022",
+        "[Command] public class Touch { [CommandFile(-1)] public ScryFile Scan { get; set; } = null!; }",
+        "'Touch.Scan' takes a file of at most -1 bytes.")]
+    [Arguments(
+        "SCRY022",
+        """
+        [Command] public class Touch { [CommandFile(10, "pdf")] public ScryFile Scan { get; set; } = null!; }
+        """,
+        "'Touch.Scan' takes 'pdf', which is not a content type.")]
+    [Arguments(
+        "SCRY014",
+        "[Command] public class Touch { public System.Collections.Generic.List<ScryFile> Scans { get; set; } = []; }",
+        "'Touch.Scans' is not a type a command can carry.")]
+    [Arguments(
+        "SCRY015",
+        """
+        public class Touched { public ScryFile? Scan { get; set; } }
+        [Command(Result = typeof(Touched))] public class Touch { public int Id { get; set; } }
+        """,
+        "'Touch' answers with 'Touched', whose property 'Scan' is not a type a result can carry.")]
     [Arguments(
         "SCRY008",
         "[Queryable] [Command] public class Both { public int Id { get; set; } }",

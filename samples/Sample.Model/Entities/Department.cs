@@ -19,7 +19,7 @@ public class Department
     [Attachment(ContentType = "text/plain")]
     public byte[]? Handbook { get; set; }
 
-    // Aggregable, and projectable one level deep: a client can ask how many employees a department
+    // Aggregable, and projectable as a list: a client can ask how many employees a department
     // has or whether any matches a predicate, and can return them as a list inside the department's
     // row, but can never step through them in a member path.
     [QueryableCollection]

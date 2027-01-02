@@ -241,6 +241,12 @@
   },
   {
     "group": "Projection",
+    "csharp": "_ => _.Source<Employee>(\"Employee\").Select(_ => new {_.Name, Manager = new {_.Manager!.Name, Department = new {_.Manager.Department!.Name}}}).ToListAsync()",
+    "request": "{\"version\":1,\"root\":\"Employee\",\"pipeline\":[{\"$type\":\"select\",\"projection\":{\"members\":[\"Name\",{\"name\":\"Manager\",\"value\":{\"$type\":\"nested\",\"path\":\"Manager\",\"projection\":{\"members\":[\"Name\",{\"name\":\"Department\",\"value\":{\"$type\":\"nested\",\"path\":\"Department\",\"projection\":{\"members\":[\"Name\"]}}}]}}}]}}]}",
+    "response": "{\"version\":1,\"kind\":\"List\",\"payload\":[{\"name\":\"Alice\",\"manager\":{\"name\":null,\"department\":{\"name\":null}}},{\"name\":\"Carol\",\"manager\":{\"name\":null,\"department\":{\"name\":null}}},{\"name\":\"Aaron\",\"manager\":{\"name\":\"Alice\",\"department\":{\"name\":\"Engineering\"}}},{\"name\":\"Bob\",\"manager\":{\"name\":\"Alice\",\"department\":{\"name\":\"Engineering\"}}}]}"
+  },
+  {
+    "group": "Projection",
     "csharp": "_ => _.Source<Employee>(\"Employee\").Select(_ => new {_.Name, _.Address.City, _.Address.Country}).ToListAsync()",
     "request": "{\"version\":1,\"root\":\"Employee\",\"pipeline\":[{\"$type\":\"select\",\"projection\":{\"members\":[\"Name\",{\"name\":\"City\",\"value\":{\"$type\":\"node\",\"node\":{\"$type\":\"member\",\"path\":[\"Address\",\"City\"]}}},{\"name\":\"Country\",\"value\":{\"$type\":\"node\",\"node\":{\"$type\":\"member\",\"path\":[\"Address\",\"Country\"]}}}]}}]}",
     "response": "{\"version\":1,\"kind\":\"List\",\"payload\":[{\"name\":\"Alice\",\"city\":\"London\",\"country\":\"UK\"},{\"name\":\"Carol\",\"city\":\"Paris\",\"country\":\"FR\"},{\"name\":\"Aaron\",\"city\":\"London\",\"country\":\"UK\"},{\"name\":\"Bob\",\"city\":\"Berlin\",\"country\":\"DE\"}]}"
@@ -280,6 +286,12 @@
     "csharp": "_ => _.Source<Order>(\"Order\").Select(_ => new {_.Region, Prices = _.Lines.Select(l => l.Price * 2m).ToList()}).ToListAsync()",
     "request": "{\"version\":1,\"root\":\"Order\",\"pipeline\":[{\"$type\":\"select\",\"projection\":{\"members\":[\"Region\",{\"name\":\"Prices\",\"value\":{\"$type\":\"collection\",\"path\":\"Lines\",\"selector\":{\"$type\":\"binary\",\"op\":\"Multiply\",\"left\":{\"$type\":\"member\",\"path\":\"Price\"},\"right\":{\"$type\":\"const\",\"value\":\"2\",\"tag\":\"Decimal\"}}}}]}}]}",
     "response": "{\"version\":1,\"kind\":\"List\",\"payload\":[{\"region\":\"North\",\"prices\":[50.0000,100.0000]},{\"region\":\"North\",\"prices\":[100.0000]},{\"region\":\"South\",\"prices\":[]}]}"
+  },
+  {
+    "group": "Projection",
+    "csharp": "_ => _.Source<Order>(\"Order\").Select(_ => new {_.Region, Lines = _.Lines.Select(l => new {l.Sku, Order = new {l.Order!.Code, Large = l.Order.Amount > 100m}}).ToList()}).ToListAsync()",
+    "request": "{\"version\":1,\"root\":\"Order\",\"pipeline\":[{\"$type\":\"select\",\"projection\":{\"members\":[\"Region\",{\"name\":\"Lines\",\"value\":{\"$type\":\"collection\",\"path\":\"Lines\",\"projection\":{\"members\":[\"Sku\",{\"name\":\"Order\",\"value\":{\"$type\":\"nested\",\"path\":\"Order\",\"projection\":{\"members\":[\"Code\",{\"name\":\"Large\",\"value\":{\"$type\":\"node\",\"node\":{\"$type\":\"binary\",\"op\":\"GreaterThan\",\"left\":{\"$type\":\"member\",\"path\":\"Amount\"},\"right\":{\"$type\":\"const\",\"value\":\"100\",\"tag\":\"Decimal\"}}}}]}}}]}}}]}}]}",
+    "response": "{\"version\":1,\"kind\":\"List\",\"payload\":[{\"region\":\"North\",\"lines\":[{\"sku\":\"A-1\",\"order\":{\"code\":\"40\",\"large\":false}},{\"sku\":\"A-2\",\"order\":{\"code\":\"40\",\"large\":false}}]},{\"region\":\"North\",\"lines\":[{\"sku\":\"B-1\",\"order\":{\"code\":\"8\",\"large\":true}}]},{\"region\":\"South\",\"lines\":[]}]}"
   },
   {
     "group": "Grouping",

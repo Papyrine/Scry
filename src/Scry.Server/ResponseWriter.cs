@@ -37,6 +37,7 @@ static class ResponseWriter
     static JsonEncodedText denied = JsonEncodedText.Encode(nameof(ScryErrorCode.Forbidden));
     static JsonEncodedText executionFailed = JsonEncodedText.Encode(nameof(ScryErrorCode.ExecutionFailed));
     static JsonEncodedText invalidCursor = JsonEncodedText.Encode(nameof(ScryErrorCode.InvalidCursor));
+    static JsonEncodedText unlistedQuery = JsonEncodedText.Encode(nameof(ScryErrorCode.UnlistedQuery));
 
     /// <summary>Writes the whole list envelope — version, kind, rows, stamp — returning the row count.</summary>
     /// <remarks>
@@ -329,7 +330,7 @@ static class ResponseWriter
             _ => throw new ArgumentOutOfRangeException(nameof(entryStatus), entryStatus, null)
         };
 
-    // The five an entry can carry. A code outside them is a new answer the batch has learned to give
+    // The six an entry can carry. A code outside them is a new answer the batch has learned to give
     // without this learning to write it, which is a mismatch with QueryBatchResult rather than
     // something to encode generically.
     static JsonEncodedText Name(ScryErrorCode entryCode) =>
@@ -340,6 +341,7 @@ static class ResponseWriter
             ScryErrorCode.Forbidden => denied,
             ScryErrorCode.ExecutionFailed => executionFailed,
             ScryErrorCode.InvalidCursor => invalidCursor,
+            ScryErrorCode.UnlistedQuery => unlistedQuery,
             _ => throw new ArgumentOutOfRangeException(nameof(entryCode), entryCode, null)
         };
 }
@@ -364,9 +366,9 @@ sealed class PlanShapeWriter
         public List<Node>? Children;
         public Dictionary<string, int>? Index;
 
-        // The member names of a projected collection of rows, where the slot holds one object array
-        // per element; null for every other leaf.
-        public JsonEncodedText[]? Elements;
+        // The tree an element of a projected collection of rows is written by, where the slot holds one
+        // object array per element; null for every other leaf.
+        public Node? Element;
     }
 
     static JsonEncodedText bin = JsonEncodedText.Encode(ScryBinary.PartProperty);
@@ -398,7 +400,7 @@ sealed class PlanShapeWriter
     public static PlanShapeWriter Get(
         IReadOnlyList<IReadOnlyList<string>> shape,
         IReadOnlyList<bool>? binarySlots,
-        IReadOnlyList<IReadOnlyList<string>?>? elements = null)
+        IReadOnlyList<ElementShape?>? elements = null)
     {
         var key = new ShapeKey(shape, binarySlots, elements);
         if (writers.TryGetValue(key, out var cached))
@@ -419,48 +421,31 @@ sealed class PlanShapeWriter
     }
 
     /// <summary>
-    /// A shape's identity: its paths, segment by segment, and its binary slots. Compared by value across
-    /// the lists two requests of one projection arrive as, and hashed the same way, so finding a
-    /// writer allocates nothing — where a string spelling of the shape was built per request, on the
-    /// hit path too. Segments are compared one at a time, so no projected name can be arranged to read
-    /// as a different shape's: the names are the client's, and a caller who could collide two shapes
-    /// would have one projection answered in another's member order.
+    /// A shape's identity: its paths, segment by segment, its binary slots, and the paths of each
+    /// projected collection's elements. Compared by value across the lists two requests of one
+    /// projection arrive as, and hashed the same way, so finding a writer allocates nothing — where a
+    /// string spelling of the shape was built per request, on the hit path too. Segments are compared
+    /// one at a time, so no projected name can be arranged to read as a different shape's: the names are
+    /// the client's, and a caller who could collide two shapes would have one projection answered in
+    /// another's member order.
     /// </summary>
     readonly struct ShapeKey(
         IReadOnlyList<IReadOnlyList<string>> shape,
         IReadOnlyList<bool>? binary,
-        IReadOnlyList<IReadOnlyList<string>?>? elements) :
+        IReadOnlyList<ElementShape?>? elements) :
         IEquatable<ShapeKey>
     {
         readonly IReadOnlyList<IReadOnlyList<string>> shape = shape;
         readonly IReadOnlyList<bool>? binary = binary;
-        readonly IReadOnlyList<IReadOnlyList<string>?>? elements = elements;
+        readonly IReadOnlyList<ElementShape?>? elements = elements;
 
         public bool Equals(ShapeKey other)
         {
-            if (shape.Count != other.shape.Count ||
-                binary is null != other.binary is null ||
+            if (binary is null != other.binary is null ||
+                !SamePaths(shape, other.shape) ||
                 !SameElements(other.elements))
             {
                 return false;
-            }
-
-            for (var slot = 0; slot < shape.Count; slot++)
-            {
-                var path = shape[slot];
-                var otherPath = other.shape[slot];
-                if (path.Count != otherPath.Count)
-                {
-                    return false;
-                }
-
-                for (var segment = 0; segment < path.Count; segment++)
-                {
-                    if (!string.Equals(path[segment], otherPath[segment], StringComparison.Ordinal))
-                    {
-                        return false;
-                    }
-                }
             }
 
             // Same paths shaped by different binary slots are different writers, so the flags are part
@@ -486,9 +471,37 @@ sealed class PlanShapeWriter
             return true;
         }
 
-        // The element names of a collection of rows are part of the identity too: the same paths
-        // with differently named elements are different writers.
-        bool SameElements(IReadOnlyList<IReadOnlyList<string>?>? other)
+        static bool SamePaths(ElementShape paths, ElementShape others)
+        {
+            if (paths.Count != others.Count)
+            {
+                return false;
+            }
+
+            for (var slot = 0; slot < paths.Count; slot++)
+            {
+                var path = paths[slot];
+                var other = others[slot];
+                if (path.Count != other.Count)
+                {
+                    return false;
+                }
+
+                for (var segment = 0; segment < path.Count; segment++)
+                {
+                    if (!string.Equals(path[segment], other[segment], StringComparison.Ordinal))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        // The shape of a collection's elements is part of the identity too: the same paths with
+        // differently shaped elements are different writers.
+        bool SameElements(IReadOnlyList<ElementShape?>? other)
         {
             if (elements is null ||
                 other is null)
@@ -503,12 +516,12 @@ sealed class PlanShapeWriter
 
             for (var slot = 0; slot < elements.Count; slot++)
             {
-                var names = elements[slot];
-                var otherNames = other[slot];
-                if (names is null ||
-                    otherNames is null)
+                var element = elements[slot];
+                var otherElement = other[slot];
+                if (element is null ||
+                    otherElement is null)
                 {
-                    if (names is null != otherNames is null)
+                    if (element is null != otherElement is null)
                     {
                         return false;
                     }
@@ -516,17 +529,9 @@ sealed class PlanShapeWriter
                     continue;
                 }
 
-                if (names.Count != otherNames.Count)
+                if (!SamePaths(element, otherElement))
                 {
                     return false;
-                }
-
-                for (var i = 0; i < names.Count; i++)
-                {
-                    if (!string.Equals(names[i], otherNames[i], StringComparison.Ordinal))
-                    {
-                        return false;
-                    }
                 }
             }
 
@@ -539,16 +544,7 @@ sealed class PlanShapeWriter
         public override int GetHashCode()
         {
             var hash = new HashCode();
-            hash.Add(shape.Count);
-            foreach (var path in shape)
-            {
-                hash.Add(path.Count);
-                foreach (var segment in path)
-                {
-                    hash.Add(segment, StringComparer.Ordinal);
-                }
-            }
-
+            AddPaths(ref hash, shape);
             if (binary is not null)
             {
                 hash.Add(binary.Count);
@@ -561,29 +557,45 @@ sealed class PlanShapeWriter
             if (elements is not null)
             {
                 hash.Add(elements.Count);
-                foreach (var names in elements)
+                foreach (var element in elements)
                 {
-                    hash.Add(names?.Count ?? -1);
-                    if (names is null)
+                    if (element is null)
                     {
+                        hash.Add(-1);
                         continue;
                     }
 
-                    foreach (var name in names)
-                    {
-                        hash.Add(name, StringComparer.Ordinal);
-                    }
+                    AddPaths(ref hash, element);
                 }
             }
 
             return hash.ToHashCode();
+        }
+
+        static void AddPaths(ref HashCode hash, ElementShape paths)
+        {
+            hash.Add(paths.Count);
+            foreach (var path in paths)
+            {
+                hash.Add(path.Count);
+                foreach (var segment in path)
+                {
+                    hash.Add(segment, StringComparer.Ordinal);
+                }
+            }
         }
     }
 
     static PlanShapeWriter Create(
         IReadOnlyList<IReadOnlyList<string>> shape,
         IReadOnlyList<bool>? binarySlots = null,
-        IReadOnlyList<IReadOnlyList<string>?>? elements = null)
+        IReadOnlyList<ElementShape?>? elements = null) =>
+        new(Tree(shape, binarySlots, elements));
+
+    static Node Tree(
+        IReadOnlyList<IReadOnlyList<string>> shape,
+        IReadOnlyList<bool>? binarySlots = null,
+        IReadOnlyList<ElementShape?>? elements = null)
     {
         var root = Branch(new(""));
         for (var slot = 0; slot < shape.Count; slot++)
@@ -610,12 +622,10 @@ sealed class PlanShapeWriter
             leaf.Index = null;
             leaf.Slot = slot;
             leaf.Binary = binarySlots?[slot] == true;
-            leaf.Elements = elements?[slot]?
-                .Select(_ => JsonEncodedText.Encode(JsonNamingPolicy.CamelCase.ConvertName(_)))
-                .ToArray();
+            leaf.Element = elements?[slot] is { } element ? Tree(element) : null;
         }
 
-        return new(root);
+        return root;
     }
 
     static Node Branch(Node node)
@@ -682,9 +692,9 @@ sealed class PlanShapeWriter
                 continue;
             }
 
-            if (child.Elements is { } names)
+            if (child.Element is { } element)
             {
-                WriteRows(json, names, row[child.Slot], capture);
+                WriteRows(json, element, row[child.Slot], capture);
                 continue;
             }
 
@@ -718,10 +728,10 @@ sealed class PlanShapeWriter
     }
 
     /// <summary>
-    /// Writes a projected collection of rows: one object per element, its members named from the plan
-    /// in the order the element's values were selected. Null where the collection was unreachable.
+    /// Writes a projected collection of rows: one object per element, written as a row of its own shape
+    /// is. Null where the collection was unreachable.
     /// </summary>
-    static void WriteRows(Utf8JsonWriter json, JsonEncodedText[] names, object? value, DisclosureCapture? capture = null)
+    static void WriteRows(Utf8JsonWriter json, Node element, object? value, DisclosureCapture? capture = null)
     {
         if (value is not IEnumerable<object?[]> rows)
         {
@@ -730,23 +740,16 @@ sealed class PlanShapeWriter
         }
 
         json.WriteStartArray();
-        foreach (var element in rows)
+        foreach (var row in rows)
         {
-            json.WriteStartObject();
-            for (var i = 0; i < names.Length; i++)
+            if (capture is not null)
             {
-                json.WritePropertyName(names[i]);
-                if (capture is not null)
-                {
-                    WriteCanonicalValue(json, element[i], capture);
-                }
-                else
-                {
-                    WriteValue(json, element[i]);
-                }
+                WriteCanonical(json, element, row, capture, leftOut: null);
             }
-
-            json.WriteEndObject();
+            else
+            {
+                WriteObject(json, element, row, binary: null);
+            }
         }
 
         json.WriteEndArray();
@@ -771,9 +774,9 @@ sealed class PlanShapeWriter
                     json.WriteNumber(bin, binary.Add(bytes));
                     json.WriteEndObject();
                 }
-                else if (child.Elements is { } names)
+                else if (child.Element is { } element)
                 {
-                    WriteRows(json, names, row[child.Slot]);
+                    WriteRows(json, element, row[child.Slot]);
                 }
                 else
                 {

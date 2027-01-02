@@ -100,6 +100,7 @@ public class ReadOnlyTests
                         ("CreateShift", frozen),
                         ("RenameShift", frozen),
                         ("RestoreNotice", frozen),
+                        ("ScanContract", frozen),
                         ("SealContract", frozen),
                         ("ShutShift", frozen),
                         ("SubmitReport", frozen)

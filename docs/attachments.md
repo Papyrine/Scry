@@ -84,7 +84,7 @@ public sealed class UnsealedContractsPolicy :
         context.KeyValues is not [SealedId];
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1156-L1166' title='Snippet source file'>snippet source</a> | <a href='#snippet-attachmentPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1227-L1237' title='Snippet source file'>snippet source</a> | <a href='#snippet-attachmentPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The policy is registered by the `[AttachmentWith<TPolicy>]` attribute on the model above, or in code:
@@ -319,7 +319,7 @@ When the [disclosure audit](disclosure-audit.md) is on, it records each fetch th
 
 **Caching.** There is no `ETag`, no `Cache-Control`, and no support for conditional requests. Every open is a fetch, and every fetch is authorized. That is the conservative default, because the policy never sees a request served from a cache. Ordinary ASP.NET Core middleware can add caching where a deployment wants it.
 
-**Uploads.** Attachments are read-only, like every query. A write is a [command](commands.md). A command's payload holds scalars, enums, `byte[]` values and lists of them, up to `MaxCommandBytes` (64 KB by default), and never a stream. So a large upload needs an ordinary endpoint, or a command that carries the location where the bytes were stored.
+**Uploads.** Attachments are read-only, like every query. A write is a [command](commands.md), and a command can carry [files](commands.md#files): each is sent after the command, read by its handler as a stream, and held to a size of its own. The handler can store the file in the column an attachment is later read from.
 
 **Open a back door past the allow-list.** An attachment member is hidden from queries and can be reached only through its own endpoint. It is not a back door into an unexposed column: the member is allow-listed like any other, and `[QueryIgnore]` still hides it completely.
 

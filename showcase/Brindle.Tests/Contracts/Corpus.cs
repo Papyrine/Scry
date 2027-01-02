@@ -41,6 +41,7 @@ static class Corpus
             await step("What a caller may do", () => desk.Scry.RefreshCapabilitiesAsync());
             await step("Reference data: regions", () => desk.Query.Regions().ToListAsync());
             await step("Reference data: cover types", () => desk.Query.CoverTypes().ToListAsync());
+            await step("Reference data: promises", () => desk.Query.Promises().ToListAsync());
             await step("The board", () => desk.Scry.StartBoard(desk.Query, new()));
             await step("The board, searched", () => desk.Scry.StartBoard(desk.Query, new("gale", Stage.All, LossType.Storm)));
             await step("The board, late claims", () => desk.Scry.StartBoard(desk.Query, new(DueBefore: now)));
@@ -57,12 +58,31 @@ static class Corpus
         // end-snippet
 
         // The others read the same pages, and are answered differently. What they send differs
-        // only where a page asks more of someone who may see more.
-        await As(
-            "marcus",
-            (desk, step) => step(
-                "An archived claim's file",
-                () => desk.Scry.ReadClaimFile(desk.Query, archived, ClaimParts.All, archive: true)));
+        // only where a page asks more of someone who may see more: a supervisor narrows the board by
+        // region, and reads the archive.
+        // begin-snippet: brindleCorpusBoards
+        await As("marcus", async (desk, step) =>
+        {
+            // Every filter the board has, with a value. A list of trusted queries knows each by itself,
+            // so these stand for every combination. Each way of asking for a board is another query: a
+            // page and its count, a stream, and one held open.
+            BoardFilter every = new("gale", Stage.Open, LossType.Storm, now, desk.Session.RegionId ?? 1, Channel.Phone);
+            (string Name, BoardFilter Filter)[] boards =
+            [
+                ("every filter", every),
+                ("closed claims", new(Stage: Stage.Closed)),
+                ("the archive", every with {Stage = Stage.Archived})
+            ];
+            foreach (var (name, filter) in boards)
+            {
+                await step($"The board, {name}", () => desk.Scry.StartBoard(desk.Query, filter));
+                await step($"The board, {name}, exported", () => desk.Query.Board(filter).ToAsyncEnumerable().Take(3).ToListAsync().AsTask());
+                await step($"Held: the board, {name}", () => First(desk.Query.BoardNow(filter)));
+            }
+
+            await step("An archived claim's file", () => desk.Scry.ReadClaimFile(desk.Query, archived, ClaimParts.All, archive: true));
+        });
+        // end-snippet
         await As("dana", (desk, step) => step("A claim's file", () => desk.Scry.ReadClaimFile(desk.Query, burglary, ClaimParts.All)));
         await As("tomas", (desk, step) => step("A claim's file", () => desk.Scry.ReadClaimFile(desk.Query, roof, ClaimParts.Jobs | ClaimParts.Documents)));
 

@@ -30,6 +30,11 @@ test("the attachment handle is an attachment", () => {
   assert.deepEqual(parseDisplay("global::Scry.ScryAttachment", known), { kind: "attachment" });
 });
 
+test("a command's file is a file, and never one of a list", () => {
+  assert.deepEqual(parseDisplay("global::Scry.ScryUpload", known), { kind: "file" });
+  assert.throws(() => parseDisplay("global::System.Collections.Generic.IReadOnlyList<global::Scry.ScryUpload>", known), /a list cannot hold/);
+});
+
 test("a list of a list is refused", () => {
   const list = "global::System.Collections.Generic.IReadOnlyList<";
   assert.throws(() => parseDisplay(`${list}${list}int>>`, known), /a list cannot hold/);

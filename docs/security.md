@@ -20,7 +20,7 @@ Sensitivity is separate from access. [`[Sensitive]`](annotations.md#sensitive) d
 
 ## Layers
 
-The layers below are numbered by subject, not by when they run, and a request meets several of them at more than one step. The diagram shows the order, with the layer each step belongs to. The allow-list is built once, at startup, and the validator checks every request against it. The content-type check in front of them is described with CORS and CSRF under [Left to the host](#left-to-the-host), and what happens once the status is sent under [Execution pipeline](server.md#execution-pipeline):
+The layers below are numbered by subject, not by when they run, and a request meets several of them at more than one step. The diagram shows the order, with the layer each step belongs to. The allow-list is built once, at startup, and the validator checks every request against it. The list of trusted queries is off unless a host turns it on, and has [a part of its own](#trusted-queries). The content-type check in front of them all is described with CORS and CSRF under [Left to the host](#left-to-the-host), and what happens once the status is sent under [Execution pipeline](server.md#execution-pipeline):
 
 ```mermaid
 flowchart TD
@@ -28,7 +28,9 @@ flowchart TD
     CT -- No --> U["415 UnsupportedMedia"]
     CT -- "Yes, or a GET" --> J{"Reads as the<br/>closed AST?<br/>layer 2"}
     J -- No --> W["400 WireFormat"]
-    J -- Yes --> V{"Passes the<br/>allow-list and<br/>the limits?<br/>layers 1, 3, 6"}
+    J -- Yes --> TQ{"On the host's list,<br/>where it enforces<br/>trusted queries?"}
+    TQ -- No --> UQ["400 UnlistedQuery"]
+    TQ -- "Yes, or no list" --> V{"Passes the<br/>allow-list and<br/>the limits?<br/>layers 1, 3, 6"}
     V -- No --> F["400 Validation"]
     V -- Yes --> L{"Carries<br/>ignoreQueryFilters?"}
     L -- Yes --> Q{"Query-filter<br/>policy allows<br/>the caller?<br/>layer 5"}
@@ -58,7 +60,7 @@ Adding an entity to the `DbContext` does not expose it. Adding a property to an 
 **Collection navigations are the exception**: they stay invisible, even on an exposed type, until the *member itself* carries `[QueryableCollection]`. Adding one to a model therefore never widens the surface by accident. An exposed collection can be used in three ways:
 
 - **Aggregated.** `Any`, `All`, `Count`, `Sum`, `Average`, `Min` or `Max` runs as a correlated subquery and returns a scalar.
-- **Projected, one level deep.** A top-level projection member can return the collection's elements as a list, each element one value or one flat object of the values the element's allow-list exposes. A list cannot contain a list, a subquery or a membership test, so each projected collection costs one correlated subquery and the cost never compounds. Neither the page size nor `MaxListRows` limits how large such a row can be. Only [`MaxResponseBytes`](server.md#response-size) does, and it is unset by default. A host accepts that trade-off when it opts the collection in.
+- **Projected, as one list.** A top-level projection member can return the collection's elements as a list, each element one value or one object of the values the element's allow-list exposes. That object can hold objects read through the element's navigations, each under its own type's allow-list, row policy and masks, and `MaxNavigationDepth` limits how far they go. A list cannot contain a list, a subquery or a membership test, so each projected collection costs one correlated subquery and the cost never compounds. Neither the page size nor `MaxListRows` limits how large such a row can be. Only [`MaxResponseBytes`](server.md#response-size) does, and it is unset by default. A host accepts that trade-off when it opts the collection in.
 - **Flattened.** `SelectMany` replaces the rows with the collection's elements.
 
 Inside the subquery, the element type's own allow-list applies, and a `[QueryIgnore]`d member stays hidden. A subquery cannot appear inside another subquery, and a membership test against another source cannot appear inside a subquery or inside another membership test.
@@ -98,7 +100,7 @@ The server rebuilds the allow-list at startup from the real model assembly, inde
 - An `OfType` that does not narrow to a type derived from the one being queried, and a `SelectMany` over anything but a collection of rows.
 - An ill-formed pipeline, such as a `ThenBy` anywhere but directly after an `OrderBy` or another `ThenBy`; a `Skip`, `Take`, `Last`, `Reverse` or page with no ordering before it; an operator after a terminal; more than one `GroupBy`, `Select`, `Distinct`, join or set operation; a `Where` after `Select`; an `OrderBy`, `Skip` or `Take` after `GroupBy`; `GroupBy` without a following `Select`; or a terminal predicate after a `Select` or a join. A `Where` after `GroupBy` is allowed: it filters the groups, and reads only the keys and aggregates. [Ordering rules](querying.md#ordering-rules) shows every legal ordering.
 - A group aggregate anywhere but the `Select` or `Where` that follows a `GroupBy` and the inner side of a group join, and a member that is not a key read in that `Select` or `Where`.
-- An empty projection; a projection leaf that is not a scalar, or, outside a grouped `Select`, that reads no member of the row; and a collection projected anywhere but the top level, or with an element that nests an object or another collection.
+- An empty projection; a projection leaf that is not a scalar, or, outside a grouped `Select`, that reads no member of the row; and a collection projected anywhere but the top level, or with an element that holds another collection.
 - A projection member whose name starts with `$`, which the wire reserves for its own markers, or two whose names collide once camel-cased.
 - A subquery inside another subquery or inside what a membership test reads of its other source, and a membership test inside a subquery or inside another membership test.
 - A `Contains` set holding anything but constants, a function called with the wrong count of arguments, and a negative constant index or length for `StringSubstring` or `BytesElementAt`.
@@ -199,7 +201,7 @@ How many rows a query returns is the exception, since only the database can say.
 
 All but one of these are **per query**, which is why `MaxBatchSize` matters: a [batch](batching.md) is the only request that carries more than one query, so without that limit every other limit would apply to any number of queries at once. Apart from that, each entry is validated, policy-filtered, and audited exactly as if it were sent alone. Batching is a transport concern and affects nothing else on this page.
 
-Three limits come from the host rather than from Scry, and a deployment should know that it relies on them. The **size of a request body** is limited by Kestrel's `MaxRequestBodySize`, 30 MB by default. Only the command endpoint tightens it, to `MaxCommandBytes` (64 KB by default, refused with a `413`). Put a `RequestSizeLimit` on the builder that `MapScry` returns, and every endpoint it mapped is held to it: the host refuses a body past it with a `413`, and nothing of that body is bound. A query is small (a few kilobytes is a long one), so a limit far below the default costs nothing. It also limits how much a body can carry before `MaxInValues` rejects it, which matters because an `In` list is deserialized whole before it is counted. **JSON nesting** is limited by the reader to 64 levels, its default. The reader applies it while it reads, before the validator counts `MaxExpressionDepth`, so a deeper document is a malformed body and gets a `400`. And the **URL** of a `GET` query is limited by the host's request line (Kestrel's `MaxRequestLineSize`, 8 KB by default) and by every proxy in front of it. `QueryUrlLimit` enforces nothing: it is the length the server tells clients to keep a URL under, and a client sends a longer query as a body. The request in a URL is compressed, so a short URL could be made to hold a very long one: the server stops decompressing at 64 KB of JSON and refuses what is longer, and that is the one limit here that is Scry's own. `HostLimitTests` and `HttpRoundTripTests.ADeeplyNestedBodyIsRejected` test the first two.
+Three limits come from the host rather than from Scry, and a deployment should know that it relies on them. The **size of a request body** is limited by Kestrel's `MaxRequestBodySize`, 30 MB by default. Only the command endpoint sets one of its own: `MaxCommandBytes` (64 KB by default, refused with a `413`), and, for a command carrying [files](commands.md#limits-on-files), that and the files the model allows, which come to at most `MaxCommandFileBytes`. The files are read only once the command has been accepted, 16 KB at a time. Until then Kestrel holds what has arrived, up to its `MaxRequestBufferSize` (1 MB by default) for each connection. Put a `RequestSizeLimit` on the builder that `MapScry` returns, and every endpoint it mapped is held to it: the host refuses a body past it with a `413`, and nothing of that body is bound. A query is small (a few kilobytes is a long one), so a limit far below the default costs nothing, unless the server takes files, which it then has to leave room for. It also limits how much a body can carry before `MaxInValues` rejects it, which matters because an `In` list is deserialized whole before it is counted. **JSON nesting** is limited by the reader to 64 levels, its default. The reader applies it while it reads, before the validator counts `MaxExpressionDepth`, so a deeper document is a malformed body and gets a `400`. And the **URL** of a `GET` query is limited by the host's request line (Kestrel's `MaxRequestLineSize`, 8 KB by default) and by every proxy in front of it. `QueryUrlLimit` enforces nothing: it is the length the server tells clients to keep a URL under, and a client sends a longer query as a body. The request in a URL is compressed, so a short URL could be made to hold a very long one: the server stops decompressing at 64 KB of JSON and refuses what is longer, and that is the one limit here that is Scry's own. `HostLimitTests` and `HttpRoundTripTests.ADeeplyNestedBodyIsRejected` test the first two.
 
 [`ResponseSpillThreshold`](server.md#response-size) is deliberately not one of these limits. It decides when a response stops being held in memory, not how large a response can be. Crossing it rejects nothing, and a request that would produce a gigabyte still produces a gigabyte; the threshold only changes where those bytes are kept while they are produced. [`MaxResponseBytes`](server.md#response-size) limits how large a response can be. It is unset by default, and it is the only limit that sees the size of a value rather than the number of rows and members a query asked for.
 
@@ -255,7 +257,7 @@ public async Task DisallowedPropertyRejectedWith400()
     await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
 }
 ```
-<sup><a href='/IntegrationTests/HttpRoundTripTests.cs#L397-L424' title='Snippet source file'>snippet source</a> | <a href='#snippet-rawRequestRejected' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/IntegrationTests/HttpRoundTripTests.cs#L460-L487' title='Snippet source file'>snippet source</a> | <a href='#snippet-rawRequestRejected' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -287,6 +289,7 @@ A [command](commands.md) is a write. It is held to the same rules as a query, pl
 - **One response for any target the caller may not act on.** A targeted command's row is checked with one query that combines the source's row policies with the command's own. A row that does not exist, a row the source hides, and a row the command's policy refuses all get the same `404` with the same body, so a caller probing keys learns nothing about rows it may not see.
 - **A reason says nothing a query would not.** A policy that says why (`ICommandReasons`) answers a refused row it lets the caller read with `409` and its reason, which the row's `WhyNot*` member already shows. Rows the source hides still get the `404`. Every reason a row expression can give is made of string literals and values captured before the expression was written. The one exception is a string member of the row itself, as a piece of a joined reason. Such a member is read as a query of it would be: allow-listed, under its mask, and recorded by the disclosure audit. It is never read through a navigation, and never as a reason of its own, so a mask cannot decide whether a row is refused. This is checked whenever the policy is asked, so no reason can carry text from a row the caller may not read.
 - **The payload is decided where the caller connected, after the target.** An `ICommandPayloadPolicy` is asked at the server the caller reached, where the caller's identity is, and only after the target has been found and allowed. So it never sees a row the caller may not act on, and a command carried over a bus has already been decided when its handler receives it. Its refusal is a `403`, and nothing is accepted until it has answered.
+- **A file is read last, and is only what arrived.** A command's [files](commands.md#files) follow it in the request and are read by its handler alone, once everything the command can be refused for has been decided, so a refused caller cannot make the server take in a file. Each is held to its own size as it arrives, whatever length it said it had, and is never in memory whole. Its name and content type are the sender's word: a name with a path in it is refused, and neither is evidence of what the bytes are. A command whose files did not all arrive whole is failed, and nothing it left to be saved is kept. The bytes are in neither the audit trail nor the mailbox.
 - **A refusal is decided before anything runs.** Every reason a command can be refused (malformed, unknown, denied, a missing target, one too many) is decided before the command is dispatched and before the response is committed. So each refusal is an ordinary status code, and nothing has run.
 - **An outcome is returned again only to its caller.** A command that is in flight, or that finished within `CommandRetention`, can be requested again by its id. The answer goes only to the caller that sent the command, as identified by `ScryOptions.Caller`. Any other caller, and any id this node does not hold, gets the same not-found response.
 - **A mailbox is the caller's, by name.** Where the host keeps [a command mailbox](command-mailbox.md), what it holds is read and acknowledged only by a caller with the name the command was sent under, and a caller with no name is refused one and has nothing kept. The name is all that addresses it, so `ScryOptions.Caller` has to name one person, and the same person on every device: a name two people share shows each of them the other's commands, their targets' keys and their results. What a mailbox sends is a receipt, held to what a receipt may carry, and recorded by the [disclosure audit](disclosure-audit.md) before it is sent.
@@ -310,6 +313,35 @@ An agent connected through [MCP](mcp.md) is one more hostile client, and it is h
 - **Rejections are explained to the agent.** When a query is rejected for its shape, the message names what was wrong, so the agent can correct itself. Any other failure gets the fixed text, as over HTTP.
 
 Put authorization on the endpoint, and prefer a bearer token to a cookie, as MCP's own authorization does. An agent's requests are its user's requests, so a row policy that scopes by the authenticated principal scopes the agent too.
+
+
+## Trusted queries
+
+The layers above decide what a query may read and which rows it is sent. They do not decide which queries there are: anyone who can reach the endpoint can write one. [Trusted queries](trusted-queries.md) narrow that to what the host's own clients were built to ask. They are off until a host names a list.
+
+**What the list closes:**
+
+- **A member no client reads or filters on is out of reach**, though the allow-list exposes it. That includes one exposed by mistake.
+- **A query no client asks is never run**, such as one that joins two large tables for no screen's purpose.
+- **A refused caller learns only that it was refused.** The list is asked before the validator, whose messages name members. The refusal is one fixed text in every environment, and what was unknown is in the audit entry alone.
+
+**What it does not:**
+
+- **It is not authorization.** Every value is the caller's, so `Where(_ => _.TenantId == tenant)` can be sent with another tenant. Every filter can be left out, too. Which rows a caller may have is decided by a [row policy](#5-row-policies), with a list as without one.
+- **It does not say who is asking.** Anyone who can reach the endpoint can send a listed query.
+- **It does not stop guessing.** Where a client filters on a member, a caller can find its values out by asking again and again.
+- **It does not bound cost.** A listed query can be sent too often, or with the value that makes it slowest. Rate limits and a command timeout stay [the host's](#left-to-the-host).
+
+**How it holds:**
+
+- **Beside the validator, and never in place of it.** A listed query meets the allow-list, the limits, the policies and the masks exactly as it would with no list. So a fault in the list can refuse what should be answered, and cannot answer what should be refused.
+- **Asked of every query**, whatever brought it: each entry of a batch, each run of a live query, a stream, the hub, the SQL preview. The one answer given without reading a query is a `304`, so a hash of the list is [part of its tag](caching.md#what-identifies-a-response).
+- **Compared whole.** A query is looked up by its text with the values taken out, and not by a hash of it, since a caller here is somebody trying to find two that match.
+- **Bounded before it starts.** The counts that bound a request's size come first, so what it costs to refuse the largest request is in proportion to what had already been read.
+- **Never learned from traffic.** What a hostile caller sent is no evidence of what a client sends, so only a test can write a list. A file recorded by a running server is refused at startup, whatever it is named.
+- **The stamp narrows nothing.** It is the caller's to write, so a query on any release's list is answered whatever stamp it came with.
+
+The list itself is not a secret: it says what is in the client's code, which a caller has. It is worth the same care in review as an annotation, because a line added to it is a question anyone may ask from then on.
 
 
 ## The disclosure audit
@@ -360,7 +392,7 @@ app.MapScry("/api/query").RequireAuthorization("Reader");
 
 **Auditing, by default.** Nothing is recorded until something subscribes, and what was sent is not recorded at all until a host turns on the [disclosure audit](#the-disclosure-audit). The hooks exist: every query is reported, with its full request AST and outcome, to any registered [`IScryAuditor`](observability.md#the-audit-hook), alongside [traces and metrics](observability.md). But turning them on, and alerting on rejections, is deployment work.
 
-**CORS, CSRF, TLS.** These are ordinary ASP.NET Core concerns, mostly unchanged by Scry. The one thing the endpoints do themselves is reject a request body that is not `application/json`, with a `415`. An HTML form can make a browser `POST` a `text/plain` field shaped as JSON to an endpoint, but it cannot set that content type. So requiring it stops a cross-site page from running a `POST` query, or fetching an [attachment](attachments.md#security) as a document, with whatever credentials the browser sends.
+**CORS, CSRF, TLS.** These are ordinary ASP.NET Core concerns, mostly unchanged by Scry. The one thing the endpoints do themselves is reject a request body that is not `application/json`, with a `415`. A command carrying files is the one exception, and is sent as `multipart/mixed`. An HTML form can make a browser `POST` a `text/plain` field shaped as JSON to an endpoint, but it cannot set either content type. The multipart type a form can set is `multipart/form-data`, which is refused. So requiring them stops a cross-site page from running a `POST` query, or fetching an [attachment](attachments.md#security) as a document, with whatever credentials the browser sends.
 
 The [`GET` form](caching.md) of a query has no body to check. A cross-site page can make the browser request a query URL, from a link or an `<img>`, with the browser's cookies. The page cannot read the answer, but the query still runs: it is audited, recorded by the [disclosure audit](#the-disclosure-audit), and probed for denied rows like any other. A [batch](batching.md) has a `GET` form too, so one such request can run up to `MaxBatchSize` queries. A host that authenticates by cookie keeps that cookie at `SameSite=Strict`, authenticates by bearer token instead, or sets `QueryUrlLimit = 0`, which maps no `GET` route. An anti-forgery token, where the host wants one, can be added on top.
 
@@ -397,6 +429,7 @@ The [`GET` form](caching.md) of a query has no body to check. A cross-site page 
 - [ ] The [explorer](explorer.md) is either unmapped or behind a real guard in production.
 - [ ] If the explorer is exposed to anyone in production, its [SQL preview](explorer.md#sql-preview) is left off, because the SQL discloses real table and column names and the shape of every row policy.
 - [ ] Rate limiting and a database command timeout are configured.
+- [ ] Where [trusted queries](trusted-queries.md) are on, `ReportOnly` is off in production, every line added to the list was read as a question anyone may ask, and no row is kept from a caller by a filter in the client.
 - [ ] Where live queries or commands are on, `Caller` reads the authenticated principal, never a header. A caller that names itself is bound by nothing, and could request another caller's command outcome by its id.
 - [ ] Commands are on (`MaxPendingCommands`) only on the servers meant to accept writes.
 - [ ] Every targeted command has a policy that decides its rows for the caller, not merely one that returns true.

@@ -113,9 +113,10 @@ sealed partial class QueryTranslator
     /// caller can go on reading it as a value.
     /// </summary>
     /// <remarks>
-    /// Deliberately one level: each element becomes a value or a flat object of values, and a member
-    /// of that object that constructs another object, or asks a question of another collection, is
-    /// refused here rather than carried to the server to be refused there.
+    /// Deliberately one level of list: each element becomes a value or an object of values, which may
+    /// hold an object read from one of the element's navigations. A member that asks a question of
+    /// another collection, or returns one, is refused here rather than carried to the server to be
+    /// refused there.
     /// </remarks>
     CollectionValue? TryCollection(Expression expression, ParameterExpression root)
     {
@@ -181,18 +182,12 @@ sealed partial class QueryTranslator
             var members = new List<ProjectionMember>();
             foreach (var (name, value) in NestedMembers(selector.Body))
             {
-                if (value is NewExpression or MemberInitExpression)
-                {
-                    throw new NotSupportedException(
-                        $"'{name}' nests an object inside a projected collection. An element of a projected collection is a value or a flat object of values.");
-                }
-
                 if (members.Any(_ => _.Name == name))
                 {
                     throw ProjectedTwice(name);
                 }
 
-                members.Add(new(name, new NodeValue(Correlated(TranslateExpr(value, parameter), path))));
+                members.Add(new(name, NestedMember(name, value, parameter, [name], path)));
             }
 
             if (members.Count == 0)

@@ -240,7 +240,7 @@ Each stage is useful without the next.
 
 1. **The check, fed by tests. Built.** The shape format, recording with its limits, the in-memory store, the file, `CheckClients`, and the benchmark. Brindle runs it beside its own replay, over the same files: [it finds what the replay finds](#what-brindle-showed), and what the replay cannot.
 2. **Recording in production. Built.** The SQL Server store, the export endpoint and how its file is read with a test run's, and a metric of requests by client version, which replaced Brindle's own counter.
-3. **Trusted queries**, as a design of its own. A server that answers only known shapes needs this format: a known shape, with any of its known conditions. That is what makes a trusted list workable for a screen with optional filters.
+3. **Trusted queries**, as [a design of its own](trusted-queries.md), whose first stage is built. A server that answers only known shapes needs this format: a known shape, with any of its known conditions. That is what makes a trusted list workable for a screen with optional filters.
 
 
 ## What Brindle showed

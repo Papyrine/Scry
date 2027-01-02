@@ -1,0 +1,17 @@
+﻿a client usage export: InvalidDataException: '{folder}/clients.json' is not a list of trusted queries. Only ScryMemoryUsageStore.ExportTrusted writes one, from what a test of the client sent: a record of client usage also holds what anybody else sent, and is never trusted.
+
+a production export renamed into place: InvalidDataException: '{folder}/clients.json' is not a list of trusted queries. Only ScryMemoryUsageStore.ExportTrusted writes one, from what a test of the client sent: a record of client usage also holds what anybody else sent, and is never trusted.
+
+an incomplete client: InvalidDataException: The list of trusted queries in '{folder}/clients.json' says that release '2027.1' is incomplete: something it sent was left out because a limit was reached, so this server would refuse it. Record it again with higher limits.
+
+a list with no query: InvalidOperationException: The list of trusted queries in '{folder}/clients.json' holds no query, so this server would refuse every one its client sends.
+
+an empty file: InvalidDataException: '{folder}/clients.json' does not hold a list of trusted queries that can be read: The input does not contain any JSON tokens. Expected the input to start with a valid JSON token, when isFinalBlock is true. LineNumber: 0 | BytePositionInLine: 0.
+
+a later version: InvalidDataException: The list of trusted queries in '{folder}/clients.json' is version 2, and this server reads version 1.
+
+a query that cannot be read: InvalidDataException: The list of trusted queries in '{folder}/clients.json' holds one that cannot be read: Read unrecognized type discriminator id 'unheardOf'. Path: $.left | LineNumber: 0 | BytePositionInLine: 72.
+
+a missing file: InvalidOperationException: The list of trusted queries at '{folder}/clients.json' could not be read, and without it this server would refuse every query: Could not find file '{folder}/clients.json'.
+
+no list: ArgumentException: UseTrustedQueries was given no list, so every query would be refused. Name the file ScryMemoryUsageStore.ExportTrusted wrote, with Load.

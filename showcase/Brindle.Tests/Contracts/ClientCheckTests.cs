@@ -42,6 +42,21 @@ public class ClientCheckTests
                 .Select(_ => $"v{_}"));
     }
 
+    /// <summary>
+    /// The list a deployment that answers only Brindle's own clients is started with: every query of
+    /// every release still out. Made from the same files, so a query that changes is a difference here
+    /// as well, and the list is never a release behind.
+    /// </summary>
+    // begin-snippet: brindleTrustedListTest
+    [Test]
+    public async Task TheTrustedListIsWhatEveryReleaseAsks()
+    {
+        var changed = Sent().ExportTrusted(Path.Combine(Releases.Folder(), "trusted.json"));
+
+        await Assert.That(changed).IsEqualTo("");
+    }
+    // end-snippet
+
     // begin-snippet: brindleClientUsage
     /// <summary>What every supported release's clients send, from the files kept of each.</summary>
     static ScryMemoryUsageStore Sent()

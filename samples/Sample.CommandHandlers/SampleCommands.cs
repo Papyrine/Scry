@@ -33,6 +33,7 @@ public static class SampleCommands
         services.AddScoped<ICommandHandler<RenameEmployee>, RenameEmployeeHandler>();
         services.AddScoped<ICommandHandler<SetEmployeeActive>, SetEmployeeActiveHandler>();
         services.AddScoped<ICommandHandler<SetEmployeeStatus>, SetEmployeeStatusHandler>();
+        services.AddScoped<ICommandHandler<SetEmployeePhoto>, SetEmployeePhotoHandler>();
         services.AddScoped<ICommandHandler<CreateEmployee, EmployeeCreated>, CreateEmployeeHandler>();
         services.AddScoped<ICommandHandler<RepriceOrder>, RepriceOrderHandler>();
 
@@ -53,6 +54,7 @@ public static class SampleCommands
         options.CommandSyncWindow = TimeSpan.FromSeconds(1);
         options.AddCommandPolicy<DeleteEmployee, DeleteEmployeePolicy>();
         options.AddCommandPolicy<CreateEmployee, CreateEmployeePolicy>();
+        options.AddCommandPolicy<SetEmployeePhoto, SetEmployeePhotoPolicy>();
         return options;
     }
     // end-snippet

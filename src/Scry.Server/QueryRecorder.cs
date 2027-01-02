@@ -135,6 +135,16 @@ sealed class QueryRecorder(
     /// </summary>
     public Guid? Disclosure { get; set; }
 
+    ScryUnlistedOutcome? unlisted;
+    string? unlistedReason;
+
+    /// <summary>
+    /// Says that the query is not on the host's list of trusted queries, and why, for the metric, the
+    /// trace and the audit entry to say too. Not called for a query that is on it.
+    /// </summary>
+    public void Unlisted(ScryUnlistedOutcome outcome, string reason) =>
+        (unlisted, unlistedReason) = (outcome, reason);
+
     /// <summary>
     /// Starts the clock and, when something is listening, the activity. The source tag is the root
     /// name only when the schema knows it, so an arbitrary client string never becomes a tag value.
@@ -293,6 +303,15 @@ sealed class QueryRecorder(
             activity?.SetTag("scry.subscription", true);
         }
 
+        // Only where a query was not on the list, for the same reason: every other one is tagged as it
+        // is on a host that keeps no list.
+        if (unlisted is { } listing)
+        {
+            var listingTag = UnlistedTag(listing);
+            tags.Add("scry.unlisted", listingTag);
+            activity?.SetTag("scry.unlisted", listingTag);
+        }
+
         queryDuration.Record(elapsed.TotalSeconds, tags);
 
         if (outcome == ScryQueryOutcome.Success &&
@@ -370,7 +389,9 @@ sealed class QueryRecorder(
                             sensitive is not null &&
                             SensitiveWalk.Inspect(request, sensitive.IsSensitive).InConstant,
                 ApproachedLimits = Approached(outcome, kind, rows),
-                Disclosure = Disclosure
+                Disclosure = Disclosure,
+                Unlisted = unlisted,
+                UnlistedReason = unlistedReason
             };
             auditor.Record(entry);
         }
@@ -417,6 +438,13 @@ sealed class QueryRecorder(
             _ => null
         };
     }
+
+    static string UnlistedTag(ScryUnlistedOutcome outcome) =>
+        outcome switch
+        {
+            ScryUnlistedOutcome.Refused => "refused",
+            _ => "reported"
+        };
 
     internal static string OutcomeTag(ScryQueryOutcome outcome) =>
         outcome switch

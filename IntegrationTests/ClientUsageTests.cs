@@ -144,6 +144,65 @@ public class ClientUsageTests
         }
     }
 
+    // What a deployment recorded is what anybody sent it. It is refused as a list of trusted queries
+    // whichever way it is carried there: as the file it is, under that list's name, or out of the
+    // database and into the one store that writes a list.
+    [Test]
+    public async Task WhatADeploymentRecordedIsNeverAListOfTrustedQueries()
+    {
+        var folder = Directory.CreateTempSubdirectory("scry-deployment-").FullName;
+        try
+        {
+            await using var app = await Start(
+                _ => _.UseSqlServerClientUsage(
+                    database.ConnectionString,
+                    sql => sql.Schema = "deployed",
+                    usage => usage.Release = "2027.1"));
+            using var http = app.GetTestClient();
+            await Ask(ScryClient.ForHttp(http, "/api/query"));
+
+            var path = Path.Combine(folder, "trusted-queries.json");
+            var recorded = await http.GetByteArrayAsync("/ops/usage");
+            await File.WriteAllBytesAsync(path, recorded);
+
+            var loaded = await Assert.ThrowsAsync<InvalidDataException>(async () =>
+            {
+                await using var started = await Start(_ => _.UseTrustedQueries(trusted => trusted.Load(path)));
+            });
+
+            // A store a test may trust, asked to write over it.
+            var tested = new ScryMemoryUsageStore();
+            await using (var server = await Start(tested))
+            {
+                await Ask(ScryClient.ForHttp(server.GetTestClient(), "/api/query"));
+            }
+
+            var over = Assert.ThrowsExactly<InvalidDataException>(() => tested.ExportTrusted(path));
+
+            // And the same store, given what the database holds.
+            var deployed = await app.Services.GetRequiredService<IScryUsageStore>().Read(Cancel.None);
+            await tested.Merge(
+                [.. deployed.Clients.Select(_ => new ScryUsageEntries(_.Stamp, _.Shapes))],
+                new(Shapes: 1_000, Conditions: 1_000, Size: 1_000_000, KeepFrom: null),
+                Cancel.None);
+            var merged = Assert.ThrowsExactly<InvalidOperationException>(() => tested.ExportTrusted(Path.Combine(folder, "another.json")));
+
+            using (Assert.Multiple())
+            {
+                await Assert.That(deployed.Clients.Single().Shapes).IsNotEmpty();
+                await Assert.That(loaded!.Message).Contains("is not a list of trusted queries");
+                await Assert.That(over.Message).Contains("is not a list of trusted queries");
+                await Assert.That(merged.Message).Contains("was given what another one holds");
+                await Assert.That(Directory.GetFiles(folder)).IsEquivalentTo([path]);
+                await Assert.That(await File.ReadAllBytesAsync(path)).IsEquivalentTo(recorded, CollectionOrdering.Matching);
+            }
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     // It describes the model, so it is behind whatever the host puts in front of it. Where usage is off
     // there is no such address, as there is none for a host that never asked for one.
     [Test]

@@ -18,7 +18,7 @@ sealed partial class Schema
     /// Reads every <c>[Command]</c> class in the model assembly: its name, payload, target, result and
     /// policy. A targeted command's key is bound to payload properties and its capability added to the
     /// target and every type deriving from it. Refuses, with a directed message, each thing the generator
-    /// reports as SCRY009–017 — the two readers have to agree about what a command is, or every client
+    /// reports as SCRY009–017 and SCRY022 — the two readers have to agree about what a command is, or every client
     /// reports itself stale.
     /// </summary>
     /// <remarks>
@@ -74,6 +74,8 @@ sealed partial class Schema
             }
 
             var payload = CommandPayload(type, assembly);
+            var files = CommandFiles(payload);
+            EnsureFilesFit(type, files, options);
 
             ScrySource? target = null;
             IReadOnlyList<(Member Key, PropertyInfo Payload)> keys = [];
@@ -156,6 +158,7 @@ sealed partial class Schema
                 Target = target,
                 TargetKeys = keys,
                 Payload = payload,
+                Files = files,
                 Result = attribute.Result,
                 ResultProperties = resultProperties,
                 Policy = policy,
@@ -220,15 +223,63 @@ sealed partial class Schema
             }
 
             EnsureDeclaredInModel(type, property, assembly);
-            if (!IsValueShape(property.PropertyType, assembly))
+            EnsureStatedInModel(type, property, typeof(CommandFileAttribute));
+            var isFile = property.PropertyType == typeof(ScryFile);
+            var limits = property.GetCustomAttribute<CommandFileAttribute>();
+            if (CommandFileRules.Problem(isFile, limits?.MaxBytes, limits?.ContentTypes ?? []) is { } problem)
             {
-                throw new($"'{type.Name}.{property.Name}' is a '{property.PropertyType.Name}', which a command cannot carry. A payload property is a scalar, an enum declared in the model, a byte[], a nullable of those, or a list of them; anything the server fills itself belongs behind [CommandIgnore].");
+                throw new($"'{type.Name}.{property.Name}' {problem}");
+            }
+
+            if (!isFile &&
+                !IsValueShape(property.PropertyType, assembly))
+            {
+                throw new($"'{type.Name}.{property.Name}' is a '{property.PropertyType.Name}', which a command cannot carry. A payload property is a scalar, an enum declared in the model, a byte[], a nullable of those, a list of them, or one ScryFile; anything the server fills itself belongs behind [CommandIgnore].");
             }
 
             payload.Add(property);
         }
 
         return [.. payload.OrderBy(_ => _.Name, StringComparer.Ordinal)];
+    }
+
+    /// <summary>The files among a command's payload properties, in the payload's own order.</summary>
+    static List<CommandFileMeta> CommandFiles(List<PropertyInfo> payload) =>
+        payload
+            .Where(_ => _.PropertyType == typeof(ScryFile))
+            .Select(property =>
+            {
+                var limits = property.GetCustomAttribute<CommandFileAttribute>()!;
+                return new CommandFileMeta(
+                    property,
+                    JsonNamingPolicy.CamelCase.ConvertName(property.Name),
+                    limits.MaxBytes,
+                    limits.ContentTypes,
+                    new NullabilityInfoContext().Create(property).WriteState == NullabilityState.Nullable);
+            })
+            .ToList();
+
+    // A model says what each of its files may be, and a host what one command may bring altogether, so the
+    // two are held together at startup: a file the model takes and the host would refuse is found here and
+    // not by whoever first sends one. Asked only of a host that serves commands.
+    static void EnsureFilesFit(Type type, List<CommandFileMeta> files, ScryOptions options)
+    {
+        if (files.Count == 0 ||
+            options.MaxPendingCommands == 0)
+        {
+            return;
+        }
+
+        var left = options.MaxCommandFileBytes;
+        foreach (var file in files)
+        {
+            if (file.MaxBytes > left)
+            {
+                throw new($"'{type.Name}' takes files of more than the {options.MaxCommandFileBytes} bytes this host takes with one command. Raise ScryOptions.MaxCommandFileBytes, or lower what its [CommandFile] allows.");
+            }
+
+            left -= file.MaxBytes;
+        }
     }
 
     /// <summary>
@@ -479,6 +530,20 @@ sealed partial class Schema
     static ScryMemberInfo DescribeValue(PropertyInfo property, DescribedEnums enums)
     {
         var type = property.PropertyType;
+        if (type == typeof(ScryFile))
+        {
+            var file = CommandFiles([property])[0];
+            return new(property.Name, "global::Scry.ScryUpload", NeedsNullDefault: true, IsNavigation: false)
+            {
+                Obsolete = ObsoleteAlongOverrides(property),
+                File = new(file.MaxBytes)
+                {
+                    ContentTypes = file.ContentTypes.Count == 0 ? null : file.ContentTypes,
+                    IsOptional = file.IsOptional
+                }
+            };
+        }
+
         if (IsScalar(type))
         {
             var shape = ScalarShape(type, enums);

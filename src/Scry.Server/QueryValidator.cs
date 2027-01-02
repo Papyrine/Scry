@@ -15,11 +15,7 @@ sealed class QueryValidator(Schema schema, ScryOptions options, SurfaceUses? use
 {
     public ScrySource Validate(QueryRequest request)
     {
-        // Below one is not an older contract but no contract: the first version was 1.
-        if (request.Version is < 1 or > WireFormat.Version)
-        {
-            throw Reject($"Unsupported wire version {request.Version}.");
-        }
+        EnsureVersion(request);
 
         if (!schema.TryGetSource(request.Root, out var source))
         {
@@ -28,6 +24,34 @@ sealed class QueryValidator(Schema schema, ScryOptions options, SurfaceUses? use
 
         uses?.Source(request.Root, source);
 
+        EnsureSize(request);
+
+        ValidatePipeline(request.Pipeline, source);
+        return source;
+    }
+
+    /// <summary>
+    /// What is asked of a request before a name in it is looked up: a version this server speaks, and no
+    /// more in it than the limits allow. For whatever reads a request ahead of <see cref="Validate"/>,
+    /// which asks both again.
+    /// </summary>
+    public void EnsureBounded(QueryRequest request)
+    {
+        EnsureVersion(request);
+        EnsureSize(request);
+    }
+
+    // Below one is not an older contract but no contract: the first version was 1.
+    static void EnsureVersion(QueryRequest request)
+    {
+        if (request.Version is < 1 or > WireFormat.Version)
+        {
+            throw Reject($"Unsupported wire version {request.Version}.");
+        }
+    }
+
+    void EnsureSize(QueryRequest request)
+    {
         if (request.Pipeline.Count > options.MaxPipelineLength)
         {
             throw Reject($"Pipeline exceeds the maximum length of {options.MaxPipelineLength}.");
@@ -35,9 +59,6 @@ sealed class QueryValidator(Schema schema, ScryOptions options, SurfaceUses? use
 
         // Counted before anything is resolved, for the same reason the pipeline length is.
         RequestBudget.Check(request, options);
-
-        ValidatePipeline(request.Pipeline, source);
-        return source;
     }
 
     void ValidatePipeline(IReadOnlyList<QueryOp> pipeline, ScrySource root)
@@ -580,7 +601,7 @@ sealed class QueryValidator(Schema schema, ScryOptions options, SurfaceUses? use
     /// <summary>
     /// Validates a projected collection: the path must reach an aggregable collection, its elements
     /// are read as a subquery's are — the element's own values, nothing correlated — and exactly one
-    /// of a selector or a flat projection says what each element becomes.
+    /// of a selector or a projection says what each element becomes.
     /// </summary>
     void ValidateCollection(CollectionValue collection, Type rootType, ref int members)
     {
@@ -610,43 +631,68 @@ sealed class QueryValidator(Schema schema, ScryOptions options, SurfaceUses? use
                 break;
 
             case {Projection: { } projection}:
-                if (projection.Members.Count == 0)
-                {
-                    throw Reject("An element of a projected collection must have at least one member.");
-                }
-
                 if (Schema.IsScalar(element))
                 {
                     throw Reject($"'{string.Join('.', collection.Path)}' holds values, not rows, so its element has no members to project. Select the element itself.");
                 }
 
-                var names = new HashSet<string>(StringComparer.Ordinal);
-                foreach (var part in projection.Members)
-                {
-                    if (++members > options.MaxProjectionMembers)
-                    {
-                        throw Reject($"The projection exceeds the maximum of {options.MaxProjectionMembers} members.");
-                    }
+                // Nesting inside an element goes on from where the collection was reached, so the two
+                // together are no deeper than a projection may nest without one.
+                ValidateElement(projection, element, collection.Path.Count, ref members);
+                break;
 
-                    EnsureUniqueName(names, part.Name);
-                    if (part.Value is not NodeValue value)
-                    {
-                        throw Reject("An element of a projected collection is a flat object of values: it cannot nest an object or another collection.");
-                    }
+            default:
+                throw Reject($"'{string.Join('.', collection.Path)}' is projected without saying what each element becomes: a selector, or an object of values.");
+        }
+    }
 
+    /// <summary>
+    /// Validates the object an element of a projected collection becomes, and every object inside it:
+    /// values, each read off the element or off a row one of its navigations reaches, and never
+    /// another collection. Bounded as a projection of the row is, by the members it names and by the
+    /// navigations it descends through.
+    /// </summary>
+    void ValidateElement(Projection projection, Type type, int depth, ref int members)
+    {
+        if (depth > options.MaxNavigationDepth)
+        {
+            throw Reject("Projection nesting is too deep.");
+        }
+
+        if (projection.Members.Count == 0)
+        {
+            throw Reject("An element of a projected collection must have at least one member.");
+        }
+
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var part in projection.Members)
+        {
+            if (++members > options.MaxProjectionMembers)
+            {
+                throw Reject($"The projection exceeds the maximum of {options.MaxProjectionMembers} members.");
+            }
+
+            EnsureUniqueName(names, part.Name);
+            switch (part.Value)
+            {
+                case NodeValue value:
                     if (!ReadsRow(value.Node))
                     {
                         throw Reject("A projection member must read at least one member of the row.");
                     }
 
                     EnsureUncorrelated(value.Node, Host.Subquery);
-                    ValidateExpr(value.Node, element, depth: 1);
-                }
+                    ValidateExpr(value.Node, type, depth: 1);
+                    break;
 
-                break;
+                case NestedValue nested:
+                    var target = ResolveNavigation(nested.Path, type);
+                    ValidateElement(nested.Projection, target, depth + nested.Path.Count, ref members);
+                    break;
 
-            default:
-                throw Reject($"'{string.Join('.', collection.Path)}' is projected without saying what each element becomes: a selector, or an object of values.");
+                default:
+                    throw Reject("An element of a projected collection holds values and objects of values: it cannot hold another collection.");
+            }
         }
     }
 

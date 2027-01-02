@@ -49,6 +49,8 @@ A misconfiguration fails the startup, not the first request that meets it. Each 
 | Disclosure audit | A negative `StreamChunkBytes` or `RememberedQueries`, an `AddressKey` shorter than 16 bytes, or a blank `Node`. | `AddScry` |
 | | A source with nothing to name its rows by, and a key or version member left out of the record ([Keys and versions](disclosure-audit.md#keys-and-versions)). | `EnsureReady` |
 | Client usage | A [limit](client-usage.md#limits) below one, a `Retention` under a day, or a `WriteInterval` of zero or less. | `AddScry` |
+| Trusted queries | `UseTrustedQueries` naming no list. A [list](trusted-queries.md#turning-it-on) that is missing, cannot be read, holds no query, is not a list of trusted queries, or holds a release recorded with something left out. | `AddScry` |
+| | MCP, while the list is enforced ([With MCP](mcp.md#turning-it-on)). | `MapScryMcp` |
 
 
 ## Mapping the endpoint
@@ -107,7 +109,7 @@ A limit bounds the work one request can ask for. The per-query limits are checke
 | `MaxPageSize` | The rows one query may ask for: a `Take` count, a [page](paging.md) size, or a `Take` on a join's inner side or a set operand. A larger one is refused. It does not page a query that asks for no count, which `MaxListRows` bounds. | 1000 | Not checked |
 | `DefaultPageSize` | The page size of a `ToPageAsync` that names none, capped at `MaxPageSize`. Refuses nothing. | 100 | Not checked |
 | `MaxListRows` | The rows a query answered with a list may return, whatever it asked for; see [Rows in a list](#rows-in-a-list). One with more is refused, never cut to fit. It does not bound a page or a stream. | null (no limit) | null, or 1 or more |
-| `MaxNavigationDepth` | How many members a member path may step through, each step into a complex member included, and how deeply a projection may nest. | 4 | Not checked |
+| `MaxNavigationDepth` | How many members a member path may step through, each step into a complex member included, and how many navigations from the row a nested projection may go, a projected collection included. | 4 | Not checked |
 | `MaxPipelineLength` | Operators in a pipeline, and in the pipeline a [join](querying.md#joins)'s inner side or a set operand carries. | 32 | Not checked |
 | `MaxExpressionDepth` | How deeply an expression may nest. | 32 | Not checked |
 | `MaxExpressionNodes` | Expression nodes in the whole request, counted across every predicate, key, selector and projection, a join's and a set operand's included. | 4096 | Not checked |
@@ -128,7 +130,8 @@ A limit bounds the work one request can ask for. The per-query limits are checke
 | **Commands** | | | |
 | `MaxPendingCommands` | [Commands](commands.md#turning-commands-on) accepted and not yet finished. One past it is refused with a `503`. Zero maps no command route. | 0 | 0 or more |
 | `MaxPendingCommandsPerCaller` | Commands one caller may have in flight. One past it is refused with a `429`. | 20 | 1 or more |
-| `MaxCommandBytes` | The largest command body read. A larger one is refused with a `413`. | 65,536 (64 KB) | 1 or more |
+| `MaxCommandBytes` | The largest command body read, its files apart. A larger one is refused with a `413`. | 65,536 (64 KB) | 1 or more |
+| `MaxCommandFileBytes` | The most one command's [files](commands.md#limits-on-files) may come to together. A model whose `[CommandFile]`s add up to more refuses to start. | 30,000,000 | 1 or more |
 | **Cached row policies** | | | |
 | `MaxCachedPolicyKeys` | Rows a [cached row policy](policies.md#cost-and-shape) may allow one caller. Every allowed key is sent with each query, so past it the query fails rather than slows. | null (no limit) | Not checked |
 | `MaxCachedPolicyRows` | Undecided rows one refresh of a cached row policy may read and decide. Past it the refresh is refused after counting, without reading the rows. | null (no limit) | Not checked |
@@ -481,7 +484,7 @@ Every public member of `ScryOptions`, and the extension methods other packages a
 
 | Member | Does | Documented in |
 | --- | --- | --- |
-| `MaxPendingCommands`, `MaxPendingCommandsPerCaller`, `MaxCommandBytes` | Bound commands. Zero `MaxPendingCommands`, the default, maps no command route. | [Turning commands on](commands.md#turning-commands-on), [Limits](#limits) |
+| `MaxPendingCommands`, `MaxPendingCommandsPerCaller`, `MaxCommandBytes`, `MaxCommandFileBytes` | Bound commands. Zero `MaxPendingCommands`, the default, maps no command route. | [Turning commands on](commands.md#turning-commands-on), [Limits](#limits) |
 | `CommandSyncWindow` | How long a command a dispatcher carries is waited for before it is answered as pending. One second by default. A command with an in-process handler is answered when the handler returns. | [A command that takes longer](commands.md#a-command-that-takes-longer) |
 | `CommandRetention` | How long a finished command's outcome is kept for a caller asking again. A command still pending after twelve times this is failed. Five minutes by default. | [Turning commands on](commands.md#turning-commands-on) |
 | `DefaultRefusal` | What a refusal reads as where the policy that refused gave no reason. `"Not permitted."` by default. | [Command policies](command-policies.md) |
@@ -493,7 +496,7 @@ Every public member of `ScryOptions`, and the extension methods other packages a
 | `UseCommandTransaction<TTransaction>()` | Runs every command inside an `ICommandTransaction` of the host's: begun before the request's context is first resolved, committed before the command is answered, and rolled back where anything failed. | [A transaction around a command](commands.md#a-transaction-around-a-command) |
 | `AddDispatcher<TDispatcher>()`, `AddDispatcher<TDispatcher>(factory)` | Adds an `ICommandDispatcher`, which hands commands on to another bus or queue. Dispatchers are asked in the order added, and the first that claims a command carries it; a command none claims goes to its in-process handler. The factory form registers the dispatcher as a singleton. | [Dispatching to another bus](commands.md#dispatching-to-another-bus) |
 
-### Disclosure audit, client usage and MCP
+### Disclosure audit, client usage, trusted queries and MCP
 
 | Member | Does | Documented in |
 | --- | --- | --- |
@@ -501,6 +504,8 @@ Every public member of `ScryOptions`, and the extension methods other packages a
 | `Disclosure` | The audit's settings, set by `UseDisclosureAudit`. Null where the audit is off. | [Disclosure audit](disclosure-audit.md) |
 | `UseClientUsage(configure)`, and overloads taking a store or a factory for one | Records what each client version sends, with its values taken out, for `ScryProcessor.CheckClients` to check a changed model against. Off unless called. | [Client usage](client-usage.md) |
 | `ClientUsage` | Its settings, set by `UseClientUsage`. Null where it is off. | [Client usage](client-usage.md) |
+| `UseTrustedQueries(configure)` | Answers only the queries on the lists `Load` names, and refuses every other, or only reports it where `ReportOnly` is set. Off unless called. | [Trusted queries](trusted-queries.md) |
+| `TrustedQueries` | Its settings, set by `UseTrustedQueries`. Null where it is off. | [Trusted queries](trusted-queries.md) |
 | `Mcp` | What an AI agent may do over MCP: `Off` (the default, which maps nothing), `Read` or `ReadWrite`. | [MCP](mcp.md#turning-it-on) |
 
 ### From other packages

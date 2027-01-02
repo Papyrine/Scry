@@ -83,6 +83,21 @@ test("a projected name starting with $ is refused, as the server would", () => {
   assert.throws(() => scry.employee.select(_ => ({ $scry: _.name })), /'\$scry' starts with '\$'/);
 });
 
+test("an object in a row reads one navigation, and an object inside it a navigation of that one", () => {
+  // The inner one reads the navigation the outer one does, so it has no path of its own to travel under.
+  assert.throws(() => scry.employee.select(_ => ({ manager: { id: _.manager.id, names: { name: _.manager.name } } })), /'manager' has to read from one navigation/);
+  assert.throws(() => scry.employee.select(_ => ({ manager: { id: _.manager.id, department: { name: _.department.name } } })), /'manager' has to read from one navigation/);
+  assert.throws(() => scry.employee.select(_ => ({ manager: { department: _.manager.department as never } })), /'manager\.department' is a navigation, which is not a value/);
+  assert.throws(() => scry.employee.select(_ => ({ manager: { department: {} } })), /'manager\.department' needs at least one member/);
+});
+
+test("a collection is returned at the top level of a row and nowhere deeper", () => {
+  assert.throws(() => scry.orderLine.select(_ => ({ order: { lines: _.order.lines.select(l => l.sku) } })), /'order\.lines' is a collection inside a nested object/);
+  assert.throws(() => scry.order.select(_ => ({ lines: _.lines.select(l => ({ others: l.order.lines.select(o => o.sku) })) })), /'lines\.others' is a collection inside an element of 'Lines'/);
+  assert.throws(() => scry.order.select(_ => ({ lines: _.lines.select(l => ({ order: { others: l.order.lines.select(o => o.sku) } })) })), /'lines\.order\.others' is a collection inside an element of 'Lines'/);
+  assert.throws(() => scry.order.select(_ => ({ lines: _.lines.select(l => ({ order: { size: l.order.lines.count() } })) })), /may only carry values read off the element/);
+});
+
 test("ignoreQueryFilters() is written once, first, wherever it is called", async () => {
   const first = await capture(() => scry.notice.ignoreQueryFilters().where(_ => _.deleted).count());
   const later = await capture(() => scry.notice.where(_ => _.deleted).ignoreQueryFilters().ignoreQueryFilters().count());

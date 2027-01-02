@@ -8,7 +8,7 @@
 public class PortalJourneyTests :
     PortalBrowserTests
 {
-    [ClassDataSource<Topology>(Shared = SharedType.PerClass)]
+    [ClassDataSource<ListedTopology>(Shared = SharedType.PerClass)]
     public required Topology Writing { get; init; }
 
     protected override Topology Running => Writing;

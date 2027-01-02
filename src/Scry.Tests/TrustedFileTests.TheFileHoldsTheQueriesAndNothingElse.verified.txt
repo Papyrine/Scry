@@ -1,0 +1,30 @@
+﻿{
+  changes:
+release '2027.1'
+  + {"version":1,"root":"Order","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false}]}
+  + {"version":1,"root":"Order","pipeline":[{"$type":"take","count":0}]}
+  + {"version":1,"root":"Order","pipeline":[{"$type":"take","count":0}]} where {"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Region"},"right":{"$type":"const","tag":"String"}}}
+  + {"version":1,"root":"Order","pipeline":[{"$type":"take","count":0}]} where {"at":[0],"where":{"$type":"binary","op":"GreaterThan","left":{"$type":"member","path":"Amount"},"right":{"$type":"const","tag":"Decimal"}}}
+,
+  file:
+{
+  "version": 1,
+  "trusted": true,
+  "clients": [
+    {
+      "release": "2027.1",
+      "queries": [
+        {
+          "sent": {"version":1,"root":"Order","pipeline":[{"$type":"orderBy","key":{"$type":"member","path":"Id"},"descending":false}]}
+        },
+        {
+          "sent": {"version":1,"root":"Order","pipeline":[{"$type":"take","count":0}]},
+          "conditions": [{"sent":{"at":[0],"where":{"$type":"binary","op":"Equal","left":{"$type":"member","path":"Region"},"right":{"$type":"const","tag":"String"}}}},{"sent":{"at":[0],"where":{"$type":"binary","op":"GreaterThan","left":{"$type":"member","path":"Amount"},"right":{"$type":"const","tag":"Decimal"}}}}
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+}

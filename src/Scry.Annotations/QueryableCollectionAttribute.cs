@@ -7,13 +7,13 @@ namespace Scry;
 /// </summary>
 /// <remarks>
 /// <para>
-/// An exposed collection is <b>aggregable, and projectable one level deep</b>. A client may ask a
+/// An exposed collection is <b>aggregable, and projectable as a list</b>. A client may ask a
 /// question about it — <c>Any</c>, <c>All</c>, <c>Count</c>, <c>Sum</c>, <c>Average</c>, <c>Min</c>,
 /// <c>Max</c>, evaluated by the database as a correlated subquery and answered with a scalar — or
-/// return its elements as a list inside a projected row, each element one value or one flat object of
-/// values. A list never holds a list, a subquery or an object, so a request costs one correlated
-/// subquery per projected collection; what a row carries is then bounded by the response budget rather
-/// than the page size.
+/// return its elements as a list inside a projected row, each element one value or one object of
+/// values, which may hold objects read through the element's navigations. A list never holds a list or
+/// a subquery, so a request costs one correlated subquery per projected collection; what a row carries
+/// is then bounded by the response budget rather than the page size.
 /// </para>
 /// <para>
 /// The element type must itself be opted in. A row policy it carries filters the collection's

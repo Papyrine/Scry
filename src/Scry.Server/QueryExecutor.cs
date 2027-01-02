@@ -2,7 +2,10 @@
 /// Orchestrates the full server pipeline for one request: validate against the allow-list, resolve
 /// the source, apply the row policy, rebind the AST to an EF query, execute, and shape the result.
 /// </summary>
-sealed class QueryExecutor(Schema schema, ScryOptions options)
+/// <param name="schema">The allow-list.</param>
+/// <param name="options">The limits.</param>
+/// <param name="trusted">The queries the host's clients were built to ask. Null where any may be asked.</param>
+sealed class QueryExecutor(Schema schema, ScryOptions options, TrustedQueries? trusted)
 {
     QueryValidator validator = new(schema, options);
 
@@ -587,14 +590,67 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
     /// </summary>
     internal readonly record struct PagePlan(IQueryable<object?[]> Rows, Func<List<object?[]>, PageSet> Finish);
 
+    /// <summary>
+    /// Refuses a query that is not on the host's list of trusted queries, or has
+    /// <paramref name="recorder"/> say so where the list only reports. Does nothing where there is no list.
+    /// </summary>
+    /// <remarks>
+    /// Before the validator, whose messages name what they refuse: what is turned away here is told
+    /// nothing of the model. What bounds the work it makes is asked first, and needs nothing of the
+    /// model either.
+    /// </remarks>
+    public void EnsureTrusted(QueryRequest request, QueryRecorder? recorder)
+    {
+        if (trusted is null)
+        {
+            return;
+        }
+
+        validator.EnsureBounded(request);
+        if (trusted.Missing(request) is not { } reason)
+        {
+            return;
+        }
+
+        if (trusted.ReportOnly)
+        {
+            recorder?.Unlisted(ScryUnlistedOutcome.Reported, reason);
+            return;
+        }
+
+        recorder?.Unlisted(ScryUnlistedOutcome.Refused, reason);
+        throw new ScryValidationException(TrustedQueries.Refusal)
+        {
+            Unlisted = true
+        };
+    }
+
+    /// <summary>Whether <see cref="EnsureTrusted"/> lets a query through.</summary>
+    public bool Trusts(QueryRequest request)
+    {
+        try
+        {
+            EnsureTrusted(request, recorder: null);
+            return true;
+        }
+        catch (ScryValidationException)
+        {
+            return false;
+        }
+    }
+
     // Walks the pipeline once and plans exactly one of three things: a folding terminal's call, the
     // unread rows of a list result, which the caller materializes or streams, or a page's fetch.
+    //
+    // Everything that answers a query comes through here, and so does what shows its SQL. So this is
+    // where the list is asked, and where the validator is.
     Plan Walk(
         QueryRequest request,
         DbContext db,
         CallScope scope,
         bool buildOnly = false)
     {
+        EnsureTrusted(request, scope.Recorder);
         var source = validator.Validate(request);
 
         // What the disclosure audit learns while the query is rebound: the members it read, and
@@ -2322,21 +2378,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         for (var i = 0; i < plan.Shape.Count; i++)
         {
             var path = plan.Shape[i];
-            var node = root;
-            for (var segment = 0; segment < path.Count - 1; segment++)
-            {
-                if (node.TryGetValue(path[segment], out var existing) &&
-                    existing is Dictionary<string, object?> childExisting)
-                {
-                    node = childExisting;
-                }
-                else
-                {
-                    var child = new Dictionary<string, object?>(StringComparer.Ordinal);
-                    node[path[segment]] = child;
-                    node = child;
-                }
-            }
+            var node = Owner(root, path);
 
             // A binary slot's value leaves as a part and a placeholder holds its position; serialized
             // through ScryJson the placeholder's bytes match the fast writer's hand-written form.
@@ -2348,11 +2390,11 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
                 continue;
             }
 
-            // A collection of rows holds one object array per element, named by the plan.
-            if (plan.Elements?[i] is { } names &&
+            // A collection of rows holds one object array per element, shaped by the plan.
+            if (plan.Elements?[i] is { } shape &&
                 row[i] is IEnumerable<object?[]> elements)
             {
-                node[path[^1]] = elements.Select(_ => Element(names, _)).ToList();
+                node[path[^1]] = elements.Select(_ => Element(shape, _)).ToList();
                 continue;
             }
 
@@ -2362,14 +2404,38 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         return root;
     }
 
-    static Dictionary<string, object?> Element(IReadOnlyList<string> names, object?[] values)
+    static Dictionary<string, object?> Element(ElementShape shape, object?[] values)
     {
         var element = new Dictionary<string, object?>(StringComparer.Ordinal);
-        for (var i = 0; i < names.Count; i++)
+        for (var i = 0; i < shape.Count; i++)
         {
-            element[names[i]] = values[i];
+            var path = shape[i];
+            Owner(element, path)[path[^1]] = values[i];
         }
 
         return element;
+    }
+
+    // The object a value belongs to: the one it is rooted at, or the one nested inside it that the
+    // value's path leads to, made where no value has led there yet.
+    static Dictionary<string, object?> Owner(Dictionary<string, object?> root, IReadOnlyList<string> path)
+    {
+        var node = root;
+        for (var segment = 0; segment < path.Count - 1; segment++)
+        {
+            if (node.TryGetValue(path[segment], out var existing) &&
+                existing is Dictionary<string, object?> childExisting)
+            {
+                node = childExisting;
+            }
+            else
+            {
+                var child = new Dictionary<string, object?>(StringComparer.Ordinal);
+                node[path[segment]] = child;
+                node = child;
+            }
+        }
+
+        return node;
     }
 }

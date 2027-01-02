@@ -1685,6 +1685,54 @@ public class UiSnapshotTests :
         await Assertions.Expect(page.Locator("[data-testid='builder-column'][data-path='Department']")).ToHaveAttributeAsync("aria-checked", "true");
     }
 
+    // A navigation opens on the navigations of its own model, so a column can be picked from as deep as
+    // they go, with the objects on the way to it made and named. And what it writes, the server answers.
+    [Test]
+    public async Task ExplorerBuilderProjectsAnObjectInsideAnObject()
+    {
+        var page = await SharedExplorerAsync();
+        await page.Locator("[data-testid='tab-add']").ClickAsync();
+        await page.Locator("[data-testid='rail-builder']").ClickAsync();
+
+        await page.Locator("[data-testid='builder-start-source']").SelectOptionAsync("Employee");
+        await page.Locator("[data-testid='builder-start']").ClickAsync();
+        await WaitForEditorAsync(page, "Query.Employee");
+
+        await page.Locator("[data-testid='builder-expand'][data-path='Manager']").ClickAsync();
+        await page.Locator("[data-testid='builder-expand'][data-path='Manager.Department']").ClickAsync();
+        await page.Locator("[data-testid='builder-column'][data-path='Manager.Department.Name']").ClickAsync();
+        await WaitForEditorAsync(
+            page,
+            """
+            Query.Employee
+                .Select(_ =>
+                    new
+                    {
+                        Manager =
+                            new
+                            {
+                                Department =
+                                    new
+                                    {
+                                        _.Manager!.Department!.Name
+                                    }
+                            }
+                    })
+            """);
+
+        await Assertions.Expect(page.Locator("[data-testid='builder-column'][data-path='Manager']")).ToHaveAttributeAsync("aria-checked", "true");
+        await Assertions.Expect(page.Locator("[data-testid='builder-column'][data-path='Manager.Department']")).ToHaveAttributeAsync("aria-checked", "true");
+
+        await page.Locator("[data-testid='run']").ClickAsync();
+        await Assertions.Expect(page.Locator("[data-testid='result-table'] tbody tr:not([aria-hidden])"))
+            .ToHaveCountAsync(4, timeout: 60_000);
+        await Assertions.Expect(page.Locator("[data-testid='error']")).ToHaveCountAsync(0);
+
+        // The last column taken out takes the objects with it.
+        await page.Locator("[data-testid='builder-column'][data-path='Manager.Department.Name']").ClickAsync();
+        await WaitForEditorAsync(page, "Query.Employee");
+    }
+
     // The pane is a reading of the editor: what is typed shows up in it, and what it cannot read it
     // says so about and leaves alone, starting anything new in a tab of its own.
     [Test]

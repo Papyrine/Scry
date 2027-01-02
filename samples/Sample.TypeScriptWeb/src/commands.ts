@@ -154,6 +154,25 @@ document.getElementById("create")!.addEventListener("submit", event => {
   void create();
 });
 
+// begin-snippet: typescriptCommandFile
+// The file box's own File is what is sent: the browser reads it from the disk as it goes.
+async function setPhoto(): Promise<void> {
+  const id = document.querySelector<HTMLInputElement>("#photo-id")!.valueAsNumber;
+  const [photo] = document.querySelector<HTMLInputElement>("#photo-file")!.files!;
+  if (photo === undefined) {
+    status("Choose a file first.");
+    return;
+  }
+
+  await send(() => commands.send.setEmployeePhoto({ id, photo }), `Employee ${id} has a new photo.`);
+}
+// end-snippet
+
+document.getElementById("photo")!.addEventListener("submit", event => {
+  event.preventDefault();
+  void setPhoto();
+});
+
 commands.onCapabilitiesChanged(render);
 void commands.ready.then(() => {
   capable = true;

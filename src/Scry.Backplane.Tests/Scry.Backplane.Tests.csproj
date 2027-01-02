@@ -14,6 +14,8 @@
     <PackageReference Include="TUnit" />
     <!-- For the command tests' context, whose model is all it is ever asked for. -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    <!-- NServiceBus's own, for the test that a command's bytes can travel by it. No shipped project has it. -->
+    <PackageReference Include="NServiceBus.ClaimCheck" />
     <PackageReference Include="ProjectDefaults" PrivateAssets="all" />
     <ProjectReference Include="..\Scry.Server\Scry.Server.csproj" />
     <ProjectReference Include="..\Scry.Server.Redis\Scry.Server.Redis.csproj" />
