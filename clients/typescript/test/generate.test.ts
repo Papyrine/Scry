@@ -34,7 +34,7 @@ test("a query projecting nothing projects a base's scalars first, then its own, 
 
 test("a query projecting nothing projects no navigation, collection or attachment", () => {
   // Contract carries an attachment, Document, between Name and its capability and refusal reason.
-  assert.deepEqual(schema.models.ContractQueryModel.defaultProjection, ["Id", "Name", "CanSealContract", "WhyNotSealContract"]);
+  assert.deepEqual(schema.models.ContractQueryModel.defaultProjection, ["Id", "Name", "CanScanContract", "WhyNotScanContract", "CanSealContract", "WhyNotSealContract"]);
 });
 
 test("a member is described under its TypeScript name, with the name it travels under", () => {
@@ -92,6 +92,21 @@ test("a payload's nullable value may be left out, where a result's is typed as n
 
   assert.match(generated, /export interface BookCommand \{\n  starts\?: scry\.DateOnly \| null;\n  nickname: string;\n  seats: number;\n\}/);
   assert.match(generated, /export interface Booked \{\n  reference: number \| null;\n\}/);
+});
+
+test("a payload's file is typed as what is said of it, and described with what it takes", () => {
+  const upload = "global::Scry.ScryUpload";
+  const attaching = (...properties: ScryMemberInfo[]) => generate(described([member("Id", "int")], _ => {
+    _.commands = [{ name: "Attach", properties }];
+  }), options);
+  const generated = attaching(
+    member("Cover", upload, { file: { maxBytes: 5, isOptional: true } }),
+    member("Scan", upload, { file: { maxBytes: 20, contentTypes: ["image/*"] } }));
+
+  assert.match(generated, /export interface AttachCommand \{\n  cover\?: scry\.CommandFile \| null;\n  scan: scry\.CommandFile;\n\}/);
+  assert.match(generated, /"kind": "file",\s+"maxBytes": 5,\s+"nullable": true/);
+  assert.match(generated, /"kind": "file",\s+"maxBytes": 20,\s+"contentTypes": \[\s+"image\/\*"\s+\],\s+"nullable": false/);
+  assert.throws(() => attaching(member("Scan", upload)), /does not say the largest size/);
 });
 
 // A description of one source with one member, for the refusals below to vary.

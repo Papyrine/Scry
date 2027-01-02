@@ -202,6 +202,8 @@ export interface ContractQuery {
   readonly id: scry.Expr<number>;
   readonly name: scry.Expr<string>;
   readonly document: scry.AttachmentMember;
+  readonly canScanContract: scry.Expr<boolean>;
+  readonly whyNotScanContract: scry.Expr<string | null>;
   readonly canSealContract: scry.Expr<boolean>;
   readonly whyNotSealContract: scry.Expr<string | null>;
 }
@@ -211,6 +213,8 @@ export interface ContractRow {
   id: number;
   name: string;
   document: scry.Attachment;
+  canScanContract: boolean;
+  whyNotScanContract: string | null;
   canSealContract: boolean;
   whyNotSealContract: string | null;
 }
@@ -718,6 +722,14 @@ export interface RestoreNoticeCommand {
   id: number;
 }
 
+/** What the ScanContract command is sent with. */
+export interface ScanContractCommand {
+  contractId: number;
+  cover?: scry.CommandFile | null;
+  note: string;
+  scan: scry.CommandFile;
+}
+
 /** What the SealContract command is sent with. */
 export interface SealContractCommand {
   contractId: number;
@@ -739,6 +751,7 @@ export interface Commands {
   /** @deprecated Shifts are renamed through the rota. */
   readonly renameShift: scry.CommandTypes<RenameShiftCommand, void>;
   readonly restoreNotice: scry.CommandTypes<RestoreNoticeCommand, void>;
+  readonly scanContract: scry.CommandTypes<ScanContractCommand, void>;
   readonly sealContract: scry.CommandTypes<SealContractCommand, void>;
   readonly submitReport: scry.CommandTypes<SubmitReportCommand, void>;
   readonly thawRota: scry.CommandTypes<ThawRotaCommand, void>;
@@ -1149,10 +1162,23 @@ export const schema = {
       "defaultProjection": [
         "Id",
         "Name",
+        "CanScanContract",
+        "WhyNotScanContract",
         "CanSealContract",
         "WhyNotSealContract"
       ],
       "members": {
+        "canScanContract": {
+          "name": "CanScanContract",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "bool"
+            },
+            "nullable": false
+          },
+          "capability": "ScanContract"
+        },
         "canSealContract": {
           "name": "CanSealContract",
           "shape": {
@@ -1190,6 +1216,17 @@ export const schema = {
             },
             "nullable": false
           }
+        },
+        "whyNotScanContract": {
+          "name": "WhyNotScanContract",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": true
+          },
+          "capability": "ScanContract"
         },
         "whyNotSealContract": {
           "name": "WhyNotSealContract",
@@ -2400,6 +2437,8 @@ export const schema = {
       "defaultProjection": [
         "Id",
         "Name",
+        "CanScanContract",
+        "WhyNotScanContract",
         "CanSealContract",
         "WhyNotSealContract",
         "Signer"
@@ -3002,6 +3041,55 @@ export const schema = {
             "value": {
               "scalar": "int"
             },
+            "nullable": false
+          }
+        }
+      }
+    },
+    "scanContract": {
+      "name": "ScanContract",
+      "target": "Contract",
+      "keys": [
+        "ContractId"
+      ],
+      "payload": {
+        "contractId": {
+          "name": "ContractId",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "int"
+            },
+            "nullable": false
+          }
+        },
+        "cover": {
+          "name": "Cover",
+          "shape": {
+            "kind": "file",
+            "maxBytes": 100000,
+            "nullable": true
+          }
+        },
+        "note": {
+          "name": "Note",
+          "shape": {
+            "kind": "value",
+            "value": {
+              "scalar": "string"
+            },
+            "nullable": false
+          }
+        },
+        "scan": {
+          "name": "Scan",
+          "shape": {
+            "kind": "file",
+            "maxBytes": 20000000,
+            "contentTypes": [
+              "application/pdf",
+              "image/*"
+            ],
             "nullable": false
           }
         }

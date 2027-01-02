@@ -171,6 +171,7 @@ export class Decoder {
             plan = { kind: "array", element: valuePlan(shape.value) };
             break;
           case "attachment":
+          case "file":
             break;
         }
       }
