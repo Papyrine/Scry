@@ -74,7 +74,7 @@ public class SetPhoto
 | In memory | Whole, more than once | A buffer at a time |
 | In the mailbox and the audit | The bytes | Its name, type and length |
 | Over SignalR, MCP and a bus | Yes | No, for now |
-| A validator can look inside | Yes | No |
+| A validator or a rule can look inside | Yes | No |
 
 Nothing about `byte[]` changes. It stays right for something small: an icon, a signature, a hash.
 
@@ -85,7 +85,7 @@ The stream reads the request's own body as it arrives. So it goes forward only, 
 
 - **Opening a file twice throws.** There is nothing to go back to. A handler that has to read twice copies to somewhere of its own, and decides where.
 - **Files are read in order**, the order of their properties' names. Opening the second passes over the first, which can then no longer be opened.
-- **Nothing before the handler may open one.** A payload policy and a validator are given the command with its files' names, types and lengths, and opening one there throws. That is what makes the next section's guarantee hold.
+- **Nothing before the handler may open one.** Four kinds of check are given the command with its files on it: an attribute on a property or on the class, the class's own `IValidatableObject` or `IAsyncValidatableObject`, a payload policy, and a validator, FluentValidation's rule sets included. Each sees a file's name, type and length, and opening one there throws. That holds for any check added later too, since a file is given something to open only once the command has been accepted (`CommandFiles.Attach`). It is what makes the next section's guarantee hold.
 - **A handler that reads none is fine.** The rest of the body is read and dropped once it returns.
 
 `ScryFile` has a public constructor taking the name, the type, the length and what opens it. So a handler is tested without a server, and a bus's worker can be given the same class with a different way of opening it.
@@ -113,7 +113,11 @@ Scry-File: photo
 - **Each described file then follows**, in ordinal order of property names, named by `Scry-File`.
 - **The closing boundary** says that was all.
 
-**Why the JSON is first.** Every check a command goes through (`ScryProcessor.Admit`) needs the JSON and nothing else: the limits, the read-only switch, the caller's policy, binding and DataAnnotations, the target, the payload policy, the validators. With the JSON first, all of them are over before a file is read. A refusal costs the server the JSON part, and at most one 16 KB buffer of what follows it.
+**Why the JSON is first.** Every check a command goes through (`ScryProcessor.Admit`) needs the JSON and nothing else: the read-only switch, the limits, the caller's policy, binding, whether the files came with it, what is said of each, the rules on the properties and then on the class, the target, the payload policy, the validators. With the JSON first, all of them are over before a file is read. For a refusal Scry reads the JSON part, and at most one 16 KB buffer of what follows it.
+
+**Whether the files came with it is settled before any of the command's own rules is asked**, since a rule may wait, and a command sent in the wrong form is refused whatever a rule would say. What is said of each file is then checked in the same pass as the rules on the properties, so a form is told of every field at once. The rules on the class are asked where that pass found nothing.
+
+**A check that waits** leaves the rest of the upload with its sender. Measured on a socket, with a rule that waited ten seconds over a 15 MB file: 1.2 MB left the sender in the first two seconds and nothing more until the rule answered, and the file then arrived whole. That 1.2 MB is Kestrel's own buffer (`MaxRequestBufferSize`, 1 MB) and the operating system's. Kestrel's minimum rate did not apply, since it is measured only while something is reading. What does change is that the rule may not hear that its sender has gone. With a 100 KB file it was cancelled at once. With 15 MB it was not told in twelve seconds, and the command then failed in its handler as cut short. So a check that calls something slow needs a limit of its own. It holds no place under `MaxPendingCommands`, as an asynchronous policy or validator never has.
 
 **Why `multipart/mixed`.** `multipart/form-data` is one of the three content types that a page on another site can post without a [preflight](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS#simple_requests), and an HTML form can send it on its own. `todo.md`'s F3 is the same hole closed for `text/plain`. `multipart/mixed` is not one of the three, and no form can send it, so a browser asks first and a server that has not allowed the other site refuses. It is also the type Scry already answers with for `[BinaryTransfer]`. `multipart/form-data` is refused with a `415`.
 

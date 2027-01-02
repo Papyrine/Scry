@@ -61,8 +61,8 @@ public sealed class ScryFile
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Only the command's handler can open a file. Before it runs, in a policy or a validator, this throws:
-    /// whether a command is taken is settled before its files are read.
+    /// Only the command's handler can open a file. Before it runs, in a policy, a validator or a rule of
+    /// the command's own class, this throws: whether a command is taken is settled before its files are read.
     /// </para>
     /// <para>
     /// A file is read off the request itself, so it is opened once, and a command with several is read in
@@ -73,7 +73,7 @@ public sealed class ScryFile
     {
         if (open is null)
         {
-            throw new InvalidOperationException($"'{Name}' cannot be opened here. A command's files are read by its handler, once the command has been accepted: a policy or a validator decides by what is said of a file, and not by what is in it.");
+            throw new InvalidOperationException($"'{Name}' cannot be opened here. A command's files are read by its handler, once the command has been accepted: a policy, a validator and a rule on the command's class decide by what is said of a file, and not by what is in it.");
         }
 
         return open(cancel);

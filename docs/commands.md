@@ -738,7 +738,7 @@ A small file can also be a `byte[]` property, which is part of the command's JSO
 | Largest size | `MaxCommandBytes` (64 KB by default), shared with the rest of the command | Its own, from `[CommandFile]` |
 | In the server's memory | Whole | 16 KB at a time |
 | In [the mailbox](command-mailbox.md) and the [audit trail](observability.md) | The bytes | The file's name, content type and length |
-| Seen by a payload policy or a validator | The bytes | The file's name, content type and length |
+| Seen by a payload policy, a validator or a rule on the command's class | The bytes | The file's name, content type and length |
 | Over SignalR, MCP or a message bus | Yes | No. It is sent over HTTP and handled in the request. |
 
 ### Handling a file
@@ -796,9 +796,9 @@ public sealed class SetEmployeePhotoHandler(SampleContext data) :
 <sup><a href='/samples/Sample.CommandHandlers/EmployeeHandlers.cs#L71-L116' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandFileHandler' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Everything a command can be refused for is decided before a file is read: a caller who may not send the command, a row that is gone, a file that says it is too large. A refused command costs the server at most one 16 KB buffer of the file.
+Everything a command can be refused for is decided before a file is read: a caller who may not send the command, a row that is gone, a file that says it is too large. For a refused command, Scry reads at most one 16 KB buffer of the file.
 
-- **A file is read once, and only by the handler.** A second `OpenAsync` throws, and so does one in a policy or a validator. A handler that has to read a file twice copies it somewhere first.
+- **A file is read once, and only by the handler.** A second `OpenAsync` throws, and so does one in a policy, in a validator, or in a rule on the command's class. A handler that has to read a file twice copies it somewhere first.
 - **Several files are read in the order of their properties' names.** Opening one passes over those before it, which can then not be opened.
 - **The stream is asynchronous only.** A synchronous read throws, since it would hold a thread for as long as the sender takes.
 - **A file the handler does not read is no fault.** What is left of it is read and dropped once the handler returns.
@@ -904,6 +904,11 @@ The name is kept wherever the payload is, in the mailbox and the audit trail. A 
 `MaxCommandFileBytes` is the host's side of the limit: a model says what a file may be, and a host what it takes. Its default is Kestrel's own limit for a request. Where a host raises it, Scry raises Kestrel's limit for a command with files and for nothing else. A `RequestSizeLimit` the host put on Scry's endpoints is never raised, and a limit in IIS or a proxy is the host's to raise.
 
 **A slow upload holds a place.** A command counts against `MaxPendingCommands` from when it is accepted, and so while its files arrive, and a transaction around it is open for as long. A host that expects slow connections raises the first. A handler that copies the file out and then opens a transaction of its own holds one only briefly.
+
+**A file waits while a check does.** A policy, a validator or a rule on the command's class may take its time, and nothing of the file is read until all of them have answered. What the sender has sent by then is in Kestrel's own buffer, which holds 1 MB for each connection (`MaxRequestBufferSize`), and the rest stays with the sender. The wait does not count as a slow upload, so Kestrel does not drop the connection for it. Two things follow for a check that waits for long:
+
+- **It holds the connection, and the transaction around the command where there is one, and no place under `MaxPendingCommands`,** which a command takes only once it is accepted. A check that calls something slow needs a time limit of its own.
+- **It may not hear that the sender has gone.** Its `CancellationToken` is cancelled where the whole request fits in that buffer. With more still to come, Kestrel finds out only when the file is read. The command then fails as one whose file was cut short, and nothing it left to be saved is kept.
 
 **A refusal during a long upload can be lost.** Over HTTP/1.1 a client may go on sending a file after the server has refused the command. Kestrel reads on for about five seconds and then closes the connection, so a sender still busy by then sees a broken connection (`HttpRequestException` in .NET) in place of the reason. With .NET's `HttpClient` and a 20 MB file on one machine, an upload of one second was told the refusal and one of twelve seconds was not. The commonest refusals, a file's size and type, are made by the client before it sends, and `Can{Command}` says beforehand whether the caller is allowed.
 

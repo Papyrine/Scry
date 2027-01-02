@@ -923,6 +923,7 @@ public sealed class SealPolicy :
 /// The cover's name sorts before the scan's, so its bytes are sent first though it is declared second.
 /// </summary>
 [Command(typeof(Contract), Policy = typeof(ScanContractPolicy))]
+[ScanRule]
 public class ScanContract
 {
     public int ContractId { get; set; }
@@ -935,6 +936,30 @@ public class ScanContract
 
     [CommandFile(100_000)]
     public ScryFile? Cover { get; set; }
+}
+
+/// <summary>
+/// A rule on the class of a command that carries files, doing what a test has it do. Told by the scan's
+/// note, since such a rule is given no services to be told through.
+/// </summary>
+public sealed class ScanRuleAttribute :
+    AsyncValidationAttribute
+{
+    internal static ConcurrentDictionary<string, Func<ScanContract, Cancel, Task<ValidationResult?>>> ByNote { get; } = new();
+
+    protected override ValidationResult IsValid(object? value, ValidationContext context) =>
+        throw new NotSupportedException("Asked without waiting.");
+
+    protected override Task<ValidationResult?> IsValidAsync(object? value, ValidationContext context, Cancel cancel)
+    {
+        if (value is ScanContract {Note: { } note} scan &&
+            ByNote.TryGetValue(note, out var rule))
+        {
+            return rule(scan, cancel);
+        }
+
+        return Task.FromResult(ValidationResult.Success);
+    }
 }
 
 /// <summary>

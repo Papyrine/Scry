@@ -80,8 +80,11 @@ sealed class CommandBinder
         type.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow;
     }
 
-    /// <summary>Binds a payload into a new instance of the command's class, or refuses it.</summary>
-    public async ValueTask<object> Bind(CommandMeta meta, JsonElement payload, Cancel cancel)
+    /// <summary>
+    /// Binds a payload into a new instance of the command's class, or refuses it.
+    /// <paramref name="files"/> is what followed the command, or null where nothing can have.
+    /// </summary>
+    public async ValueTask<object> Bind(CommandMeta meta, JsonElement payload, CommandFiles? files, Cancel cancel)
     {
         if (payload.ValueKind != JsonValueKind.Object)
         {
@@ -109,6 +112,10 @@ sealed class CommandBinder
 
         RefuseNullFiles(meta, command);
         RefuseNullElements(meta, command);
+
+        // Ahead of the command's rules, which may wait: one sent in a form it cannot be taken in is
+        // refused whatever they would say.
+        CommandFiles.Expect(meta, command, files);
         await Validate(meta, command, cancel);
         return command;
     }

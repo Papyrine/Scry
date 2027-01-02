@@ -47,14 +47,14 @@ The same checks, with the code each refusal carries:
 | 4 | There is room: `MaxPendingCommands`, and `MaxPendingCommandsPerCaller` for this caller ([options](commands.md#turning-commands-on)) | `503` or `429` `CommandLimit` | throw |
 | 5 | The caller-wide rule (`Allow` or `Refuse`), before the payload is read | `403` `Forbidden` | throw |
 | 6 | The payload is bound into the server's class, and every file it describes was sent with it | `400` `Validation` | throw |
-| 7 | The payload passes its DataAnnotations, and what it says of each file is within the file's `[CommandFile]` | `400` `InvalidPayload` | return `Failed` |
+| 7 | What the payload says of each file is within the file's `[CommandFile]`, and the payload passes its [DataAnnotations](#dataannotations): on its properties, and then on the class | `400` `InvalidPayload` | return `Failed` |
 | 8 | The target is found, and passes its row rule | `404` `NotFound`, or `409` `Refused` | return `Failed` |
 | 9 | The [payload rule](#deciding-from-the-payload) | `403` `Forbidden` | throw |
 | 10 | The command's [validators](#saying-what-was-wrong) | `400` `InvalidPayload` | return `Failed` |
 | 11 | The command's id is not one already sent, and there is still room (asked again, since another command may have taken the last place since step 4) | `400` `Validation`, or `503` or `429` `CommandLimit` | throw |
 | 12 | The command is accepted, and handed to the first [dispatcher](commands.md#over-a-message-bus) that claims it, or else to its in-process handler, which runs in the request | | |
 
-A command's files are read by its handler, so all twelve steps are over before one is. A policy and a validator see what the sender says of a file (its name, content type and length) and cannot open it.
+A command's files are read by its handler, so all twelve steps are over before one is. A policy, a validator and a rule on the command's class see what the sender says of a file (its name, content type and length) and cannot open it.
 
 A refusal the clients return as a `Failed` outcome is one a person can act on: the row is gone or refused, the server is read-only, or what they typed is invalid. Every other refusal is something only a developer can act on, and throws (see [Outcomes](commands.md#outcomes)). A sender that has already stopped waiting, because it cancelled or its wait ran out, has nobody to throw to, and is told any refusal as a `Failed` outcome on the pending command. Where the request's schema stamp differs from the server's, a `Validation` refusal is coded `StaleClient` instead. [Status codes](wire-format.md#status-codes) lists every status the endpoints answer with.
 
@@ -156,7 +156,7 @@ public sealed partial class CloseShiftPolicy :
 
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L990-L1017' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandReasons' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1015-L1042' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandReasons' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `Refuse` is the caller-wide rule. Its reason is the `403`'s message and appears in the capabilities response, and every row's `WhyNot*` member reads it too. `RefuseRow` is the per-row rule. It is computed in the database like `Rows`, and it is what the row's `WhyNot*` member reads.
@@ -198,7 +198,7 @@ public sealed class SubmitReportPolicy :
                 _.Outlook == null ? "Outlook" : null);
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1060-L1077' title='Snippet source file'>snippet source</a> | <a href='#snippet-rowBuiltReasons' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1085-L1102' title='Snippet source file'>snippet source</a> | <a href='#snippet-rowBuiltReasons' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A report with no scope and no outlook reads `Complete the following before submitting: Scope, Outlook`. The database writes the list out item by item, so it is computed with the row like any other member. The items must be written in the call: an array made before the expression is refused, because the server could not see each item.
@@ -266,7 +266,7 @@ public sealed class CreateShiftPolicy :
     }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1166-L1185' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandPayloadPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1191-L1210' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandPayloadPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It returns `null` to allow the command, or a reason to refuse it. A refusal is a `403` carrying the reason, audited as a denial. The command is registered the same way as any other policy, and one policy type may implement this alongside `ICommandPolicy` or `ICommandReasons`. `options.AddCommandPayloadPolicy<TCommand, TPolicy>()` attaches a policy that implements only this.
@@ -330,13 +330,14 @@ public class CreateShift :
     }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1103-L1123' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandDataAnnotations' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1128-L1148' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandDataAnnotations' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 - A rule on a property is an error about that property. A property behind `[CommandIgnore]` is not asked, since the server fills it later.
 - Where every property is valid, the attributes on the class are asked, and where those pass, `IValidatableObject`. The error is about each member the `ValidationResult` names, with `Perks[1]` naming one element of a list, or about the command as a whole where it names none. A name that is not in the payload is a mistake in the server, and fails the request.
 - The asynchronous forms, `AsyncValidationAttribute` and `IAsyncValidatableObject`, are awaited.
 - These rules are given no services. They are asked before the command's target is found and before its payload policy (step 7 of [the order](#the-order-of-the-checks)), so a rule that reads the database goes in a [validator](#validators).
+- A rule about a [file](commands.md#files) is given its name, content type and length. A result naming the file's property is an error about that property. Opening the file throws, which fails the request.
 
 ### Validators
 
@@ -387,7 +388,7 @@ public sealed class CreateShiftValidator :
     }
 }
 ```
-<sup><a href='/src/Scry.Tests/TestModel.cs#L1129-L1160' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandValidator' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/TestModel.cs#L1154-L1185' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandValidator' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `errors.Add` names a member by expression, so a rename in the model is a compile error. It takes an index for an element of a list member, or no member for an error about the command as a whole. A host registers validators with `AddCommandValidator`, as many per command as it likes:
@@ -466,6 +467,7 @@ How a failure becomes an error:
 - A rule that reads the database asks for the request with `context.Scry()`, inside `MustAsync` or `CustomAsync`. It returns the `ScryPolicyContext` a policy is handed: `Db`, `Services` and the request's headers. A rule about several members that puts its failure beside one of them names it: `context.AddFailure(nameof(CreateShift.Day), "...")`.
 - The validator is resolved from the request's services where it is registered there, and constructed with them otherwise, so its constructor can take a clock or a repository either way.
 - The validator is always run asynchronously, so asynchronous rules need nothing more.
+- A rule about what is said of a [file](commands.md#files), `RuleFor(_ => _.Photo.Length)`, is an error about the property `Photo`. A rule that opens the file fails the request.
 - Every rule runs, those inside a `RuleSet` included. FluentValidation by itself runs a set only for a caller that names it, and the sender of a command has no way to.
 - Only a failure of severity `Error` refuses the command. A `Warning` or an `Info` is dropped.
 - Property names stay as FluentValidation writes them by default. A failure under a name the command class does not declare (a global `PropertyNameResolver` that writes camel case, or an `OverridePropertyName`) is a mistake in the server and fails the request, since an error put beside a guessed field is one the sender cannot act on.
