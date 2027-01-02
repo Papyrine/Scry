@@ -146,13 +146,13 @@ A comment changes nothing else. It is not in the schema stamp, so two servers of
 | `isNavigation` | `true` for a reference to another query model. A query can read through it, and can project into it, but cannot return it as a value. |
 | `isCollection` | `true` for a [`[QueryableCollection]`](annotations.md#collections): asked about through a subquery (`Any`, `Count`, `Sum`, …), never read as a path. |
 | `obsolete` | As on a source. Not part of the schema stamp: an obsolete member is still allowed. |
+| `summary` | The member's [comment](#comments). Not part of the schema stamp, here or on anything below. |
 | `isAttachment` | `true` for an [`[Attachment]`](attachments.md), which no query reads and which is fetched by its row's key. Written only when true. |
 | `contentType` | The media type an attachment declares. Left out where it declares none, and such an attachment is served as `application/octet-stream`. Not part of the schema stamp. |
 | `isSensitive` | `true` for a [`[Sensitive]`](annotations.md#sensitive) member. A query comparing it against a constant is sent as a body, and a response projecting it is not stored. Written only when true. |
 | `isMasked` | `true` for a [`[Masked]`](masking.md) member, which reads as null, or for a collection as empty, on each row its mask policy hides it on. The TypeScript generator and the explorer declare a masked `string` or `byte[]` nullable from it, as the source generator does from the model. It says that there is a policy, and nothing about what the policy decides. Written only when true. Not part of the schema stamp, although marking a value type changes its `typeDisplay`, which is. |
 | `isCapability` | `true` for a `Can{Name}` or `WhyNot{Name}` member, which a targeted command or capability adds to its target, and which the server computes from the policy for each row. Written only when true. |
 | `command` | The command or capability a capability member answers for. |
-| `summary` | The member's [comment](#comments). Not part of the schema stamp, here or on anything below. |
 
 ### Enum
 

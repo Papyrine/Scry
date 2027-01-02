@@ -17,7 +17,6 @@ public sealed partial class ScryProcessor
         this.schema = schema;
         this.options = options;
         executor = new(schema, options);
-        comments = new(() => schema.ReadComments(options.ModelAssembly));
         Changes = new();
         PolicyCache = new(schema.CachedPolicies, Changes);
         subscriptions = new(options, Changes);
@@ -26,6 +25,7 @@ public sealed partial class ScryProcessor
             disclosure = new(audit, options, schema.Stamp);
         }
 
+        comments = new(() => schema.ReadComments(options.ModelAssembly));
         InitializeCommands();
     }
 
