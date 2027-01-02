@@ -8,9 +8,9 @@ namespace Scry.Generated;
 public enum Status
 {
     /// <summary>For sale.</summary>
-    Listed = 0,
+    Listed = 2,
     Held = 1,
     /// <summary>No longer for sale: once Listed, for Products.</summary>
-    Withdrawn = 2,
+    Withdrawn = 3,
 }
 

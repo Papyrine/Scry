@@ -11,12 +11,14 @@ static class DescribeCommand
 
     const string usage =
         """
-        Usage: scry-describe --model <dll> --output <file> [--max-page-size <n>] [--query-url-limit <n>]
+        Usage: scry-describe --model <dll> --output <file> [--max-page-size <n>] [--query-url-limit <n>] [--comments]
 
           --model            The model assembly the server's [Queryable] types are declared in.
           --output           Where to write the description.
           --max-page-size    ScryOptions.MaxPageSize, where the server sets it. Default: 1000.
           --query-url-limit  ScryOptions.QueryUrlLimit, where the server sets it. Default: 4096.
+          --comments         Describe the model's documentation comments too, where the server sets
+                             ScryOptions.DescribeComments. They are read from the .xml beside the model.
         """;
 
     static int Main(string[] args) =>
@@ -28,6 +30,7 @@ static class DescribeCommand
         string? path = null;
         var maxPageSize = DefaultMaxPageSize;
         var queryUrlLimit = DefaultQueryUrlLimit;
+        var comments = false;
         for (var index = 0; index < args.Count; index++)
         {
             var value = index + 1 < args.Count ? args[index + 1] : null;
@@ -48,6 +51,9 @@ static class DescribeCommand
                 case "--query-url-limit" when int.TryParse(value, out var limit):
                     queryUrlLimit = limit;
                     index++;
+                    break;
+                case "--comments":
+                    comments = true;
                     break;
                 default:
                     error.WriteLine(usage);
@@ -94,7 +100,7 @@ static class DescribeCommand
             return 1;
         }
 
-        var description = ModelDescriber.Describe(extract, maxPageSize, queryUrlLimit);
+        var description = ModelDescriber.Describe(extract, maxPageSize, queryUrlLimit, comments);
         var bytes = Encoding.UTF8.GetBytes(ScryJson.Serialize(description));
         if (!Write(Path.GetFullPath(path), bytes))
         {

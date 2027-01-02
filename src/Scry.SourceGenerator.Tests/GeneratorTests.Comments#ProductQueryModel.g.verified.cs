@@ -11,7 +11,7 @@ namespace Scry.Generated;
 /// <para>- Withdrawn: see Status.Withdrawn.</para>
 /// </summary>
 /// <remarks>Client query model for the 'Product' entity source.</remarks>
-[global::Scry.ScryModel("Product", "Id", "Price", "Status", "Location", "Title", "Written", "Undocumented", "Remarked", "Blank", "CanReprice", "WhyNotReprice", "CanSeeWithdrawn", "WhyNotSeeWithdrawn")]
+[global::Scry.ScryModel("Product", "Id", "Price", "Status", "Location", "Title", "Note", "Written", "Undocumented", "Remarked", "Blank", "CanReprice", "WhyNotReprice", "CanSeeWithdrawn", "WhyNotSeeWithdrawn")]
 public class ProductQueryModel
 {
     /// <summary>The key of the row, a ….</summary>
@@ -26,6 +26,8 @@ public class ProductQueryModel
     public CategoryQueryModel? Category { get; init; }
     /// <summary>What the row may be called by.</summary>
     public string Title { get; init; } = null!;
+    /// <summary>Anything else there is to say.</summary>
+    public string Note { get; init; } = null!;
     /// <summary>Written by the Written of Product; see why and https://example.com/how.</summary>
     public global::System.DateTime Written { get; init; }
     public int Undocumented { get; init; }

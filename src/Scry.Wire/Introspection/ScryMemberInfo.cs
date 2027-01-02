@@ -30,6 +30,19 @@ public sealed record ScryMemberInfo(
     public string? Obsolete { get; init; }
 
     /// <summary>
+    /// What the model's documentation comment says of the member: plain text, with a line to each
+    /// paragraph. Null where it says nothing, and everywhere on a server that does not describe comments.
+    /// </summary>
+    /// <remarks>
+    /// Outside the schema stamp, as <see cref="Obsolete"/> is: a comment changes nothing a client may
+    /// ask. A capability member never has one, since nothing in the model declares it: what there is to
+    /// say of it is on the command or capability it answers for. Written only where there is text, so a
+    /// model described without comments is the document it was before they existed.
+    /// </remarks>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Summary { get; init; }
+
+    /// <summary>
     /// True for an <c>[Attachment]</c> member: one whose value no query reads, fetched instead by its
     /// row's key. <see cref="TypeDisplay"/> already says so — it is the handle type rather than
     /// <c>byte[]</c> — but a reader deciding what to project needs the fact without matching a string.

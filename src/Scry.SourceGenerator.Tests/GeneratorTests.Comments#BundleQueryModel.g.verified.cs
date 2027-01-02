@@ -11,7 +11,7 @@ namespace Scry.Generated;
 /// <para>- Withdrawn: see Status.Withdrawn.</para>
 /// </summary>
 /// <remarks>Client query model for the 'Bundle' entity source.</remarks>
-[global::Scry.ScryModel("Bundle", "Id", "Price", "Status", "Location", "Title", "Written", "Undocumented", "Remarked", "Blank", "CanReprice", "WhyNotReprice", "CanSeeWithdrawn", "WhyNotSeeWithdrawn", "Crate", "Saving")]
+[global::Scry.ScryModel("Bundle", "Id", "Price", "Status", "Location", "Title", "Note", "Written", "Undocumented", "Remarked", "Blank", "CanReprice", "WhyNotReprice", "CanSeeWithdrawn", "WhyNotSeeWithdrawn", "Crate", "Saving")]
 public class BundleQueryModel : ProductQueryModel
 {
     /// <summary>Where … keeps it, by shelf.</summary>

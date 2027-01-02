@@ -55,16 +55,23 @@ Commands and capabilities have checks of their own, under [`[Command]`](#command
 <!-- snippet: queryableEntity -->
 <a id='snippet-queryableEntity'></a>
 ```cs
+/// <summary>Someone who works here, or did.</summary>
 [Queryable]
 public class Employee
 {
     public int Id { get; set; }
     public string Name { get; set; } = "";
     public Status Status { get; set; }
+
+    /// <summary>False once they have left.</summary>
     public bool Active { get; set; }
+
+    /// <summary>The day they started.</summary>
     public DateOnly Created { get; set; }
 
     public int? ManagerId { get; set; }
+
+    /// <summary>Who they report to, or <see langword="null"/> for someone who reports to nobody.</summary>
     public Employee? Manager { get; set; }
 
     public int DepartmentId { get; set; }
@@ -83,7 +90,7 @@ public class Employee
     public string Password { get; set; } = "";
 }
 ```
-<sup><a href='/samples/Sample.Model/Entities/Employee.cs#L3-L31' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableEntity' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.Model/Entities/Employee.cs#L3-L38' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableEntity' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The source name exposed to clients defaults to the **type name**, here `Employee`. This name appears as the `root` of a wire request, as the property name on the generated `ScryQuery`, and in the introspection output. `Name` sets another, and keeps it fixed when the type is renamed ([Naming a source](#naming-a-source)).
@@ -142,7 +149,8 @@ For a keyless entity mapped to a database view:
 <!-- snippet: queryableView -->
 <a id='snippet-queryableView'></a>
 ```cs
-/// <summary>A keyless EF Core entity mapped to a database view.</summary>
+/// <summary>How many people work in each department.</summary>
+/// <remarks>A keyless EF Core entity mapped to a database view.</remarks>
 [QueryableView]
 public class EmployeeSummary
 {
@@ -150,7 +158,7 @@ public class EmployeeSummary
     public int Headcount { get; set; }
 }
 ```
-<sup><a href='/samples/Sample.Model/Entities/EmployeeSummary.cs#L3-L11' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableView' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.Model/Entities/EmployeeSummary.cs#L3-L12' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableView' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 paired with the usual EF configuration on the context:
@@ -189,7 +197,8 @@ For a type that is not part of the persisted model at all:
 <!-- snippet: queryablePoco -->
 <a id='snippet-queryablePoco'></a>
 ```cs
-/// <summary>A POCO that is not part of the persisted model.</summary>
+/// <summary>A day the offices are closed.</summary>
+/// <remarks>A POCO that is not part of the persisted model.</remarks>
 [QueryablePoco]
 public class Holiday
 {
@@ -216,7 +225,7 @@ public class Holiday
     ];
 }
 ```
-<sup><a href='/samples/Sample.Model/Entities/Holiday.cs#L3-L30' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryablePoco' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.Model/Entities/Holiday.cs#L3-L31' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryablePoco' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The server must supply the data:

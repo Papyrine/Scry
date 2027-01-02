@@ -22,6 +22,8 @@ global using System.Diagnostics.CodeAnalysis;
 global using System.Net;
 global using System.Threading.Channels;
 global using System.Transactions;
+global using System.Xml;
+global using System.Xml.Linq;
 global using Microsoft.AspNetCore.Authentication;
 global using Microsoft.AspNetCore.Http.Features;
 global using Microsoft.EntityFrameworkCore.Diagnostics;

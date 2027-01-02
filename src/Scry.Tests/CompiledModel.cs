@@ -27,16 +27,20 @@ static class CompiledModel
     /// Compiles <paramref name="source"/> and loads it. The image comes back too, for the generator,
     /// which reads a model from disk rather than from a loaded assembly.
     /// </summary>
-    public static (Assembly Assembly, byte[] Image) Compile(string source)
+    public static (Assembly Assembly, byte[] Image) Compile(string source) =>
+        Compile(source, documentation: null);
+
+    /// <summary>Compiles as <see cref="Compile(string)"/> does, writing the documentation file too.</summary>
+    public static (Assembly Assembly, byte[] Image) Compile(string source, Stream? documentation)
     {
         var compilation = CSharpCompilation.Create(
             $"Model{Guid.NewGuid():N}",
-            [CSharpSyntaxTree.ParseText(usings + source)],
+            [CSharpSyntaxTree.ParseText(usings + source, new(documentationMode: DocumentationMode.Parse))],
             references,
             new(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
 
         using var stream = new MemoryStream();
-        var emitted = compilation.Emit(stream);
+        var emitted = compilation.Emit(stream, xmlDocumentationStream: documentation);
         var errors = emitted.Diagnostics
             .Where(_ => _.Severity == DiagnosticSeverity.Error)
             .ToList();

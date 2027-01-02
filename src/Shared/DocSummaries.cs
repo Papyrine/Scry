@@ -61,6 +61,15 @@ sealed class DocSummaries
     DocSummaries(Dictionary<string, XElement> comments, IReadOnlyList<DocSubject> subjects)
     {
         this.comments = comments;
+
+        // In one order however they were found: where one class is two things a client can see, which of
+        // them a reference to it means is the last, and has to be the same one on every side.
+        subjects =
+        [
+            .. subjects
+                .OrderBy(_ => _.Kind)
+                .ThenBy(_ => _.Name, StringComparer.Ordinal)
+        ];
         foreach (var subject in subjects)
         {
             Show(subject.Id, new(subject, null));
@@ -68,7 +77,7 @@ sealed class DocSummaries
             {
                 foreach (var id in member.Ids)
                 {
-                    Show(id, new(subject, member));
+                    Show(id, new(subject, member, id));
                 }
             }
         }
@@ -181,7 +190,8 @@ sealed class DocSummaries
         visible[id] = target;
     }
 
-    string? Read(DocSubject subject, DocMember? member, int depth)
+    // From one of the member's declarations onwards, or from the first.
+    string? Read(DocSubject subject, DocMember? member, int depth, string? from = null)
     {
         if (depth > deepest)
         {
@@ -193,7 +203,7 @@ sealed class DocSummaries
             return ReadType(subject, depth);
         }
 
-        foreach (var id in member.Ids)
+        foreach (var id in member.Ids.SkipWhile(_ => from is not null && _ != from))
         {
             if (!comments.TryGetValue(id, out var comment))
             {
@@ -256,7 +266,7 @@ sealed class DocSummaries
             return null;
         }
 
-        return Read(target.Subject, target.Member, depth + 1);
+        return Read(target.Subject, target.Member, depth + 1, target.Id);
     }
 
     string? Text(XElement summary, DocSubject subject)
@@ -440,6 +450,6 @@ sealed class DocSummaries
         ["UInt64"] = "ulong"
     };
 
-    /// <summary>What an id names: a type, or a member of one.</summary>
-    readonly record struct Target(DocSubject Subject, DocMember? Member, bool Shared = false);
+    /// <summary>What an id names: a type, or a member of one by one of its declarations.</summary>
+    readonly record struct Target(DocSubject Subject, DocMember? Member, string? Id = null, bool Shared = false);
 }

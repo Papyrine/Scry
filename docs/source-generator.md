@@ -58,9 +58,21 @@ Everything else is supplied by the `buildTransitive/Scry.Client.targets` file th
         AfterTargets="ResolveProjectReferences"
         BeforeTargets="GenerateMSBuildEditorConfigFile;CoreCompile"
         Condition="'$(ScryModelDll)' != '' and Exists('$(ScryModelDll)')">
-  <GetFileHash Files="$(ScryModelDll)" Algorithm="SHA256">
-    <Output TaskParameter="Hash" PropertyName="ScryModelStamp" />
+  <!-- The model's comments are in a file beside it, where it has any: hashed too, since an edit to one
+       can leave the DLL as it was. -->
+  <PropertyGroup>
+    <ScryModelDocumentation>$([System.IO.Path]::ChangeExtension('$(ScryModelDll)', '.xml'))</ScryModelDocumentation>
+  </PropertyGroup>
+  <ItemGroup>
+    <ScryModelFile Include="$(ScryModelDll)" />
+    <ScryModelFile Include="$(ScryModelDocumentation)" Condition="Exists('$(ScryModelDocumentation)')" />
+  </ItemGroup>
+  <GetFileHash Files="@(ScryModelFile)" Algorithm="SHA256">
+    <Output TaskParameter="Items" ItemName="ScryModelHash" />
   </GetFileHash>
+  <PropertyGroup>
+    <ScryModelStamp>@(ScryModelHash->'%(FileHash)', '-')</ScryModelStamp>
+  </PropertyGroup>
 </Target>
 
 <Target Name="EnsureScryModel"
@@ -73,7 +85,7 @@ Pkg property that generates (see obj/*.nuget.g.props).
 See https://github.com/WebScry/Scry/blob/main/docs/model-package.md" />
 </Target>
 ```
-<sup><a href='/src/Scry.Client/buildTransitive/Scry.Client.targets#L13-L46' title='Snippet source file'>snippet source</a> | <a href='#snippet-buildTransitiveProps' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Client/buildTransitive/Scry.Client.targets#L13-L58' title='Snippet source file'>snippet source</a> | <a href='#snippet-buildTransitiveProps' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -131,12 +143,24 @@ A project that references the Scry projects directly (as the sample and integrat
         AfterTargets="ResolveProjectReferences"
         BeforeTargets="GenerateMSBuildEditorConfigFile;CoreCompile"
         Condition="Exists('$(ScryModelDll)')">
-  <GetFileHash Files="$(ScryModelDll)" Algorithm="SHA256">
-    <Output TaskParameter="Hash" PropertyName="ScryModelStamp" />
+  <!-- The model's comments are in a file beside it, where it has any: hashed too, since an edit to one
+       can leave the DLL as it was. -->
+  <PropertyGroup>
+    <ScryModelDocumentation>$([System.IO.Path]::ChangeExtension('$(ScryModelDll)', '.xml'))</ScryModelDocumentation>
+  </PropertyGroup>
+  <ItemGroup>
+    <ScryModelFile Include="$(ScryModelDll)" />
+    <ScryModelFile Include="$(ScryModelDocumentation)" Condition="Exists('$(ScryModelDocumentation)')" />
+  </ItemGroup>
+  <GetFileHash Files="@(ScryModelFile)" Algorithm="SHA256">
+    <Output TaskParameter="Items" ItemName="ScryModelHash" />
   </GetFileHash>
+  <PropertyGroup>
+    <ScryModelStamp>@(ScryModelHash->'%(FileHash)', '-')</ScryModelStamp>
+  </PropertyGroup>
 </Target>
 ```
-<sup><a href='/samples/Sample.WebClient/Sample.WebClient.csproj#L29-L51' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientGeneratorWiring' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebClient/Sample.WebClient.csproj#L29-L63' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientGeneratorWiring' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 

@@ -110,11 +110,16 @@ The model has eight sources: six entities, a view, and a POCO. [Getting started]
 <!-- snippet: queryableOrder -->
 <a id='snippet-queryableOrder'></a>
 ```cs
+/// <summary>Something a customer bought.</summary>
 [Queryable]
 public class Order
 {
     public int Id { get; set; }
+
+    /// <summary>Where it was sold.</summary>
     public string Region { get; set; } = "";
+
+    /// <summary>What the customer paid, tax included.</summary>
     public decimal Amount { get; set; }
 
     // A collection of values, which EF stores as a JSON column. Present in the sample so the round-trip
@@ -132,13 +137,14 @@ public class Order
     public long Revision { get; set; }
 }
 ```
-<sup><a href='/samples/Sample.Model/Entities/Order.cs#L3-L25' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableOrder' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.Model/Entities/Order.cs#L3-L30' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableOrder' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: queryableView -->
 <a id='snippet-queryableView'></a>
 ```cs
-/// <summary>A keyless EF Core entity mapped to a database view.</summary>
+/// <summary>How many people work in each department.</summary>
+/// <remarks>A keyless EF Core entity mapped to a database view.</remarks>
 [QueryableView]
 public class EmployeeSummary
 {
@@ -146,13 +152,14 @@ public class EmployeeSummary
     public int Headcount { get; set; }
 }
 ```
-<sup><a href='/samples/Sample.Model/Entities/EmployeeSummary.cs#L3-L11' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableView' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.Model/Entities/EmployeeSummary.cs#L3-L12' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableView' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: queryablePoco -->
 <a id='snippet-queryablePoco'></a>
 ```cs
-/// <summary>A POCO that is not part of the persisted model.</summary>
+/// <summary>A day the offices are closed.</summary>
+/// <remarks>A POCO that is not part of the persisted model.</remarks>
 [QueryablePoco]
 public class Holiday
 {
@@ -179,7 +186,7 @@ public class Holiday
     ];
 }
 ```
-<sup><a href='/samples/Sample.Model/Entities/Holiday.cs#L3-L30' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryablePoco' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.Model/Entities/Holiday.cs#L3-L31' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryablePoco' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `EmployeeSummary` is a keyless entity over a database view that the seed routine creates, mapped with `HasNoKey().ToView(...)` in the `DbContext`. Of the other entities, `Vehicle` and `Building` derive from `Asset` and share its table, told apart by a discriminator, which is what `OfType` narrows on.
@@ -309,12 +316,24 @@ The client half is a `DelegatingHandler` in `Sample.WebClient`. When the app rep
         AfterTargets="ResolveProjectReferences"
         BeforeTargets="GenerateMSBuildEditorConfigFile;CoreCompile"
         Condition="Exists('$(ScryModelDll)')">
-  <GetFileHash Files="$(ScryModelDll)" Algorithm="SHA256">
-    <Output TaskParameter="Hash" PropertyName="ScryModelStamp" />
+  <!-- The model's comments are in a file beside it, where it has any: hashed too, since an edit to one
+       can leave the DLL as it was. -->
+  <PropertyGroup>
+    <ScryModelDocumentation>$([System.IO.Path]::ChangeExtension('$(ScryModelDll)', '.xml'))</ScryModelDocumentation>
+  </PropertyGroup>
+  <ItemGroup>
+    <ScryModelFile Include="$(ScryModelDll)" />
+    <ScryModelFile Include="$(ScryModelDocumentation)" Condition="Exists('$(ScryModelDocumentation)')" />
+  </ItemGroup>
+  <GetFileHash Files="@(ScryModelFile)" Algorithm="SHA256">
+    <Output TaskParameter="Items" ItemName="ScryModelHash" />
   </GetFileHash>
+  <PropertyGroup>
+    <ScryModelStamp>@(ScryModelHash->'%(FileHash)', '-')</ScryModelStamp>
+  </PropertyGroup>
 </Target>
 ```
-<sup><a href='/samples/Sample.WebClient/Sample.WebClient.csproj#L29-L51' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientGeneratorWiring' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebClient/Sample.WebClient.csproj#L29-L63' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientGeneratorWiring' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 See [Project references instead of the package](source-generator.md#project-references-instead-of-the-package).

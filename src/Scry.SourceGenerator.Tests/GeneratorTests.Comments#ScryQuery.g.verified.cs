@@ -12,7 +12,7 @@ public sealed class ScryQuery
     /// A hash of the queryable surface this client was generated against. Attached to each
     /// request so the server can identify a client generated against a different model.
     /// </summary>
-    public const string SchemaStamp = "MKwVkUxcub-oMftn";
+    public const string SchemaStamp = "6313Noi4hZY0x66C";
 
     global::Scry.ScryClient client;
 
@@ -33,7 +33,7 @@ public sealed class ScryQuery
     /// <para>- Withdrawn: see Status.Withdrawn.</para>
     /// </summary>
     public global::System.Linq.IQueryable<ProductQueryModel> Product =>
-        client.Source<ProductQueryModel>("Product", ["Id", "Price", "Status", "Location", "Title", "Written", "Undocumented", "Remarked", "Blank", "CanReprice", "WhyNotReprice", "CanSeeWithdrawn", "WhyNotSeeWithdrawn"]);
+        client.Source<ProductQueryModel>("Product", ["Id", "Price", "Status", "Location", "Title", "Note", "Written", "Undocumented", "Remarked", "Blank", "CanReprice", "WhyNotReprice", "CanSeeWithdrawn", "WhyNotSeeWithdrawn"]);
 
     /// <summary>A heading products are filed under, by Product.Title.</summary>
     public global::System.Linq.IQueryable<CategoryQueryModel> Categories =>
@@ -46,7 +46,7 @@ public sealed class ScryQuery
     /// <para>- Withdrawn: see Status.Withdrawn.</para>
     /// </summary>
     public global::System.Linq.IQueryable<BundleQueryModel> Bundle =>
-        client.Source<BundleQueryModel>("Bundle", ["Id", "Price", "Status", "Location", "Title", "Written", "Undocumented", "Remarked", "Blank", "CanReprice", "WhyNotReprice", "CanSeeWithdrawn", "WhyNotSeeWithdrawn", "Crate", "Saving"]);
+        client.Source<BundleQueryModel>("Bundle", ["Id", "Price", "Status", "Location", "Title", "Note", "Written", "Undocumented", "Remarked", "Blank", "CanReprice", "WhyNotReprice", "CanSeeWithdrawn", "WhyNotSeeWithdrawn", "Crate", "Saving"]);
 
     /// <summary>What is sold, by month.</summary>
     public global::System.Linq.IQueryable<SalesQueryModel> Sales =>

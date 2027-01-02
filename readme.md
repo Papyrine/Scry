@@ -152,16 +152,23 @@ Annotate the server model:
 <!-- snippet: queryableEntity -->
 <a id='snippet-queryableEntity'></a>
 ```cs
+/// <summary>Someone who works here, or did.</summary>
 [Queryable]
 public class Employee
 {
     public int Id { get; set; }
     public string Name { get; set; } = "";
     public Status Status { get; set; }
+
+    /// <summary>False once they have left.</summary>
     public bool Active { get; set; }
+
+    /// <summary>The day they started.</summary>
     public DateOnly Created { get; set; }
 
     public int? ManagerId { get; set; }
+
+    /// <summary>Who they report to, or <see langword="null"/> for someone who reports to nobody.</summary>
     public Employee? Manager { get; set; }
 
     public int DepartmentId { get; set; }
@@ -180,7 +187,7 @@ public class Employee
     public string Password { get; set; } = "";
 }
 ```
-<sup><a href='/samples/Sample.Model/Entities/Employee.cs#L3-L31' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableEntity' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.Model/Entities/Employee.cs#L3-L38' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableEntity' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Register and map on the server:

@@ -788,6 +788,7 @@ export interface ScryCapabilityInfo {
   name: string;
   target?: string;
   obsolete?: string;
+  summary?: string;
 }
 
 export interface ScryCommandInfo {
@@ -797,6 +798,7 @@ export interface ScryCommandInfo {
   keys?: string[];
   result?: ScryResultInfo;
   obsolete?: string;
+  summary?: string;
 }
 
 export interface ScryEnumInfo {
@@ -805,6 +807,8 @@ export interface ScryEnumInfo {
   constants?: string[];
   isFlags?: boolean;
   underlying: string;
+  summary?: string;
+  summaries?: string[];
 }
 
 export interface ScryError {
@@ -840,6 +844,7 @@ export interface ScryMemberInfo {
   isNavigation: boolean;
   isCollection: boolean;
   obsolete?: string;
+  summary?: string;
   isAttachment?: boolean;
   contentType?: string;
   isSensitive?: boolean;
@@ -858,6 +863,7 @@ export interface ScryPage<T> {
 export interface ScryResultInfo {
   name: string;
   properties: ScryMemberInfo[];
+  summary?: string;
 }
 
 export interface ScrySourceInfo {
@@ -882,6 +888,7 @@ export interface ScryTypeInfo {
   members: ScryMemberInfo[];
   base?: string;
   obsolete?: string;
+  summary?: string;
   keys?: string[];
   declared?: string[];
   isSensitive?: boolean;

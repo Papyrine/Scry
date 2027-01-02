@@ -17,6 +17,7 @@ public sealed partial class ScryProcessor
         this.schema = schema;
         this.options = options;
         executor = new(schema, options);
+        comments = new(() => schema.ReadComments(options.ModelAssembly));
         Changes = new();
         PolicyCache = new(schema.CachedPolicies, Changes);
         subscriptions = new(options, Changes);
@@ -35,8 +36,11 @@ public sealed partial class ScryProcessor
     /// </summary>
     internal IEnumerable<CallerDependence> CallerDependentSources => schema.CallerDependentSources;
 
-    /// <summary>Describes the allow-listed query surface for tooling (the query explorer).</summary>
-    public ScryIntrospection Describe() => schema.Describe(options);
+    /// <summary>
+    /// Describes the allow-listed query surface for tooling (the query explorer), with the model's
+    /// comments where <see cref="ScryOptions.DescribeComments"/> says so.
+    /// </summary>
+    public ScryIntrospection Describe() => Describe(options.DescribeComments);
 
     /// <summary>
     /// A hash of this server's allow-listed surface. Advertised on every response so a client can
