@@ -167,6 +167,13 @@ public static void Describe(IDistributedApplicationBuilder builder)
         // is shared, and ends a freeze by itself, since whoever started one has gone home.
         .WithEnvironment("Brindle__Public", "true")
         .WithEnvironment("Brindle__FreezeLasts", freezeLasts)
+
+        // And is there to be looked at, so the Lens may have a tab's commands held, here and in
+        // the worker, to watch what the app does while work is slow.
+        .WithEnvironment("Brindle__Lens__Delay", "true")
+
+        // The query explorer too, at /api/explorer, for anyone signed in as staff.
+        .WithEnvironment("Brindle__Explorer", "true")
         .PublishAsAzureContainerApp((_, app) => Scale(app, 0, 2));
 
     // Scale(app, 0, 2) is the whole of it: an app with an address is started by a request and
@@ -183,6 +190,7 @@ public static void Describe(IDistributedApplicationBuilder builder)
         .WithReference(bus)
         .WithEnvironment("Messaging__Transport", "AzureServiceBus")
         .WithEnvironment("Brindle__FreezeLasts", freezeLasts)
+        .WithEnvironment("Brindle__Lens__Delay", "true")
         .PublishAsAzureContainerApp(
             (infrastructure, app) =>
             {
@@ -224,7 +232,7 @@ public static void Describe(IDistributedApplicationBuilder builder)
             });
 }
 ```
-<sup><a href='/showcase/Brindle.AppHost/Deployment.cs#L27-L189' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeployment' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.AppHost/Deployment.cs#L27-L197' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeployment' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Three things differ from a developer's machine, each for the bill.
@@ -264,7 +272,7 @@ static ContainerAppScaleRule WaitingWork(ProvisioningParameter space, Provisioni
         }
     };
 ```
-<sup><a href='/showcase/Brindle.AppHost/Deployment.cs#L287-L306' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeploymentScale' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.AppHost/Deployment.cs#L295-L314' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeploymentScale' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Which transport a host uses is one setting, `Messaging:Transport`, and the handlers, the commands, every check and the mailbox are the same code in all three:
@@ -482,7 +490,7 @@ static void BehindCloudflare(
             new ArrayExpression([.. cloudflare.Select(Allowed)])));
 }
 ```
-<sup><a href='/showcase/Brindle.AppHost/Deployment.cs#L218-L268' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeploymentEdge' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.AppHost/Deployment.cs#L226-L276' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeploymentEdge' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 All of it hangs on one parameter, the name. Given none, the Bicep writes neither list, and the deployment is the gateway at the address Azure gave it, which is how [the first run](#deploying-it) was made.
@@ -499,9 +507,9 @@ Two more records and one more pass come with a name. Azure binds a name to an ap
 | Email Address Obfuscation | Off | It rewrites a page and adds a script. The gateway serves under `script-src 'self'` ([Security](security.md)), which refuses one |
 | Rocket Loader | Off | The same |
 | Web Analytics | Off | The same |
-| Rate limiting | One rule: more than 200 requests in 10 seconds to `/api/` from one address are blocked for 10 seconds | The free plan has one rule, and `/api/` is everything that reaches a node and a database |
+| Rate limiting | One rule: more than 200 requests in 10 seconds to `/api/` from one address are blocked for 10 seconds. What starts `/api/explorer/_` is left out | The free plan has one rule, and `/api/` is everything that reaches a node and a database. What is left out is the query explorer's own files, which [its page](#a-desk-anyone-can-reach) asks for more than 200 of at once |
 
-**What was seen through it.** The staff app's first page arrives as the 709 bytes the gateway sent, with its content policy header, and nothing added. A page's web socket connects, so live queries are held through Cloudflare. A node's answer arrives still compressed as the node compressed it, with its tag unchanged, and a repeat of the query is answered `304`. The smoke test's browser, on a GitHub runner, was not challenged.
+**What was seen through it.** The staff app's first page arrives as the 709 bytes the gateway sent, with its content policy header, and nothing added. A page's web socket connects, so live queries are held through Cloudflare. A node's answer arrives still compressed as the node compressed it, with its tag unchanged, and a repeat of the query is answered `304`. The smoke test's browser, on a GitHub runner, was not challenged. The query explorer opens, on a first visit and again on a second, and runs a query and shows its SQL.
 
 **What Cloudflare does not do.** Sign-in is a choice of persona with no password ([Security](security.md)), so anyone who finds the address can read the demonstration's data and send its commands. The data is made up, so nothing is exposed, and anyone can change it. That is left open on purpose, as a showcase, and [the next section](#a-desk-anyone-can-reach) is what is done about it. And Cloudflare gives up on a request that has had no answer for 100 seconds, which a visit to a deployment that has been asleep for an hour may come near: see [What has not been tried](#what-has-not-been-tried).
 
@@ -717,6 +725,10 @@ The page a freeze is started on says how long it will last. It is told by a `Bri
 
 **The sign-in pages say so.** The answer that lists who can sign in carries a `Brindle-Shared` header on a public desk, and the staff app and the portal each add a line under their list: that the desk is shared, that the data is made up, and that it is put back every night.
 
+**A visitor can have their own commands held.** The deployment gives the API and the worker `Brindle:Lens:Delay`, so the Lens offers [Hold commands](lens.md#holding-commands) here as it does on a developer's machine. That lets a stranger ask a server to wait, which is left open because little can be had by it. It takes a sign-in, a command is held for no more than 30 seconds, and one held in its request keeps nothing in the database waiting. The worker runs at least five messages at once, so a held payment delays another visitor's only where five are held together.
+
+**And can write a query of their own.** The deployment gives the API `Brindle:Explorer`, so [the query explorer](agents-and-explorer.md#the-query-explorer) is at `/api/explorer` for anyone signed in as staff. It reads what that person reads and changes nothing. It also shows the SQL a query becomes, and with it the names of tables and the shape of each policy, all of which are in this repository already. Its page asks for 256 files as it opens, on every visit, and all of them are under `/api/`: more than the rate limit [above](#cloudflare-in-front-and-nobody-else-let-in) lets one address ask for. So that rule leaves out `/api/explorer/_framework/` and `/api/explorer/_content/`, which are 251 of them and reach no database. Asked for 260 times in half a second, an address under the first was never blocked, and one the rule still covers was blocked at about 200.
+
 
 ## Deploying it
 
@@ -920,6 +932,7 @@ What worked as it was written: the build on Linux, `aspire deploy` and the names
 - **A real budget alert.** The path from the action group to stopped apps was tested with Azure's own test notification. What a budget sends when it is in fact spent, and how late, has not been seen.
 - **A first deployment with a name, in one run.** Each step has run: the claim, the first deployment, the certificate made and uploaded, the second deployment, the record. They have not run together since the name's parameter was put right, so a deployment into an empty resource group with a name has not been seen end to end.
 - **A visit after an hour asleep.** A stopped gateway took 44 seconds over its first answer, and a stopped audit host about as long, each with its databases awake. A database paused for the hour has to resume as well, and Cloudflare gives up at 100 seconds with no answer. The staff app's first page comes from the gateway alone, so it is the first thing asked of a node that would be given up on.
+- **A held command the worker carries.** One held in its request has been: a command asked to wait five seconds was answered in five, and the same command without the wait in a twentieth of one. That the wait also travels on a message over Service Bus has not been seen, since the tests carry theirs in SQL Server.
 - **Two nodes at once.** Nothing has yet made Azure start a second API replica, so a change reaching a query held on the other replica has only been seen locally.
 - **Narrower roles.** Aspire makes every host's identity `db_owner` of the databases it references; a deployment that matters narrows that, as [Database](database.md) describes.
 - **A month's bill.** The costs above are from the price pages. No month has yet ended.

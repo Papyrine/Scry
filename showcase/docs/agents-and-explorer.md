@@ -291,7 +291,7 @@ Then sign in to the staff app as Olive Brandt, follow The record in the rail, an
 
 `/api/explorer` is Scry's [query explorer](/docs/explorer.md): an editor with completion and diagnostics over the model as the signed-in caller may see it, the request a query is sent as, and what comes back.
 
-It is served to staff, on a developer's machine or where `Brindle:Explorer` is set, which the AppHost does. To anyone else it is a `404`. What is typed there is sent to `/api/query` like any other request, so the explorer is not a privilege: an adjuster writing a query in it reads the rows an adjuster reads, and the record has every answer.
+It is served to staff, on a developer's machine or where `Brindle:Explorer` is set, which the AppHost and [the deployment in Azure](scenario-azure.md#a-desk-anyone-can-reach) do. To anyone else it is a `404`. What is typed there is sent to `/api/query` like any other request, so the explorer is not a privilege: an adjuster writing a query in it reads the rows an adjuster reads, and the record has every answer.
 
 | Test | Holds |
 | --- | --- |

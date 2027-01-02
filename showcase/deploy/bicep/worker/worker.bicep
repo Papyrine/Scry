@@ -121,6 +121,10 @@ resource worker 'Microsoft.App/containerApps@2025-10-02-preview' = {
               value: '00:05:00'
             }
             {
+              name: 'Brindle__Lens__Delay'
+              value: 'true'
+            }
+            {
               name: 'AZURE_CLIENT_ID'
               value: worker_identity_outputs_clientid
             }

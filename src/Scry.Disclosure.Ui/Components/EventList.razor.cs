@@ -186,6 +186,12 @@ public partial class EventList :
         }
     }
 
+    bool NoSources => Session.Sources.Count == 0;
+
+    // Where a reader with no name to type can find one.
+    string RowHref =>
+        Session.Href(DisclosureLink.To(DisclosureLink.Row));
+
     bool Answered => answered;
 
     // "true" once the answer is in, for a test to wait on; absent until then.

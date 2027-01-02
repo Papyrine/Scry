@@ -130,6 +130,13 @@ static class Deployment
             // is shared, and ends a freeze by itself, since whoever started one has gone home.
             .WithEnvironment("Brindle__Public", "true")
             .WithEnvironment("Brindle__FreezeLasts", freezeLasts)
+
+            // And is there to be looked at, so the Lens may have a tab's commands held, here and in
+            // the worker, to watch what the app does while work is slow.
+            .WithEnvironment("Brindle__Lens__Delay", "true")
+
+            // The query explorer too, at /api/explorer, for anyone signed in as staff.
+            .WithEnvironment("Brindle__Explorer", "true")
             .PublishAsAzureContainerApp((_, app) => Scale(app, 0, 2));
 
         // Scale(app, 0, 2) is the whole of it: an app with an address is started by a request and
@@ -146,6 +153,7 @@ static class Deployment
             .WithReference(bus)
             .WithEnvironment("Messaging__Transport", "AzureServiceBus")
             .WithEnvironment("Brindle__FreezeLasts", freezeLasts)
+            .WithEnvironment("Brindle__Lens__Delay", "true")
             .PublishAsAzureContainerApp(
                 (infrastructure, app) =>
                 {

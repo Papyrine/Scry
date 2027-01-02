@@ -9,7 +9,7 @@ public class DelayedCommandTests
 {
     static readonly Lazy<Task<BrindleApp>> delaying = new(async () => Stories.Remember(await BrindleApp.Start("Delaying")));
 
-    /// <summary>A server that holds nothing, which is what a deployment is.</summary>
+    /// <summary>A server that holds nothing, which is what one is outside Development unless told.</summary>
     internal static readonly Lazy<Task<BrindleApp>> Prompt = new(async () => Stories.Remember(await BrindleApp.Start("Prompt", _ => _[Brindle.Server.DelayedCommands.Setting] = "false")));
 
     [Test]

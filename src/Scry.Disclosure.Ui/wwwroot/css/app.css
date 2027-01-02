@@ -345,6 +345,21 @@ a {
     text-decoration: underline;
 }
 
+/*
+  Where an answer will be, before there is a question: that nothing has been asked, and what to type.
+  No panel around it, which is what a verdict has, so that it is not read as an answer of "none".
+*/
+.unasked {
+    max-width: 46rem;
+    margin: 1.2rem 0 0;
+    color: var(--muted);
+}
+
+.unasked strong {
+    font-weight: 600;
+    color: var(--text);
+}
+
 /* An answer */
 
 .results {

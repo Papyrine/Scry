@@ -184,6 +184,14 @@ resource api 'Microsoft.App/containerApps@2025-10-02-preview' = {
               value: '00:05:00'
             }
             {
+              name: 'Brindle__Lens__Delay'
+              value: 'true'
+            }
+            {
+              name: 'Brindle__Explorer'
+              value: 'true'
+            }
+            {
               name: 'AZURE_CLIENT_ID'
               value: api_identity_outputs_clientid
             }

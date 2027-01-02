@@ -217,6 +217,14 @@ public partial class RowView
 
     bool Asked => link["source"] is not null && link["key"] is not null;
 
+    // Said in so many words, because a form over a blank page reads as a record with nothing in it.
+    // Said and no more: listing anything here would be a question, and recorded as the reader's.
+    bool Unasked => !Asked;
+
+    // Where a reader with no key to type can find one.
+    string CallerHref =>
+        Session.Href(DisclosureLink.To(DisclosureLink.Caller));
+
     bool Unaskable =>
         source.Length == 0 ||
         string.IsNullOrWhiteSpace(key) ||
