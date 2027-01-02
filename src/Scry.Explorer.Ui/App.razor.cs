@@ -421,7 +421,7 @@ public partial class App
             var json = await Http.GetStringAsync("introspect");
             introspection = ScryJson.DeserializeIntrospection(json);
             await AdoptOpening();
-            scryReferences = await SnippetExecutor.FetchReferencesAsync(Http);
+            scryReferences = await SnippetExecutor.FetchReferencesAsync(Http, introspection);
             workspace = RoslynWorkspace.Create(ModelSynthesizer.Synthesize(introspection), scryReferences);
             await workspace.WarmAsync();
             await TryRegister();

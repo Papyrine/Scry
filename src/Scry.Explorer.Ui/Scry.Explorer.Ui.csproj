@@ -52,6 +52,11 @@
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" PrivateAssets="all" />
     <PackageReference Include="BlazorMonaco" />
     <PackageReference Include="BlazorBoot" />
+    <!-- For a model with NodaTime members, and published so that the page can fetch it then. Lazy, so a
+         page whose model has none never downloads it. SnippetExecutor.FetchReferencesAsync is what
+         fetches it. -->
+    <PackageReference Include="NodaTime" />
+    <BlazorWebAssemblyLazyLoad Include="NodaTime.dll" />
     <ProjectReference Include="..\Scry.Explorer.Core\Scry.Explorer.Core.csproj" />
     <ProjectReference Include="..\Scry.Wire\Scry.Wire.csproj" />
   </ItemGroup>
