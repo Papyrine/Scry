@@ -67,6 +67,7 @@ public sealed class ScryTestServer :
     /// </param>
     /// <param name="slowDelay">How long a rename to a name containing "slow" takes, where not the sample's five seconds.</param>
     /// <param name="allowCreate">Whether the create policy lets anyone hire.</param>
+    /// <param name="configure">What a test sets beside all of that.</param>
     public static async Task<ScryTestServer> StartAsync(
         bool conditionalRequests = false,
         string? environment = null,
@@ -77,6 +78,7 @@ public sealed class ScryTestServer :
         bool commands = false,
         TimeSpan? slowDelay = null,
         bool allowCreate = true,
+        Action<ScryOptions>? configure = null,
         [CallerFilePath] string testFile = "",
         [CallerMemberName] string memberName = "")
     {
@@ -152,6 +154,8 @@ public sealed class ScryTestServer :
             {
                 options.UseSampleCommands();
             }
+
+            configure?.Invoke(options);
         });
 
         if (liveQueries)

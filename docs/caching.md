@@ -59,7 +59,7 @@ In each of these three cases the client retries a request at most once, and only
 
 ## What identifies a response
 
-The ETag has to change whenever the bytes it stands for would change. Four things decide those bytes:
+The ETag has to change whenever the bytes it stands for would change. Four things decide those bytes, and a fifth decides whether they would be sent at all:
 
 | Part | Changes when | Read from |
 | --- | --- | --- |
@@ -67,10 +67,13 @@ The ETag has to change whenever the bytes it stands for would change. Four thing
 | Freshness token | anything is written | `ScryOptions.QueryFreshness` |
 | Query fingerprint | a different question is asked | a hash of the `q` parameter |
 | Cache scope | a different caller asks | `ScryOptions.CacheScope` |
+| Trusted queries | the host's [list](trusted-queries.md) changes, or starts or stops being enforced | a hash of what the list holds |
 
 The fingerprint is a hash of the encoded request in the URL. That request *is* the query, so nothing needs parsing or normalizing first. The hash only makes it short, since `q` can run to thousands of characters and an ETag should not. Because the hash is of the encoded **bytes**, two spellings of the same query get different fingerprints, and so does one query compressed by two different libraries. That is the safe way for a cache key to be wrong: a miss costs a round trip, but a collision would cost correctness. In practice neither happens, since a cache belongs to one client, which spells and compresses a query the same way each time. The request includes its [wire version](wire-format.md#versioning), so a client on one version is never given an answer cached for another.
 
-The tag is the schema stamp followed by an HMAC of the other three parts, keyed with the server's [`CursorKey`](paging.md), or with a random per-process key if none is set. A tag stands for a response the server sent, so a caller must not be able to make one up. Yet a caller knows or can work out every part but the key: the stamp is a response header, the query is the caller's own URL, and a tag written in plain text would show the rest. Without the HMAC, a caller holding one tag could forge the tag of any other query and get a `304` for a query that was never decoded, validated or checked against a policy. Nodes that share a `CursorKey` accept each other's tags. A node with a different key answers another node's tag with a full response.
+The list is there because a `304` is given without the query being read. A query taken off the list would otherwise go on being confirmed, to everyone who was answered before. Where no list is enforced the tag has no such part.
+
+The tag is the schema stamp followed by an HMAC of the other parts, keyed with the server's [`CursorKey`](paging.md), or with a random per-process key if none is set. A tag stands for a response the server sent, so a caller must not be able to make one up. Yet a caller knows or can work out every part but the key: the stamp is a response header, the query is the caller's own URL, and a tag written in plain text would show the rest. Without the HMAC, a caller holding one tag could forge the tag of any other query and get a `304` for a query that was never decoded, validated or checked against a policy. Nodes that share a `CursorKey` accept each other's tags. A node with a different key answers another node's tag with a full response.
 
 The server hashes the URL itself. No header carries a query hash from the client, so a client cannot claim to have sent anything other than its URL.
 

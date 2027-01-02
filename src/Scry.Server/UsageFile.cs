@@ -7,7 +7,7 @@ static class UsageFile
 {
     const int version = 1;
 
-    static JsonWriterOptions layout = new()
+    public static JsonWriterOptions Layout { get; } = new()
     {
         Indented = true,
         // The same bytes on every machine, whatever it ends a line with.
@@ -17,7 +17,7 @@ static class UsageFile
     public static byte[] Write(ScryClientUsage usage)
     {
         using var buffer = new PooledBufferWriter();
-        using (var json = new Utf8JsonWriter(buffer, layout))
+        using (var json = new Utf8JsonWriter(buffer, Layout))
         {
             json.WriteStartObject();
             json.WriteNumber("version"u8, version);
@@ -48,9 +48,9 @@ static class UsageFile
             json.WriteBoolean("incomplete"u8, true);
         }
 
-        WriteShapes(json, "queries"u8, client, ScryUsageKind.Query);
-        WriteShapes(json, "commands"u8, client, ScryUsageKind.Command);
-        WriteShapes(json, "attachments"u8, client, ScryUsageKind.Attachment);
+        WriteShapes(json, "queries"u8, client.Shapes.Where(_ => _.Kind == ScryUsageKind.Query));
+        WriteShapes(json, "commands"u8, client.Shapes.Where(_ => _.Kind == ScryUsageKind.Command));
+        WriteShapes(json, "attachments"u8, client.Shapes.Where(_ => _.Kind == ScryUsageKind.Attachment));
 
         // Last, since it is the longest and the least often read.
         json.WritePropertyName("description"u8);
@@ -59,12 +59,10 @@ static class UsageFile
         json.WriteEndObject();
     }
 
-    static void WriteShapes(Utf8JsonWriter json, ReadOnlySpan<byte> property, ScryUsageClient client, ScryUsageKind kind)
+    public static void WriteShapes(Utf8JsonWriter json, ReadOnlySpan<byte> property, IEnumerable<ScryUsageShape> shapes)
     {
         json.WriteStartArray(property);
-        foreach (var shape in client.Shapes
-                     .Where(_ => _.Kind == kind)
-                     .OrderBy(_ => _.Shape, StringComparer.Ordinal))
+        foreach (var shape in shapes.OrderBy(_ => _.Shape, StringComparer.Ordinal))
         {
             json.WriteStartObject();
             json.WritePropertyName("sent"u8);
@@ -177,6 +175,11 @@ static class UsageFile
         {
             using var document = JsonDocument.Parse(content);
             var root = document.RootElement;
+            if (TrustedFile.IsMarked(root))
+            {
+                throw new InvalidDataException(TrustedFile.NotUsage(path));
+            }
+
             var written = root.GetProperty("version").GetInt32();
             if (written != version)
             {
@@ -186,16 +189,20 @@ static class UsageFile
             return new([.. root.GetProperty("clients").EnumerateArray().Select(ReadClient)]);
         }
         catch (Exception exception)
-            when (exception is
-                      JsonException or
-                      KeyNotFoundException or
-                      InvalidOperationException or
-                      FormatException or
-                      ScryWireException)
+            when (IsUnreadable(exception))
         {
             throw new InvalidDataException($"'{path}' does not hold client usage that can be read: {exception.Message}", exception);
         }
     }
+
+    /// <summary>Whether this is what reading a file says of one that holds something else.</summary>
+    public static bool IsUnreadable(Exception exception) =>
+        exception is
+            JsonException or
+            KeyNotFoundException or
+            InvalidOperationException or
+            FormatException or
+            ScryWireException;
 
     static ScryUsageClient ReadClient(JsonElement element)
     {
@@ -213,7 +220,7 @@ static class UsageFile
         };
     }
 
-    static IEnumerable<ScryUsageShape> ReadShapes(JsonElement client, string property, ScryUsageKind kind)
+    public static IEnumerable<ScryUsageShape> ReadShapes(JsonElement client, string property, ScryUsageKind kind)
     {
         foreach (var shape in client.GetProperty(property).EnumerateArray())
         {

@@ -15,11 +15,7 @@ sealed class QueryValidator(Schema schema, ScryOptions options, SurfaceUses? use
 {
     public ScrySource Validate(QueryRequest request)
     {
-        // Below one is not an older contract but no contract: the first version was 1.
-        if (request.Version is < 1 or > WireFormat.Version)
-        {
-            throw Reject($"Unsupported wire version {request.Version}.");
-        }
+        EnsureVersion(request);
 
         if (!schema.TryGetSource(request.Root, out var source))
         {
@@ -28,6 +24,34 @@ sealed class QueryValidator(Schema schema, ScryOptions options, SurfaceUses? use
 
         uses?.Source(request.Root, source);
 
+        EnsureSize(request);
+
+        ValidatePipeline(request.Pipeline, source);
+        return source;
+    }
+
+    /// <summary>
+    /// What is asked of a request before a name in it is looked up: a version this server speaks, and no
+    /// more in it than the limits allow. For whatever reads a request ahead of <see cref="Validate"/>,
+    /// which asks both again.
+    /// </summary>
+    public void EnsureBounded(QueryRequest request)
+    {
+        EnsureVersion(request);
+        EnsureSize(request);
+    }
+
+    // Below one is not an older contract but no contract: the first version was 1.
+    static void EnsureVersion(QueryRequest request)
+    {
+        if (request.Version is < 1 or > WireFormat.Version)
+        {
+            throw Reject($"Unsupported wire version {request.Version}.");
+        }
+    }
+
+    void EnsureSize(QueryRequest request)
+    {
         if (request.Pipeline.Count > options.MaxPipelineLength)
         {
             throw Reject($"Pipeline exceeds the maximum length of {options.MaxPipelineLength}.");
@@ -35,9 +59,6 @@ sealed class QueryValidator(Schema schema, ScryOptions options, SurfaceUses? use
 
         // Counted before anything is resolved, for the same reason the pipeline length is.
         RequestBudget.Check(request, options);
-
-        ValidatePipeline(request.Pipeline, source);
-        return source;
     }
 
     void ValidatePipeline(IReadOnlyList<QueryOp> pipeline, ScrySource root)

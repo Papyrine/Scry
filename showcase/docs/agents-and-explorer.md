@@ -30,7 +30,7 @@ schemes.AddCookie(
         _.CookieManager = new TabCookies();
     });
 ```
-<sup><a href='/showcase/Brindle.Server/BrindleServer.cs#L86-L100' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSignInSchemes' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/BrindleServer.cs#L90-L104' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSignInSchemes' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: brindleAgentKeys -->

@@ -335,12 +335,30 @@ public sealed class AnsweredBy(CookieContainer cookies) :
     }
 }
 
+// begin-snippet: brindleListedTopology
 /// <summary>
-/// The same topology with a bank that takes longer than a browser waits for an answer, so that a
+/// The same topology with nodes that answer only the queries Brindle's clients were recorded asking.
+/// What the browser tests drive: a page that asks for anything the list lacks is refused here, before
+/// it is refused to somebody using it.
+/// </summary>
+public class ListedTopology :
+    Topology
+{
+    public override Dictionary<string, string?> Settings(string name)
+    {
+        var settings = base.Settings(name);
+        settings[Brindle.Server.TrustedList.Setting] = Path.Combine(Builds.Showcase, "contracts", "trusted.json");
+        return settings;
+    }
+}
+// end-snippet
+
+/// <summary>
+/// The listed topology with a bank that takes longer than a browser waits for an answer, so that a
 /// payment sent from a page is seen waiting there.
 /// </summary>
 public sealed class SlowBankTopology :
-    Topology
+    ListedTopology
 {
     protected override TimeSpan BankDelay => TimeSpan.FromSeconds(8);
 }

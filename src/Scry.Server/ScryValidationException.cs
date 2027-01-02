@@ -56,4 +56,12 @@ public sealed class ScryValidationException(string message) :
     /// reading the first page again recovers, from a query that will never be accepted.
     /// </summary>
     public bool InvalidCursor { get; init; }
+
+    /// <summary>
+    /// True when the query was refused for not being on the host's list of trusted queries, and nothing
+    /// else about it was judged. Reported as <see cref="ScryErrorCode.UnlistedQuery"/> in place of
+    /// <see cref="ScryErrorCode.Validation"/>. Which part of it was unknown is in
+    /// <see cref="ScryAuditEntry.UnlistedReason"/>, and not in the message.
+    /// </summary>
+    public bool Unlisted { get; init; }
 }

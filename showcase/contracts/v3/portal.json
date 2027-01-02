@@ -1,5 +1,5 @@
 {
-  "myClaims": {
+  "The claims, held": {
     "version": 1,
     "root": "Claim",
     "pipeline": [
@@ -37,7 +37,7 @@
       }
     ]
   },
-  "myPolicies": {
+  "The policies": {
     "version": 1,
     "root": "Policy",
     "pipeline": [
@@ -76,30 +76,7 @@
       }
     ]
   },
-  "regions": {
-    "version": 1,
-    "root": "Region",
-    "pipeline": [
-      {
-        "$type": "orderBy",
-        "key": {
-          "$type": "member",
-          "path": "Name"
-        },
-        "descending": false
-      },
-      {
-        "$type": "select",
-        "projection": {
-          "members": [
-            "Id",
-            "Name"
-          ]
-        }
-      }
-    ]
-  },
-  "header": {
+  "A claim's page (1)": {
     "version": 1,
     "root": "Claim",
     "pipeline": [
@@ -189,10 +166,14 @@
             }
           ]
         }
+      },
+      {
+        "$type": "first",
+        "orDefault": true
       }
     ]
   },
-  "documents": {
+  "A claim's page (2)": {
     "version": 1,
     "root": "ClaimDocument",
     "pipeline": [
@@ -236,7 +217,7 @@
       }
     ]
   },
-  "payments": {
+  "A claim's page (3)": {
     "version": 1,
     "root": "Payment",
     "pipeline": [
@@ -280,7 +261,7 @@
       }
     ]
   },
-  "jobs": {
+  "A claim's page (4)": {
     "version": 1,
     "root": "RepairJob",
     "pipeline": [
@@ -347,7 +328,7 @@
       }
     ]
   },
-  "pulse": {
+  "A claim's page (5)": {
     "version": 1,
     "root": "Claim",
     "pipeline": [
@@ -490,6 +471,224 @@
                 }
               }
             }
+          ]
+        }
+      },
+      {
+        "$type": "first",
+        "orDefault": true
+      }
+    ]
+  },
+  "A claim, held": {
+    "version": 1,
+    "root": "Claim",
+    "pipeline": [
+      {
+        "$type": "where",
+        "predicate": {
+          "$type": "binary",
+          "op": "Equal",
+          "left": {
+            "$type": "member",
+            "path": "Id"
+          },
+          "right": {
+            "$type": "const",
+            "value": "7",
+            "tag": "Int32"
+          }
+        }
+      },
+      {
+        "$type": "select",
+        "projection": {
+          "members": [
+            "Status",
+            {
+              "name": "Handler",
+              "value": {
+                "$type": "node",
+                "node": {
+                  "$type": "member",
+                  "path": [
+                    "Adjuster",
+                    "Name"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Documents",
+              "value": {
+                "$type": "node",
+                "node": {
+                  "$type": "subquery",
+                  "path": "Documents",
+                  "function": "Count"
+                }
+              }
+            },
+            {
+              "name": "Payments",
+              "value": {
+                "$type": "node",
+                "node": {
+                  "$type": "subquery",
+                  "path": "Payments",
+                  "function": "Count"
+                }
+              }
+            },
+            {
+              "name": "Issued",
+              "value": {
+                "$type": "node",
+                "node": {
+                  "$type": "subquery",
+                  "path": "Payments",
+                  "function": "Count",
+                  "predicate": {
+                    "$type": "binary",
+                    "op": "Equal",
+                    "left": {
+                      "$type": "member",
+                      "path": "Status"
+                    },
+                    "right": {
+                      "$type": "const",
+                      "value": "Issued",
+                      "tag": "Enum"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Jobs",
+              "value": {
+                "$type": "node",
+                "node": {
+                  "$type": "subquery",
+                  "path": "Jobs",
+                  "function": "Count"
+                }
+              }
+            },
+            {
+              "name": "Booked",
+              "value": {
+                "$type": "node",
+                "node": {
+                  "$type": "subquery",
+                  "path": "Jobs",
+                  "function": "Count",
+                  "predicate": {
+                    "$type": "binary",
+                    "op": "Equal",
+                    "left": {
+                      "$type": "member",
+                      "path": "Status"
+                    },
+                    "right": {
+                      "$type": "const",
+                      "value": "Booked",
+                      "tag": "Enum"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Finished",
+              "value": {
+                "$type": "node",
+                "node": {
+                  "$type": "subquery",
+                  "path": "Jobs",
+                  "function": "Count",
+                  "predicate": {
+                    "$type": "binary",
+                    "op": "Equal",
+                    "left": {
+                      "$type": "member",
+                      "path": "Status"
+                    },
+                    "right": {
+                      "$type": "const",
+                      "value": "Completed",
+                      "tag": "Enum"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "$type": "first",
+        "orDefault": true
+      }
+    ]
+  },
+  "The lodge form (1)": {
+    "version": 1,
+    "root": "Policy",
+    "pipeline": [
+      {
+        "$type": "orderBy",
+        "key": {
+          "$type": "member",
+          "path": "Number"
+        },
+        "descending": false
+      },
+      {
+        "$type": "select",
+        "projection": {
+          "members": [
+            "Number",
+            {
+              "name": "Cover",
+              "value": {
+                "$type": "node",
+                "node": {
+                  "$type": "member",
+                  "path": [
+                    "CoverType",
+                    "Name"
+                  ]
+                }
+              }
+            },
+            "Status",
+            "SumInsured",
+            "Excess",
+            "EndsOn"
+          ]
+        }
+      }
+    ]
+  },
+  "The lodge form (2)": {
+    "version": 1,
+    "root": "Region",
+    "pipeline": [
+      {
+        "$type": "orderBy",
+        "key": {
+          "$type": "member",
+          "path": "Name"
+        },
+        "descending": false
+      },
+      {
+        "$type": "select",
+        "projection": {
+          "members": [
+            "Id",
+            "Name"
           ]
         }
       }

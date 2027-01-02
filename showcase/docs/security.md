@@ -180,7 +180,7 @@ schemes.AddCookie(
         _.CookieManager = new TabCookies();
     });
 ```
-<sup><a href='/showcase/Brindle.Server/BrindleServer.cs#L86-L100' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSignInSchemes' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.Server/BrindleServer.cs#L90-L104' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleSignInSchemes' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `brindle-session` is whoever last chose who to be, on the sign-in page or from the menu. It answers for a request that names nobody: the operations tool's, and an address with no name in it. The staff app then puts the name in the address, so that a reload, a bookmark or a copied address is the same person whatever other tabs do.
@@ -603,6 +603,8 @@ The same holds for an ordering and for a sum, and `MaskTests` asks for each. The
 | A document's file, by a key the caller guessed or was never shown | 404, the same as for a key nobody holds. See [who is handed one](queries.md#who-is-handed-one) |
 | The photos of a job, as the firm that has finished it | 404, though the firm still lists them |
 | A query that is allowed and fails in the database | 500, with nothing of the database in it |
+
+Each of these is a query the server was willing to read. A server can also refuse every query its own clients do not ask, which Brindle's browser tests hold it to and no deployment of it does: see [a server that answers nothing else](contracts.md#a-server-that-answers-nothing-else).
 
 Cached answers are scoped to the caller, `CacheScope`, so an answer for one person is never handed to the next to sign in. The tag on an answer is made from who asked, so the next person to sign in on the same browser is confirmed nothing either: see [whose answer it is](queries.md#whose-answer-it-is).
 
