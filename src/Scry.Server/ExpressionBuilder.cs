@@ -238,7 +238,7 @@ sealed class ExpressionBuilder(
         var shape = new List<IReadOnlyList<string>>();
         var binary = new List<bool>();
         var leftOut = new List<bool>();
-        var elements = new List<IReadOnlyList<string>?>();
+        var elements = new List<ElementShape?>();
         if (identified)
         {
             disclosure?.Begin(parameter);
@@ -252,7 +252,7 @@ sealed class ExpressionBuilder(
 
     // Plans without a collection of rows — the common case — carry null, the one check the writers
     // branch on.
-    static List<IReadOnlyList<string>?>? Normalize(List<IReadOnlyList<string>?> elements)
+    static List<ElementShape?>? Normalize(List<ElementShape?> elements)
     {
         if (elements.Any(_ => _ is not null))
         {
@@ -291,7 +291,7 @@ sealed class ExpressionBuilder(
     /// One materialization then yields both the shaped rows and the key values of the first and the last
     /// of them (for the cursors either way). <c>Shape</c> describes only the leading projection slots.
     /// </summary>
-    public (LambdaExpression Selector, IReadOnlyList<IReadOnlyList<string>> Shape, IReadOnlyList<bool>? BinarySlots, int KeyCount, IReadOnlyList<DisclosureSlot>? Entities, IReadOnlyList<bool>? LeftOut, IReadOnlyList<IReadOnlyList<string>?>? Elements) BuildPageProjection(
+    public (LambdaExpression Selector, IReadOnlyList<IReadOnlyList<string>> Shape, IReadOnlyList<bool>? BinarySlots, int KeyCount, IReadOnlyList<DisclosureSlot>? Entities, IReadOnlyList<bool>? LeftOut, IReadOnlyList<ElementShape?>? Elements) BuildPageProjection(
         Projection? projection,
         IReadOnlyList<SeekKey> keys,
         Type type)
@@ -301,7 +301,7 @@ sealed class ExpressionBuilder(
         var shape = new List<IReadOnlyList<string>>();
         var binary = new List<bool>();
         var leftOut = new List<bool>();
-        var elements = new List<IReadOnlyList<string>?>();
+        var elements = new List<ElementShape?>();
         disclosure?.Begin(parameter);
 
         if (projection is null)
@@ -1030,7 +1030,7 @@ sealed class ExpressionBuilder(
         List<bool>? binary = null,
         bool policied = false,
         List<bool>? leftOut = null,
-        List<IReadOnlyList<string>?>? elements = null,
+        List<ElementShape?>? elements = null,
         Expression? shown = null)
     {
         foreach (var member in projection.Members)
@@ -1075,7 +1075,7 @@ sealed class ExpressionBuilder(
 
                 // A collection the row holds, returned as a list in the slot: the elements the
                 // database answers the correlated subquery with, each a value or an object array
-                // the writer names from the plan. Only a plan that carries those names can hold one.
+                // the writer folds by the plan. Only a plan that carries that shape can hold one.
                 case CollectionValue collection:
                     if (elements is null)
                     {
@@ -1083,11 +1083,11 @@ sealed class ExpressionBuilder(
                     }
 
                     var opening = LeftOutSeen;
-                    leaves.Add(BuildCollection(collection, root, out var names, shown));
+                    leaves.Add(BuildCollection(collection, root, out var elementShape, shown));
                     leftOut?.Add(LeftOutSeen > opening);
                     shape.Add(jsonPath);
                     binary?.Add(false);
-                    elements.Add(names);
+                    elements.Add(elementShape);
                     break;
 
                 default:
@@ -1099,11 +1099,12 @@ sealed class ExpressionBuilder(
     /// <summary>
     /// Rebinds a projected collection onto the <see cref="Enumerable"/> calls EF translates into a
     /// correlated subquery whose rows come back as a list: the collection, narrowed by its predicate,
-    /// with each element selected as one value or as one <c>object[]</c> of values, whose member
-    /// names <paramref name="names"/> carries for the writer. Under a masked navigation, <paramref name="shown"/>
-    /// is where it is shown, and the collection holds no elements anywhere else.
+    /// with each element selected as one value or as one <c>object[]</c> of values, which
+    /// <paramref name="shape"/> tells the writer how to fold back into an object. Under a masked
+    /// navigation, <paramref name="shown"/> is where it is shown, and the collection holds no elements
+    /// anywhere else.
     /// </summary>
-    Expression BuildCollection(CollectionValue collection, Expression row, out IReadOnlyList<string>? names, Expression? shown = null)
+    Expression BuildCollection(CollectionValue collection, Expression row, out ElementShape? shape, Expression? shown = null)
     {
         // The collection's own name is traversed, as a nested object's navigation is: what is returned
         // is read off its elements, below.
@@ -1139,7 +1140,7 @@ sealed class ExpressionBuilder(
             collection.Projection is null &&
             collection.Selector is ElementNode)
         {
-            names = null;
+            shape = null;
             return source;
         }
 
@@ -1149,33 +1150,25 @@ sealed class ExpressionBuilder(
             disclosure?.Element(parameter, of);
         }
 
-        var returning = Enter(ScryDisclosureFieldUse.Returned);
         Expression body;
         if (collection.Projection is { } projection)
         {
+            // Flattened as the row's own projection is, so an object inside an element is read through
+            // the policy and the mask its navigation has. Handed no list for elements of its own, which
+            // is what refuses a collection inside this one.
             var parts = new List<Expression>(projection.Members.Count);
-            var named = new List<string>(projection.Members.Count);
-            foreach (var member in projection.Members)
-            {
-                if (member.Value is not NodeValue value)
-                {
-                    throw new ScryValidationException("An element of a projected collection is a flat object of values.");
-                }
-
-                parts.Add(Box(Build(value.Node, parameter, null)));
-                named.Add(member.Name);
-            }
-
-            body = Expression.NewArrayInit(typeof(object), parts);
-            names = named;
+            var paths = new List<IReadOnlyList<string>>(projection.Members.Count);
+            Flatten(projection, parameter, [], parts, paths);
+            body = ToObjectArray(parts);
+            shape = paths;
         }
         else
         {
+            var returning = Enter(ScryDisclosureFieldUse.Returned);
             body = Build(collection.Selector ?? throw new ScryValidationException("A projected collection needs a selector."), parameter, null);
-            names = null;
+            Leave(returning);
+            shape = null;
         }
-
-        Leave(returning);
 
         var selected = Expression.Call(
             QueryComposition.Close(enumerableSelect, element, body.Type),

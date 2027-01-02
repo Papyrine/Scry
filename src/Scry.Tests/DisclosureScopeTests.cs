@@ -678,6 +678,61 @@ public class DisclosureScopeTests
         }
     }
 
+    // One left out is left out wherever it is read, an object inside an element of a list among them: the
+    // list it is somewhere in is marked, and a list that reads the same row and nothing left out is kept.
+    [Test]
+    public async Task AnExcludedMemberInsideAnElementsObjectMarksTheList()
+    {
+        var (processor, store) = Disclosures.Audited(configure: _ => _.Exclude<Order>(_ => _.Amount));
+        var orders = Disclosures.From<Order>("Order").OrderBy(_ => _.Id);
+        var marked = orders
+            .Select(_ => new
+            {
+                _.Region,
+                Lines = _.Lines
+                    .Select(line => new
+                    {
+                        line.Sku,
+                        Order = new
+                        {
+                            line.Order!.Amount
+                        }
+                    })
+                    .ToList()
+            })
+            .ToScryRequest();
+        var kept = orders
+            .Select(_ => new
+            {
+                _.Region,
+                Lines = _.Lines
+                    .Select(line => new
+                    {
+                        line.Sku,
+                        Order = new
+                        {
+                            line.Order!.Code
+                        }
+                    })
+                    .ToList()
+            })
+            .ToScryRequest();
+
+        var sent = await Disclosures.Buffered(processor, marked);
+        var unaudited = await Disclosures.Buffered(SharedProcessor.Instance, marked);
+        await Disclosures.Buffered(processor, kept);
+
+        var events = await Disclosures.Events(store);
+        var first = (await store.Reconstruct(events[0].Event.Id))!;
+        var second = (await store.Reconstruct(events[1].Event.Id))!;
+        using (Assert.Multiple())
+        {
+            await Assert.That(sent.AsSpan().SequenceEqual(unaudited)).IsTrue();
+            await Assert.That(first.Units.All(_ => Encoding.UTF8.GetString(_.Content.Bytes.Span).EndsWith(",\"lines\":{\"$excluded\":true}}"))).IsTrue();
+            await Assert.That(second.Units.Any(_ => Encoding.UTF8.GetString(_.Content.Bytes.Span).Contains("\"order\":{\"code\":"))).IsTrue();
+        }
+    }
+
     // Nobody has to be named for an answer of nothing but excluded members, and somebody does for
     // any other: which it is, is known once the query has been read.
     [Test]

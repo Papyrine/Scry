@@ -21,6 +21,26 @@ public class AttachmentClientTests
         public ScryAttachment Document { get; init; } = null!;
     }
 
+    // Two rows that lead to one, for an attachment inside an object inside another. Nothing serves them:
+    // what is sent and what is made of the answer is all the client's.
+    [ScryModel("Amendment", "Id", Keys = ["Id"])]
+    // ReSharper disable once ClassNeverInstantiated.Local
+    class AmendmentModel
+    {
+        public int Id { get; init; }
+        // ReSharper disable once UnusedAutoPropertyAccessor.Local
+        public ContractModel? Contract { get; init; }
+    }
+
+    [ScryModel("Clause", "Id", Keys = ["Id"])]
+    // ReSharper disable once ClassNeverInstantiated.Local
+    class ClauseModel
+    {
+        public int Id { get; init; }
+        // ReSharper disable once UnusedAutoPropertyAccessor.Local
+        public AmendmentModel? Amendment { get; init; }
+    }
+
     // ReSharper disable NotAccessedPositionalProperty.Local
     record ContractRow(int Id, ScryAttachment Document);
 
@@ -57,6 +77,45 @@ public class AttachmentClientTests
             await Assert.That(rows[0].Document).IsNotNull();
             await Assert.That(rows[0].Document.Source).IsEqualTo("Contract");
             await Assert.That(rows[0].Document.Member).IsEqualTo("Document");
+        }
+    }
+
+    // The handle lands in the object it was written in, however deep, and is fetched by the key beside it.
+    [Test]
+    public async Task AnObjectInsideAnObjectCarriesTheHandle()
+    {
+        QueryRequest? sent = null;
+        var client = new ScryClient((request, _) =>
+        {
+            sent = request;
+            return Task.FromResult(
+                QueryResponse.Create(
+                    ResultKind.List,
+                    JsonSerializer.Deserialize<JsonElement>("""[{"id":1,"amendment":{"id":2,"contract":{"id":3}}}]""")));
+        });
+
+        var rows = await client.Source<ClauseModel>("Clause", ["Id"])
+            .Select(_ => new
+            {
+                _.Id,
+                Amendment = new
+                {
+                    _.Amendment!.Id,
+                    Contract = new ContractRow(_.Amendment.Contract!.Id, _.Amendment.Contract.Document)
+                }
+            })
+            .ToListAsync();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(ScryJson.Serialize(sent!)).DoesNotContain("Document");
+            await Assert.That(ScryJson.Serialize(sent!)).Contains(
+                """
+                {"name":"Contract","value":{"$type":"nested","path":"Contract","projection":{"members":["Id"]}}}
+                """);
+            await Assert.That(rows.Single().Amendment.Contract.Id).IsEqualTo(3);
+            await Assert.That(rows.Single().Amendment.Contract.Document.Source).IsEqualTo("Contract");
+            await Assert.That(rows.Single().Amendment.Contract.Document.Member).IsEqualTo("Document");
         }
     }
 

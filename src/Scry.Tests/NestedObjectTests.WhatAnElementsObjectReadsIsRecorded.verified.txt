@@ -1,0 +1,33 @@
+﻿{
+  Sensitive: false,
+  Fields: [
+    Carrier.Country: Traversed,
+    Carrier.Name: Returned,
+    Country.Name: Returned,
+    Crate.Carrier: Traversed,
+    Crate.Code: Returned,
+    Depot.Crates: Traversed,
+    Depot.Id: Read,
+    Depot.Name: Returned
+  ],
+  Units: [
+    {
+      Content: {"name":"North","crates":[{"code":"C1","carrier":{"name":"Swift","country":{"name":"Norway"}}},{"code":"C2","carrier":{"name":null,"country":{"name":null}}}]},
+      Rows: [
+        Depot[1]
+      ]
+    },
+    {
+      Content: {"name":"South","crates":[{"code":"C3","carrier":{"name":"Atlas","country":{"name":null}}}]},
+      Rows: [
+        Depot[2]
+      ]
+    },
+    {
+      Content: {"name":"West","crates":[]},
+      Rows: [
+        Depot[3]
+      ]
+    }
+  ]
+}

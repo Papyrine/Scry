@@ -78,7 +78,7 @@ export interface Collection<E, R = never> {
   average<T = ElementOf<E>>(selector?: (element: E) => Expr<T>): Expr<Average<T>>;
   min<T = ElementOf<E>>(selector?: (element: E) => Expr<T>): Expr<T>;
   max<T = ElementOf<E>>(selector?: (element: E) => Expr<T>): Expr<T>;
-  /** The collection returned in a row: what of each element, a value or a flat object of values. */
+  /** The collection returned in a row: what of each element, a value or an object of values. */
   select<P>(selector: (element: E) => P): CollectionProjection<Shape<P>>;
 }
 

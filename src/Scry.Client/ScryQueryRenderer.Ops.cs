@@ -283,7 +283,7 @@ partial class QueryRenderer
                 break;
 
             case {Projection: { } projection}:
-                if (projection.Members.Any(_ => _.Value is not NodeValue))
+                if (projection.Members.Any(_ => _.Value is CollectionValue))
                 {
                     throw Refuse(RenderRefusal.UnsupportedShape);
                 }
@@ -352,25 +352,38 @@ partial class QueryRenderer
     /// A nested projection re-spelled as the object construction it came from, each member reading
     /// its full path again. The forward pass re-derives the navigation prefix from those paths, so
     /// this only renders when that derivation lands back on the wire's own prefix — a deeper shared
-    /// prefix would rebase the members differently and change the bytes.
+    /// prefix would rebase the members differently and change the bytes. An object inside it is read
+    /// from the same row, so it is spelled with its full path too, and counts by that path as the
+    /// forward pass counts it.
     /// </summary>
     void RenderNested(NestedValue nested, Scope scope)
     {
-        var members = new List<(string Name, Node Value)>();
+        var members = new List<ProjectionMember>();
+        var paths = new List<IReadOnlyList<string>>();
         foreach (var member in nested.Projection.Members)
         {
-            if (member.Value is not NodeValue node)
+            switch (member.Value)
             {
-                throw Refuse(RenderRefusal.UnsupportedShape);
+                case NodeValue value:
+                    var node = PrependPrefix(value.Node, nested.Path);
+                    CollectPaths(node, paths);
+                    members.Add(new(member.Name, new NodeValue(node)));
+                    break;
+
+                case NestedValue inner:
+                    IReadOnlyList<string> path = [.. nested.Path, .. inner.Path];
+                    paths.Add(path);
+                    members.Add(new(
+                        member.Name,
+                        inner with
+                        {
+                            Path = path
+                        }));
+                    break;
+
+                default:
+                    throw Refuse(RenderRefusal.UnsupportedShape);
             }
-
-            members.Add((member.Name, PrependPrefix(node.Node, nested.Path)));
-        }
-
-        var paths = new List<IReadOnlyList<string>>();
-        foreach (var (_, value) in members)
-        {
-            CollectPaths(value, paths);
         }
 
         if (!DerivedPrefix(paths).SequenceEqual(nested.Path, StringComparer.Ordinal))
@@ -378,19 +391,7 @@ partial class QueryRenderer
             throw Refuse(RenderRefusal.UnsupportedShape);
         }
 
-        builder.Append("new { ");
-        for (var i = 0; i < members.Count; i++)
-        {
-            if (i > 0)
-            {
-                builder.Append(", ");
-            }
-
-            var (name, value) = members[i];
-            RenderNamed(name, value, scope);
-        }
-
-        builder.Append(" }");
+        RenderProjection(new(members), scope);
     }
 
     // The inverse of the translator's StripPrefix: every rooted path gets the navigation back.

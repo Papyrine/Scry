@@ -78,6 +78,22 @@ test("a nested object and a returned collection read as the query built them", a
   assert.ok(prices.flatMap(_ => _.prices).every(_ => typeof _ === "string"));
 });
 
+test("an object inside an object, and inside an element of a returned collection, reads as the query built it", async () => {
+  const employees = await read(`_ => _.Source<Employee>("Employee").Select(_ => new {_.Name, Manager = new {_.Manager!.Name, Department = new {_.Manager.Department!.Name}}}).ToListAsync()`) as { name: string; manager: { name: string | null; department: { name: string | null } } }[];
+  const orders = await read(`_ => _.Source<Order>("Order").Select(_ => new {_.Region, Lines = _.Lines.Select(l => new {l.Sku, Order = new {l.Order!.Code, Large = l.Order.Amount > 100m}}).ToList()}).ToListAsync()`) as { lines: { sku: string; order: { code: string; large: boolean } }[] }[];
+
+  assert.ok(employees.some(_ => typeof _.manager.department.name === "string"));
+  // Somebody with no manager: what would have been read of one is null, and the objects are still there.
+  assert.ok(employees.some(_ => _.manager.name === null && _.manager.department.name === null));
+
+  const lines = orders.flatMap(_ => _.lines);
+  assert.ok(lines.length > 0);
+  for (const line of lines) {
+    assert.equal(typeof line.order.code, "string");
+    assert.equal(typeof line.order.large, "boolean");
+  }
+});
+
 test("a page carries its rows, whether there are more, and the cursor to ask for them with", async () => {
   const page = await read(`_ => _.Source<Employee>("Employee").OrderBy(_ => _.Name).Select(_ => new NameRow(_.Name)).ToPageAsync(2)`) as { items: { name: string }[]; hasMore: boolean; cursor?: string };
 
