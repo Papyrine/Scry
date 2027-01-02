@@ -233,7 +233,7 @@ Point the client at the model by path — no reference:
 <sup><a href='/samples/Sample.WebClient/Sample.WebClient.csproj#L7-L10' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientModelPath' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A project reference to the model with `ReferenceOutputAssembly="false"` makes the model build first, and adds no reference ([Getting started](docs/getting-started.md#3-the-client)). Then write LINQ:
+A project reference to the model with `ReferenceOutputAssembly="false"` makes the model build first, and adds no reference ([Getting started](docs/getting-started.md#3-the-client)). Where the model's project has `GenerateDocumentationFile` on, its comments are on the generated types too ([Comments](docs/source-generator.md#comments)). Then write LINQ:
 
 <!-- snippet: clientQuery -->
 <a id='snippet-clientQuery'></a>

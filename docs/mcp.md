@@ -24,7 +24,7 @@ Turning it on takes three lines. The sample sets the access in its Scry options:
 // says what an agent may do.
 _.Mcp = ScryMcpAccess.ReadWrite;
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L134-L138' title='Snippet source file'>snippet source</a> | <a href='#snippet-mcpAccessSample' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L138-L142' title='Snippet source file'>snippet source</a> | <a href='#snippet-mcpAccessSample' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It registers the MCP server beside `AddScry`:
@@ -35,7 +35,7 @@ It registers the MCP server beside `AddScry`:
 // For MapScryMcp.
 services.AddScryMcp();
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L147-L150' title='Snippet source file'>snippet source</a> | <a href='#snippet-addScryMcpSample' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L151-L154' title='Snippet source file'>snippet source</a> | <a href='#snippet-addScryMcpSample' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 And it maps the endpoint at `/mcp`:
@@ -45,7 +45,7 @@ And it maps the endpoint at `/mcp`:
 ```cs
 app.MapScryMcp("/mcp");
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L192-L194' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScryMcpSample' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L196-L198' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScryMcpSample' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `AddScryMcp` registers a stateless MCP server: each tool call is an HTTP request of its own, answered in that request's scope ([Who is asking](#who-is-asking)). `MapScryMcp` runs the same startup checks as `MapScry`, as well as the `ReadWrite` check in the table above. Authorization goes on what it returns, and applies to every tool.
@@ -178,7 +178,7 @@ var answer = await client.CallToolAsync(
         ["pipeline"] = JsonDocument.Parse("""[{"$type":"count"}]""").RootElement
     });
 ```
-<sup><a href='/IntegrationTests/McpTests.cs#L84-L103' title='Snippet source file'>snippet source</a> | <a href='#snippet-mcpClientConnect' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/IntegrationTests/McpTests.cs#L108-L127' title='Snippet source file'>snippet source</a> | <a href='#snippet-mcpClientConnect' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 ### Checking it works
@@ -193,7 +193,7 @@ Ask the agent a question the data can answer, such as *"Which active employees a
 
 | Tool | Access | Does |
 | --- | --- | --- |
-| `describe_schema` | `Read` | Returns the [introspection](introspection.md) document: sources, types and members, enums, capabilities and, under `ReadWrite`, commands. Under `Read` the commands are left out entirely, so an agent that cannot write is not shown what a write would look like. The `Can{Command}` and `WhyNot{Command}` members stay on their targets, because a read-only agent can query them like any other member. |
+| `describe_schema` | `Read` | Returns the [introspection](introspection.md) document: sources, types and members, enums, capabilities and, under `ReadWrite`, commands. Under `Read` the commands are left out entirely, so an agent that cannot write is not shown what a write would look like. The `Can{Command}` and `WhyNot{Command}` members stay on their targets, because a read-only agent can query them like any other member. The model's documentation comments are always left out, whatever [`DescribeComments`](server.md#describing-the-models-comments) says: that option is about what people read, and to an agent a comment is text it may act on. |
 | `query` | `Read` | Takes `root` (a source name) and `pipeline` (the operators, written as in the [wire format](wire-format.md)). Returns the query's response: `kind`, `payload`, `stamp`, and `multiple` where a `single` matched more than one row ([Response](wire-format.md#response)). |
 | `send_command` | `ReadWrite` | Takes `command` and `payload`. Returns the command's receipt: `Completed` with its `result`, `Failed` with its `error`, or `Pending` with the `id` to check on later. |
 | `command_receipt` | `ReadWrite` | Takes that `id` and returns the receipt in its current state. Only the caller that sent the command gets an answer. |

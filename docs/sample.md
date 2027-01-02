@@ -209,6 +209,10 @@ services
         _.AddAttachmentPolicy<Employee, PhotoPolicy>();
         _.MaxPageSize = 200;
 
+        // What the model's comments say, in the explorer and in the TypeScript samples. Off
+        // unless asked for, since whoever may read the description then reads them too.
+        _.DescribeComments = true;
+
         // A row policy too slow to run per row in SQL: it runs in C#, and the server remembers
         // what it answered. Revision tells it which rows changed and need deciding again.
         _.AddCachedPolicy<Order, long, RegionAccessPolicy>(_ => _.Revision);
@@ -258,7 +262,7 @@ services
         _.Mcp = ScryMcpAccess.ReadWrite;
     });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L66-L140' title='Snippet source file'>snippet source</a> | <a href='#snippet-serverRegistration' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L66-L144' title='Snippet source file'>snippet source</a> | <a href='#snippet-serverRegistration' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 This is the full registration, with every feature the sample shows turned on. [Getting started](getting-started.md#2-the-server) shows the least a host of this model registers, and [POCO sources](server.md#poco-sources) covers `AddPocoSource`. `MaxPageSize` is lowered from the default of 1000 to 200.
@@ -268,7 +272,7 @@ This is the full registration, with every feature the sample shows turned on. [G
 ```cs
 app.MapScry("/api/query");
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L170-L172' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScry' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L174-L176' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScry' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 <!-- snippet: mapExplorer -->
@@ -282,7 +286,7 @@ app.MapScryExplorer(_ =>
     _.EnableGuard = _ => true;
 });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L252-L260' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapExplorer' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L256-L264' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapExplorer' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The sample always exposes the explorer, so it can be browsed in any environment. A real app should leave the default Development-only guard in place, or replace it with an authorization check; see [Query explorer](explorer.md).
@@ -532,7 +536,7 @@ app.MapPost(
         return Results.NoContent();
     });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L215-L233' title='Snippet source file'>snippet source</a> | <a href='#snippet-cachedPolicyReadThrough' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L219-L237' title='Snippet source file'>snippet source</a> | <a href='#snippet-cachedPolicyReadThrough' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Revoking a region has to tell the cache, or the change never reaches a query at all:
@@ -552,7 +556,7 @@ app.MapPost(
         return Results.NoContent();
     });
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L201-L213' title='Snippet source file'>snippet source</a> | <a href='#snippet-invalidateCachedPolicy' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L205-L217' title='Snippet source file'>snippet source</a> | <a href='#snippet-invalidateCachedPolicy' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `Order.Revision` is marked `[QueryIgnore]`: a version column is server machinery, not part of the query surface, so clients never see it. `Sample.Tests\CachedPolicyPageTests.cs` drives the page and asserts those three counts, so a test checks the table above.
@@ -566,7 +570,7 @@ This sample also has [304s](caching.md) turned on, and the two features conflict
 ```cs
 _.CacheScope = context => $"sample-{context.RequestServices.GetRequiredService<RegionGrants>().Version}";
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L102-L104' title='Snippet source file'>snippet source</a> | <a href='#snippet-grantsCacheScope' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L106-L108' title='Snippet source file'>snippet source</a> | <a href='#snippet-grantsCacheScope' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `ConditionalQueryTests.RevokingAGrantInvalidatesTheEtagWithoutAWrite` tests this, and fails without that version. The page also requests its own rows with `Cache-Control: no-cache`, because on a 304 the server decides *nothing*, so the counter would never change.
@@ -788,7 +792,7 @@ _.AddDispatcher<Payroll>();
 // default, so nothing here names one: see DemoSignIn.
 _.UseCommandMailbox();
 ```
-<sup><a href='/samples/Sample.WebServer/Program.cs#L121-L132' title='Snippet source file'>snippet source</a> | <a href='#snippet-sampleWebCommandMailbox' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebServer/Program.cs#L125-L136' title='Snippet source file'>snippet source</a> | <a href='#snippet-sampleWebCommandMailbox' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 | Try | What it shows |

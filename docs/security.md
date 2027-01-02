@@ -55,6 +55,8 @@ A type is invisible unless it carries `[Queryable]`, `[QueryableView]`, `[Querya
 
 Adding an entity to the `DbContext` does not expose it. Adding a property to an exposed entity does expose it. This is the one case where the default is open, which is why the exposed surface should be reviewed whenever the model changes.
 
+**Comments follow the allow-list, and their words do not.** Where the model's compiler writes its documentation comments to a file, the C# client is generated with them, and a server with [`DescribeComments`](server.md#describing-the-models-comments) on sends them in the description it serves. Only what a client can see has its comment carried, and only the `<summary>`. A `<see cref="…"/>` or `<paramref name="…"/>` that names anything hidden is written as `…`, and so is one the compiler could not resolve, so no hidden name arrives by reference. But no rule can read prose. "The margin is worked out from `CostPrice`, which is hidden" tells every client that there is a `CostPrice`. A comment on an exposed member is published text, and belongs in the same review as the member. For the same reason the server sends none until it is told to: the description may be readable by people the source is not.
+
 **Collection navigations are the exception**: they stay invisible, even on an exposed type, until the *member itself* carries `[QueryableCollection]`. Adding one to a model therefore never widens the surface by accident. An exposed collection can be used in three ways:
 
 - **Aggregated.** `Any`, `All`, `Count`, `Sum`, `Average`, `Min` or `Max` runs as a correlated subquery and returns a scalar.
@@ -376,6 +378,7 @@ The [`GET` form](caching.md) of a query has no body to check. A cross-site page 
 
 - [ ] Every `[Queryable]` type is intended to be client-readable, and its exposed properties have been reviewed.
 - [ ] Sensitive columns carry `[QueryIgnore]`, including newly added ones.
+- [ ] Where the model's project has `GenerateDocumentationFile` on, or `DescribeComments` is, the comments on exposed types and members say nothing a client should not read.
 - [ ] Multi-tenant sources have a row policy.
 - [ ] A column only some callers may read is `[Masked]` with a policy that decides by the authenticated principal, not merely one that returns true, and not left to the client to blank out.
 - [ ] Where queries may lift the model's query filters, every filter that decides who may read a row (a tenant, a visibility rule) is left out of the names `AllowIgnoringQueryFilters` is given, or is a row policy instead. Naming none lifts every filter.

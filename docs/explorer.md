@@ -125,7 +125,7 @@ A model's page lists its members with their declared types. Each type is a link,
 
 A [masked](masking.md) member has no badge, although the document marks it.
 
-The pane is a schema *browser*, not a documentation explorer, because there is no documentation to show: the server sends a member's name, its type and its flags, and no descriptions.
+Where the server [sends the model's comments](server.md#describing-the-models-comments), a model's page has its comment under its name, and a source, a member, an enum or a command has its own as a tooltip. It is off by default, and a server that leaves it off sends names, types and flags alone. The pane is a schema *browser* either way: a comment under every member would push most of the members off the screen.
 
 Each source has a button that opens a query selecting all of its scalar members. The query opens in the current tab if that tab is blank, and in a new tab otherwise. Each navigation becomes a nested object holding that model's scalar members:
 
@@ -164,6 +164,8 @@ The root page lists the model's commands, each with its payload's properties, th
 Completion, diagnostics and hover come from the C# compiler, run against the same query models the generator would emit for this server. That is why this is real IntelliSense and not a word list:
 
 <img src="../samples/Sample.Tests/UiScreenshotTests.ExplorerIntelliSense.verified.png" border="1" alt="Monaco's completion dropdown listing the allow-listed Employee members">
+
+Where the server [sends the model's comments](server.md#describing-the-models-comments), each is shown under the full name of its member when that is hovered, and beside the dropdown for the suggestion that is selected, once its details are open (`Ctrl+Space` again, or the arrow at the end of the row). A comment is shown as the text it is: markdown or HTML in one is not drawn.
 
 The dropdown opens after `Query.Employee.Where(_ => _.`. Its first rows are `Active`, the three `Can…` capability members, `Created`, `Department`, `DepartmentId`, the `Equals`, `GetHashCode` and `GetType` that every object has, `Id` and `Manager`, and the other members follow below them. `Salary` is never in the list, because it is marked `[QueryIgnore]` and so never reaches the introspection document.
 

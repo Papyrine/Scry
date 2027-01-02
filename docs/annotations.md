@@ -956,6 +956,13 @@ Because it is advisory, three things follow:
 The [explorer](explorer.md) shows the same deprecations: it rebuilds the models from introspection, which includes the message for each source, type, and member.
 
 
+## Comments
+
+A documentation comment is not an annotation, but it is read from the model along with them. Where the model's project has `GenerateDocumentationFile` on, the `<summary>` of each thing a client can see is written on what is generated from it ([Comments](source-generator.md#comments)). The allow-list decides whose: the comment on a `[QueryIgnore]`d member, a type that is not opted in or a `[CommandIgnore]`d property is never read, and a `<see cref="…"/>` that names one is written as `…`.
+
+So a comment on an opted-in type has two sets of readers. What is meant for the people who maintain the model belongs in `<remarks>`, or in an ordinary `//` comment, and neither is carried.
+
+
 ## Keeping the two readers aligned
 
 The generator reads these attributes from the model DLL's metadata at build time, and the server reads them by reflection at startup. Scry's tests hold the two to the same surface. The server's reading is the one every request is checked against, whatever the client was generated against. [contributing.md](../contributing.md#keeping-the-readers-aligned) says how the two are kept in step.

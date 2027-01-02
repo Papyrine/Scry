@@ -43,5 +43,6 @@ Some rules are compiled into both from one file in `src/Shared/`:
 | `CSharpIdentifier.cs` | Which [source names](docs/annotations.md#naming-a-source) are allowed. |
 | `CollectionShapes.cs` | The [collection types](docs/annotations.md#collections) a member can be declared as. |
 | `BclEnums.cs` | The [BCL enums](docs/annotations.md#scalars) a member can be typed as. |
+| `DocSummaries.cs`, `DocText.cs` | What the model's [comments](docs/source-generator.md#comments) say: whose are carried, which names a reference keeps, and the plain text of each. Each reader gives it the same declarations, found its own way. |
 
-`LockstepTests` in `Scry.Tests` runs the generator's reader over the test model and compares the stamp and every member with the server's description. `CompiledLockstepTests` does the same over models compiled for the shapes the test model leaves out: generic bases, overrides through opted-in bases, members hidden with `new`, and overrides of members declared in another assembly.
+`LockstepTests` in `Scry.Tests` runs the generator's reader over the test model and compares the stamp and every member with the server's description. `CompiledLockstepTests` does the same over models compiled for the shapes the test model leaves out: generic bases, overrides through opted-in bases, members hidden with `new`, and overrides of members declared in another assembly. `DescribedCommentsTests` compares the two readers over a model with a comment in every place one can be.
