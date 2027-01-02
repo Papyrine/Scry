@@ -1,0 +1,24 @@
+﻿[
+  {
+    Code: C1,
+    Carrier: {
+      Name: Swift,
+      Country: {
+        Name: Norway
+      }
+    }
+  },
+  {
+    Code: C2,
+    Carrier: {
+      Country: {}
+    }
+  },
+  {
+    Code: C3,
+    Carrier: {
+      Name: Atlas,
+      Country: {}
+    }
+  }
+]

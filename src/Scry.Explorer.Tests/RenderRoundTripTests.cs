@@ -27,6 +27,7 @@ public class RenderRoundTripTests
         public string CustomerName { get; init; } = null!;
         public uint Quantity { get; init; }
         public ulong Sku { get; init; }
+        public EmployeeQueryModel? Buyer { get; init; }
     }
 
     [ScryModel("Department", "Id", "Name", "Code", "Active")]
@@ -159,7 +160,8 @@ public class RenderRoundTripTests
                 new("Total", "decimal", NeedsNullDefault: false, IsNavigation: false),
                 new("CustomerName", "string", NeedsNullDefault: true, IsNavigation: false),
                 new("Quantity", "uint", NeedsNullDefault: false, IsNavigation: false),
-                new("Sku", "ulong", NeedsNullDefault: false, IsNavigation: false)
+                new("Sku", "ulong", NeedsNullDefault: false, IsNavigation: false),
+                new("Buyer", "EmployeeQueryModel?", NeedsNullDefault: false, IsNavigation: true)
             ]),
             new("DepartmentQueryModel",
             [
@@ -257,6 +259,35 @@ public class RenderRoundTripTests
         RoundTrip(
             Employee
                 .Select(_ => new {_.Name, Dept = new {_.Department!.Code, City = _.Department.Name}})
+                .ToScryRequest());
+
+    [Test]
+    public Task SelectNestedInsideNested() =>
+        RoundTrip(
+            Order
+                .Select(_ => new {_.Id, Buyer = new {_.Buyer!.Name, Dept = new {_.Buyer.Department!.Code}}})
+                .ToScryRequest());
+
+    // An object of nothing but another, which reads one navigation fewer than what is in it.
+    [Test]
+    public Task SelectNestedOfNothingButNested() =>
+        RoundTrip(
+            Order
+                .Select(_ => new {_.Id, Buyer = new {Dept = new {_.Buyer!.Department!.Code}}})
+                .ToScryRequest());
+
+    [Test]
+    public Task SelectNestedInsideAnElement() =>
+        RoundTrip(
+            Employee
+                .Select(_ => new
+                {
+                    _.Name,
+                    Orders = _.Orders
+                        .Where(order => order.Total > 5)
+                        .Select(order => new {order.Id, Buyer = new {order.Buyer!.Name, Dept = new {order.Buyer.Department!.Code}}})
+                        .ToList()
+                })
                 .ToScryRequest());
 
     [Test]

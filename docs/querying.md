@@ -329,7 +329,7 @@ await foreach (var row in query.Employee
     names.Add(row.Name);
 }
 ```
-<sup><a href='/IntegrationTests/HttpRoundTripTests.cs#L178-L188' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientStream' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/IntegrationTests/HttpRoundTripTests.cs#L241-L251' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientStream' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Neither side keeps the whole result in memory: the server never buffers the rows, and the client yields each row as it is read. That makes it the right terminal for a result too large to keep in memory comfortably. A small result gains nothing from streaming. A stream is always sent as a `POST`, so no HTTP cache stores it (see [which transport a query gets](caching.md#which-transport-a-query-gets)), and it adds marker lines around the rows.
@@ -844,10 +844,36 @@ The client takes the shared navigation (`_.Department`) out of the nested member
 <sup><a href='/src/Scry.Tests/ExecutionTests.WhereOrderByNestedProjection.verified.txt#L1-L21' title='Snippet source file'>snippet source</a> | <a href='#snippet-ExecutionTests.WhereOrderByNestedProjection.verified.txt' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
+A nested object can hold another one, read through a navigation of the navigation it reads. This goes from an employee to their manager, and from there to the manager's department:
+
+<!-- snippet: clientNestedObjects -->
+<a id='snippet-clientNestedObjects'></a>
+```cs
+var rows = await query.Employee
+    .Where(_ => _.Active)
+    .OrderBy(_ => _.Name)
+    .Select(_ => new
+    {
+        _.Name,
+        Manager = new
+        {
+            _.Manager!.Name,
+            Department = new {_.Manager.Department!.Name}
+        }
+    })
+    .ToListAsync();
+```
+<sup><a href='/IntegrationTests/HttpRoundTripTests.cs#L112-L126' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientNestedObjects' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Where there is no row to read, such as the manager of somebody who has none, the objects are still there and every value in them is null.
+
 Rules for a nested projection member:
 
-- Every member of the nested object must resolve to a **scalar**: a member path (`_.Department.Name`) or an [expression over one](#computed-projection-members) (`_.Department.Name.ToUpper()`), but not another nested object. Only one level of nesting is supported.
-- All its members must share one navigation prefix, and the client descends into that one navigation. Mixing two navigations (`new(_.Department.Name, _.Manager.Name)`) in one nested object is rejected.
+- Every member of the nested object must be a **scalar** or another nested object. A scalar is a member path (`_.Department.Name`) or an [expression over one](#computed-projection-members) (`_.Department.Name.ToUpper()`).
+- All its members must share one navigation prefix, and the client descends into that one navigation. Mixing two navigations (`new(_.Department.Name, _.Manager.Name)`) in one nested object is rejected. So is an inner object that reads only what the outer one does, since each object has to step through at least one more navigation than the one it is in.
+- The server limits how deep objects can go with [`MaxNavigationDepth`](server.md#limits), which is 4 by default. It counts every navigation from the row down, and not the objects.
+- A list cannot be put in a nested object. See [projected collections](#projected-collections).
 - The flat form still works when only the value is needed: `Department = _.Department!.Name` gives a flat column instead of a nested object.
 
 
@@ -1233,7 +1259,7 @@ An ordering written before the flatten applies to the rows it consumed, so it do
 
 ### Projected collections
 
-As well as being [aggregated](#collection-subqueries), a [`[QueryableCollection]`](annotations.md#collections) can be returned as a **list inside the row**. `Select` what each element becomes, then call `ToList()` or `ToArray()`. Each element becomes one value, or one flat object of values, and a `Where` before the `Select` filters the elements. The database runs it as a correlated subquery, and the client reads the list directly into the member's type:
+As well as being [aggregated](#collection-subqueries), a [`[QueryableCollection]`](annotations.md#collections) can be returned as a **list inside the row**. `Select` what each element becomes, then call `ToList()` or `ToArray()`. Each element becomes one value, or one object of values, and a `Where` before the `Select` filters the elements. The database runs it as a correlated subquery, and the client reads the list directly into the member's type:
 
 <!-- snippet: clientProjectedCollection -->
 <a id='snippet-clientProjectedCollection'></a>
@@ -1243,10 +1269,10 @@ var rows = await client.Source<Order>("Order")
     .Select(_ => new SkuRow(_.Region, _.Lines.Select(l => l.Sku).ToList()))
     .ToListAsync();
 ```
-<sup><a href='/src/Scry.Tests/CollectionProjectionTests.cs#L31-L36' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientProjectedCollection' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/CollectionProjectionTests.cs#L30-L35' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientProjectedCollection' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-Each element can also become a flat object, here from the lines that pass a filter:
+Each element can also become an object, here from the lines that pass a filter:
 
 <!-- snippet: clientProjectedObjects -->
 <a id='snippet-clientProjectedObjects'></a>
@@ -1258,7 +1284,31 @@ var rows = await client.Source<Order>("Order")
         _.Lines.Where(l => l.Quantity > 1).Select(l => new LineRow(l.Sku, l.Price)).ToList()))
     .ToListAsync();
 ```
-<sup><a href='/src/Scry.Tests/CollectionProjectionTests.cs#L91-L98' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientProjectedObjects' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/CollectionProjectionTests.cs#L90-L97' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientProjectedObjects' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+An element's object can hold [nested objects](#nested-result-objects) of its own, each read through a navigation of the element:
+
+<!-- snippet: clientNestedInList -->
+<a id='snippet-clientNestedInList'></a>
+```cs
+var rows = await query.Department
+    .OrderBy(_ => _.Name)
+    .Select(_ => new
+    {
+        _.Name,
+        Employees = _.Employees
+            .Where(employee => employee.Active)
+            .Select(employee => new
+            {
+                employee.Name,
+                Manager = new {employee.Manager!.Name}
+            })
+            .ToList()
+    })
+    .ToListAsync();
+```
+<sup><a href='/IntegrationTests/HttpRoundTripTests.cs#L142-L158' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientNestedInList' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 A collection of **values** needs no `Select`, and returns the values as they are:
@@ -1271,15 +1321,16 @@ var rows = await client.Source<Order>("Order")
     .Select(_ => new {_.Region, Tags = _.Tags.ToList()})
     .ToListAsync();
 ```
-<sup><a href='/src/Scry.Tests/CollectionProjectionTests.cs#L47-L52' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientProjectedValues' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/CollectionProjectionTests.cs#L46-L51' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientProjectedValues' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-A collection of values can be filtered or computed over like any other collection (`_.Scores.Select(s => s * 2).ToArray()`). On the wire, the member is a [`collection` value](wire-format.md#projections): the collection's path, its predicate, and a selector or a flat projection over the element.
+A collection of values can be filtered or computed over like any other collection (`_.Scores.Select(s => s * 2).ToArray()`). On the wire, the member is a [`collection` value](wire-format.md#projections): the collection's path, its predicate, and a selector or a projection over the element.
 
 These are the rules for a projected collection. The client checks each one before anything is sent, and the server checks it again when the request arrives:
 
 - It must be a **top-level** projection member. A collection inside a [nested object](#nested-result-objects) is refused.
-- Each element is one **value** or one **flat object of values**, and each value is a member of the element or an [expression over one](#computed-projection-members). An object inside an element, a question about another collection, or a [membership test](#membership-of-another-source) inside an element is refused. The limit is one level of list, and one correlated subquery per projected collection.
+- Each element is one **value** or one **object**. An object holds values and other objects, and each value is a member of the element, a member read through one of its navigations, or an [expression over one](#computed-projection-members). The navigation limit counts the step to the collection as well as the navigations inside its elements.
+- Another list, a question about another collection, or a [membership test](#membership-of-another-source) inside an element is refused. The limit is one level of list, and one correlated subquery per projected collection.
 - The collection is [read through its element type](#collections), so the list contains what a query of the element's own source would have returned.
 - A row that contains a list cannot be deduplicated or combined with a set operation: `Distinct`, `Union` and the others need a flat row.
 
@@ -1318,7 +1369,7 @@ var rows = await employees
     .Select(_ => new NameRow(_.Name))
     .ToListAsync();
 ```
-<sup><a href='/IntegrationTests/HttpRoundTripTests.cs#L367-L392' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientRuntimeComposition' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/IntegrationTests/HttpRoundTripTests.cs#L430-L455' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientRuntimeComposition' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Nothing executes on the client, so an operator added inside an `if` is part of the captured expression like any other, and the terminal serializes whatever was built. No criteria DTO (property-name strings, an operator enum) is needed, and the request sent is identical to one written as a single chain.

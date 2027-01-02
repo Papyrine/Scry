@@ -104,6 +104,8 @@ export function corpusCases(scry: Scry<Sources>): Record<string, () => Promise<u
     () => scry.employee.select(_ => ({ name: _.name, department: { name: _.department.name } })).toList(),
   [`_ => _.Source<Employee>("Employee").Select(_ => new EmployeeCard(_.Name, new(_.Department!.Name.ToUpper()))).ToListAsync()`]:
     () => scry.employee.select(_ => ({ name: _.name, department: { name: toUpper(_.department.name) } })).toList(),
+  [`_ => _.Source<Employee>("Employee").Select(_ => new {_.Name, Manager = new {_.Manager!.Name, Department = new {_.Manager.Department!.Name}}}).ToListAsync()`]:
+    () => scry.employee.select(_ => ({ name: _.name, manager: { name: _.manager.name, department: { name: _.manager.department.name } } })).toList(),
   [`_ => _.Source<Employee>("Employee").Select(_ => new {_.Name, _.Address.City, _.Address.Country}).ToListAsync()`]:
     () => scry.employee.select(_ => ({ name: _.name, city: _.address.city, country: _.address.country })).toList(),
   [`_ => _.Source<Order>("Order").Select(_ => new OrderRow(_.Region == "North" ? "N" : "S", _.Amount - (_.Discount ?? 0m))).ToListAsync()`]:
@@ -118,6 +120,8 @@ export function corpusCases(scry: Scry<Sources>): Record<string, () => Promise<u
     () => scry.order.select(_ => ({ region: _.region, lines: _.lines.where(l => gt(l.quantity, 1)).select(l => ({ sku: l.sku, quantity: l.quantity })) })).toList(),
   [`_ => _.Source<Order>("Order").Select(_ => new {_.Region, Prices = _.Lines.Select(l => l.Price * 2m).ToList()}).ToListAsync()`]:
     () => scry.order.select(_ => ({ region: _.region, prices: _.lines.select(l => mul(l.price, 2)) })).toList(),
+  [`_ => _.Source<Order>("Order").Select(_ => new {_.Region, Lines = _.Lines.Select(l => new {l.Sku, Order = new {l.Order!.Code, Large = l.Order.Amount > 100m}}).ToList()}).ToListAsync()`]:
+    () => scry.order.select(_ => ({ region: _.region, lines: _.lines.select(l => ({ sku: l.sku, order: { code: l.order.code, large: gt(l.order.amount, 100) } })) })).toList(),
 
   // Grouping.
   [`_ => _.Source<Order>("Order").GroupBy(_ => _.Region).Select(_ => new {_.Key, Total = _.Sum(_ => _.Amount), Rows = _.Count()}).ToListAsync()`]:

@@ -97,7 +97,10 @@ public abstract record BuilderColumn;
 public sealed record MemberColumn(string Member) :
     BuilderColumn;
 
-/// <summary>A navigation projected into: <c>Department = new { … }</c>, its columns read through it.</summary>
+/// <summary>
+/// A navigation projected into: <c>Department = new { … }</c>, its columns read through it. Another one
+/// among those columns is a navigation of that navigation.
+/// </summary>
 public sealed record NestedColumn(string Member, IReadOnlyList<BuilderColumn> Columns) :
     BuilderColumn;
 

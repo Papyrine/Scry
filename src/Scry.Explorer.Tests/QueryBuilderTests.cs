@@ -342,35 +342,68 @@ public class QueryBuilderTests
         await Assert.That(Describe(QueryBuilder.ToggleNested(index, Read("Query.Item.Select(_ => new { _.Id, Owner = new { _.Owner!.Name } })"), ["Owner"])!.Columns!))
             .IsEqualTo("Id");
 
-    // The translator projects nested objects one level deep and refuses an object inside one when the
-    // query runs, so the builder does not offer to make one — nor to read one as a row it could edit.
+    // An object inside an object is read as one and edited as one, as deep as the navigations go.
     [Test]
-    public async Task NestsOneLevelOnly()
+    public async Task ReadsAnObjectInsideAnObject()
     {
         var query = Read("Query.Item.Select(_ => new { Owner = new { _.Owner!.Name, Manager = new { _.Owner!.Manager!.Name } } })");
 
         using (Assert.Multiple())
         {
-            await Assert.That(QueryBuilder.ToggleNested(index, query, ["Owner", "Manager"])).IsNull();
-            await Assert.That(QueryBuilder.ToggleColumn(query, ["Owner", "Manager", "Name"])).IsNull();
-            await Assert.That(Describe(query.Columns!)).IsEqualTo("Owner{Name, `Manager = new { _.Owner!.Manager!.Name }`}");
+            await Assert.That(Describe(query.Columns!)).IsEqualTo("Owner{Name, Manager{Name}}");
+            await Assert.That(Describe(QueryBuilder.ToggleColumn(query, ["Owner", "Manager", "Id"])!.Columns!))
+                .IsEqualTo("Owner{Name, Manager{Name, Id}}");
+            await Assert.That(Describe(QueryBuilder.ToggleNested(index, query, ["Owner", "Manager", "Manager"])!.Columns!))
+                .IsEqualTo("Owner{Name, Manager{Name, Manager{Id, Name}}}");
         }
     }
 
-    // A column kept as code can still be taken out, from the top level or from a nested object.
+    // Checking something deep makes the objects on the way to it, and unchecking the last of it takes
+    // them out again: no object is ever left empty.
+    [Test]
+    public async Task MakesAndRemovesTheObjectsOnTheWay()
+    {
+        var query = Read("Query.Item.Select(_ => new { _.Id })");
+        var column = QueryBuilder.ToggleColumn(query, ["Owner", "Manager", "Name"])!;
+        var nested = QueryBuilder.ToggleNested(index, query, ["Owner", "Manager"])!;
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(Describe(column.Columns!)).IsEqualTo("Id, Owner{Manager{Name}}");
+            await Assert.That(Describe(QueryBuilder.ToggleColumn(column, ["Owner", "Manager", "Name"])!.Columns!)).IsEqualTo("Id");
+            await Assert.That(Describe(nested.Columns!)).IsEqualTo("Id, Owner{Manager{Id, Name}}");
+            await Assert.That(Describe(QueryBuilder.ToggleNested(index, nested, ["Owner", "Manager"])!.Columns!)).IsEqualTo("Id");
+        }
+    }
+
+    // An object that is not named for a navigation of what it sits in is one the builder has no row for.
+    [Test]
+    public async Task KeepsAnObjectItCannotNameAsCode()
+    {
+        var query = Read("Query.Item.Select(_ => new { Owner = new { _.Owner!.Name, Boss = new { _.Owner!.Manager!.Name } } })");
+
+        await Assert.That(Describe(query.Columns!)).IsEqualTo("Owner{Name, `Boss = new { _.Owner!.Manager!.Name }`}");
+    }
+
+    // A column kept as code can still be taken out, from the top level or from a nested object, however
+    // deep that is.
     [Test]
     public async Task RemovesAColumnKeptAsCode()
     {
         var query = Read("Query.Item.Select(_ => new { _.Id, Total = _.Price * 2, Owner = new { _.Owner!.Name, Upper = _.Owner!.Name.ToUpper() } })");
+        var deep = Read("Query.Item.Select(_ => new { _.Id, Owner = new { Manager = new { Upper = _.Owner!.Manager!.Name.ToUpper() } } })");
 
         using (Assert.Multiple())
         {
-            await Assert.That(Describe(QueryBuilder.RemoveCodeColumn(query, null, "Total = _.Price * 2")!.Columns!))
+            await Assert.That(Describe(QueryBuilder.RemoveCodeColumn(query, [], "Total = _.Price * 2")!.Columns!))
                 .IsEqualTo("Id, Owner{Name, `Upper = _.Owner!.Name.ToUpper()`}");
-            await Assert.That(Describe(QueryBuilder.RemoveCodeColumn(query, "Owner", "Upper = _.Owner!.Name.ToUpper()")!.Columns!))
+            await Assert.That(Describe(QueryBuilder.RemoveCodeColumn(query, ["Owner"], "Upper = _.Owner!.Name.ToUpper()")!.Columns!))
                 .IsEqualTo("Id, `Total = _.Price * 2`, Owner{Name}");
-            await Assert.That(QueryBuilder.RemoveCodeColumn(query, null, "Missing = 1")).IsNull();
-            await Assert.That(QueryBuilder.RemoveCodeColumn(Read("Query.Item"), null, "Total = _.Price * 2")).IsNull();
+            await Assert.That(Describe(QueryBuilder.RemoveCodeColumn(deep, ["Owner", "Manager"], "Upper = _.Owner!.Manager!.Name.ToUpper()")!.Columns!))
+                .IsEqualTo("Id");
+            await Assert.That(QueryBuilder.RemoveCodeColumn(deep, ["Owner"], "Upper = _.Owner!.Manager!.Name.ToUpper()")).IsNull();
+            await Assert.That(QueryBuilder.RemoveCodeColumn(query, [], "Missing = 1")).IsNull();
+            await Assert.That(QueryBuilder.RemoveCodeColumn(Read("Query.Item"), [], "Total = _.Price * 2")).IsNull();
         }
     }
 
@@ -559,6 +592,9 @@ public class QueryBuilderTests
                 ? QueryBuilder.ToggleNested(index, query, [member.Name])!
                 : QueryBuilder.ToggleColumn(query, [member.Name])!;
         }
+
+        query = QueryBuilder.ToggleNested(index, query, ["Owner", "Manager"])!;
+        query = QueryBuilder.ToggleNested(index, query, ["Owner", "Manager", "Manager"])!;
 
         var snippet = Write(query);
         var diagnostics = await workspace.DiagnoseAsync(snippet);

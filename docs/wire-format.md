@@ -580,9 +580,15 @@ Every other member is sent as an **object** with `name` and `value`: a member wh
 | --- | --- | --- |
 | `node` | `node: Node` | A scalar leaf, or an aggregate in a grouped select. |
 | `nested` | `path: string` or `string[]`, `projection: Projection` | A nested JSON object built from a navigation. |
-| `collection` | `path: string` or `string[]`, optional `predicate: Node`, and one of `selector: Node` or `projection: Projection` | A JSON array built from a `[QueryableCollection]`: one value per element under `selector`, or one flat object per element under `projection`. |
+| `collection` | `path: string` or `string[]`, optional `predicate: Node`, and one of `selector: Node` or `projection: Projection` | A JSON array built from a `[QueryableCollection]`: one value per element under `selector`, or one object per element under `projection`. |
 
-A projection must have at least one member. Outside a grouped select, a `node` value must read at least one member of the row: a constant alone is refused. Nested projections are not allowed in a grouped select, and nesting depth is capped by `MaxNavigationDepth`. A `collection` can only be a top-level member. Its `predicate`, `selector` and `projection` read the collection's element, and none of them can contain a `subquery`, an `inSource`, a `nested` or another `collection`.
+A projection must have at least one member. Outside a grouped select, a `node` value must read at least one member of the row: a constant alone is refused. Nested projections are not allowed in a grouped select.
+
+A `nested` value can hold another, whose `path` starts from where the outer one's ends. `MaxNavigationDepth` caps the navigations from the row down, counted across every `path` on the way.
+
+A `collection` can only be a top-level member. Its `predicate`, `selector` and `projection` read the collection's element, and none of them can contain a `subquery`, an `inSource` or another `collection`. Its `projection` can hold `nested` values, and the collection's own `path` counts towards their depth.
+
+A server from before the `projection` of a `collection` could hold a `nested` value refuses one that does with a `400`. The wire version did not change.
 
 
 ## Response

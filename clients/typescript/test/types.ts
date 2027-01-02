@@ -77,7 +77,9 @@ export type Attachments = [
 
 // The pipeline's grammar, held by the types: what the server would refuse does not compile.
 
+import { QueryClient, QueryObserver } from "@tanstack/query-core";
 import { eq, resultOf, year } from "../src/index.ts";
+import { scryQuery } from "../src/tanstack.ts";
 import type { CommandOutcome, LiveQuery, Page, Scry, ScryCommands } from "../src/index.ts";
 
 declare const client: Scry<Sources>;
@@ -204,6 +206,30 @@ export type Cancellable = [
   Holds<Equal<typeof watched, LiveQuery<EmployeeRow[]>>>,
   Holds<Equal<typeof watchedWhere, LiveQuery<number>>>,
   Holds<Equal<typeof watchedProjection, LiveQuery<Awaited<typeof projectedFirst> | null>>>
+];
+
+// Given to TanStack Query, a query's data is what its terminal answers with, asked once or held live.
+
+const cache = new QueryClient();
+const cachedRows = () => cache.fetchQuery(scryQuery(client, _ => _.employee.toList()));
+const cachedLive = () => cache.fetchQuery(scryQuery(client, _ => _.employee.live()));
+const cachedCount = () => cache.ensureQueryData(scryQuery(client, _ => _.employee.liveCount(employee => employee.active)));
+const observedRows = new QueryObserver(cache, scryQuery(client, _ => _.employee.toList()));
+const observedPart = new QueryObserver(cache, { ...scryQuery(client, _ => _.employee.live()), select: rows => rows.length, enabled: false });
+
+// @ts-expect-error A stream is no answer to keep.
+void scryQuery(client, _ => _.employee.stream());
+
+// @ts-expect-error Nor is a query that has not been ended.
+void scryQuery(client, _ => _.employee);
+
+export type Cached = [
+  Holds<Equal<ReturnType<typeof cachedRows>, Promise<EmployeeRow[]>>>,
+  Holds<Equal<ReturnType<typeof cachedLive>, Promise<EmployeeRow[]>>>,
+  Holds<Equal<ReturnType<typeof cachedCount>, Promise<number>>>,
+  Holds<Equal<ReturnType<typeof observedRows.getCurrentResult>["data"], EmployeeRow[] | undefined>>,
+  Holds<Equal<ReturnType<typeof observedRows.getCurrentResult>["error"], Error | null>>,
+  Holds<Equal<ReturnType<typeof observedPart.getCurrentResult>["data"], number | undefined>>
 ];
 
 // A query's own headers leave it the query it was, so what may follow is what could before.
