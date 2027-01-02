@@ -53,7 +53,8 @@ static class ScryMcpGrammar
             select: projection  |  distinct  |  reverse  |  groupBy: keys (one key)
             count / longCount / any: predicate?  |  all: predicate  |  first / single / last: orDefault, predicate?
             aggregate: function, selector — functions {{Folds()}}; selector is a Node over the row
-            page: size?, cursor?
+            page: size?, cursor? — the answer's `cursor` asks for the page after it and its `previous` for the
+              page before, each sent as this `cursor` with the same ordering; one left out means there is none
             ignoreQueryFilters: first, at most once — also the rows the model's query filters hide (soft-deleted
               ones); refused where this server or this caller may not
             All operators: {{Discriminators<QueryOp>()}}

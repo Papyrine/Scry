@@ -1,8 +1,7 @@
 /// <summary>
 /// A POCO source pages by cursor where it has a key to break ties with — derived as an attachment's
-/// is: a [Key], an Id, or a {Type}Id — and is ordered by members its CLR declarations say are never
-/// null. Without either it pages by offset with no cursor, as a view does. Text is sought past
-/// ordinally, the way an in-memory source orders it.
+/// is: a [Key], an Id, or a {Type}Id. Without one it pages by offset with no cursor, as a view does.
+/// Text is sought past ordinally, and null before everything, the way an in-memory source orders them.
 /// </summary>
 public class PocoCursorTests
 {
@@ -46,20 +45,25 @@ public class PocoCursorTests
         await Assert.That(seen).IsEquivalentTo(["Banana#2", "Banana#4", "apple#1", "cherry#3"], CollectionOrdering.Matching);
     }
 
-    // Nothing says the text is there, so a row could hold a null the seek cannot compare past.
+    // Nothing says the text is there, and here it never is: every row is level on the null, and the
+    // key tells them apart.
     [Test]
-    public async Task OrderedByAMemberThatMayBeNullItHasNoCursor()
+    public async Task OrderedByAMemberThatMayBeNullItIsPagedByCursorToo()
     {
         var (processor, data) = CompiledPoco.Start(keyed, "Fruit");
         await using var _ = data;
 
-        var page = Page(processor, data, "Note", cursor: null);
-
-        using (Assert.Multiple())
+        var seen = new List<int>();
+        string? cursor = null;
+        do
         {
-            await Assert.That(page.HasMore).IsTrue();
-            await Assert.That(page.Cursor).IsNull();
+            var page = Page(processor, data, "Note", cursor);
+            seen.AddRange(page.Items.Select(_ => _.GetProperty("id").GetInt32()));
+            cursor = page.Cursor;
         }
+        while (cursor is not null);
+
+        await Assert.That(seen).IsEquivalentTo([1, 2, 3, 4], CollectionOrdering.Matching);
     }
 
     // No [Key], no Id, no {Type}Id: nothing to break a tie with, so no order is total.

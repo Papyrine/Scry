@@ -624,6 +624,22 @@ public sealed class ScryOptions(Type contextType)
     public byte[]? CursorKey { get; set; }
 
     /// <summary>
+    /// Where the database puts null in an ascending order, for a page ordered by a nullable member to
+    /// be resumed by cursor. Null — the default — goes by the context's provider: SQL Server, SQLite,
+    /// MySQL and EF's in-memory provider put it first, PostgreSQL and Oracle last, and under any other
+    /// provider such a page carries no cursor and is paged by offset.
+    /// </summary>
+    /// <remarks>
+    /// This describes the database and changes no statement. Set it for a provider that is not one of
+    /// those, or for a database that differs from what its provider is for, as CockroachDB behind
+    /// Npgsql does. A wrong value does not fail: a page's seek then loses rows where the nulls begin.
+    /// Leave it null for a database that puts null at the same end of an ascending and a descending
+    /// order, which neither value describes. A <c>[QueryablePoco]</c> source is ordered in memory, where
+    /// null comes first whatever this says.
+    /// </remarks>
+    public ScryNullOrder? NullOrder { get; set; }
+
+    /// <summary>
     /// Whether startup translates each navigation that steps into a row-policied source, to prove the
     /// policy composes where it is applied. On by default: the alternative to failing here is failing
     /// as a generic 500 on the first client to name such a member.

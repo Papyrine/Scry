@@ -288,12 +288,12 @@ sealed class ExpressionBuilder(
     /// <summary>
     /// Builds a page selector <c>TElement =&gt; object[]</c> whose leading slots are the requested (or
     /// default) projection leaves and whose trailing <c>KeyCount</c> slots are the ordering-key values.
-    /// One materialization then yields both the shaped rows and the last row's key values (for the next
-    /// cursor). <c>Shape</c> describes only the leading projection slots.
+    /// One materialization then yields both the shaped rows and the key values of the first and the last
+    /// of them (for the cursors either way). <c>Shape</c> describes only the leading projection slots.
     /// </summary>
     public (LambdaExpression Selector, IReadOnlyList<IReadOnlyList<string>> Shape, IReadOnlyList<bool>? BinarySlots, int KeyCount, IReadOnlyList<DisclosureSlot>? Entities, IReadOnlyList<bool>? LeftOut, IReadOnlyList<IReadOnlyList<string>?>? Elements) BuildPageProjection(
         Projection? projection,
-        IReadOnlyList<(Node Key, bool Descending)> keys,
+        IReadOnlyList<SeekKey> keys,
         Type type)
     {
         var parameter = Expression.Parameter(type, "e");
@@ -324,13 +324,13 @@ sealed class ExpressionBuilder(
             Flatten(projection, parameter, [], leaves, shape, binary, leftOut: leftOut, elements: elements);
         }
 
-        // Trailing slots: the ordering-key values, used only to build the next page's cursor. Read
+        // Trailing slots: the ordering-key values, used only to build the page's cursors. Read
         // for the server's own use, so no part of what the query is recorded as having read — the
         // ordering that named them was.
         var unasked = Unasked();
-        foreach (var (key, _) in keys)
+        foreach (var key in keys)
         {
-            leaves.Add(Build(key, parameter, null));
+            leaves.Add(Build(key.Key, parameter, null));
         }
 
         Asked(unasked);
@@ -343,14 +343,16 @@ sealed class ExpressionBuilder(
 
     /// <summary>
     /// Builds the keyset seek predicate <c>TElement =&gt; bool</c> that resumes past a cursor:
-    /// <c>OR_i ( AND_{j&lt;i} (k_j == c_j)  AND  (k_i &gt; c_i for ascending, k_i &lt; c_i for descending) )</c>.
-    /// The keys are the (already validated) ordering members plus the appended primary key; the values
-    /// are the decoded cursor constants, rebound against each key's real type.
+    /// <c>OR_i ( AND_{j&lt;i} (k_j == c_j)  AND  (k_i &gt; c_i for ascending, k_i &lt; c_i for descending) )</c>,
+    /// with each of the last comparisons the other way round for the rows before it. The keys are the
+    /// (already validated) ordering members plus the appended primary key; the values are the decoded
+    /// cursor constants, rebound against each key's real type.
     /// </summary>
     public LambdaExpression BuildSeekPredicate(
-        IReadOnlyList<(Node Key, bool Descending)> keys,
+        IReadOnlyList<SeekKey> keys,
         IReadOnlyList<ConstNode> values,
-        Type type)
+        Type type,
+        bool back)
     {
         var parameter = Expression.Parameter(type, "e");
 
@@ -360,14 +362,20 @@ sealed class ExpressionBuilder(
         Expression? disjunction = null;
         for (var i = 0; i < keys.Count; i++)
         {
+            // Nothing lies past this key's value, so only a later key can tell a row apart from the
+            // cursor's. The tiebreaker is never null, and so always leaves a term.
+            if (Past(keys[i], values[i], parameter, back) is not { } strict)
+            {
+                continue;
+            }
+
             Expression? conjunction = null;
             for (var j = 0; j < i; j++)
             {
-                var equal = CompareKey(keys[j].Key, values[j], parameter, strictGreater: null, descending: false);
+                var equal = Same(keys[j], values[j], parameter);
                 conjunction = conjunction is null ? equal : Expression.AndAlso(conjunction, equal);
             }
 
-            var strict = CompareKey(keys[i].Key, values[i], parameter, strictGreater: true, keys[i].Descending);
             var term = conjunction is null ? strict : Expression.AndAlso(conjunction, strict);
             disjunction = disjunction is null ? term : Expression.OrElse(disjunction, term);
         }
@@ -376,66 +384,119 @@ sealed class ExpressionBuilder(
         return Expression.Lambda(disjunction!, parameter);
     }
 
-    // Builds one comparison of an ordering key against a cursor value. strictGreater null => equality;
-    // otherwise a strict inequality flipped by descending. Strings compare via string.Compare so EF
-    // translates them to a SQL relational comparison under the column collation (matching the ORDER BY).
-    BinaryExpression CompareKey(Node keyNode, ConstNode value, ParameterExpression parameter, bool? strictGreater, bool descending)
+    // A key level with the cursor's. A null there is a null constant, which the provider writes as the
+    // test for null it has to be.
+    BinaryExpression Same(SeekKey key, ConstNode value, ParameterExpression parameter)
     {
-        var left = Build(keyNode, parameter, null);
+        var left = Build(key.Key, parameter, null);
         var right = BuildCursorConstant(value, left.Type);
         Coerce(ref left, ref right);
+        return Expression.Equal(left, right);
+    }
 
-        if (strictGreater is null)
+    // A key past the cursor's, the way the page is read: the key's own direction, or the other where
+    // the page is the one before. Null is compared with nothing in SQL, so where the key can be null
+    // the rows holding one are asked for by name, and only when they lie that way.
+    //
+    // Null where nothing lies past the value, which is a null at the end being read towards.
+    Expression? Past(SeekKey key, ConstNode value, ParameterExpression parameter, bool back)
+    {
+        var left = Build(key.Key, parameter, null);
+        var greater = key.Descending == back;
+        if (key.Nulls is not { } nulls)
         {
-            return Expression.Equal(left, right);
+            return Compare(left, value, parameter, greater);
         }
 
-        var greater = strictGreater.Value ^ descending;
+        var none = Expression.Constant(null, left.Type);
+        var towardsNull = greater == (nulls == ScryNullOrder.Last);
+        if (value.Value is null)
+        {
+            return towardsNull ? null : Expression.NotEqual(left, none);
+        }
+
+        var comparison = Compare(left, value, parameter, greater);
+        if (towardsNull)
+        {
+            return Expression.OrElse(Expression.Equal(left, none), comparison);
+        }
+
+        // A comparison made by a method has an answer for null in .NET, or throws, where the database
+        // has none. Said outright, so the predicate takes the same rows wherever it is evaluated.
+        if (left.Type == typeof(string) ||
+            ComparesByMethod(left.Type))
+        {
+            return Expression.AndAlso(Expression.NotEqual(left, none), comparison);
+        }
+
+        return comparison;
+    }
+
+    // A strict inequality between an ordering key and a cursor value. Strings compare via
+    // string.Compare so EF translates them to a SQL relational comparison under the column collation
+    // (matching the ORDER BY).
+    BinaryExpression Compare(Expression left, ConstNode value, ParameterExpression parameter, bool greater)
+    {
+        var right = BuildCursorConstant(value, left.Type);
 
         // Ordinally over an in-memory source, which is how its ordering compares text.
         if (left.Type == typeof(string))
         {
-            var comparison = Expression.Call(InMemory(parameter) ? stringCompareOrdinal : stringCompare, left, right);
-            var zero = Expression.Constant(0);
-            if (greater)
-            {
-                return Expression.GreaterThan(comparison, zero);
-            }
-
-            return Expression.LessThan(comparison, zero);
-        }
-
-        // Enums do not carry relational operators through Expression; compare their underlying value.
-        if (left.Type.IsEnum)
-        {
-            var underlying = Enum.GetUnderlyingType(left.Type);
-            left = Expression.Convert(left, underlying);
-            right = Expression.Convert(right, underlying);
+            var compare = InMemory(parameter) ? stringCompareOrdinal : stringCompare;
+            return Strictly(Expression.Call(compare, left, right), Expression.Constant(0), greater);
         }
 
         // A type with no relational operator of its own — a Guid, a bool — is compared through its
         // CompareTo, which the provider translates to the same relational comparison the ORDER BY
         // uses. Expression.GreaterThan would refuse the type outright.
-        if (!HasRelationalOperators(left.Type))
+        if (ComparesByMethod(left.Type))
         {
-            var compareTo = Method(left.Type, nameof(IComparable.CompareTo), left.Type) ??
-                            throw new ScryValidationException($"'{left.Type.Name}' cannot be a paging key.");
-            var comparison = Expression.Call(left, compareTo, right);
-            var zero = Expression.Constant(0);
-            if (greater)
+            var type = Nullable.GetUnderlyingType(left.Type) ?? left.Type;
+            var compareTo = Method(type, nameof(IComparable.CompareTo), type);
+            if (compareTo is null ||
+                right.Type != type)
             {
-                return Expression.GreaterThan(comparison, zero);
+                throw new ScryValidationException($"'{type.Name}' cannot be a paging key.");
             }
 
-            return Expression.LessThan(comparison, zero);
+            var held = left.Type == type ? left : Expression.Property(left, nameof(Nullable<>.Value));
+            return Strictly(Expression.Call(held, compareTo, right), Expression.Constant(0), greater);
         }
 
+        Coerce(ref left, ref right);
+
+        // Enums do not carry relational operators through Expression; compare their underlying value.
+        if ((Nullable.GetUnderlyingType(left.Type) ?? left.Type) is {IsEnum: true} enumeration)
+        {
+            var number = Enum.GetUnderlyingType(enumeration);
+            if (left.Type != enumeration)
+            {
+                number = QueryComposition.Close(typeof(Nullable<>), number);
+            }
+
+            left = Expression.Convert(left, number);
+            right = Expression.Convert(right, number);
+        }
+
+        return Strictly(left, right, greater);
+    }
+
+    static BinaryExpression Strictly(Expression left, Expression right, bool greater)
+    {
         if (greater)
         {
             return Expression.GreaterThan(left, right);
         }
 
         return Expression.LessThan(left, right);
+    }
+
+    static bool ComparesByMethod(Type type)
+    {
+        var underlying = Nullable.GetUnderlyingType(type) ?? type;
+        return underlying != typeof(string) &&
+               !underlying.IsEnum &&
+               !HasRelationalOperators(underlying);
     }
 
     /// <summary>
@@ -477,9 +538,9 @@ sealed class ExpressionBuilder(
     }
 
     /// <summary>
-    /// Whether a cursor can seek past a key of this type — that is, whether <see cref="CompareKey"/>
+    /// Whether a cursor can seek past a key of this type — that is, whether <see cref="Compare"/>
     /// can express "greater than" for it. Asked before a cursor is issued, so a page never hands out
-    /// a cursor the next page could not honour.
+    /// a cursor the page it asks for could not honour.
     /// </summary>
     public static bool CanSeek(Type type)
     {
@@ -491,10 +552,7 @@ sealed class ExpressionBuilder(
             return true;
         }
 
-        // The CompareTo route needs the value itself: a lifted call has no translation, and a seek
-        // key is non-nullable in the model anyway.
-        return underlying == type &&
-               Method(type, nameof(IComparable.CompareTo), type) is not null;
+        return Method(underlying, nameof(IComparable.CompareTo), underlying) is not null;
     }
 
     // The types Expression.GreaterThan accepts: the numeric primitives and char, which have the

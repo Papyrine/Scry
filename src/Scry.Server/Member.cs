@@ -37,7 +37,7 @@ sealed class Member
     /// Whether the CLR declaration says the member is never null: a value type that is not
     /// <c>Nullable&lt;T&gt;</c>, or a reference type its nullable annotations declare not null. What a
     /// source with no EF model — a POCO — can say about a member, and so what decides whether a
-    /// cursor may seek over it there.
+    /// cursor seeking over it there has nulls to step past.
     /// </summary>
     public bool DeclaredNotNull { get; }
 

@@ -27,6 +27,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         ProjectionPlan Plan,
         bool HasMore,
         string? Cursor,
+        string? Previous,
         BinaryPartCollector? Binary = null);
 
     /// <summary>
@@ -161,7 +162,10 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         var envelope = new ScryPage<Dictionary<string, object?>>(
             [.. paged.Rows.Select(_ => Shape(_, paged.Plan, paged.Binary))],
             paged.HasMore,
-            paged.Cursor);
+            paged.Cursor)
+        {
+            Previous = paged.Previous
+        };
         return QueryResponse.Create(
             ResultKind.Page,
             JsonSerializer.SerializeToElement(envelope, ScryJson.Options));
@@ -640,9 +644,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
                     // The declared ordering no longer describes the rows, so a keyset cursor cannot
                     // seek over it; paging falls back to offset.
                     tailIsOrdered = false;
-                    query = QueryComposition.Compose(
-                        query,
-                        QueryComposition.Call("Reverse", [query.ElementType], query.Expression));
+                    query = Reverse(query);
                     break;
                 // Over a deduplicated query the ordering describes the projected values, so it is held
                 // back and applied to those rather than to the rows that fed them.
@@ -1717,6 +1719,13 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
                 Expression.Quote(keySelector)));
     }
 
+    // Every key of the ordering the other way round, where its nulls sort with it: a relational
+    // provider flips each in the ORDER BY it writes, and adds no step of its own.
+    static IQueryable Reverse(IQueryable query) =>
+        QueryComposition.Compose(
+            query,
+            QueryComposition.Call("Reverse", [query.ElementType], query.Expression));
+
     static ConcurrentDictionary<string, MethodInfo> ordinalOrders = new();
     static MethodInfo queryableMinComparing = ExpressionBuilder.ComparingFold(typeof(Queryable), "Min");
     static MethodInfo queryableMaxComparing = ExpressionBuilder.ComparingFold(typeof(Queryable), "Max");
@@ -1825,38 +1834,47 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         if (!seekSafe && page.Cursor is not null)
         {
             throw new ScryValidationException(
-                "Cursor paging requires a seek-safe query: a source with a key, ordered by non-nullable, unmasked members, with no Skip or Take, and no Where, OfType or Reverse after the ordering.")
+                "Cursor paging requires a seek-safe query: a source with a key, ordered by unmasked members of its own, with no Skip or Take, and no Where, OfType or Reverse after the ordering.")
             {
                 InvalidCursor = true
             };
         }
 
         // Stamped once the tiebreaker is known, so it describes the order actually seeked rather than
-        // only what the client wrote.
+        // only what the client wrote. The second is the same ordering read backward, which is what a
+        // cursor for the page before is stamped with: made only where a cursor was sent, since a page
+        // asked for without one is the first and has nothing before it.
         string? order = null;
+        string? backward = null;
+        var back = false;
         if (seekSafe)
         {
             // Append the primary key as a trailing ascending tiebreaker so the order — and the cursor
             // that resumes it — is total.
-            foreach (var (key, _) in keys.Skip(orderings.Count))
+            foreach (var key in keys.Skip(orderings.Count))
             {
                 // The server's own addition to the ordering, so nothing the query is recorded as
                 // having read.
-                query = ApplyOrder(query, builder.BuildKeySelector(key, elementType, asked: false), descending: false, then: true);
+                query = ApplyOrder(query, builder.BuildKeySelector(key.Key, elementType, asked: false), descending: false, then: true);
             }
 
-            order = CursorCodec.OrderStamp(source.Name, steps, keys);
+            order = CursorCodec.OrderStamp(source.Name, steps, keys, back: false);
 
             if (page.Cursor is not null)
             {
                 var (values, cursorOrder) = CursorCodec.Decode(page.Cursor, SigningKey());
+
+                // Which way the cursor goes is which of the two stamps it carries.
+                backward = CursorCodec.OrderStamp(source.Name, steps, keys, back: true);
+                back = cursorOrder == backward;
 
                 // The whole guard: a cursor resumes the ordering it was issued for, or nothing. Without
                 // this, an ordering of the same shape — a flipped direction, another column of the same
                 // type — seeks happily against values that describe a different sequence and answers
                 // with a plausible, silently wrong page. It also subsumes the key-count check, since a
                 // different number of keys stamps differently.
-                if (cursorOrder != order)
+                if (!back &&
+                    cursorOrder != order)
                 {
                     throw new ScryValidationException(
                         "Paging cursor does not match the query's ordering. A cursor resumes the ordering it was issued for; re-request the first page after changing the sort.")
@@ -1868,7 +1886,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
                 LambdaExpression seek;
                 try
                 {
-                    seek = builder.BuildSeekPredicate(keys, values, elementType);
+                    seek = builder.BuildSeekPredicate(keys, values, elementType, back);
                 }
                 catch (ScryValidationException exception)
                 {
@@ -1882,11 +1900,17 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
                 }
 
                 query = Apply(query, "Where", seek);
+
+                // The rows nearest the cursor are the ones wanted, so they are read outwards from it
+                // and turned around once they are here.
+                if (back)
+                {
+                    query = Reverse(query);
+                }
             }
         }
 
-        var effectiveKeys = seekSafe ? keys : Array.Empty<(Node Key, bool Descending)>();
-        var (selector, shape, binarySlots, keyCount, entities, leftOut, elements) = builder.BuildPageProjection(select?.Projection, effectiveKeys, elementType);
+        var (selector, shape, binarySlots, keyCount, entities, leftOut, elements) = builder.BuildPageProjection(select?.Projection, keys, elementType);
         var projected = ApplySelect(query, selector);
         var plan = new ProjectionPlan(selector, shape, binarySlots, entities, leftOut, elements);
 
@@ -1896,32 +1920,55 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
 
         PageSet Finish(List<object?[]> rows)
         {
-            var hasMore = rows.Count > size;
-            if (hasMore)
+            // Read before the rows are turned around: the extra one is the furthest from the cursor,
+            // and so the last read whichever way that was.
+            var further = rows.Count > size;
+            if (further)
             {
                 rows.RemoveRange(size, rows.Count - size);
             }
 
-            // The next cursor is the ordering-key tuple of the last returned row — omitted on the last
-            // page (nothing more to resume) and when the query is not seek-safe (offset paging only).
-            // Read off the rows before they are shaped, since the key columns sit past the projected
-            // ones.
-            string? cursor = null;
-            if (seekSafe &&
-                hasMore &&
-                rows.Count > 0)
+            if (back)
             {
-                var last = rows[^1];
-                var keyValues = new (string?, ClrTypeTag)[keyCount];
-                for (var i = 0; i < keyCount; i++)
-                {
-                    keyValues[i] = CursorCodec.TagValue(last[shape.Count + i]);
-                }
-
-                cursor = CursorCodec.Encode(keyValues, order!, SigningKey(), repeatable: !OrdersBySensitive(keys, elementType));
+                rows.Reverse();
             }
 
-            return new(rows, plan, hasMore, cursor, binary);
+            // The extra row answers for the way the page was read. The other way is known from how the
+            // caller came to be here: the cursor it sent was made from a row on that side. That row may
+            // have been deleted since, and then the page on that side comes back empty, which a second
+            // query could rule out only until the next delete.
+            var hasMore = back || further;
+            var hasPrevious = back ? further : page.Cursor is not null;
+
+            // A page is resumed after its last row and before its first, so an empty one leads nowhere:
+            // going back to find nothing leaves the first page as the one that follows, and the first
+            // page is what a null cursor asks for.
+            if (!seekSafe ||
+                rows.Count == 0)
+            {
+                return new(rows, plan, hasMore, Cursor: null, Previous: null, binary);
+            }
+
+            return new(
+                rows,
+                plan,
+                hasMore,
+                hasMore ? Seal(rows[^1], order!) : null,
+                hasPrevious ? Seal(rows[0], backward!) : null,
+                binary);
+        }
+
+        // A row's ordering-key tuple. Read off the row before it is shaped, since the key columns sit
+        // past the projected ones.
+        string Seal(object?[] row, string stamp)
+        {
+            var keyValues = new (string?, ClrTypeTag)[keyCount];
+            for (var i = 0; i < keyCount; i++)
+            {
+                keyValues[i] = CursorCodec.TagValue(row[shape.Count + i]);
+            }
+
+            return CursorCodec.Encode(keyValues, stamp, SigningKey(), repeatable: !OrdersBySensitive(keys, elementType));
         }
 
         return new(fetch, Finish);
@@ -1929,7 +1976,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
 
     // Whether a cursor over these keys would hold the value of a member the model marks [Sensitive].
     // Every seek key is a single-segment member of the row, so the row's own type answers.
-    bool OrdersBySensitive(IReadOnlyList<(Node Key, bool Descending)> keys, Type elementType) =>
+    bool OrdersBySensitive(IReadOnlyList<SeekKey> keys, Type elementType) =>
         schema.TryGetType(elementType, out var meta) &&
         (meta.Sensitive ||
          keys.Any(_ => _.Key is MemberNode {Path: [var name]} &&
@@ -1938,12 +1985,12 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
 
     // Decides whether a page can be resumed by a keyset cursor and, if so, the total ordering to seek
     // over: the client's ordering keys plus the key appended as a tiebreaker. A cursor is only safe
-    // over a source with a key, ordered by single-segment, non-nullable scalar members (so the seek is
-    // a true total order): an entity, by its primary key and EF's nullability, or a POCO, by the key
-    // derived as an attachment's is ([Key], Id, {Type}Id) and its CLR declarations. Anything else — a
-    // view, a POCO with no key, no ordering, a nav-path or nullable key — falls back to offset paging
-    // with no cursor.
-    (bool SeekSafe, IReadOnlyList<(Node Key, bool Descending)> Keys) PlanSeek(
+    // over a source with a key, ordered by single-segment scalar members (so the seek is a true total
+    // order): an entity, by its primary key and EF's nullability, or a POCO, by the key derived as an
+    // attachment's is ([Key], Id, {Type}Id) and its CLR declarations. A member that may be null is a
+    // key as well where it is known where the order puts one. Anything else — a view, a POCO with no
+    // key, no ordering, a nav-path — falls back to offset paging with no cursor.
+    (bool SeekSafe, IReadOnlyList<SeekKey> Keys) PlanSeek(
         List<(Node Key, bool Descending)> orderings,
         bool seekEligible,
         ScrySource source,
@@ -1955,10 +2002,11 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
             orderings.Count == 0 ||
             !schema.TryGetType(elementType, out var meta))
         {
-            return (false, orderings);
+            return (false, []);
         }
 
         var poco = source.Kind == SourceKind.Poco;
+        var entity = poco ? null : db.Model.FindEntityType(elementType);
         IReadOnlyList<string>? primaryKey;
         if (poco)
         {
@@ -1970,32 +2018,46 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
         }
         else
         {
-            primaryKey = db.Model.FindEntityType(elementType)?.FindPrimaryKey()?.Properties.Select(_ => _.Name).ToList();
+            primaryKey = entity?.FindPrimaryKey()?.Properties.Select(_ => _.Name).ToList();
         }
 
         if (primaryKey is null)
         {
-            return (false, orderings);
+            return (false, []);
         }
 
         // Every key, the tiebreaker included, has to be one the next page can seek past: a cursor
         // over a key the seek predicate cannot compare would be issued whole and fault on its return.
-        foreach (var (key, _) in orderings)
+        var keys = new List<SeekKey>(orderings.Count + primaryKey.Count);
+        foreach (var (key, descending) in orderings)
         {
-            // A masked member reads as null where it is hidden, whatever its column says, so it is no
-            // total order to seek over.
+            // A masked member reads as null where it is hidden, whatever its column says, and so
+            // differently for two callers: no total order to seek over, nullable or not.
             if (key is not MemberNode { Path: [var single] } ||
                 !meta.Members.TryGetValue(single, out var ordered) ||
                 ordered.Kind != MemberKind.Scalar ||
                 ordered.Masked ||
-                !(poco ? ordered.DeclaredNotNull : IsNonNullableScalar(db, elementType, single)) ||
-                !ExpressionBuilder.CanSeek(ordered.Type))
+                !ExpressionBuilder.CanSeek(ordered.Type) ||
+                MayBeNull(ordered, entity, single) is not { } nullable)
             {
-                return (false, orderings);
+                return (false, []);
             }
+
+            if (!nullable)
+            {
+                keys.Add(new(key, descending));
+                continue;
+            }
+
+            // Not guessed where it is not known: such a page keeps to offset, as it always has.
+            if (NullPlacement.For(source.Kind, db, options) is not { } nulls)
+            {
+                return (false, []);
+            }
+
+            keys.Add(new(key, descending, nulls));
         }
 
-        var pkKeys = new List<(Node, bool)>(primaryKey.Count);
         foreach (var property in primaryKey)
         {
             // The key must be an exposable scalar to build a member node for the tiebreaker/cursor.
@@ -2003,21 +2065,30 @@ sealed class QueryExecutor(Schema schema, ScryOptions options)
                 member.Kind != MemberKind.Scalar ||
                 !ExpressionBuilder.CanSeek(member.Type))
             {
-                return (false, orderings);
+                return (false, []);
             }
 
             if (!orderings.Any(_ => _.Key is MemberNode { Path: [var name] } &&
                                     name == property))
             {
-                pkKeys.Add((new MemberNode([property]), false));
+                keys.Add(new(new MemberNode([property]), Descending: false));
             }
         }
 
-        return (true, [.. orderings, .. pkKeys]);
+        return (true, keys);
     }
 
-    static bool IsNonNullableScalar(DbContext db, Type elementType, string member) =>
-        db.Model.FindEntityType(elementType)?.FindProperty(member) is { IsNullable: false };
+    // Whether a member can hold null: what EF's model says of an entity's, and what the CLR declaration
+    // says of a POCO's. Null for one the model does not map, which no statement can order by.
+    static bool? MayBeNull(Member member, IEntityType? entity, string name)
+    {
+        if (entity is null)
+        {
+            return !member.DeclaredNotNull;
+        }
+
+        return entity.FindProperty(name)?.IsNullable;
+    }
 
     byte[] SigningKey() =>
         ServerKey.For(options);

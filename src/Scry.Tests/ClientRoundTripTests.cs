@@ -590,25 +590,45 @@
         await Assert.That(names).IsEquivalentTo(all, CollectionOrdering.Matching);
     }
 
+    // ManagerId is null for whoever has no manager, so the ordering's nulls are stepped past in one
+    // direction and into in the other.
     [Test]
-    public async Task KeysetNullableKeyFallsBackToOffset()
+    public async Task KeysetPagingOverANullableKeyGoesForwardAndBack()
     {
         await using var context = TestContext.CreateSeeded();
         var client = ClientFor(context);
 
-        // ManagerId is nullable, so the ordering is not a safe total order for a cursor: the page is
-        // served by offset with no cursor emitted.
-        var page = await client.Source<Employee>("Employee")
-            .OrderBy(_ => _.ManagerId)
-            .Select(_ => new EmployeeRow(_.Name, _.Status, _.Manager!.Name))
-            .ToPageAsync(2);
+        IQueryable<EmployeeRow> Ordered() =>
+            client.Source<Employee>("Employee")
+                .OrderBy(_ => _.ManagerId)
+                .Select(_ => new EmployeeRow(_.Name, _.Status, _.Manager!.Name));
 
+        var pages = new List<ScryPage<EmployeeRow>>
+        {
+            await Ordered().ToPageAsync(1)
+        };
+        while (pages[^1].Cursor is { } cursor)
+        {
+            pages.Add(await Ordered().ToPageAsync(1, cursor));
+        }
+
+        var managers = pages.SelectMany(_ => _.Items).Select(_ => _.ManagerName).ToList();
         using (Assert.Multiple())
         {
-            await Assert.That(page.Items).Count().IsEqualTo(2);
-            await Assert.That(page.HasMore).IsTrue();
-            await Assert.That(page.Cursor).IsNull();
+            await Assert.That(pages[0].Previous).IsNull();
+            await Assert.That(pages[^1].HasMore).IsFalse();
+            await Assert.That(managers).Contains((string?) null);
+            await Assert.That(managers).Contains(_ => _ is not null);
         }
+
+        var back = pages[^1];
+        for (var i = pages.Count - 2; i >= 0; i--)
+        {
+            back = await Ordered().ToPageAsync(1, back.Previous);
+            await Assert.That(back.Items).IsEquivalentTo(pages[i].Items, CollectionOrdering.Matching);
+        }
+
+        await Assert.That(back.Previous).IsNull();
     }
 
     [Test]

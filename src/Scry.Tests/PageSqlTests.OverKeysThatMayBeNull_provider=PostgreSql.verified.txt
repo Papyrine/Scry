@@ -1,0 +1,55 @@
+﻿-- after rank 2, label b
+SELECT p."Id", p."Rank", p."Label"
+FROM "PagingEntries" AS p
+WHERE p."Rank" IS NULL OR p."Rank" > @Value OR (p."Rank" = @Value1 AND p."Label" IS NOT NULL AND p."Label" < @Value2) OR (p."Rank" = @Value3 AND p."Label" = @Value4 AND p."Id" > @Value5)
+ORDER BY p."Rank", p."Label" DESC, p."Id"
+LIMIT @Value6
+
+-- after rank null, label b
+SELECT p."Id", p."Rank", p."Label"
+FROM "PagingEntries" AS p
+WHERE (p."Rank" IS NULL AND p."Label" IS NOT NULL AND p."Label" < @Value) OR (p."Rank" IS NULL AND p."Label" = @Value1 AND p."Id" > @Value2)
+ORDER BY p."Rank", p."Label" DESC, p."Id"
+LIMIT @Value3
+
+-- after rank 2, label null
+SELECT p."Id", p."Rank", p."Label"
+FROM "PagingEntries" AS p
+WHERE p."Rank" IS NULL OR p."Rank" > @Value OR (p."Rank" = @Value1 AND p."Label" IS NOT NULL) OR (p."Rank" = @Value2 AND p."Label" IS NULL AND p."Id" > @Value3)
+ORDER BY p."Rank", p."Label" DESC, p."Id"
+LIMIT @Value4
+
+-- after rank null, label null
+SELECT p."Id", p."Rank", p."Label"
+FROM "PagingEntries" AS p
+WHERE (p."Rank" IS NULL AND p."Label" IS NOT NULL) OR (p."Rank" IS NULL AND p."Label" IS NULL AND p."Id" > @Value)
+ORDER BY p."Rank", p."Label" DESC, p."Id"
+LIMIT @Value1
+
+-- before rank 2, label b
+SELECT p."Id", p."Rank", p."Label"
+FROM "PagingEntries" AS p
+WHERE p."Rank" < @Value OR (p."Rank" = @Value1 AND (p."Label" IS NULL OR p."Label" > @Value2)) OR (p."Rank" = @Value3 AND p."Label" = @Value4 AND p."Id" < @Value5)
+ORDER BY p."Rank" DESC, p."Label", p."Id" DESC
+LIMIT @Value6
+
+-- before rank null, label b
+SELECT p."Id", p."Rank", p."Label"
+FROM "PagingEntries" AS p
+WHERE p."Rank" IS NOT NULL OR (p."Rank" IS NULL AND (p."Label" IS NULL OR p."Label" > @Value)) OR (p."Rank" IS NULL AND p."Label" = @Value1 AND p."Id" < @Value2)
+ORDER BY p."Rank" DESC, p."Label", p."Id" DESC
+LIMIT @Value3
+
+-- before rank 2, label null
+SELECT p."Id", p."Rank", p."Label"
+FROM "PagingEntries" AS p
+WHERE p."Rank" < @Value OR (p."Rank" = @Value1 AND p."Label" IS NULL AND p."Id" < @Value2)
+ORDER BY p."Rank" DESC, p."Label", p."Id" DESC
+LIMIT @Value3
+
+-- before rank null, label null
+SELECT p."Id", p."Rank", p."Label"
+FROM "PagingEntries" AS p
+WHERE p."Rank" IS NOT NULL OR (p."Rank" IS NULL AND p."Label" IS NULL AND p."Id" < @Value)
+ORDER BY p."Rank" DESC, p."Label", p."Id" DESC
+LIMIT @Value1

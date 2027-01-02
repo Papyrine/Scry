@@ -306,6 +306,6 @@ public partial class TypeScriptFixtureTests
     [GeneratedRegex("\"tag\":\"([^\"]+)\"")]
     private static partial Regex Tag();
 
-    [GeneratedRegex("(\"cursor\":\")[^\"]*(\")")]
+    [GeneratedRegex("(\"(?:cursor|previous)\":\")[^\"]*(\")")]
     private static partial Regex Cursor();
 }

@@ -146,7 +146,7 @@ public class CursorBindingTests
     // The stamp the executor would mint for Employee ordered by Name: the client's key, then the
     // primary key it appends as the tiebreaker.
     static string EmployeeByNameOrder() =>
-        CursorCodec.OrderStamp("Employee", [], [(new MemberNode(["Name"]), false), (new MemberNode(["Id"]), false)]);
+        CursorCodec.OrderStamp("Employee", [], [new(new MemberNode(["Name"]), false), new(new MemberNode(["Id"]), false)], back: false);
 
     static ScryProcessor Keyed(byte[]? key) =>
         ScryProcessor.Create<TestContext>(options =>
@@ -302,10 +302,11 @@ public class CursorBindingTests
             var first = await CursorFor(context, "Invoice", ordering);
             var second = await CursorFor(context, "Invoice", ordering);
 
-            // Each still resumes the page it came from.
+            // Each still resumes the page it came from: its rows, since the cursor leading back from
+            // it is a new one each time as well.
             await Assert.That(second).IsNotEqualTo(first);
-            await Assert.That(Page(context, "Invoice", first, ordering).GetRawText())
-                .IsEqualTo(Page(context, "Invoice", second, ordering).GetRawText());
+            await Assert.That(Page(context, "Invoice", first, ordering).GetProperty("items").GetRawText())
+                .IsEqualTo(Page(context, "Invoice", second, ordering).GetProperty("items").GetRawText());
         }
     }
 

@@ -117,7 +117,7 @@ static partial class SnapshotScrubbers
     [GeneratedRegex("(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{40,}(?![A-Za-z0-9_-])")]
     private static partial Regex UrlQuery();
 
-    [GeneratedRegex("(\"cursor\":\\s*)\"[^\"]*\"")]
+    [GeneratedRegex("(\"(?:cursor|previous)\":\\s*)\"[^\"]*\"")]
     private static partial Regex CursorValue();
 
     [GeneratedRegex("(\"(?:schemaStamp|stamp)\":\\s*)\"[^\"]*\"")]
