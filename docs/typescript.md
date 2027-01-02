@@ -375,7 +375,7 @@ JavaScript's own operators do not work in a query, because a member is an expres
 
 ### Paging
 
-`page(size)` returns one page of an ordered query: its `items`, `hasMore`, and a `cursor` if there are more rows. After `skip()` it pages by offset:
+`page(size)` returns one page of an ordered query: its `items`, `hasMore`, a `cursor` if there are more rows, and a `previous` if it is not the first page. After `skip()` it pages by offset, and has neither:
 
 <!-- snippet: typescriptPaging -->
 <a id='snippet-typescriptPaging'></a>
@@ -431,6 +431,30 @@ async function showPagesByCursor(): Promise<void> {
 <!-- endSnippet -->
 
 `page()` with no size uses the server's default page size.
+
+`previous` goes where `cursor` goes, and asks for the page before. The browser sample's table keeps both, for its two buttons:
+
+<!-- snippet: typescriptWebKeyset -->
+<a id='snippet-typescriptWebKeyset'></a>
+```ts
+let after: string | undefined;
+let before: string | undefined;
+
+async function load(from: string | undefined): Promise<void> {
+  const page = await scry.employee
+    .orderBy(_ => _.name)
+    .select(_ => ({ name: _.name, status: _.status, department: _.department.name }))
+    .page(pageSize, from);
+
+  after = page.cursor;
+  before = page.previous;
+  fill("employees", page.items.map(_ => [_.name, _.status, _.department ?? ""]));
+  next.disabled = !page.hasMore;
+  previous.disabled = before === undefined;
+}
+```
+<sup><a href='/samples/Sample.TypeScriptWeb/src/keyset.ts#L8-L24' title='Snippet source file'>snippet source</a> | <a href='#snippet-typescriptWebKeyset' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 ### Query filters
 
@@ -882,7 +906,7 @@ npm start
 | --- | --- |
 | Queries | The active employees, a filter on values held by the page, a nested projection, the order totals per region, and each employee's photo, loaded through the attachment handle that came back with its row. |
 | Paging | `page()` after `skip()`, with Previous and Next buttons. |
-| Keyset | `page(size, cursor)`, resuming after the last row, and starting over. |
+| Keyset | `page(size, cursor)`, resuming after the last row, going back with `previous`, and starting over. |
 | Cached policy | A row policy whose decisions the server caches per row. The count of decisions stays the same when a query is repeated, rises by one when an order is revised, and rises by one per row when a grant changes. The orders query sends `Cache-Control: no-cache` with `withHeader`, so the server runs it again rather than answering 304. |
 | Live | A live query of the orders, read either with `subscribe` or with `for await`. Each row has a Reprice command, and a bulk reprice updates every order through an ordinary endpoint rather than a command. |
 | Commands | Hire, rename, deactivate and delete, against a live table of employees. Each button is enabled only if the server says the caller may send that command, and a slow rename stays in the pending-work panel until it completes. |

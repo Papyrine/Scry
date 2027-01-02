@@ -424,6 +424,7 @@ Every public member of `ScryOptions`, and the extension methods other packages a
 | `QueryFreshness` | What the rows are current as of. Set, a query asked as a URL gets an `ETag` and can be answered `304`. | [The server half](caching.md#the-server-half) |
 | `CacheScope` | Who a cached response belongs to. | [When `CacheScope` is required](caching.md#when-cachescope-is-required) |
 | `CursorKey` | The key paging cursors are sealed with, and `ETag`s signed with. A random per-process key when null. | [Paging](paging.md#limits) |
+| `NullOrder` | Where the database sorts null, for a page ordered by a nullable member. Goes by the context's provider when null. | [Nullable keys](paging.md#nullable-keys) |
 
 ### Live queries
 

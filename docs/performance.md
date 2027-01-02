@@ -31,7 +31,7 @@ Each row has nine scalar members, which makes it wide enough for shaping and ser
 | Page | 100 | 300 KB / 919 µs | **172 KB** / 927 µs |
 | Page | 1 | 39 KB / 741 µs | 83 KB / 883 µs |
 
-A page costs almost the same as a list (991 KB against 911 KB at a thousand rows), because the same rows go through the same writer, with the `items`/`hasMore`/`cursor` envelope written around them. The rest of the difference comes from the ordering a page requires, which the list in this benchmark does not use.
+A page costs almost the same as a list (991 KB against 911 KB at a thousand rows), because the same rows go through the same writer, with the `items`/`hasMore`/`cursor`/`previous` envelope written around them. The rest of the difference comes from the ordering a page requires, which the list in this benchmark does not use.
 
 The general path is what `ScryProcessor.Execute` returns, and it serves every transport other than the HTTP endpoint. `FastWriterGoldenTests` checks that the two produce exactly the same bytes.
 

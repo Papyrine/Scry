@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+
 /// <summary>
 /// The predicate a cursor resumes by, over rows sorted here, for both of the places a database can put
 /// null. SQL Server puts it first and is walked in <see cref="PageWalkTests"/>; one that puts it last is
@@ -52,6 +54,26 @@ public class SeekPredicateTests
         }
     }
 
+    // CockroachDB is reached through PostgreSQL's provider and sorts null the other way round. What a host
+    // says is of its database: rows supplied in memory are ordered here, and by .NET.
+    [Test]
+    public async Task WhatTheHostSaysOfItsDatabaseIsTaken()
+    {
+        await using var model = PagingModel.Unopened();
+        await using var context = model.Open(_ => _.UseNpgsql("Host=unused"));
+        var options = new ScryOptions(context.GetType());
+
+        await Assert.That(NullPlacement.For(Scry.SourceKind.Entity, context, options)).IsEqualTo(ScryNullOrder.Last);
+
+        // begin-snippet: serverNullOrder
+        options.NullOrder = ScryNullOrder.First;
+        // end-snippet
+
+        await Assert.That(NullPlacement.For(Scry.SourceKind.Entity, context, options)).IsEqualTo(ScryNullOrder.First);
+
+        options.NullOrder = ScryNullOrder.Last;
+        await Assert.That(NullPlacement.For(Scry.SourceKind.Poco, context, options)).IsEqualTo(ScryNullOrder.First);
+    }
     static List<object> Past(List<object> rows, object cursor, Type type, List<SeekKey> keys, bool back)
     {
         var values = keys

@@ -333,7 +333,7 @@ The same goes for anything else a policy reads outside the database, or keeps fo
 
 **A denied query is never cached.** Where a policy is set to [fail the request](policies.md#what-a-denied-row-produces) rather than hide the row, the 403 carries `Cache-Control: no-store` and no `ETag`, so it is neither stored nor revalidated. `CacheScope`, which every source with a policy already requires, keeps a *successful* response from reaching another caller.
 
-**A later page is confirmed like the first, unless its ordering is sensitive.** A page carries the same [cursor](paging.md#why-a-page-has-one-cursor) each time it is asked for, so the page after it is the same URL and its `ETag` can match. Where the query is ordered by a [`[Sensitive]`](annotations.md#sensitive) member, each cursor is sealed differently on purpose, and every page after the first is answered in full.
+**A later page is confirmed like the first, unless its ordering is sensitive.** A page carries the same [cursors](paging.md#why-a-page-has-one-cursor) each time it is asked for, so the page after it, and the page before, are the same URLs and their `ETag`s can match. Where the query is ordered by a [`[Sensitive]`](annotations.md#sensitive) member, each cursor is sealed differently on purpose, and every page after the first is answered in full.
 
 **A request in a body is never answered conditionally.** A query or a batch too long for a URL, or one that `[Sensitive]` keeps out of one, gets no ETag and no 304, for the reason [Why a query is a URL](#why-a-query-is-a-url) gives. It is answered exactly as it would be with caching off.
 

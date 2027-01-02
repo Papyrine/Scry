@@ -89,6 +89,8 @@ A comparison with null is not true in SQL, so a seek that compares and nothing e
 | Away from null | `k > c` (or `k < c`) | `k IS NOT NULL` |
 | Equal, for the keys after it | `k = c` | `k IS NULL` |
 
+For a key compared by a method, which is text, a `Guid` and a `bool`, the second row also says `k IS NOT NULL`. The database does not need it. The same predicate filters a POCO source in .NET, where the method has an answer for null, or throws.
+
 Every source that pages by cursor has a key that is never null, and the key is always in the ordering, so at least one term is left.
 
 **The alternative is to force the order,** with `ORDER BY CASE WHEN k IS NULL THEN 0 ELSE 1 END, k`. It is right on every database without knowing anything about it. It is also an expression no ordinary index is sorted by: every page, the first one included, would read and sort every row that matched. A query over a nullable key that reads the first 20 rows off an index today would stop doing so. Left alone, the `ORDER BY` costs an index nothing.
