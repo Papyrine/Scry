@@ -48,7 +48,7 @@ app.MapScryMcp("/mcp");
 <sup><a href='/samples/Sample.WebServer/Program.cs#L192-L194' title='Snippet source file'>snippet source</a> | <a href='#snippet-mapScryMcpSample' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`AddScryMcp` registers a stateless MCP server: each tool call is an HTTP request of its own, answered in that request's scope ([Who is asking](#who-is-asking)). `MapScryMcp` runs the same startup checks as `MapScry`, as well as the `ReadWrite` check in the table above. Authorization goes on what it returns, and applies to every tool.
+`AddScryMcp` registers a stateless MCP server: each tool call is an HTTP request of its own, answered in that request's scope ([Who is asking](#who-is-asking)). `MapScryMcp` runs the same startup checks as `MapScry`, as well as the `ReadWrite` check in the table above and one more: it refuses to start on a server that enforces a list of [trusted queries](trusted-queries.md#where-it-is-checked), since an agent writes its own queries and every one would be refused. Under `ReportOnly` they are answered, and reported. Authorization goes on what it returns, and applies to every tool.
 
 Each tool call takes this path. From `ScryProcessor` on, it is the path a request to `MapScry` takes, so the same validation, allow-list, row policies, limits and audit apply:
 

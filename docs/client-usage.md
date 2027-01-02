@@ -60,6 +60,8 @@ The file holds every release, each with the server's [description](introspection
 
 The same content is always the same bytes, with a line for each query, condition and member. So a change to what a client sends is a readable difference in a review, and no change is no difference.
 
+This file says what clients were *seen* to send, and [trusted queries](trusted-queries.md#not-from-the-whole-suite-and-not-from-production) have a file of their own, which says what a server may be asked. They are not the same list, and neither is read in place of the other.
+
 
 ## The report
 

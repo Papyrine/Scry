@@ -1,6 +1,8 @@
 # Trusted queries
 
-**Status: proposed, 2 January 2027.** Nothing on this page is built. It is a design to be agreed or changed first. It is the third stage of [client usage](client-usage.md), and uses the form that page defines for a recorded query.
+**Status: the first of [three stages](#stages) is built, 2 January 2027.** [Trusted queries](../docs/trusted-queries.md) documents it. Stages 2 and 3 are not built: a policy for people and agents, and the marks in the sidecar and the explorer. The [four decisions](#decided) at the foot of the page were taken as recommended and can still be changed. Where building it departed from this page, the page was changed, and [what building it changed](#what-building-it-changed) lists each.
+
+It is the third stage of [client usage](client-usage.md), and uses the form that page defines for a recorded query.
 
 
 ## The problem
@@ -24,7 +26,7 @@ An application asks a few dozen things. A server that answers only those closes 
 | What is never a source | A running server. What a hostile caller sent is not evidence of what a client sends. |
 | Releases | The list is every release's entries together. A release is dropped by deleting its section. The stamp never narrows anything. |
 | Where it is checked | One place in `QueryExecutor`, which every transport goes through, before the validator reads a member. |
-| People and agents | A policy of the host's, asked where a query is not on the list. With none, nobody passes. |
+| People and agents | A policy of the host's, asked where a query is not on the list. With none, nobody passes. Stage 2: until then nobody passes. |
 | Turning it on | Report-only first: the query is answered, and the audit entry and the metric say it was not on the list. |
 | A refusal | `400`, a new code `UnlistedQuery`, and a message that names nothing. |
 | Default | Off. |
@@ -80,11 +82,8 @@ The client already has its queries somewhere. The test calls each of them once, 
 public async Task TheListIsWhatTheClientSends()
 {
     var store = new ScryMemoryUsageStore();
-    await using var app = await TestApp.Start(_ => _.UseClientUsage(usage =>
-    {
-        usage.Store = store;
-        usage.Release = "2027.1";
-    }));
+    await using var app = await TestApp.Start(
+        _ => _.UseClientUsage(store, usage => usage.Release = "2027.1"));
 
     var query = app.Query;
     BoardFilter filter = new(Text: "gale", Region: 1, Loss: LossType.Storm);
@@ -114,7 +113,7 @@ Client usage wants as much coverage as it can get, so its file is best fed by ev
 
 Most of the 57 were written by a test for its own purposes. One counts the customers whose bank account starts with given letters, to prove that a mask holds. Trusted, it would answer anyone that mask lets through, a letter at a time.
 
-So the two files are kept apart, in one format:
+So the two files are kept apart, each query and filter in them written the one way:
 
 | File | Fed by | Read by |
 | --- | --- | --- |
@@ -126,7 +125,7 @@ So the two files are kept apart, in one format:
 
 - **The file says that it is a trusted list, and only `ExportTrusted` writes that.** It is a member of the in-memory store. The endpoint that exports from a running server, and the SQL Server store, have no such thing.
 - **Loading anything else refuses to start**, so a production export renamed into place does not pass. Merging one into a trusted file is refused too.
-- **A client marked incomplete refuses to start.** A list that lost entries to a limit would refuse real clients.
+- **A client marked incomplete refuses to start.** A list that lost entries to a limit would refuse real clients. `ExportTrusted` refuses to write one in the first place, and refuses a store that recorded no query.
 - **Nothing adds to the list at run time**, in report-only mode or any other.
 
 Production still has a use. It shows, through [the metric and the audit entry](#turning-it-on), which real queries the list lacks. Each one then gets a line in the test. That step is a person deciding, and is the point.
@@ -141,7 +140,7 @@ The file has a section for each release, as client usage's has. The test writes 
 - **Dropping a release** is deleting its section, in a reviewed change. Client usage says when that is safe, since it has the last day each release was seen.
 - **One file for each client.** A staff app in C# and a portal in TypeScript can be generated from one model and share a stamp, and each has tests of its own. `Load` is called once for each file. The portal's is made the same way: its requests are sent to a server that records, by its own tests or by a .NET test that replays what they saved.
 
-Brindle's three recorded releases show why the older sections matter. A list made from the newest release alone refuses 11 of the 72 queries recorded for the first. All three together are 55 shapes and 51 conditions, where the newest alone is 48 and 46.
+Brindle's three recorded releases show why the older sections matter. A list made from the newest release alone refuses 11 of the 72 queries recorded for the first. All three together are 55 shapes and 51 conditions, where the newest alone is 48 and 46. Those are the recordings as they stood when this was designed; [the newest was extended](#what-brindles-list-turned-up) when its list was first enforced.
 
 The sharp edge is forgetting to raise `Release`. The next run then replaces entries a shipped client still needs. The text `ExportTrusted` returns lists what was taken away, and a removal is the line to question in a review.
 
@@ -170,7 +169,9 @@ One rule decides each case below: **two requests written by one line of the clie
 | The values of a `Contains` | Ignored, and so is how many. An empty set and a full one are one query. |
 | `Take`, `Skip` | That there was one. |
 | A page's size | Ignored, and so is whether one was given. |
-| A cursor | Ignored: a later page is the same query as the first. |
+| A cursor | Ignored: a later page is the same query as the first, and so is an earlier one. |
+| The separator of a `string.Join` | Ignored. It is a value, kept apart from the rest by the wire. |
+| The terminal | Kept. `FirstOrDefaultAsync` and `SingleOrDefaultAsync` are two queries. |
 | Names given to results | Kept. They are in the client's code, and they reach the answer. |
 | Two shapes that differ only in their orderings | Each has to be on the list. Their conditions are pooled. |
 | The largest numbers recorded | Not enforced. |
@@ -205,7 +206,7 @@ A test database has thirty claims, and a test asks for two rows where a page ask
 
 ### Both clients make one shape
 
-The corpus of `WireShapeTests` was put through the matching rules above, in a throwaway script:
+The corpus of `WireShapeTests` was put through the matching rules above, in a throwaway script, before any of this was built. `TrustedQueryTests` now puts it through the real thing:
 
 - The 171 requests are 167 different ones. With their values gone they are 165. What became one is a page with no size given, a first page and a later page, as intended. Nothing that asks something different did.
 - The TypeScript client writes 168 of them byte for byte. Matched by these rules it is 169, the enum literal being the one gained. The last two are a source given its own member list, and a condition the server refuses. Neither is written in TypeScript.
@@ -216,7 +217,7 @@ A query with no `Select` is sent with the members its model has, so adding a mem
 
 ## Every way in
 
-Every query reaches `QueryExecutor.Walk`, whose first act is the one call to the validator in the server. The check goes there:
+Every query reaches `QueryExecutor.Walk`, whose first act is the one call to the validator in the server. The check is made there. One rule is applied to a query before it gets that far, about a [`[Sensitive]`](../docs/annotations.md#sensitive) member it names, and the list is asked ahead of that too:
 
 | Way in | Goes through it |
 | --- | --- |
@@ -225,12 +226,12 @@ Every query reaches `QueryExecutor.Walk`, whose first act is the one call to the
 | A stream | Yes, before its first row |
 | A live query | Yes, on every run and not only the first |
 | The SignalR hub | Yes: queries, batches, streams and live queries |
-| MCP | Yes |
+| MCP | Yes, where the list is report-only. Enforced, it is not mapped. |
 | The SQL preview | Yes. It is never a way to learn about a query that would be refused. |
 | Host code that calls `ScryProcessor` | Yes |
 | A `304` | **No** |
 
-A `304` is answered from the request's address and its tag, before the query is decoded. It is only given to a caller who holds the tag, and so was answered once. A query taken off the list could still go on being confirmed: nodes that share a `CursorKey` go on issuing the same tag for as long as nothing is written. So a hash of the list goes into the tag with [what is already there](../docs/caching.md#what-identifies-a-response). Changing the list, or turning it on, then costs each client one full answer.
+A `304` is answered from the request's address and its tag, before the query is decoded. It is only given to a caller who holds the tag, and so was answered once. A query taken off the list could still go on being confirmed: nodes that share a `CursorKey` go on issuing the same tag for as long as nothing is written. So a hash of the list goes into the tag with [what is already there](../docs/caching.md#what-identifies-a-response). Changing the list, or turning it on, then costs each client one full answer. Under `ReportOnly` nothing is refused, so the hash is left out and no tag moves.
 
 **Commands need nothing.** They are a closed set of names, each bound to its own class, and each refused by its own [policy](../docs/command-policies.md). That is a list of trusted operations already.
 
@@ -238,6 +239,8 @@ A `304` is answered from the request's address and its tag, before the query is 
 
 
 ## People and agents
+
+*Stage 2, and not built.*
 
 The query explorer and an agent over [MCP](../docs/mcp.md) write queries nobody recorded. So does a person with an analyst's access. A host says who may:
 
@@ -257,7 +260,7 @@ It is asked only where a query is not on the list, and its answer changes nothin
 - **It has to be constructible at startup**, or the server does not start.
 - **With `QueryFreshness` set, `CacheScope` is required**, as a policy on the query filters requires it. A cached answer does not say who was allowed it.
 
-MCP cannot do without it: mapping it while the list is enforced and no policy is set refuses to start, since an agent's every query would be refused. The explorer is mapped in Development only, unless a host says otherwise, and there the list is normally report-only. Where the list is enforced and the policy refuses, the explorer shows the refusal as it shows any other.
+MCP cannot do without it: mapping it while the list is enforced and no policy is set refuses to start, since an agent's every query would be refused. That refusal is built, and until there is a policy to set it is the only answer. The explorer is mapped in Development only, unless a host says otherwise, and there the list is normally report-only. Where the list is enforced and the policy refuses, the explorer shows the refusal as it shows any other.
 
 
 ## Turning it on
@@ -268,18 +271,19 @@ options.UseTrustedQueries(_ =>
     _.Load("contracts/staff.json");
     _.Load("contracts/portal.json");
     _.ReportOnly = builder.Environment.IsDevelopment();
+    // Stage 2.
     _.AllowUnlisted<AnalystsMayExplore>();
 });
 ```
 
 The list is read once, at startup. A missing file, an unreadable one, or an empty list refuses to start. To enforce is what the method does, and report-only has to be asked for, so a setting left out is a refusal and not a hole.
 
-In report-only mode a query that is not on the list is answered as it is today. The policy is asked all the same, so that an analyst's queries are told apart from a screen that was forgotten. Either way, a query that was not on the list leaves the same trail:
+In report-only mode a query that is not on the list is answered as it is today. Once there is a policy it is asked all the same, so that an analyst's queries are told apart from a screen that was forgotten. Either way, a query that was not on the list leaves the same trail:
 
 | Where | What is added |
 | --- | --- |
-| The [audit entry](../docs/observability.md#the-audit-hook) | `Unlisted`: `Refused`, `Allowed` by the policy, or `Reported`. `UnlistedReason`: the shape is unknown, or which condition is. |
-| The [duration metric](../docs/observability.md#metrics) and the trace | `scry.unlisted`, with the same three values. Absent for a query on the list, so a host's existing series do not change. |
+| The [audit entry](../docs/observability.md#the-audit-hook) | `Unlisted`: `Refused` or `Reported`, and with stage 2 `Allowed` by the policy. `UnlistedReason`: that the shape is unknown, or which conditions are, each spelled as the list's file spells it. |
+| The [duration metric](../docs/observability.md#metrics) and the trace | `scry.unlisted`, with the same values. Absent for a query on the list, so a host's existing series do not change. |
 
 The steps are the same for a new application and an old one:
 
@@ -295,7 +299,7 @@ A `304` is not reported, since its query is never decoded. The full answer befor
 
 ### Writing a new query locally
 
-With `ReportOnly` on in Development, a new query is answered the first time it is run. The audit entry says it was not on the list and why. Scry keeps no log of its own, so the docs would carry the few lines of `IScryAuditor` that write a warning.
+With `ReportOnly` on in Development, a new query is answered the first time it is run. The audit entry says it was not on the list and why. Scry keeps no log of its own, so the docs carry the few lines of `IScryAuditor` that write a warning.
 
 What stops a forgotten query from shipping is a suite that drives the real application with the list enforced. Brindle's browser tests are such a suite. Tests that write queries of their own run with the list off.
 
@@ -337,29 +341,29 @@ Off, it is one null check. On, a query is checked in this order, and each step b
 1. The wire version, the pipeline's length, and the counts `RequestBudget` makes. These are today's checks, and need nothing from the model.
 2. The values are taken out, in one walk.
 3. The shape is looked up, then each condition.
-4. Where one is missing, the policy is asked.
+4. Where one is missing, the policy is asked, once there is one.
 5. The source is looked up, and the validator runs as now.
 
 **Before the validator, for two reasons.** A refused query learns nothing from the validator's messages, which name members. And a hostile request is turned away before its members are resolved.
 
 The work on a hostile request is bounded by what was already read. Its size is bounded by the host's body limit or the address's, its depth by the JSON reader, and its conditions by `MaxExpressionNodes`. It means the walk in step 2 has to take anything the wire reader accepts, and not only what the validator would.
 
-None of this has been measured, and no figure is claimed. Client usage adds a benchmark for the same walk, and this needs one beside it: a known query, and an unknown one of the largest size allowed.
+`Benchmarks/TrustedQueryBenchmarks.cs` measures it beside client usage's benchmark of the same walk: a known query with no list and with one, and an unknown one of the largest size allowed. It has only been run briefly, so no figure is given here.
 
 
-## What it needs of client usage
+## What it needed of client usage
 
-The form itself needs no change. Its rule that a `null` is kept apart from a value is relied on here, and has to stay. These are the additions, the needed ones first:
+The form itself needed no change. Its rule that a `null` is kept apart from a value is relied on here, and has to stay. Its walk over a request moved into a class of its own, `QueryStrip`, which both use. Of the additions this page asked for, client usage was finished with one of them, and each of the rest went where it is needed:
 
-| | Needed for |
-| --- | --- |
-| **A mark at the top of the file** that says it is a trusted list. A merge into such a file from anything but `ExportTrusted` is refused. | Keeping a production export out |
-| **Days, counts and the client's description may be absent.** | A file that changes only when a query does |
-| **A fixed order** for releases, shapes and conditions. | The same, and a change that can be reviewed |
-| **The stripped request before it is written as JSON**, from a method that records nothing. | Answering a request without writing and reading text |
-| **That method takes an unvalidated request.** | The lookup, which comes before the validator |
+| Asked for | Needed for | Where it is |
+| --- | --- | --- |
+| **A mark at the top of the file** that says it is a trusted list. A merge into such a file from anything but `ExportTrusted` is refused. | Keeping a production export out | `"trusted": true`, and a file that holds nothing client usage reads. `Save`, `Export` and `ScryClientUsage.Load` refuse a marked file by name. That is the one change to what client usage does. |
+| **Days, counts and the client's description may be absent.** | A file that changes only when a query does | Client usage's `Export` left out days and counts already. `ExportTrusted` leaves out the description as well, and the stamp, the commands and the attachment fetches. |
+| **A fixed order** for releases, shapes and conditions. | The same, and a change that can be reviewed | Client usage had it. |
+| **The stripped request before it is written as JSON**, from a method that records nothing. | Answering a request without writing and reading text | `TrustedForm`, over `QueryStrip`. It writes its own text, for the matching rules, and reads none. |
+| **That method takes an unvalidated request.** | The lookup, which comes before the validator | `QueryStrip` takes whatever the wire reader accepts. |
 
-Three things need no change, and are noted so that nobody depends on them differently. An empty `Contains` is kept apart from a full one, and a page with a size from one without. A constant keeps its type. The lookup ignores each of these itself, over what the form holds, so there is one form and not two.
+Three things needed no change, and are noted so that nobody depends on them differently. An empty `Contains` is kept apart from a full one, and a page with a size from one without. A constant keeps its type. The lookup ignores each of these itself, over what the form holds, so there is one form and not two.
 
 
 ## What it cannot say
@@ -374,7 +378,7 @@ Three things need no change, and are noted so that nobody depends on them differ
 
 Each stage is useful without the next.
 
-1. **The list, for an application's own clients.** `ExportTrusted`, `Load`, the matching, enforcing and report-only, the refusal in both clients, the audit entry, the metric, the tag, and the benchmark. Brindle's browser tests run with its list enforced. MCP with the list enforced refuses to start.
+1. **The list, for an application's own clients.** *Built.* `ExportTrusted`, `Load`, the matching, enforcing and report-only, the refusal in both clients, the audit entry, the metric, the tag, and the benchmark. Brindle's browser tests run with its list enforced. MCP with the list enforced refuses to start.
 2. **People and agents.** `AllowUnlisted`, with its checks on caching and MCP. An application with an explorer or an agent in production waits for this one.
 3. **Less to do by hand.** The [debug sidecar](../docs/sidecar.md) and the explorer mark a query that is not on the list, and the TypeScript package gets a helper that records from its own tests.
 
@@ -395,9 +399,43 @@ Each stage is useful without the next.
 | Generate the list from the client's source | The queries would have to be found in code and run without their data. A test runs them for nothing. |
 
 
-## To decide
+## What building it changed
 
-1. **A new code, or `Validation`?** Recommended: the new code. The [loop in older hub clients](#clients-released-before-the-code) is slow, follows only from a mistake in the list, and ends when it is put right. A code cannot be added later without the same question.
-2. **Two files, or one shared with client usage?** Recommended: two. They want different tests behind them, and a file that grants access should change for no other reason.
-3. **Should report-only write to the log?** Recommended: no, and the docs show the auditor that does. Scry has three channels today and a log is not one of them. The case for it is a developer who sets up none of the three, and is told nothing.
-4. **The names:** `UseTrustedQueries`, `ExportTrusted`, `IUnlistedQueryPolicy`, `UnlistedQuery`. Recommended: these. "Trusted" is the word people will search for, and "unlisted" says what is known of a query without calling its sender hostile.
+- **The list is asked ahead of the `[Sensitive]` rules.** A query that filters a sensitive member by address is refused with a message that says the member is sensitive, and one that returns such a member is answered `no-store`, refusals included. Both would have told a refused caller something about the model. So a query either applies to is looked up first.
+- **The counts that bound a request are made twice** where a list is kept: once ahead of the lookup, and again in the validator, which was left as it was.
+- **The reason spells what was unknown.** It was to say "the shape is unknown, or which condition is". The first run of Brindle's browser tests showed that "its shape is not on the list" sends somebody back to the page to guess which query it was. So the audit entry has the shape as the file spells it, with its values out, cut at the length every refusal is cut at. It also says where a filter is listed only with a `null`, which is otherwise the hardest case to see.
+- **A query that is off the list and wrong as well** is refused as unlisted where the list is enforced. Under `ReportOnly` it is reported, and then refused by the validator as it was before. So `Unlisted` says what the list made of a query, and `Outcome` says how the query ended.
+- **The file leaves out the stamp.** A list changes only when a query does, and a stamp changes whenever the model does.
+- **Nothing in the matching depends on a page going forward.** Neither the cursor nor the size is in the text, so a page asked for backwards is the query it always was.
+
+
+### What Brindle's list turned up
+
+Brindle's browser tests drive its two applications, over two API nodes, with the list its released recordings make. The first run failed 26 of 102. Most of those were one test reporting what another had asked at the same moment. Behind them were six gaps:
+
+| Refused | Why it was not there |
+| --- | --- |
+| The archive, as a page, a count and a live query | Recorded for a claim's page, and not for the board |
+| The board narrowed to a region | Nobody had given that filter a value |
+| The late claims, as a live query | Recorded as a page alone |
+| A search, as a live query | The same |
+| The header of a claim's page in the customer portal, and the counts that page holds open | The portal's snapshot kept each query without how it ends. Both end in one row, so every customer's page would have been refused |
+| A claim, as an agent's test asked for it | The test's own way of ending the query. The test was changed |
+
+A seventh, the closed claims, was found by reading the recorder and not by a test. All but the agent's are now recorded, in the newest release's section. Three things follow.
+
+- **The recording was thought complete.** It had been reviewed, replayed on every build and used by client usage's check, and none of those can see what is missing. Only an enforced list and a suite that drives the real application can.
+- **A released recording cannot be made again.** What the two older releases left out is answered because the newest asks the same and the sections count together. Had it not, those clients would have been refused with no way to record them but to check their code out again.
+- **A refusal can be silent in a browser.** One entry of a batch is refused inside an answer that succeeded, and a live query over the hub has no status. Neither is an error in the console, which is what the tests watched. So each node now logs what is not on its list, and a browser test fails on a line of it.
+
+The list is enforced in the browser tests and nowhere else. Brindle has an agent and an explorer on the nodes that answer its pages, and that is what stage 2 is for.
+
+
+## Decided
+
+These were put to the reader of this page as open. Each was then taken **by recommendation** and built that way, so each can still be changed.
+
+1. **A new code, or `Validation`?** Taken: the new code. The [loop in older hub clients](#clients-released-before-the-code) is slow, follows only from a mistake in the list, and ends when it is put right. A code cannot be added later without the same question.
+2. **Two files, or one shared with client usage?** Taken: two. They want different tests behind them, and a file that grants access should change for no other reason.
+3. **Should report-only write to the log?** Taken: no, and the docs show the auditor that does. Scry has three channels today and a log is not one of them. The case for it is a developer who sets up none of the three, and is told nothing.
+4. **The names:** `UseTrustedQueries`, `ExportTrusted`, `UnlistedQuery`, and for stage 2 `IUnlistedQueryPolicy`. Taken: these. "Trusted" is the word people will search for, and "unlisted" says what is known of a query without calling its sender hostile.
