@@ -314,7 +314,7 @@ The client half is a `DelegatingHandler` in `Sample.WebClient`. When the app rep
   </GetFileHash>
 </Target>
 ```
-<sup><a href='/samples/Sample.WebClient/Sample.WebClient.csproj#L29-L51' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientGeneratorWiring' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebClient/Sample.WebClient.csproj#L37-L59' title='Snippet source file'>snippet source</a> | <a href='#snippet-clientGeneratorWiring' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 See [Project references instead of the package](source-generator.md#project-references-instead-of-the-package).

@@ -400,7 +400,7 @@ options => options.AddCommandValidator<CreateShift, CreateShiftValidator>()
 
 A validator is asked after the [payload policy](#deciding-from-the-payload) (step 10 of [the order](#the-order-of-the-checks)), so it never tells a refused caller whether a name is taken. Every validator is asked, in the order registered, and the sender hears every error any of them found. It is resolved from the request's services where registered, and constructed otherwise. On a [message bus](commands.md#over-a-message-bus) it runs at the edge, before the command is dispatched.
 
-DataAnnotations failures and validator errors both refuse the command before anything runs: a `400` with the code `InvalidPayload`, whose `error` says every error in one message and whose `errors` lists them.
+DataAnnotations failures and validator errors both refuse the command before anything runs: a `400` with the code `InvalidPayload`, whose `error` says every error in one message and whose `errors` lists them. Two errors with the same words, about two elements of a list say, are said once in `error` and listed twice in `errors`.
 
 ### FluentValidation
 
@@ -468,6 +468,7 @@ How a failure becomes an error:
 - Only a failure of severity `Error` refuses the command. A `Warning` or an `Info` is dropped.
 - Property names stay as FluentValidation writes them by default. A failure under a name the command class does not declare (a global `PropertyNameResolver` that writes camel case, or an `OverridePropertyName`) is a mistake in the server and fails the request, since an error put beside a guessed field is one the sender cannot act on.
 - A null where the payload declares a value never reaches a validator of either kind: binding refuses it first, as a `400` coded `Validation`. So a `NotNull()` on a property the class declares non-nullable never fires.
+- The rules that need nothing but the command can run in the client as well: [Sharing rules with the client](#sharing-rules-with-the-client).
 
 [ExtendedFluentValidation](https://github.com/SimonCropp/ExtendedFluentValidation) is a one-line swap: derive from its base class and the validator gains its conventions with no rule written for them.
 
@@ -501,6 +502,100 @@ Both clients return a `Failed` outcome for an `InvalidPayload` refusal instead o
 
 - In C#, `outcome.Errors` lists them, each naming its member by the generated class's property name, so `error.Member == nameof(CreateShift.Name)`. `outcome.Error` still says everything in one message.
 - In [TypeScript](typescript.md), `outcome.errors` lists them, each naming its member by the key the payload is written with: `name`, not `Name`.
+
+### Sharing rules with the client
+
+The server asks every rule of every command, whoever sent it, so a client needs none of them. A form is better for having some, though, since it can answer before anything is sent. The rules that need nothing but the command can be in one source file, compiled into both projects.
+
+That works because a generated command class has the same name and property names as the server's. The file names neither namespace:
+
+<!-- snippet: sharedRules -->
+<a id='snippet-sharedRules'></a>
+```cs
+/// <summary>
+/// The rules about a hire that need nothing but the hire. Compiled into the client and into the server,
+/// and each project's global using says which <c>CreateEmployee</c> is meant: the one generated into
+/// <c>Scry.Generated</c>, or the model's.
+/// </summary>
+class CreateEmployeeRules :
+    AbstractValidator<CreateEmployee>
+{
+    public CreateEmployeeRules() =>
+        RuleFor(_ => _.Name)
+            .NotEmpty()
+            .WithMessage("Say who to hire.");
+}
+```
+<sup><a href='/samples/Shared/CreateEmployeeRules.cs#L3-L17' title='Snippet source file'>snippet source</a> | <a href='#snippet-sharedRules' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Each project says which class is meant with a global using: `global using Scry.Generated;` in the client, and the model's own namespace in the server. Both link the file. This is the client's side, in its project file:
+
+<!-- snippet: sharedRulesLink -->
+<a id='snippet-sharedRulesLink'></a>
+```csproj
+<!-- Rules the server has too, compiled here against the generated command. -->
+<ItemGroup>
+  <PackageReference Include="FluentValidation" />
+  <Compile Include="..\Shared\CreateEmployeeRules.cs" Link="CreateEmployeeRules.cs" />
+</ItemGroup>
+```
+<sup><a href='/samples/Sample.WebClient/Sample.WebClient.csproj#L25-L31' title='Snippet source file'>snippet source</a> | <a href='#snippet-sharedRulesLink' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The server's validator includes the shared rules and adds those only the server can ask. It is registered with `AddFluentValidator` like any other:
+
+<!-- snippet: sharedRulesServer -->
+<a id='snippet-sharedRulesServer'></a>
+```cs
+/// <summary>
+/// What the server asks of a hire: the rules the client has too, and one that needs the database, which
+/// only the server has.
+/// </summary>
+public sealed class CreateEmployeeValidator :
+    AbstractValidator<CreateEmployee>
+{
+    public CreateEmployeeValidator()
+    {
+        Include(new CreateEmployeeRules());
+
+        RuleFor(_ => _.DepartmentId)
+            .MustAsync((command, id, context, cancel) =>
+                context.Scry().Db.Set<Department>().AnyAsync(_ => _.Id == id, cancel))
+            .WithMessage("There is no such department.");
+    }
+}
+```
+<sup><a href='/samples/Sample.CommandHandlers/CreateEmployeeValidator.cs#L5-L23' title='Snippet source file'>snippet source</a> | <a href='#snippet-sharedRulesServer' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Scry runs no rules in the client, so the page runs them itself before it sends:
+
+<!-- snippet: sharedRulesClient -->
+<a id='snippet-sharedRulesClient'></a>
+```cs
+// The rules the server will ask too, asked here first so that a hire they refuse is never sent.
+bool Passes(CreateEmployee hire)
+{
+    var result = new CreateEmployeeRules().Validate(hire);
+    hireErrors = [.. result.Errors.Select(_ => _.ErrorMessage)];
+    return result.IsValid;
+}
+```
+<sup><a href='/samples/Sample.WebClient/Pages/Commands.razor.cs#L96-L104' title='Snippet source file'>snippet source</a> | <a href='#snippet-sharedRulesClient' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+The file a rule is in is what says where it runs, and nothing else marks it. A rule that reads the request with `context.Scry()` cannot be put in the shared file by mistake, because a client has no such method and would not compile.
+
+- Passing in the client settles nothing. The server asks the same rules again, and its answer is the one that counts.
+- A failure names the same property on both sides, so a form can place either. An element of a list is `Items[1]` in the client's own failure, and the member `Items` with the index 1 in an error from the server.
+- Everything in the shared file is part of the client, where anyone can read it. A rule that gives something away stays in the server's validator.
+- Attributes and `IValidatableObject` on the server's class are not generated into the client. A rule both are to ask goes in the shared file. The server asks a class's own rules first and a validator only once they pass, so a rule written in both places is told there in the attribute's words.
+- A client's plain `Validate` skips the rules inside a `RuleSet`, which the server always runs. Leave sets out of the shared file, or have the client ask for them with `IncludeAllRuleSets()`.
+- A command renamed with `[Command(Name = ...)]` is generated under that name, so the server needs an alias to the name in the shared file: `global using CreateEmployee = Sample.Model.HireEmployee;`. A list is an `IReadOnlyList<T>` in the generated class, so a shared rule uses what that has too (`Count`, not `Exists`).
+- The TypeScript client cannot run C# rules. It shows what the server answers.
+
+Nothing here depends on FluentValidation. A static class of checks over the command, shared in the same way, can be called from an `ICommandValidator<TCommand>` and from the client.
 
 ### What an error may say
 

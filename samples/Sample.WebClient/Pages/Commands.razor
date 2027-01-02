@@ -16,6 +16,10 @@
     <input id="create-name" @bind="hireName" placeholder="Name" aria-label="Name to hire"/>
     <button id="create-submit" type="submit" disabled="@(!Query.Commands.CanCreateEmployee)">Hire</button>
 </form>
+@foreach (var hireError in hireErrors)
+{
+    <p class="error hire-error" role="alert">@hireError</p>
+}
 <p>
     <label>Rename to <input id="rename-to" @bind="renameTo" aria-label="Rename to"/></label>
 </p>

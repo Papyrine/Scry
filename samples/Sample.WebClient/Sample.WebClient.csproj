@@ -22,6 +22,14 @@
     <ProjectReference Include="..\..\src\Scry.Client.SignalR\Scry.Client.SignalR.csproj" />
   </ItemGroup>
 
+  <!-- begin-snippet: sharedRulesLink -->
+  <!-- Rules the server has too, compiled here against the generated command. -->
+  <ItemGroup>
+    <PackageReference Include="FluentValidation" />
+    <Compile Include="..\Shared\CreateEmployeeRules.cs" Link="CreateEmployeeRules.cs" />
+  </ItemGroup>
+  <!-- end-snippet -->
+
   <!--
     Generator wiring. When consuming the Scry.Client NuGet package this is automatic
     (buildTransitive props); with project references it is set up explicitly here.

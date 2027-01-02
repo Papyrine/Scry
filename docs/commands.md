@@ -106,7 +106,7 @@ public static IServiceCollection AddSampleCommandHandlers(this IServiceCollectio
     return services;
 }
 
-/// <summary>Commands on, and their policies.</summary>
+/// <summary>Commands on, their policies, and a validator.</summary>
 public static ScryOptions UseSampleCommands(this ScryOptions options)
 {
     // Off until a server says how many it will have in flight at once, which is also what maps
@@ -118,13 +118,14 @@ public static ScryOptions UseSampleCommands(this ScryOptions options)
     options.CommandSyncWindow = TimeSpan.FromSeconds(1);
     options.AddCommandPolicy<DeleteEmployee, DeleteEmployeePolicy>();
     options.AddCommandPolicy<CreateEmployee, CreateEmployeePolicy>();
+    options.AddFluentValidator<CreateEmployee, CreateEmployeeValidator>();
     return options;
 }
 ```
-<sup><a href='/samples/Sample.CommandHandlers/SampleCommands.cs#L22-L58' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandRegistration' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.CommandHandlers/SampleCommands.cs#L22-L59' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandRegistration' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-The policies it adds are described in [Command policies](command-policies.md).
+The policies and the validator it adds are described in [Command policies](command-policies.md).
 
 The server answers a command with receipts. A receipt (`CommandReceipt`) is the server's report on one command: its id, its status (`Pending`, `Completed` or `Failed`), and, once the command has finished, its result or why it failed. The sync window (`CommandSyncWindow`) is how long the server waits for the outcome of a command a dispatcher carries before it answers `Pending` instead. A command with an in-process handler is never `Pending` on the wire: it is answered when its handler returns.
 
@@ -460,23 +461,29 @@ Task SetActive(EmployeeRow row)
 // The typed outcome: the new row's id, read off the result the handler answered with.
 Task Create()
 {
-    var name = hireName;
+    var hire = new CreateEmployee
+    {
+        Name = hireName,
+        DepartmentId = 1,
+        Status = Status.FullTime
+    };
+    if (!Passes(hire))
+    {
+        status = null;
+        return Task.CompletedTask;
+    }
+
     return Send(
         async () =>
         {
-            var hired = await Query.Commands
-                .CreateEmployee(
-                    new()
-                    {
-                        Name = name,
-                        DepartmentId = 1,
-                        Status = Status.FullTime
-                    });
+            var hired = await Query.Commands.CreateEmployee(hire);
             if (hired.Status == ScryCommandStatus.Completed)
             {
-                status = $"Hired {name} as #{hired.Value.Id}.";
+                status = $"Hired {hire.Name} as #{hired.Value.Id}.";
             }
 
+            // What only the server could find goes where the page's own findings do.
+            hireErrors = [.. hired.Errors.Select(_ => _.Message)];
             return hired;
         },
         done: null);
@@ -507,7 +514,7 @@ async Task Send(Func<Task<ScryCommandOutcome>> send, string? done)
     }
 }
 ```
-<sup><a href='/samples/Sample.WebClient/Pages/Commands.razor.cs#L95-L177' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandsPageSend' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebClient/Pages/Commands.razor.cs#L106-L194' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandsPageSend' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 ### Outcomes
@@ -526,7 +533,7 @@ Sending a command returns a `ScryCommandOutcome`:
 | `Error` | Status | When |
 | --- | --- | --- |
 | `The command's target was not found.` | `Failed` | The target row is absent, hidden by the source's row policies, or refused by a plain `ICommandPolicy` (`404`). |
-| `The payload of command '{name}' is not valid:` and every error's message, joined by spaces | `Failed` | DataAnnotations or a validator found errors (`400 InvalidPayload`). `Errors` lists them. |
+| `The payload of command '{name}' is not valid:` and every error's message, joined by spaces, one that repeats said once | `Failed` | DataAnnotations or a validator found errors (`400 InvalidPayload`). `Errors` lists every one. |
 | `Command execution failed.` | `Failed` | The handler threw an exception other than `ScryCommandException`, or its errors named a member the sender did not set. On a bus, the message ran out of retries. |
 | `Command dispatch failed.` | `Failed` | The dispatcher threw while handing the command on. |
 | `The caller left before the command finished.` | `Failed` | The connection ended while the command's in-process handler was running. |
@@ -730,7 +737,7 @@ protected override async Task OnInitializedAsync()
     capable = true;
 }
 ```
-<sup><a href='/samples/Sample.WebClient/Pages/Commands.razor.cs#L60-L90' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandsPageQuery' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebClient/Pages/Commands.razor.cs#L61-L91' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandsPageQuery' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The interceptor on the handler's context reports the handler's save. For a bulk write, the handler calls `ScryChanges.Notify`. The change probe or the poll catches anything else ([What tells a live query to run again](live-queries.md#what-tells-a-live-query-to-run-again)). A targeted command also reports its target as changed when it completes. That covers a handler that writes with `ExecuteUpdate` and a worker that reports nothing. Two reports that arrive close together usually cause one run, because a report marks a live query as due rather than queuing a run.
@@ -757,6 +764,10 @@ The same pair can be declared for something that is not a command, such as openi
     <input id="create-name" @bind="hireName" placeholder="Name" aria-label="Name to hire"/>
     <button id="create-submit" type="submit" disabled="@(!Query.Commands.CanCreateEmployee)">Hire</button>
 </form>
+@foreach (var hireError in hireErrors)
+{
+    <p class="error hire-error" role="alert">@hireError</p>
+}
 <p>
     <label>Rename to <input id="rename-to" @bind="renameTo" aria-label="Rename to"/></label>
 </p>
@@ -782,13 +793,13 @@ The same pair can be declared for something that is not a command, such as openi
     </tbody>
 </table>
 ```
-<sup><a href='/samples/Sample.WebClient/Pages/Commands.razor#L14-L43' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandsPageMarkup' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/samples/Sample.WebClient/Pages/Commands.razor#L14-L47' title='Snippet source file'>snippet source</a> | <a href='#snippet-commandsPageMarkup' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
 ## Policies, validation and read-only
 
-A command with no policy is allowed. A policy decides who may send it and, for a targeted command, against which rows: `ICommandPolicy<TCommand>` decides for the caller as a whole, and `ICommandPolicy<TCommand, TEntity>` adds a row condition that the server runs in the database, which is also what each row's `Can*` member reads. A policy that implements `ICommandReasons` says why it refuses, which is what `WhyNot*` reads. `ICommandPayloadPolicy` decides from what the command carries, DataAnnotations, `ICommandValidator<TCommand>` and [FluentValidation](command-policies.md#fluentvalidation) validators answer with errors that name the payload members they are about, and `IReadOnlyPolicy` stops every command for a while. A policy is attached with `[Command(Policy = ...)]` or `options.AddCommandPolicy<TCommand, TPolicy>()`. [Command policies](command-policies.md) covers each of them, and the order in which the server runs every check, with the status each refusal is answered with.
+A command with no policy is allowed. A policy decides who may send it and, for a targeted command, against which rows: `ICommandPolicy<TCommand>` decides for the caller as a whole, and `ICommandPolicy<TCommand, TEntity>` adds a row condition that the server runs in the database, which is also what each row's `Can*` member reads. A policy that implements `ICommandReasons` says why it refuses, which is what `WhyNot*` reads. `ICommandPayloadPolicy` decides from what the command carries, DataAnnotations, `ICommandValidator<TCommand>` and [FluentValidation](command-policies.md#fluentvalidation) validators answer with errors that name the payload members they are about, and `IReadOnlyPolicy` stops every command for a while. The rules that need nothing but the command can be [shared with the client](command-policies.md#sharing-rules-with-the-client). A policy is attached with `[Command(Policy = ...)]` or `options.AddCommandPolicy<TCommand, TPolicy>()`. [Command policies](command-policies.md) covers each of them, and the order in which the server runs every check, with the status each refusal is answered with.
 
 
 ## The command mailbox
