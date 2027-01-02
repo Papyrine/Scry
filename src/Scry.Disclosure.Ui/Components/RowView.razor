@@ -35,6 +35,15 @@
     {
         <p class="muted" data-testid="row-empty">The record holds nothing yet: no answer has been recorded.</p>
     }
+    else if (Unasked)
+    {
+        <p class="unasked" data-testid="row-unasked">
+            <strong>Nothing is listed until a question is asked.</strong>
+            Type a row's key, which is its primary key in the database, to list everyone who was sent
+            that row. An answer opened from <a href="@CallerHref">What a caller received</a> names the
+            key of each row it carried.
+        </p>
+    }
 
     @if (Asked)
     {
