@@ -699,6 +699,8 @@ It throws at startup unless the host has both of these:
 | Answer | One event, from any list | The payload rebuilt from the store, each unit with the rows it was read from, the members the answer read with their use, and the request. Where the server left values out of the record, a note explains the marker in their place, and each unit that holds a marker says whether it still holds some values or none |
 | Record | | What is waiting to be moved on, the chain head with a way to check the chain, the segments the record is kept in and when new ones start and old ones retire, what has been erased, and who has been reading |
 
+The explorer opens on the Row view with nothing asked. Until they are asked something, the Row, Caller and Member views list nothing, and say so along with what to type: listing anything would be a question, and every question is recorded in the reader's name.
+
 Opening an answer is the only view that shows content:
 
 <img src="../samples/Sample.Tests/DisclosureScreenshotTests.Event.verified.png" border="1" alt="One answer opened in the disclosure explorer: a note that opening it was recorded, who it was sent to and how it ended, the payload rebuilt from the store, and each unit with the rows it was read from">

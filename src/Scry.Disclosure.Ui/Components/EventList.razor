@@ -3,7 +3,8 @@
 @*
     The answers a caller was sent, newest first: what the caller view lists, and what the member view
     lists under its verdict. Who, when and how each ended, and none of what any of them carried —
-    opening one is a question of its own.
+    opening one is a question of its own. Until either view is asked something, a line saying so and
+    what to type: a form over a blank page reads as a record with nothing in it.
 *@
 @if (Asked)
 {
@@ -79,4 +80,25 @@
             }
         }
     </div>
+}
+else if (NoSources)
+{
+    <p class="muted" data-testid="events-empty">The record holds nothing yet: no answer has been recorded.</p>
+}
+else if (ForMember)
+{
+    <p class="unasked" data-testid="member-unasked">
+        <strong>Nothing is listed until a question is asked.</strong>
+        Type a caller's name, which is usually the one they sign in with, then choose a source and one of
+        its members, to see whether they were ever sent that member.
+        <a href="@RowHref">Who received a row</a> lists the name of everyone a row was sent to.
+    </p>
+}
+else
+{
+    <p class="unasked" data-testid="caller-unasked">
+        <strong>Nothing is listed until a question is asked.</strong>
+        Type a caller's name, which is usually the one they sign in with, to list every answer they were
+        sent. <a href="@RowHref">Who received a row</a> lists the name of everyone a row was sent to.
+    </p>
 }

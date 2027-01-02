@@ -44,6 +44,77 @@ public class DisclosureUiTests :
         await Assert.That(asked).IsEquivalentTo(PageExtensions.RuntimeScripts);
     }
 
+    // A view nothing has been asked of says so, and what to type: a form over a blank page was taken
+    // for a record with nothing in it. The line goes once there is a question, whether or not it had
+    // an answer, and one that had none is met with other words.
+    [Test]
+    public async Task AViewNothingHasBeenAskedOfSaysSo()
+    {
+        const string unasked = "Nothing is listed until a question is asked.";
+        var page = await SignedIn("nia.unasked");
+        await Ask(page, Names);
+
+        // The address the explorer is opened at, with no question in it, is the row view.
+        await Become(page, Reviewer);
+        await Explore(page, "");
+        var row = page.Locator("[data-testid='row-unasked']");
+        var none = page.Locator("[data-testid='row-none']");
+        await Assertions.Expect(row).ToContainTextAsync(unasked);
+        await Assertions.Expect(row).ToContainTextAsync("Type a row's key");
+        await Assertions.Expect(none).ToHaveCountAsync(0);
+
+        // A row nobody was sent: an answer, and not the same one.
+        await page.Locator("[data-testid='row-source']").SelectOptionAsync("Employee");
+        await page.Locator("[data-testid='row-key']").FillAsync("987654");
+        await page.Locator("[data-testid='row-ask']").ClickAsync();
+        await Answered(page, "row-results");
+        await Assertions.Expect(row).ToHaveCountAsync(0);
+        await Assertions.Expect(none).ToHaveTextAsync("The record does not say this row was ever sent to anybody.");
+
+        // And a row somebody was.
+        await page.Locator("[data-testid='row-key']").FillAsync("1");
+        await page.Locator("[data-testid='row-ask']").ClickAsync();
+        await Assertions.Expect(page.Locator("[data-testid='row-table']")).ToBeVisibleAsync();
+        await Assertions.Expect(row).ToHaveCountAsync(0);
+
+        // The rail starts another question, which nothing has been asked of either.
+        await page.Locator("[data-testid='rail-row']").ClickAsync();
+        await Assertions.Expect(row).ToContainTextAsync(unasked);
+
+        // With no key to type, the line leads to where one is found.
+        await row.Locator("a").ClickAsync();
+        await Assertions.Expect(page.Locator("[data-testid='title']")).ToHaveTextAsync("What a caller received");
+        var caller = page.Locator("[data-testid='caller-unasked']");
+        await Assertions.Expect(caller).ToContainTextAsync(unasked);
+        await Assertions.Expect(caller).ToContainTextAsync("Type a caller's name");
+        await Assertions.Expect(page.Locator("[data-testid='events-none']")).ToHaveCountAsync(0);
+
+        await page.Locator("[data-testid='caller-name']").FillAsync("nobody.unasked");
+        await page.Locator("[data-testid='caller-ask']").ClickAsync();
+        await Answered(page, "events");
+        await Assertions.Expect(caller).ToHaveCountAsync(0);
+        await Assertions.Expect(page.Locator("[data-testid='events-none']")).ToContainTextAsync("The record holds no answer sent to nobody.unasked");
+
+        await page.Locator("[data-testid='rail-member']").ClickAsync();
+        var member = page.Locator("[data-testid='member-unasked']");
+        await Assertions.Expect(member).ToContainTextAsync(unasked);
+        await Assertions.Expect(member).ToContainTextAsync("choose a source and one of its members");
+        await Assertions.Expect(page.Locator("[data-testid='verdict']")).ToHaveCountAsync(0);
+
+        await page.Locator("[data-testid='member-caller']").FillAsync("nobody.unasked");
+        await page.Locator("[data-testid='member-source']").SelectOptionAsync("Employee");
+        await page.Locator("[data-testid='member-name']").SelectOptionAsync("Name");
+        await page.Locator("[data-testid='member-ask']").ClickAsync();
+        await Answered(page, "events");
+        await Assertions.Expect(member).ToHaveCountAsync(0);
+        await Assertions.Expect(page.Locator("[data-testid='verdict']")).ToHaveTextAsync("No. The record does not say nobody.unasked was ever sent Employee.Name.");
+
+        // The line's own link, out of the member view, is to the view that names everybody sent a row.
+        await page.Locator("[data-testid='rail-member']").ClickAsync();
+        await member.Locator("a").ClickAsync();
+        await Assertions.Expect(row).ToContainTextAsync(unasked);
+    }
+
     // A link to a question opens that question: the form shows what is being asked, and the answer
     // says who was sent the row, which members went with it, and flags the one the model marks sensitive.
     [Test]
