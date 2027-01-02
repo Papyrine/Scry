@@ -23,6 +23,8 @@
     <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.1" />
+    <!-- For the browser test of the explorer over a model with NodaTime members. -->
+    <PackageVersion Include="NodaTime" Version="3.3.9" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
     <PackageVersion Include="TUnit" Version="1.96.0" />
     <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="11.0.1" />
