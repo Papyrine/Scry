@@ -13,12 +13,18 @@ sealed class QueryExecutor(Schema schema, ScryOptions options, TrustedQueries? t
     /// A list result that has not been read yet: the row source, how to shape each row, and whether
     /// the rows arrive as <see cref="DistinctRow"/> records rather than shaped arrays. Materializing it
     /// and streaming it differ only in how the rows are pulled, so both go through one pipeline walk.
+    /// <paramref name="MaxRows"/> is how many of a list's rows may be read before the query is refused,
+    /// where <see cref="Capped"/> has asked the database for one more than that.
+    /// <paramref name="Asked"/> is the most rows the database was asked for, where <see cref="OneMore"/>
+    /// has said, so that what has read them all knows there are none behind them.
     /// </summary>
     internal readonly record struct RowSet(
         IQueryable Rows,
         ProjectionPlan Plan,
         bool Deduplicated,
-        BinaryPartCollector? Binary = null);
+        BinaryPartCollector? Binary = null,
+        int? MaxRows = null,
+        int? Asked = null);
 
     /// <summary>
     /// A page's rows, already read, plus what the envelope around them says. Read rather than unread
@@ -62,11 +68,16 @@ sealed class QueryExecutor(Schema schema, ScryOptions options, TrustedQueries? t
             return Envelope(Disclosed(page.Finish(page.Rows.ToList()), capture));
         }
 
-        var set = plan.Rows!.Value;
+        var set = Capped(request, plan.Rows!.Value);
         capture?.Begin(ScryDisclosureKind.List);
         var shaped = new List<Dictionary<string, object?>>();
         foreach (var row in set.Rows)
         {
+            if (shaped.Count == set.MaxRows)
+            {
+                throw TooManyRows(shaped.Count);
+            }
+
             shaped.Add(ShapeRow(row!, set, capture));
         }
 
@@ -93,7 +104,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options, TrustedQueries? t
             return Envelope(Disclosed(page.Finish(await Execution.ReadAsync(page.Rows, cancel)), capture));
         }
 
-        var set = plan.Rows!.Value;
+        var set = Capped(request, plan.Rows!.Value);
         capture?.Begin(ScryDisclosureKind.List);
         var shaped = new List<Dictionary<string, object?>>();
         await foreach (var row in Enumerate(set, cancel))
@@ -265,7 +276,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options, TrustedQueries? t
                 await ResponseWriter.WritePageAsync(output, spill, paged, stamp, aliases, capture, cancel));
         }
 
-        var rowSet = plan.Rows!.Value;
+        var rowSet = Capped(request, plan.Rows!.Value);
         spill?.AllowSpill(rowSet.Plan.BinarySlots is null);
         capture?.Begin(ScryDisclosureKind.List);
         return (
@@ -289,12 +300,17 @@ sealed class QueryExecutor(Schema schema, ScryOptions options, TrustedQueries? t
     /// so a caller that has a <see cref="RowSet"/> in hand can commit to a success status before
     /// writing a row.
     /// </summary>
+    /// <remarks>
+    /// The database is asked for one row past <see cref="ScryOptions.MaxStreamRows"/>, and the row
+    /// arriving is refused by what reads the stream, which has its own words for it and its own way of
+    /// reporting it. So <see cref="RowSet.MaxRows"/>, which is a list's, is not set.
+    /// </remarks>
     public RowSet Stream(QueryRequest request, DbContext db, CallScope scope)
     {
         var plan = Walk(request, db, scope);
         var set = Streamable(plan);
         Prepare(plan, scope);
-        return set;
+        return OneMore(request, set, options.MaxStreamRows);
     }
 
     /// <summary>The same, awaiting what the database is asked before the first row.</summary>
@@ -303,7 +319,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options, TrustedQueries? t
         var plan = Walk(request, db, scope);
         var set = Streamable(plan);
         await PrepareAsync(plan, scope, cancel);
-        return set;
+        return OneMore(request, set, options.MaxStreamRows);
     }
 
     static RowSet Streamable(Plan plan)
@@ -326,8 +342,40 @@ sealed class QueryExecutor(Schema schema, ScryOptions options, TrustedQueries? t
     /// result server-side and never blocks a request thread on the database. An in-memory source (a
     /// POCO one) has nothing to await and is read directly.
     /// </summary>
-    public static IAsyncEnumerable<object> Enumerate(RowSet set, Cancel cancel) =>
-        enumerators.GetOrAdd(set.Rows.ElementType, Enumerator)(set.Rows, cancel);
+    /// <remarks>
+    /// Rows are given up on part way where an answer reaches its size limit, and where whoever is reading
+    /// stops. Every read of them is through here, so here is where the database is told:
+    /// see <see cref="GiveUp"/>.
+    /// </remarks>
+    public static IAsyncEnumerable<object> Enumerate(RowSet set, Cancel cancel)
+    {
+        var rows = enumerators.GetOrAdd(set.Rows.ElementType, Enumerator)(set.Rows, set.Asked, cancel);
+        if (set.MaxRows is { } limit)
+        {
+            return Limited(rows, limit);
+        }
+
+        return rows;
+    }
+
+    // Thrown in place of the row past the limit, so that row is never written and never recorded as
+    // sent. The query asked for no more than that one, so there is nothing left behind it to read.
+    static async IAsyncEnumerable<object> Limited(IAsyncEnumerable<object> rows, int limit)
+    {
+        var count = 0;
+        await foreach (var row in rows)
+        {
+            if (count++ == limit)
+            {
+                throw TooManyRows(limit);
+            }
+
+            yield return row;
+        }
+    }
+
+    static ScryValidationException TooManyRows(int limit) =>
+        new($"The query returned more than the maximum of {limit} rows in one list. Ask for fewer rows, or page it.");
 
     // One closed enumerator per element type, held as a delegate rather than a MethodInfo: a list or a
     // stream reads its rows through here once per request, and a reflective invoke would box the
@@ -335,23 +383,47 @@ sealed class QueryExecutor(Schema schema, ScryOptions options, TrustedQueries? t
     // casts inside, since a delegate cannot bind an IQueryable argument to an IQueryable<T> parameter.
     // Bounded, because the element type is one the request chose: a deduplicated projection closes a
     // row type over whatever member types it names.
-    static BoundedTypeCache<Func<IQueryable, Cancel, IAsyncEnumerable<object>>> enumerators = new(1024);
+    static BoundedTypeCache<Func<IQueryable, int?, Cancel, IAsyncEnumerable<object>>> enumerators = new(1024);
 
     static MethodInfo enumerateTyped = typeof(QueryExecutor)
         .GetMethod(nameof(EnumerateTyped), BindingFlags.NonPublic | BindingFlags.Static)!;
 
-    static Func<IQueryable, Cancel, IAsyncEnumerable<object>> Enumerator(Type element) =>
+    static Func<IQueryable, int?, Cancel, IAsyncEnumerable<object>> Enumerator(Type element) =>
         QueryComposition.Close(enumerateTyped, element)
-            .CreateDelegate<Func<IQueryable, Cancel, IAsyncEnumerable<object>>>();
+            .CreateDelegate<Func<IQueryable, int?, Cancel, IAsyncEnumerable<object>>>();
 
-    static async IAsyncEnumerable<object> EnumerateTyped<T>(IQueryable untyped, [EnumeratorCancellation] Cancel cancel)
+    static async IAsyncEnumerable<object> EnumerateTyped<T>(IQueryable untyped, int? asked, [EnumeratorCancellation] Cancel cancel)
     {
         var rows = (IQueryable<T>)untyped;
         if (rows is IAsyncEnumerable<T> asynchronous)
         {
-            await foreach (var row in asynchronous.WithCancellation(cancel))
+            using var reading = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            var enumerator = asynchronous.GetAsyncEnumerator(reading.Token);
+
+            // Left true by a caller that took a row and never came back for the next. A read that ended or
+            // failed has nothing more to be sent, and nor has one at the last row it was asked for, which
+            // is where a row limit refuses it.
+            var unread = false;
+            var count = 0;
+            try
             {
-                yield return row!;
+                while (await enumerator.MoveNextAsync())
+                {
+                    unread = ++count != asked;
+                    yield return enumerator.Current!;
+                    unread = false;
+                }
+            }
+            finally
+            {
+                if (unread)
+                {
+                    await GiveUp(enumerator, reading);
+                }
+                else
+                {
+                    await enumerator.DisposeAsync();
+                }
             }
 
             yield break;
@@ -361,6 +433,40 @@ sealed class QueryExecutor(Schema schema, ScryOptions options, TrustedQueries? t
         {
             cancel.ThrowIfCancellationRequested();
             yield return row!;
+        }
+    }
+
+    // The most rows a driver is asked for after it has been told to stop. PostgreSQL's hands out what it
+    // already holds before it looks at the token, which is 8 KB of rows, and so never this many. One that
+    // does not look at all is closed after them, as it would have been without being asked.
+    const int heldRows = 1000;
+
+    /// <summary>
+    /// Ends a read that has rows still to come, as it is ended where the caller leaves: its token is
+    /// cancelled and it is asked for the next row, which is when a driver looks at the token and tells the
+    /// database to stop.
+    /// </summary>
+    /// <remarks>
+    /// Closing the reader alone is not enough. Both SQL Server's client and PostgreSQL's read what is left
+    /// of the answer before they close it, so a response refused at its first thousand rows would wait for
+    /// the rest of the table, with a thread held for it on SQL Server.
+    /// </remarks>
+    static async ValueTask GiveUp<T>(IAsyncEnumerator<T> rows, CancellationTokenSource reading)
+    {
+        try
+        {
+            await using (rows)
+            {
+                await reading.CancelAsync();
+                for (var i = 0; i < heldRows && await rows.MoveNextAsync(); i++)
+                {
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // The database saying that it stopped. Why the read was given up on is on its way to the
+            // caller already, and this would replace it.
         }
     }
 
@@ -384,9 +490,15 @@ sealed class QueryExecutor(Schema schema, ScryOptions options, TrustedQueries? t
     /// run. A terminal folds the rows to a value the database has to be asked for, so a request
     /// carrying one is refused rather than run: a preview that executed would not be one.
     /// </summary>
-    public RowSet Build(QueryRequest request, DbContext db, CallScope scope) =>
-        Walk(request, db, scope, buildOnly: true).Rows ??
+    public RowSet Build(QueryRequest request, DbContext db, CallScope scope)
+    {
+        if (Walk(request, db, scope, buildOnly: true).Rows is { } rows)
+        {
+            return Capped(request, rows);
+        }
+
         throw new ScryValidationException("The query produced no rows to read SQL from.");
+    }
 
     /// <summary>
     /// What one request resolved to, short of running it: the probes to ask first, in the order the
@@ -1049,7 +1161,7 @@ sealed class QueryExecutor(Schema schema, ScryOptions options, TrustedQueries? t
     // answer — none, one, or more than one — so the rows are ordered by a constant, which a relational
     // provider writes as no particular order. A Skip before it is ordered already, and is kept in a
     // subquery of its own.
-    static Expression InNoOrder(Expression rows, Type type) =>
+    static MethodCallExpression InNoOrder(Expression rows, Type type) =>
         QueryComposition.Call(
             "OrderBy",
             [type, typeof(int)],
@@ -1058,6 +1170,99 @@ sealed class QueryExecutor(Schema schema, ScryOptions options, TrustedQueries? t
 
     static Plan Lists(List<DeniedRowProbe> probes, RowSet rows) =>
         new(probes, null, null, rows);
+
+    /// <summary>
+    /// A list held to <see cref="ScryOptions.MaxListRows"/>, where that is set: the database is asked for
+    /// one row past it, and that row arriving is what refuses the query.
+    /// </summary>
+    RowSet Capped(QueryRequest request, RowSet set) =>
+        OneMore(request, set, options.MaxListRows) with
+        {
+            MaxRows = options.MaxListRows
+        };
+
+    /// <summary>
+    /// The rows, with the database asked for one past <paramref name="maxRows"/> and no more. Unchanged
+    /// where there is no limit, and where the query's own <c>Take</c> already keeps it inside.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Asked of the database as well as counted here, so that it plans for no more rows than that and
+    /// stops of its own accord, whatever its driver does with a read that is given up on.
+    /// </para>
+    /// <para>
+    /// Applied to what the walk made rather than within it. Every list and every stream ends as one
+    /// <see cref="RowSet"/>, whatever its rows were joined, grouped or deduplicated from, so its rows are
+    /// counted in one place. A projected collection is one value of its row, so its elements are not
+    /// counted.
+    /// </para>
+    /// </remarks>
+    static RowSet OneMore(QueryRequest request, RowSet set, int? maxRows)
+    {
+        // The largest number there is refuses nothing, and has no number past it to ask for. Nor does a
+        // stream's limit below nought, which startup lets through and no count ever reaches.
+        if (maxRows is not { } limit ||
+            limit is < 0 or int.MaxValue ||
+            MostRows(request.Pipeline) <= limit)
+        {
+            return set;
+        }
+
+        // In memory the rows are in the order they are held in, and ordering them would read them all.
+        var rows = set.Rows;
+        if (rows is not EnumerableQuery &&
+            !IsOrdered(rows.Expression))
+        {
+            rows = QueryComposition.Compose(rows, InNoOrder(rows.Expression, rows.ElementType));
+        }
+
+        return set with
+        {
+            Rows = ApplyPaging(rows, "Take", limit + 1),
+            Asked = limit + 1
+        };
+    }
+
+    // The most rows the query's own Take leaves it, or null where nothing in it says. An operator not
+    // named here is taken to add rows, so one the wire gains is capped until somebody has said that it
+    // cannot.
+    static int? MostRows(IReadOnlyList<QueryOp> pipeline)
+    {
+        int? most = null;
+        foreach (var op in pipeline)
+        {
+            most = op switch
+            {
+                TakeOp take => Math.Min(take.Count, most ?? take.Count),
+                WhereOp or OfTypeOp or OrderByOp or ThenByOp or ReverseOp or SkipOp or SelectOp or GroupByOp or DistinctOp or IgnoreQueryFiltersOp => most,
+                _ => null
+            };
+        }
+
+        return most;
+    }
+
+    // Whether a query's rows are in an order already, a row policy's included. Ordering them again would
+    // replace it. What combines rows or folds them together leaves them in none, whatever they were in.
+    static bool IsOrdered(Expression rows)
+    {
+        while (rows is MethodCallExpression {Arguments: [var source, ..]} call)
+        {
+            if (call.Type.IsAssignableTo(typeof(IOrderedQueryable)))
+            {
+                return true;
+            }
+
+            if (call.Method.Name is "GroupBy" or "Distinct" or "Union" or "Concat" or "Intersect" or "Except")
+            {
+                return false;
+            }
+
+            rows = source;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Resolves the joined source and combines it with the outer query. The inner source goes through

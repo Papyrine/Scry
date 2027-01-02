@@ -388,7 +388,7 @@ sealed class QueryRecorder(
                 Sensitive = request is not null &&
                             sensitive is not null &&
                             SensitiveWalk.Inspect(request, sensitive.IsSensitive).InConstant,
-                ApproachedLimits = Approached(outcome),
+                ApproachedLimits = Approached(outcome, kind, rows),
                 Disclosure = Disclosure,
                 Unlisted = unlisted,
                 UnlistedReason = unlistedReason
@@ -400,7 +400,7 @@ sealed class QueryRecorder(
     // Walked here for the reason the sensitive flag is: only once an auditor exists to read it. A
     // rejected query is left alone — it broke a limit rather than approached one, and measuring it
     // would mean walking a request the gate has already refused.
-    IReadOnlyList<ApproachedLimit>? Approached(ScryQueryOutcome outcome)
+    IReadOnlyList<ApproachedLimit>? Approached(ScryQueryOutcome outcome, ResultKind? kind, int? rows)
     {
         if (request is null ||
             outcome == ScryQueryOutcome.Rejected)
@@ -408,7 +408,9 @@ sealed class QueryRecorder(
             return null;
         }
 
-        return LimitWatch.Measure(request, options);
+        // A stream is list-shaped and has a limit of its own.
+        var listed = kind == ResultKind.List && !streamed ? rows : null;
+        return LimitWatch.Measure(request, listed, options);
     }
 
     // A stream folds its kind into the one tag value: it is list-shaped, but a row count means

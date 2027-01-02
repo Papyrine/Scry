@@ -104,7 +104,7 @@ Accepting a difference in this text is how a break is agreed to. A suite that sh
 
 ### Breaks
 
-Each query goes through the validator, and again with each of its filters put back. That finds a source or a member that is gone, and anything else this host or this version of Scry no longer takes, such as `IgnoreQueryFilters()` on a server that stopped allowing it. It also finds [a limit that was tightened](schema-versioning.md#tightening-a-limit), which no stamp shows: the most rows asked for, the longest `Contains` and the largest expression are kept as numbers, and held to `MaxPageSize`, `MaxInValues` and `MaxExpressionNodes`.
+Each query goes through the validator, and again with each of its filters put back. That finds a source or a member that is gone, and anything else this host or this version of Scry no longer takes, such as `IgnoreQueryFilters()` on a server that stopped allowing it. It also finds [a limit that was tightened](schema-versioning.md#tightening-a-limit), which no stamp shows: the most rows asked for, the longest `Contains` and the largest expression are kept as numbers, and held to `MaxPageSize`, `MaxInValues` and `MaxExpressionNodes`. It cannot find what [`MaxListRows`](server.md#rows-in-a-list) would refuse, since how many rows a query returns depends on the data.
 
 A command breaks where its name or a property it sends is gone, where a property it does not send has become `required` (or is a file that can no longer be left out), or where the host no longer serves it. An attachment fetch breaks where its source or member is gone.
 
@@ -196,7 +196,7 @@ public void UseClientUsage(IScryUsageStore store, Action<ScryClientUsageOptions>
 public void UseClientUsage(Func<IServiceProvider, IScryUsageStore> factory, Action<ScryClientUsageOptions>? configure = null) =>
     Usage(configure).StoreFactory = factory;
 ```
-<sup><a href='/src/Scry.Server/ScryOptions.cs#L515-L540' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsClientUsage' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/ScryOptions.cs#L544-L569' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsClientUsage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Recorded are the requests the server answered, over every transport: queries, each entry of a [batch](batching.md), [streams](querying.md#streaming-rows), [live queries](live-queries.md), [commands](commands.md) and [attachment](attachments.md) fetches. Each has the day it was first sent, the day it was last sent, and a count. Some things are left out or are not exact:

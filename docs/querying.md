@@ -338,7 +338,7 @@ Only a query that **returns rows** can stream. A folded terminal (`CountAsync`, 
 
 **A stream is complete only once it has been enumerated to the end.** The server ends a stream with an explicit marker, and the client throws if the marker is missing. This matters because a stream sends a success status before the first row is written. After that, a later failure cannot become a `400` or a `500`, so without the marker a dropped connection or a failing provider would look the same as a short result. Rejections still arrive as a status with a body: [validation runs to completion before anything is rebound](security.md), so nothing has been written when a query is refused. Stopping the enumeration early is supported, and stops the server too. The rows read are then a prefix the caller chose, not a failure to detect.
 
-`MaxStreamRows` limits the rows in a stream. It is unset by default, and `ToListAsync` has no row limit either: `MaxPageSize` caps an explicit `Take`, but does not page a query that has none. A list larger than [`ResponseSpillThreshold`](server.md#response-size) is written out as it is read, so neither form keeps all its rows in server memory. The reason to limit a stream is the connection it holds open for as long as the client reads. A stream that reaches the limit ends with an error marker rather than a short result.
+`MaxStreamRows` limits the rows in a stream, and [`MaxListRows`](server.md#rows-in-a-list) the rows in a `ToListAsync`. Both are unset by default, and each leaves the other alone, so a server that sets only one still answers the same query the other way. `MaxPageSize` is neither: it caps an explicit `Take`, but does not page a query that has none. A list larger than [`ResponseSpillThreshold`](server.md#response-size) is written out as it is read, so neither form keeps all its rows in server memory. The reason to limit a stream is the connection it holds open for as long as the client reads. The database is asked for one row past the limit and no more, and a stream that has that row ends with an error marker rather than a short result.
 
 
 ### Translating without sending
@@ -1456,5 +1456,6 @@ The server bounds every query by configuration, and refuses one past a bound wit
 | `MaxInValues` | The values in one [set membership](#set-membership) test. |
 | `MaxPageSize` | A `Take`, and a page's size. `DefaultPageSize` is the size of a page that names none. |
 | `MaxBatchSize` | The queries in one [batch](batching.md). |
+| `MaxListRows` | The rows a list comes back with, whatever the query asked for. Unset by default. |
 | `MaxStreamRows` | The rows in one [stream](#streaming-rows). Unset by default. |
 | `MaxResponseBytes` | The bytes one response accumulates. Unset by default. A live query's answer is bounded by `MaxSubscriptionBytes` instead. |

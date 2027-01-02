@@ -271,7 +271,7 @@ MCP's own authorization is OAuth with bearer tokens, described in the specificat
 
 ## What it does not do
 
-- **Live queries, streams, batches, attachments.** An agent sends a question and reads one answer. `take` or `page` limits how much comes back, and a count above `MaxPageSize` is refused. A query with neither returns every row its policies allow, so set [`MaxResponseBytes`](server.md#response-size) to cap the size of any one answer.
+- **Live queries, streams, batches, attachments.** An agent sends a question and reads one answer. `take` or `page` limits how much comes back, and a count above `MaxPageSize` is refused. A query with neither returns every row its policies allow, so set [`MaxListRows`](server.md#rows-in-a-list) to refuse one with too many, and [`MaxResponseBytes`](server.md#response-size) to cap the size of any one answer.
 - **C#.** The [explorer](explorer.md) compiles LINQ in the browser. The MCP transport accepts only the JSON AST, because compiling an agent's snippet on the server would run code of the agent's choosing in the server's process, before any check. See [Security](security.md#ai-agents-over-mcp).
 - **Anything beyond the allow-list.** An agent sees only what `describe_schema` lists, filtered by the same row policies as its user.
 - **The model's comments.** `describe_schema` leaves them out, whatever [`DescribeComments`](server.md#describing-the-models-comments) says. That option is about what people read, and to an agent a comment is text it may act on.

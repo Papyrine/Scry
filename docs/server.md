@@ -96,18 +96,19 @@ Authentication and authorization are **not** Scry's job — put them on the endp
 
 ## Options
 
-Every setting is a property or method of `ScryOptions`, set in the delegate `AddScry` takes. [All options](#all-options) lists each one with the page that documents it. This section covers the limits, the response size and the collations.
+Every setting is a property or method of `ScryOptions`, set in the delegate `AddScry` takes. [All options](#all-options) lists each one with the page that documents it. This section covers the limits, the rows in a list, the response size and the collations.
 
 
 ### Limits
 
-A limit bounds the work one request can ask for. The per-query limits are checked during validation, before any expression is rebound or executed, and a request over one is refused with a `400` that names the limit. `MaxStreamRows` and `MaxResponseBytes` are checked while the response is written. Startup refuses a value outside the allowed range; "not checked" means any value is accepted.
+A limit bounds the work one request can ask for. The per-query limits are checked during validation, before any expression is rebound or executed, and a request over one is refused with a `400` that names the limit. `MaxListRows`, `MaxStreamRows` and `MaxResponseBytes` are checked while the response is written. Startup refuses a value outside the allowed range; "not checked" means any value is accepted.
 
 | Option | Bounds | Default | Allowed values |
 | --- | --- | --- | --- |
 | **Per query** | | | |
-| `MaxPageSize` | The rows one query may ask for: a `Take` count, a [page](paging.md) size, or a `Take` on a join's inner side or a set operand. A larger one is refused. It does not page a query that asks for no count. | 1000 | Not checked |
+| `MaxPageSize` | The rows one query may ask for: a `Take` count, a [page](paging.md) size, or a `Take` on a join's inner side or a set operand. A larger one is refused. It does not page a query that asks for no count, which `MaxListRows` bounds. | 1000 | Not checked |
 | `DefaultPageSize` | The page size of a `ToPageAsync` that names none, capped at `MaxPageSize`. Refuses nothing. | 100 | Not checked |
+| `MaxListRows` | The rows a query answered with a list may return, whatever it asked for; see [Rows in a list](#rows-in-a-list). One with more is refused, never cut to fit. It does not bound a page or a stream. | null (no limit) | null, or 1 or more |
 | `MaxNavigationDepth` | How many members a member path may step through, each step into a complex member included, and how many navigations from the row a nested projection may go, a projected collection included. | 4 | Not checked |
 | `MaxPipelineLength` | Operators in a pipeline, and in the pipeline a [join](querying.md#joins)'s inner side or a set operand carries. | 32 | Not checked |
 | `MaxExpressionDepth` | How deeply an expression may nest. | 32 | Not checked |
@@ -117,7 +118,7 @@ A limit bounds the work one request can ask for. The per-query limits are checke
 | `MaxInValues` | Values in one client-supplied `Contains` set, which becomes a SQL `IN` list. | 1000 | Not checked |
 | **Per request** | | | |
 | `MaxBatchSize` | Queries in one [batch](batching.md). A batch over it is refused whole, before any entry runs. Every other per-query limit applies to each entry, so this is what stops one request from costing an arbitrary number of queries. | 20 | Not checked |
-| `MaxStreamRows` | Rows one [streamed](querying.md#streaming-rows) query may return. A stream that reaches it ends with an error marker rather than a short result. Like `MaxPageSize`, it does not bound a `ToListAsync`. | null (no limit) | Not checked |
+| `MaxStreamRows` | Rows one [streamed](querying.md#streaming-rows) query may return; see [Rows in a list](#rows-in-a-list). A stream with more ends with an error marker rather than a short result. It does not bound a `ToListAsync`, which `MaxListRows` does. | null (no limit) | Not checked |
 | `MaxResponseBytes` | The bytes one response may carry, its JSON and binary parts together; see [Response size](#response-size). | null (no limit) | null, or 1 or more |
 | `QueryUrlLimit` | The longest encoded query or batch a client is asked to send [as a URL](caching.md#which-transport-a-query-gets), advertised on every response in `Scry-Url-Limit`. It refuses nothing: the request-line limit of the host and the proxies in front of it is what refuses a long URL. Zero maps no `GET` route. | 4096 | 0 or more |
 | `LimitWatchFraction` | Not a limit. A query that used at least this fraction of a limit is [reported to the auditors](observability.md#watching-the-limits). Refuses nothing. | null (reports nothing) | null, or more than 0 and at most 1 |
@@ -140,6 +141,40 @@ A query refused by either cached-policy limit fails with the ordinary `500` and 
 The host sets three more limits that Scry relies on: the request body size, JSON nesting, and the URL length. [Resource limits](security.md#6-resource-limits) says what each is and what a deployment should set.
 
 
+### Rows in a list
+
+`MaxPageSize` bounds what a query asks for. One that asks for no count, such as a `ToListAsync` with no `Take`, passes it and returns every row its policies allow. `MaxListRows` bounds what comes back. It is unset by default, and while it is unset nothing changes.
+
+A list is one way to ask for the rows, and a [stream](querying.md#streaming-rows) is the other. Each option bounds only its own, so a host that sets one leaves the other open. Set both:
+
+```cs
+builder.Services.AddScry<SampleContext>(options =>
+{
+    options.MaxListRows = 5000;
+    options.MaxStreamRows = 5000;
+});
+```
+
+Either way the database is asked for one row more than the limit, and that row arriving is what refuses the query. So the database sends no more than that one row past it, though it may still read and sort a whole table to find them. The extra row is not sent on. A list is refused and never cut to fit, because a client could not tell a shortened list from a whole one. A stream hands on the rows up to the limit and then ends with an error marker, which a client cannot take for its end.
+
+| Query | What is counted |
+| --- | --- |
+| A list | Its rows, after any `Where`, `Distinct`, `SelectMany`, join or set operation. |
+| A list of groups | The groups, not the rows they were made from. |
+| A list that [projects a collection](querying.md#projected-collections) | The rows of the query, not the elements inside them. [`MaxResponseBytes`](#response-size) bounds those. |
+| A list whose own `Take` is at or under the limit | Nothing. It is inside already, and its SQL does not change. |
+| A list whose `Take` is over the limit | Its rows. The `Take` is not refused for asking, up to `MaxPageSize`: the query is refused only where more rows than the limit are there. |
+| A page | Nothing. `MaxPageSize` bounds it, and may be the larger of the two. |
+| A count, an aggregate or a single row | Nothing. |
+| Any of these lists, streamed | The same rows, but against `MaxStreamRows`. `MaxListRows` counts nothing of a stream. |
+
+A refused list is a `400` with the code `Validation`, and a message that gives the limit. Over the SignalR hub and MCP it is the same error. In a [batch](batching.md) it is that entry's own result, and the other entries are answered. A [live query](live-queries.md) is refused when it is opened, or ended by an `error` event if a later run finds too many rows. A list that has already passed `ResponseSpillThreshold` has its status sent, so it is [cut short](#response-size) instead, as one that reaches `MaxResponseBytes` is, and a client can tell that from a whole list.
+
+A query that asks for no order is sent with `ORDER BY (SELECT 1)`, which gives it none. EF Core warns about a row limit without an ordering, and a host may have turned its warnings into errors. The [SQL preview](explorer.md#sql-preview) and `ToQueryString` show the SQL of a query answered as a list, so they show `MaxListRows` and this ordering, and not `MaxStreamRows`.
+
+To choose a number, look at the `scry.server.query.rows` [histogram](observability.md), which shows how many rows lists return today. With a limit set, [`LimitWatchFraction`](observability.md#watching-the-limits) reports the lists that come near it.
+
+
 ### Response size
 
 `ResponseSpillThreshold` decides where a response is kept while it is written, and `MaxResponseBytes` limits how large it may be.
@@ -149,7 +184,7 @@ The host sets three more limits that Scry relies on: the request body size, JSON
 | `ResponseSpillThreshold` | 65,536 (64 KB) | Under it, a response is held whole and sent as one body with a `Content-Length`. Over it, the response is sent as it is written, so memory use is bounded by the threshold rather than by the size of the result. Crossing it refuses nothing. Zero holds every response whole. |
 | `MaxResponseBytes` | null (no limit) | The most one response may carry: its JSON and its [binary transfer](wire-format.md#binary-transfer) parts together, counted as they are written. |
 
-Under the threshold, nothing is sent until the whole envelope is complete, so a failure partway through reading the rows still returns a `400` or a `500` with a body. Past it, the status has already been sent, so a failure can only cut the response short, and a reader can always tell a truncated response from a complete one ([Wire format](wire-format.md#response) says how). In exchange, an unbounded `ToListAsync` is not held in memory twice, as rows and as bytes, but it keeps a connection and its database read open for as long as the client takes to read it. `…/stream` has the same exposure, and it is the reason `MaxStreamRows` exists.
+Under the threshold, nothing is sent until the whole envelope is complete, so a failure partway through reading the rows still returns a `400` or a `500` with a body. Past it, the status has already been sent, so a failure can only cut the response short, and a reader can always tell a truncated response from a complete one ([Wire format](wire-format.md#response) says how). In exchange, an unbounded `ToListAsync` is not held in memory twice, as rows and as bytes, but it keeps a connection and its database read open for as long as the client takes to read it. `…/stream` has the same exposure. `MaxListRows` bounds the rows of the one and `MaxStreamRows` the rows of the other.
 
 A result carrying binary transfer values is always held whole, whatever the threshold, because its raw parts have to come before the JSON that references them. For a single query, the projection plan decides this before the first row is read. A batch commits to one framing before its first entry runs, so it uses a coarser rule: if the model has any `[BinaryTransfer]` member anywhere, every batch is held whole.
 
@@ -159,6 +194,8 @@ A result carrying binary transfer values is always held whole, whatever the thre
 - **Past the threshold:** the response is cut short, as with any other failure once the status is sent.
 - **A stream** ends with an error marker, as it does when it reaches `MaxStreamRows`.
 - **A batch** counts the size of its entries, not the envelope around them. The entry that would cross the limit is refused, as that entry's own result. The entries before it are still answered, and the budget it would have used remains available to the entries after it.
+
+However the response ends, its query is cancelled, so the database sends little more than had been read by then, though it may have read and sorted a whole table to find the first row. A query is cancelled the same way when its client leaves or stops reading, and when a live query outgrows its own limit.
 
 It limits the total that accumulates, not the size of a single value: the database returns a column whole, so a single value is already in memory before it can be measured. It applies to the HTTP endpoints, the SignalR hub and MCP. A live query's answer is limited by [`MaxSubscriptionBytes`](#limits) instead. The `ScryProcessor` overloads that return a result as objects leave serializing it to their caller.
 
@@ -197,7 +234,7 @@ The server describes its model to the [explorer](explorer.md), and to the [TypeS
 /// </remarks>
 public bool DescribeComments { get; set; }
 ```
-<sup><a href='/src/Scry.Server/ScryOptions.cs#L122-L140' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsDescribeComments' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Server/ScryOptions.cs#L150-L168' title='Snippet source file'>snippet source</a> | <a href='#snippet-scryOptionsDescribeComments' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 It needs the XML file the compiler writes beside the model's assembly, which the model's project asks for with `GenerateDocumentationFile`, and which has to be deployed with it: a publish copies it for a model referenced as a project, and for a [model package](model-package.md#comments) where it is told to. The file is read once, when the model is first described. Where there is none, the description is what it is with the option off.
@@ -352,7 +389,7 @@ flowchart TD
     P -- "A cached-policy limit" --> E4["500 ExecutionFailed"]
     P --> X["Executes through<br/>the provider, shaping<br/>each row with the<br/>projection plan"]
     X -- "A provider error" --> E4
-    X -- "Past<br/>MaxResponseBytes" --> E2
+    X -- "Past MaxListRows or<br/>MaxResponseBytes" --> E2
     X -- "Any failure, or past<br/>MaxStreamRows, once<br/>the status is sent" --> T["A stream ends with<br/>an error marker, and<br/>a spilled response<br/>is cut short"]
     X --> OK["200 with the result"]
 ```
@@ -452,7 +489,7 @@ Every public member of `ScryOptions`, and the extension methods other packages a
 
 | Member | Does | Documented in |
 | --- | --- | --- |
-| `MaxPageSize`, `DefaultPageSize`, `MaxNavigationDepth`, `MaxPipelineLength`, `MaxExpressionDepth`, `MaxExpressionNodes`, `MaxCorrelatedSubqueries`, `MaxProjectionMembers`, `MaxInValues`, `MaxBatchSize`, `MaxStreamRows`, `MaxResponseBytes`, `QueryUrlLimit` | Bound what one request may ask for. | [Limits](#limits) |
+| `MaxPageSize`, `DefaultPageSize`, `MaxNavigationDepth`, `MaxPipelineLength`, `MaxExpressionDepth`, `MaxExpressionNodes`, `MaxCorrelatedSubqueries`, `MaxProjectionMembers`, `MaxInValues`, `MaxBatchSize`, `MaxListRows`, `MaxStreamRows`, `MaxResponseBytes`, `QueryUrlLimit` | Bound what one request may ask for, and what it is answered with. | [Limits](#limits) |
 | `LimitWatchFraction` | Reports to the auditors a query that used at least this fraction of a limit. | [Watching the limits](observability.md#watching-the-limits) |
 | `ResponseSpillThreshold` | The size past which a response is sent as it is written. 64 KB by default. | [Response size](#response-size) |
 | `CaseSensitiveCollation`, `CaseInsensitiveCollation` | The collations that case-sensitive and case-insensitive matching use. Null refuses such a request. | [Collations](#collations) |

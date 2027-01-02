@@ -677,6 +677,11 @@ sealed partial class Schema
             throw new($"ScryOptions.{nameof(options.LimitWatchFraction)} must be greater than zero and at most one: it is the fraction of a limit a query has to reach to be reported, so 0.8 reports one that used eight tenths of it. Null reports nothing.");
         }
 
+        if (options.MaxListRows is { } maxListRows)
+        {
+            AtLeast(maxListRows, 1, nameof(options.MaxListRows), "It is the most rows one list may hold; null sets no limit.");
+        }
+
         if (options.MaxResponseBytes is { } maxResponseBytes)
         {
             AtLeast(maxResponseBytes, 1, nameof(options.MaxResponseBytes), "It is the most a response may carry; null sets no limit.");
