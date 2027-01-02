@@ -455,7 +455,7 @@ So the two look different from the sender's other windows, as they would if the 
 
 A carried command waits before the stand-ins for the bank and the screening service, and not in place of them: a payment held for 5 seconds takes 9.
 
-This is a demonstration's switch, as the SQL is. A request that can ask to be held is one that ties a server up, so it is honoured in Development, and anywhere else only where `Brindle:Lens:Delay` is set on both the API and the worker, which the AppHost and the integration topology do. Nobody is held who has not signed in, and nothing is held for more than 30 seconds. A server that honours it says so on the answer that lists who can sign in, and where it does not, the panel offers no choice and the header means nothing:
+This is a demonstration's switch, as the SQL is. A request that can ask to be held is one that ties a server up, so it is honoured in Development, and anywhere else only where `Brindle:Lens:Delay` is set on both the API and the worker, which the AppHost, the integration topology and [the deployment in Azure](scenario-azure.md#a-desk-anyone-can-reach) do. Nobody is held who has not signed in, and nothing is held for more than 30 seconds. A server that honours it says so on the answer that lists who can sign in, and where it does not, the panel offers no choice and the header means nothing:
 
 <!-- snippet: brindleDelayOff -->
 <a id='snippet-brindleDelayOff'></a>

@@ -167,6 +167,10 @@ public static void Describe(IDistributedApplicationBuilder builder)
         // is shared, and ends a freeze by itself, since whoever started one has gone home.
         .WithEnvironment("Brindle__Public", "true")
         .WithEnvironment("Brindle__FreezeLasts", freezeLasts)
+
+        // And is there to be looked at, so the Lens may have a tab's commands held, here and in
+        // the worker, to watch what the app does while work is slow.
+        .WithEnvironment("Brindle__Lens__Delay", "true")
         .PublishAsAzureContainerApp((_, app) => Scale(app, 0, 2));
 
     // Scale(app, 0, 2) is the whole of it: an app with an address is started by a request and
@@ -183,6 +187,7 @@ public static void Describe(IDistributedApplicationBuilder builder)
         .WithReference(bus)
         .WithEnvironment("Messaging__Transport", "AzureServiceBus")
         .WithEnvironment("Brindle__FreezeLasts", freezeLasts)
+        .WithEnvironment("Brindle__Lens__Delay", "true")
         .PublishAsAzureContainerApp(
             (infrastructure, app) =>
             {
@@ -224,7 +229,7 @@ public static void Describe(IDistributedApplicationBuilder builder)
             });
 }
 ```
-<sup><a href='/showcase/Brindle.AppHost/Deployment.cs#L27-L189' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeployment' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.AppHost/Deployment.cs#L27-L194' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeployment' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Three things differ from a developer's machine, each for the bill.
@@ -264,7 +269,7 @@ static ContainerAppScaleRule WaitingWork(ProvisioningParameter space, Provisioni
         }
     };
 ```
-<sup><a href='/showcase/Brindle.AppHost/Deployment.cs#L287-L306' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeploymentScale' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.AppHost/Deployment.cs#L292-L311' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeploymentScale' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Which transport a host uses is one setting, `Messaging:Transport`, and the handlers, the commands, every check and the mailbox are the same code in all three:
@@ -482,7 +487,7 @@ static void BehindCloudflare(
             new ArrayExpression([.. cloudflare.Select(Allowed)])));
 }
 ```
-<sup><a href='/showcase/Brindle.AppHost/Deployment.cs#L218-L268' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeploymentEdge' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/showcase/Brindle.AppHost/Deployment.cs#L223-L273' title='Snippet source file'>snippet source</a> | <a href='#snippet-brindleDeploymentEdge' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 All of it hangs on one parameter, the name. Given none, the Bicep writes neither list, and the deployment is the gateway at the address Azure gave it, which is how [the first run](#deploying-it) was made.
@@ -716,6 +721,8 @@ sealed class FreezeState(IConfiguration configuration, DeskClock clock)
 The page a freeze is started on says how long it will last. It is told by a `Brindle-Freeze-Lasts` header beside the one below, and says nothing where a freeze lasts until finance ends it.
 
 **The sign-in pages say so.** The answer that lists who can sign in carries a `Brindle-Shared` header on a public desk, and the staff app and the portal each add a line under their list: that the desk is shared, that the data is made up, and that it is put back every night.
+
+**A visitor can have their own commands held.** The deployment gives the API and the worker `Brindle:Lens:Delay`, so the Lens offers [Hold commands](lens.md#holding-commands) here as it does on a developer's machine. That lets a stranger ask a server to wait, which is left open because little can be had by it. It takes a sign-in, a command is held for no more than 30 seconds, and one held in its request keeps nothing in the database waiting. The worker runs at least five messages at once, so a held payment delays another visitor's only where five are held together.
 
 
 ## Deploying it
