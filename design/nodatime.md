@@ -221,7 +221,7 @@ A member becomes text with a name of its own, as the .NET dates do: `Instant`, `
 | POCO sources | Work, with one refusal for the order of an `OffsetDateTime`. |
 | Attachments | A key may be one, and is parsed by the same code as a constant. |
 | Commands | The payload's serializer and the result's both get the converter. Nothing is refused for precision: what the handler stores is the handler's business. |
-| The F# client | Nothing in it names a type. Not proven: the F# sample's model has no such member. |
+| The F# client | Nothing in it names a type. Tried: `>=`, `=`, `Contains` and the rest, written in F#, make the requests C# makes. No F# test covers it, since the sample's model has no such member. |
 | MCP | An agent sees the display, and the text in the answers. The grammar says nothing of it, since it is one fixed text that every host serves, and a line more would change an answer that exists today. |
 | Trimming | The converter is found through an attribute the trimmer follows, and NodaTime is itself trimmable. Tried: a trimmed program writes a constant of each type and reads a row of each, with NodaTime trimmed from 534 KB to 418. |
 
