@@ -258,7 +258,7 @@ public class MassTransitCommandTests
                 }
                 else
                 {
-                    RedeliverLater(context, configurator);
+                    RedeliverLater(configurator);
                 }
             },
             before: (_, bus) => bus.UseDelayedMessageScheduler(),
@@ -321,7 +321,7 @@ public class MassTransitCommandTests
                 if (where.Contains("consumer", StringComparison.Ordinal))
                 {
                     // The transactional outbox drops a message with the id of one it has had already.
-                    RedeliverLater(context, configurator, replaceMessageId: where == "transactional-consumer");
+                    RedeliverLater(configurator, replaceMessageId: where == "transactional-consumer");
                 }
 
                 if (where is "consumer-outbox" or "outbox-within")
@@ -534,7 +534,7 @@ public class MassTransitCommandTests
         }
     }
 
-    static void RedeliverLater(IRegistrationContext context, IConsumerConfigurator<ShipParcelConsumer> configurator, bool replaceMessageId = false) =>
+    static void RedeliverLater(IConsumerConfigurator<ShipParcelConsumer> configurator, bool replaceMessageId = false) =>
         configurator.UseDelayedRedelivery(
             _ =>
             {
@@ -777,9 +777,9 @@ public abstract class ParcelMachine :
 {
     public static ConcurrentDictionary<string, bool> Shipped { get; } = new();
 
-    public Event<ParcelPacked> Packed { get; private set; } = null!;
-    public Event<ShipParcel> Ship { get; private set; } = null!;
-    public State Ready { get; private set; } = null!;
+    public Event<ParcelPacked> Packed { get; } = null!;
+    public Event<ShipParcel> Ship { get; } = null!;
+    public State Ready { get; } = null!;
 
     // Whether a command for a parcel not packed yet is put off with the scheduler, which is the default,
     // or by the transport.
