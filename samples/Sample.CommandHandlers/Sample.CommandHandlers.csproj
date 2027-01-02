@@ -13,6 +13,11 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Scry.Server\Scry.Server.csproj" />
+    <ProjectReference Include="..\..\src\Scry.Server.FluentValidation\Scry.Server.FluentValidation.csproj" />
     <ProjectReference Include="..\Sample.Model\Sample.Model.csproj" />
+  </ItemGroup>
+  <!-- Compiled here against the model's CreateEmployee, and by Sample.WebClient against the generated one. -->
+  <ItemGroup>
+    <Compile Include="..\Shared\CreateEmployeeRules.cs" Link="CreateEmployeeRules.cs" />
   </ItemGroup>
 </Project>

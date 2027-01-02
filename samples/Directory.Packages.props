@@ -18,6 +18,9 @@
     <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="11.0.1" />
     <PackageVersion Include="EfLocalDb" Version="29.0.0" />
     <PackageVersion Include="Delta.EF" Version="10.0.0" />
+    <!-- For the rules Sample.WebClient and Sample.CommandHandlers share. The version src builds
+         Scry.Server.FluentValidation with. -->
+    <PackageVersion Include="FluentValidation" Version="12.2.0" />
     <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.1" />
     <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="11.0.1" />
     <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="11.0.1" />

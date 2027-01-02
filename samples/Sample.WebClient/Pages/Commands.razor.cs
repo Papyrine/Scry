@@ -13,6 +13,7 @@ public partial class Commands :
     string? status;
     string? error;
     string hireName = "";
+    IReadOnlyList<string> hireErrors = [];
     string renameTo = "Renamed";
     ScrySubscription? employees;
 
@@ -92,6 +93,16 @@ public partial class Commands :
     void Redraw() =>
         InvokeAsync(StateHasChanged);
 
+    // begin-snippet: sharedRulesClient
+    // The rules the server will ask too, asked here first so that a hire they refuse is never sent.
+    bool Passes(CreateEmployee hire)
+    {
+        var result = new CreateEmployeeRules().Validate(hire);
+        hireErrors = [.. result.Errors.Select(_ => _.ErrorMessage)];
+        return result.IsValid;
+    }
+    // end-snippet
+
     // begin-snippet: commandsPageSend
     Task Delete(EmployeeRow row) =>
         Send(() => Query.Commands
@@ -128,23 +139,29 @@ public partial class Commands :
     // The typed outcome: the new row's id, read off the result the handler answered with.
     Task Create()
     {
-        var name = hireName;
+        var hire = new CreateEmployee
+        {
+            Name = hireName,
+            DepartmentId = 1,
+            Status = Status.FullTime
+        };
+        if (!Passes(hire))
+        {
+            status = null;
+            return Task.CompletedTask;
+        }
+
         return Send(
             async () =>
             {
-                var hired = await Query.Commands
-                    .CreateEmployee(
-                        new()
-                        {
-                            Name = name,
-                            DepartmentId = 1,
-                            Status = Status.FullTime
-                        });
+                var hired = await Query.Commands.CreateEmployee(hire);
                 if (hired.Status == ScryCommandStatus.Completed)
                 {
-                    status = $"Hired {name} as #{hired.Value.Id}.";
+                    status = $"Hired {hire.Name} as #{hired.Value.Id}.";
                 }
 
+                // What only the server could find goes where the page's own findings do.
+                hireErrors = [.. hired.Errors.Select(_ => _.Message)];
                 return hired;
             },
             done: null);

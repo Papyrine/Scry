@@ -123,6 +123,78 @@ public class CommandsPageTests
         await Assert.That(Status(page)).IsEqualTo($"Hired {name} as #{id}.");
     }
 
+    // One file of rules, compiled into the page and into the server: what the page says of a hire it
+    // does not send is what the server says of one sent past it.
+    [Test]
+    public async Task ThePageAndTheServerSayTheSameOfAHireTheRulesRefuse()
+    {
+        await using var context = Context(server);
+        var page = await Ready(context);
+        await page.Find("#create-name")
+            .ChangeAsync(
+                new()
+                {
+                    Value = "   "
+                });
+
+        await page.Find("#create").SubmitAsync();
+        var onPage = HireErrors(page);
+        var outcome = await Send(context, "   ", departmentId: 1);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(onPage).IsEquivalentTo(["Say who to hire."], CollectionOrdering.Matching);
+            // Nothing was sent, so there is no outcome to say.
+            await Assert.That(Status(page)).IsEmpty();
+            await Assert.That(outcome.Status).IsEqualTo(ScryCommandStatus.Failed);
+            await Assert.That(outcome.Errors).IsEquivalentTo(
+                [
+                    new CommandError("Say who to hire.")
+                    {
+                        Member = "Name"
+                    }
+                ],
+                CollectionOrdering.Matching);
+        }
+    }
+
+    // The server's validator includes the shared rules and adds one of its own, and the sender hears
+    // from both at once.
+    [Test]
+    public async Task TheServerAddsTheRuleOnlyItCanAsk()
+    {
+        await using var context = Context(server);
+
+        var outcome = await Send(context, "   ", departmentId: 999);
+
+        await Assert.That(outcome.Errors).IsEquivalentTo(
+            [
+                new CommandError("Say who to hire.")
+                {
+                    Member = "Name"
+                },
+                new CommandError("There is no such department.")
+                {
+                    Member = "DepartmentId"
+                }
+            ],
+            CollectionOrdering.Matching);
+    }
+
+    // A hire the page was told off for is put right and sent, and the page stops saying it was wrong.
+    [Test]
+    public async Task APutRightHireClearsWhatThePageSaid()
+    {
+        await using var context = Context(server);
+        var page = await Ready(context);
+        await page.Find("#create").SubmitAsync();
+        await Assert.That(HireErrors(page)).HasSingleItem();
+
+        await Hire(page, "Corrected");
+
+        await Assert.That(HireErrors(page)).IsEmpty();
+    }
+
     // Past the client's wait the rename is the pending-work panel's, which follows it until it lands —
     // and the table shows it landing, as the next answer.
     [Test]
@@ -178,6 +250,22 @@ public class CommandsPageTests
         await page.WaitForStateAsync(() => Row(page, name) is not null, patience);
         return name;
     }
+
+    // Straight to the server, as a client that never ran the rules would.
+    static async Task<ScryCommandOutcome> Send(BunitContext context, string name, int departmentId) =>
+        await context.Services
+            .GetRequiredService<ScryQuery>()
+            .Commands
+            .CreateEmployee(
+                new()
+                {
+                    Name = name,
+                    DepartmentId = departmentId,
+                    Status = Scry.Generated.Status.FullTime
+                });
+
+    static IReadOnlyList<string> HireErrors(IRenderedComponent<Commands> page) =>
+        [.. page.FindAll(".hire-error").Select(_ => _.TextContent)];
 
     static async Task<IRenderedComponent<Commands>> Ready(BunitContext context)
     {

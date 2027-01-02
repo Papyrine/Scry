@@ -42,7 +42,7 @@ public static class SampleCommands
         return services;
     }
 
-    /// <summary>Commands on, and their policies.</summary>
+    /// <summary>Commands on, their policies, and a validator.</summary>
     public static ScryOptions UseSampleCommands(this ScryOptions options)
     {
         // Off until a server says how many it will have in flight at once, which is also what maps
@@ -55,6 +55,7 @@ public static class SampleCommands
         options.AddCommandPolicy<DeleteEmployee, DeleteEmployeePolicy>();
         options.AddCommandPolicy<CreateEmployee, CreateEmployeePolicy>();
         options.AddCommandPolicy<SetEmployeePhoto, SetEmployeePhotoPolicy>();
+        options.AddFluentValidator<CreateEmployee, CreateEmployeeValidator>();
         return options;
     }
     // end-snippet

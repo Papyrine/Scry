@@ -35,5 +35,6 @@ builder.Services.AddScry<SampleContext>(
 - Every rule runs, those inside a `RuleSet` included.
 - A rule that reads the database asks for the request it is validating for with `context.Scry()`, inside `MustAsync` or `CustomAsync`.
 - The validator is resolved from the request's services where it is registered there, and constructed with them otherwise.
+- The rules that need nothing but the command can be [shared with the client](https://github.com/WebScry/Scry/blob/main/docs/command-policies.md#sharing-rules-with-the-client), which runs them before it sends.
 
 [Command policies](https://github.com/WebScry/Scry/blob/main/docs/command-policies.md#fluentvalidation) covers the rest, and what [ExtendedFluentValidation](https://github.com/SimonCropp/ExtendedFluentValidation) adds as a base class.

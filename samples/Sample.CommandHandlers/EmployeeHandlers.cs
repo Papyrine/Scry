@@ -121,11 +121,6 @@ public sealed class CreateEmployeeHandler(SampleContext data) :
 {
     public async Task<EmployeeCreated> Handle(CreateEmployee command, ScryCommandContext context, Cancel cancel)
     {
-        if (!await data.Departments.AnyAsync(_ => _.Id == command.DepartmentId, cancel))
-        {
-            throw new ScryCommandException("There is no such department.");
-        }
-
         var employee = new Employee
         {
             Name = command.Name,
