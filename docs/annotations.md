@@ -11,7 +11,7 @@ The model is **default-deny**: a type without any of the opt-in attributes is in
 | [`[QueryablePoco]`](#queryablepoco) | class, struct | Opts a non-persisted POCO into client querying; the server supplies the data. |
 | [`[QueryableComplex]`](#queryablecomplex) | class, struct | Opts an EF complex type (e.g. a JSON-mapped value object) in as a traversable member type, not a root source. |
 | [`[ReturnableWith<TPolicy>]`](#returnablewith) | class, struct | Attaches a server-side row policy, and optionally sets [what a denied row produces](policies.md#what-a-denied-row-produces). |
-| [`[QueryableCollection]`](#collections) | property | Opts a collection in for aggregation, flattening, and projection as a list one level deep. |
+| [`[QueryableCollection]`](#collections) | property | Opts a collection in for aggregation, flattening, and projection as a list. |
 | [`[QueryIgnore]`](#queryignore) | property, field | Excludes a member from an opted-in type. |
 | [`[Sensitive]`](#sensitive) | property, class, struct | Keeps a member queryable, but keeps its values out of URLs and caches. |
 | [`[Masked]`, `[Masked<TPolicy>]`](#masked) | property | Shows a member's values only to the callers, and on the rows, that a mask policy allows. |
@@ -452,7 +452,7 @@ public List<OrderLine> Lines { get; set; } = [];
 <sup><a href='/src/Scry.Tests/TestModel.cs#L624-L629' title='Snippet source file'>snippet source</a> | <a href='#snippet-queryableCollection' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-An exposed collection is **aggregable, and projectable one level deep**. A client can query it with `Any`, `All`, `Count`, `Sum`, `Average`, `Min` or `Max`, which the database runs as a correlated subquery and which can appear anywhere a value can. The client can also return its elements as a list inside the row, each element either one value or one flat object of values. A collection can never be traversed in a member path, ordered by, or nested any deeper than that one list. See [subqueries](querying.md#collection-subqueries) and [projected collections](querying.md#projected-collections).
+An exposed collection is **aggregable, and projectable as a list**. A client can query it with `Any`, `All`, `Count`, `Sum`, `Average`, `Min` or `Max`, which the database runs as a correlated subquery and which can appear anywhere a value can. The client can also return its elements as a list inside the row, each element either one value or one object of values. A collection can never be traversed in a member path, ordered by, or returned inside another list or a nested object. See [subqueries](querying.md#collection-subqueries) and [projected collections](querying.md#projected-collections).
 
 The element type must be opted in itself. If it has a [row policy](policies.md), the collection is read through that policy, so an aggregate counts, and a projected collection returns, only the rows a direct query of the element source would have returned. If the policy's [`CollectionNavigation`](policies.md#collections) is set to `Refuse`, the server refuses to start instead, and names the member and the fix.
 

@@ -438,8 +438,8 @@ public static partial class QueryBuilder
 
         /// <summary>
         /// The members of an anonymous object at a depth of nesting: a scalar read through the same
-        /// navigation as the object it sits in is a column, an object projected from one of the row's
-        /// navigations is a nested object, and anything else is kept as code.
+        /// navigation as the object it sits in is a column, an object named for a navigation of what
+        /// that object reads is a nested object, and anything else is kept as code.
         /// </summary>
         public List<BuilderColumn> Columns(AnonymousObjectCreationExpressionSyntax anonymous, IReadOnlyList<string> prefix)
         {
@@ -456,15 +456,12 @@ public static partial class QueryBuilder
                     continue;
                 }
 
-                // Nested one level only, as the translator projects them; an object inside one is
-                // kept as code, which is how it would be refused if it were run.
                 if (initializer is
                     {
                         NameEquals.Name.Identifier.ValueText: var name,
                         Expression: AnonymousObjectCreationExpressionSyntax nested
                     } &&
-                    prefix.Count == 0 &&
-                    Find(index, model, name) is {IsNavigation: true})
+                    Member(index, model, [.. prefix, name]) is {IsNavigation: true})
                 {
                     columns.Add(new NestedColumn(name, Columns(nested, [.. prefix, name])));
                     continue;

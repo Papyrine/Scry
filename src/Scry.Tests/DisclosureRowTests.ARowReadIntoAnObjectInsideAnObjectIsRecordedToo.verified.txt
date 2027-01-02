@@ -1,0 +1,33 @@
+﻿{
+  Sensitive: false,
+  Fields: [
+    Department.Name: Returned,
+    Employee.Active: Read,
+    Employee.Department: Traversed,
+    Employee.Manager: Traversed,
+    Employee.Name: Returned,
+    Employee.Name: Read
+  ],
+  Units: [
+    {
+      Content: {"name":"Aaron","manager":{"name":"Alice","department":{"name":"Engineering"}}},
+      Rows: [
+        Employee[3],
+        Employee[1] via Manager,
+        Department[1] via Manager.Department
+      ]
+    },
+    {
+      Content: {"name":"Alice","manager":{"name":null,"department":{"name":null}}},
+      Rows: [
+        Employee[1]
+      ]
+    },
+    {
+      Content: {"name":"Carol","manager":{"name":null,"department":{"name":null}}},
+      Rows: [
+        Employee[2]
+      ]
+    }
+  ]
+}

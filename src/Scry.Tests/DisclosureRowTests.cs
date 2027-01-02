@@ -49,6 +49,33 @@ public class DisclosureRowTests
         await Verify(await Disclosures.Shape(store));
     }
 
+    // The same rows, read into an object each and one inside the other.
+    [Test]
+    public async Task ARowReadIntoAnObjectInsideAnObjectIsRecordedToo()
+    {
+        var (processor, store) = Disclosures.Audited();
+        var request = Employees
+            .Where(_ => _.Active)
+            .OrderBy(_ => _.Name)
+            .Select(_ => new
+            {
+                _.Name,
+                Manager = new
+                {
+                    _.Manager!.Name,
+                    Department = new
+                    {
+                        _.Manager.Department!.Name
+                    }
+                }
+            })
+            .ToScryRequest();
+
+        await Disclosures.Buffered(processor, request);
+
+        await Verify(await Disclosures.Shape(store));
+    }
+
     // Stepping through a row to filter by it is not sending it: the department decides which
     // employees are listed and is no row of the answer.
     [Test]

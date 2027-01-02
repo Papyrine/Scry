@@ -154,12 +154,12 @@ public static partial class QueryBuilder
     /// Projects the member a path names, or stops projecting it. A member read through a navigation
     /// goes into that navigation's nested object, made when it is not there and taken out with its last
     /// column — an empty <c>new { }</c> is not a projection the server accepts — and the <c>Select</c>
-    /// goes with its last column, leaving the server's default projection. Null for a path more than
-    /// one navigation deep: see <see cref="ToggleNested(SchemaIndex, BuilderQuery, IReadOnlyList{string})"/>.
+    /// goes with its last column, leaving the server's default projection. A path through several
+    /// navigations goes into an object for each of them, one inside the other.
     /// </summary>
     public static BuilderQuery? ToggleColumn(BuilderQuery query, IReadOnlyList<string> path)
     {
-        if (path.Count is 0 or > 2)
+        if (path.Count == 0)
         {
             return null;
         }
@@ -222,14 +222,12 @@ public static partial class QueryBuilder
     /// has nothing worth carrying, which would be an empty object.
     /// </summary>
     /// <remarks>
-    /// One level only: a nested object's members are read as values, and the translator has no value
-    /// for an object built inside one — <c>Owner = new { Manager = new { … } }</c> is refused when the
-    /// query runs. So the builder offers to nest a navigation of the row, and no deeper.
+    /// A navigation of a navigation goes into the object of the one before it, which is made where it is
+    /// not there: <c>Owner = new { Manager = new { … } }</c>. How deep that may go is the server's to say.
     /// </remarks>
     public static BuilderQuery? ToggleNested(SchemaIndex index, BuilderQuery query, IReadOnlyList<string> path)
     {
-        if (path.Count != 1 ||
-            Model(index, query) is not { } model ||
+        if (Model(index, query) is not { } model ||
             Member(index, model, path) is not {IsNavigation: true} navigation ||
             Target(index, navigation) is not { } target)
         {
@@ -260,62 +258,68 @@ public static partial class QueryBuilder
     }
 
     /// <summary>
-    /// Takes a column kept as code out of the projection: out of the named navigation's nested object,
-    /// or out of the top level when no group is named. The nested object goes with its last column, as
-    /// the <c>Select</c> goes with the last of its own. Null where there is no such column.
+    /// Takes a column kept as code out of the projection: out of the nested object a path of navigations
+    /// names, or out of the top level where the path is empty. A nested object goes with its last column,
+    /// as the <c>Select</c> goes with the last of its own. Null where there is no such column.
     /// </summary>
-    public static BuilderQuery? RemoveCodeColumn(BuilderQuery query, string? group, string code)
+    public static BuilderQuery? RemoveCodeColumn(BuilderQuery query, IReadOnlyList<string> group, string code)
     {
-        if (query.Columns is not {Count: > 0} existing)
+        if (query.Columns is not {Count: > 0} existing ||
+            RemoveCodeColumn(existing, group, 0, code) is not { } columns)
         {
             return null;
-        }
-
-        var columns = existing.ToList();
-        if (group is null)
-        {
-            var position = columns.FindIndex(_ => _ is CodeColumn column && column.Code == code);
-            if (position < 0)
-            {
-                return null;
-            }
-
-            columns.RemoveAt(position);
-        }
-        else
-        {
-            var position = columns.FindIndex(_ => _ is NestedColumn nested && nested.Member == group);
-            if (position < 0)
-            {
-                return null;
-            }
-
-            var owner = (NestedColumn) columns[position];
-            var inner = owner.Columns.ToList();
-            var found = inner.FindIndex(_ => _ is CodeColumn column && column.Code == code);
-            if (found < 0)
-            {
-                return null;
-            }
-
-            inner.RemoveAt(found);
-            if (inner.Count == 0)
-            {
-                columns.RemoveAt(position);
-            }
-            else
-            {
-                columns[position] = owner with
-                {
-                    Columns = inner
-                };
-            }
         }
 
         return query with
         {
             Columns = columns.Count == 0 ? null : columns
         };
+    }
+
+    static List<BuilderColumn>? RemoveCodeColumn(
+        IReadOnlyList<BuilderColumn> columns,
+        IReadOnlyList<string> group,
+        int depth,
+        string code)
+    {
+        var list = columns.ToList();
+        if (depth == group.Count)
+        {
+            var found = list.FindIndex(_ => _ is CodeColumn column && column.Code == code);
+            if (found < 0)
+            {
+                return null;
+            }
+
+            list.RemoveAt(found);
+            return list;
+        }
+
+        var position = list.FindIndex(_ => _ is NestedColumn nested && nested.Member == group[depth]);
+        if (position < 0)
+        {
+            return null;
+        }
+
+        var owner = (NestedColumn) list[position];
+        if (RemoveCodeColumn(owner.Columns, group, depth + 1, code) is not { } inner)
+        {
+            return null;
+        }
+
+        if (inner.Count == 0)
+        {
+            list.RemoveAt(position);
+        }
+        else
+        {
+            list[position] = owner with
+            {
+                Columns = inner
+            };
+        }
+
+        return list;
     }
 
     static NestedColumn? Nested(IReadOnlyList<BuilderColumn> columns, IReadOnlyList<string> path, int depth)

@@ -104,6 +104,69 @@ public class HttpRoundTripTests
         await Assert.That(rows[0].Department).IsEqualTo("Engineering");
     }
 
+    // Each object is read through a navigation of the one it is in: whose manager somebody is, and which
+    // department that manager is in.
+    [Test]
+    public async Task ObjectsInsideObjectsOverHttp()
+    {
+        // begin-snippet: clientNestedObjects
+        var rows = await query.Employee
+            .Where(_ => _.Active)
+            .OrderBy(_ => _.Name)
+            .Select(_ => new
+            {
+                _.Name,
+                Manager = new
+                {
+                    _.Manager!.Name,
+                    Department = new {_.Manager.Department!.Name}
+                }
+            })
+            .ToListAsync();
+        // end-snippet
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(rows.Select(_ => _.Name)).IsEquivalentTo(activeEmployeeNames, CollectionOrdering.Matching);
+            await Assert.That(rows[0].Manager.Name).IsEqualTo("Alice");
+            await Assert.That(rows[0].Manager.Department.Name).IsEqualTo("Engineering");
+            // Alice has no manager, so there is nothing to read of one.
+            await Assert.That(rows[1].Manager.Name).IsNull();
+            await Assert.That(rows[1].Manager.Department.Name).IsNull();
+        }
+    }
+
+    [Test]
+    public async Task ObjectsInsideAListOverHttp()
+    {
+        // begin-snippet: clientNestedInList
+        var rows = await query.Department
+            .OrderBy(_ => _.Name)
+            .Select(_ => new
+            {
+                _.Name,
+                Employees = _.Employees
+                    .Where(employee => employee.Active)
+                    .Select(employee => new
+                    {
+                        employee.Name,
+                        Manager = new {employee.Manager!.Name}
+                    })
+                    .ToList()
+            })
+            .ToListAsync();
+        // end-snippet
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(rows.Select(_ => _.Name)).IsEquivalentTo(departmentNames, CollectionOrdering.Matching);
+            await Assert.That(rows[0].Employees.Select(_ => $"{_.Name} under {_.Manager.Name}"))
+                .IsEquivalentTo(["Aaron under Alice", "Alice under "]);
+            await Assert.That(rows[1].Employees.Select(_ => $"{_.Name} under {_.Manager.Name}"))
+                .IsEquivalentTo(["Carol under "]);
+        }
+    }
+
     [Test]
     public async Task ViewProjectionOverHttp()
     {

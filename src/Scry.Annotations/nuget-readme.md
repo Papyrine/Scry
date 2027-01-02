@@ -8,7 +8,7 @@ Opting in:
 - `[QueryableView]`: opts a keyless EF Core entity (a database view) into querying.
 - `[QueryablePoco]`: opts a non-persisted POCO into querying; the server supplies its rows.
 - `[QueryableComplex]`: opts an EF Core complex type, such as a JSON-mapped value object, in as a member type, not a source of its own.
-- `[QueryableCollection]`: opts a collection in for aggregation, flattening, and projection as a list one level deep.
+- `[QueryableCollection]`: opts a collection in for aggregation, flattening, and projection as a list.
 
 Members:
 

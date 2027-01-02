@@ -146,7 +146,7 @@ Query.Employee
         })
 ```
 
-A navigation is projected *into* rather than named as a leaf, because that is the only way a query can return one. The nesting stops after one level, so a self-navigation does not recurse forever. Scalar members come first, so the row's own columns are not buried between nested objects.
+A navigation is projected *into* rather than named as a leaf, because that is the only way a query can return one. The suggested query stops after one level, so a self-navigation does not recurse forever. A query can go further, and the [query builder](#query-builder) can take it there. Scalar members come first, so the row's own columns are not buried between nested objects.
 
 The suggested query leaves some members out:
 
@@ -192,7 +192,7 @@ The query can end in a terminal, the call that sends a query and returns its ans
 
 The query builder shows the query in the editor as a set of rows: its source, the columns it projects, its conditions, its sort keys, its paging, and its result. The pane keeps no query of its own. Every change it makes is an edit to the editor's text, so typing in the editor shows up in the pane, and each change made in the pane is one step in the editor's undo history.
 
-- **Columns** lists the source's members as check boxes. A navigation is projected *into*: checking it adds a nested object holding the scalar members the [schema pane](#schema-pane)'s suggested query would pick, and checking or unchecking its members then adds them to or removes them from that object. Nesting goes one level deep, which is as far as the translator handles a nested projection. Collections and attachments are not offered, since a projection can return neither. With nothing checked there is no `Select`, and the server returns every scalar member.
+- **Columns** lists the source's members as check boxes. A navigation is projected *into*: checking it adds a nested object holding the scalar members the [schema pane](#schema-pane)'s suggested query would pick, and checking or unchecking its members then adds them to or removes them from that object. A navigation opens on the navigations of its own model too, so an object can be added inside an object in the same way. Collections and attachments are not offered, since a projection can return neither. With nothing checked there is no `Select`, and the server returns every scalar member.
 - **Filters** each combine a member, a comparison and a value, and are joined with `&&`. The member is one of the source's own or one reached through a navigation. The comparisons offered depend on the member's type: `contains`, `starts with` and `ends with` for text, `is true` and `is false` for a `bool`, and `is null` for anything nullable. The value input suits the type: a list for an enum, a picker for a date or a time. A value that is not valid for its type, such as letters in a number or the thirty-first of February, is rejected rather than written. A date is written as a constructor call, `new DateOnly(2026, 1, 31)`, which the translator folds into a constant.
 - **Sort** keys are each a member and a direction. The first becomes an `OrderBy` and the rest become `ThenBy`.
 - **Paging** sets `Skip` and `Take`, and **Result** picks the terminal: rows, `CountAsync`, `AnyAsync`, or `FirstOrDefaultAsync`.

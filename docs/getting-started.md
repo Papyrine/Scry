@@ -260,7 +260,7 @@ Adding a query means writing more LINQ. It needs no new endpoint, no new contrac
 
 - `Salary` is marked `[QueryIgnore]`, so it is missing from `EmployeeQueryModel`, and no LINQ can reference it. If a hand-crafted request names `Salary`, the server's independent validation pass rejects it with `400`.
 - The generator emits the `Status` enum again on the client, so comparing against `Status.FullTime` needs no model reference.
-- `Department.Employees` is a `[QueryableCollection]`: a client can count it, test it with a predicate, or return its elements as a list one level deep, but cannot reach through it in a member path.
+- `Department.Employees` is a `[QueryableCollection]`: a client can count it, test it with a predicate, or return its elements as a list, but cannot reach through it in a member path.
 
 Next:
 

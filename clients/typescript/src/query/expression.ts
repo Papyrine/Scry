@@ -415,7 +415,7 @@ export class Collection {
     return this.#fold("Max", selector);
   }
 
-  /** The collection returned in a row: what of each element, a value or a flat object of values. */
+  /** The collection returned in a row: what of each element, a value or an object of values. */
   select(selector: (element: never) => unknown): CollectionProjection {
     return new CollectionProjection(this, (selector as (element: unknown) => unknown)(elementOf(this)));
   }

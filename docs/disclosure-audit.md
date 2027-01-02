@@ -459,7 +459,7 @@ Members of a source can be left out the same way, under the same rule. `Exclude<
 ```cs
 _.Exclude<Employee>(_ => _.Name);
 ```
-<sup><a href='/src/Scry.Tests/DisclosureScopeTests.cs#L690-L692' title='Snippet source file'>snippet source</a> | <a href='#snippet-disclosureExcludeMember' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Scry.Tests/DisclosureScopeTests.cs#L745-L747' title='Snippet source file'>snippet source</a> | <a href='#snippet-disclosureExcludeMember' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 This is for a member whose values nobody has a reason to trace, while the rest of the row still matters: for example, a name or a code that a list shows so that a person can pick a row. An answer that reads only excluded members and excluded sources is not recorded, and is sent as it would be with the audit off. An attachment that is an excluded member is fetched without being recorded.

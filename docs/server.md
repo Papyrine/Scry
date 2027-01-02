@@ -108,7 +108,7 @@ A limit bounds the work one request can ask for. The per-query limits are checke
 | **Per query** | | | |
 | `MaxPageSize` | The rows one query may ask for: a `Take` count, a [page](paging.md) size, or a `Take` on a join's inner side or a set operand. A larger one is refused. It does not page a query that asks for no count. | 1000 | Not checked |
 | `DefaultPageSize` | The page size of a `ToPageAsync` that names none, capped at `MaxPageSize`. Refuses nothing. | 100 | Not checked |
-| `MaxNavigationDepth` | How many members a member path may step through, each step into a complex member included, and how deeply a projection may nest. | 4 | Not checked |
+| `MaxNavigationDepth` | How many members a member path may step through, each step into a complex member included, and how many navigations from the row a nested projection may go, a projected collection included. | 4 | Not checked |
 | `MaxPipelineLength` | Operators in a pipeline, and in the pipeline a [join](querying.md#joins)'s inner side or a set operand carries. | 32 | Not checked |
 | `MaxExpressionDepth` | How deeply an expression may nest. | 32 | Not checked |
 | `MaxExpressionNodes` | Expression nodes in the whole request, counted across every predicate, key, selector and projection, a join's and a set operand's included. | 4096 | Not checked |

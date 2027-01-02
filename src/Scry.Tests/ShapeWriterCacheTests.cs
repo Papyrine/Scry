@@ -48,4 +48,27 @@ public class ShapeWriterCacheTests
     [Test]
     public async Task EqualBinarySlotsBuiltSeparatelyShareOneWriter() =>
         await Assert.That(PlanShapeWriter.Get([["Payload"], ["Name"]], [true, false])).IsSameReferenceAs(PlanShapeWriter.Get([["Payload"], ["Name"]], [true, false]));
+
+    // What an element of a list is made of is part of the identity too, and matched as the row is: by
+    // content, and by where each of its values goes.
+    [Test]
+    public async Task ElementsArePartOfTheIdentity()
+    {
+        string[][] shape = [["Name"], ["Lines"]];
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(PlanShapeWriter.Get(shape, null, [null, Element(["Sku"], ["Order", "Code"])]))
+                .IsSameReferenceAs(PlanShapeWriter.Get(shape, null, [null, Element(["Sku"], ["Order", "Code"])]));
+            await Assert.That(PlanShapeWriter.Get(shape, null, [null, Element(["Sku"], ["Order", "Code"])]))
+                .IsNotSameReferenceAs(PlanShapeWriter.Get(shape, null, [null, Element(["Sku"], ["Order"], ["Code"])]));
+            await Assert.That(PlanShapeWriter.Get(shape, null, [null, Element(["Sku", "Order"], ["Code"])]))
+                .IsNotSameReferenceAs(PlanShapeWriter.Get(shape, null, [null, Element(["Sku"], ["Order", "Code"])]));
+            await Assert.That(PlanShapeWriter.Get(shape, null, [null, Element(["Sku"])]))
+                .IsNotSameReferenceAs(PlanShapeWriter.Get(shape, null));
+        }
+    }
+
+    static IReadOnlyList<IReadOnlyList<string>> Element(params string[][] paths) =>
+        paths;
 }

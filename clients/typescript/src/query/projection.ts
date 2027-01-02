@@ -2,7 +2,7 @@
 // each value what it reads. The same reading the C# translator makes of an anonymous type or a record,
 // so the projection travels as the C# one does.
 
-import type { CollectionValue, Node, Projection, ProjectionMember } from "../wire.ts";
+import type { CollectionValue, NestedValue, Node, NodeValue, Projection, ProjectionMember } from "../wire.ts";
 import { camelCase } from "../runtime/naming.ts";
 import { AttachmentReference, Collection, CollectionProjection, Expression, isRow, operand, type Scope } from "./expression.ts";
 import { valuePlan, type AttachmentBinding, type Plan, type PlanMember } from "../response/decode.ts";
@@ -202,61 +202,105 @@ function memberValue(value: unknown, grouped: boolean, scope: Scope, key: string
       throw new Error(`'${key}': a grouped query returns a flat row.`);
     }
 
-    return nested(value, key);
+    return nested(value, [key]);
   }
 
   const constant = operand(value, undefined, "argument", scope);
   return { value: { $type: "node", node: constant.node }, sensitive: false, plan: valuePlan(undefined) };
 }
 
-// An object inside the row reads one navigation, which the member paths it reads all share: they are
-// rebased onto it, and the object travels as a nested projection into it.
-function nested(value: Record<string, unknown>, key: string): Member {
-  const members: [string, Expression][] = [];
+// An object inside the row, or inside an element of a returned collection where `element` is that
+// collection's path. It reads one navigation, which the member paths it reads all share, and an object
+// inside it reads a navigation of that one: each is rebased onto the navigation it reads, and travels as a
+// nested projection into it. An inner one is built first, from the row, so that what it reads counts
+// towards what the outer one shares.
+function nested(value: Record<string, unknown>, target: readonly string[], element?: readonly string[]): Held {
+  const key = target.join(".");
+  const members: { name: string; value: HeldValue }[] = [];
+  const planned: PlanMember[] = [];
   const attachments: Pending[] = [];
+  const paths: (readonly string[])[] = [];
+  let sensitive = false;
   for (const [name, member] of entries(value)) {
-    if (member instanceof AttachmentReference) {
-      attachments.push({ target: [key, name], reference: member });
+    if (member instanceof AttachmentReference &&
+        element === undefined) {
+      attachments.push({ target: [...target, name], reference: member });
+      paths.push([...member.prefix, member.member]);
       continue;
     }
 
-    if (!(member instanceof Expression)) {
-      throw new Error(`'${key}.${name}' is not a value. A nested object holds values, one level deep.`);
+    const built = nestedMember(member, [...target, name], element);
+    const wire = wireName(name);
+    members.push({ name: wire, value: built.value });
+    planned.push({ key: name, wire, plan: built.plan });
+    attachments.push(...built.attachments ?? []);
+    sensitive ||= built.sensitive;
+    if (built.value.$type === "nested") {
+      paths.push(segments(built.value.path));
+    } else {
+      collectPaths(built.value.node, paths);
     }
-
-    members.push([name, member]);
   }
 
   if (members.length === 0) {
     throw new Error(`'${key}' needs at least one member.`);
   }
 
-  const paths: (readonly string[])[] = [];
-  for (const [, member] of members) {
-    collectPaths(member.node, paths);
-  }
-
-  for (const { reference } of attachments) {
-    paths.push([...reference.prefix, reference.member]);
-  }
-
   const prefix = commonNavigationPrefix(paths);
   if (prefix.length === 0) {
-    throw new Error(`'${key}' has to read from one navigation, every member sharing it (each reading, say, _.department).`);
+    throw new Error(`'${key}' has to read from one navigation, every member sharing it (each reading, say, _.department), and an object inside it from a navigation of that one (say, _.department.company).`);
   }
 
   return {
     value: {
       $type: "nested",
       path: prefix,
-      projection: {
-        members: members.map(([name, member]) => ({ name: wireName(name), value: { $type: "node", node: stripPrefix(member.node, prefix.length) } }))
-      }
+      projection: { members: members.map(_ => ({ name: _.name, value: rebased(_.value, prefix.length) })) }
     },
-    sensitive: members.some(([, member]) => member.sensitive),
-    plan: { kind: "object", members: members.map(([name, member]) => ({ key: name, wire: wireName(name), plan: valuePlan(member.value) })) },
+    sensitive,
+    plan: { kind: "object", members: planned },
     attachments
   };
+}
+
+type HeldValue = NodeValue | NestedValue;
+type Held = Member & { value: HeldValue };
+
+// What a member of an object inside the row, or inside an element of a returned collection, holds: a
+// value, or an object of values.
+function nestedMember(value: unknown, target: readonly string[], element: readonly string[] | undefined): Held {
+  const key = target.join(".");
+  if (value instanceof Expression) {
+    const node = element === undefined ? value.node : correlated(value.node, element);
+    return { value: { $type: "node", node }, sensitive: value.sensitive, plan: valuePlan(value.value) };
+  }
+
+  if (isRow(value)) {
+    throw new Error(`'${key}' is a navigation, which is not a value: return its members, or an object of them.`);
+  }
+
+  if (value instanceof Collection ||
+      value instanceof CollectionProjection) {
+    if (element === undefined) {
+      throw new Error(`'${key}' is a collection inside a nested object. A collection can only be returned at the top level of a row.`);
+    }
+
+    throw new Error(`'${key}' is a collection inside an element of '${element.join(".")}'. An element of a returned collection is a value or an object of values, and cannot hold another collection.`);
+  }
+
+  if (plain(value)) {
+    return nested(value, target, element);
+  }
+
+  throw new Error(`'${key}' is not a value. An object in a row holds values, and objects of them.`);
+}
+
+function rebased(value: HeldValue, prefix: number): HeldValue {
+  if (value.$type === "nested") {
+    return { ...value, path: segments(value.path).slice(prefix) };
+  }
+
+  return { ...value, node: stripPrefix(value.node, prefix) };
 }
 
 function collection(value: Collection | CollectionProjection, key: string): Member {
@@ -287,19 +331,17 @@ function collection(value: Collection | CollectionProjection, key: string): Memb
   }
 
   if (!plain(selected)) {
-    throw new Error(`What '${key}' returns of each element is a value, or a flat object of values.`);
+    throw new Error(`What '${key}' returns of each element is a value, or an object of values.`);
   }
 
   const members: ProjectionMember[] = [];
   const planned: PlanMember[] = [];
   for (const [name, member] of entries(selected)) {
-    if (!(member instanceof Expression)) {
-      throw new Error(`'${key}.${name}': an element of a projected collection is a value or a flat object of values.`);
-    }
-
-    members.push({ name: wireName(name), value: { $type: "node", node: correlated(member.node, source.path) } });
-    planned.push({ key: name, wire: wireName(name), plan: valuePlan(member.value) });
-    sensitive ||= member.sensitive;
+    const built = nestedMember(member, [key, name], source.path);
+    const wire = wireName(name);
+    members.push({ name: wire, value: built.value });
+    planned.push({ key: name, wire, plan: built.plan });
+    sensitive ||= built.sensitive;
   }
 
   if (members.length === 0) {

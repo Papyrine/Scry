@@ -82,7 +82,8 @@ static class ScryMcpGrammar
         """
           Projection (select): {"members":[...]}. A member read under its own name is a bare string
           ("Name"); anything else is {"name":"ManagerName","value":{"$type":"node","node":Node}}, or a
-          nested object: {"name":"Manager","value":{"$type":"nested","path":"Manager","projection":{"members":["Name"]}}}.
+          nested object: {"name":"Manager","value":{"$type":"nested","path":"Manager","projection":{"members":["Name"]}}},
+          which can hold another, its path starting from where the outer one's ends.
 
           Examples:
             Active employees by name, first 10, two columns:

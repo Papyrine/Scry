@@ -195,6 +195,38 @@ public class DisclosureAuditTests
                     Department = _.Department!.Name
                 })
                 .ToScryRequest(),
+            ["nested in nested"] = Disclosures.From<Employee>("Employee")
+                .OrderBy(_ => _.Name)
+                .Select(_ => new
+                {
+                    _.Name,
+                    Manager = new
+                    {
+                        _.Manager!.Name,
+                        Department = new
+                        {
+                            _.Manager.Department!.Name
+                        }
+                    }
+                })
+                .ToScryRequest(),
+            ["nested in a list"] = Disclosures.From<Order>("Order")
+                .OrderBy(_ => _.Id)
+                .Select(_ => new
+                {
+                    _.Region,
+                    Lines = _.Lines
+                        .Select(line => new
+                        {
+                            line.Sku,
+                            Order = new
+                            {
+                                line.Order!.Code
+                            }
+                        })
+                        .ToList()
+                })
+                .ToScryRequest(),
             ["joined"] = Disclosures.From<Employee>("Employee")
                 .OrderBy(_ => _.Name)
                 .Join(
